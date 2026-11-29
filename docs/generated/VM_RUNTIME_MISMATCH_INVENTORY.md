@@ -1,6 +1,6 @@
 # VM Runtime Mismatch Inventory
 
-Generated: 2026-11-20
+Generated: 2026-11-29
 Runner: `/home/runner/work/kujo/kujo/target/debug/kujo`
 Fixture root: `tests`
 
