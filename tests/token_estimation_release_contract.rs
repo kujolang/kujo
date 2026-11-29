@@ -52,3 +52,26 @@ fn token_text_limits_remain_character_based_and_keep_exact_errors() {
         );
     }
 }
+
+#[test]
+fn context_fitting_preserves_canonical_fields_and_drops_extra_fields() {
+    let input = json(
+        r#"[
+            {"role":"system","content":"Rules","name":""},
+            {"role":"assistant","content":"Prior turn","extra":"ignored"},
+            {"role":"user","content":"Continue"}
+        ]"#,
+    );
+    let result = call("ai_fit_context", &[input, Value::Int(i64::MAX)]);
+    let Value::Dict(result) = result else {
+        panic!("expected context fit dictionary: {result:?}");
+    };
+    let expected = json(
+        r#"[
+            {"role":"system","content":"Rules","name":""},
+            {"role":"assistant","content":"Prior turn"},
+            {"role":"user","content":"Continue"}
+        ]"#,
+    );
+    assert!(Value::equals(result.get("messages").unwrap(), &expected));
+}

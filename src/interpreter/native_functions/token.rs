@@ -195,6 +195,16 @@ fn parse_message<'a>(
 }
 
 fn normalized_message_value(value: &Value) -> Value {
+    // Parsed messages always have role and content. Reuse a compact map when
+    // every key belongs in the result, including a present but empty name.
+    if let Value::Dict(map) = value {
+        let fields = map.len();
+        if (fields == 2 || (fields == 3 && map.contains_key("name")))
+            && map.capacity() <= fields * 2
+        {
+            return value.clone();
+        }
+    }
     match value {
         Value::Dict(_) | Value::FixedDict { .. } => {
             let mut message = DictMap::default();
@@ -299,22 +309,19 @@ fn estimate_text_tokens(
     heuristic: TokenHeuristic,
     surface: &str,
 ) -> Result<i64, Value> {
-    let char_count = text.chars().count();
+    let ascii = text.is_ascii();
+    let char_count = if ascii { text.len() } else { text.chars().count() };
     if char_count > MAX_TOKEN_TEXT_CHARS {
         return Err(Value::Error(format!(
             "{surface}() text exceeds character limit ({MAX_TOKEN_TEXT_CHARS})"
         )));
     }
-    if char_count == 0 {
-        return Ok(0);
-    }
-
-    // Every ASCII scalar has weight one, so reuse the validated character count.
-    // Keep the existing Unicode weighting and character-limit semantics.
-    let weighted_chars: usize = if text.is_ascii() {
+    let weighted_chars = if ascii {
         char_count
     } else {
-        text.chars().map(|ch| if ch.is_ascii() { 1 } else { 2 }).sum()
+        // Every non-ASCII scalar begins with a UTF-8 lead byte at or above
+        // 0xc0. Each contributes one extra unit beyond the scalar count.
+        char_count + text.bytes().filter(|&byte| byte >= 0xc0).count()
     };
     Ok(weighted_chars.div_ceil(heuristic.chars_per_token) as i64)
 }

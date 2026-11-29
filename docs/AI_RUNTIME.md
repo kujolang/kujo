@@ -224,7 +224,7 @@ The estimator selects a small heuristic family from `options.model`:
 - `text-embedding*`
 - default
 
-All current families estimate one token per four weighted characters, with non-ASCII characters counted as two weighted characters. Chat-message estimates also count role and content text plus family-specific message overhead. This intentionally favors stable local budgeting over provider-specific BPE behavior.
+All current families estimate one token per four weighted Unicode scalars. ASCII scalars have weight one and other scalars have weight two. Chat-message estimates also count role and content text plus family-specific message overhead. This intentionally favors stable local budgeting over provider-specific BPE behavior.
 
 `ai_fit_context(messages, max_tokens, options?)` applies the same estimator to chat messages and drops the oldest non-system messages until the estimate fits:
 
@@ -243,4 +243,4 @@ The result is:
 }
 ```
 
-`ai_fit_context` never drops `system` messages and preserves the last `user` message. If that minimum preserved context is still over budget, it returns it with `fits: false`. Exact tokenization, downloadable tokenizer models, retry policy, routing, RAG, and provider selection remain ecosystem concerns.
+`ai_fit_context` never drops `system` messages and preserves the last `user` message. Preserved messages contain `role` and `content`. They also retain `name` when supplied, including an empty name. If the minimum preserved context is still over budget, the result has `fits: false`. Exact tokenization, downloadable tokenizer models, retry policy, routing, RAG, and provider selection remain ecosystem concerns.
