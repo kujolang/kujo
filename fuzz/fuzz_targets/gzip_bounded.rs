@@ -13,7 +13,7 @@ fuzz_target!(|data: &[u8]| {
     let mut interpreter = Interpreter::new();
     let result = interpreter.call_native_function_impl(
         "gzip_decompress",
-        &[Value::Bytes(input), Value::Int(MAX_OUTPUT_BYTES)],
+        &[Value::bytes(input), Value::Int(MAX_OUTPUT_BYTES)],
     );
     assert!(matches!(result, Value::Bytes(_) | Value::Error(_)));
 });

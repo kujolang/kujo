@@ -13,7 +13,7 @@ fuzz_target!(|data: &[u8]| {
     let mut interpreter = Interpreter::new();
     let result = interpreter.call_native_function_impl(
         "zip_single_file_read",
-        &[Value::Bytes(input), Value::Int(MAX_OUTPUT_BYTES)],
+        &[Value::bytes(input), Value::Int(MAX_OUTPUT_BYTES)],
     );
     assert!(matches!(result, Value::Dict(_) | Value::Error(_)));
 });
