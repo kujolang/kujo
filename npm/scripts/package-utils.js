@@ -90,6 +90,7 @@ module.exports = {
   copyBinaryNotices,
   copyDirectory,
   createTemporaryDirectory,
+  npmInvocation,
   pack,
   readJson,
   writeProvenanceMetadata,

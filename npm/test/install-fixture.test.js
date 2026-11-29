@@ -7,9 +7,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const test = require('node:test');
 const { targetFor } = require('../runtime');
-const { copyDirectory, pack, readJson } = require('../scripts/package-utils');
-
-const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+const { copyDirectory, npmInvocation, pack, readJson } = require('../scripts/package-utils');
 
 test('packed runtime installs from local fixtures with lifecycle scripts disabled', () => {
   const target = targetFor();
@@ -41,7 +39,7 @@ test('packed runtime installs from local fixtures with lifecycle scripts disable
 
     const runtimePack = pack(runtimeRoot, packedRoot);
     fs.writeFileSync(path.join(projectRoot, 'package.json'), '{"private":true}\n');
-    const install = spawnSync(npmCommand, [
+    const invocation = npmInvocation([
       'install',
       '--ignore-scripts',
       '--offline',
@@ -50,8 +48,11 @@ test('packed runtime installs from local fixtures with lifecycle scripts disable
       '--package-lock=false',
       platformPack.stdout.trim(),
       path.join(packedRoot, runtimePack.filename)
-    ], { cwd: projectRoot, encoding: 'utf8', shell: false });
-    assert.equal(install.status, 0, install.stderr || install.stdout);
+    ]);
+    const install = spawnSync(invocation.command, invocation.args, {
+      cwd: projectRoot, encoding: 'utf8', shell: false
+    });
+    assert.equal(install.status, 0, install.error?.message || install.stderr || install.stdout);
 
     const installedRuntime = JSON.parse(fs.readFileSync(
       path.join(projectRoot, 'node_modules', '@kujolang', 'kujo-runtime', 'package.json')
