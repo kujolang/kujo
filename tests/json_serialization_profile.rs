@@ -110,12 +110,44 @@ fn measure(rows: usize) -> (usize, usize, usize) {
 }
 
 #[test]
-fn serialization_allocation_budget_excludes_an_owned_dom_copy() {
+fn serialization_allocation_budget_excludes_duplicate_map_ordering() {
     let rows = 1000;
     let (allocations, _, _) = measure(rows);
-    // The historical owned-DOM path used 12,025 operations on this fixture.
-    // Leave implementation/platform headroom while detecting its reintroduction.
-    assert!(allocations < rows * 8 + 64, "serialization allocated {allocations} times");
+    // Each row contains two maps. Allow buffer growth and allocator overhead,
+    // while rejecting a second ordering pass that allocates for each map.
+    assert!(allocations < rows * 3 + 64, "serialization allocated {allocations} times");
+}
+
+#[test]
+fn serialization_reports_the_first_invalid_dictionary_value_in_conversion_order() {
+    let values = object(vec![
+        ("z", Value::Array(Arc::new(vec![Value::Bytes(Arc::new(vec![1]))]))),
+        ("a", Value::Float(f64::NAN)),
+    ]);
+    let numeric = Value::IntDict(Arc::new(
+        [(10, Value::Float(f64::INFINITY)), (2, Value::Float(f64::NEG_INFINITY))]
+            .into_iter()
+            .collect(),
+    ));
+    for encode in [kujo::builtins::to_json, kujo::builtins::to_json_pretty] {
+        assert_eq!(encode(&values).unwrap_err(), "Cannot convert non-finite float NaN to JSON");
+        assert_eq!(encode(&numeric).unwrap_err(), "Cannot convert non-finite float -inf to JSON");
+    }
+}
+
+#[test]
+fn serialization_accepts_an_empty_array_at_the_depth_limit() {
+    let mut empty = Value::array(vec![]);
+    let mut populated = Value::array(vec![Value::Int(1)]);
+    for _ in 0..64 {
+        empty = Value::array(vec![empty]);
+        populated = Value::array(vec![populated]);
+    }
+    assert!(kujo::builtins::to_json(&empty).is_ok());
+    assert_eq!(
+        kujo::builtins::to_json(&populated).unwrap_err(),
+        "JSON value exceeds maximum nesting depth of 64"
+    );
 }
 
 #[test]

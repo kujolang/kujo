@@ -5,54 +5,99 @@ use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
 use std::collections::BTreeMap;
 
 pub(super) fn encode(value: &Value, pretty: bool) -> Result<String, String> {
-    // Validate in the historical conversion order, including overwritten fixed
-    // keys. This preserves which error is reported when multiple values fail.
-    validate(value, 0)?;
+    // Valid input needs only the sort performed by the serializer. On failure,
+    // revisit values in the historical order to select a deterministic error.
+    if validate::<false>(value, 0).is_err() {
+        validate::<true>(value, 0).map_err(InvalidValue::message)?;
+    }
     let view = JsonView(value);
     let result =
         if pretty { serde_json::to_string_pretty(&view) } else { serde_json::to_string(&view) };
     result.map_err(|error| format!("JSON serialization error: {error}"))
 }
 
-fn check_depth(depth: usize) -> Result<(), String> {
+enum InvalidValue<'a> {
+    Depth,
+    NonFinite(f64),
+    Unsupported(&'a Value),
+}
+
+impl InvalidValue<'_> {
+    fn message(self) -> String {
+        match self {
+            Self::Depth => {
+                format!("JSON value exceeds maximum nesting depth of {MAX_JSON_NESTING_DEPTH}")
+            }
+            Self::NonFinite(value) => format!("Cannot convert non-finite float {value} to JSON"),
+            Self::Unsupported(value) => format!("Cannot convert {value:?} to JSON"),
+        }
+    }
+}
+
+fn check_depth(depth: usize) -> Result<(), InvalidValue<'static>> {
     if depth > MAX_JSON_NESTING_DEPTH {
-        Err(format!("JSON value exceeds maximum nesting depth of {}", MAX_JSON_NESTING_DEPTH))
+        Err(InvalidValue::Depth)
     } else {
         Ok(())
     }
 }
 
-fn validate(value: &Value, depth: usize) -> Result<(), String> {
+fn validate<const ORDERED: bool>(value: &Value, depth: usize) -> Result<(), InvalidValue<'_>> {
     check_depth(depth)?;
     match value {
         Value::Null | Value::Int(_) | Value::Str(_) | Value::Secret(_) | Value::Bool(_) => Ok(()),
         Value::Float(value) if value.is_finite() => Ok(()),
-        Value::Float(value) => Err(format!("Cannot convert non-finite float {} to JSON", value)),
+        Value::Float(value) => Err(InvalidValue::NonFinite(*value)),
         Value::Array(values) | Value::DenseIntDict(values) => {
+            let child_depth = depth + 1;
+            if !values.is_empty() {
+                check_depth(child_depth)?;
+            }
             for value in values.iter() {
-                validate(value, depth + 1)?;
+                // Scalar elements share the depth check above and need no
+                // recursive validation. Other values still use all checks.
+                match value {
+                    Value::Null
+                    | Value::Int(_)
+                    | Value::Str(_)
+                    | Value::Secret(_)
+                    | Value::Bool(_) => {}
+                    _ => validate::<ORDERED>(value, child_depth)?,
+                }
+            }
+            Ok(())
+        }
+        Value::Dict(values) if ORDERED => {
+            let mut entries: Vec<_> = values.iter().collect();
+            entries.sort_unstable_by(|(left, _), (right, _)| left.as_ref().cmp(right.as_ref()));
+            for (_, value) in entries {
+                validate::<ORDERED>(value, depth + 1)?;
             }
             Ok(())
         }
         Value::Dict(values) => {
-            let mut entries: Vec<_> = values.iter().collect();
-            entries.sort_by(|(left, _), (right, _)| left.as_ref().cmp(right.as_ref()));
-            for (_, value) in entries {
-                validate(value, depth + 1)?;
+            for value in values.values() {
+                validate::<ORDERED>(value, depth + 1)?;
             }
             Ok(())
         }
         Value::FixedDict { keys, values } => {
             for (_, value) in keys.iter().zip(values.iter()) {
-                validate(value, depth + 1)?;
+                validate::<ORDERED>(value, depth + 1)?;
+            }
+            Ok(())
+        }
+        Value::IntDict(values) if ORDERED => {
+            let mut entries: Vec<_> = values.iter().collect();
+            entries.sort_unstable_by_key(|(key, _)| **key);
+            for (_, value) in entries {
+                validate::<ORDERED>(value, depth + 1)?;
             }
             Ok(())
         }
         Value::IntDict(values) => {
-            let mut entries: Vec<_> = values.iter().collect();
-            entries.sort_by_key(|(key, _)| **key);
-            for (_, value) in entries {
-                validate(value, depth + 1)?;
+            for value in values.values() {
+                validate::<ORDERED>(value, depth + 1)?;
             }
             Ok(())
         }
@@ -68,7 +113,7 @@ fn validate(value: &Value, depth: usize) -> Result<(), String> {
             }
             Ok(())
         }
-        _ => Err(format!("Cannot convert {:?} to JSON", value)),
+        _ => Err(InvalidValue::Unsupported(value)),
     }
 }
 
@@ -94,7 +139,7 @@ impl Serialize for JsonView<'_> {
             // last-write behavior for internal fixed dictionaries.
             Value::Dict(values) => {
                 let mut ordered: Vec<_> = values.iter().collect();
-                ordered.sort_by(|(left, _), (right, _)| left.as_ref().cmp(right.as_ref()));
+                ordered.sort_unstable_by(|(left, _), (right, _)| left.as_ref().cmp(right.as_ref()));
                 let mut map = serializer.serialize_map(Some(ordered.len()))?;
                 for (key, value) in ordered {
                     map.serialize_entry(key.as_ref(), &JsonView(value))?;
