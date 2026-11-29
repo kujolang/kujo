@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Sort each valid JSON dictionary once and retain deterministic error order for invalid input.
+- Count ASCII and UTF-8 token weights with less scanning and reuse compact, already-normalized context messages.
 - Keep manual release builds upload-only, validate artifact names, and verify the exact installed version in the Setup Kujo action.
 - Validate npm release cohorts before publishing and require exact registry integrity for all native packages before publishing the resolver. Reruns resume with matching packages already in the registry.
 - Restore the bounded gzip and ZIP fuzz smoke targets after the runtime byte-value representation change.
