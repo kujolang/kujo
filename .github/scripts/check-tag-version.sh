@@ -14,6 +14,11 @@ expected_tag="v${cargo_version}"
 release_tag="${KUJO_RELEASE_TAG:-${GITHUB_REF_NAME:-}}"
 ref_type="${GITHUB_REF_TYPE:-}"
 
+if [[ -n "${RELEASE_NAME+x}" && ! "${RELEASE_NAME}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+	echo "[tag-version] ERROR: artifact name must start with a letter or digit and contain only letters, digits, dots, underscores, or hyphens" >&2
+	exit 1
+fi
+
 if [[ "$ref_type" == "tag" || -n "${KUJO_RELEASE_TAG:-}" ]]; then
 	if [[ "$release_tag" != "$expected_tag" ]]; then
 		echo "[tag-version] ERROR: release tag ${release_tag:-<empty>} does not match Cargo version ${expected_tag}" >&2

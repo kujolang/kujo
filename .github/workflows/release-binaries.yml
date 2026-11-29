@@ -11,6 +11,9 @@ on:
         required: false
         type: string
 
+env:
+  RELEASE_NAME: ${{ github.event_name == 'push' && github.ref_name || inputs.version || format('manual-{0}', github.run_number) }}
+
 jobs:
   dependency-audit:
     permissions:
@@ -125,8 +128,6 @@ jobs:
   build-release-artifacts:
     needs: release-gate
     runs-on: ${{ matrix.os }}
-    env:
-      RELEASE_NAME: ${{ github.ref_type == 'tag' && github.ref_name || github.event.inputs.version || format('manual-{0}', github.run_number) }}
     strategy:
       fail-fast: false
       matrix:
@@ -204,7 +205,8 @@ jobs:
           cp "${binary_path}" "dist/${binary_name}"
 
           if [[ "${{ matrix.archive_kind }}" == "zip" ]]; then
-            pwsh -NoLogo -NoProfile -Command "Compress-Archive -Path 'dist/${binary_name}' -DestinationPath '${archive_name}' -Force"
+            KUJO_ARCHIVE_NAME="${archive_name}" KUJO_ARCHIVE_BINARY="dist/${binary_name}" \
+              pwsh -NoLogo -NoProfile -Command 'Compress-Archive -LiteralPath $env:KUJO_ARCHIVE_BINARY -DestinationPath $env:KUJO_ARCHIVE_NAME -Force'
           else
             tar -czf "${archive_name}" -C dist "${binary_name}"
           fi
@@ -214,7 +216,10 @@ jobs:
           elif command -v shasum >/dev/null 2>&1; then
             shasum -a 256 "${archive_name}" > "${archive_name}.sha256"
           else
-            pwsh -NoLogo -NoProfile -Command "\$hash = (Get-FileHash -Algorithm SHA256 '${archive_name}').Hash.ToLower(); \"\$hash  ${archive_name}\" | Set-Content '${archive_name}.sha256'"
+            KUJO_ARCHIVE_NAME="${archive_name}" pwsh -NoLogo -NoProfile -Command '
+              $archive = $env:KUJO_ARCHIVE_NAME
+              $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant()
+              "$hash  $archive" | Set-Content -LiteralPath "$archive.sha256"'
           fi
 
       - name: Pack lifecycle-script-free npm platform package
@@ -243,8 +248,6 @@ jobs:
   pack-source-archive:
     needs: release-gate
     runs-on: ubuntu-latest
-    env:
-      RELEASE_NAME: ${{ github.ref_type == 'tag' && github.ref_name || github.event.inputs.version || format('manual-{0}', github.run_number) }}
 
     steps:
       - name: Checkout
@@ -299,7 +302,7 @@ jobs:
 
   publish-release-assets:
     needs: [build-release-artifacts, pack-source-archive, pack-npm-runtime]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -343,14 +346,22 @@ jobs:
 
   publish-npm-runtime:
     needs: [build-release-artifacts, pack-npm-runtime]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     environment: npm
+    concurrency:
+      group: kujo-npm-${{ github.ref_name }}
     permissions:
       contents: read
       id-token: write
 
     steps:
+      - name: Checkout release tooling
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+
       - name: Setup Node for trusted publishing
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -370,20 +381,4 @@ jobs:
           # Required only for the first publication of each package. npm uses
           # trusted publishing/OIDC first once the package relationship exists.
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          set -euo pipefail
-          shopt -s globstar nullglob
-          native_packages=(npm-release/**/kujolang-kujo-darwin-*.tgz npm-release/**/kujolang-kujo-linux-*.tgz npm-release/**/kujolang-kujo-win32-*.tgz)
-          if [[ "${#native_packages[@]}" -ne 5 ]]; then
-            printf 'expected 5 native npm packages, found %s\n' "${#native_packages[@]}" >&2
-            exit 1
-          fi
-          for package in "${native_packages[@]}"; do
-            npm publish "./${package}" --access public --provenance
-          done
-          runtime_packages=(npm-release/**/kujolang-kujo-runtime-*.tgz)
-          if [[ "${#runtime_packages[@]}" -ne 1 ]]; then
-            printf 'expected 1 neutral npm runtime package, found %s\n' "${#runtime_packages[@]}" >&2
-            exit 1
-          fi
-          npm publish "./${runtime_packages[0]}" --access public --provenance
+        run: node npm/scripts/publish-cohort.js npm-release "${GITHUB_REF_NAME#v}" "${GITHUB_SHA}"

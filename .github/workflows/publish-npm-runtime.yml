@@ -20,14 +20,48 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     environment: npm
+    concurrency:
+      group: kujo-npm-v${{ inputs.version }}
     steps:
+      - name: Checkout release tooling
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+
       - name: Setup Node for trusted publishing
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24.22.1"
           registry-url: https://registry.npmjs.org
+
+      - name: Verify artifact run
+        id: artifact-run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.artifact_run_id }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ && "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+            echo "Expected a numeric artifact run ID and exact stable version" >&2
+            exit 1
+          }
+          git fetch --no-tags --depth=1 origin "refs/tags/v${VERSION}"
+          sha="$(git rev-parse 'FETCH_HEAD^{commit}')"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${RUN_ID}" |
+            jq -e --arg sha "$sha" --arg repo "$GITHUB_REPOSITORY" '
+              .path == ".github/workflows/release-binaries.yml" and
+              .conclusion == "success" and
+              .head_sha == $sha and .head_repository.full_name == $repo
+            ' >/dev/null || {
+              echo "Artifacts must come from a successful release-binaries run at v${VERSION}" >&2
+              exit 1
+            }
+          printf 'sha=%s\n' "$sha" >> "$GITHUB_OUTPUT"
 
       - name: Download npm package artifacts
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
@@ -43,47 +77,5 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           EXPECTED_VERSION: ${{ inputs.version }}
-        run: |
-          set -euo pipefail
-          shopt -s globstar nullglob
-          native_packages=(npm-release/**/kujolang-kujo-darwin-*.tgz npm-release/**/kujolang-kujo-linux-*.tgz npm-release/**/kujolang-kujo-win32-*.tgz)
-          runtime_packages=(npm-release/**/kujolang-kujo-runtime-*.tgz)
-          if [[ "${#native_packages[@]}" -ne 5 || "${#runtime_packages[@]}" -ne 1 ]]; then
-            printf 'expected 5 native packages and 1 resolver; found %s and %s\n' "${#native_packages[@]}" "${#runtime_packages[@]}" >&2
-            exit 1
-          fi
-          publish_if_missing() {
-            local package="$1"
-            local package_manifest package_name package_version
-            package_manifest="$(tar -xOf "${package}" package/package.json)"
-            package_name="$(printf '%s' "${package_manifest}" | node -e "let input=''; process.stdin.on('data', data => input += data).on('end', () => process.stdout.write(JSON.parse(input).name))")"
-            package_version="$(printf '%s' "${package_manifest}" | node -e "let input=''; process.stdin.on('data', data => input += data).on('end', () => process.stdout.write(JSON.parse(input).version))")"
-            if [[ "${package_version}" != "${EXPECTED_VERSION}" ]]; then
-              printf '%s contains version %s, expected %s\n' "${package}" "${package_version}" "${EXPECTED_VERSION}" >&2
-              exit 1
-            fi
-            local expected_integrity published_integrity attempt
-            expected_integrity="$(node -e 'const fs=require("node:fs"),c=require("node:crypto"); process.stdout.write("sha512-"+c.createHash("sha512").update(fs.readFileSync(process.argv[1])).digest("base64"))' "${package}")"
-            if ! npm view "${package_name}@${package_version}" version --prefer-online >/dev/null 2>&1; then
-              npm publish "./${package}" --access public --provenance
-            fi
-            # npm can accept a publish while registry processing still returns
-            # ETARGET. Require exact-byte visibility before advancing the cohort.
-            for attempt in {1..20}; do
-              if published_integrity="$(npm view "${package_name}@${package_version}" dist.integrity --prefer-online 2>/dev/null)"; then
-                if [[ "${published_integrity}" != "${expected_integrity}" ]]; then
-                  printf '%s@%s exists with different artifact bytes; refusing substitution\n' "${package_name}" "${package_version}" >&2
-                  exit 1
-                fi
-                printf '%s@%s is publicly visible with exact reviewed integrity\n' "${package_name}" "${package_version}"
-                return
-              fi
-              sleep 15
-            done
-            printf '%s@%s did not become visible within the bounded registry readback window\n' "${package_name}" "${package_version}" >&2
-            exit 1
-          }
-          for package in "${native_packages[@]}"; do
-            publish_if_missing "${package}"
-          done
-          publish_if_missing "${runtime_packages[0]}"
+          EXPECTED_COMMIT: ${{ steps.artifact-run.outputs.sha }}
+        run: node npm/scripts/publish-cohort.js npm-release "${EXPECTED_VERSION}" "${EXPECTED_COMMIT}"

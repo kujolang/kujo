@@ -17,6 +17,33 @@ fn tagged_release_packages_and_publishes_the_declared_source_archive() {
     assert!(workflow.contains("git archive --format=tar"));
     assert!(workflow
         .contains("needs: [build-release-artifacts, pack-source-archive, pack-npm-runtime]"));
+    for job in ["publish-release-assets", "publish-npm-runtime"] {
+        let job = workflow.split_once(&format!("\n  {job}:\n")).unwrap().1;
+        assert!(job
+            .lines()
+            .take_while(|line| line.is_empty() || line.starts_with("    "))
+            .any(|line| line.trim()
+                == "if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')"));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn release_tag_gate_validates_manual_asset_names() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    for (name, accepted) in [("v1.10.0-rc-dry-run", true), ("pr/123", false)] {
+        let result = std::process::Command::new("bash")
+            .arg(root.join(".github/scripts/check-tag-version.sh"))
+            .env_remove("KUJO_RELEASE_TAG")
+            .env_remove("GITHUB_REF_TYPE")
+            .env("RELEASE_NAME", name)
+            .output()
+            .unwrap();
+        assert_eq!(result.status.success(), accepted, "{result:?}");
+        if !accepted {
+            assert!(String::from_utf8_lossy(&result.stderr).contains("artifact name must start"));
+        }
+    }
 }
 
 #[test]
@@ -42,7 +69,7 @@ fn native_upgrade_archives_remain_single_file_and_release_attaches_notices() {
         .lines()
         .any(|line| { line.trim() == r#"tar -czf "${archive_name}" -C dist "${binary_name}""# }));
     assert!(workflow.contains(
-        "Compress-Archive -Path 'dist/${binary_name}' -DestinationPath '${archive_name}'"
+        "Compress-Archive -LiteralPath $env:KUJO_ARCHIVE_BINARY -DestinationPath $env:KUJO_ARCHIVE_NAME"
     ));
     assert!(workflow.contains("release-artifacts/release-source/THIRD_PARTY_NOTICES.md"));
 }

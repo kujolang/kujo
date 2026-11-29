@@ -84,10 +84,13 @@ npm test --prefix npm
 npm run pack:dry-run --prefix npm
 ```
 
-The tagged workflow publishes every native package for a version before the
-same-version neutral resolver through the protected `npm` environment and npm
-trusted publishing/OIDC. A tag or GitHub release asset alone does not prove npm
-publication; preserve the protected-job log as registry evidence.
+The tagged workflow validates all six npm tarballs and their versions before
+publishing. It requires npm to return the tarball's exact integrity for each
+native package before publishing the same-version neutral resolver. A rerun
+skips versions with matching integrity and fails on a conflict. Both workflows
+use the protected `npm` environment and npm trusted publishing/OIDC. For manual
+publication, supply a successful `release-binaries` run at the requested release
+tag's commit. Preserve the protected-job log as registry evidence.
 
 ## Manual Dry Run
 
@@ -101,7 +104,10 @@ Use this before a release tag when you want to verify the artifact matrix.
 6. Download the uploaded artifacts from the completed workflow run.
 
 The manual artifact names use the supplied version value, or `manual-<run number>`
-when no value is supplied.
+when no value is supplied. A custom name starts with a letter or digit and uses
+only letters, digits, dots, underscores, and hyphens. Manual runs upload build
+artifacts to Actions. A matching version tag pushed to the repository triggers
+GitHub Release and npm publication.
 
 ## Installing A Binary
 

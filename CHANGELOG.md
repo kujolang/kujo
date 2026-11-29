@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Keep manual release builds upload-only, validate artifact names, and verify the exact installed version in the Setup Kujo action.
+- Validate npm release cohorts before publishing and require exact registry integrity for all native packages before publishing the resolver. Reruns resume with matching packages already in the registry.
 - Enforce HTTP request-line and header limits during parsing, with a deadline for each static or routed request head.
 - Reject invalid HTTP request header syntax and ambiguous body framing before dispatch.
 - Update `url` to 2.5.9 to address RUSTSEC-2026-0592 in URL origin handling.
