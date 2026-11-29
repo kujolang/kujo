@@ -71,9 +71,3 @@ runs:
         printf 'checksum=%s\n' "${POSIX_CHECKSUM:-${WINDOWS_CHECKSUM}}" >> "$GITHUB_OUTPUT"
         printf 'asset=%s\n' "${POSIX_ASSET:-${WINDOWS_ASSET}}" >> "$GITHUB_OUTPUT"
         printf 'provenance-url=%s\n' "${POSIX_PROVENANCE:-${WINDOWS_PROVENANCE}}" >> "$GITHUB_OUTPUT"
-
-    - name: Verify installed runtime
-      shell: bash
-      run: |
-        set -euo pipefail
-        kujo --version

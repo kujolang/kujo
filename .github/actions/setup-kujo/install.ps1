@@ -35,10 +35,13 @@ if (-not (Test-Path $BinaryPath) -or -not (Test-Path $MetadataPath)) {
 
 $Metadata = Get-Content $MetadataPath | ConvertFrom-Json
 if ($Metadata.version -ne $Version) { throw "setup-kujo: cached runtime version mismatch" }
+if ($Metadata.checksum -cnotmatch '^[0-9a-f]{64}$') { throw "setup-kujo: cached release checksum is malformed" }
 $Reported = & $BinaryPath --version
-if ($Reported -notmatch [regex]::Escape($Version.Substring(1))) { throw "setup-kujo: installed binary version mismatch" }
+if ($LASTEXITCODE -ne 0 -or @($Reported).Count -ne 1 -or $Reported -cne "kujo $($Version.Substring(1))") {
+  throw "setup-kujo: installed binary version mismatch"
+}
 $InstallDirectory | Out-File -FilePath $env:GITHUB_PATH -Append
 "kujo-path=$BinaryPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 "checksum=$($Metadata.checksum)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-"asset=$($Metadata.asset)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-"provenance-url=$($Metadata.provenance_url)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+"asset=$Asset" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+"provenance-url=$ReleaseUrl" | Out-File -FilePath $env:GITHUB_OUTPUT -Append

@@ -45,8 +45,19 @@ if [[ ! -x "$binary_path" || ! -f "$metadata_path" ]]; then
   printf 'version=%s\nchecksum=%s\nasset=%s\nprovenance_url=%s\n' "$version" "$expected" "$asset" "$release_url" > "$metadata_path"
 fi
 
-source "$metadata_path"
-[[ "${version:-}" == "$1" ]] || { echo "setup-kujo: cached runtime version mismatch" >&2; exit 1; }
-"$binary_path" --version | grep -F "${version#v}" >/dev/null || { echo "setup-kujo: installed binary version mismatch" >&2; exit 1; }
+cached_version=""
+checksum=""
+while IFS='=' read -r key value; do
+  case "$key" in
+    version) cached_version="$value" ;;
+    checksum) checksum="$value" ;;
+  esac
+done < "$metadata_path"
+[[ "$cached_version" == "$version" ]] || { echo "setup-kujo: cached runtime version mismatch" >&2; exit 1; }
+[[ "$checksum" =~ ^[0-9a-f]{64}$ ]] || { echo "setup-kujo: cached release checksum is malformed" >&2; exit 1; }
+if ! reported="$("$binary_path" --version)" || [[ "$reported" != "kujo ${version#v}" ]]; then
+  echo "setup-kujo: installed binary version mismatch" >&2
+  exit 1
+fi
 printf '%s\n' "$install_dir" >> "$GITHUB_PATH"
-printf 'kujo-path=%s\nchecksum=%s\nasset=%s\nprovenance-url=%s\n' "$binary_path" "$checksum" "$asset" "$provenance_url" >> "$GITHUB_OUTPUT"
+printf 'kujo-path=%s\nchecksum=%s\nasset=%s\nprovenance-url=%s\n' "$binary_path" "$checksum" "$asset" "$release_url" >> "$GITHUB_OUTPUT"
