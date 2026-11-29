@@ -100,6 +100,10 @@
 /.dispatch-run-index.json
 /run-*/
 /bundles/
+/.operator-deps/
+
+# Foreman
+/artifacts/runs/
 
 # Kujo workflow runners
 /.runs/
