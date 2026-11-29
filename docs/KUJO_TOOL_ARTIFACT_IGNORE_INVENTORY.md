@@ -1,7 +1,7 @@
 # Kujo Tool Artifact Ignore Inventory
 
 Status: research snapshot
-Last updated: 2026-11-22
+Last updated: 2026-11-29
 
 This inventory captures local files and directories created by Kujo and adjacent tooling so each repository can share one ignore block. The reusable block is tracked at `config/kujo-tool-artifacts.gitignore`.
 
@@ -35,7 +35,8 @@ This inventory captures local files and directories created by Kujo and adjacent
 | Eval | `eval_results/`, local docs/test output roots such as `.eval_quickstart`, `.eval_readme_parity`, `.eval_enterprise_*`, `.eval_smoke_out`, and interrupted scratch files such as `.eval_*_suite.json` or `.eval_*_payload.txt`; `snapshots/`, `artifact-manifest.json`, `cli-summary.json`, `eval-report.md`, `eval-report.md.cache.json`, `history.json`, `last_failures.json`, `last_run.json`, `summary.json`, `badge.json`, `benchmarks.json`, `benchmark_trend.csv` | `.gitkeep` files may be tracked intentionally. If a repository intentionally shares a hidden `.eval_*` config, add a repo-specific negation after the block. |
 | Lens | `.lens/runs/<timestamp>/`, `.lens/baselines/`, `lens-report.json`, `proof/` | `.lens.toml` is config; track only when shared. |
 | Muzzle | `.muzzle/logs/`, `.muzzle/reports/`, `.muzzle/state/`, `.muzzle/.kujo_cache/`, `.muzzle/manifests/`, `.muzzle/workflows/`, `.dogfood/` | `state/`, `.kujo_cache/`, logs, and reports are local run state. `manifests/` and `workflows/` can be tracked examples. |
-| Dispatch | `outputs/`, `outputs/.dispatch-run-index.json`, `outputs/run-*/state.json`, `trace.json`, `trace.md`, `report.json`, `report.md`, exported bundles | `--output-root` can redirect all run artifacts. |
+| Dispatch | `outputs/`, `outputs/.dispatch-run-index.json`, `outputs/run-*/state.json`, `trace.json`, `trace.md`, `report.json`, `report.md`, exported bundles, `.operator-deps/` | `--output-root` can redirect all run artifacts. The operator rehearsal installer clones pinned Workcell and Eval dependencies into `.operator-deps/`; the directory is local tooling state, while the pinned source reference remains inside that local clone. |
+| Foreman | `artifacts/runs/<run-id>/` containing decision, run, verification, risk, repair, human-decision, summary, and manifest files | The CLI defaults `--output` to `artifacts/runs`; callers may redirect it. README demo repositories under `.foreman/` are caller-selected fixture workspaces and are intentionally not blanket-ignored by the shared block. |
 | Kujo workflow runners | `.runs/<timestamp>/`, `.work/<timestamp>/`, `.kujo/runs/<run-id>/`, `.kujo/feature-cards/<card-id>/`, `.kujo/agency/auth/<site>/<role>.storage-state.json`, `.kujo/pi/`, `.health.json`, `.login.log` | Workflow kits use these roots for local proof packets, disposable workspaces, resumable run state, handoffs, browser/login evidence, and logs. Kujo Pi creates `.kujo/pi/README.md` with `init` and defaults MCP/Dispatch artifacts to `.kujo/pi/mcp` and `.kujo/pi/dispatch`; track only deliberate project setup. `.kujo/agency/sites/*.yml` profiles are caller-authored config and should be tracked or ignored per repository policy rather than covered by the shared block. |
 | PackWrite | `agent/`, `DEEPSEEK_START.md`, `CODEX_REVIEW_PROMPT.md`, `MASTER.md`, `HANDOFF.md`, `REVIEW_CHECKLIST.md`, `TODO.md`, `DECISIONS.md`, `phases/*.md` | Default output directory is `agent`; config can change it. |
 | Kennel | `.kennel_tmp/`, `kennel_packages/`, `.kennel_installer_trash/`, `.kennel_tokens.json`, `hosted-registry/`, local `tokens.json`, benchmark/review logs | `kennel.lock` is normally source-worthy. |
@@ -108,6 +109,8 @@ serve multiple rows in the inventory:
 - `/.runs/` covers timestamped Kujo workflow-runner packets; `/.work/` covers disposable workflow workspaces such as `agency-verified-fix-loop/.work/<timestamp>/`.
 - `/.kujo/runs/` covers Agency Runner proof packets; `/.kujo/feature-cards/` covers Feature Card workflow task, spec, context, proof, brief, ledger, handoff, and log packets; `/.kujo/agency/auth/` covers saved browser-session state and login evidence; `/.kujo/pi/` covers Kujo Pi local setup plus default MCP and Dispatch output roots while leaving caller-authored `.kujo/agency/sites/*.yml` profiles and shared packs such as `.kujo/packs/email/` to repo policy.
 - `/bundles/` covers exported Dispatch bundles beside `/outputs/`, `/.dispatch-run-index.json`, and `/run-*/`.
+- `/.operator-deps/` covers Dispatch's locally installed pinned Workcell and Eval operator dependency clones; the source repositories and their pinned references remain independently managed.
+- `/artifacts/runs/` covers Kujo Foreman's default structured release-evidence packages; caller-selected evidence roots outside this default remain repository policy.
 - `/sdk/rust/target/` covers SearchBridge generated-SDK Cargo build output while leaving generated SDK source under `sdk/` available for repository-specific tracking.
 - `/.fence/cache-v1.json` covers Fence's optional import-extraction cache without blanket-ignoring caller-selected `.fence/**` report roots; `/.audit-evidence/` covers raw local hardening, benchmark, and qualification evidence referenced by Fence and StoryDesk docs.
 - `/.muzzle/state/` and `/.muzzle/.kujo_cache/` cover Muzzle execution state and cache files beside the existing log/report ignores.
