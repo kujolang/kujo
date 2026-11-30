@@ -145,6 +145,48 @@ fn package_add_updates_symlink_target_and_keeps_file_mode() {
 }
 
 #[test]
+fn package_install_rejects_manifest_as_lockfile_and_leaves_it_intact() {
+    let root = tempfile::tempdir().unwrap();
+    let manifest = root.path().join("kujo.toml");
+    let original = "[package]\nname = 'manifest-demo'\nversion = '0.1.0'\n";
+    fs::write(&manifest, original).unwrap();
+    fs::hard_link(&manifest, root.path().join("alias.toml")).unwrap();
+
+    for destination in ["kujo.toml", "alias.toml"] {
+        let output = run_kujo(&["package-install", "--lockfile", destination], root.path());
+        assert_eq!(output.status.code(), Some(5), "{}", stderr_text(&output));
+        assert!(stderr_text(&output).contains("lockfile must differ from the manifest"));
+        assert_eq!(fs::read_to_string(&manifest).unwrap(), original);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn package_install_replaces_lockfile_symlink_target_and_preserves_permissions() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    let root = tempfile::tempdir().unwrap();
+    fs::write(
+        root.path().join("kujo.toml"),
+        "[package]\nname = 'lockfile-demo'\nversion = '0.1.0'\n",
+    )
+    .unwrap();
+    let lockfile = root.path().join("lock-target");
+    fs::write(&lockfile, "old contents").unwrap();
+    fs::set_permissions(&lockfile, fs::Permissions::from_mode(0o640)).unwrap();
+    let alias = root.path().join("kujo.lock");
+    symlink("lock-target", &alias).unwrap();
+    let before = fs::File::open(&lockfile).unwrap();
+    let install = run_kujo(&["package-install"], root.path());
+    assert!(install.status.success(), "{}", stderr_text(&install));
+    assert!(fs::symlink_metadata(alias).unwrap().is_symlink());
+    assert_eq!(fs::metadata(lockfile).unwrap().permissions().mode() & 0o777, 0o640);
+    assert_eq!(std::io::read_to_string(before).unwrap(), "old contents");
+    let frozen = run_kujo(&["package-install", "--frozen"], root.path());
+    assert!(frozen.status.success(), "{}", stderr_text(&frozen));
+}
+
+#[test]
 fn package_module_workflow_end_to_end_contract() {
     let project_root = unique_temp_dir("package_module_workflow");
     let project_root_str = project_root.to_str().expect("path should be utf-8");

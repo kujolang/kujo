@@ -1116,24 +1116,26 @@ fn report_run_runtime_error_and_exit(
     std::process::exit(code.code());
 }
 
+const PACKAGE_ADD_LOCK_NAME: &str = ".kujo-package-add.lock";
+
 fn lock_package_manifest(path: &Path) -> std::io::Result<(fs::File, fs::File)> {
     use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt, OpenOptionsSyncExt};
     use cap_std::fs::{Dir, OpenOptions};
     use std::io::{Error, ErrorKind};
 
-    const LOCK_NAME: &str = ".kujo-package-add.lock";
     let parent = path
         .parent()
         .ok_or_else(|| Error::new(ErrorKind::InvalidInput, "missing manifest directory"))?;
     let name = path
         .file_name()
-        .filter(|name| *name != LOCK_NAME)
+        .filter(|name| *name != PACKAGE_ADD_LOCK_NAME)
         .ok_or_else(|| Error::new(ErrorKind::InvalidInput, "invalid manifest filename"))?;
     let directory = Dir::open_ambient_dir(parent, cap_std::ambient_authority())?;
     let mut options = OpenOptions::new();
     options.read(true).write(true).follow(FollowSymlinks::No).nonblock(true);
-    let lock =
-        directory.open_with(LOCK_NAME, options.clone().create(true).truncate(false))?.into_std();
+    let lock = directory
+        .open_with(PACKAGE_ADD_LOCK_NAME, options.clone().create(true).truncate(false))?
+        .into_std();
     if !lock.metadata()?.is_file() {
         return Err(Error::new(ErrorKind::InvalidInput, "manifest lock must be a regular file"));
     }
@@ -1145,6 +1147,56 @@ fn lock_package_manifest(path: &Path) -> std::io::Result<(fs::File, fs::File)> {
         return Err(Error::new(ErrorKind::InvalidInput, "manifest must be a regular file"));
     }
     Ok((lock, manifest))
+}
+
+fn write_package_lockfile(manifest: &Path, lockfile: &Path, text: &str) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind, Write};
+
+    let (target, permissions) = match fs::symlink_metadata(lockfile) {
+        Ok(_) => {
+            let target = fs::canonicalize(lockfile)?;
+            let metadata = fs::metadata(&target)?;
+            if !metadata.is_file() {
+                return Err(Error::new(ErrorKind::InvalidInput, "lockfile must be a regular file"));
+            }
+            (target, Some(metadata.permissions()))
+        }
+        Err(error) if error.kind() == ErrorKind::NotFound => (lockfile.to_path_buf(), None),
+        Err(error) => return Err(error),
+    };
+    if target.file_name().is_some_and(|name| name == PACKAGE_ADD_LOCK_NAME) {
+        return Err(Error::new(ErrorKind::InvalidInput, "lockfile path is reserved"));
+    }
+    if permissions.is_some() {
+        if fs::canonicalize(manifest)? == target || same_file::is_same_file(manifest, &target)? {
+            return Err(Error::new(
+                ErrorKind::InvalidInput,
+                "lockfile must differ from the manifest",
+            ));
+        }
+        // Check write access before replacing the existing file.
+        fs::OpenOptions::new().write(true).open(&target)?;
+    }
+
+    let directory = target
+        .parent()
+        .filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(".kujo-lockfile-");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(fs::Permissions::from_mode(0o666));
+    }
+    let mut staged = builder.tempfile_in(directory)?;
+    staged.write_all(text.as_bytes())?;
+    if let Some(permissions) = permissions {
+        staged.as_file().set_permissions(permissions)?;
+    }
+    staged.as_file().sync_all()?;
+    staged.persist(target).map_err(|error| error.error)?;
+    Ok(())
 }
 
 fn read_kujo_source_for_parse(file: &Path) -> String {
@@ -2196,7 +2248,9 @@ async fn async_main(cli: Option<Cli>) {
                     }
                 };
 
-                if let Err(err) = fs::write(&lockfile_path, lockfile_text) {
+                if let Err(err) =
+                    write_package_lockfile(&manifest_path, &lockfile_path, &lockfile_text)
+                {
                     eprintln!("Failed to write '{}': {}", lockfile_path.display(), err);
                     std::process::exit(CliExitCode::IoError.code());
                 }

@@ -465,7 +465,7 @@ from src.core.math import add
   leave it in place while edits may be running. Symlinks continue to resolve
   to their targets. Atomic replacement creates a new file identity, so other
   hard links to the old manifest still point to the old contents.
-- `kujo package-install` regenerates the deterministic `kujo.lock` snapshot derived from `kujo.toml`.
+- `kujo package-install` regenerates the deterministic `kujo.lock` snapshot derived from `kujo.toml`. It stages the snapshot beside its destination and publishes it atomically. A custom lockfile destination must be separate from the manifest and resolve to a regular file if it exists.
 - `kujo package-install --frozen` verifies that the manifest and lockfile remain in sync without rewriting either file.
 - Package workflow imports use the same package-root-aware module resolution rules as ordinary runtime imports, so nested layouts under `src/` remain available on the default VM path.
 - Installations may add shared first-party source-module roots with the platform path-list environment variable `KUJO_MODULE_PATH`; local project roots and explicit paths retain precedence over locked Kennel package roots. `KUJO_MODULE_PATH` remains available for custom modules and non-Kennel workflows.
