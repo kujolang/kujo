@@ -529,6 +529,7 @@ impl Parser {
     }
 
     /// Parse the entire token stream and return statements only when no parse diagnostics exist.
+    #[allow(dead_code)] // Public library API; the CLI uses the diagnostic-preserving variant.
     pub fn parse(&mut self) -> Vec<Stmt> {
         let output = self.parse_with_diagnostics();
         if output.diagnostics.is_empty() {
