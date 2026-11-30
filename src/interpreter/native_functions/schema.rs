@@ -580,9 +580,9 @@ fn validate_object_keywords(
     state: &mut ValidationState,
     errors: &mut Vec<ValidationError>,
 ) -> Result<(), String> {
-    let Some(value_entries) = object_entries(value) else {
+    if value.dictionary_len().is_none() {
         return Ok(());
-    };
+    }
 
     if let Some(required) = get_key(schema, "required") {
         let Value::Array(required_names) = required else {
@@ -590,7 +590,7 @@ fn validate_object_keywords(
         };
         for required_name in required_names.iter() {
             let required_name = string_schema_value(required_name, "required")?;
-            if get_key(value, required_name).is_none() {
+            if value.dictionary_get(required_name).is_none() {
                 push_property_error(
                     state,
                     errors,
@@ -620,10 +620,10 @@ fn validate_object_keywords(
                     "requires schema for property '{property_name}' to be a dictionary"
                 ));
             }
-            if let Some(child_value) = get_key(value, &property_name) {
+            if let Some(child_value) = value.dictionary_get(&property_name) {
                 let child_path = join_path(instance_path, &property_name);
                 validate_schema(
-                    child_value,
+                    &child_value,
                     property_schema,
                     root_schema,
                     &child_path,
@@ -636,41 +636,41 @@ fn validate_object_keywords(
     }
 
     if let Some(additional) = get_key(schema, "additionalProperties") {
-        match additional {
-            Value::Bool(true) => {}
-            Value::Bool(false) => {
-                for (key, _) in value_entries {
-                    if properties.and_then(|properties| get_key(properties, &key)).is_none() {
-                        push_property_error(
-                            state,
-                            errors,
-                            instance_path,
-                            &key,
-                            "additionalProperties",
-                            ("additional property '", "' is not allowed"),
-                        )?;
-                    }
-                }
+        if matches!(additional, Value::Bool(true)) {
+            return Ok(());
+        }
+        if !matches!(additional, Value::Bool(false)) && !is_object_like(additional) {
+            return Err(
+                "requires 'additionalProperties' to be boolean or a dictionary schema".to_string()
+            );
+        }
+        let mut keys = value.dictionary_keys().expect("instance dictionary checked");
+        keys.sort_unstable();
+        for key in keys {
+            if properties.and_then(|properties| get_key(properties, &key)).is_some() {
+                continue;
             }
-            schema if is_object_like(schema) => {
-                for (key, child_value) in value_entries {
-                    if properties.and_then(|properties| get_key(properties, &key)).is_none() {
-                        let child_path = join_path(instance_path, &key);
-                        validate_schema(
-                            child_value,
-                            schema,
-                            root_schema,
-                            &child_path,
-                            depth + 1,
-                            state,
-                            errors,
-                        )?;
-                    }
-                }
-            }
-            _ => {
-                return Err("requires 'additionalProperties' to be boolean or a dictionary schema"
-                    .to_string())
+            if matches!(additional, Value::Bool(false)) {
+                push_property_error(
+                    state,
+                    errors,
+                    instance_path,
+                    &key,
+                    "additionalProperties",
+                    ("additional property '", "' is not allowed"),
+                )?;
+            } else {
+                let child = value.dictionary_get(&key).expect("instance key exists");
+                let child_path = join_path(instance_path, &key);
+                validate_schema(
+                    &child,
+                    additional,
+                    root_schema,
+                    &child_path,
+                    depth + 1,
+                    state,
+                    errors,
+                )?;
             }
         }
     }
@@ -817,7 +817,7 @@ fn unescape_json_pointer_segment(segment: &str) -> String {
 }
 
 fn object_entries(value: &Value) -> Option<Vec<(String, &Value)>> {
-    match value {
+    let mut entries: Vec<(_, _)> = match value {
         Value::Dict(map) => {
             Some(map.iter().map(|(key, value)| (key.as_ref().to_string(), value)).collect())
         }
@@ -838,7 +838,9 @@ fn object_entries(value: &Value) -> Option<Vec<(String, &Value)>> {
         Value::DenseIntDictInt(values) if values.is_empty() => Some(Vec::new()),
         Value::DenseIntDictIntFull(values) if values.is_empty() => Some(Vec::new()),
         _ => None,
-    }
+    }?;
+    entries.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+    Some(entries)
 }
 
 fn get_key<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
@@ -872,7 +874,7 @@ fn value_matches_type(value: &Value, expected: &str) -> bool {
     match expected {
         "null" => matches!(value, Value::Null),
         "boolean" => matches!(value, Value::Bool(_)),
-        "object" => is_object_like(value),
+        "object" => value.dictionary_len().is_some(),
         "array" => matches!(value, Value::Array(_)),
         "number" => numeric_value(value).is_some(),
         "integer" => {
@@ -933,6 +935,18 @@ fn json_values_equal_at_depth(
         if depth > MAX_SCHEMA_DEPTH {
             return Err(format!("exceeded schema recursion depth limit ({MAX_SCHEMA_DEPTH})"));
         }
+        if let (Some(left_len), Some(right_len)) = (left.dictionary_len(), right.dictionary_len()) {
+            if left_len != right_len {
+                return Ok(false);
+            }
+            let remaining = MAX_VALIDATION_NODES
+                .saturating_sub(state.visited_nodes + pending.len() + ancestor_pending + 1);
+            if left_len > remaining {
+                return Err(format!("exceeded validation node limit ({MAX_VALIDATION_NODES})"));
+            }
+        } else if left.dictionary_len().is_some() || right.dictionary_len().is_some() {
+            return Ok(false);
+        }
         let normalized_left = left.integer_dictionary_as_dict();
         let normalized_right = right.integer_dictionary_as_dict();
         if normalized_left.is_some() || normalized_right.is_some() {
@@ -972,21 +986,7 @@ fn json_values_equal_at_depth(
             }
             (a, b) if is_object_like(a) && is_object_like(b) => {
                 let entries = object_entries(a).expect("object checked");
-                let other_len = match b {
-                    Value::Dict(map) => map.len(),
-                    Value::FixedDict { keys, .. } => keys.len(),
-                    _ => unreachable!(),
-                };
-                if entries.len() != other_len {
-                    return Ok(false);
-                }
-                if entries.len()
-                    > MAX_VALIDATION_NODES
-                        .saturating_sub(state.visited_nodes + pending.len() + ancestor_pending)
-                {
-                    return Err(format!("exceeded validation node limit ({MAX_VALIDATION_NODES})"));
-                }
-                for (key, value) in entries {
+                for (key, value) in entries.into_iter().rev() {
                     let Some(other) = get_key(b, &key) else {
                         return Ok(false);
                     };
@@ -1208,6 +1208,42 @@ mod tests {
             "/name",
             "minLength",
         );
+    }
+
+    #[test]
+    fn optimized_integer_dictionaries_validate_like_plain_json_objects() {
+        let schema = d(vec![
+            ("type", s("object")),
+            ("required", a(vec![s("0"), s("1")])),
+            ("properties", d(vec![("1", d(vec![("type", s("null"))]))])),
+            ("additionalProperties", d(vec![("type", s("integer"))])),
+        ]);
+        let dense = Value::DenseIntDictInt(Arc::new(vec![Some(7), None]));
+        let full = Value::DenseIntDictIntFull(Arc::new(vec![7, 8]));
+        let plain = d(vec![("0", Value::Int(7)), ("1", Value::Int(8))]);
+        assert_valid(dense, schema.clone());
+        assert_eq!(
+            super::json_schema_validate(&full, &schema).unwrap(),
+            super::json_schema_validate(&plain, &schema).unwrap(),
+        );
+        assert_invalid(full, schema, "/1", "type");
+    }
+
+    #[test]
+    fn object_diagnostics_follow_key_order_across_representations() {
+        let fixed = Value::FixedDict {
+            keys: Arc::new(vec!["z".into(), "a".into()]),
+            values: Arc::new(vec![Value::Null, Value::Null]),
+        };
+        let plain = d(vec![("a", Value::Null), ("z", Value::Null)]);
+        let schema = d(vec![("additionalProperties", Value::Bool(false))]);
+        for instance in [&fixed, &plain] {
+            let errors = super::json_schema_validate(instance, &schema).unwrap();
+            assert_eq!(
+                errors.iter().map(|error| error.path.as_str()).collect::<Vec<_>>(),
+                ["/a", "/z"]
+            );
+        }
     }
 
     #[test]

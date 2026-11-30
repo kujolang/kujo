@@ -287,23 +287,62 @@ fn merge(paths: &[PathBuf], dest: &Path, fields: &[String]) -> Result<(), String
     let mut heap = BinaryHeap::new();
     for (i, r) in readers.iter_mut().enumerate() {
         if let Some(line) = line_read(r, FILE_MAX as usize)? {
-            heap.push(Reverse((sort_key(&line, fields)?, line, i)));
+            heap.push(Reverse((sort_key(&line, fields)?, i, line)));
         }
     }
     let mut out = BufWriter::new(File::create(dest).map_err(io)?);
-    while let Some(Reverse((_, line, i))) = heap.pop() {
+    // Runs cover consecutive ranges of input. On ties, exhaust the earlier
+    // run first so every merge preserves the stable order of the chunk sort.
+    while let Some(Reverse((_, i, line))) = heap.pop() {
         out.write_all(line.as_bytes()).map_err(io)?;
         if let Some(line) = line_read(&mut readers[i], FILE_MAX as usize)? {
-            heap.push(Reverse((sort_key(&line, fields)?, line, i)));
+            heap.push(Reverse((sort_key(&line, fields)?, i, line)));
         }
     }
     out.flush().map_err(io)
 }
+
+const SORT_BATCH_RUNS: usize = 32;
+
+fn collapse_sort_runs(
+    mut paths: Vec<PathBuf>,
+    directory: &Path,
+    fields: &[String],
+    fan_in: usize,
+    next_run: &mut usize,
+) -> Result<PathBuf, String> {
+    while paths.len() > 1 {
+        let mut next = Vec::new();
+        for group in paths.chunks(fan_in) {
+            if let [path] = group {
+                next.push(path.clone());
+                continue;
+            }
+            let target = directory.join(format!("merge-{next_run}"));
+            *next_run += 1;
+            merge(group, &target, fields)?;
+            for path in group {
+                fs::remove_file(path).map_err(io)?;
+            }
+            next.push(target);
+        }
+        paths = next;
+    }
+    if let Some(path) = paths.pop() {
+        return Ok(path);
+    }
+    let output = directory.join("empty");
+    File::create(&output).map_err(io)?;
+    Ok(output)
+}
+
 fn sort_file(source: &Path, dest: &Path, fields: Vec<String>, budget: usize) -> Result<(), String> {
     let temporary = tempfile::tempdir_in(dest.parent().unwrap_or(Path::new("."))).map_err(io)?;
     let mut reader =
         BufReader::new(LimitedReader { inner: regular(source, FILE_MAX)?, remaining: FILE_MAX });
-    let mut paths = Vec::new();
+    let mut levels: Vec<Vec<PathBuf>> = Vec::new();
+    let mut next_chunk = 0;
+    let mut next_merge = 0;
     let mut eof = false;
     let mut largest_record = 1;
     while !eof {
@@ -329,31 +368,45 @@ fn sort_file(source: &Path, dest: &Path, fields: Vec<String>, budget: usize) -> 
             break;
         }
         rows.sort_by(|a, b| a.0.cmp(&b.0));
-        let path = temporary.path().join(format!("chunk-{}", paths.len()));
+        let path = temporary.path().join(format!("chunk-{next_chunk}"));
+        next_chunk += 1;
         let mut output = BufWriter::new(File::create(&path).map_err(io)?);
         for (_, line) in rows {
             output.write_all(line.as_bytes()).map_err(io)?
         }
         output.flush().map_err(io)?;
-        paths.push(path);
-    }
-    let fan_in = (budget / largest_record).clamp(2, 32);
-    let mut generation = 0;
-    while paths.len() > fan_in {
-        let mut next = Vec::new();
-        for (i, group) in paths.chunks(fan_in).enumerate() {
-            let target = temporary.path().join(format!("merge-{generation}-{i}"));
-            merge(group, &target, &fields)?;
-            next.push(target);
-            for p in group {
-                fs::remove_file(p).map_err(io)?
+        drop(output);
+
+        // Compact consecutive runs as they arrive. Each level retains at
+        // most 31 runs regardless of the number of input chunks.
+        let fan_in = (budget / largest_record).clamp(2, SORT_BATCH_RUNS);
+        let mut run = path;
+        for level in 0.. {
+            if level == levels.len() {
+                levels.push(Vec::new());
             }
+            let batch = &mut levels[level];
+            batch.push(run);
+            if batch.len() < SORT_BATCH_RUNS {
+                break;
+            }
+            run = collapse_sort_runs(
+                std::mem::take(batch),
+                temporary.path(),
+                &fields,
+                fan_in,
+                &mut next_merge,
+            )?;
         }
-        paths = next;
-        generation += 1;
     }
-    let output = temporary.path().join("sorted");
-    merge(&paths, &output, &fields)?;
+    // Higher levels cover earlier input ranges. Keep that order for ties.
+    let output = collapse_sort_runs(
+        levels.into_iter().rev().flatten().collect(),
+        temporary.path(),
+        &fields,
+        (budget / largest_record).clamp(2, SORT_BATCH_RUNS),
+        &mut next_merge,
+    )?;
     // Hard-link gives atomic no-replace publication for this regular-file result.
     fs::hard_link(&output, dest).map_err(io)?;
     Ok(())
@@ -1160,6 +1213,41 @@ mod tests {
         assert!(result.starts_with("{\"key\":\"0000\"}"));
         assert!(result.ends_with("{\"key\":\"1099\"}\n"));
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+        assert!(sort_file(&input, &output, vec!["key".into()], 1).is_err());
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn external_sort_preserves_input_order_for_equal_keys_at_every_budget() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("input");
+        let rows = (0..1030)
+            .rev()
+            .map(|index| {
+                (index % 2, format!("{{\"key\":{},\"index\":\"{index:02}\"}}\n", index % 2))
+            })
+            .collect::<Vec<_>>();
+        let make_json = |(_, row): &(usize, String)| row.clone();
+        fs::write(&input, rows.iter().map(make_json).collect::<String>()).unwrap();
+        let expected = (0..2)
+            .flat_map(|key| rows.iter().filter(move |(row_key, _)| *row_key == key))
+            .map(make_json)
+            .collect::<String>();
+        for budget in [1, 100, 65_536] {
+            let output = dir.path().join(format!("output-{budget}"));
+            sort_file(&input, &output, vec!["key".into()], budget).unwrap();
+            assert_eq!(fs::read_to_string(output).unwrap(), expected, "budget {budget}");
+        }
+    }
+
+    #[test]
+    fn external_sort_publishes_empty_input_without_replacing_the_destination() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("input");
+        let output = dir.path().join("output");
+        fs::write(&input, "").unwrap();
+        sort_file(&input, &output, vec!["key".into()], 1).unwrap();
+        assert_eq!(fs::read_to_string(&output).unwrap(), "");
         assert!(sort_file(&input, &output, vec!["key".into()], 1).is_err());
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
     }

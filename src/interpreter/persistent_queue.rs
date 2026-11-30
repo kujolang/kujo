@@ -45,11 +45,10 @@ impl Drop for Node {
     fn drop(&mut self) {
         // Releasing a long unique spine must not recurse once per queue item.
         let mut next = self.next.take();
-        while let Some(link) = next {
-            match Arc::try_unwrap(link) {
-                Ok(mut node) => next = node.next.take(),
-                Err(_) => break,
-            }
+        // Consume each reference atomically. With try_unwrap, two concurrent
+        // releasers can both fail and the final Err drop reenters Node::drop.
+        while let Some(mut node) = next.and_then(Arc::into_inner) {
+            next = node.next.take();
         }
     }
 }
@@ -157,6 +156,30 @@ mod tests {
     fn long_spines_drop_without_recursive_stack_growth() {
         let q: PersistentQueue = (0..100_000).map(Value::Int).collect();
         drop(q);
+    }
+
+    #[test]
+    fn concurrent_drops_release_shared_suffix_on_small_stacks() {
+        let suffix: PersistentStack = (0..40_000).map(Value::Int).collect();
+        let tail = Arc::downgrade(suffix.top.as_ref().unwrap());
+        let mut left = suffix.clone();
+        let mut right = suffix;
+        left.push(Value::Int(-1));
+        right.push(Value::Int(-2));
+        let barrier = std::sync::Barrier::new(2);
+        std::thread::scope(|scope| {
+            for stack in [left, right] {
+                let barrier = &barrier;
+                std::thread::Builder::new()
+                    .stack_size(128 * 1024)
+                    .spawn_scoped(scope, move || {
+                        barrier.wait();
+                        drop(stack);
+                    })
+                    .unwrap();
+            }
+        });
+        assert!(tail.upgrade().is_none());
     }
     #[test]
     fn depth_metadata_tracks_removal_and_preserves_snapshots() {
