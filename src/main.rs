@@ -1185,7 +1185,7 @@ fn write_package_lockfile(manifest: &Path, lockfile: &Path, text: &str) -> std::
     let mut builder = tempfile::Builder::new();
     builder.prefix(".kujo-lockfile-");
     #[cfg(unix)]
-    {
+    if permissions.is_none() {
         use std::os::unix::fs::PermissionsExt;
         builder.permissions(fs::Permissions::from_mode(0o666));
     }
