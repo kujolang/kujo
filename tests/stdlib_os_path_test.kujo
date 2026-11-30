@@ -1,6 +1,10 @@
 # Standard Library Tests: OS and Path Modules
 # Tests for operating system and path manipulation functions
 
+let fixture_root := os_getcwd()
+let fixture_directory := create_temp_dir(fixture_root, "kujo_os_path_")
+os_chdir(fixture_directory)
+
 print("=== OS and Path Module Tests ===")
 test_count := 0
 passed := 0
@@ -271,3 +275,6 @@ if (test_count == passed) {
     print("  Status: ✗ SOME TESTS FAILED")
 }
 print(repeat("=", 50))
+
+os_chdir(fixture_root)
+os_rmdir(fixture_directory)

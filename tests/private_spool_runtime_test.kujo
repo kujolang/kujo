@@ -1,7 +1,5 @@
-let directory := "tmp/private_spool_runtime"
-if path_exists(directory) == false { create_dir(directory) }
+let directory := create_temp_dir(os_getcwd(), "kujo_private_spool_")
 let path := directory + "/message.eml"
-if path_exists(path) { delete_file(path) }
 
 let spool := io_private_spool_open(path,16,384)
 assert(type(spool) == "privatespool","private spool handle type")
@@ -22,4 +20,5 @@ try { io_private_spool_finish(spool) }
 except error { second_finish_rejected = true }
 assert(second_finish_rejected,"finish is single-use")
 delete_file(path)
+os_rmdir(directory)
 print("private spool runtime tests: 8 passed")
