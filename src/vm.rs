@@ -10826,6 +10826,7 @@ mod tests {
             .contains("non-struct value"));
     }
 
+    #[cfg(feature = "runtime-jit")]
     #[test]
     fn test_validate_jit_supported_surfaces_reports_unsupported_opcode() {
         let chunk = compile_chunk(
@@ -10863,6 +10864,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "runtime-jit")]
     #[test]
     fn test_jit_supported_function_call_path_matches_interpreter_result() {
         let chunk = compile_chunk(

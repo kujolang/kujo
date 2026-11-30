@@ -6,6 +6,12 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Publish package lockfile updates atomically and reject destinations that alias the manifest.
+- Preserve input order for equal JSONL sort keys and merge temporary runs during ingestion.
+- Validate dense integer dictionaries consistently with other JSON objects and order property diagnostics by key.
+- Apply the decoded string limit to escapes and emit line-local semantic tokens for interpolated strings.
+- Release shared queue and stack nodes iteratively when the final owners drop them concurrently.
+- Report parse errors and interpreter runtime errors in benchmarks. Mark JIT benchmarks unavailable when the build disables JIT.
 - Sort each valid JSON dictionary once and retain deterministic error order for invalid input.
 - Count ASCII and UTF-8 token weights with less scanning and reuse compact, already-normalized context messages.
 - Keep manual release builds upload-only, validate artifact names, and verify the exact installed version in the Setup Kujo action.

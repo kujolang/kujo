@@ -94,6 +94,10 @@ impl BenchmarkRunner {
     /// Run benchmark in JIT mode
     pub fn run_jit(&self, name: &str, code: &str) -> BenchmarkResult {
         let mut result = BenchmarkResult::new(name.to_string(), ExecutionMode::JIT);
+        if !cfg!(feature = "runtime-jit") {
+            result.set_error("JIT is disabled in this build (enable runtime-jit)".to_string());
+            return result;
+        }
 
         // Warmup
         for _ in 0..self.warmup_runs {
@@ -122,31 +126,19 @@ impl BenchmarkRunner {
 
     /// Execute code in interpreter mode
     fn execute_interpreter(&self, code: &str) -> Result<(), String> {
-        let tokens = lexer::tokenize(code).map_err(|diagnostics| {
-            format!(
-                "Lexing error: {}",
-                diagnostics.first().map(|d| d.message.as_str()).unwrap_or("unknown error")
-            )
-        })?;
-        let mut parser = Parser::new(tokens);
-        let ast = parser.parse();
+        let ast = parse_benchmark_source(code)?;
 
         let mut interpreter = Interpreter::new();
         interpreter.eval_stmts(&ast);
-
+        if let Some(Value::Error(message)) = interpreter.return_value {
+            return Err(format!("Interpreter error: {message}"));
+        }
         Ok(())
     }
 
     /// Execute code in VM mode
     fn execute_vm(&self, code: &str) -> Result<(), String> {
-        let tokens = lexer::tokenize(code).map_err(|diagnostics| {
-            format!(
-                "Lexing error: {}",
-                diagnostics.first().map(|d| d.message.as_str()).unwrap_or("unknown error")
-            )
-        })?;
-        let mut parser = Parser::new(tokens);
-        let ast = parser.parse();
+        let ast = parse_benchmark_source(code)?;
 
         // Compile AST to bytecode
         use crate::compiler::Compiler;
@@ -165,14 +157,7 @@ impl BenchmarkRunner {
 
     /// Execute code in JIT mode
     fn execute_jit(&self, code: &str) -> Result<(), String> {
-        let tokens = lexer::tokenize(code).map_err(|diagnostics| {
-            format!(
-                "Lexing error: {}",
-                diagnostics.first().map(|d| d.message.as_str()).unwrap_or("unknown error")
-            )
-        })?;
-        let mut parser = Parser::new(tokens);
-        let ast = parser.parse();
+        let ast = parse_benchmark_source(code)?;
 
         // Compile AST to bytecode
         use crate::compiler::Compiler;
@@ -219,24 +204,46 @@ impl BenchmarkRunner {
 
     /// Run all benchmarks in a directory
     pub fn run_directory(&self, dir: PathBuf) -> Vec<(String, Vec<BenchmarkResult>)> {
-        let mut results = Vec::new();
-
-        if let Ok(entries) = std::fs::read_dir(&dir) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.extension().and_then(|s| s.to_str()) == Some("kujo") {
-                    let name =
-                        path.file_stem().and_then(|s| s.to_str()).unwrap_or("unknown").to_string();
-                    if let Ok(code) = std::fs::read_to_string(&path) {
-                        let bench_results = self.run_benchmark(&name, &code);
-                        results.push((name, bench_results));
-                    }
-                }
+        let entries = match std::fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(error) => {
+                let name = dir.display().to_string();
+                let mut result = BenchmarkResult::new(name.clone(), ExecutionMode::Interpreter);
+                result.set_error(format!("Failed to read benchmark directory: {error}"));
+                return vec![(name, vec![result])];
             }
-        }
-
-        results
+        };
+        let mut paths = entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| {
+                path.extension().and_then(|s| s.to_str()) == Some("kujo") && !path.is_dir()
+            })
+            .collect::<Vec<_>>();
+        paths.sort();
+        paths
+            .into_iter()
+            .map(|path| {
+                let name =
+                    path.file_stem().and_then(|s| s.to_str()).unwrap_or("unknown").to_string();
+                (name, self.run_file(path))
+            })
+            .collect()
     }
+}
+
+fn parse_benchmark_source(code: &str) -> Result<Vec<crate::ast::Stmt>, String> {
+    let tokens = lexer::tokenize(code).map_err(|diagnostics| {
+        format!(
+            "Lexing error: {}",
+            diagnostics.first().map(|d| d.message.as_str()).unwrap_or("unknown error")
+        )
+    })?;
+    let output = Parser::new(tokens).parse_with_diagnostics();
+    if let Some(first) = output.diagnostics.first() {
+        return Err(format!("Parse error: {}", first.message));
+    }
+    Ok(output.stmts)
 }
 
 impl Default for BenchmarkRunner {
@@ -264,17 +271,40 @@ mod tests {
     }
 
     #[test]
-    fn test_benchmark_error_handling() {
-        let runner = BenchmarkRunner::new();
-        // Simple valid code - the interpreter doesn't throw catchable errors
-        // in the way we'd need for this test pattern
-        let code = "let x := 5";
-
-        let result = runner.run_interpreter("simple_test", code);
-        assert!(result.success);
-        assert!(result.samples.len() > 0);
+    fn invalid_benchmarks_report_errors_instead_of_successful_samples() {
+        let runner = BenchmarkRunner::new().with_iterations(2).with_warmup(0);
+        for result in runner.run_benchmark("parse-error", "let x :=") {
+            let error = result.error.as_deref().expect("invalid mode result needs an error");
+            let expected =
+                if matches!(result.mode, ExecutionMode::JIT) && !cfg!(feature = "runtime-jit") {
+                    "JIT is disabled"
+                } else {
+                    "Parse error"
+                };
+            assert!(error.contains(expected), "{error}");
+            assert!(!result.success);
+            assert!(result.samples.is_empty());
+        }
+        let result = runner.run_interpreter("runtime-error", "print(missing_name)");
+        assert!(!result.success);
+        assert!(result.samples.is_empty());
+        assert!(result.error.unwrap().contains("Undefined variable: missing_name"));
     }
 
+    #[test]
+    fn benchmark_directory_orders_results_and_reports_source_read_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("z.kujo"), [0xff]).unwrap();
+        std::fs::write(dir.path().join("a.kujo"), "let x := 5").unwrap();
+        let runner = BenchmarkRunner::new().with_iterations(1).with_warmup(0);
+        let outcomes = runner.run_directory(dir.path().to_path_buf());
+        assert_eq!(outcomes.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(), ["a", "z"]);
+        assert!(outcomes[0].1[0].success);
+        assert!(outcomes[1].1[0].error.as_deref().unwrap().contains("Failed to read file"));
+        assert!(!runner.run_directory(dir.path().join("missing"))[0].1[0].success);
+    }
+
+    #[cfg(feature = "runtime-jit")]
     #[test]
     fn jit_benchmark_preflights_unsupported_bytecode_without_panicking() {
         let runner = BenchmarkRunner::new().with_iterations(1).with_warmup(0);
