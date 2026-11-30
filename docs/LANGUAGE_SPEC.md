@@ -52,6 +52,7 @@ Contextual constructors `Ok`, `Err`, `Some`, and `None` are identifiers in token
 Lexing failures are reported as structured diagnostics with source location metadata.
 Malformed source must not be silently accepted as valid tokens.
 Current lexer diagnostics include invalid character, null byte, unterminated string, unterminated block comment, invalid escape, malformed numeric literal, numeric overflow, and identifier/string/numeric token-length limit violations.
+The string-literal limit counts decoded Unicode scalar values in each text segment between interpolations. An escaped character counts as one scalar.
 
 Lexical example:
 

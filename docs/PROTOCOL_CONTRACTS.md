@@ -54,7 +54,7 @@ Used by:
 
 Required advanced-metadata fields:
 
-- semantic tokens: `result.data` encoded in 5-field relative tuples (`deltaLine`, `deltaStart`, `length`, `tokenType`, `tokenModifiers`)
+- semantic tokens: `result.data` encoded in 5-field relative tuples (`deltaLine`, `deltaStart`, `length`, `tokenType`, `tokenModifiers`). Token spans use the original UTF-16 source coordinates. Multiline interpolated strings emit a separate range on each nonempty line.
 - inlay hints: `position` + `label` (with optional `kind`)
 - code lenses: `range` + `command.title` + `command.command`
 

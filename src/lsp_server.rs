@@ -1486,30 +1486,18 @@ fn token_type_index(kind: &TokenKind) -> Option<u32> {
     }
 }
 
-fn token_source_length(source: &str, token: &Token) -> Option<usize> {
+fn token_source<'a>(
+    source: &'a str,
+    token: &Token,
+    string_ends: &mut impl Iterator<Item = usize>,
+) -> Option<&'a str> {
     let tail = source.get(token.byte_offset..)?;
-    let raw = match &token.kind {
+    match &token.kind {
         TokenKind::Identifier(name) | TokenKind::Keyword(name) | TokenKind::Operator(name) => {
-            tail.get(..name.len())?
+            tail.get(..name.len())
         }
         TokenKind::String(_) | TokenKind::InterpolatedString(_) => {
-            let mut escaped = false;
-            let mut end = None;
-            for (index, character) in tail.char_indices().skip(1) {
-                if escaped {
-                    escaped = false;
-                    continue;
-                }
-                if character == '\\' {
-                    escaped = true;
-                    continue;
-                }
-                if character == '"' {
-                    end = Some(index + character.len_utf8());
-                    break;
-                }
-            }
-            tail.get(..end?)?
+            source.get(token.byte_offset..string_ends.next()?)
         }
         TokenKind::Int(_) | TokenKind::Float(_) => {
             let bytes = tail.as_bytes();
@@ -1521,25 +1509,25 @@ fn token_source_length(source: &str, token: &Token) -> Option<usize> {
                 byte_len +=
                     bytes[byte_len..].iter().take_while(|byte| byte.is_ascii_digit()).count();
             }
-            tail.get(..byte_len)?
+            tail.get(..byte_len)
         }
         TokenKind::Bool(value) => {
             let text = if *value { "true" } else { "false" };
-            tail.get(..text.len())?
+            tail.get(..text.len())
         }
-        TokenKind::Punctuation(character) => tail.get(..character.len_utf8())?,
-        TokenKind::Eof => return None,
-    };
-
-    Some(raw.encode_utf16().count())
+        TokenKind::Punctuation(character) => tail.get(..character.len_utf8()),
+        TokenKind::Eof => None,
+    }
 }
 
 fn collect_semantic_token_data(source: &str) -> Vec<u32> {
-    let tokens = match lexer::tokenize(source) {
+    let mut string_ends = Vec::new();
+    let tokens = match lexer::tokenize_with_string_ends(source, &mut string_ends) {
         Ok(tokens) => tokens,
         Err(_) => return Vec::new(),
     };
 
+    let mut string_ends = string_ends.into_iter();
     let mut encoded = Vec::new();
     let mut previous_line = 0usize;
     let mut previous_start = 0usize;
@@ -1549,35 +1537,45 @@ fn collect_semantic_token_data(source: &str) -> Vec<u32> {
         let Some(token_type) = token_type_index(&token.kind) else {
             continue;
         };
-        let Some(length) = token_source_length(source, token) else {
+        let Some(raw) = token_source(source, token, &mut string_ends) else {
             continue;
         };
-        if length == 0 {
-            continue;
-        }
-
-        let line_zero = zero_based(token.line);
         // Lexer offsets are ordered. Visit each gap once, resetting the
         // column after the last newline even if skipped tokens span lines.
         let gap = &source[previous_offset..token.byte_offset];
-        let start_zero = if let Some((_, line_prefix)) = gap.rsplit_once('\n') {
+        let mut start_zero = if let Some((_, line_prefix)) = gap.rsplit_once(['\r', '\n']) {
             line_prefix.encode_utf16().count()
         } else {
             previous_start + gap.encode_utf16().count()
         };
-        let delta_line = line_zero.saturating_sub(previous_line);
-        let delta_start =
-            if delta_line == 0 { start_zero.saturating_sub(previous_start) } else { start_zero };
-
-        encoded.push(delta_line as u32);
-        encoded.push(delta_start as u32);
-        encoded.push(length as u32);
-        encoded.push(token_type);
-        encoded.push(0);
-
-        previous_line = line_zero;
-        previous_start = start_zero;
-        previous_offset = token.byte_offset;
+        let mut offset = token.byte_offset;
+        // Clients can decode line-local tokens without multiline support.
+        let mut line_zero = zero_based(token.line);
+        let mut parts = raw.split_inclusive(['\r', '\n']).peekable();
+        while let Some(part) = parts.next() {
+            let text = part.trim_end_matches(['\r', '\n']);
+            if !text.is_empty() {
+                let delta_line = line_zero - previous_line;
+                let delta_start =
+                    if delta_line == 0 { start_zero - previous_start } else { start_zero };
+                encoded.extend([
+                    delta_line as u32,
+                    delta_start as u32,
+                    text.encode_utf16().count() as u32,
+                    token_type,
+                    0,
+                ]);
+                previous_line = line_zero;
+                previous_start = start_zero;
+                previous_offset = offset;
+            }
+            offset += part.len();
+            if part.ends_with('\r') && parts.next_if_eq(&"\n").is_some() {
+                offset += 1;
+            }
+            line_zero += 1;
+            start_zero = 0;
+        }
     }
 
     encoded
@@ -2312,6 +2310,20 @@ mod tests {
                 2, 2, 5, 8, 0, // indented print
                 0, 6, 4, 18, 0, // "ok"
                 0, 6, 4, 15, 0, // true
+            ]
+        );
+    }
+
+    #[test]
+    fn semantic_tokens_cover_multiline_interpolation_with_inner_quotes() {
+        let encoded = super::collect_semantic_token_data("print(\"${\r\n\r\n\"😀\"}\", 7)");
+        assert_eq!(
+            encoded,
+            [
+                0, 0, 5, 8, 0, // print
+                0, 6, 3, 18, 0, // opening quote and interpolation opener
+                2, 0, 6, 18, 0, // quoted emoji, interpolation closer, closing quote
+                0, 8, 1, 19, 0, // 7
             ]
         );
     }

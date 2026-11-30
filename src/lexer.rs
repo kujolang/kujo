@@ -126,14 +126,25 @@ pub fn tokenize_with_file(
     source: &str,
     file: Option<&str>,
 ) -> Result<Vec<Token>, Vec<LexerDiagnostic>> {
-    tokenize_with_diagnostics_and_file(source, file).into_result()
+    tokenize_with_diagnostics_and_file(source, file, None).into_result()
 }
 
 pub fn tokenize_with_diagnostics(source: &str) -> LexOutput {
-    tokenize_with_diagnostics_and_file(source, None)
+    tokenize_with_diagnostics_and_file(source, None, None)
 }
 
-fn tokenize_with_diagnostics_and_file(source: &str, file: Option<&str>) -> LexOutput {
+pub(crate) fn tokenize_with_string_ends(
+    source: &str,
+    string_ends: &mut Vec<usize>,
+) -> Result<Vec<Token>, Vec<LexerDiagnostic>> {
+    tokenize_with_diagnostics_and_file(source, None, Some(string_ends)).into_result()
+}
+
+fn tokenize_with_diagnostics_and_file(
+    source: &str,
+    file: Option<&str>,
+    mut string_ends: Option<&mut Vec<usize>>,
+) -> LexOutput {
     let chars: Vec<char> = source.chars().collect();
     let mut offsets = Vec::with_capacity(chars.len());
     let mut byte_offset = 0usize;
@@ -330,6 +341,13 @@ fn tokenize_with_diagnostics_and_file(source: &str, file: Option<&str>) -> LexOu
                         while let Some(inner) = peek(&chars, idx) {
                             bump(&chars, &mut idx);
                             advance_position(inner, &mut line, &mut col);
+                            if inner == '\r' && peek(&chars, idx) == Some('\n') {
+                                // Keep the original expression text while
+                                // counting its CRLF as one source newline.
+                                bump(&chars, &mut idx);
+                                expr.push_str("\r\n");
+                                continue;
+                            }
                             if inner == '{' {
                                 brace_depth += 1;
                                 expr.push(inner);
@@ -377,26 +395,24 @@ fn tokenize_with_diagnostics_and_file(source: &str, file: Option<&str>) -> LexOu
                         advance_position(ch, &mut line, &mut col);
                         current_text.push(ch);
                         current_text_chars += 1;
+                    }
 
-                        if !string_too_long_reported
-                            && current_text_chars > MAX_STRING_LITERAL_LENGTH
-                        {
-                            string_too_long_reported = true;
-                            string_error = true;
-                            push_diag(
-                                &mut diagnostics,
-                                LexerDiagnosticKind::StringLiteralTooLong,
-                                format!(
-                                    "String literal exceeds max length of {} characters",
-                                    MAX_STRING_LITERAL_LENGTH
-                                ),
-                                start_line,
-                                start_col,
-                                start_offset,
-                                file,
-                            );
-                            // Continue consuming until closing quote for recovery.
-                        }
+                    if !string_too_long_reported && current_text_chars > MAX_STRING_LITERAL_LENGTH {
+                        string_too_long_reported = true;
+                        string_error = true;
+                        push_diag(
+                            &mut diagnostics,
+                            LexerDiagnosticKind::StringLiteralTooLong,
+                            format!(
+                                "String literal exceeds max length of {} characters",
+                                MAX_STRING_LITERAL_LENGTH
+                            ),
+                            start_line,
+                            start_col,
+                            start_offset,
+                            file,
+                        );
+                        // Continue consuming until closing quote for recovery.
                     }
                 }
 
@@ -427,6 +443,9 @@ fn tokenize_with_diagnostics_and_file(source: &str, file: Option<&str>) -> LexOu
                         TokenKind::String(current_text)
                     };
                     push_token(&mut tokens, kind, start_line, start_col, start_offset);
+                    if let Some(ends) = string_ends.as_deref_mut() {
+                        ends.push(current_offset(&offsets, idx, source.len()));
+                    }
                 }
             }
             '0'..='9' => {
@@ -1126,6 +1145,18 @@ mod tests {
         assert_eq!(output.diagnostics[0].kind, LexerDiagnosticKind::StringLiteralTooLong);
         assert_eq!((output.diagnostics[0].line, output.diagnostics[0].column), (1, 1));
         assert_eq!(output.tokens[0].kind, TokenKind::Int(7));
+    }
+
+    #[test]
+    fn escaped_characters_obey_the_same_segment_limit() {
+        let escaped = "\\n".repeat(MAX_STRING_LITERAL_LENGTH);
+        assert!(tokenize(&format!("\"{escaped}\"")).is_ok());
+        for ending in ["\"", "${1}\""] {
+            let output = tokenize_with_diagnostics(&format!("\"{escaped}\\t{ending} 7"));
+            assert_eq!(output.diagnostics.len(), 1);
+            assert_eq!(output.diagnostics[0].kind, LexerDiagnosticKind::StringLiteralTooLong);
+            assert_eq!(output.tokens[0].kind, TokenKind::Int(7));
+        }
     }
 
     #[test]
