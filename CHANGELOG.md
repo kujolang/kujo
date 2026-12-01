@@ -6,6 +6,12 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Lint source with one lexer pass and reuse the preceding line and delimiter state instead of rescanning source.
+- Build DocGen gap context from one line table per file and find literal call-site matches in one pass.
+- Render native Markdown into one output buffer while borrowing unchanged inline text.
+- Reuse CSV record buffers and share parsed header keys. Order export cells through one column index.
+- Stage vector top-k scores from a contiguous matrix and skip matrix allocation when scoring is unnecessary.
+
 - Share editor binding analysis across definition, references, and rename. Handle generator names, anonymous parameters, and loop and exception bindings, keep member accesses out of local rename edits, and reject binding conflicts and incomplete interpolation renames.
 - Index editor scopes without copying the ancestor chain for every token. Stream CLI rename edits over the original source and cap unopened LSP document reads at 8 MiB.
 - Bound DocGen file discovery and actual source reads, reuse source buffers for gap analysis, and publish cache entries atomically.
