@@ -113,7 +113,7 @@ Vector math contract (`vec_dot` / `vec_norm` / `vec_normalize` / `vec_cosine` / 
 - `vec_top_k` scores rows by cosine similarity, returns dictionaries `{index, score}`, sorts by descending score with stable ascending-index tie-breaks, and returns all rows when `k` exceeds row count.
 - Vectors are capped at `100,000` dimensions; matrices are capped at `100,000` rows and `5,000,000` cells. Non-finite inputs or non-finite results return `Value::Error`.
 - `vec_top_k` uses Rayon parallel scoring for large matrices and orders only the selected rows when `k` is smaller than the matrix. Vector helpers have no capability gate and do not store or index vectors.
-- `vec_top_k` scales the query once per call and accumulates each row's cosine products in dimension order. Matrix validation still runs when `k` is zero.
+- `vec_top_k` scales the query once per call and accumulates each row's cosine products in dimension order. It validates the complete matrix for `k = 0` and zero queries without staging the matrix for scoring.
 
 Token estimation contract (`ai_count_tokens` / `ai_fit_context`):
 

@@ -115,32 +115,39 @@ fn handle_vec_top_k(arg_values: &[Value]) -> Value {
         Ok(vector) => vector,
         Err(error) => return error,
     };
-    let matrix = match numeric_matrix("vec_top_k", "matrix", &arg_values[1], query.len()) {
+    let k = non_negative_usize("vec_top_k", "k", &arg_values[2]);
+    let score_rows = k.as_ref().is_ok_and(|k| *k > 0) && query.iter().any(|value| *value != 0.0);
+    let (cells, row_count) = match numeric_matrix(&arg_values[1], query.len(), score_rows) {
         Ok(matrix) => matrix,
         Err(error) => return error,
     };
-    let k = match non_negative_usize("vec_top_k", "k", &arg_values[2]) {
+    let k = match k {
         Ok(k) => k,
         Err(error) => return error,
     };
-
-    let limit = k.min(matrix.len());
+    let limit = k.min(row_count);
     if limit == 0 {
         return Value::Array(Arc::new(Vec::new()));
     }
-
-    let mut scored = top_k_scores(query, &matrix);
-    if scored.iter().any(|(_, score)| !score.is_finite()) {
-        return Value::Error("vec_top_k() score is not finite; reduce input magnitude".to_string());
-    }
-    let score_order = |left: &(usize, f64), right: &(usize, f64)| {
-        right.1.total_cmp(&left.1).then_with(|| left.0.cmp(&right.0))
+    let scored = if score_rows {
+        let mut scored = top_k_scores(query, &cells);
+        if scored.iter().any(|(_, score)| !score.is_finite()) {
+            return Value::Error(
+                "vec_top_k() score is not finite; reduce input magnitude".to_string(),
+            );
+        }
+        let score_order = |left: &(usize, f64), right: &(usize, f64)| {
+            right.1.total_cmp(&left.1).then_with(|| left.0.cmp(&right.0))
+        };
+        if limit < scored.len() {
+            scored.select_nth_unstable_by(limit, score_order);
+            scored.truncate(limit);
+        }
+        scored.sort_unstable_by(score_order);
+        scored
+    } else {
+        (0..limit).map(|index| (index, 0.0)).collect()
     };
-    if limit < scored.len() {
-        scored.select_nth_unstable_by(limit, score_order);
-        scored.truncate(limit);
-    }
-    scored.sort_unstable_by(score_order);
 
     let index_key = Arc::<str>::from("index");
     let score_key = Arc::<str>::from("score");
@@ -156,16 +163,13 @@ fn handle_vec_top_k(arg_values: &[Value]) -> Value {
     Value::Array(Arc::new(entries))
 }
 
-fn top_k_scores(mut query: Vec<f64>, matrix: &[Vec<f64>]) -> Vec<(usize, f64)> {
+fn top_k_scores(mut query: Vec<f64>, cells: &[f64]) -> Vec<(usize, f64)> {
     // Scale the query once. Each row still accumulates products in input order.
     let query_norm = ScaledNorm::new(&query);
-    if query_norm.scale == 0.0 {
-        return (0..matrix.len()).map(|index| (index, 0.0)).collect();
-    }
     for value in &mut query {
         *value /= query_norm.scale;
     }
-    let score = |(index, row): (usize, &Vec<f64>)| {
+    let score = |(index, row): (usize, &[f64])| {
         let row_norm = ScaledNorm::new(row);
         if row_norm.scale == 0.0 {
             return (index, 0.0);
@@ -174,10 +178,11 @@ fn top_k_scores(mut query: Vec<f64>, matrix: &[Vec<f64>]) -> Vec<(usize, f64)> {
         let cosine = (scaled_dot / (query_norm.length * row_norm.length)).clamp(-1.0, 1.0);
         (index, cosine)
     };
-    if matrix.len() >= VEC_TOP_K_PARALLEL_THRESHOLD {
-        matrix.par_iter().enumerate().map(score).collect()
+    let dimensions = query.len();
+    if cells.len() / dimensions >= VEC_TOP_K_PARALLEL_THRESHOLD {
+        cells.par_chunks_exact(dimensions).enumerate().map(score).collect()
     } else {
-        matrix.iter().enumerate().map(score).collect()
+        cells.chunks_exact(dimensions).enumerate().map(score).collect()
     }
 }
 
@@ -186,6 +191,18 @@ fn numeric_vector(
     arg_name: impl Display + Copy,
     value: &Value,
 ) -> Result<Vec<f64>, Value> {
+    vector_values(function, arg_name, value)?
+        .iter()
+        .enumerate()
+        .map(|(index, value)| finite_number(function, arg_name, index, value))
+        .collect()
+}
+
+fn vector_values<'a>(
+    function: &str,
+    arg_name: impl Display,
+    value: &'a Value,
+) -> Result<&'a [Value], Value> {
     let Value::Array(values) = value else {
         return Err(Value::Error(format!(
             "{function}() expects '{arg_name}' to be an array of finite numbers"
@@ -198,19 +215,16 @@ fn numeric_vector(
         )));
     }
 
-    values
-        .iter()
-        .enumerate()
-        .map(|(index, value)| finite_number(function, arg_name, index, value))
-        .collect()
+    Ok(values)
 }
 
 fn numeric_matrix(
-    function: &str,
-    arg_name: &str,
     value: &Value,
     expected_dimensions: usize,
-) -> Result<Vec<Vec<f64>>, Value> {
+    score_rows: bool,
+) -> Result<(Vec<f64>, usize), Value> {
+    let function = "vec_top_k";
+    let arg_name = "matrix";
     let Value::Array(rows) = value else {
         return Err(Value::Error(format!(
             "{function}() expects '{arg_name}' to be an array of numeric arrays"
@@ -229,19 +243,36 @@ fn numeric_matrix(
         )));
     }
 
-    rows.iter()
-        .enumerate()
-        .map(|(row_index, row)| {
-            let vector = numeric_vector(function, format_args!("{arg_name}[{row_index}]"), row)?;
-            if vector.len() != expected_dimensions {
-                return Err(Value::Error(format!(
-                    "{function}() dimension mismatch: query has {expected_dimensions} dimensions but matrix row {row_index} has {}",
-                    vector.len()
-                )));
+    let total_cells = rows.len() * expected_dimensions;
+    let mut cells = Vec::new();
+    for (row_index, row) in rows.iter().enumerate() {
+        let values = vector_values(function, format_args!("{arg_name}[{row_index}]"), row)?;
+        let dimensions_match = values.len() == expected_dimensions;
+        let numbers = values.iter().enumerate().map(|(index, value)| {
+            finite_number(function, format_args!("{arg_name}[{row_index}]"), index, value)
+        });
+        if score_rows && dimensions_match {
+            let required = cells.len() + expected_dimensions;
+            if cells.capacity() < required {
+                let capacity = cells.capacity().saturating_mul(2).max(required).min(total_cells);
+                cells.reserve_exact(capacity - cells.len());
             }
-            Ok(vector)
-        })
-        .collect()
+            for number in numbers {
+                cells.push(number?);
+            }
+        } else {
+            for number in numbers {
+                number?;
+            }
+        }
+        if !dimensions_match {
+            return Err(Value::Error(format!(
+                "{function}() dimension mismatch: query has {expected_dimensions} dimensions but matrix row {row_index} has {}",
+                values.len()
+            )));
+        }
+    }
+    Ok((cells, rows.len()))
 }
 
 fn finite_number(
@@ -490,6 +521,21 @@ mod tests {
     }
 
     #[test]
+    fn vector_top_k_zero_query_keeps_first_indices_and_matrix_error_precedence() {
+        let rows = matrix(vec![arr(&[1.0]), arr(&[-2.0]), arr(&[3.0])]);
+        let result = handle("vec_top_k", &[arr(&[-0.0]), rows, Value::Int(2)]).unwrap();
+        assert_eq!(
+            crate::builtins::to_json(&result).unwrap(),
+            r#"[{"index":0,"score":0.0},{"index":1,"score":0.0}]"#
+        );
+
+        let rows = matrix(vec![Value::Array(Arc::new(vec![Value::Null]))]);
+        let error = handle("vec_top_k", &[arr(&[]), rows, Value::Int(-1)]).unwrap();
+        assert!(matches!(error, Value::Error(message) if
+            message == "vec_top_k() expects matrix[0][0] to be a finite number"));
+    }
+
+    #[test]
     fn vector_top_k_prescaling_matches_scalar_cosine_bits() {
         let rows = [
             vec![0.0, -0.0, 0.0],
@@ -499,8 +545,9 @@ mod tests {
         ];
         let matrix: Vec<_> =
             rows.iter().cycle().take(VEC_TOP_K_PARALLEL_THRESHOLD).cloned().collect();
-        for query in &rows {
-            for (index, score) in top_k_scores(query.clone(), &matrix) {
+        let cells: Vec<_> = matrix.iter().flatten().copied().collect();
+        for query in &rows[1..] {
+            for (index, score) in top_k_scores(query.clone(), &cells) {
                 assert_eq!(score.to_bits(), cosine_raw(query, &matrix[index]).to_bits());
             }
         }
