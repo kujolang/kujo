@@ -48,138 +48,108 @@ fn safe_markdown_url(url: &str) -> String {
     }
 }
 
-fn inline_markdown_native(text: &str) -> String {
-    let mut out = lc_escape(text).into_owned();
+fn inline_markdown_native(text: &str) -> Cow<'_, str> {
+    let mut out = lc_escape(text);
     if out.contains("![") {
-        out = MD_IMG
-            .replace_all(&out, |captures: &regex::Captures| {
-                format!(
-                    "<img src=\"{}\" alt=\"{}\">",
-                    safe_markdown_url(&captures[2]),
-                    &captures[1]
-                )
-            })
-            .into_owned();
+        if let Cow::Owned(replacement) = MD_IMG.replace_all(&out, |captures: &regex::Captures| {
+            format!("<img src=\"{}\" alt=\"{}\">", safe_markdown_url(&captures[2]), &captures[1])
+        }) {
+            out = Cow::Owned(replacement);
+        }
     }
     if out.contains('[') {
-        out = MD_LINK
-            .replace_all(&out, |captures: &regex::Captures| {
-                format!("<a href=\"{}\">{}</a>", safe_markdown_url(&captures[2]), &captures[1])
-            })
-            .into_owned();
+        if let Cow::Owned(replacement) = MD_LINK.replace_all(&out, |captures: &regex::Captures| {
+            format!("<a href=\"{}\">{}</a>", safe_markdown_url(&captures[2]), &captures[1])
+        }) {
+            out = Cow::Owned(replacement);
+        }
     }
-    if out.contains("**") {
-        out = MD_BOLD.replace_all(&out, "<strong>$1</strong>").into_owned();
-    }
-    if out.contains('*') {
-        out = MD_ITALIC.replace_all(&out, "<em>$1</em>").into_owned();
-    }
-    if out.contains('`') {
-        out = MD_CODE.replace_all(&out, "<code>$1</code>").into_owned();
+    for (marker, pattern, replacement) in [
+        ("**", &MD_BOLD, "<strong>$1</strong>"),
+        ("*", &MD_ITALIC, "<em>$1</em>"),
+        ("`", &MD_CODE, "<code>$1</code>"),
+    ] {
+        if out.contains(marker) {
+            if let Cow::Owned(rendered) = pattern.replace_all(&out, replacement) {
+                out = Cow::Owned(rendered);
+            }
+        }
     }
     out
 }
 
-fn markdown_table_cells(line: &str) -> Vec<&str> {
-    line.trim().trim_matches('|').split('|').map(str::trim).collect()
+fn markdown_table_cells(line: &str) -> impl Iterator<Item = &str> {
+    line.trim().trim_matches('|').split('|').map(str::trim)
 }
 
 fn is_markdown_table_separator(line: &str) -> bool {
-    let cells = markdown_table_cells(line);
-    !cells.is_empty()
-        && cells.iter().all(|cell| {
-            let delimiter = cell.trim().trim_start_matches(':').trim_end_matches(':');
-            delimiter.len() >= 3 && delimiter.chars().all(|character| character == '-')
-        })
+    markdown_table_cells(line).all(|cell| {
+        let delimiter = cell.trim_start_matches(':').trim_end_matches(':');
+        delimiter.len() >= 3 && delimiter.bytes().all(|byte| byte == b'-')
+    })
 }
 
 // Native port of markdown_to_html: paragraphs, ATX headings (#/##/###),
-// unordered lists (- / *), blockquotes (>), and pipe tables, with the inline pass above.
+// unordered lists (- / *), blockquotes (>), and pipe tables.
 fn render_markdown_native(markdown: &str) -> String {
-    let mut html_lines: Vec<String> = Vec::new();
+    let mut html = String::new();
     let mut in_list = false;
-    let lines: Vec<&str> = markdown.split('\n').collect();
-    let mut index = 0;
-    while index < lines.len() {
-        let raw_line = lines[index];
-        let line = raw_line.trim();
-        if index + 1 < lines.len()
-            && line.contains('|')
-            && is_markdown_table_separator(lines[index + 1].trim())
-        {
+    let mut lines = markdown.split('\n').map(str::trim).peekable();
+    while let Some(line) = lines.next() {
+        if line.contains('|') && lines.next_if(|line| is_markdown_table_separator(line)).is_some() {
             if in_list {
-                html_lines.push("</ul>".to_string());
+                html.push_str("</ul>\n");
                 in_list = false;
             }
-            html_lines.push("<table><thead><tr>".to_string());
+            html.push_str("<table><thead><tr>\n");
             for cell in markdown_table_cells(line) {
-                html_lines.push(format!("<th>{}</th>", inline_markdown_native(cell)));
+                writeln!(html, "<th>{}</th>", inline_markdown_native(cell)).unwrap();
             }
-            html_lines.push("</tr></thead><tbody>".to_string());
-            index += 2;
-            while index < lines.len() {
-                let row = lines[index].trim();
-                if row.is_empty() || !row.contains('|') {
-                    break;
-                }
-                html_lines.push("<tr>".to_string());
+            html.push_str("</tr></thead><tbody>\n");
+            while let Some(row) = lines.next_if(|row| !row.is_empty() && row.contains('|')) {
+                html.push_str("<tr>\n");
                 for cell in markdown_table_cells(row) {
-                    html_lines.push(format!("<td>{}</td>", inline_markdown_native(cell)));
+                    writeln!(html, "<td>{}</td>", inline_markdown_native(cell)).unwrap();
                 }
-                html_lines.push("</tr>".to_string());
-                index += 1;
+                html.push_str("</tr>\n");
             }
-            html_lines.push("</tbody></table>".to_string());
+            html.push_str("</tbody></table>\n");
             continue;
         }
-        if line.starts_with("- ") || line.starts_with("* ") {
-            let item_text = inline_markdown_native(line[2..].trim());
+        if let Some(item) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) {
             if !in_list {
                 in_list = true;
-                html_lines.push("<ul>".to_string());
+                html.push_str("<ul>\n");
             }
-            html_lines.push(format!("<li>{}</li>", item_text));
-            index += 1;
+            writeln!(html, "<li>{}</li>", inline_markdown_native(item.trim())).unwrap();
             continue;
         }
         if in_list {
-            html_lines.push("</ul>".to_string());
+            html.push_str("</ul>\n");
             in_list = false;
         }
         if line.is_empty() {
-            index += 1;
             continue;
         }
-        if let Some(rest) = line.strip_prefix("### ") {
-            html_lines.push(format!("<h3>{}</h3>", inline_markdown_native(rest.trim())));
-            index += 1;
-            continue;
-        }
-        if let Some(rest) = line.strip_prefix("## ") {
-            html_lines.push(format!("<h2>{}</h2>", inline_markdown_native(rest.trim())));
-            index += 1;
-            continue;
-        }
-        if let Some(rest) = line.strip_prefix("# ") {
-            html_lines.push(format!("<h1>{}</h1>", inline_markdown_native(rest.trim())));
-            index += 1;
-            continue;
-        }
-        if let Some(rest) = line.strip_prefix("> ") {
-            html_lines.push(format!(
-                "<blockquote><p>{}</p></blockquote>",
-                inline_markdown_native(rest.trim())
-            ));
-            index += 1;
-            continue;
-        }
-        html_lines.push(format!("<p>{}</p>", inline_markdown_native(line)));
-        index += 1;
+
+        let (opening, text, closing) = if let Some(text) = line.strip_prefix("### ") {
+            ("<h3>", text.trim(), "</h3>")
+        } else if let Some(text) = line.strip_prefix("## ") {
+            ("<h2>", text.trim(), "</h2>")
+        } else if let Some(text) = line.strip_prefix("# ") {
+            ("<h1>", text.trim(), "</h1>")
+        } else if let Some(text) = line.strip_prefix("> ") {
+            ("<blockquote><p>", text.trim(), "</p></blockquote>")
+        } else {
+            ("<p>", line, "</p>")
+        };
+        writeln!(html, "{opening}{}{closing}", inline_markdown_native(text)).unwrap();
     }
     if in_list {
-        html_lines.push("</ul>".to_string());
+        html.push_str("</ul>\n");
     }
-    html_lines.join("\n")
+    html.pop();
+    html
 }
 
 // --- Native listing-card renderer ------------------------------------------
@@ -1877,6 +1847,30 @@ mod tests {
             }
             other => panic!("Expected rendered markdown string, got {:?}", other),
         }
+    }
+
+    #[test]
+    fn test_render_markdown_preserves_fragment_boundaries() {
+        let output = super::render_markdown_native(concat!(
+            "- first\r\n",
+            "| header |\r\n",
+            "| --- |\r\n",
+            "| <![CDATA[ |\r\n",
+            "\r\n",
+            "> café\r\n",
+            "\r\n",
+            "* final"
+        ));
+        assert_eq!(
+            output,
+            concat!(
+                "<ul>\n<li>first</li>\n</ul>\n",
+                "<table><thead><tr>\n<th>header</th>\n</tr></thead><tbody>\n",
+                "<tr>\n<td>&lt;![CDATA[</td>\n</tr>\n</tbody></table>\n",
+                "<blockquote><p>café</p></blockquote>\n<ul>\n<li>final</li>\n</ul>"
+            )
+        );
+        assert!(super::render_markdown_native(" \r\n").is_empty());
     }
 
     #[test]
