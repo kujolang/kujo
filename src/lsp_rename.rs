@@ -221,12 +221,12 @@ mod tests {
 
     #[test]
     fn does_not_rename_fields_or_method_names_as_local_bindings() {
-        let source = "let size := 1\nprint(obj.size, obj?.size, obj.size(), size)\n";
+        let source = "let size := 1\nprint(obj.size, obj?.size, obj.size(), Kind::size, size)\n";
         let result = rename_symbol(source, 1, 5, "length").unwrap();
         assert_eq!(result.edits.len(), 2);
         assert_eq!(
             result.updated_source,
-            "let length := 1\nprint(obj.size, obj?.size, obj.size(), length)\n"
+            "let length := 1\nprint(obj.size, obj?.size, obj.size(), Kind::size, length)\n"
         );
         assert!(rename_symbol(source, 2, 11, "length").is_err());
     }

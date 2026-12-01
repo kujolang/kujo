@@ -47,7 +47,7 @@ Required symbol identity fields by surface:
 Definition and reference lookup use the same local binding analysis. Generator
 names and anonymous function parameters have declaration locations. Loop
 variables are scoped to the body, and exception variables to their handler.
-Member accesses, struct field labels, and struct method declarations are
+Member accesses, qualified enum variants, struct field labels, and struct method declarations are
 excluded from local variable lookup. Dictionary key expressions remain
 eligible for lookup.
 

@@ -231,7 +231,7 @@ fn token_has_name(tokens: &[Token], index: usize, name: &str) -> bool {
 fn is_member_name(tokens: &[Token], index: usize) -> bool {
     index.checked_sub(1).is_some_and(|previous| match &tokens[previous].kind {
         TokenKind::Punctuation('.') => true,
-        TokenKind::Operator(operator) => operator == "?.",
+        TokenKind::Operator(operator) => matches!(operator.as_str(), "?." | "::"),
         _ => false,
     })
 }
