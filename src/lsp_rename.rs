@@ -21,61 +21,38 @@ pub fn rename_symbol(
     column: usize,
     new_name: &str,
 ) -> Result<RenameResult, String> {
-    validate_identifier(new_name)?;
-
-    let old_name = identifier_at_cursor(source, line, column)
-        .ok_or_else(|| "No identifier found at cursor location".to_string())?;
-
-    if old_name == new_name {
-        return Ok(RenameResult { edits: Vec::new(), updated_source: source.to_string() });
-    }
-
-    let references = lsp_references::find_references(source, line, column, true);
-    if references.is_empty() {
-        return Err("No rename targets found for symbol under cursor".to_string());
-    }
-
-    let edits: Vec<RenameEdit> = references
-        .iter()
-        .map(|reference| RenameEdit {
-            line: reference.line,
-            column: reference.column,
-            old_name: old_name.clone(),
-            new_name: new_name.to_string(),
-        })
-        .collect();
-
+    let edits = rename_edits(source, line, column, new_name)?;
     let updated_source = apply_rename_edits(source, &edits)?;
     Ok(RenameResult { edits, updated_source })
 }
 
-fn identifier_at_cursor(source: &str, line: usize, column: usize) -> Option<String> {
-    let tokens = lexer::tokenize(source).ok()?;
+pub(crate) fn rename_edits(
+    source: &str,
+    line: usize,
+    column: usize,
+    new_name: &str,
+) -> Result<Vec<RenameEdit>, String> {
+    validate_identifier(new_name)?;
 
-    for token in tokens.iter() {
-        if token.line != line {
-            continue;
-        }
+    let missing = || "No identifier found at cursor location".to_string();
+    let tokens = lexer::tokenize(source).map_err(|_| missing())?;
+    let (_, old_name) =
+        lsp_references::identifier_at_cursor(&tokens, line, column).ok_or_else(missing)?;
 
-        let name = match &token.kind {
-            TokenKind::Identifier(name) => name,
-            _ => continue,
-        };
-
-        let start = identifier_start_column(token, name);
-        if 0 == start {
-            continue;
-        }
-        if start <= column && column < token.column {
-            return Some(name.clone());
-        }
+    if old_name == new_name {
+        return Ok(Vec::new());
     }
 
-    None
-}
-
-fn identifier_start_column(token: &Token, name: &str) -> usize {
-    token.column.saturating_sub(name.chars().count())
+    let references = lsp_references::rename_references(&tokens, line, column, new_name)?;
+    Ok(references
+        .into_iter()
+        .map(|reference| RenameEdit {
+            line: reference.line,
+            column: reference.column,
+            old_name: old_name.to_string(),
+            new_name: new_name.to_string(),
+        })
+        .collect())
 }
 
 fn validate_identifier(name: &str) -> Result<(), String> {
@@ -109,73 +86,45 @@ fn validate_identifier(name: &str) -> Result<(), String> {
 }
 
 fn apply_rename_edits(source: &str, edits: &[RenameEdit]) -> Result<String, String> {
-    let mut lines = Vec::new();
-    let mut line_endings = Vec::new();
-    for segment in source.split_inclusive('\n') {
-        if let Some(content) = segment.strip_suffix("\r\n") {
-            lines.push(content.chars().collect::<Vec<char>>());
-            line_endings.push("\r\n");
-        } else if let Some(content) = segment.strip_suffix('\n') {
-            lines.push(content.chars().collect::<Vec<char>>());
-            line_endings.push("\n");
-        } else {
-            lines.push(segment.chars().collect::<Vec<char>>());
-            line_endings.push("");
-        }
-    }
-    if source.is_empty() {
-        lines.push(Vec::new());
-        line_endings.push("");
-    }
-
-    let mut grouped: Vec<(usize, Vec<&RenameEdit>)> = Vec::new();
-    for edit in edits.iter() {
-        if let Some((_, existing)) = grouped.iter_mut().find(|(line, _)| *line == edit.line) {
-            existing.push(edit);
-        } else {
-            grouped.push((edit.line, vec![edit]));
-        }
-    }
-
-    for (line_number, mut line_edits) in grouped.into_iter() {
-        if 0 == line_number || line_number > lines.len() {
-            return Err(format!("Rename target line {} is out of range", line_number));
-        }
-
-        line_edits.sort_by(|left, right| right.column.cmp(&left.column));
-
-        for edit in line_edits.into_iter() {
-            let line_index = line_number - 1;
-            let char_start = edit.column.saturating_sub(1);
-            let old_len = edit.old_name.chars().count();
-            let char_end = char_start + old_len;
-            let line_chars = &mut lines[line_index];
-
-            if char_end > line_chars.len() {
-                return Err(format!(
-                    "Rename target {}:{} is out of bounds",
-                    edit.line, edit.column
-                ));
-            }
-
-            let current_segment: String = line_chars[char_start..char_end].iter().collect();
-            if current_segment != edit.old_name {
+    let mut result = String::with_capacity(source.len());
+    // Reference edits are ordered by line and scalar column. Copy the original
+    // byte spans so CRLF and all unchanged UTF-8 survive exactly.
+    let mut edits = edits.iter().peekable();
+    for (index, segment) in source.split_inclusive('\n').enumerate() {
+        let line_number = index + 1;
+        let line =
+            segment.strip_suffix("\r\n").or_else(|| segment.strip_suffix('\n')).unwrap_or(segment);
+        let mut byte_end = 0;
+        let mut column_end = 1;
+        while let Some(edit) = edits.next_if(|edit| edit.line == line_number) {
+            let out_of_bounds =
+                || format!("Rename target {}:{} is out of bounds", edit.line, edit.column);
+            let distance = edit.column.checked_sub(column_end).ok_or_else(out_of_bounds)?;
+            let start = line[byte_end..]
+                .char_indices()
+                .map(|(offset, _)| byte_end + offset)
+                .chain(std::iter::once(line.len()))
+                .nth(distance)
+                .ok_or_else(out_of_bounds)?;
+            if !line[start..].starts_with(&edit.old_name) {
+                let found: String =
+                    line[start..].chars().take(edit.old_name.chars().count()).collect();
                 return Err(format!(
                     "Rename target {}:{} expected '{}' but found '{}'",
-                    edit.line, edit.column, edit.old_name, current_segment
+                    edit.line, edit.column, edit.old_name, found
                 ));
             }
-
-            line_chars.splice(char_start..char_end, edit.new_name.chars());
+            result.push_str(&line[byte_end..start]);
+            result.push_str(&edit.new_name);
+            byte_end = start + edit.old_name.len();
+            column_end = edit.column + edit.old_name.chars().count();
         }
+        result.push_str(&segment[byte_end..]);
     }
 
-    let mut result = String::with_capacity(source.len());
-    for (chars, ending) in lines.into_iter().zip(line_endings) {
-        result.extend(chars);
-        result.push_str(ending);
+    if let Some(edit) = edits.next() {
+        return Err(format!("Rename target line {} is out of range", edit.line));
     }
-
     Ok(result)
 }
 
@@ -268,6 +217,103 @@ mod tests {
         let result = rename_symbol(source, 2, 8, "total").expect("expected CRLF rename to succeed");
 
         assert_eq!(result.updated_source, "let total := 1\r\nprint(total)\r\n");
+    }
+
+    #[test]
+    fn does_not_rename_fields_or_method_names_as_local_bindings() {
+        let source = "let size := 1\nprint(obj.size, obj?.size, obj.size(), size)\n";
+        let result = rename_symbol(source, 1, 5, "length").unwrap();
+        assert_eq!(result.edits.len(), 2);
+        assert_eq!(
+            result.updated_source,
+            "let length := 1\nprint(obj.size, obj?.size, obj.size(), length)\n"
+        );
+        assert!(rename_symbol(source, 2, 11, "length").is_err());
+    }
+
+    #[test]
+    fn keeps_struct_labels_and_renames_dictionary_key_expressions() {
+        let source = concat!(
+            "struct Product { size: int }\n",
+            "let size := 7\n",
+            "let product := Product { size: size }\n",
+            "let sizes := {size: product.size}\n",
+        );
+        let renamed = rename_symbol(source, 2, 5, "length").unwrap();
+        assert_eq!(renamed.edits.len(), 3);
+        assert_eq!(
+            renamed.updated_source,
+            source
+                .replace("let size :=", "let length :=")
+                .replace("size: size", "size: length")
+                .replace("{size: product", "{length: product")
+        );
+    }
+
+    #[test]
+    fn keeps_loop_and_exception_bindings_within_their_bodies() {
+        let source = concat!(
+            "let item := [1]\n",
+            "for item in pick({\"label\": 1}, item) {\n",
+            "    print(item)\n",
+            "}\n",
+            "try { fail() } except item { print(item) }\n",
+            "print(item)\n",
+        );
+        let loop_binding = rename_symbol(source, 2, 5, "row").unwrap();
+        assert_eq!(loop_binding.edits.len(), 2);
+        assert_eq!(
+            loop_binding.updated_source,
+            source.replace("for item", "for row").replacen("print(item)", "print(row)", 1)
+        );
+        let exception_binding = rename_symbol(source, 5, 23, "failure").unwrap();
+        assert_eq!(
+            exception_binding.updated_source,
+            source.replace("except item { print(item)", "except failure { print(failure)")
+        );
+        let outer = rename_symbol(source, 6, 7, "items").unwrap();
+        assert_eq!(
+            outer.updated_source,
+            source
+                .replace("let item", "let items")
+                .replace(", item) {", ", items) {")
+                .replace("}\nprint(item)\n", "}\nprint(items)\n")
+        );
+    }
+
+    #[test]
+    fn rejects_renames_that_capture_other_bindings() {
+        let source = "let old := 1\nlet taken := 2\nprint(old, taken)";
+        assert!(rename_symbol(source, 1, 5, "taken").unwrap_err().contains("existing binding"));
+        let source = "let old := 1\nfunc f(taken) { return old }";
+        assert!(rename_symbol(source, 1, 5, "taken").unwrap_err().contains("existing binding"));
+        let source = "let taken := 1\nfunc f(old) { return taken }";
+        assert!(rename_symbol(source, 2, 8, "taken").unwrap_err().contains("existing binding"));
+
+        let source = "func f(old) { return old }\nfunc g(taken) { return taken }";
+        assert_eq!(rename_symbol(source, 1, 8, "taken").unwrap().edits.len(), 2);
+    }
+
+    #[test]
+    fn rejects_partial_renames_when_interpolation_references_the_binding() {
+        let source = r#"let value := 7
+print("value ${value}")"#;
+        assert!(rename_symbol(source, 1, 5, "total").unwrap_err().contains("string interpolation"));
+
+        let source = r#"let value := 7
+func f(value) { print("value ${value}") }
+print(value, "value ${record.value}")"#;
+        let rename = rename_symbol(source, 1, 5, "total").unwrap();
+        assert_eq!(rename.edits.len(), 2);
+        assert!(rename.updated_source.contains(r#""value ${record.value}""#));
+    }
+
+    #[test]
+    fn copies_untouched_utf8_and_mixed_line_endings_in_order() {
+        let source = "let café := 1\r\nprint(\"🌱\", café, café)\nprint(café)";
+        let result = rename_symbol(source, 1, 5, "x").unwrap();
+        assert_eq!(result.edits.len(), 4);
+        assert_eq!(result.updated_source, "let x := 1\r\nprint(\"🌱\", x, x)\nprint(x)");
     }
 
     #[test]

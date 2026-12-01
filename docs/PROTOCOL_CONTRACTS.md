@@ -44,6 +44,13 @@ Required symbol identity fields by surface:
 - location coordinates (line/column or range)
 - optional kind metadata (`function`, `variable`, etc)
 
+Definition and reference lookup use the same local binding analysis. Generator
+names and anonymous function parameters have declaration locations. Loop
+variables are scoped to the body, and exception variables to their handler.
+Member accesses, struct field labels, and struct method declarations are
+excluded from local variable lookup. Dictionary key expressions remain
+eligible for lookup.
+
 ## Advanced Editor Metadata Contract
 
 Used by:
@@ -73,6 +80,12 @@ Required edit metadata:
 - target location/range
 - replacement text
 - deterministic edit ordering for identical input
+
+Local symbol rename rejects replacement names that would change which
+declaration a reference resolves to. Rename returns an error if it would affect
+a binding referenced by an interpolation expression because edits for those
+expressions are unsupported. CLI rename preserves untouched source bytes,
+including mixed line endings.
 
 ## Error Contract
 
@@ -130,6 +143,10 @@ The table below is the canonical support matrix for Kujo's LSP server at this co
 | `$/cancelRequest` | Supported | Cancellation IDs map to JSON-RPC cancelled error envelope. |
 | `initialized` | Supported | Notification accepted as no-op. |
 | `exit` | Supported | Triggers process exit code based on shutdown sequence. |
+
+The server reads unopened documents from disk with an 8 MiB source ceiling,
+matching the transport message size limit. Larger files produce an invalid
+parameters response when a request needs their source.
 
 Unsupported method behavior:
 

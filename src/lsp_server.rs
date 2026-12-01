@@ -14,7 +14,7 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -456,8 +456,7 @@ impl LspServer {
                     }
                 };
 
-                let rename_result = match lsp_rename::rename_symbol(&source, line, column, new_name)
-                {
+                let edits = match lsp_rename::rename_edits(&source, line, column, new_name) {
                     Ok(value) => value,
                     Err(message) => {
                         return invalid_params_response(id, &message);
@@ -465,8 +464,7 @@ impl LspServer {
                 };
                 let line_index = Utf16LineIndex::new(&source);
 
-                let edits = rename_result
-                    .edits
+                let edits = edits
                     .into_iter()
                     .map(|edit| {
                         let start_character = line_index.column(edit.line, edit.column);
@@ -960,9 +958,7 @@ impl LspServer {
         let path = file_uri_to_path(uri)
             .ok_or_else(|| format!("Unable to resolve URI '{}' to a local file", uri))?;
 
-        fs::read_to_string(&path)
-            .map(Cow::Owned)
-            .map_err(|error| format!("Failed to read '{}': {}", path.display(), error))
+        read_document_file(&path).map(Cow::Owned)
     }
 
     fn resolve_document_analysis(&self, uri: &str) -> Result<Arc<AnalyzedProgram>, String> {
@@ -971,8 +967,7 @@ impl LspServer {
         }
         let path = file_uri_to_path(uri)
             .ok_or_else(|| format!("Unable to resolve URI '{}' to a local file", uri))?;
-        let source = fs::read_to_string(&path)
-            .map_err(|error| format!("Failed to read '{}': {}", path.display(), error))?;
+        let source = read_document_file(&path)?;
         Ok(Arc::new(AnalyzedProgram::analyze(source, Some(&path), Arc::clone(&self.module_cache))))
     }
 
@@ -1190,6 +1185,31 @@ fn write_lsp_message<W: Write>(writer: &mut W, value: &Value) -> io::Result<()> 
 
     write!(writer, "Content-Length: {}\r\n\r\n{}", payload.len(), payload)?;
     writer.flush()
+}
+
+fn read_document_file(path: &Path) -> Result<String, String> {
+    let read_error = |error: io::Error| format!("Failed to read '{}': {}", path.display(), error);
+    let file = fs::File::open(path).map_err(read_error)?;
+    let limit = MAX_LSP_MESSAGE_BYTES as u64;
+    let size_error = || {
+        format!(
+            "Failed to read '{}': document exceeds maximum size ({} bytes)",
+            path.display(),
+            limit
+        )
+    };
+    if file.metadata().map_err(read_error)?.len() > limit {
+        return Err(size_error());
+    }
+
+    let mut bytes = Vec::new();
+    file.take(limit + 1).read_to_end(&mut bytes).map_err(read_error)?;
+    if bytes.len() as u64 > limit {
+        return Err(size_error());
+    }
+    String::from_utf8(bytes).map_err(|_| {
+        format!("Failed to read '{}': stream did not contain valid UTF-8", path.display())
+    })
 }
 
 fn request_uri(params: Option<&Value>) -> Option<String> {
@@ -2489,6 +2509,17 @@ mod tests {
             "params": {}
         }));
         assert!(reused_id_response[0].get("result").is_some());
+    }
+
+    #[test]
+    fn unopened_document_reads_enforce_a_size_ceiling() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("unopened.kujo");
+        let file = fs::File::create(&path).unwrap();
+        file.set_len(MAX_LSP_MESSAGE_BYTES as u64).unwrap();
+        assert_eq!(read_document_file(&path).unwrap().len(), MAX_LSP_MESSAGE_BYTES);
+        file.set_len(MAX_LSP_MESSAGE_BYTES as u64 + 1).unwrap();
+        assert!(read_document_file(&path).unwrap_err().contains("document exceeds maximum size"));
     }
 
     #[test]

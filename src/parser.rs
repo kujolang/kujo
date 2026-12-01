@@ -1174,6 +1174,29 @@ impl Parser {
         Some(Stmt::While { condition, body })
     }
 
+    /// Find the loop body by parsing the iterable with the same grammar as
+    /// a real for statement. The editor can reuse a parser for several headers.
+    pub(crate) fn for_body_opener(&mut self, keyword: usize) -> Option<usize> {
+        let saved_pos = self.pos;
+        let diagnostic_count = self.diagnostics.len();
+        let span_count = self.ast_spans.len();
+        self.pos = keyword + 2; // Skip 'for' and its binding.
+        let opener = self
+            .parse_for_iterable()
+            .and_then(|_| matches!(self.peek(), TokenKind::Punctuation('{')).then_some(self.pos));
+        self.pos = saved_pos;
+        self.diagnostics.truncate(diagnostic_count);
+        self.ast_spans.truncate(span_count);
+        opener
+    }
+
+    fn parse_for_iterable(&mut self) -> Option<Expr> {
+        if !self.expect_keyword("in", "in for loop") {
+            return None;
+        }
+        self.parse_call()
+    }
+
     fn parse_for(&mut self) -> Option<Stmt> {
         self.advance(); // for
         let var = match self.advance() {
@@ -1183,13 +1206,7 @@ impl Parser {
                 return None;
             }
         };
-        if !self.expect_keyword("in", "in for loop") {
-            return None;
-        }
-        // Use parse_call to parse the iterable expression
-        // This allows function calls like: for x in generator_func() { ... }
-        // but avoids struct instantiation syntax
-        let iterable = self.parse_call()?;
+        let iterable = self.parse_for_iterable()?;
         let body = self.parse_statement_block(
             "to start for loop body",
             "to close for loop body",
