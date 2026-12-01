@@ -6,6 +6,11 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Share editor binding analysis across definition, references, and rename. Handle generator names, anonymous parameters, and loop and exception bindings, keep member accesses out of local rename edits, and reject binding conflicts and incomplete interpolation renames.
+- Index editor scopes without copying the ancestor chain for every token. Stream CLI rename edits over the original source and cap unopened LSP document reads at 8 MiB.
+- Bound DocGen file discovery and actual source reads, reuse source buffers for gap analysis, and publish cache entries atomically.
+- Reuse AI tool-loop history and validated request options across steps, and avoid copying valid UTF-8 response bodies.
+
 - Publish package lockfile updates atomically and reject destinations that alias the manifest.
 - Preserve input order for equal JSONL sort keys and merge temporary runs during ingestion.
 - Validate dense integer dictionaries consistently with other JSON objects and order property diagnostics by key.
