@@ -91,6 +91,10 @@ fn csv_preserves_scalars_escaping_missing_cells_and_redaction() {
     row.insert("c".into(), Value::Null);
     let text = builtins::to_csv(&array(vec![Value::Dict(Arc::new(row)), json(r#"{"a":"other"}"#)]))
         .unwrap();
+    assert_eq!(
+        builtins::to_csv(&json(r#"[{"b":false,"a":"café, \"quoted\""},{"a":"next"}]"#)).unwrap(),
+        "a,b\n\"café, \"\"quoted\"\"\",false\nnext,\n"
+    );
     let parsed = builtins::parse_csv(&text).unwrap();
     assert!(Value::equals(
         &parsed,

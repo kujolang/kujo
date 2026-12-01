@@ -1042,8 +1042,8 @@ pub fn parse_csv_rows(text: &str) -> Result<Value, String> {
     let mut reader = csv::ReaderBuilder::new().has_headers(false).from_reader(text.as_bytes());
     let mut rows = Vec::new();
     let mut fields = 0;
-    for record in reader.records() {
-        let record = record.map_err(|error| format!("CSV record error: {error}"))?;
+    let mut record = csv::StringRecord::new();
+    while reader.read_record(&mut record).map_err(|error| format!("CSV record error: {error}"))? {
         fields += record.len();
         if fields > MAX_GENERATED_SEQUENCE_ITEMS {
             return Err(format!("CSV exceeds {MAX_GENERATED_SEQUENCE_ITEMS} fields"));
@@ -1064,38 +1064,28 @@ pub fn parse_csv(csv_str: &str) -> Result<Value, String> {
     let mut reader = csv::Reader::from_reader(csv_str.as_bytes());
 
     // Get headers
-    let headers = match reader.headers() {
-        Ok(h) => h.clone(),
-        Err(e) => return Err(format!("CSV header error: {}", e)),
-    };
-
+    let headers = reader.headers().map_err(|e| format!("CSV header error: {e}"))?;
     let mut seen_headers = std::collections::HashSet::new();
     if headers.iter().any(|header| !seen_headers.insert(header)) {
         return Err("CSV header error: duplicate column names are not representable".to_string());
     }
+    let headers: Vec<Arc<str>> = headers.iter().map(Arc::from).collect();
 
     let mut rows = Vec::new();
-
-    for result in reader.records() {
-        match result {
-            Ok(record) => {
-                let mut row_dict = DictMap::default();
-                for (i, field) in record.iter().enumerate() {
-                    let header = headers.get(i).unwrap_or("unknown");
-                    // Try to parse as number, otherwise keep as string
-                    let value = if let Ok(num) = field.parse::<i64>() {
-                        Value::Int(num)
-                    } else if let Ok(num) = field.parse::<f64>() {
-                        Value::Float(num)
-                    } else {
-                        Value::Str(Arc::new(field.to_string()))
-                    };
-                    row_dict.insert(header.to_string().into(), value);
-                }
-                rows.push(Value::Dict(Arc::new(row_dict)));
-            }
-            Err(e) => return Err(format!("CSV parse error: {}", e)),
+    let mut record = csv::StringRecord::new();
+    while reader.read_record(&mut record).map_err(|error| format!("CSV parse error: {error}"))? {
+        let mut row_dict = DictMap::with_capacity_and_hasher(headers.len(), Default::default());
+        for (header, field) in headers.iter().zip(record.iter()) {
+            let value = if let Ok(num) = field.parse::<i64>() {
+                Value::Int(num)
+            } else if let Ok(num) = field.parse::<f64>() {
+                Value::Float(num)
+            } else {
+                Value::Str(Arc::new(field.to_string()))
+            };
+            row_dict.insert(Arc::clone(header), value);
         }
+        rows.push(Value::Dict(Arc::new(row_dict)));
     }
 
     Ok(Value::Array(Arc::new(rows)))
@@ -1115,31 +1105,75 @@ pub fn to_csv(value: &Value) -> Result<String, String> {
     let headers: Vec<&str> = first.keys().copied().collect();
     let mut writer = csv::Writer::from_writer(vec![]);
     writer.write_record(&headers).map_err(|e| format!("CSV write error: {e}"))?;
+    let column_offsets: HashMap<_, _> =
+        headers.iter().enumerate().map(|(index, header)| (*header, index)).collect();
+    let mut cells = vec![None; headers.len()];
+    let mut record = CsvOutputRecord::default();
     for row in rows.iter() {
-        let fields = csv_row_fields(row)?;
-        if fields.keys().any(|key| !first.contains_key(key)) {
-            return Err("CSV row contains a column absent from the first row".to_string());
+        cells.fill(None);
+        match row {
+            Value::Dict(fields) => place_csv_cells(fields.iter(), &column_offsets, &mut cells)?,
+            Value::FixedDict { keys, values } => {
+                place_csv_cells(keys.iter().zip(values.iter()), &column_offsets, &mut cells)?;
+            }
+            _ => return Err("CSV requires array of dictionaries".to_string()),
         }
-        let record: Result<Vec<String>, String> = headers
-            .iter()
-            .map(|header| match fields.get(header).copied() {
-                Some(Value::Int(n)) => Ok(n.to_string()),
-                Some(Value::Float(n)) => Ok(n.to_string()),
-                Some(Value::Str(s)) => Ok(s.as_ref().clone()),
-                Some(Value::Secret(_)) => Ok("***".to_string()),
-                Some(Value::Bool(b)) => Ok(b.to_string()),
-                Some(Value::Null) | None => Ok(String::new()),
-                _ => Err("CSV cells must be scalar values".to_string()),
-            })
-            .collect();
-        writer.write_record(record?).map_err(|e| format!("CSV write error: {e}"))?;
+        record.fill(cells.iter().copied())?;
+        writer.write_record(&record.fields).map_err(|e| format!("CSV write error: {e}"))?;
     }
     let bytes = writer.into_inner().map_err(|e| format!("CSV write error: {e}"))?;
     String::from_utf8(bytes).map_err(|e| format!("CSV encoding error: {e}"))
 }
 
-// Borrow cells across both runtime object representations and establish one
-// deterministic column order without copying the dictionaries or their values.
+fn place_csv_cells<'a>(
+    fields: impl Iterator<Item = (&'a Arc<str>, &'a Value)>,
+    column_offsets: &HashMap<&str, usize>,
+    cells: &mut [Option<&'a Value>],
+) -> Result<(), String> {
+    for (key, value) in fields {
+        let Some(&index) = column_offsets.get(key.as_ref()) else {
+            return Err("CSV row contains a column absent from the first row".to_string());
+        };
+        cells[index] = Some(value);
+    }
+    Ok(())
+}
+
+#[derive(Default)]
+struct CsvOutputRecord {
+    fields: csv::StringRecord,
+    scratch: String,
+}
+
+impl CsvOutputRecord {
+    fn fill<'a>(&mut self, values: impl Iterator<Item = Option<&'a Value>>) -> Result<(), String> {
+        use std::fmt::Write as _;
+        self.fields.clear();
+        for value in values {
+            self.scratch.clear();
+            let cell: &str = match value {
+                Some(Value::Int(n)) => {
+                    write!(self.scratch, "{n}").expect("formatting to String cannot fail");
+                    &self.scratch
+                }
+                Some(Value::Float(n)) => {
+                    write!(self.scratch, "{n}").expect("formatting to String cannot fail");
+                    &self.scratch
+                }
+                Some(Value::Str(s)) => s.as_str(),
+                Some(Value::Secret(_)) => "***",
+                Some(Value::Bool(true)) => "true",
+                Some(Value::Bool(false)) => "false",
+                Some(Value::Null) | None => "",
+                _ => return Err("CSV cells must be scalar values".to_string()),
+            };
+            self.fields.push_field(cell);
+        }
+        Ok(())
+    }
+}
+
+// Establish the schema in lexical order using borrowed first-row keys.
 fn csv_row_fields(value: &Value) -> Result<std::collections::BTreeMap<&str, &Value>, String> {
     match value {
         Value::Dict(fields) => Ok(fields.iter().map(|(k, v)| (k.as_ref(), v)).collect()),
