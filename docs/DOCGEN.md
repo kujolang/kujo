@@ -168,6 +168,12 @@ Machine-readable JSON includes deterministic cache counters in both top-level an
 
 Discovery and project diagnostics are emitted in deterministic sorted order for CI-stable JSON comparisons.
 
+Gap reports include up to two source lines on each side of the declaration.
+Known call sites are literal matches of the symbol name immediately followed by
+`(`. Each matching source line contributes once per symbol, with up to six
+lines in source path and line order. The matcher also sees suffix matches and
+matches in comments, strings, and declarations.
+
 ## CLI
 
 ### Basic Kujo docs

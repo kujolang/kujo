@@ -144,45 +144,43 @@ impl AnchorValidationIndex {
 }
 
 pub fn build_gaps(project: &mut DocProject, source_map: &BTreeMap<String, String>) {
+    let mut symbols_by_path: BTreeMap<&Path, Vec<&DocSymbol>> = BTreeMap::new();
+    for symbol in &project.symbols {
+        if symbol.visibility != DocVisibility::Private && !symbol.gaps.is_empty() {
+            symbols_by_path.entry(&symbol.source_path).or_default().push(symbol);
+        }
+    }
+
     let call_site_index = build_known_call_site_index(
         source_map,
-        project.symbols.iter().map(|symbol| symbol.name.as_str()),
+        symbols_by_path.values().flatten().map(|symbol| symbol.name.as_str()),
         6,
     );
     let mut gaps = Vec::new();
-
-    for symbol in &project.symbols {
-        if symbol.visibility == DocVisibility::Private {
-            continue;
-        }
-
-        if symbol.gaps.is_empty() {
-            continue;
-        }
-
-        let key = symbol.source_path.display().to_string();
-        let context = source_map
-            .get(&key)
-            .map(|source| bounded_context(source, symbol.line, 2))
+    for (path, symbols) in symbols_by_path {
+        // Index just this file, then release the borrowed line table before
+        // moving to another source. All gaps in the file share these slices.
+        let lines: Vec<_> = source_map
+            .get(&path.display().to_string())
+            .map(|source| source.lines().collect())
             .unwrap_or_default();
-
-        let call_sites = call_site_index.get(&symbol.name).cloned().unwrap_or_default();
-
-        gaps.push(DocGap {
-            id: format!("gap:{}:{}:{}", symbol.language, symbol.qualified_name, symbol.line),
-            language: symbol.language.clone(),
-            symbol_id: symbol.id.clone(),
-            symbol_name: symbol.qualified_name.clone(),
-            symbol_kind: symbol.kind.clone(),
-            signature: symbol.signature.clone(),
-            source_path: symbol.source_path.clone(),
-            line: symbol.line,
-            missing_sections: symbol.gaps.clone(),
-            existing_docs: symbol.docs.lines.clone(),
-            bounded_source_context: context,
-            known_call_sites: call_sites,
-            suggested_ai_prompt: ai_prompt(symbol),
-        });
+        for symbol in symbols {
+            gaps.push(DocGap {
+                id: format!("gap:{}:{}:{}", symbol.language, symbol.qualified_name, symbol.line),
+                language: symbol.language.clone(),
+                symbol_id: symbol.id.clone(),
+                symbol_name: symbol.qualified_name.clone(),
+                symbol_kind: symbol.kind.clone(),
+                signature: symbol.signature.clone(),
+                source_path: symbol.source_path.clone(),
+                line: symbol.line,
+                missing_sections: symbol.gaps.clone(),
+                existing_docs: symbol.docs.lines.clone(),
+                bounded_source_context: bounded_context(&lines, symbol.line, 2),
+                known_call_sites: call_site_index.get(&symbol.name).cloned().unwrap_or_default(),
+                suggested_ai_prompt: ai_prompt(symbol),
+            });
+        }
     }
 
     gaps.sort_by(|a, b| {
@@ -196,23 +194,19 @@ pub fn build_gaps(project: &mut DocProject, source_map: &BTreeMap<String, String
     project.gaps = gaps;
 }
 
-fn bounded_context(source: &str, line: usize, radius: usize) -> Vec<String> {
+fn bounded_context(lines: &[&str], line: usize, radius: usize) -> Vec<String> {
     if line == 0 {
         return Vec::new();
     }
-    let mut out = Vec::new();
-    let start = line.saturating_sub(radius + 1) + 1;
-    let end = line + radius;
-
-    for (idx, text) in source.lines().enumerate() {
-        let line_no = idx + 1;
-        if line_no < start || line_no > end {
-            continue;
-        }
-        out.push(format!("{}: {}", line_no, text));
-    }
-
-    out
+    let start = line.saturating_sub(radius + 1);
+    let end = line.saturating_add(radius).min(lines.len());
+    lines
+        .get(start..end)
+        .unwrap_or_default()
+        .iter()
+        .enumerate()
+        .map(|(index, text)| format!("{}: {}", start + index + 1, text))
+        .collect()
 }
 
 fn build_known_call_site_index<'a, I>(
@@ -227,43 +221,46 @@ where
         return BTreeMap::new();
     }
 
-    let unique_names: Vec<String> = symbol_names
+    let unique_names: Vec<&str> = symbol_names
         .into_iter()
         .filter(|name| !name.is_empty())
-        .map(|name| name.to_string())
-        .collect::<BTreeSet<String>>()
+        .collect::<BTreeSet<&str>>()
         .into_iter()
         .collect();
     if unique_names.is_empty() {
         return BTreeMap::new();
     }
 
-    let patterns = unique_names
-        .iter()
-        .map(|name| format!(r"{}\(", regex::escape(name)))
-        .collect::<Vec<String>>();
-    let Ok(regex_set) = regex::RegexSet::new(patterns) else {
+    let patterns = unique_names.iter().map(|name| format!("{name}("));
+    let Ok(matcher) = aho_corasick::AhoCorasick::new(patterns) else {
         return BTreeMap::new();
     };
 
-    let mut calls_by_name: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut call_sites = vec![Vec::new(); unique_names.len()];
+    let mut last_match = vec![0; unique_names.len()];
+    let mut line_id = 0;
     for (path, source) in source_map {
         for (idx, line) in source.lines().enumerate() {
             increment_call_site_index_line_scan_count();
-            let matches = regex_set.matches(line);
-            if matches.matched_any() {
-                for matched_idx in matches.iter() {
-                    let symbol_name = &unique_names[matched_idx];
-                    let calls = calls_by_name.entry(symbol_name.clone()).or_default();
-                    if calls.len() < limit {
-                        calls.push(format!("{}:{}: {}", path, idx + 1, line.trim()));
-                    }
+            line_id += 1;
+            // Suffix names can share a match, while repeat occurrences on the
+            // same line still contribute only one call site per symbol.
+            for found in matcher.find_overlapping_iter(line) {
+                let pattern = found.pattern().as_usize();
+                let calls = &mut call_sites[pattern];
+                if last_match[pattern] != line_id && calls.len() < limit {
+                    last_match[pattern] = line_id;
+                    calls.push(format!("{}:{}: {}", path, idx + 1, line.trim()));
                 }
             }
         }
     }
 
-    calls_by_name
+    unique_names
+        .into_iter()
+        .zip(call_sites)
+        .filter_map(|(name, calls)| (!calls.is_empty()).then(|| (name.to_string(), calls)))
+        .collect()
 }
 
 fn ai_prompt(symbol: &DocSymbol) -> String {
@@ -929,6 +926,15 @@ mod tests {
     }
 
     #[test]
+    fn gap_context_clips_to_source_lines_including_internal_blank_lines() {
+        let lines: Vec<_> = "first\r\n\r\nthird\r\nlast".lines().collect();
+        assert_eq!(super::bounded_context(&lines, 1, 2), ["1: first", "2: ", "3: third"]);
+        assert_eq!(super::bounded_context(&lines, 4, 2), ["2: ", "3: third", "4: last"]);
+        assert!(super::bounded_context(&lines, 0, 2).is_empty());
+        assert!(super::bounded_context(&lines, 7, 2).is_empty());
+    }
+
+    #[test]
     fn gap_call_site_index_matches_legacy_order_and_limit_semantics() {
         let _guard = CALL_SITE_INDEX_COUNTER_TEST_MUTEX.lock().expect("test mutex lock");
         reset_call_site_index_test_counter();
@@ -936,7 +942,8 @@ mod tests {
         let source_map = BTreeMap::from([
             (
                 "a.kujo".to_string(),
-                ["foo();", "prefixfoo();", "bar();", "foo();", "foo();", "foo();"].join("\n"),
+                ["foo(); foo();", "prefixfoo();", "bar();", "foo();", "café[1]();", "foo();"]
+                    .join("\n"),
             ),
             (
                 "b.kujo".to_string(),
@@ -944,9 +951,9 @@ mod tests {
             ),
         ]);
 
-        let indexed = build_known_call_site_index(&source_map, ["foo", "bar", "missing"], 6);
-
-        for symbol in ["foo", "bar", "missing"] {
+        let names = ["foo", "prefixfoo", "bar", "missing", "café[1]"];
+        let indexed = build_known_call_site_index(&source_map, names, 6);
+        for symbol in names {
             let expected = legacy_known_call_sites(&source_map, symbol, 6);
             let actual = indexed.get(symbol).cloned().unwrap_or_default();
             assert_eq!(actual, expected, "indexed and legacy call sites must match for {symbol}");

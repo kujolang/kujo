@@ -2727,6 +2727,7 @@ version = "1.10.0"
 dependencies = [
  "aes-gcm",
  "ahash",
+ "aho-corasick",
  "apple-native-keyring-store",
  "base64 0.21.7",
  "bcrypt",
