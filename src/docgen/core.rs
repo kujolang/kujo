@@ -20,6 +20,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 
 pub const DOCGEN_DEFAULT_MAX_FILE_SIZE_BYTES: u64 = 2 * 1024 * 1024;
@@ -156,12 +157,12 @@ pub struct DocgenCliJsonPayload {
 }
 
 #[derive(Debug, Clone, Serialize, serde::Deserialize)]
-struct DocgenCacheEntry {
+struct DocgenCacheEntry<Symbols = Vec<DocSymbol>> {
     schema_version: String,
     adapter_version: String,
     language: String,
     relative_path: String,
-    symbols: Vec<DocSymbol>,
+    symbols: Symbols,
 }
 
 pub fn build_cli_json_payload(
@@ -269,7 +270,7 @@ pub fn run_with_link_validation_and_options(
     let mut adapter_health: BTreeMap<String, DocgenAdapterHealth> = BTreeMap::new();
     let mut cache_stats = DocgenCacheStats::default();
 
-    for file in &discovery.files {
+    for file in discovery.files {
         adapter_health.entry(file.language.clone()).or_default().files_scanned += 1;
         let Some(adapter) = adapter_for_language(&file.language) else {
             diagnostics.push(DocDiagnostic {
@@ -282,17 +283,24 @@ pub fn run_with_link_validation_and_options(
             continue;
         };
 
-        source_map.insert(file.relative_path.display().to_string(), file.source.clone());
-
-        let kujo_extraction_mode = if file.language.eq_ignore_ascii_case("kujo")
-            && extraction_options.kujo_parser_assisted
-        {
-            "kujo-parser-assisted"
-        } else {
-            "regex-only"
-        };
+        let parser_assisted =
+            file.language.eq_ignore_ascii_case("kujo") && extraction_options.kujo_parser_assisted;
+        let extraction_mode = if parser_assisted { "kujo-parser-assisted" } else { "regex-only" };
         let adapter_version =
-            format!("{}:{}:{}", file.language, DOCGEN_ADAPTER_CACHE_VERSION, kujo_extraction_mode);
+            format!("{}:{}:{}", file.language, DOCGEN_ADAPTER_CACHE_VERSION, extraction_mode);
+        let extract = || -> Result<Vec<DocSymbol>, DocgenError> {
+            let raw_symbols = if parser_assisted {
+                extract_symbols_with_parser_fallback(&file.source, &file.absolute_path)?.symbols
+            } else {
+                adapter.extract_symbols(&file.source, &file.absolute_path)?
+            };
+            let docs = adapter.extract_inline_docs(&file.source, &file.absolute_path)?;
+            let mut symbols = adapter.attach_docs(raw_symbols, docs);
+            for symbol in &mut symbols {
+                symbol.source_path = file.relative_path.clone();
+            }
+            Ok(symbols)
+        };
         let attached = if let Some(cache_dir) = config.cache_dir.as_ref() {
             let cache_key = compute_docgen_cache_key(
                 &file.language,
@@ -314,18 +322,7 @@ pub fn run_with_link_validation_and_options(
                 cached_symbols
             } else {
                 cache_stats.misses += 1;
-                let raw_symbols = if file.language.eq_ignore_ascii_case("kujo")
-                    && extraction_options.kujo_parser_assisted
-                {
-                    extract_symbols_with_parser_fallback(&file.source, &file.absolute_path)?.symbols
-                } else {
-                    adapter.extract_symbols(&file.source, &file.absolute_path)?
-                };
-                let docs = adapter.extract_inline_docs(&file.source, &file.absolute_path)?;
-                let mut computed = adapter.attach_docs(raw_symbols, docs);
-                for symbol in &mut computed {
-                    symbol.source_path = file.relative_path.clone();
-                }
+                let computed = extract()?;
                 store_docgen_cached_symbols(
                     cache_dir,
                     &cache_key,
@@ -337,19 +334,7 @@ pub fn run_with_link_validation_and_options(
                 computed
             }
         } else {
-            let raw_symbols = if file.language.eq_ignore_ascii_case("kujo")
-                && extraction_options.kujo_parser_assisted
-            {
-                extract_symbols_with_parser_fallback(&file.source, &file.absolute_path)?.symbols
-            } else {
-                adapter.extract_symbols(&file.source, &file.absolute_path)?
-            };
-            let docs = adapter.extract_inline_docs(&file.source, &file.absolute_path)?;
-            let mut computed = adapter.attach_docs(raw_symbols, docs);
-            for symbol in &mut computed {
-                symbol.source_path = file.relative_path.clone();
-            }
-            computed
+            extract()?
         };
         if let Some(entry) = adapter_health.get_mut(&file.language) {
             entry.symbols_extracted += attached.len();
@@ -370,6 +355,7 @@ pub fn run_with_link_validation_and_options(
         });
 
         symbols.extend(attached);
+        source_map.insert(file.relative_path.display().to_string(), file.source);
     }
 
     if config.include_builtins {
@@ -404,6 +390,7 @@ pub fn run_with_link_validation_and_options(
     };
 
     build_gaps(&mut project, &source_map);
+    drop(source_map);
 
     for symbol in project.symbols.iter().filter(|symbol| symbol.docs.lines.is_empty()) {
         adapter_health.entry(symbol.language.clone()).or_default().placeholders_emitted += 1;
@@ -951,16 +938,17 @@ fn load_docgen_cached_symbols(
     relative_path: &Path,
 ) -> Result<Option<Vec<DocSymbol>>, DocgenError> {
     let cache_path = docgen_cache_path(cache_dir, cache_key);
-    if !cache_path.exists() {
-        return Ok(None);
-    }
-    let cache_text = fs::read_to_string(&cache_path).map_err(|e| {
-        DocgenError::new(format!(
-            "failed to read docgen cache entry '{}': {}",
-            cache_path.display(),
-            e
-        ))
-    })?;
+    let cache_text = match fs::read_to_string(&cache_path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => {
+            return Err(DocgenError::new(format!(
+                "failed to read docgen cache entry '{}': {}",
+                cache_path.display(),
+                error
+            )));
+        }
+    };
     let entry: DocgenCacheEntry = match serde_json::from_str(&cache_text) {
         Ok(parsed) => parsed,
         Err(_) => return Ok(None),
@@ -996,22 +984,24 @@ fn store_docgen_cached_symbols(
         adapter_version: adapter_version.to_string(),
         language: language.to_string(),
         relative_path: relative_path.to_string_lossy().to_string(),
-        symbols: symbols.to_vec(),
+        symbols,
     };
-    let payload = serde_json::to_string(&entry).map_err(|e| {
-        DocgenError::new(format!(
-            "failed to serialize docgen cache entry '{}': {}",
-            cache_path.display(),
-            e
-        ))
-    })?;
-    fs::write(&cache_path, payload).map_err(|e| {
+    let write_error = |error: &dyn std::fmt::Display| {
         DocgenError::new(format!(
             "failed to write docgen cache entry '{}': {}",
             cache_path.display(),
-            e
+            error
         ))
-    })
+    };
+    let mut staging =
+        tempfile::NamedTempFile::new_in(cache_dir).map_err(|error| write_error(&error))?;
+    {
+        let mut writer = BufWriter::new(&mut staging);
+        serde_json::to_writer(&mut writer, &entry).map_err(|error| write_error(&error))?;
+        writer.flush().map_err(|error| write_error(&error))?;
+    }
+    staging.persist(&cache_path).map_err(|error| write_error(&error.error))?;
+    Ok(())
 }
 
 fn resolve_discovery_u64_limit(
@@ -1136,4 +1126,34 @@ pub fn parse_output_format(value: Option<&str>) -> Result<DocOutputFormat, Docge
 #[allow(dead_code)]
 pub fn supported_languages() -> Vec<&'static str> {
     language_ids()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Read;
+
+    #[test]
+    fn replacing_cache_preserves_the_snapshot_of_existing_readers() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        let relative = Path::new("source.kujo");
+        store_docgen_cached_symbols(root, "key", "kujo", "old", relative, &[]).unwrap();
+        let old_file = fs::File::open(docgen_cache_path(root, "key")).unwrap();
+
+        store_docgen_cached_symbols(root, "key", "kujo", "new", relative, &[]).unwrap();
+
+        let mut previous = String::new();
+        (&old_file).read_to_string(&mut previous).unwrap();
+        let entry: DocgenCacheEntry = serde_json::from_str(&previous).unwrap();
+        assert_eq!(entry.adapter_version, "old");
+        assert_eq!(
+            load_docgen_cached_symbols(root, "key", "kujo", "new", relative)
+                .unwrap()
+                .unwrap()
+                .len(),
+            0
+        );
+        assert_eq!(fs::read_dir(root).unwrap().count(), 1);
+    }
 }

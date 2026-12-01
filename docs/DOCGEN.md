@@ -137,6 +137,11 @@ Discovery limits can be overridden per run through:
 2. Environment (`KUJO_DOCGEN_MAX_FILE_SIZE_BYTES`, `KUJO_DOCGEN_MAX_FILES`, `KUJO_DOCGEN_MAX_DEPTH`)
 3. Built-in defaults when neither CLI nor env are set (CLI values take precedence over env values).
 
+The file-count limit retains the lexicographically first paths across the tree.
+It applies before language and source-size filtering, and discovery still counts
+all paths omitted by the limit. Source reads stop after enough bytes to detect a
+file that grows beyond the configured size.
+
 ## Adapter Health Diagnostics
 
 `kujo docgen --json` emits per-language extraction counters under `adapter_health` (and mirrored under `summary.adapter_health`):
@@ -154,7 +159,8 @@ DocGen emits `DOCGEN_ADAPTER_LOW_YIELD` warnings when extraction yield is suspic
 DocGen supports optional incremental extraction reuse for CI through `--cache-dir`:
 1. Per-file extraction artifacts are cached using a key that includes source content hash, language, and adapter cache version.
 2. Cache hits reuse extracted symbol payloads and still preserve deterministic module/symbol output ordering.
-3. Cache misses recompute extraction and refresh cache entries.
+3. Cache misses recompute extraction and publish entries atomically, so a
+   concurrent reader sees a complete entry.
 
 Machine-readable JSON includes deterministic cache counters in both top-level and summary blocks:
 1. `cache_stats.hits`

@@ -1,8 +1,9 @@
 use crate::docgen::adapters::{adapter_for_extension, adapter_for_language};
 use crate::docgen::DocgenError;
 use crate::path_security::{canonicalize_root, ensure_path_within_root};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, BinaryHeap};
 use std::fs;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone)]
@@ -45,6 +46,31 @@ pub struct DiscoverySkipCounts {
     pub invalid_encoding: usize,
 }
 
+#[derive(Default)]
+struct CandidatePaths {
+    retained: BinaryHeap<PathBuf>,
+    count: usize,
+}
+
+impl CandidatePaths {
+    fn add(&mut self, path: PathBuf, limit: usize) {
+        self.count += 1;
+        if self.retained.len() < limit {
+            self.retained.push(path);
+        } else if let Some(mut last) = self.retained.peek_mut() {
+            if path < *last {
+                *last = path;
+            }
+        }
+    }
+}
+
+fn read_source(source: impl Read, max_bytes: u64) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    source.take(max_bytes.saturating_add(1)).read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
 pub fn discover(input: &Path, options: &DiscoveryOptions) -> Result<DiscoveryResult, DocgenError> {
     let input_abs = if input.is_absolute() {
         input.to_path_buf()
@@ -70,19 +96,17 @@ pub fn discover(input: &Path, options: &DiscoveryOptions) -> Result<DiscoveryRes
     let root =
         canonicalize_root(&root_candidate, "docgen project root").map_err(DocgenError::new)?;
 
-    let mut paths = Vec::new();
+    let mut paths = CandidatePaths::default();
     let mut diagnostics = Vec::new();
     let mut skip_counts = DiscoverySkipCounts::default();
     if metadata.is_file() {
-        paths.push(input_abs);
+        paths.add(input_abs, options.max_files);
     } else {
         walk_dir(&root, &root, 0, options, &mut paths, &mut diagnostics, &mut skip_counts)?;
     }
 
-    paths.sort();
-    if paths.len() > options.max_files {
-        let skipped = paths.len() - options.max_files;
-        paths.truncate(options.max_files);
+    let skipped = paths.count - paths.retained.len();
+    if skipped > 0 {
         skip_counts.max_files += skipped;
         diagnostics.push(DiscoveryDiagnostic {
             code: "DOCGEN_DISCOVERY_MAX_FILES",
@@ -102,7 +126,7 @@ pub fn discover(input: &Path, options: &DiscoveryOptions) -> Result<DiscoveryRes
     let mut files = Vec::new();
     let mut languages = BTreeSet::new();
 
-    for file in paths {
+    for file in paths.retained.into_sorted_vec() {
         let canonical = fs::canonicalize(&file).map_err(|e| {
             DocgenError::new(format!("failed to resolve source path '{}': {}", file.display(), e))
         })?;
@@ -125,28 +149,47 @@ pub fn discover(input: &Path, options: &DiscoveryOptions) -> Result<DiscoveryRes
         let file_meta = fs::metadata(&canonical).map_err(|e| {
             DocgenError::new(format!("failed to stat source path '{}': {}", canonical.display(), e))
         })?;
-        if file_meta.len() > options.max_file_size_bytes {
-            let relative = canonical
-                .strip_prefix(&root)
-                .map(Path::to_path_buf)
-                .unwrap_or_else(|_| canonical.clone());
-            skip_counts.max_file_size += 1;
-            diagnostics.push(DiscoveryDiagnostic {
-                code: "DOCGEN_DISCOVERY_MAX_FILE_SIZE",
-                message: format!(
-                    "skipped file '{}' because size {} bytes exceeds max {} bytes",
-                    relative.display(),
-                    file_meta.len(),
-                    options.max_file_size_bytes
-                ),
-                path: Some(relative),
-            });
-            continue;
-        }
+        let size_before_read = file_meta.len();
+        let limit = options.max_file_size_bytes;
+        let source_bytes = if size_before_read <= limit {
+            Some(fs::File::open(&canonical).and_then(|input| read_source(input, limit)).map_err(
+                |e| {
+                    DocgenError::new(format!(
+                        "failed to read source file '{}': {}",
+                        canonical.display(),
+                        e
+                    ))
+                },
+            )?)
+        } else {
+            None
+        };
+        let source_bytes = match source_bytes {
+            Some(bytes) if bytes.len() as u64 <= limit => bytes,
+            oversized => {
+                let relative = canonical
+                    .strip_prefix(&root)
+                    .map(Path::to_path_buf)
+                    .unwrap_or_else(|_| canonical.clone());
+                let size = oversized.map_or_else(
+                    || size_before_read.to_string(),
+                    |bytes| format!("at least {}", bytes.len()),
+                );
+                skip_counts.max_file_size += 1;
+                diagnostics.push(DiscoveryDiagnostic {
+                    code: "DOCGEN_DISCOVERY_MAX_FILE_SIZE",
+                    message: format!(
+                        "skipped file '{}' because size {} bytes exceeds max {} bytes",
+                        relative.display(),
+                        size,
+                        limit
+                    ),
+                    path: Some(relative),
+                });
+                continue;
+            }
+        };
 
-        let source_bytes = fs::read(&canonical).map_err(|e| {
-            DocgenError::new(format!("failed to read source file '{}': {}", canonical.display(), e))
-        })?;
         let source = match String::from_utf8(source_bytes) {
             Ok(source) => source,
             Err(_) => {
@@ -195,7 +238,7 @@ fn walk_dir(
     current: &Path,
     depth: usize,
     options: &DiscoveryOptions,
-    out: &mut Vec<PathBuf>,
+    out: &mut CandidatePaths,
     diagnostics: &mut Vec<DiscoveryDiagnostic>,
     skip_counts: &mut DiscoverySkipCounts,
 ) -> Result<(), DocgenError> {
@@ -244,7 +287,7 @@ fn walk_dir(
         if symlink_meta.is_dir() {
             walk_dir(root, &canonical, depth + 1, options, out, diagnostics, skip_counts)?;
         } else if symlink_meta.is_file() {
-            out.push(canonical);
+            out.add(canonical, options.max_files);
         }
     }
 
@@ -265,6 +308,27 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("kujo_docgen_discovery_{}_{}", prefix, nanos));
         fs::create_dir_all(&dir).expect("failed to create temp dir");
         dir
+    }
+
+    #[test]
+    fn candidate_paths_keep_the_global_sort_prefix_and_count_all_entries() {
+        let mut paths = CandidatePaths::default();
+        for path in ["z.kujo", "sub/b.kujo", "a.txt", "sub/a.kujo"] {
+            paths.add(PathBuf::from(path), 2);
+        }
+        assert_eq!(paths.count, 4);
+        assert_eq!(
+            paths.retained.into_sorted_vec(),
+            [PathBuf::from("a.txt"), PathBuf::from("sub/a.kujo")]
+        );
+    }
+
+    #[test]
+    fn source_reads_stop_after_one_byte_beyond_the_limit() {
+        let mut stream = &b"abcdefghijk"[..];
+        assert_eq!(read_source(&mut stream, 4).unwrap(), b"abcde");
+        assert_eq!(stream, b"fghijk");
+        assert_eq!(read_source(&b"abcd"[..], 4).unwrap(), b"abcd");
     }
 
     #[test]
