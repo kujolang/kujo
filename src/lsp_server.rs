@@ -1773,8 +1773,8 @@ fn cancellation_id_bytes(id: &Value) -> usize {
 #[cfg(test)]
 mod tests {
     use super::{
-        collect_document_symbols, collect_inlay_hints, read_lsp_message, source_end_position,
-        LspServer, LspServerConfig,
+        collect_document_symbols, collect_inlay_hints, read_document_file, read_lsp_message,
+        source_end_position, LspServer, LspServerConfig, MAX_LSP_MESSAGE_BYTES,
     };
     use rand::Rng;
     use serde_json::{json, Value};
