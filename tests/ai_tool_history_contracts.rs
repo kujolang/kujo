@@ -75,6 +75,9 @@ fn ai_tool_loop_replays_a_protocol_valid_two_step_conversation() {
         {"id":"call_b","type":"function","function":{"name":"lookup","arguments":"{\"q\":2}"}}
     ]});
     let initial = json!([{"role":"user","content":"lookup twice"}]);
+    let tools =
+        json!([{"type":"function","function":{"name":"lookup","parameters":{"type":"object"}}}]);
+    let extra_body = json!({"temperature":0});
     let continued = json!([
         {"role":"user","content":"lookup twice"}, assistant.clone(),
         {"role":"tool","name":"lookup","content":"found","tool_call_id":"call_a"},
@@ -84,12 +87,12 @@ fn ai_tool_loop_replays_a_protocol_valid_two_step_conversation() {
         (initial, json!({"choices":[{"message":assistant}]})),
         (continued.clone(), json!({"choices":[{"message":{"role":"assistant","content":"done"}}]})),
     ] {
-        let normalized = json!({"_hash_version":1,"endpoint":endpoint,"model":"mock","headers":[],"body":{"model":"mock","messages":messages,"stream":false}});
+        let normalized = json!({"_hash_version":1,"endpoint":endpoint,"model":"mock","headers":[],"body":{"model":"mock","messages":messages,"stream":false,"tools":tools,"temperature":0}});
         let key = format!("{:x}", Sha256::digest(serde_json::to_vec(&normalized).unwrap()));
         let cassette = json!({"_cassette_version":1,"request_meta":{"hash":key,"surface":"ai_tool_loop","endpoint":endpoint,"model":"mock","normalized":normalized},"response":{"status":200,"headers":{},"body":response.to_string()}});
         std::fs::write(dir.path().join(format!("{key}.json")), cassette.to_string()).unwrap();
     }
-    let options = json(&json!({"model":"mock","endpoint":endpoint,"max_steps":2,"tool_results":{"lookup":"found"},"cassette":{"mode":"replay","dir":dir.path().to_str().unwrap()}}).to_string());
+    let options = json(&json!({"model":"mock","endpoint":endpoint,"max_steps":2,"tools":tools,"body":extra_body,"tool_results":{"lookup":"found"},"cassette":{"mode":"replay","dir":dir.path().to_str().unwrap()}}).to_string());
     let result = call("ai_tool_loop", &[Value::Str(Arc::new("lookup twice".into())), options]);
     let Value::Result { is_ok: true, value } = result else { panic!("{result:?}") };
     let Value::Dict(result) = value.as_ref() else { panic!("expected dict") };

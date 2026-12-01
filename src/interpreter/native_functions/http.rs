@@ -1741,7 +1741,8 @@ fn run_ai_request(
             );
         }
     }
-    let body_text = String::from_utf8_lossy(&body_bytes).to_string();
+    let body_text = String::from_utf8(body_bytes)
+        .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned());
     let (parsed_body, decode_error) = parse_ai_response_body(&body_text, &headers_dict);
 
     match &config.cassette {
@@ -3094,9 +3095,23 @@ pub fn handle_with_interpreter(
             };
 
             let mut messages = match parse_ai_messages(&arg_values[0], "ai_tool_loop") {
-                Ok(messages) => messages,
+                Ok(messages) => Arc::new(messages),
                 Err(error) => return Some(error),
             };
+            let mut payload_template = DictMap::default();
+            payload_template.insert("model".into(), Value::Str(Arc::new(config.model.clone())));
+            if let Some(tools) = tools {
+                payload_template.insert("tools".into(), Value::Array(tools));
+            }
+            payload_template.insert("stream".into(), Value::Bool(false));
+            if let Err(error) = merge_ai_extra_body(
+                &mut payload_template,
+                &options,
+                &["model", "messages", "tools", "stream"],
+                "ai_tool_loop",
+            ) {
+                return Some(error);
+            }
 
             let mut final_status = 0_i64;
             let mut final_text = String::new();
@@ -3106,21 +3121,8 @@ pub fn handle_with_interpreter(
             let mut steps_taken = 0_i64;
 
             for _ in 0..max_steps {
-                let mut payload = DictMap::default();
-                payload.insert("model".into(), Value::Str(Arc::new(config.model.clone())));
-                payload.insert("messages".into(), Value::Array(Arc::new(messages.clone())));
-                if let Some(tools) = &tools {
-                    payload.insert("tools".into(), Value::Array(tools.clone()));
-                }
-                payload.insert("stream".into(), Value::Bool(false));
-                if let Err(error) = merge_ai_extra_body(
-                    &mut payload,
-                    &options,
-                    &["model", "messages", "tools", "stream"],
-                    "ai_tool_loop",
-                ) {
-                    return Some(error);
-                }
+                let mut payload = payload_template.clone();
+                payload.insert("messages".into(), Value::Array(Arc::clone(&messages)));
 
                 let request_result =
                     run_ai_request("ai_tool_loop", &config, Value::Dict(Arc::new(payload)));
@@ -3167,8 +3169,9 @@ pub fn handle_with_interpreter(
                     },
                     None => Vec::new(),
                 };
+                let history = Arc::make_mut(&mut messages);
                 if tool_calls.is_empty() {
-                    messages.push(ai_text_message_value("assistant", last_message.clone()));
+                    history.push(ai_text_message_value("assistant", last_message.clone()));
                     break;
                 }
                 let content = response_message(&response_json)
@@ -3177,7 +3180,7 @@ pub fn handle_with_interpreter(
                     .unwrap_or(Value::Null);
                 let mut assistant = ai_message_fields("assistant", content);
                 assistant.insert("tool_calls".into(), raw_calls.expect("validated calls").clone());
-                messages.push(Value::Dict(Arc::new(assistant)));
+                history.push(Value::Dict(Arc::new(assistant)));
 
                 let Some(tool_results) = &tool_results else {
                     return Some(ai_invalid_response_error(
@@ -3215,7 +3218,7 @@ pub fn handle_with_interpreter(
                     tool_message.insert("name".into(), Value::Str(tool_name));
                     tool_message.insert("tool_call_id".into(), Value::Str(call_id));
                     tool_message.insert("content".into(), Value::Str(tool_output));
-                    messages.push(Value::Dict(Arc::new(tool_message)));
+                    history.push(Value::Dict(Arc::new(tool_message)));
                 }
             }
 
@@ -3228,7 +3231,7 @@ pub fn handle_with_interpreter(
             result.insert("headers".into(), Value::Dict(Arc::new(final_headers)));
             add_ai_envelope_fields(&mut result, &final_json, &config, true);
             result.insert("json".into(), final_json);
-            result.insert("messages".into(), Value::Array(Arc::new(messages)));
+            result.insert("messages".into(), Value::Array(messages));
             ai_ok_result(Value::Dict(Arc::new(result)))
         }
 

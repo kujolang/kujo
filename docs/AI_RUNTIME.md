@@ -119,6 +119,10 @@ validation behavior, including nested text/image content and function calls.
 Kujo does not execute model-supplied code or invent tool results. The step limit
 and success/error envelopes are unchanged.
 
+Each request carries the accumulated history and tool schema. Within the
+runtime the request shares the history during serialization and reuses the
+validated tool and extra-body options across steps.
+
 Plain-text request hashes and cassette serialization versions remain unchanged.
 Histories containing names or tool metadata now hash and transmit the preserved
 fields. Re-record old cassettes for those corrected request bodies; replay never
