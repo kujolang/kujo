@@ -1,5 +1,5 @@
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -90,6 +90,62 @@ fn terminate(mut child: Child, script: &Path) {
 fn for_each_runtime(mut check: impl FnMut(bool)) {
     check(false);
     check(true);
+}
+
+#[test]
+fn generated_response_flushes_and_leaves_other_routes_available() {
+    for_each_runtime(|interpreter| {
+        let Some(port) = reserve_port() else { return };
+        let script = temp_script(
+            "generated",
+            &format!(
+                r#"
+func chunks(step) {{
+    if step == 0 {{ return ["first\n", 1] }}
+    if step == 1 {{
+        sleep(1000)
+        return ["second\n", 2]
+    }}
+    return null
+}}
+server := http_listen("127.0.0.1", {port})
+server := server.route("GET", "/stream", func(req) {{ return http_stream_response(200, chunks, 0) }})
+server := server.route("GET", "/ready", func(req) {{ return http_response(200, "ready") }})
+server.listen()
+"#
+            ),
+        );
+        let server = spawn_server(&script, interpreter, 2);
+        let result = std::panic::catch_unwind(|| {
+            wait_until_ready(port);
+            let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect to stream");
+            stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+            write!(
+                stream,
+                "GET /stream HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
+            )
+            .unwrap();
+            let mut reader = BufReader::new(stream);
+            let mut prefix = String::new();
+            loop {
+                let mut line = String::new();
+                assert!(reader.read_line(&mut line).unwrap() > 0, "missing first chunk: {prefix}");
+                prefix.push_str(&line);
+                if line.trim() == "first" {
+                    break;
+                }
+            }
+            assert!(prefix.to_ascii_lowercase().contains("transfer-encoding: chunked"));
+            assert_eq!(request(port, "/ready").unwrap(), (200, "ready".to_string()));
+            assert_eq!(request(port, "/stream").unwrap().0, 429);
+            let mut rest = String::new();
+            reader.read_to_string(&mut rest).unwrap();
+            assert!(rest.contains("second\n"));
+            assert!(rest.ends_with("0\r\n\r\n"));
+        });
+        terminate(server, &script);
+        result.unwrap();
+    });
 }
 
 #[test]

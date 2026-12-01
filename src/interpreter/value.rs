@@ -95,7 +95,12 @@ pub struct HttpResponseStreamParts {
     pub content_length: Option<usize>,
 }
 
-pub type SharedHttpResponseStream = Arc<Mutex<Option<HttpResponseStreamParts>>>;
+pub enum HttpResponseStream {
+    Upstream(HttpResponseStreamParts),
+    Generated { producer: Value, state: Value },
+}
+
+pub type SharedHttpResponseStream = Arc<Mutex<Option<HttpResponseStream>>>;
 
 /// A routed HTTP upload that authorizes from request metadata before any body
 /// bytes are accepted, then streams the body into a bounded private file.

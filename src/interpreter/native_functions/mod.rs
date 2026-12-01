@@ -577,6 +577,7 @@ mod tests {
             "http_server",
             "http_listen",
             "http_response",
+            "http_stream_response",
             "json_response",
             "html_response",
             "redirect_response",

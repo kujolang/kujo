@@ -1981,6 +1981,14 @@ impl TypeChecker {
         );
 
         self.functions.insert(
+            "http_stream_response".to_string(),
+            FunctionSignature {
+                param_types: vec![Some(TypeAnnotation::Int), None, None],
+                return_type: None,
+            },
+        );
+
+        self.functions.insert(
             "json_response".to_string(),
             FunctionSignature {
                 param_types: vec![Some(TypeAnnotation::Int), None], // Status code and any data

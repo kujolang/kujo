@@ -623,6 +623,7 @@ destinations remain subject to the outbound destination policy described in
 | `http_server` | experimental | `srv := http_server(8080)`; ordinary routes have an 8 MiB body bound. On Unix, `route_upload(method, path, private_directory, max_bytes, authorize, handler)` requires an effective-user-owned exact-mode-0700 directory, authorizes from metadata before fixed-memory descriptor-relative streaming up to 64 MiB, passes a SHA-256 private-file artifact to the handler, and auto-removes artifacts not adopted before handler return. Cleanup failure is a 500; unsupported platforms fail closed. |
 | `http_listen` | experimental | `srv := http_listen("127.0.0.1", 8080)`; uses the same body, deadline, and peer-identity policy |
 | `http_response` | preview | `res := http_response(200, "ok")` |
+| `http_stream_response` | preview | `res := http_stream_response(200, next_chunk, initial_state)` requests a chunk and updated state on demand. |
 | `json_response` | preview | `res := json_response({"ok": true})` |
 | `html_response` | preview | `res := html_response("<p>ok</p>")` |
 | `redirect_response` | preview | `res := redirect_response("/next")` |

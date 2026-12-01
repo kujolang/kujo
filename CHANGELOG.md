@@ -6,6 +6,7 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add `http_stream_response` for incremental delivery from a synchronous producer with bounded connection capacity and backpressure.
 - Lint source with one lexer pass and reuse the preceding line and delimiter state instead of rescanning source.
 - Build DocGen gap context from one line table per file and find literal call-site matches in one pass.
 - Render native Markdown into one output buffer while borrowing unchanged inline text.

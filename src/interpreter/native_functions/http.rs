@@ -2,7 +2,9 @@
 //
 // HTTP client native functions
 
-use crate::interpreter::{DictMap, HttpResponseStreamParts, Interpreter, Value};
+use crate::interpreter::{
+    DictMap, HttpResponseStream, HttpResponseStreamParts, Interpreter, Value,
+};
 use crate::runtime_limits;
 use crate::{builtins, network_policy};
 use reqwest::Method;
@@ -250,7 +252,11 @@ fn collect_http_stream(interp: &mut Interpreter, args: &[Value]) -> Value {
     }
     let mut parts = match stream.lock() {
         Ok(mut slot) => match slot.take() {
-            Some(parts) => parts,
+            Some(HttpResponseStream::Upstream(parts)) => parts,
+            Some(generated) => {
+                *slot = Some(generated);
+                return fail("http_stream_collect requires an upstream HTTP response");
+            }
             None => return fail("HTTP response stream already consumed"),
         },
         Err(_) => return fail("HTTP response stream unavailable"),
@@ -381,7 +387,7 @@ fn incremental_http_response_value(
     Ok(Value::HttpStreamingResponse {
         status,
         headers,
-        stream: Arc::new(Mutex::new(Some(stream))),
+        stream: Arc::new(Mutex::new(Some(HttpResponseStream::Upstream(stream)))),
         callback: callback.map(Box::new),
     })
 }
@@ -3652,8 +3658,30 @@ pub fn handle_with_interpreter(
                     headers: HashMap::new(),
                 },
                 _ => Value::Error(
-                    "http_response requires status code and string or bytes body".to_string(),
+                    "http_response requires status code and string or bytes body".into(),
                 ),
+            }
+        }
+
+        "http_stream_response" => {
+            let [Value::Int(status), producer @ (Value::Function(..) | Value::BytecodeFunction { .. }), state] =
+                arg_values
+            else {
+                return Some(Value::Error("http_stream_response requires a status code, synchronous producer function, and initial state".into()));
+            };
+            if !(200..=599).contains(status) || matches!(status, 204 | 205 | 304) {
+                return Some(Value::Error(
+                    "generated HTTP response requires a status permitting a body".into(),
+                ));
+            }
+            Value::HttpStreamingResponse {
+                status: *status as u16,
+                headers: HashMap::new(),
+                stream: Arc::new(Mutex::new(Some(HttpResponseStream::Generated {
+                    producer: producer.clone(),
+                    state: state.clone(),
+                }))),
+                callback: None,
             }
         }
 
@@ -4162,11 +4190,14 @@ mod tests {
             panic!("expected a streaming HTTP response");
         };
         assert_eq!(status, 200);
-        let mut parts = stream
+        let HttpResponseStream::Upstream(mut parts) = stream
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .take()
-            .expect("stream should be single-use and available");
+            .expect("stream should be single-use and available")
+        else {
+            panic!("expected an upstream response");
+        };
         let headers = parts.events.recv().expect("headers event should arrive");
         assert_eq!(Interpreter::http_stream_event_type(&headers), Some("headers"));
 
@@ -4215,11 +4246,14 @@ mod tests {
         let Value::HttpStreamingResponse { stream, .. } = *value else {
             panic!("expected a streaming HTTP response");
         };
-        let parts = stream
+        let HttpResponseStream::Upstream(parts) = stream
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .take()
-            .expect("stream should be single-use and available");
+            .expect("stream should be single-use and available")
+        else {
+            panic!("expected an upstream response");
+        };
         let headers = parts.events.recv().expect("headers event should arrive");
         assert_eq!(Interpreter::http_stream_event_type(&headers), Some("headers"));
 
@@ -5711,12 +5745,14 @@ mod stream_collect_tests {
             status: 201,
             headers: HashMap::new(),
             callback: None,
-            stream: Arc::new(Mutex::new(Some(HttpResponseStreamParts {
-                body: Box::new(io::Cursor::new(b"hello".to_vec())),
-                events,
-                cancelled: Arc::new(AtomicBool::new(false)),
-                content_length: Some(5),
-            }))),
+            stream: Arc::new(Mutex::new(Some(HttpResponseStream::Upstream(
+                HttpResponseStreamParts {
+                    body: Box::new(io::Cursor::new(b"hello".to_vec())),
+                    events,
+                    cancelled: Arc::new(AtomicBool::new(false)),
+                    content_length: Some(5),
+                },
+            )))),
         };
         let mut interp = Interpreter::new();
         let args = [response, Value::NativeFunction("to_string".to_string())];

@@ -65,7 +65,7 @@ pub fn validate_pdf_html_for_fuzz(html: &str) -> Result<(), String> {
     native_functions::pdf::validate_html_for_fuzz(html)
 }
 pub use value::{
-    CallableArity, DenseIntDict, DenseIntDictInt, DenseIntDictIntFull, DictMap,
+    CallableArity, DenseIntDict, DenseIntDictInt, DenseIntDictIntFull, DictMap, HttpResponseStream,
     HttpResponseStreamParts, HttpUploadRoute, IntDictMap, LeakyFunctionBody,
     SharedHttpResponseStream, Value,
 };
@@ -1025,6 +1025,7 @@ impl Interpreter {
             "http_server",
             "http_listen",
             "http_response",
+            "http_stream_response",
             "json_response",
             "html_response",
             "redirect_response",
@@ -1848,6 +1849,10 @@ impl Interpreter {
         self.env.define(
             "http_response".to_string(),
             Value::NativeFunction("http_response".to_string()),
+        );
+        self.env.define(
+            "http_stream_response".to_string(),
+            Value::NativeFunction("http_stream_response".to_string()),
         );
         self.env.define(
             "json_response".to_string(),
@@ -3307,22 +3312,23 @@ impl Interpreter {
             return;
         };
 
+        let parts = match parts {
+            HttpResponseStream::Upstream(parts) => parts,
+            HttpResponseStream::Generated { producer, state } => {
+                return http_request_utils::send_generated_response(
+                    request,
+                    status,
+                    headers,
+                    state,
+                    |state| self.call_user_function_owned(&producer, vec![state]),
+                );
+            }
+        };
         let mut response =
             Response::new(StatusCode(status), Vec::new(), parts.body, parts.content_length, None)
                 .with_chunked_threshold(0);
         for (name, value) in headers {
-            if matches!(
-                name.to_ascii_lowercase().as_str(),
-                "connection"
-                    | "content-length"
-                    | "keep-alive"
-                    | "proxy-authenticate"
-                    | "proxy-authorization"
-                    | "te"
-                    | "trailer"
-                    | "transfer-encoding"
-                    | "upgrade"
-            ) {
+            if !http_request_utils::streaming_response_header(&name) {
                 continue;
             }
             if let Ok(header) = Header::from_bytes(name.as_bytes(), value.as_bytes()) {
@@ -3424,7 +3430,7 @@ impl Interpreter {
         routes: Vec<(String, String, Value)>,
         upload_routes: Vec<crate::interpreter::HttpUploadRoute>,
     ) -> Value {
-        use tiny_http::{Response, Server};
+        use tiny_http::Response;
         if let Err(error) =
             self.require_capability(NativeCapability::NetworkServer, "http_server.listen")
         {
@@ -3443,10 +3449,7 @@ impl Interpreter {
 
         println!("Starting HTTP server on {}:{}...", host, port);
 
-        let server = match Server::http_with_read_timeout(
-            format!("{}:{}", host, port),
-            http_request_utils::routed_http_read_timeout(),
-        ) {
+        let server = match http_request_utils::routed_http_server(host, port) {
             Ok(s) => s,
             Err(e) => return Value::Error(format!("Failed to start server: {}", e)),
         };

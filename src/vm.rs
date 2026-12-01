@@ -7180,7 +7180,7 @@ impl VM {
         routes: Vec<(String, String, Value)>,
         upload_routes: Vec<crate::interpreter::HttpUploadRoute>,
     ) -> Result<Value, String> {
-        use tiny_http::{Response, Server};
+        use tiny_http::Response;
         if let Err(error) = self
             .interpreter
             .require_capability(NativeCapability::NetworkServer, "http_server.listen")
@@ -7209,11 +7209,8 @@ impl VM {
         }
 
         println!("Starting HTTP server on {}:{}...", host, port);
-        let server = Server::http_with_read_timeout(
-            format!("{}:{}", host, port),
-            http_request_utils::routed_http_read_timeout(),
-        )
-        .map_err(|e| format!("Failed to start server: {}", e))?;
+        let server = http_request_utils::routed_http_server(&host, port)
+            .map_err(|e| format!("Failed to start server: {}", e))?;
 
         println!("Server listening on http://{}:{}", host, port);
         println!("Press Ctrl+C to stop");
@@ -7605,22 +7602,31 @@ impl VM {
             return;
         };
 
+        let parts = match parts {
+            crate::interpreter::HttpResponseStream::Upstream(parts) => parts,
+            crate::interpreter::HttpResponseStream::Generated { producer, state } => {
+                return http_request_utils::send_generated_response(
+                    request,
+                    status,
+                    headers,
+                    state,
+                    |state| {
+                        if matches!(producer, Value::BytecodeFunction { .. }) {
+                            return self
+                                .call_function_from_jit(producer.clone(), vec![state])
+                                .unwrap_or_else(Value::Error);
+                        }
+                        self.ensure_interpreter_environment();
+                        self.interpreter.call_user_function_owned(&producer, vec![state])
+                    },
+                );
+            }
+        };
         let mut response =
             Response::new(StatusCode(status), Vec::new(), parts.body, parts.content_length, None)
                 .with_chunked_threshold(0);
         for (name, value) in headers {
-            if matches!(
-                name.to_ascii_lowercase().as_str(),
-                "connection"
-                    | "content-length"
-                    | "keep-alive"
-                    | "proxy-authenticate"
-                    | "proxy-authorization"
-                    | "te"
-                    | "trailer"
-                    | "transfer-encoding"
-                    | "upgrade"
-            ) {
+            if !http_request_utils::streaming_response_header(&name) {
                 continue;
             }
             if let Ok(header) = Header::from_bytes(name.as_bytes(), value.as_bytes()) {

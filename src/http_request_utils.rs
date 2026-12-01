@@ -5,12 +5,15 @@ use cap_std::fs::{Dir, OpenOptions as CapOpenOptions};
 use cap_std::fs::{MetadataExt as CapMetadataExt, OpenOptionsExt as CapOpenOptionsExt};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
-use std::io::{ErrorKind, Read, Write};
+use std::io::{self, Cursor, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Once};
+use std::sync::mpsc::{self, Receiver, SyncSender};
+use std::sync::{Arc, Once, OnceLock};
 use std::time::{Duration, Instant};
 use uuid::Uuid;
+
+use crate::interpreter::Value;
 
 pub const DEFAULT_ROUTED_HTTP_READ_TIMEOUT_MS: u64 = 10_000;
 pub const MIN_ROUTED_HTTP_READ_TIMEOUT_MS: u64 = 100;
@@ -20,8 +23,13 @@ pub const MAX_ROUTED_HTTP_MAX_IN_FLIGHT: usize = 1024;
 pub const DEFAULT_ROUTED_HTTP_SHUTDOWN_GRACE_MS: u64 = 5_000;
 pub const MAX_ROUTED_HTTP_SHUTDOWN_GRACE_MS: u64 = 60_000;
 const ROUTED_HTTP_ACCEPT_POLL_MS: u64 = 50;
+const GENERATED_HTTP_LEASE: Duration = Duration::from_secs(60);
+const GENERATED_HTTP_CHUNK_LIMIT: usize = 64 * 1024;
+const GENERATED_HTTP_BODY_LIMIT: usize = 8 * 1024 * 1024;
+const MAX_GENERATED_RESPONSES: usize = 8;
 static ROUTED_HTTP_SHUTDOWN_REQUESTED: AtomicBool = AtomicBool::new(false);
 static ROUTED_HTTP_SIGNAL_HANDLER: Once = Once::new();
+static GENERATED_RESPONSES: OnceLock<Arc<AtomicUsize>> = OnceLock::new();
 
 #[cfg(unix)]
 extern "C" fn routed_http_signal_handler(_signal: libc::c_int) {
@@ -54,6 +62,143 @@ pub fn routed_http_shutdown_requested() -> bool {
 
 pub fn routed_http_accept_poll_interval() -> Duration {
     Duration::from_millis(ROUTED_HTTP_ACCEPT_POLL_MS)
+}
+
+pub(crate) fn routed_http_server(
+    host: &str,
+    port: u16,
+) -> Result<tiny_http::Server, Box<dyn std::error::Error + Send + Sync>> {
+    let listener = std::net::TcpListener::bind((host, port))?;
+    let timeout = Some(routed_http_read_timeout());
+    tiny_http::Server::from_listener_with_timeouts(listener, None, timeout, timeout)
+}
+
+struct GeneratedHttpBody {
+    demand: SyncSender<()>,
+    chunks: Receiver<Result<Vec<u8>, ()>>,
+    current: Cursor<Vec<u8>>,
+    deadline: Instant,
+}
+
+impl Read for GeneratedHttpBody {
+    fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
+        let copied = self.current.read(output)?;
+        if copied > 0 || output.is_empty() {
+            return Ok(copied);
+        }
+        let remaining = self.deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() || self.demand.send(()).is_err() {
+            return Ok(0);
+        }
+        match self.chunks.recv_timeout(remaining) {
+            Ok(Ok(chunk)) => {
+                self.current = Cursor::new(chunk);
+                self.current.read(output)
+            }
+            Ok(Err(())) => Err(io::Error::other("invalid generated HTTP response chunk")),
+            Err(_) => Ok(0),
+        }
+    }
+}
+
+pub(crate) fn send_generated_response(
+    request: tiny_http::Request,
+    status: u16,
+    headers: HashMap<String, String>,
+    mut state: Value,
+    mut next: impl FnMut(Value) -> Value,
+) {
+    use tiny_http::{Header, Response, StatusCode};
+
+    let generated = GENERATED_RESPONSES.get_or_init(|| Arc::new(AtomicUsize::new(0)));
+    let limit = MAX_GENERATED_RESPONSES.min(routed_http_max_in_flight().saturating_sub(1));
+    let Some(_permit) = try_acquire_routed_http_permit(generated, limit) else {
+        let _ = request.respond(
+            Response::from_data(br#"{"error":"Streaming response capacity exhausted"}"#.to_vec())
+                .with_header(
+                    Header::from_bytes(b"Content-Type", b"application/json")
+                        .expect("static header"),
+                )
+                .with_header(
+                    Header::from_bytes(b"Cache-Control", b"no-store").expect("static header"),
+                )
+                .with_status_code(429)
+                .with_header(Header::from_bytes(b"Retry-After", b"1").expect("static header")),
+        );
+        return;
+    };
+    let deadline = Instant::now() + GENERATED_HTTP_LEASE;
+    let (demand_tx, demand_rx) = mpsc::sync_channel(1);
+    let (chunks_tx, chunks_rx) = mpsc::sync_channel(1);
+    let body = GeneratedHttpBody {
+        demand: demand_tx,
+        chunks: chunks_rx,
+        current: Cursor::new(Vec::new()),
+        deadline,
+    };
+    let mut response =
+        Response::new(StatusCode(status), Vec::new(), body, None, None).with_chunked_threshold(0);
+    for (name, value) in headers {
+        if streaming_response_header(&name) {
+            if let Ok(header) = Header::from_bytes(name.as_bytes(), value.as_bytes()) {
+                response.add_header(header);
+            }
+        }
+    }
+    let writer = std::thread::spawn(move || request.respond(response));
+    let mut bytes = 0;
+    while Instant::now() < deadline && !routed_http_shutdown_requested() {
+        match demand_rx.recv_timeout(routed_http_accept_poll_interval()) {
+            Ok(()) => {}
+            Err(mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(mpsc::RecvTimeoutError::Disconnected) => break,
+        }
+        let chunk = match next(std::mem::replace(&mut state, Value::Null)) {
+            Value::Null => break,
+            Value::Array(pair) if pair.len() == 2 => {
+                state = pair[1].clone();
+                match &pair[0] {
+                    Value::Str(text) if text.len() <= GENERATED_HTTP_CHUNK_LIMIT => {
+                        Ok(text.as_bytes().to_vec())
+                    }
+                    Value::Bytes(data) if data.len() <= GENERATED_HTTP_CHUNK_LIMIT => {
+                        Ok(data.to_vec())
+                    }
+                    _ => Err(()),
+                }
+            }
+            _ => Err(()),
+        };
+        match chunk {
+            Ok(chunk) if !chunk.is_empty() && bytes + chunk.len() <= GENERATED_HTTP_BODY_LIMIT => {
+                bytes += chunk.len();
+                if chunks_tx.send(Ok(chunk)).is_err() {
+                    break;
+                }
+            }
+            _ => {
+                let _ = chunks_tx.send(Err(()));
+                break;
+            }
+        }
+    }
+    drop(chunks_tx);
+    let _ = writer.join();
+}
+
+pub(crate) fn streaming_response_header(name: &str) -> bool {
+    !matches!(
+        name.to_ascii_lowercase().as_str(),
+        "connection"
+            | "content-length"
+            | "keep-alive"
+            | "proxy-authenticate"
+            | "proxy-authorization"
+            | "te"
+            | "trailer"
+            | "transfer-encoding"
+            | "upgrade"
+    )
 }
 
 pub fn wait_for_routed_http_handlers(in_flight: &AtomicUsize) -> bool {
