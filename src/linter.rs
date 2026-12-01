@@ -1,6 +1,7 @@
-use crate::lexer::{self, TokenKind};
-use regex::Regex;
+use crate::lexer::{self, Token, TokenKind};
+use regex::RegexSet;
 use std::collections::HashMap;
+use std::sync::LazyLock;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LintSeverity {
@@ -35,64 +36,58 @@ pub struct LintIssue {
 
 pub fn lint_source(source: &str) -> Vec<LintIssue> {
     let mut issues = Vec::new();
-    issues.extend(check_unused_variables(source));
-    issues.extend(check_unreachable_code(source));
+    match lexer::tokenize(source) {
+        Ok(tokens) => {
+            issues.extend(check_unused_variables(source, &tokens));
+            issues.extend(check_unreachable_code(source, &tokens));
+        }
+        Err(diagnostics) => {
+            issues.extend(diagnostics.into_iter().map(|diagnostic| LintIssue {
+                rule_id: "lexer-error".to_string(),
+                line: diagnostic.line,
+                column: diagnostic.column,
+                severity: LintSeverity::Error,
+                message: diagnostic.message,
+                fix: None,
+            }));
+        }
+    }
     issues.extend(check_obvious_type_mismatches(source));
     issues.extend(check_missing_error_handling_patterns(source));
-    issues.sort_by_key(|issue| (issue.line, issue.column, issue.rule_id.clone()));
+    issues.sort_by(|a, b| (a.line, a.column, &a.rule_id).cmp(&(b.line, b.column, &b.rule_id)));
     issues
 }
 
 pub fn apply_safe_fixes(source: &str, issues: &[LintIssue]) -> String {
-    let mut lines: Vec<String> = source.lines().map(|line| line.to_string()).collect();
-    let trailing_newline = source.ends_with('\n');
-
-    let mut replacement_by_line: HashMap<usize, String> = HashMap::new();
-    for issue in issues.iter() {
+    let mut replacement_by_line = HashMap::new();
+    for issue in issues {
         if let Some(fix) = &issue.fix {
-            replacement_by_line.entry(issue.line).or_insert_with(|| fix.replacement_line.clone());
+            replacement_by_line.entry(issue.line).or_insert(fix.replacement_line.as_str());
         }
     }
 
-    for (line_number, replacement) in replacement_by_line.into_iter() {
-        if 0 == line_number || line_number > lines.len() {
-            continue;
+    let mut output = String::with_capacity(source.len());
+    for (index, line) in source.lines().enumerate() {
+        if index != 0 {
+            output.push('\n');
         }
-        lines[line_number - 1] = replacement;
+        output.push_str(replacement_by_line.get(&(index + 1)).copied().unwrap_or(line));
     }
-
-    let mut output = lines.join("\n");
-    if trailing_newline {
+    if source.ends_with('\n') {
         output.push('\n');
     }
     output
 }
 
-fn check_unused_variables(source: &str) -> Vec<LintIssue> {
-    let tokens = match lexer::tokenize(source) {
-        Ok(tokens) => tokens,
-        Err(diagnostics) => {
-            return diagnostics
-                .into_iter()
-                .map(|diagnostic| LintIssue {
-                    rule_id: "lexer-error".to_string(),
-                    line: diagnostic.line,
-                    column: diagnostic.column,
-                    severity: LintSeverity::Error,
-                    message: diagnostic.message,
-                    fix: None,
-                })
-                .collect()
-        }
-    };
-    let source_lines: Vec<&str> = source.lines().collect();
+fn check_unused_variables(source: &str, tokens: &[Token]) -> Vec<LintIssue> {
+    let mut source_lines = None;
 
-    let mut usage_counts: HashMap<String, usize> = HashMap::new();
-    let mut declarations: Vec<(String, usize, usize)> = Vec::new();
+    let mut usage_counts: HashMap<&str, usize> = HashMap::new();
+    let mut declarations: Vec<(&str, usize, usize)> = Vec::new();
 
     for token in tokens.iter() {
         if let TokenKind::Identifier(name) = &token.kind {
-            *usage_counts.entry(name.clone()).or_insert(0) += 1;
+            *usage_counts.entry(name.as_str()).or_insert(0) += 1;
         }
     }
 
@@ -107,7 +102,7 @@ fn check_unused_variables(source: &str) -> Vec<LintIssue> {
             if let Some(token) = tokens.get(decl_index) {
                 if let TokenKind::Identifier(name) = &token.kind {
                     declarations.push((
-                        name.clone(),
+                        name.as_str(),
                         token.line,
                         token.column.saturating_sub(name.chars().count()),
                     ));
@@ -117,7 +112,7 @@ fn check_unused_variables(source: &str) -> Vec<LintIssue> {
             if let Some(token) = tokens.get(index + 1) {
                 if let TokenKind::Identifier(name) = &token.kind {
                     declarations.push((
-                        name.clone(),
+                        name.as_str(),
                         token.line,
                         token.column.saturating_sub(name.chars().count()),
                     ));
@@ -133,8 +128,9 @@ fn check_unused_variables(source: &str) -> Vec<LintIssue> {
             continue;
         }
 
-        if usage_counts.get(&name).copied().unwrap_or(0) <= 1 {
+        if usage_counts.get(name).copied().unwrap_or(0) <= 1 {
             let replacement_line = source_lines
+                .get_or_insert_with(|| source.lines().collect::<Vec<_>>())
                 .get(line.saturating_sub(1))
                 .map(|original| {
                     let needle = format!("let {}", name);
@@ -164,7 +160,7 @@ fn check_unused_variables(source: &str) -> Vec<LintIssue> {
     issues
 }
 
-fn check_unreachable_code(source: &str) -> Vec<LintIssue> {
+fn check_unreachable_code(source: &str, tokens: &[Token]) -> Vec<LintIssue> {
     #[derive(Clone, Default)]
     struct LineFacts {
         brace_opens: usize,
@@ -174,30 +170,45 @@ fn check_unreachable_code(source: &str) -> Vec<LintIssue> {
         saw_token: bool,
     }
 
-    let tokens = match lexer::tokenize(source) {
-        Ok(tokens) => tokens,
-        Err(_) => return Vec::new(),
-    };
     let mut facts_by_line: HashMap<usize, LineFacts> = HashMap::new();
-    for (index, token) in tokens.iter().enumerate() {
+    let mut delimiters: [Vec<Option<usize>>; 3] = Default::default();
+    let mut preceding_terminator = None;
+    for token in tokens {
+        let terminator = preceding_terminator.take();
         let facts = facts_by_line.entry(token.line).or_default();
         let is_first_token = !facts.saw_token;
         facts.saw_token = true;
         match &token.kind {
-            TokenKind::Punctuation('{') => facts.brace_opens += 1,
-            TokenKind::Punctuation('}') => facts.brace_closes += 1,
+            TokenKind::Punctuation('{') => {
+                facts.brace_opens += 1;
+                delimiters[0].push(terminator);
+            }
+            TokenKind::Punctuation('[') => delimiters[1].push(terminator),
+            TokenKind::Punctuation('(') => delimiters[2].push(terminator),
+            TokenKind::Punctuation(closing @ ('}' | ']' | ')')) => {
+                let index = match closing {
+                    '}' => {
+                        facts.brace_closes += 1;
+                        0
+                    }
+                    ']' => 1,
+                    _ => 2,
+                };
+                // Each delimiter kind historically matched independently, including
+                // malformed mixtures in an incomplete editor buffer.
+                if let Some(line) = delimiters[index].pop().flatten() {
+                    if token.line > line {
+                        facts_by_line.entry(line).or_default().multiline_expression_end =
+                            Some(token.line);
+                    }
+                }
+            }
             TokenKind::Keyword(keyword)
                 if is_first_token
-                    && (keyword == "return" || keyword == "break" || keyword == "continue") =>
+                    && matches!(keyword.as_str(), "return" | "break" | "continue") =>
             {
                 facts.terminator = true;
-                if let Some(end_line) = multiline_delimited_expression_end(&tokens, index) {
-                    facts.multiline_expression_end = Some(
-                        facts
-                            .multiline_expression_end
-                            .map_or(end_line, |current| current.max(end_line)),
-                    );
-                }
+                preceding_terminator = Some(token.line);
             }
             _ => {}
         }
@@ -264,74 +275,33 @@ fn check_unreachable_code(source: &str) -> Vec<LintIssue> {
     issues
 }
 
-fn multiline_delimited_expression_end(tokens: &[lexer::Token], index: usize) -> Option<usize> {
-    let opening = match tokens.get(index + 1).map(|token| &token.kind) {
-        Some(TokenKind::Punctuation(opening @ ('{' | '[' | '('))) => *opening,
-        _ => return None,
-    };
-    let closing = match opening {
-        '{' => '}',
-        '[' => ']',
-        '(' => ')',
-        _ => return None,
-    };
-    let mut depth = 0usize;
-    for token in tokens.iter().skip(index + 1) {
-        match token.kind {
-            TokenKind::Punctuation(character) if character == opening => depth += 1,
-            TokenKind::Punctuation(character) if character == closing => {
-                depth = depth.saturating_sub(1);
-                if depth == 0 {
-                    return (token.line > tokens[index].line).then_some(token.line);
-                }
-            }
-            _ => {}
-        }
-    }
-    None
-}
-
 fn check_obvious_type_mismatches(source: &str) -> Vec<LintIssue> {
-    let int_string = Regex::new("let\\s+[A-Za-z_][A-Za-z0-9_]*\\s*:\\s*int\\s*:=\\s*\\\"")
-        .expect("int-string mismatch regex must compile");
-    let float_string = Regex::new("let\\s+[A-Za-z_][A-Za-z0-9_]*\\s*:\\s*float\\s*:=\\s*\\\"")
-        .expect("float-string mismatch regex must compile");
-    let bool_numeric = Regex::new("let\\s+[A-Za-z_][A-Za-z0-9_]*\\s*:\\s*bool\\s*:=\\s*[0-9]")
-        .expect("bool-numeric mismatch regex must compile");
+    static RULES: LazyLock<RegexSet> = LazyLock::new(|| {
+        RegexSet::new([
+            r#"let\s+[A-Za-z_][A-Za-z0-9_]*\s*:\s*int\s*:=\s*""#,
+            r#"let\s+[A-Za-z_][A-Za-z0-9_]*\s*:\s*float\s*:=\s*""#,
+            r"let\s+[A-Za-z_][A-Za-z0-9_]*\s*:\s*bool\s*:=\s*[0-9]",
+        ])
+        .expect("type mismatch rules must compile")
+    });
+    const MESSAGES: [&str; 3] = [
+        "Obvious type mismatch: int annotation assigned a string literal",
+        "Obvious type mismatch: float annotation assigned a string literal",
+        "Obvious type mismatch: bool annotation assigned numeric literal",
+    ];
 
     let mut issues = Vec::new();
     for (index, line) in source.lines().enumerate() {
-        let line_number = index + 1;
-        if int_string.is_match(line) {
-            issues.push(LintIssue {
-                rule_id: "obvious-type-mismatch".to_string(),
-                line: line_number,
-                column: 1,
-                severity: LintSeverity::Error,
-                message: "Obvious type mismatch: int annotation assigned a string literal"
-                    .to_string(),
-                fix: None,
-            });
+        if !line.contains("let") {
+            continue;
         }
-        if float_string.is_match(line) {
+        for rule in RULES.matches(line).iter() {
             issues.push(LintIssue {
                 rule_id: "obvious-type-mismatch".to_string(),
-                line: line_number,
+                line: index + 1,
                 column: 1,
                 severity: LintSeverity::Error,
-                message: "Obvious type mismatch: float annotation assigned a string literal"
-                    .to_string(),
-                fix: None,
-            });
-        }
-        if bool_numeric.is_match(line) {
-            issues.push(LintIssue {
-                rule_id: "obvious-type-mismatch".to_string(),
-                line: line_number,
-                column: 1,
-                severity: LintSeverity::Error,
-                message: "Obvious type mismatch: bool annotation assigned numeric literal"
-                    .to_string(),
+                message: MESSAGES[rule].to_string(),
                 fix: None,
             });
         }
@@ -344,6 +314,7 @@ fn check_missing_error_handling_patterns(source: &str) -> Vec<LintIssue> {
     let mut issues = Vec::new();
     let mut brace_depth = 0_i32;
     let mut try_depths: Vec<i32> = Vec::new();
+    let mut previous_starts_try = false;
 
     for (index, line) in source.lines().enumerate() {
         let trimmed = line.trim();
@@ -359,13 +330,8 @@ fn check_missing_error_handling_patterns(source: &str) -> Vec<LintIssue> {
         if has_error_prone_call {
             let handled_inline =
                 trimmed.starts_with("try") || trimmed.contains("?") || trimmed.contains("except");
-            let handled_by_block = try_depths.iter().any(|depth| brace_depth >= *depth);
-            let previous_line = if line_number > 1 {
-                source.lines().nth(line_number - 2).unwrap_or("").trim()
-            } else {
-                ""
-            };
-            if !handled_inline && !handled_by_block && !previous_line.starts_with("try") {
+            let handled_by_block = try_depths.first().is_some_and(|depth| brace_depth >= *depth);
+            if !handled_inline && !handled_by_block && !previous_starts_try {
                 issues.push(LintIssue {
                     rule_id: "missing-error-handling-pattern".to_string(),
                     line: line_number,
@@ -378,9 +344,19 @@ fn check_missing_error_handling_patterns(source: &str) -> Vec<LintIssue> {
             }
         }
 
-        brace_depth += line.chars().filter(|character| *character == '{').count() as i32;
-        brace_depth -= line.chars().filter(|character| *character == '}').count() as i32;
-        try_depths.retain(|depth| brace_depth >= *depth);
+        for byte in line.bytes() {
+            match byte {
+                b'{' => brace_depth += 1,
+                b'}' => brace_depth -= 1,
+                _ => {}
+            }
+        }
+        // Every retained depth is at most the current depth at the start of
+        // the next line, so new try depths append in increasing order.
+        while try_depths.last().is_some_and(|depth| brace_depth < *depth) {
+            try_depths.pop();
+        }
+        previous_starts_try = trimmed.starts_with("try");
     }
 
     issues
@@ -434,6 +410,43 @@ mod tests {
         let source = "let count: int := \"oops\"\n";
         let issues = lint_source(source);
         assert!(issues.iter().any(|issue| issue.rule_id == "obvious-type-mismatch"));
+    }
+
+    #[test]
+    fn lint_preserves_line_order_and_the_previous_line_try_heuristic() {
+        let source = concat!(
+            "try\r\n",
+            "read_file(\"first\")\r\n",
+            "try\r\n",
+            "\r\n",
+            "read_file(\"second\")\r\n",
+            "let a: int := \"x\"; let b: float := \"y\"; let c: bool := 1",
+        );
+        let issues = lint_source(source);
+        let flagged_lines: Vec<_> = issues
+            .iter()
+            .filter(|issue| issue.rule_id == "missing-error-handling-pattern")
+            .map(|issue| issue.line)
+            .collect();
+        assert_eq!(flagged_lines, [5]);
+        let mismatches: Vec<_> = issues
+            .iter()
+            .filter(|issue| issue.rule_id == "obvious-type-mismatch")
+            .map(|issue| issue.message.split_whitespace().nth(3).unwrap())
+            .collect();
+        assert_eq!(mismatches, ["int", "float", "bool"]);
+    }
+
+    #[test]
+    fn lint_tracks_nested_delimiters_until_the_return_expression_closes() {
+        let source = "func build() {\nreturn [\n{\"field\": (1)},\n[2]\n]\nprint(3)\n}\n";
+        let issues = lint_source(source);
+        let unreachable: Vec<_> = issues
+            .iter()
+            .filter(|issue| issue.rule_id == "unreachable-code")
+            .map(|issue| issue.line)
+            .collect();
+        assert_eq!(unreachable, [6]);
     }
 
     #[test]
