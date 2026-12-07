@@ -1,7 +1,7 @@
 # Kujo Tool Artifact Ignore Inventory
 
 Status: research snapshot
-Last updated: 2026-11-29
+Last updated: 2026-12-07
 
 This inventory captures local files and directories created by Kujo and adjacent tooling so each repository can share one ignore block. The reusable block is tracked at `config/kujo-tool-artifacts.gitignore`.
 
@@ -37,7 +37,7 @@ This inventory captures local files and directories created by Kujo and adjacent
 | Muzzle | `.muzzle/logs/`, `.muzzle/reports/`, `.muzzle/state/`, `.muzzle/.kujo_cache/`, `.muzzle/manifests/`, `.muzzle/workflows/`, `.dogfood/` | `state/`, `.kujo_cache/`, logs, and reports are local run state. `manifests/` and `workflows/` can be tracked examples. |
 | Dispatch | `outputs/`, `outputs/.dispatch-run-index.json`, `outputs/run-*/state.json`, `trace.json`, `trace.md`, `report.json`, `report.md`, exported bundles, `.operator-deps/` | `--output-root` can redirect all run artifacts. The operator rehearsal installer clones pinned Workcell and Eval dependencies into `.operator-deps/`; the directory is local tooling state, while the pinned source reference remains inside that local clone. |
 | Foreman | `artifacts/runs/<run-id>/` containing decision, run, verification, risk, repair, human-decision, summary, and manifest files | The CLI defaults `--output` to `artifacts/runs`; callers may redirect it. README demo repositories under `.foreman/` are caller-selected fixture workspaces and are intentionally not blanket-ignored by the shared block. |
-| Kujo workflow runners | `.runs/<timestamp>/`, `.work/<timestamp>/`, `.kujo/runs/<run-id>/`, `.kujo/feature-cards/<card-id>/`, `.kujo/agency/auth/<site>/<role>.storage-state.json`, `.kujo/pi/`, `.health.json`, `.login.log` | Workflow kits use these roots for local proof packets, disposable workspaces, resumable run state, handoffs, browser/login evidence, and logs. Kujo Pi creates `.kujo/pi/README.md` with `init` and defaults MCP/Dispatch artifacts to `.kujo/pi/mcp` and `.kujo/pi/dispatch`; track only deliberate project setup. `.kujo/agency/sites/*.yml` profiles are caller-authored config and should be tracked or ignored per repository policy rather than covered by the shared block. |
+| Kujo workflow runners | `.runs/<timestamp>/`, `publishing-house-*/.runs/<timestamp>/`, `.work/<timestamp>/`, `.kujo/runs/<run-id>/`, `.kujo/feature-cards/<card-id>/`, `.kujo/agency/auth/<site>/<role>.storage-state.json`, `.kujo/pi/`, `.health.json`, `.login.log`, `agency-runner/.tmp/` | Workflow kits use these roots for local proof packets, disposable workspaces, resumable run state, handoffs, browser/login evidence, and logs. Publishing-house fixture workspaces keep their own `.runs/` roots, and the agency runner keeps temporary files under `agency-runner/.tmp/`; these are covered by exact nested patterns. Kujo Pi creates `.kujo/pi/README.md` with `init` and defaults MCP/Dispatch artifacts to `.kujo/pi/mcp` and `.kujo/pi/dispatch`; track only deliberate project setup. `.kujo/agency/sites/*.yml` profiles are caller-authored config and should be tracked or ignored per repository policy rather than covered by the shared block. |
 | PackWrite | `agent/`, `DEEPSEEK_START.md`, `CODEX_REVIEW_PROMPT.md`, `MASTER.md`, `HANDOFF.md`, `REVIEW_CHECKLIST.md`, `TODO.md`, `DECISIONS.md`, `phases/*.md` | Default output directory is `agent`; config can change it. |
 | Kennel | `.kennel_tmp/`, `kennel_packages/`, `.kennel_installer_trash/`, `.kennel_tokens.json`, `hosted-registry/`, local `tokens.json`, benchmark/review logs | `kennel.lock` is normally source-worthy. |
 | ShipCheck | `shipcheck-report.json`, `shipcheck-report.md`, `eval_results/`, `.dogfood/shipcheck/` | CLI primarily writes to stdout unless redirected. |
@@ -106,7 +106,7 @@ serve multiple rows in the inventory:
 - `/.runtime/` covers Agent City local runtime/control/mission/bundle state; `/.local/` covers local package/install scratch roots observed in Kujo-adjacent tests.
 - `/runledger-report.md` mirrors `RUNLEDGER_REPORT.md` for lower-case redirected RunLedger reports.
 - `/.cinch/pack/` covers generated Cinch wrapper packs beside `/.cinch/artifacts/`.
-- `/.runs/` covers timestamped Kujo workflow-runner packets; `/.work/` covers disposable workflow workspaces such as `agency-verified-fix-loop/.work/<timestamp>/`.
+- `/.runs/` covers timestamped Kujo workflow-runner packets; `/publishing-house-*/.runs/` covers fixture-local workflow packets; `/.work/` covers disposable workflow workspaces such as `agency-verified-fix-loop/.work/<timestamp>/`; `/agency-runner/.tmp/` covers the agency runner's temporary checkout files.
 - `/.kujo/runs/` covers Agency Runner proof packets; `/.kujo/feature-cards/` covers Feature Card workflow task, spec, context, proof, brief, ledger, handoff, and log packets; `/.kujo/agency/auth/` covers saved browser-session state and login evidence; `/.kujo/pi/` covers Kujo Pi local setup plus default MCP and Dispatch output roots while leaving caller-authored `.kujo/agency/sites/*.yml` profiles and shared packs such as `.kujo/packs/email/` to repo policy.
 - `/bundles/` covers exported Dispatch bundles beside `/outputs/`, `/.dispatch-run-index.json`, and `/run-*/`.
 - `/.operator-deps/` covers Dispatch's locally installed pinned Workcell and Eval operator dependency clones; the source repositories and their pinned references remain independently managed.
@@ -122,7 +122,7 @@ serve multiple rows in the inventory:
 - `/.eval_*` covers Eval quickstart, parity, smoke, benchmark, and interrupted test scratch outputs named that way in docs and tests.
 - `/.output-*/` covers interrupted or partial Kujo Docs/SSG static-site builds beside the canonical `/output/` root.
 - `/dist-build/` covers generated dashboard/package archives beside `/dist/` static output.
-- `/node_modules/`, `/test-results/`, `/playwright-report/`, `/artifacts/walkthrough*/`, `/artifacts/*-qa.json`, `/artifacts/package-*.json`, and `/*.tgz` cover JavaScript dependency installs, Playwright output, bb-kujo browser QA receipts/videos, and generated package archives while avoiding a blanket `/artifacts/` rule.
+- `/node_modules/`, `/webops-dashboard/ui/node_modules/`, `/test-results/`, `/playwright-report/`, `/artifacts/walkthrough*/`, `/artifacts/*-qa.json`, `/artifacts/package-*.json`, and `/*.tgz` cover JavaScript dependency installs, the nested WebOps dashboard dependency install, Playwright output, bb-kujo browser QA receipts/videos, and generated package archives while avoiding a blanket `/artifacts/` rule.
 - `/artifacts/hardening/` covers AI SDK local hardening logs and generated measurement artifacts; `/artifacts/release/` and `/artifacts/browser/` cover SiteKit release archives/checksums and Playwright reports while avoiding a blanket `/artifacts/` rule.
 - `/artifacts/live-conformance.json` covers Ability Gateway's local live-certification receipt without ignoring reviewed evidence docs.
 - `/tmp_test_*/` and `/--interpreter/tmp_test_*/` cover Howl harness scratch output created at the repository root and under the Kujo interpreter-flag working directory seen in local ignored files.
