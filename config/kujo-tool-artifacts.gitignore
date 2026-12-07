@@ -107,7 +107,9 @@
 
 # Kujo workflow runners
 /.runs/
+/publishing-house-*/.runs/
 /.work/
+/agency-runner/.tmp/
 /.suites/
 /.cleanup-runs/
 /.webops/
@@ -237,6 +239,7 @@
 
 # JavaScript, browser, and plugin QA local output
 /node_modules/
+/webops-dashboard/ui/node_modules/
 /test-results/
 /playwright-report/
 /artifacts/walkthrough*/
