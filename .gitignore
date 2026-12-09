@@ -411,3 +411,8 @@ __pycache__/
 /the-great-delete/proof/
 /the-great-delete/*.mp4
 /.totalrecall.local
+
+# Additional generated paths from the canonical Kujo artifact policy.
+/publishing-house-*/.runs/
+/agency-runner/.tmp/
+/webops-dashboard/ui/node_modules/
