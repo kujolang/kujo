@@ -83,8 +83,7 @@ test('real file-operation registration/filter preserves path, scheme, kind and e
 
 test('patched minimatch bounds globparts amplification and brace expansion', { skip: Boolean(process.env.KUJO_GLOB_CLIENT_ROOT) }, () => {
 	for (const pattern of ['**/../a/b/'.repeat(4) + 'x', 'a/**/../b/c/**/../d/e/x']) {
-		const matcher = new Minimatch(pattern, { optimizationLevel: 2, braceExpandMax: 2 });
-		assert.ok(matcher.globParts.length <= 2, 'globparts must respect the expansion limit');
+		assert.throws(() => new Minimatch(pattern, { optimizationLevel: 2, braceExpandMax: 2 }), RangeError);
 	}
 	assert.equal(new Minimatch('{a,b,c,d,e}', { braceExpandMax: 2 }).globParts.length, 2);
 });

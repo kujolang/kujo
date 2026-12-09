@@ -15,7 +15,7 @@ npm run check
 ```
 
 The extension pins `vscode-languageclient` 10.1.0 and overrides its minimatch
-dependency to 11.0.4, fixing GHSA-g3hv-75wg-m249. The client previously called
+dependency to 11.0.12, fixing GHSA-g3hv-75wg-m249. The client previously called
 the removed `makeRe()` API only to validate patterns. `scripts/patch-languageclient.js`
 adapts those two checks to the parsed pattern set, preserving empty/comment
 rejection and constructor errors while leaving matching to minimatch.
