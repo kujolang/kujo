@@ -6,6 +6,12 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Restore protected formatter fragments in one scan per fragment kind, preserve literal private-use characters, and write the document into one output buffer.
+- Use bounded UTF-8 checkpoints for repeated character indexing and short slices of long strings.
+- Reuse JSON Schema array paths and avoid copying keyword names during instance validation.
+- Estimate token costs directly from message arrays while preserving the order of validation errors.
+- Compare dictionary values through native keys and indexes to avoid quadratic key scans.
+
 - Lint source with one lexer pass and reuse the preceding line and delimiter state instead of rescanning source.
 - Build DocGen gap context from one line table per file and find literal call-site matches in one pass.
 - Render native Markdown into one output buffer while borrowing unchanged inline text.

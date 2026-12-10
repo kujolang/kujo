@@ -132,10 +132,7 @@ fn estimate_value_tokens(
 ) -> Result<i64, Value> {
     match value {
         Value::Str(text) => estimate_text_tokens(text, heuristic, surface),
-        Value::Array(_) => {
-            let messages = parse_messages(value, surface)?;
-            estimate_messages_tokens(&messages, heuristic, surface)
-        }
+        Value::Array(messages) => estimate_messages_tokens(messages, heuristic, surface),
         _ => Err(Value::Error(format!(
             "{surface}() expects first argument to be a string or messages array"
         ))),
@@ -147,17 +144,22 @@ fn parse_messages<'a>(value: &'a Value, surface: &str) -> Result<Vec<AiMessage<'
         return Err(Value::Error(format!("{surface}() requires messages to be an array")));
     };
 
+    check_message_limit(messages, surface)?;
+    messages
+        .iter()
+        .enumerate()
+        .map(|(index, message)| parse_message(message, index, surface))
+        .collect()
+}
+
+fn check_message_limit(messages: &[Value], surface: &str) -> Result<(), Value> {
     if messages.len() > MAX_TOKEN_MESSAGES {
         return Err(Value::Error(format!(
             "{surface}() messages exceeds message limit ({MAX_TOKEN_MESSAGES})"
         )));
     }
 
-    messages
-        .iter()
-        .enumerate()
-        .map(|(index, message)| parse_message(message, index, surface))
-        .collect()
+    Ok(())
 }
 
 fn parse_message<'a>(
@@ -277,15 +279,21 @@ fn fit_context(
 }
 
 fn estimate_messages_tokens(
-    messages: &[AiMessage<'_>],
+    messages: &[Value],
     heuristic: TokenHeuristic,
     surface: &str,
 ) -> Result<i64, Value> {
-    let mut total = 0_i64;
-    for message in messages {
-        total = checked_add(total, estimate_message_tokens(message, heuristic, surface)?, surface)?;
+    check_message_limit(messages, surface)?;
+    let mut total = Ok(0_i64);
+    for (index, value) in messages.iter().enumerate() {
+        let message = parse_message(value, index, surface)?;
+        // Message shape errors take precedence over estimation errors, even
+        // when the malformed message comes later in the input.
+        total = total.and_then(|total| {
+            checked_add(total, estimate_message_tokens(&message, heuristic, surface)?, surface)
+        });
     }
-    Ok(total)
+    total
 }
 
 fn estimate_message_tokens(
@@ -377,6 +385,20 @@ mod tests {
         ]);
 
         assert_eq!(count(messages, d(vec![("model", s("gpt-4o"))])), 22);
+    }
+
+    #[test]
+    fn message_shape_errors_precede_earlier_estimation_errors() {
+        let long_message = d(vec![
+            ("role", s("user")),
+            ("content", s(&"é".repeat(super::MAX_TOKEN_TEXT_CHARS + 1))),
+        ]);
+        let malformed = d(vec![("role", s("assistant"))]);
+        let messages = a(vec![long_message.clone(), malformed]);
+        assert!(matches!(handle("ai_count_tokens", &[messages]), Some(Value::Error(message))
+            if message == "ai_count_tokens() requires messages[1].content to be a string"));
+        assert!(matches!(handle("ai_count_tokens", &[a(vec![long_message])]),
+            Some(Value::Error(message)) if message.contains("text exceeds character limit")));
     }
 
     #[test]

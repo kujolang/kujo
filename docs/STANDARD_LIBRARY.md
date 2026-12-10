@@ -65,6 +65,7 @@ JSON Schema subset contract (`json_schema_validate`):
 - `const` and `enum` compare JSON numbers exactly, including nested containers: `1` equals `1.0`, but large integers are not rounded to floats and nearby floats are not treated as equal. Structural comparisons share the 64-level depth and 100,000-node validation budgets.
 - Error entries are dictionaries with `path`, `message`, and `keyword`. Paths are JSON-pointer-like instance paths such as `/items/0/name`; the root path is an empty string.
 - Diagnostics within `properties` and `additionalProperties` follow lexical key order. Diagnostics for `required` follow the order of the supplied list.
+- If a local reference reaches an unsupported keyword, validation reports the first unsupported key in lexical order.
 - A call permits at most 10,000 diagnostics and 4 MiB of cumulative `path`, `message`, and `keyword` string bytes. Discarded combinator-branch errors still consume this budget. Exhaustion returns `Value::Error` without a partial result; these are diagnostic limits, not a total heap bound.
 - Unsupported schema keywords, malformed schemas, invalid regex patterns, remote or cyclic `$ref`, excessive schema recursion, excessive validation nodes, patterns larger than `1,024` bytes, and arrays larger than `100,000` items return `Value::Error`.
 - Schema structure is checked independently of the instance, including absent properties, empty-array item schemas, and unused definitions. Type-inapplicable **valid** constraints remain no-ops. Empty `type`, `allOf`, `anyOf`, and `oneOf` arrays are malformed; an empty `enum` is valid and matches nothing.
@@ -120,6 +121,7 @@ Token estimation contract (`ai_count_tokens` / `ai_fit_context`):
 - `ai_count_tokens(text_or_messages, options?)` returns a deterministic estimate, not exact provider tokenization.
 - `options.model` selects a small heuristic family by model prefix: `gpt*`, `text-embedding*`, or default. All current families estimate one token per four weighted characters; non-ASCII characters count as two weighted characters. Chat-message estimates also include documented role/content overhead.
 - Message arrays contain dictionaries with non-empty string `role` and string `content`; optional string `name` is counted when present.
+- For `ai_count_tokens`, malformed message fields take precedence over text-length and token-total errors anywhere in the same message array.
 - `ai_fit_context(messages, max_tokens, options?)` drops the oldest non-system messages until the estimated count fits. It never drops system messages and preserves the last user message. If the minimum preserved context is still over budget, it returns it with `fits: false`.
 - Text inputs are capped at `2,000,000` characters and message arrays at `100,000` messages. These helpers have no capability gate and perform no I/O.
 
