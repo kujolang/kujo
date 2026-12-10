@@ -28,7 +28,7 @@ use postgres_openssl::MakeTlsConnector;
 use rusqlite::Connection as SqliteConnection;
 use std::collections::HashMap;
 use std::fs::File;
-use std::hash::BuildHasherDefault;
+use std::hash::{BuildHasher, BuildHasherDefault, Hash};
 use std::ops::Deref;
 #[cfg(feature = "runtime-db")]
 use std::ops::DerefMut;
@@ -434,7 +434,7 @@ impl LeakyFunctionBody {
 mod tests {
     #[cfg(feature = "runtime-db")]
     use super::ConnectionPool;
-    use super::{DictMap, LeakyFunctionBody, Value};
+    use super::{DictMap, IntDictMap, LeakyFunctionBody, Value};
     use crate::ast::Stmt;
     #[cfg(feature = "runtime-db")]
     use std::collections::HashMap;
@@ -744,6 +744,42 @@ mod tests {
             &Value::Dict(Arc::new(left_dict)),
             &Value::Dict(Arc::new(right_dict))
         ));
+    }
+
+    #[test]
+    fn dictionary_equality_preserves_mixed_keys_and_null_slots() {
+        let sparse = Value::IntDict(Arc::new(IntDictMap::from_iter([
+            (0, Value::Float(4.0)),
+            (1, Value::Null),
+        ])));
+        let dense = Value::DenseIntDictInt(Arc::new(vec![Some(4), None]));
+        let full = Value::DenseIntDictIntFull(Arc::new(vec![4, 0]));
+        let fixed = Value::FixedDict {
+            keys: Arc::new(vec![Arc::from("1"), Arc::from("0")]),
+            values: Arc::new(vec![Value::Null, Value::Int(4)]),
+        };
+        for left in [&sparse, &dense, &fixed] {
+            for right in [&sparse, &dense, &fixed] {
+                assert!(Value::equals(left, right));
+            }
+            assert!(!Value::equals(left, &full));
+            assert!(!Value::equals(&full, left));
+        }
+    }
+
+    #[test]
+    fn indexed_fixed_dictionary_equality_keeps_the_first_duplicate() {
+        let mut keys: Vec<Arc<str>> = (0..9).map(|key| Arc::from(format!("key{key}"))).collect();
+        keys.push(keys[0].clone());
+        let make = |last| {
+            let mut values: Vec<Value> = (0..9).map(Value::Int).collect();
+            values.push(Value::Int(last));
+            Value::FixedDict { keys: Arc::new(keys.clone()), values: Arc::new(values) }
+        };
+        let duplicate_matches_first = make(0);
+        let duplicate_differs = make(42);
+        assert!(Value::equals(&duplicate_matches_first, &duplicate_differs));
+        assert!(!Value::equals(&duplicate_differs, &duplicate_matches_first));
     }
 
     #[test]
@@ -2023,58 +2059,28 @@ impl Value {
                 a.len() == b.len()
                     && a.iter().zip(b.iter()).all(|(lhs, rhs)| Self::equals(lhs, rhs))
             }
-            (Value::Dict(_), Value::Dict(_))
-            | (Value::Dict(_), Value::FixedDict { .. })
-            | (Value::Dict(_), Value::IntDict(_))
-            | (Value::Dict(_), Value::DenseIntDict(_))
-            | (Value::Dict(_), Value::DenseIntDictInt(_))
-            | (Value::Dict(_), Value::DenseIntDictIntFull(_))
-            | (Value::FixedDict { .. }, Value::Dict(_))
-            | (Value::FixedDict { .. }, Value::FixedDict { .. })
-            | (Value::FixedDict { .. }, Value::IntDict(_))
-            | (Value::FixedDict { .. }, Value::DenseIntDict(_))
-            | (Value::FixedDict { .. }, Value::DenseIntDictInt(_))
-            | (Value::FixedDict { .. }, Value::DenseIntDictIntFull(_))
-            | (Value::IntDict(_), Value::Dict(_))
-            | (Value::IntDict(_), Value::FixedDict { .. })
-            | (Value::IntDict(_), Value::IntDict(_))
-            | (Value::IntDict(_), Value::DenseIntDict(_))
-            | (Value::IntDict(_), Value::DenseIntDictInt(_))
-            | (Value::IntDict(_), Value::DenseIntDictIntFull(_))
-            | (Value::DenseIntDict(_), Value::Dict(_))
-            | (Value::DenseIntDict(_), Value::FixedDict { .. })
-            | (Value::DenseIntDict(_), Value::IntDict(_))
-            | (Value::DenseIntDict(_), Value::DenseIntDict(_))
-            | (Value::DenseIntDict(_), Value::DenseIntDictInt(_))
-            | (Value::DenseIntDict(_), Value::DenseIntDictIntFull(_))
-            | (Value::DenseIntDictInt(_), Value::Dict(_))
-            | (Value::DenseIntDictInt(_), Value::FixedDict { .. })
-            | (Value::DenseIntDictInt(_), Value::IntDict(_))
-            | (Value::DenseIntDictInt(_), Value::DenseIntDict(_))
-            | (Value::DenseIntDictInt(_), Value::DenseIntDictInt(_))
-            | (Value::DenseIntDictInt(_), Value::DenseIntDictIntFull(_))
-            | (Value::DenseIntDictIntFull(_), Value::Dict(_))
-            | (Value::DenseIntDictIntFull(_), Value::FixedDict { .. })
-            | (Value::DenseIntDictIntFull(_), Value::IntDict(_))
-            | (Value::DenseIntDictIntFull(_), Value::DenseIntDict(_))
-            | (Value::DenseIntDictIntFull(_), Value::DenseIntDictInt(_))
-            | (Value::DenseIntDictIntFull(_), Value::DenseIntDictIntFull(_)) => {
-                Self::map_values_equal(left, right)
-            }
+            (
+                Value::Dict(_)
+                | Value::FixedDict { .. }
+                | Value::IntDict(_)
+                | Value::DenseIntDict(_)
+                | Value::DenseIntDictInt(_)
+                | Value::DenseIntDictIntFull(_),
+                Value::Dict(_)
+                | Value::FixedDict { .. }
+                | Value::IntDict(_)
+                | Value::DenseIntDict(_)
+                | Value::DenseIntDictInt(_)
+                | Value::DenseIntDictIntFull(_),
+            ) => Self::map_values_equal(left, right),
             (
                 Value::Tagged { tag: left_tag, fields: left_fields },
                 Value::Tagged { tag: right_tag, fields: right_fields },
-            ) => {
-                left_tag == right_tag
-                    && Self::string_key_map_values_equal(left_fields, right_fields)
-            }
+            ) => left_tag == right_tag && Self::hash_map_values_equal(left_fields, right_fields),
             (
                 Value::Struct { name: left_name, fields: left_fields },
                 Value::Struct { name: right_name, fields: right_fields },
-            ) => {
-                left_name == right_name
-                    && Self::string_key_map_values_equal(left_fields, right_fields)
-            }
+            ) => left_name == right_name && Self::hash_map_values_equal(left_fields, right_fields),
             (
                 Value::StructDef {
                     name: left_name,
@@ -2089,7 +2095,7 @@ impl Value {
             ) => {
                 left_name == right_name
                     && left_field_names == right_field_names
-                    && Self::string_key_map_values_equal(left_methods, right_methods)
+                    && Self::hash_map_values_equal(left_methods, right_methods)
             }
             (
                 Value::Result { is_ok: left_ok, value: left_value },
@@ -2211,6 +2217,26 @@ impl Value {
     }
 
     fn map_values_equal(left: &Value, right: &Value) -> bool {
+        match (left, right) {
+            (Value::Dict(left), Value::Dict(right)) => Self::hash_map_values_equal(left, right),
+            (Value::IntDict(left), Value::IntDict(right)) => {
+                Self::hash_map_values_equal(left, right)
+            }
+            (Value::DenseIntDict(left), Value::DenseIntDict(right)) => {
+                left.len() == right.len()
+                    && left.iter().zip(right.iter()).all(|(lhs, rhs)| Self::equals(lhs, rhs))
+            }
+            (Value::DenseIntDictInt(left), Value::DenseIntDictInt(right)) => left == right,
+            (Value::DenseIntDictIntFull(left), Value::DenseIntDictIntFull(right)) => left == right,
+            (Value::DenseIntDictIntFull(full), Value::DenseIntDictInt(nullable))
+            | (Value::DenseIntDictInt(nullable), Value::DenseIntDictIntFull(full)) => {
+                full.iter().copied().map(Some).eq(nullable.iter().copied())
+            }
+            _ => Self::mixed_map_values_equal(left, right),
+        }
+    }
+
+    fn mixed_map_values_equal(left: &Value, right: &Value) -> bool {
         let Some(left_entries) = Self::map_entries(left) else {
             return false;
         };
@@ -2221,12 +2247,24 @@ impl Value {
             return false;
         }
 
-        left_entries.iter().all(|(left_key, left_value)| {
-            right_entries
-                .iter()
-                .find(|(right_key, _)| left_key == right_key)
-                .map(|(_, right_value)| Self::equals(left_value, right_value))
-                .unwrap_or(false)
+        // Keep tiny records on the small scan. Larger records need one index
+        // to avoid scanning all right-hand keys for every left-hand field.
+        if right_entries.len() <= 8 {
+            return left_entries.iter().all(|(key, value)| {
+                right_entries
+                    .iter()
+                    .find(|(other, _)| key == other)
+                    .is_some_and(|(_, other)| Self::equals(value, other))
+            });
+        }
+        let mut by_key = HashMap::with_capacity(right_entries.len());
+        for (key, value) in &right_entries {
+            // A FixedDict constructed through the Rust API can contain
+            // duplicate keys. Keep the first match, as the scan does.
+            by_key.entry(key.as_str()).or_insert(value);
+        }
+        left_entries.iter().all(|(key, value)| {
+            by_key.get(key.as_str()).is_some_and(|other| Self::equals(value, other))
         })
     }
 
@@ -2344,9 +2382,9 @@ impl Value {
         }
     }
 
-    fn string_key_map_values_equal(
-        left: &HashMap<String, Value>,
-        right: &HashMap<String, Value>,
+    fn hash_map_values_equal<K: Eq + Hash, S: BuildHasher>(
+        left: &HashMap<K, Value, S>,
+        right: &HashMap<K, Value, S>,
     ) -> bool {
         if left.len() != right.len() {
             return false;
