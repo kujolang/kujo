@@ -1,4 +1,7 @@
 use regex::Regex;
+use std::borrow::Cow;
+use std::fmt::Write;
+use std::ops::Range;
 use std::sync::OnceLock;
 
 #[derive(Debug, Clone)]
@@ -16,40 +19,33 @@ impl Default for FormatterOptions {
 
 pub fn format_source(source: &str, options: &FormatterOptions) -> String {
     let trailing_newline = source.ends_with('\n');
-    let mut lines: Vec<String> = source.lines().map(|line| line.trim_end().to_string()).collect();
+    let mut lines: Vec<&str> = source.lines().map(str::trim_end).collect();
 
     if options.sort_imports {
         sort_leading_import_block(&mut lines);
     }
 
-    let mut formatted_lines: Vec<String> = Vec::new();
+    let mut output = String::with_capacity(source.len());
     let mut indent_level: usize = 0;
 
-    for line in lines.into_iter() {
+    for (index, line) in lines.into_iter().enumerate() {
+        if index > 0 {
+            output.push('\n');
+        }
         let trimmed = line.trim();
         if trimmed.is_empty() {
-            formatted_lines.push(String::new());
             continue;
         }
 
         let normalized = normalize_spacing(trimmed);
-        let (structural_source, _) = protect_non_code(&normalized);
-        let leading_closes = structural_source.chars().take_while(|ch| *ch == '}').count();
+        let leading_closes = normalized.bytes().take_while(|byte| *byte == b'}').count();
         indent_level = indent_level.saturating_sub(leading_closes);
-        let wrapped = wrap_if_needed(&normalized, indent_level, options);
+        // Line wrapping stays disabled until it can respect syntax.
+        output.extend(std::iter::repeat_n(' ', options.indent_width * indent_level));
+        output.push_str(normalized.trim());
 
-        for (index, wrapped_line) in wrapped.into_iter().enumerate() {
-            let continuation_indent = if index > 0 { 1 } else { 0 };
-            let indent = " ".repeat(options.indent_width * (indent_level + continuation_indent));
-            formatted_lines.push(format!("{}{}", indent, wrapped_line.trim()));
-        }
-
-        let opens = structural_source.chars().filter(|ch| *ch == '{').count();
-        let remaining_closes = structural_source
-            .chars()
-            .filter(|ch| *ch == '}')
-            .count()
-            .saturating_sub(leading_closes);
+        let (opens, closes) = count_code_braces(&normalized);
+        let remaining_closes = closes.saturating_sub(leading_closes);
         if opens > remaining_closes {
             indent_level += opens - remaining_closes;
         } else if remaining_closes > opens {
@@ -57,14 +53,13 @@ pub fn format_source(source: &str, options: &FormatterOptions) -> String {
         }
     }
 
-    let mut output = formatted_lines.join("\n");
     if trailing_newline {
         output.push('\n');
     }
     output
 }
 
-fn sort_leading_import_block(lines: &mut [String]) {
+fn sort_leading_import_block(lines: &mut [&str]) {
     let mut start_index: Option<usize> = None;
     let mut end_index: Option<usize> = None;
 
@@ -88,17 +83,13 @@ fn sort_leading_import_block(lines: &mut [String]) {
     }
 
     if let (Some(start), Some(end)) = (start_index, end_index) {
-        let mut imports: Vec<String> = lines[start..end].to_vec();
-        imports.sort();
-        for (offset, import_line) in imports.into_iter().enumerate() {
-            lines[start + offset] = import_line;
-        }
+        lines[start..end].sort_unstable();
     }
 }
 
-fn normalize_spacing(line: &str) -> String {
+fn normalize_spacing(line: &str) -> Cow<'_, str> {
     if line.starts_with('#') || line.starts_with("//") {
-        return line.to_string();
+        return Cow::Borrowed(line);
     }
 
     let (mut result, protected_fragments) = protect_non_code(line);
@@ -109,22 +100,26 @@ fn normalize_spacing(line: &str) -> String {
     static SINGLE_OPERATOR_REGEX: OnceLock<Regex> = OnceLock::new();
     static WHITESPACE_REGEX: OnceLock<Regex> = OnceLock::new();
 
-    result = COMMA_REGEX
-        .get_or_init(|| Regex::new(r",\s*").expect("comma regex must compile"))
-        .replace_all(&result, ", ")
-        .to_string();
+    replace_regex(
+        &mut result,
+        COMMA_REGEX.get_or_init(|| Regex::new(r",\s*").expect("comma regex must compile")),
+        ", ",
+    );
 
     // Protect multi-character operators before normalizing single-character
     // operators. The previous implementation rewrote `->` as `- >` and
     // changed operators inside string literals and inline comments.
-    let spaced_operators = [":=", "==", "!=", ">=", "<=", "->", "+=", "-=", "*=", "/=", "%=", "=>"];
+    let spaced_operators = [
+        " := ", " == ", " != ", " >= ", " <= ", " -> ", " += ", " -= ", " *= ", " /= ", " %= ",
+        " => ",
+    ];
     let compact_operators = ["...", "??", "?.", "::", "&&", "||", "|>"];
-    let single_operators = ["+", "-", "*", "/", ">", "<", "%", "=", "!", "?", "&", "|"];
-    let mut operator_fragments: Vec<(String, String)> = Vec::new();
+    let single_operators =
+        [" + ", " - ", " * ", " / ", " > ", " < ", " % ", " = ", " ! ", " ? ", " & ", " | "];
+    let mut operator_fragments = Vec::new();
     protect_operator_group(
         &mut result,
         &spaced_operators,
-        true,
         SPACED_OPERATOR_REGEX.get_or_init(|| {
             Regex::new(r"\s*(?::=|==|!=|>=|<=|->|\+=|-=|\*=|/=|%=|=>)\s*")
                 .expect("spaced operator regex must compile")
@@ -134,7 +129,6 @@ fn normalize_spacing(line: &str) -> String {
     protect_operator_group(
         &mut result,
         &compact_operators,
-        false,
         COMPACT_OPERATOR_REGEX.get_or_init(|| {
             Regex::new(r"\s*(?:\.\.\.|\?\?|\?\.|::|&&|\|\||\|>)\s*")
                 .expect("compact operator regex must compile")
@@ -144,7 +138,6 @@ fn normalize_spacing(line: &str) -> String {
     protect_operator_group(
         &mut result,
         &single_operators,
-        true,
         SINGLE_OPERATOR_REGEX.get_or_init(|| {
             Regex::new(r"\s*(?:\+|-|\*|/|>|<|%|=|!|\?|&|\|)\s*")
                 .expect("single operator regex must compile")
@@ -152,103 +145,178 @@ fn normalize_spacing(line: &str) -> String {
         &mut operator_fragments,
     );
 
-    result = result.replace("( ", "(").replace(" )", ")");
-    result = result.replace("[ ", "[").replace(" ]", "]");
-    result = result.replace("{ ", "{").replace(" }", "}");
-
-    result = WHITESPACE_REGEX
-        .get_or_init(|| Regex::new(r"\s+").expect("whitespace regex must compile"))
-        .replace_all(result.trim(), " ")
-        .to_string();
-
-    for (placeholder, replacement) in operator_fragments.into_iter() {
-        result = result.replace(&placeholder, &replacement);
-    }
-    restore_non_code(&result, &protected_fragments)
-}
-
-fn protect_non_code(line: &str) -> (String, Vec<(String, String)>) {
-    let chars: Vec<char> = line.chars().collect();
-    let mut output = String::new();
-    let mut fragments: Vec<(String, String)> = Vec::new();
-    let mut index = 0usize;
-
-    while index < chars.len() {
-        let is_comment = chars[index] == '#'
-            || (chars[index] == '/' && chars.get(index + 1).copied() == Some('/'));
-        if chars[index] == '"' || is_comment {
-            let start = index;
-            if is_comment {
-                index = chars.len();
-            } else {
-                index += 1;
-                while index < chars.len() {
-                    if chars[index] == '\\' {
-                        index = (index + 2).min(chars.len());
-                        continue;
-                    }
-                    index += 1;
-                    if chars.get(index - 1).copied() == Some('"') {
-                        break;
-                    }
-                }
-            }
-            let fragment: String = chars[start..index].iter().collect();
-            let placeholder = format!("\u{e000}{}\u{e001}", fragments.len());
-            output.push_str(&placeholder);
-            fragments.push((placeholder, fragment));
-        } else {
-            output.push(chars[index]);
-            index += 1;
+    for (from, to) in [("( ", "("), (" )", ")"), ("[ ", "["), (" ]", "]"), ("{ ", "{"), (" }", "}")]
+    {
+        if result.contains(from) {
+            result = Cow::Owned(result.replace(from, to));
         }
     }
 
-    (output, fragments)
+    if result.trim().len() != result.len() {
+        result = Cow::Owned(result.trim().to_owned());
+    }
+    replace_regex(
+        &mut result,
+        WHITESPACE_REGEX.get_or_init(|| Regex::new(r"\s+").expect("whitespace regex must compile")),
+        " ",
+    );
+
+    let result = restore_fragments(result, &operator_fragments, ('\u{e100}', '\u{e101}'));
+    restore_fragments(result, &protected_fragments, ('\u{e000}', '\u{e001}'))
 }
 
-fn restore_non_code(line: &str, fragments: &[(String, String)]) -> String {
-    let mut output = line.to_string();
-    for (placeholder, fragment) in fragments {
-        output = output.replace(placeholder, fragment);
+fn replace_regex(line: &mut Cow<'_, str>, regex: &Regex, replacement: &str) {
+    if let Cow::Owned(replaced) = regex.replace_all(line, replacement) {
+        *line = Cow::Owned(replaced);
     }
-    output
+}
+
+fn protect_non_code(line: &str) -> (Cow<'_, str>, Vec<&str>) {
+    let mut output = String::new();
+    let mut fragments = Vec::new();
+    let mut copied_until = 0;
+
+    for range in non_code_ranges(line) {
+        output.push_str(&line[copied_until..range.start]);
+        write!(output, "\u{e000}{}\u{e001}", fragments.len()).expect("writing to a string");
+        copied_until = range.end;
+        fragments.push(&line[range]);
+    }
+
+    if fragments.is_empty() {
+        (Cow::Borrowed(line), fragments)
+    } else {
+        output.push_str(&line[copied_until..]);
+        (Cow::Owned(output), fragments)
+    }
+}
+
+fn non_code_ranges(line: &str) -> impl Iterator<Item = Range<usize>> + '_ {
+    let mut chars = line.char_indices().peekable();
+    let mut done = false;
+    std::iter::from_fn(move || {
+        if done {
+            return None;
+        }
+        while let Some((start, ch)) = chars.next() {
+            // Shield literal opening markers before inserting generated
+            // markers. Restored fragments are copied verbatim.
+            if matches!(ch, '\u{e000}' | '\u{e100}') {
+                return Some(start..start + ch.len_utf8());
+            }
+            if ch == '#' || (ch == '/' && chars.peek().is_some_and(|&(_, ch)| ch == '/')) {
+                done = true;
+                return Some(start..line.len());
+            }
+            if ch == '"' {
+                let end = loop {
+                    match chars.next() {
+                        Some((_, '\\')) => {
+                            chars.next();
+                        }
+                        Some((index, '"')) => break index + 1,
+                        Some(_) => {}
+                        None => break line.len(),
+                    }
+                };
+                return Some(start..end);
+            }
+        }
+        None
+    })
+}
+
+fn count_code_braces(line: &str) -> (usize, usize) {
+    if !line.as_bytes().iter().any(|byte| matches!(byte, b'{' | b'}')) {
+        return (0, 0);
+    }
+    let mut start = 0;
+    let mut opens = 0;
+    let mut closes = 0;
+    for range in non_code_ranges(line).chain(std::iter::once(line.len()..line.len())) {
+        for byte in &line.as_bytes()[start..range.start] {
+            opens += usize::from(*byte == b'{');
+            closes += usize::from(*byte == b'}');
+        }
+        start = range.end;
+    }
+    (opens, closes)
+}
+
+fn restore_fragments<'a>(
+    line: Cow<'a, str>,
+    fragments: &[impl AsRef<str>],
+    delimiters: (char, char),
+) -> Cow<'a, str> {
+    if fragments.is_empty() {
+        return line;
+    }
+    let (open, close) = delimiters;
+    let mut restored = String::with_capacity(line.len());
+    let mut parts = line.split(open);
+    restored.push_str(parts.next().unwrap_or_default());
+    for part in parts {
+        let (marker, tail) = part.split_once(close).expect("generated placeholder terminator");
+        let index: usize = marker.parse().expect("generated placeholder index");
+        restored.push_str(fragments[index].as_ref());
+        restored.push_str(tail);
+    }
+    Cow::Owned(restored)
 }
 
 fn protect_operator_group(
-    line: &mut String,
-    operators: &[&str],
-    spaced: bool,
+    line: &mut Cow<'_, str>,
+    operators: &[&'static str],
     operator_regex: &Regex,
-    fragments: &mut Vec<(String, String)>,
+    fragments: &mut Vec<&'static str>,
 ) {
-    *line = operator_regex
-        .replace_all(line, |captures: &regex::Captures<'_>| {
-            let matched = captures.get(0).map_or("", |capture| capture.as_str());
-            let operator = operators
-                .iter()
-                .copied()
-                .find(|operator| matched.contains(operator))
-                .expect("operator regex must contain an operator");
-            let placeholder = format!("\u{e100}{}\u{e101}", fragments.len());
-            let replacement = if spaced { format!(" {} ", operator) } else { operator.to_string() };
-            fragments.push((placeholder.clone(), replacement));
-            placeholder
-        })
-        .to_string();
-}
-
-fn wrap_if_needed(line: &str, _indent_level: usize, _options: &FormatterOptions) -> Vec<String> {
-    // Wrapping requires syntax awareness: line-oriented splitting can move a
-    // comma out of a multiline call, array, or dictionary. Keep the formatter
-    // lossless until an AST-aware wrapping pass is available.
-    let _ = _options.line_length;
-    vec![line.to_string()]
+    let mut matches = operator_regex.find_iter(line).peekable();
+    if matches.peek().is_none() {
+        return;
+    }
+    let mut replaced = String::with_capacity(line.len());
+    let mut end = 0;
+    for matched in matches {
+        replaced.push_str(&line[end..matched.start()]);
+        write!(replaced, "\u{e100}{}\u{e101}", fragments.len()).expect("writing to a string");
+        let operator = operators
+            .iter()
+            .copied()
+            .find(|operator| matched.as_str().contains(operator.trim()))
+            .expect("operator regex must contain an operator");
+        fragments.push(operator);
+        end = matched.end();
+    }
+    replaced.push_str(&line[end..]);
+    *line = Cow::Owned(replaced);
 }
 
 #[cfg(test)]
 mod tests {
     use super::{format_source, FormatterOptions};
     use crate::lexer::{self, TokenKind};
+
+    #[test]
+    fn formatter_preserves_quoted_unicode_comment_braces_and_fragment_order() {
+        let arguments = r##""é#}",a+b,"🙂\"//{",c??d,"#""##;
+        let formatted = r##""é#}", a + b, "🙂\"//{", c??d, "#""##;
+        let input = format!("if true {{\r\nprint({arguments}) # {{ }}\r\n}}\r\n");
+        let expected = format!("if true {{\n    print({formatted}) # {{ }}\n}}\n");
+        assert_eq!(format_source(&input, &FormatterOptions::default()), expected);
+    }
+
+    #[test]
+    fn literal_private_use_markers_survive_formatting() {
+        let input = "a\u{e100}0\u{e101}b+\u{e000}0\u{e001}+\"last\"";
+        assert_eq!(
+            format_source(input, &FormatterOptions::default()),
+            "a\u{e100}0\u{e101}b + \u{e000}0\u{e001} + \"last\""
+        );
+        assert_eq!(
+            format_source("print(\"\u{e000}1\u{e001}\",\"second\")", &FormatterOptions::default()),
+            "print(\"\u{e000}1\u{e001}\", \"second\")"
+        );
+    }
 
     #[test]
     fn formatter_normalizes_spacing_and_indentation() {
