@@ -1,0 +1,671 @@
+{
+  "baseline": "1031b668a0c78d10b4f08c4177f60349dead470b",
+  "candidate": "de2c9ec61e589d9e24f9cb9ae8a9c1269e408fb0",
+  "host": "Intel Core i7-9750H, macOS 26.6.2, Rust 1.96.0",
+  "profile": "locked runtime-network, Cargo dev opt-level 0, debug 0, incremental false, system OpenSSL",
+  "driver_opt_level": 2,
+  "pairs": 5,
+  "alternating": true,
+  "workloads": {
+    "format-document": {
+      "before": [
+        {
+          "ms": 321.507,
+          "allocation_requests": 264026,
+          "requested_bytes": 9434237,
+          "digest": "af24ba1e0366e42d"
+        },
+        {
+          "ms": 314.798,
+          "allocation_requests": 264026,
+          "requested_bytes": 9434237,
+          "digest": "af24ba1e0366e42d"
+        },
+        {
+          "ms": 316.728,
+          "allocation_requests": 264026,
+          "requested_bytes": 9434237,
+          "digest": "af24ba1e0366e42d"
+        },
+        {
+          "ms": 319.035,
+          "allocation_requests": 264026,
+          "requested_bytes": 9434237,
+          "digest": "af24ba1e0366e42d"
+        },
+        {
+          "ms": 335.657,
+          "allocation_requests": 264026,
+          "requested_bytes": 9434237,
+          "digest": "af24ba1e0366e42d"
+        }
+      ],
+      "after": [
+        {
+          "ms": 177.575,
+          "allocation_requests": 32014,
+          "requested_bytes": 2168080,
+          "digest": "af24ba1e0366e42d"
+        },
+        {
+          "ms": 179.059,
+          "allocation_requests": 32014,
+          "requested_bytes": 2168080,
+          "digest": "af24ba1e0366e42d"
+        },
+        {
+          "ms": 175.322,
+          "allocation_requests": 32014,
+          "requested_bytes": 2168080,
+          "digest": "af24ba1e0366e42d"
+        },
+        {
+          "ms": 181.112,
+          "allocation_requests": 32014,
+          "requested_bytes": 2168080,
+          "digest": "af24ba1e0366e42d"
+        },
+        {
+          "ms": 195.219,
+          "allocation_requests": 32014,
+          "requested_bytes": 2168080,
+          "digest": "af24ba1e0366e42d"
+        }
+      ]
+    },
+    "format-wide": {
+      "before": [
+        {
+          "ms": 876.82,
+          "allocation_requests": 31971,
+          "requested_bytes": 460737957,
+          "digest": "70d1c12d079b2a7b"
+        },
+        {
+          "ms": 844.908,
+          "allocation_requests": 31971,
+          "requested_bytes": 460737957,
+          "digest": "70d1c12d079b2a7b"
+        },
+        {
+          "ms": 840.875,
+          "allocation_requests": 31971,
+          "requested_bytes": 460737957,
+          "digest": "70d1c12d079b2a7b"
+        },
+        {
+          "ms": 843.111,
+          "allocation_requests": 31971,
+          "requested_bytes": 460737957,
+          "digest": "70d1c12d079b2a7b"
+        },
+        {
+          "ms": 848.092,
+          "allocation_requests": 31971,
+          "requested_bytes": 460737957,
+          "digest": "70d1c12d079b2a7b"
+        }
+      ],
+      "after": [
+        {
+          "ms": 35.695,
+          "allocation_requests": 46,
+          "requested_bytes": 767383,
+          "digest": "70d1c12d079b2a7b"
+        },
+        {
+          "ms": 35.753,
+          "allocation_requests": 46,
+          "requested_bytes": 767383,
+          "digest": "70d1c12d079b2a7b"
+        },
+        {
+          "ms": 37.066,
+          "allocation_requests": 46,
+          "requested_bytes": 767383,
+          "digest": "70d1c12d079b2a7b"
+        },
+        {
+          "ms": 36.337,
+          "allocation_requests": 46,
+          "requested_bytes": 767383,
+          "digest": "70d1c12d079b2a7b"
+        },
+        {
+          "ms": 35.664,
+          "allocation_requests": 46,
+          "requested_bytes": 767383,
+          "digest": "70d1c12d079b2a7b"
+        }
+      ]
+    },
+    "schema-array": {
+      "before": [
+        {
+          "ms": 675.951,
+          "allocation_requests": 554907,
+          "requested_bytes": 13361587,
+          "digest": "7681e8eb8b6eb908"
+        },
+        {
+          "ms": 666.734,
+          "allocation_requests": 554907,
+          "requested_bytes": 13361587,
+          "digest": "7681e8eb8b6eb908"
+        },
+        {
+          "ms": 658.087,
+          "allocation_requests": 554907,
+          "requested_bytes": 13361587,
+          "digest": "7681e8eb8b6eb908"
+        },
+        {
+          "ms": 665.831,
+          "allocation_requests": 554907,
+          "requested_bytes": 13361587,
+          "digest": "7681e8eb8b6eb908"
+        },
+        {
+          "ms": 654.926,
+          "allocation_requests": 554907,
+          "requested_bytes": 13361587,
+          "digest": "7681e8eb8b6eb908"
+        }
+      ],
+      "after": [
+        {
+          "ms": 518.402,
+          "allocation_requests": 194896,
+          "requested_bytes": 3419699,
+          "digest": "7681e8eb8b6eb908"
+        },
+        {
+          "ms": 507.457,
+          "allocation_requests": 194896,
+          "requested_bytes": 3419699,
+          "digest": "7681e8eb8b6eb908"
+        },
+        {
+          "ms": 501.32,
+          "allocation_requests": 194896,
+          "requested_bytes": 3419699,
+          "digest": "7681e8eb8b6eb908"
+        },
+        {
+          "ms": 503.322,
+          "allocation_requests": 194896,
+          "requested_bytes": 3419699,
+          "digest": "7681e8eb8b6eb908"
+        },
+        {
+          "ms": 501.596,
+          "allocation_requests": 194896,
+          "requested_bytes": 3419699,
+          "digest": "7681e8eb8b6eb908"
+        }
+      ]
+    },
+    "schema-const-fixed": {
+      "before": [
+        {
+          "ms": 742.912,
+          "allocation_requests": 8027,
+          "requested_bytes": 713143,
+          "digest": "7681e8eb8b6eb908"
+        },
+        {
+          "ms": 750.076,
+          "allocation_requests": 8027,
+          "requested_bytes": 713143,
+          "digest": "7681e8eb8b6eb908"
+        },
+        {
+          "ms": 746.115,
+          "allocation_requests": 8027,
+          "requested_bytes": 713143,
+          "digest": "7681e8eb8b6eb908"
+        },
+        {
+          "ms": 752.621,
+          "allocation_requests": 8027,
+          "requested_bytes": 713143,
+          "digest": "7681e8eb8b6eb908"
+        },
+        {
+          "ms": 752.787,
+          "allocation_requests": 8027,
+          "requested_bytes": 713143,
+          "digest": "7681e8eb8b6eb908"
+        }
+      ],
+      "after": [
+        {
+          "ms": 24.452,
+          "allocation_requests": 25,
+          "requested_bytes": 1059731,
+          "digest": "7681e8eb8b6eb908"
+        },
+        {
+          "ms": 22.905,
+          "allocation_requests": 25,
+          "requested_bytes": 1059731,
+          "digest": "7681e8eb8b6eb908"
+        },
+        {
+          "ms": 26.319,
+          "allocation_requests": 25,
+          "requested_bytes": 1059731,
+          "digest": "7681e8eb8b6eb908"
+        },
+        {
+          "ms": 24.653,
+          "allocation_requests": 25,
+          "requested_bytes": 1059731,
+          "digest": "7681e8eb8b6eb908"
+        },
+        {
+          "ms": 23.481,
+          "allocation_requests": 25,
+          "requested_bytes": 1059731,
+          "digest": "7681e8eb8b6eb908"
+        }
+      ]
+    },
+    "dictionary": {
+      "before": [
+        {
+          "ms": 974.43,
+          "allocation_requests": 16002,
+          "requested_bytes": 2685780,
+          "digest": "204879162dc9215a"
+        },
+        {
+          "ms": 978.117,
+          "allocation_requests": 16002,
+          "requested_bytes": 2685780,
+          "digest": "204879162dc9215a"
+        },
+        {
+          "ms": 969.89,
+          "allocation_requests": 16002,
+          "requested_bytes": 2685780,
+          "digest": "204879162dc9215a"
+        },
+        {
+          "ms": 935.98,
+          "allocation_requests": 16002,
+          "requested_bytes": 2685780,
+          "digest": "204879162dc9215a"
+        },
+        {
+          "ms": 937.737,
+          "allocation_requests": 16002,
+          "requested_bytes": 2685780,
+          "digest": "204879162dc9215a"
+        }
+      ],
+      "after": [
+        {
+          "ms": 6.327,
+          "allocation_requests": 0,
+          "requested_bytes": 0,
+          "digest": "204879162dc9215a"
+        },
+        {
+          "ms": 5.211,
+          "allocation_requests": 0,
+          "requested_bytes": 0,
+          "digest": "204879162dc9215a"
+        },
+        {
+          "ms": 4.625,
+          "allocation_requests": 0,
+          "requested_bytes": 0,
+          "digest": "204879162dc9215a"
+        },
+        {
+          "ms": 4.725,
+          "allocation_requests": 0,
+          "requested_bytes": 0,
+          "digest": "204879162dc9215a"
+        },
+        {
+          "ms": 4.333,
+          "allocation_requests": 0,
+          "requested_bytes": 0,
+          "digest": "204879162dc9215a"
+        }
+      ]
+    },
+    "dictionary-fixed": {
+      "before": [
+        {
+          "ms": 764.189,
+          "allocation_requests": 16002,
+          "requested_bytes": 2685780,
+          "digest": "204879162dc9215a"
+        },
+        {
+          "ms": 774.021,
+          "allocation_requests": 16002,
+          "requested_bytes": 2685780,
+          "digest": "204879162dc9215a"
+        },
+        {
+          "ms": 759.052,
+          "allocation_requests": 16002,
+          "requested_bytes": 2685780,
+          "digest": "204879162dc9215a"
+        },
+        {
+          "ms": 1065.437,
+          "allocation_requests": 16002,
+          "requested_bytes": 2685780,
+          "digest": "204879162dc9215a"
+        },
+        {
+          "ms": 794.554,
+          "allocation_requests": 16002,
+          "requested_bytes": 2685780,
+          "digest": "204879162dc9215a"
+        }
+      ],
+      "after": [
+        {
+          "ms": 22.262,
+          "allocation_requests": 16003,
+          "requested_bytes": 3095396,
+          "digest": "204879162dc9215a"
+        },
+        {
+          "ms": 18.608,
+          "allocation_requests": 16003,
+          "requested_bytes": 3095396,
+          "digest": "204879162dc9215a"
+        },
+        {
+          "ms": 19.425,
+          "allocation_requests": 16003,
+          "requested_bytes": 3095396,
+          "digest": "204879162dc9215a"
+        },
+        {
+          "ms": 20.004,
+          "allocation_requests": 16003,
+          "requested_bytes": 3095396,
+          "digest": "204879162dc9215a"
+        },
+        {
+          "ms": 20.907,
+          "allocation_requests": 16003,
+          "requested_bytes": 3095396,
+          "digest": "204879162dc9215a"
+        }
+      ]
+    },
+    "messages": {
+      "before": [
+        {
+          "ms": 230.306,
+          "allocation_requests": 20,
+          "requested_bytes": 14679926,
+          "digest": "39097104a1c3d87a"
+        },
+        {
+          "ms": 224.979,
+          "allocation_requests": 20,
+          "requested_bytes": 14679926,
+          "digest": "39097104a1c3d87a"
+        },
+        {
+          "ms": 233.746,
+          "allocation_requests": 20,
+          "requested_bytes": 14679926,
+          "digest": "39097104a1c3d87a"
+        },
+        {
+          "ms": 229.147,
+          "allocation_requests": 20,
+          "requested_bytes": 14679926,
+          "digest": "39097104a1c3d87a"
+        },
+        {
+          "ms": 225.749,
+          "allocation_requests": 20,
+          "requested_bytes": 14679926,
+          "digest": "39097104a1c3d87a"
+        }
+      ],
+      "after": [
+        {
+          "ms": 210.328,
+          "allocation_requests": 4,
+          "requested_bytes": 86,
+          "digest": "39097104a1c3d87a"
+        },
+        {
+          "ms": 211.982,
+          "allocation_requests": 4,
+          "requested_bytes": 86,
+          "digest": "39097104a1c3d87a"
+        },
+        {
+          "ms": 207.173,
+          "allocation_requests": 4,
+          "requested_bytes": 86,
+          "digest": "39097104a1c3d87a"
+        },
+        {
+          "ms": 208.911,
+          "allocation_requests": 4,
+          "requested_bytes": 86,
+          "digest": "39097104a1c3d87a"
+        },
+        {
+          "ms": 212.046,
+          "allocation_requests": 4,
+          "requested_bytes": 86,
+          "digest": "39097104a1c3d87a"
+        }
+      ]
+    },
+    "unicode": {
+      "before": [
+        {
+          "ms": 41417.235,
+          "allocation_requests": 80002,
+          "requested_bytes": 1859264,
+          "digest": "326ca2712039bba7"
+        },
+        {
+          "ms": 43735.54,
+          "allocation_requests": 80002,
+          "requested_bytes": 1859264,
+          "digest": "326ca2712039bba7"
+        },
+        {
+          "ms": 42888.063,
+          "allocation_requests": 80002,
+          "requested_bytes": 1859264,
+          "digest": "326ca2712039bba7"
+        },
+        {
+          "ms": 42560.482,
+          "allocation_requests": 80002,
+          "requested_bytes": 1859264,
+          "digest": "326ca2712039bba7"
+        },
+        {
+          "ms": 40933.945,
+          "allocation_requests": 80002,
+          "requested_bytes": 1859264,
+          "digest": "326ca2712039bba7"
+        }
+      ],
+      "after": [
+        {
+          "ms": 211.814,
+          "allocation_requests": 72003,
+          "requested_bytes": 1765432,
+          "digest": "326ca2712039bba7"
+        },
+        {
+          "ms": 200.124,
+          "allocation_requests": 72003,
+          "requested_bytes": 1765432,
+          "digest": "326ca2712039bba7"
+        },
+        {
+          "ms": 221.388,
+          "allocation_requests": 72003,
+          "requested_bytes": 1765432,
+          "digest": "326ca2712039bba7"
+        },
+        {
+          "ms": 215.875,
+          "allocation_requests": 72003,
+          "requested_bytes": 1765432,
+          "digest": "326ca2712039bba7"
+        },
+        {
+          "ms": 198.563,
+          "allocation_requests": 72003,
+          "requested_bytes": 1765432,
+          "digest": "326ca2712039bba7"
+        }
+      ]
+    },
+    "ascii": {
+      "before": [
+        {
+          "ms": 76.739,
+          "allocation_requests": 72002,
+          "requested_bytes": 1696064,
+          "digest": "5d773975a55f5311"
+        },
+        {
+          "ms": 79.733,
+          "allocation_requests": 72002,
+          "requested_bytes": 1696064,
+          "digest": "5d773975a55f5311"
+        },
+        {
+          "ms": 77.373,
+          "allocation_requests": 72002,
+          "requested_bytes": 1696064,
+          "digest": "5d773975a55f5311"
+        },
+        {
+          "ms": 76.73,
+          "allocation_requests": 72002,
+          "requested_bytes": 1696064,
+          "digest": "5d773975a55f5311"
+        },
+        {
+          "ms": 78.18,
+          "allocation_requests": 72002,
+          "requested_bytes": 1696064,
+          "digest": "5d773975a55f5311"
+        }
+      ],
+      "after": [
+        {
+          "ms": 77.732,
+          "allocation_requests": 72002,
+          "requested_bytes": 1696192,
+          "digest": "5d773975a55f5311"
+        },
+        {
+          "ms": 81.12,
+          "allocation_requests": 72002,
+          "requested_bytes": 1696192,
+          "digest": "5d773975a55f5311"
+        },
+        {
+          "ms": 78.662,
+          "allocation_requests": 72002,
+          "requested_bytes": 1696192,
+          "digest": "5d773975a55f5311"
+        },
+        {
+          "ms": 79.709,
+          "allocation_requests": 72002,
+          "requested_bytes": 1696192,
+          "digest": "5d773975a55f5311"
+        },
+        {
+          "ms": 79.597,
+          "allocation_requests": 72002,
+          "requested_bytes": 1696192,
+          "digest": "5d773975a55f5311"
+        }
+      ]
+    },
+    "unicode-cold": {
+      "before": [
+        {
+          "ms": 158.534,
+          "allocation_requests": 139,
+          "requested_bytes": 5304,
+          "digest": "c9b608c01672f69b"
+        },
+        {
+          "ms": 158.568,
+          "allocation_requests": 139,
+          "requested_bytes": 5304,
+          "digest": "c9b608c01672f69b"
+        },
+        {
+          "ms": 158.383,
+          "allocation_requests": 139,
+          "requested_bytes": 5304,
+          "digest": "c9b608c01672f69b"
+        },
+        {
+          "ms": 158.95,
+          "allocation_requests": 139,
+          "requested_bytes": 5304,
+          "digest": "c9b608c01672f69b"
+        },
+        {
+          "ms": 159.536,
+          "allocation_requests": 139,
+          "requested_bytes": 5304,
+          "digest": "c9b608c01672f69b"
+        }
+      ],
+      "after": [
+        {
+          "ms": 160.464,
+          "allocation_requests": 139,
+          "requested_bytes": 9272,
+          "digest": "c9b608c01672f69b"
+        },
+        {
+          "ms": 160.563,
+          "allocation_requests": 139,
+          "requested_bytes": 9272,
+          "digest": "c9b608c01672f69b"
+        },
+        {
+          "ms": 160.313,
+          "allocation_requests": 139,
+          "requested_bytes": 9272,
+          "digest": "c9b608c01672f69b"
+        },
+        {
+          "ms": 160.209,
+          "allocation_requests": 139,
+          "requested_bytes": 9272,
+          "digest": "c9b608c01672f69b"
+        },
+        {
+          "ms": 160.704,
+          "allocation_requests": 139,
+          "requested_bytes": 9272,
+          "digest": "c9b608c01672f69b"
+        }
+      ]
+    }
+  }
+}
