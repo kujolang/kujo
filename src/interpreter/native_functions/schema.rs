@@ -4,8 +4,10 @@
 
 use crate::interpreter::{DictMap, Value};
 use regex::Regex;
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::HashMap;
+use std::fmt::Write;
 use std::sync::Arc;
 
 const MAX_SCHEMA_DEPTH: usize = 64;
@@ -131,7 +133,7 @@ fn check_schema(
         object_entries(schema).ok_or_else(|| "requires schema to be a dictionary".to_string())?;
     reject_unknown_keywords(&entries)?;
     for (key, value) in entries {
-        match key.as_str() {
+        match key.as_ref() {
             "type" => {
                 schema_types(value)?;
             }
@@ -259,11 +261,7 @@ fn validate_schema(
 
     let normalized = value.integer_dictionary_as_dict();
     let value = normalized.as_ref().unwrap_or(value);
-    let Some(schema_entries) = object_entries(schema) else {
-        return Err("requires schema to be a dictionary".to_string());
-    };
-
-    reject_unknown_keywords(&schema_entries)?;
+    check_instance_schema_keywords(schema)?;
 
     if let Some(reference) = get_key(schema, "$ref") {
         let reference = string_schema_value(reference, "$ref")?;
@@ -326,24 +324,38 @@ fn validate_ref(
     result
 }
 
-fn schema_types(type_schema: &Value) -> Result<Vec<&str>, String> {
+enum SchemaTypes<'a> {
+    Single(&'a str),
+    Multiple(Vec<&'a str>),
+}
+
+impl<'a> SchemaTypes<'a> {
+    fn as_slice(&self) -> &[&'a str] {
+        match self {
+            Self::Single(name) => std::slice::from_ref(name),
+            Self::Multiple(names) => names,
+        }
+    }
+}
+
+fn schema_types(type_schema: &Value) -> Result<SchemaTypes<'_>, String> {
     let accepted_types = match type_schema {
-        Value::Str(expected) => vec![expected.as_str()],
+        Value::Str(expected) => SchemaTypes::Single(expected),
         Value::Array(values) => {
             let mut types = Vec::with_capacity(values.len());
             for item in values.iter() {
                 types.push(string_schema_value(item, "type")?);
             }
-            types
+            SchemaTypes::Multiple(types)
         }
         _ => return Err("requires 'type' to be a string or array of strings".to_string()),
     };
 
-    if accepted_types.is_empty() {
+    if accepted_types.as_slice().is_empty() {
         return Err("requires 'type' to be non-empty".to_string());
     }
 
-    for expected in &accepted_types {
+    for expected in accepted_types.as_slice() {
         if !is_supported_type_name(expected) {
             return Err(format!("unsupported type '{expected}'"));
         }
@@ -360,6 +372,7 @@ fn validate_type_keyword(
     errors: &mut Vec<ValidationError>,
 ) -> Result<(), String> {
     let accepted_types = schema_types(type_schema)?;
+    let accepted_types = accepted_types.as_slice();
 
     if !accepted_types.iter().any(|expected| value_matches_type(value, expected)) {
         let name_bytes = accepted_types
@@ -562,9 +575,12 @@ fn validate_array_keywords(
             return Err("requires 'items' to be a dictionary schema".to_string());
         }
 
+        let mut child_path = String::new();
         for (index, item) in items.iter().enumerate() {
-            let child_path = join_path(instance_path, &index.to_string());
+            child_path.push_str(instance_path);
+            write!(child_path, "/{index}").expect("writing to a string");
             validate_schema(item, item_schema, root_schema, &child_path, depth + 1, state, errors)?;
+            child_path.clear();
         }
     }
 
@@ -590,7 +606,7 @@ fn validate_object_keywords(
         };
         for required_name in required_names.iter() {
             let required_name = string_schema_value(required_name, "required")?;
-            if value.dictionary_get(required_name).is_none() {
+            if get_key(value, required_name).is_none() {
                 push_property_error(
                     state,
                     errors,
@@ -620,10 +636,10 @@ fn validate_object_keywords(
                     "requires schema for property '{property_name}' to be a dictionary"
                 ));
             }
-            if let Some(child_value) = value.dictionary_get(&property_name) {
+            if let Some(child_value) = get_key(value, &property_name) {
                 let child_path = join_path(instance_path, &property_name);
                 validate_schema(
-                    &child_value,
+                    child_value,
                     property_schema,
                     root_schema,
                     &child_path,
@@ -660,10 +676,10 @@ fn validate_object_keywords(
                     ("additional property '", "' is not allowed"),
                 )?;
             } else {
-                let child = value.dictionary_get(&key).expect("instance key exists");
+                let child = get_key(value, &key).expect("instance key exists");
                 let child_path = join_path(instance_path, &key);
                 validate_schema(
-                    &child,
+                    child,
                     additional,
                     root_schema,
                     &child_path,
@@ -763,13 +779,38 @@ fn validate_for_match(
     Ok(nested_errors.is_empty())
 }
 
-fn reject_unknown_keywords(schema_entries: &[(String, &Value)]) -> Result<(), String> {
+fn reject_unknown_keywords(schema_entries: &[(Cow<'_, str>, &Value)]) -> Result<(), String> {
     for (key, _) in schema_entries {
-        if !ALLOWED_SCHEMA_KEYS.contains(&key.as_str()) {
+        if !ALLOWED_SCHEMA_KEYS.contains(&key.as_ref()) {
             return Err(format!("unsupported schema keyword '{key}'"));
         }
     }
     Ok(())
+}
+
+fn check_instance_schema_keywords(schema: &Value) -> Result<(), String> {
+    // A local $ref can point into annotation data skipped by check_schema.
+    // Check its keywords here too, preserving the first lexical error.
+    let unknown = match schema {
+        Value::Dict(map) => {
+            map.keys().map(AsRef::as_ref).filter(|key| !ALLOWED_SCHEMA_KEYS.contains(key)).min()
+        }
+        Value::FixedDict { keys, values } => keys
+            .iter()
+            .take(values.len())
+            .map(AsRef::as_ref)
+            .filter(|key| !ALLOWED_SCHEMA_KEYS.contains(key))
+            .min(),
+        _ => {
+            let entries = object_entries(schema)
+                .ok_or_else(|| "requires schema to be a dictionary".to_string())?;
+            return reject_unknown_keywords(&entries);
+        }
+    };
+    match unknown {
+        Some(key) => Err(format!("unsupported schema keyword '{key}'")),
+        None => Ok(()),
+    }
 }
 
 fn schema_array<'a>(schema: &'a Value, keyword: &str) -> Result<&'a [Value], String> {
@@ -816,23 +857,27 @@ fn unescape_json_pointer_segment(segment: &str) -> String {
     segment.replace("~1", "/").replace("~0", "~")
 }
 
-fn object_entries(value: &Value) -> Option<Vec<(String, &Value)>> {
+fn object_entries(value: &Value) -> Option<Vec<(Cow<'_, str>, &Value)>> {
     let mut entries: Vec<(_, _)> = match value {
         Value::Dict(map) => {
-            Some(map.iter().map(|(key, value)| (key.as_ref().to_string(), value)).collect())
+            Some(map.iter().map(|(key, value)| (Cow::Borrowed(key.as_ref()), value)).collect())
         }
         Value::FixedDict { keys, values } => Some(
             keys.iter()
                 .zip(values.iter())
-                .map(|(key, value)| (key.as_ref().to_string(), value))
+                .map(|(key, value)| (Cow::Borrowed(key.as_ref()), value))
                 .collect(),
         ),
         Value::IntDict(map) => {
-            Some(map.iter().map(|(key, value)| (key.to_string(), value)).collect())
+            Some(map.iter().map(|(key, value)| (Cow::Owned(key.to_string()), value)).collect())
         }
-        Value::DenseIntDict(values) => {
-            Some(values.iter().enumerate().map(|(key, value)| (key.to_string(), value)).collect())
-        }
+        Value::DenseIntDict(values) => Some(
+            values
+                .iter()
+                .enumerate()
+                .map(|(key, value)| (Cow::Owned(key.to_string()), value))
+                .collect(),
+        ),
         // Nonempty integer-only maps cannot contain dictionary subschemas or
         // recognized keyword names. Empty maps are valid empty schemas/maps.
         Value::DenseIntDictInt(values) if values.is_empty() => Some(Vec::new()),
@@ -986,8 +1031,22 @@ fn json_values_equal_at_depth(
             }
             (a, b) if is_object_like(a) && is_object_like(b) => {
                 let entries = object_entries(a).expect("object checked");
+                let fixed_index = match b {
+                    Value::FixedDict { keys, values } if entries.len() > 8 => {
+                        let mut index = HashMap::with_capacity(keys.len().min(values.len()));
+                        for (key, value) in keys.iter().zip(values.iter()) {
+                            index.entry(key.as_ref()).or_insert(value);
+                        }
+                        Some(index)
+                    }
+                    _ => None,
+                };
                 for (key, value) in entries.into_iter().rev() {
-                    let Some(other) = get_key(b, &key) else {
+                    let other = match &fixed_index {
+                        Some(index) => index.get(key.as_ref()).copied(),
+                        None => get_key(b, &key),
+                    };
+                    let Some(other) = other else {
                         return Ok(false);
                     };
                     pending.push((value, other, depth + 1));
@@ -1227,6 +1286,55 @@ mod tests {
             super::json_schema_validate(&plain, &schema).unwrap(),
         );
         assert_invalid(full, schema, "/1", "type");
+    }
+
+    #[test]
+    fn runtime_ref_to_annotation_reports_first_unsupported_keyword() {
+        let schema = d(vec![
+            ("$ref", s("#/default")),
+            ("default", d(vec![("zzz", Value::Bool(true)), ("aaa", Value::Bool(true))])),
+        ]);
+        assert!(matches!(
+            handle("json_schema_validate", &[Value::Int(1), schema]),
+            Some(Value::Error(message)) if message == "json_schema_validate() unsupported schema keyword 'aaa'"
+        ));
+    }
+
+    #[test]
+    fn reuses_array_paths_without_leaking_indices_into_nested_errors() {
+        let schema = d(vec![(
+            "items",
+            d(vec![("items", d(vec![("type", a(vec![s("string"), s("null")]))]))]),
+        )]);
+        let mut items = vec![Value::Null; 10];
+        items.push(Value::Int(1));
+        let value = a(vec![a(items), a(vec![Value::Bool(false)])]);
+        let errors = super::json_schema_validate(&value, &schema).unwrap();
+        assert_eq!(
+            errors.iter().map(|error| error.path.as_str()).collect::<Vec<_>>(),
+            ["/0/10", "/1/0"]
+        );
+        assert!(errors.iter().all(|error| error.message == "expected type string or null"));
+    }
+
+    #[test]
+    fn wide_fixed_constants_compare_regardless_of_field_order() {
+        let entries: Vec<_> = (0..12).map(|i| (format!("key_{i}"), Value::Int(i))).collect();
+        let data = Value::dict(
+            entries.iter().map(|(key, value)| (Arc::from(key.as_str()), value.clone())).collect(),
+        );
+        let (keys, mut values): (Vec<Arc<str>>, Vec<Value>) =
+            entries.into_iter().rev().map(|(key, value)| (Arc::from(key), value)).unzip();
+        values[0] = Value::Float(11.0);
+        let schema = |values| {
+            d(vec![(
+                "const",
+                Value::FixedDict { keys: Arc::new(keys.clone()), values: Arc::new(values) },
+            )])
+        };
+        assert_valid(data.clone(), schema(values.clone()));
+        values[0] = Value::Float(11.5);
+        assert_invalid(data, schema(values), "", "const");
     }
 
     #[test]
