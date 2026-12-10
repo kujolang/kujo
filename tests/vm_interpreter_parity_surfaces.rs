@@ -135,6 +135,12 @@ fn optimized_collection_and_string_builtins_preserve_results() {
         assert_equal(char_at(ascii, 65), "")
         let unicode := repeat("é", 64) + "🙂"
         assert_equal(char_at(unicode, 64), "🙂")
+        let long_unicode := repeat("aé🙂漢", 1024)
+        assert_equal(long_unicode[3502], "🙂")
+        assert_equal(long_unicode[-1], "漢")
+        assert_equal(long_unicode[-2.9], "🙂")
+        assert_equal(char_at(long_unicode, 3502), "🙂")
+        assert_equal(substring(long_unicode, 3502, 3506), "🙂漢aé")
         assert_equal(slugify(" _ΟΣ__!_  Café___ "), "ος---café")
         assert_equal(slugify(" ___!? "), "")
     "#;

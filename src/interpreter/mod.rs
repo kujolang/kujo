@@ -3941,29 +3941,16 @@ impl Interpreter {
                         .unwrap_or_else(|| Value::Error(format!("Index out of bounds: {}", i)))
                 }
             }
-            (Value::Str(s), Value::Int(i)) => {
-                let idx = if *i < 0 { (string_access::len(s) as i64) + *i } else { *i };
-                if idx < 0 {
-                    Value::Error(format!("Index out of bounds: {}", i))
-                } else {
-                    string_access::char_at(s, idx)
-                        .map(|c| Value::Str(Arc::new(c.to_string())))
-                        .unwrap_or_else(|| Value::Error(format!("Index out of bounds: {}", i)))
-                }
-            }
+            (Value::Str(s), Value::Int(i)) => string_access::char_at(s, *i)
+                .map(|c| Value::Str(Arc::new(c.to_string())))
+                .unwrap_or_else(|| Value::Error(format!("Index out of bounds: {}", i))),
             (Value::Str(s), Value::Float(i)) => {
                 if !i.is_finite() {
                     return Value::Error("Invalid index operation".to_string());
                 }
-                let idx = *i as i64;
-                let resolved = if idx < 0 { (string_access::len(s) as i64) + idx } else { idx };
-                if resolved < 0 {
-                    Value::Error(format!("Index out of bounds: {}", i))
-                } else {
-                    string_access::char_at(s, resolved)
-                        .map(|c| Value::Str(Arc::new(c.to_string())))
-                        .unwrap_or_else(|| Value::Error(format!("Index out of bounds: {}", i)))
-                }
+                string_access::char_at(s, *i as i64)
+                    .map(|c| Value::Str(Arc::new(c.to_string())))
+                    .unwrap_or_else(|| Value::Error(format!("Index out of bounds: {}", i)))
             }
             (Value::Bytes(bytes), Value::Int(i)) => {
                 let idx = if *i < 0 { (bytes.len() as i64) + *i } else { *i };
