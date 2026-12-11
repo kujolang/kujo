@@ -7,7 +7,7 @@
 use crate::workflow_pack::manifest::{self, PackManifest};
 use std::path::{Path, PathBuf};
 
-/// Environment variable for additional pack search paths (colon-separated).
+/// Environment variable for additional pack search paths in native PATH syntax.
 pub const KUJO_PACK_PATH_ENV: &str = "KUJO_PACK_PATH";
 
 /// Subdirectory name for project-local workflow packs.
@@ -104,15 +104,16 @@ pub fn discover_all_packs(
     }
 
     // 4. Env-path packs.
-    if let Ok(env_paths) = std::env::var(KUJO_PACK_PATH_ENV) {
-        for path_str in env_paths.split(':') {
-            let path_str = path_str.trim();
-            if path_str.is_empty() {
-                continue;
-            }
-            let pack_path = PathBuf::from(path_str);
-            if pack_path.is_dir() {
-                match discover_single_pack(&pack_path, PackSource::EnvPath) {
+    if let Some(env_paths) = std::env::var_os(KUJO_PACK_PATH_ENV) {
+        for pack_path in std::env::split_paths(&env_paths) {
+            // Preserve trimming of Unix path lists while accepting non-UTF-8 paths.
+            #[cfg(not(windows))]
+            let pack_path =
+                pack_path.to_str().map_or(pack_path.as_path(), |path| Path::new(path.trim()));
+            #[cfg(windows)]
+            let pack_path = pack_path.as_path();
+            if !pack_path.as_os_str().is_empty() && pack_path.is_dir() {
+                match discover_single_pack(pack_path, PackSource::EnvPath) {
                     Ok(pack) => packs.push(pack),
                     Err(err) => errors.push(err),
                 }

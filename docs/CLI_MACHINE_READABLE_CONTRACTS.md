@@ -49,10 +49,15 @@ Exception for `kujo lsp-rename --json`:
 - `stderr` is suppressed for those JSON-mode rename failures
 - non-zero exit code remains authoritative (`4` for runtime failures, `6` for internal failures in JSON serialization/panic paths)
 
+Exception for `kujo pack run --json`:
+
+- workflow reports with status `fail` are written to `stdout` with exit code `1`
+- if a child process exits unsuccessfully and emits a structured report with a different status, Kujo returns exit code `4` with the process error on `stderr`
+
 Automation recommendation:
 
 - Read JSON only from `stdout` on zero exit.
-- For documented JSON-mode failure envelopes (`run --json-runtime-diagnostics`, `lsp-rename --json`), read JSON from `stdout` even on non-zero exit.
+- Read JSON from `stdout` on non-zero exit when a command-specific exception above applies.
 - Treat non-zero exit as authoritative failure signal.
 - Capture `stderr` for troubleshooting and classification.
 

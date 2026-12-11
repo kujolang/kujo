@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Treat an unsuccessful workflow-pack process as a runtime error when its structured report does not report failure.
+- Discover workflow packs through native path lists, including Windows drive-letter paths.
 - Enforce the Kujo source-size limit when runtime and editor analysis load imported modules.
 - Scan generic type annotations in one pass when reporting editor diagnostics.
 - Preserve project credential values byte for byte and validate the complete stdin value before storing it.

@@ -389,6 +389,16 @@ impl WorkflowRegistry {
                 }
 
                 match serde_json::from_str::<DoctorReport>(&stdout) {
+                    Ok(report) if !proc_result.success && report.status != "fail" => {
+                        let termination = proc_result.exit_code.map_or_else(
+                            || "terminated without an exit code".to_string(),
+                            |code| format!("exited with code {code}"),
+                        );
+                        Err(format!(
+                            "Command '{}.{}' {termination} without reporting failure.",
+                            cmd.namespace, cmd.command_name,
+                        ))
+                    }
                     Ok(report) => Ok(report),
                     Err(_) => {
                         let (status, severity) = if proc_result.success {

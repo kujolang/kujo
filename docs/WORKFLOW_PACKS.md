@@ -273,6 +273,9 @@ Discovery order (first match wins for built-in namespace protection):
 3. **User-local packs** — `~/.kujo/packs/<pack-name>/kujo-pack.yaml`
 4. **Env-path packs** — `KUJO_PACK_PATH=/path/to/pack-a:/path/to/pack-b`
 
+Use the platform path-list separator in `KUJO_PACK_PATH`: a colon on Unix
+and a semicolon on Windows, where drive-letter paths are supported.
+
 Kujo visits sibling pack directories in path order within the project and user
 locations. If a command or doctor profile collides with an existing entry, Kujo
 rejects the entire pack and preserves the entries that were already registered.
@@ -283,6 +286,10 @@ and stops the capture readers. Kujo retains up to 1 MiB and 10,000 lines of each
 stream, plus a truncation marker when needed. A truncated stdout report is
 rejected with an error that names both limits. Human-readable fallback previews
 end on a UTF-8 character boundary.
+
+If an external command exits unsuccessfully and returns a structured report,
+Kujo emits the report with exit code 1 when its status is `fail`. A report
+with any other status yields a runtime error with the child exit information.
 
 ## Creating a Custom Workflow Pack
 

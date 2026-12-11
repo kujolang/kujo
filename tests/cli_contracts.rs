@@ -606,10 +606,8 @@ commands:
     entry: commands/status.kujo
 "#,
     );
-    write_fixture(
-        &commands_dir.join("status.kujo"),
-        "print(\"{\\\"pack\\\":\\\"acme-tools\\\",\\\"namespace\\\":\\\"acme\\\",\\\"command\\\":\\\"status\\\",\\\"status\\\":\\\"pass\\\",\\\"summary\\\":{\\\"pass\\\":1,\\\"warn\\\":0,\\\"fail\\\":0,\\\"skip\\\":0,\\\"info\\\":0},\\\"checks\\\":[]}\")\n",
-    );
+    let source = "print(\"{\\\"pack\\\":\\\"acme-tools\\\",\\\"namespace\\\":\\\"acme\\\",\\\"command\\\":\\\"status\\\",\\\"status\\\":\\\"pass\\\",\\\"summary\\\":{\\\"pass\\\":1,\\\"warn\\\":0,\\\"fail\\\":0,\\\"skip\\\":0,\\\"info\\\":0},\\\"checks\\\":[]}\")\n";
+    write_fixture(&commands_dir.join("status.kujo"), source);
 
     let output = run_kujo_in_dir(&["pack", "run", "acme", "status", "--json"], &workspace);
     assert_eq!(output.status.code(), Some(0));
@@ -621,6 +619,37 @@ commands:
     assert_eq!(parsed["namespace"], "acme");
     assert_eq!(parsed["command"], "status");
     assert_eq!(parsed["status"], "pass");
+
+    let env_pack = workspace.join("explicit pack");
+    fs::rename(&pack_dir, &env_pack).unwrap();
+    let pack_paths = std::env::join_paths([workspace.join("missing"), env_pack.clone()]).unwrap();
+    let run_env_pack = || {
+        Command::new(kujo_binary())
+            .args(["pack", "run", "acme", "status", "--json"])
+            .current_dir(&workspace)
+            .env("KUJO_PACK_PATH", &pack_paths)
+            .output()
+            .unwrap()
+    };
+    let env_output = run_env_pack();
+    assert_eq!(env_output.status.code(), Some(0), "{env_output:?}");
+    assert!(env_output.stderr.is_empty());
+    assert_eq!(serde_json::from_slice::<Value>(&env_output.stdout).unwrap(), parsed);
+
+    let entry = env_pack.join("commands/status.kujo");
+    write_fixture(&entry, &format!("{source}exit(7)\n"));
+    let failure = run_env_pack();
+    assert_eq!(failure.status.code(), Some(EXIT_RUNTIME_ERROR));
+    assert!(failure.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&failure.stderr)
+        .contains("exited with code 7 without reporting failure"));
+
+    let fail_source = source.replace(r#"\"status\":\"pass\""#, r#"\"status\":\"fail\""#);
+    write_fixture(&entry, &format!("{fail_source}exit(1)\n"));
+    let report_failure = run_env_pack();
+    assert_eq!(report_failure.status.code(), Some(1));
+    let report: Value = serde_json::from_slice(&report_failure.stdout).unwrap();
+    assert_eq!(report["status"], "fail");
 }
 
 #[test]
