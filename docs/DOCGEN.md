@@ -161,6 +161,9 @@ DocGen supports optional incremental extraction reuse for CI through `--cache-di
 2. Cache hits reuse extracted symbol payloads and still preserve deterministic module/symbol output ordering.
 3. Cache misses recompute extraction and publish entries atomically, so a
    concurrent reader sees a complete entry.
+4. Cache reads are limited to 32 MiB per entry. Oversized or malformed entries
+   trigger fresh extraction. DocGen still emits documentation when a generated
+   cache entry exceeds the limit.
 
 Machine-readable JSON includes deterministic cache counters in both top-level and summary blocks:
 1. `cache_stats.hits`

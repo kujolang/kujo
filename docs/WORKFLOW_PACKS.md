@@ -69,6 +69,9 @@ acme-tools/
 
 ### Manifest (`kujo-pack.yaml`)
 
+Kujo reads manifests from regular UTF-8 files up to 8 MiB. Larger manifests
+produce a discovery diagnostic. Split a larger manifest into separate packs.
+
 ```yaml
 id: acme-tools
 namespace: acme

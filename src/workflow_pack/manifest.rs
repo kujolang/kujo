@@ -4,11 +4,13 @@
 // Uses YAML format (kujo-pack.yaml) with serde_yaml.
 
 use crate::reserved_names::{self, WorkflowPackTrust};
+use crate::runtime_limits::read_regular_file_bounded;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 /// The canonical filename for a workflow pack manifest.
 pub const MANIFEST_FILENAME: &str = "kujo-pack.yaml";
+const MAX_MANIFEST_BYTES: usize = 8 * 1024 * 1024;
 
 /// A single command definition in the manifest.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -104,10 +106,14 @@ pub fn parse_manifest_file_with_trust(
     path: &Path,
     trust: WorkflowPackTrust,
 ) -> Result<PackManifest, ManifestError> {
-    let content = std::fs::read_to_string(path).map_err(|e| ManifestError {
+    let read_error = |e: &dyn std::fmt::Display| ManifestError {
         message: format!("Failed to read manifest file '{}': {}", path.display(), e),
-    })?;
-    parse_manifest_with_trust(&content, trust)
+    };
+    let bytes = read_regular_file_bounded(path, MAX_MANIFEST_BYTES)
+        .map_err(|error| read_error(&error))?
+        .ok_or_else(|| read_error(&format_args!("exceeds {MAX_MANIFEST_BYTES} bytes")))?;
+    let content = std::str::from_utf8(&bytes).map_err(|error| read_error(&error))?;
+    parse_manifest_with_trust(content, trust)
 }
 
 /// Validate a parsed manifest.
@@ -326,6 +332,24 @@ commands:
     requires_network: false
 "#
         .to_string()
+    }
+
+    #[test]
+    fn manifest_file_reads_validate_size_and_encoding_before_parsing() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join(MANIFEST_FILENAME);
+        let mut contents = valid_manifest_yaml().into_bytes();
+        contents.extend_from_slice(b"\n#");
+        contents.resize(MAX_MANIFEST_BYTES, b' ');
+        std::fs::write(&path, &contents).unwrap();
+        assert!(parse_manifest_file(&path).is_ok());
+
+        contents.push(b' ');
+        std::fs::write(&path, &contents).unwrap();
+        assert!(parse_manifest_file(&path).unwrap_err().message.contains("exceeds 8388608 bytes"));
+
+        std::fs::write(&path, [0xff]).unwrap();
+        assert!(parse_manifest_file(&path).unwrap_err().message.contains("utf-8"));
     }
 
     #[test]

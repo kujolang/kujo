@@ -7,6 +7,7 @@ use crate::bytecode::{BytecodeChunk, OpCode};
 use crate::interpreter::{AsyncRuntime, DictMap, Environment, RuntimeCapabilityPolicy, Value};
 #[cfg(feature = "runtime-network")]
 use crate::network_policy;
+use crate::runtime_limits::{read_regular_file_bounded, MAX_FILE_IO_BYTES};
 use crate::vm::{VmExecutionResult, VM};
 use futures::stream::{FuturesUnordered, StreamExt};
 use rayon::prelude::*;
@@ -258,6 +259,19 @@ fn ssg_write_rendered_html_page_sync_bytes(
     }
 
     Ok(total_written)
+}
+
+async fn read_async_text(path: Arc<String>) -> std::io::Result<String> {
+    tokio::task::spawn_blocking(move || {
+        let path = std::path::Path::new(path.as_str());
+        let bytes = read_regular_file_bounded(path, MAX_FILE_IO_BYTES)?.ok_or_else(|| {
+            Error::new(ErrorKind::InvalidData, format!("file exceeds {MAX_FILE_IO_BYTES} bytes"))
+        })?;
+        String::from_utf8(bytes)
+            .map_err(|_| Error::new(ErrorKind::InvalidData, "stream did not contain valid UTF-8"))
+    })
+    .await
+    .map_err(Error::other)?
 }
 
 fn ssg_read_source_file_bytes(source_path: &str, read_buffer: &mut Vec<u8>) -> std::io::Result<()> {
@@ -1270,13 +1284,10 @@ pub fn handle(
 
             // Spawn async file read
             AsyncRuntime::spawn_task(async move {
-                let result = async {
-                    tokio::fs::read_to_string(path.as_ref())
-                        .await
-                        .map(|s| Value::Str(Arc::new(s)))
-                        .map_err(|e| format!("Failed to read file '{}': {}", path.as_ref(), e))
-                }
-                .await;
+                let result = read_async_text(Arc::clone(&path))
+                    .await
+                    .map(|s| Value::Str(Arc::new(s)))
+                    .map_err(|e| format!("Failed to read file '{}': {}", path.as_ref(), e));
 
                 let _ = tx.send(result);
                 Value::Null
@@ -1338,7 +1349,7 @@ pub fn handle(
             let mut paths = Vec::with_capacity(path_values.len());
             for (idx, value) in path_values.iter().enumerate() {
                 match value {
-                    Value::Str(path) => paths.push(path.as_ref().clone()),
+                    Value::Str(path) => paths.push(Arc::clone(path)),
                     _ => {
                         return Some(Value::Error(format!(
                             "async_read_files() path at index {} must be a string",
@@ -1357,8 +1368,8 @@ pub fn handle(
                 let mut pending = paths.into_iter().enumerate();
                 let mut in_flight = FuturesUnordered::new();
 
-                let make_read_future = |idx: usize, path: String| async move {
-                    let read_result = tokio::fs::read_to_string(path.as_str()).await;
+                let make_read_future = |idx: usize, path: Arc<String>| async move {
+                    let read_result = read_async_text(Arc::clone(&path)).await;
                     (idx, path, read_result)
                 };
 
@@ -3071,6 +3082,33 @@ mod tests {
         };
 
         assert_eq!(par_each_message, parallel_message);
+    }
+
+    #[test]
+    fn async_text_reads_enforce_the_same_limit_for_single_and_batch_requests() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("text.txt");
+        fs::write(&path, vec![b'x'; MAX_FILE_IO_BYTES]).unwrap();
+        let path_value = string_value(path.to_str().unwrap());
+        let mut interpreter = Interpreter::new();
+        let single = handle(&mut interpreter, "async_read_file", &[path_value.clone()]).unwrap();
+        assert!(
+            matches!(await_promise(single).unwrap(), Value::Str(text) if text.len() == MAX_FILE_IO_BYTES)
+        );
+
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_len(MAX_FILE_IO_BYTES as u64 + 1)
+            .unwrap();
+        let single = handle(&mut interpreter, "async_read_file", &[path_value.clone()]).unwrap();
+        assert!(await_promise(single).unwrap_err().contains("exceeds 8388608 bytes"));
+
+        let paths = Value::Array(Arc::new(vec![path_value]));
+        let batch = handle(&mut interpreter, "async_read_files", &[paths]).unwrap();
+        let error = await_promise(batch).unwrap_err();
+        assert!(error.contains("(index 0)") && error.contains("exceeds 8388608 bytes"));
     }
 
     #[test]

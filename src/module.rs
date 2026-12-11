@@ -4,11 +4,11 @@ use crate::interpreter::{Environment, Interpreter, RuntimeCapabilityPolicy, Valu
 use crate::lexer::tokenize_with_file;
 use crate::parser::Parser;
 use crate::path_security;
-use crate::runtime_limits::DEFAULT_MAX_SOURCE_BYTES;
+use crate::runtime_limits::{read_regular_file_bounded, DEFAULT_MAX_SOURCE_BYTES};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::io::{self, Read};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
@@ -53,22 +53,12 @@ struct ResolvedModulePath {
 }
 
 pub(crate) fn read_module_source(path: &Path) -> io::Result<String> {
-    let limit = DEFAULT_MAX_SOURCE_BYTES as u64;
-    let too_large = || {
+    let bytes = read_regular_file_bounded(path, DEFAULT_MAX_SOURCE_BYTES)?.ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::InvalidData,
-            format!("Module source exceeds maximum allowed {limit} bytes"),
+            format!("Module source exceeds maximum allowed {DEFAULT_MAX_SOURCE_BYTES} bytes"),
         )
-    };
-    let (file, metadata) = path_security::open_regular_file(path)?;
-    if metadata.len() > limit {
-        return Err(too_large());
-    }
-    let mut bytes = Vec::new();
-    file.take(limit + 1).read_to_end(&mut bytes)?;
-    if bytes.len() > DEFAULT_MAX_SOURCE_BYTES {
-        return Err(too_large());
-    }
+    })?;
     String::from_utf8(bytes).map_err(|_| {
         io::Error::new(io::ErrorKind::InvalidData, "stream did not contain valid UTF-8")
     })
@@ -630,11 +620,7 @@ pub fn automatic_kennel_package_search_paths(start: &Path) -> Vec<PathBuf> {
     let Some(project_root) = nearest_kennel_project_root(start) else {
         return Vec::new();
     };
-    let lockfile_path = project_root.join("kennel.lock");
-    let Ok(lockfile_source) = fs::read_to_string(&lockfile_path) else {
-        return Vec::new();
-    };
-    let Ok(lockfile) = lockfile_source.parse::<toml::Value>() else {
+    let Some(lockfile) = read_kennel_lockfile(&project_root) else {
         return Vec::new();
     };
     let Some(packages) = lockfile.get("package").and_then(toml::Value::as_array) else {
@@ -647,40 +633,17 @@ pub fn automatic_kennel_package_search_paths(start: &Path) -> Vec<PathBuf> {
         return Vec::new();
     };
 
-    let mut entries: Vec<(String, PathBuf)> = packages
+    let mut entries: Vec<(&str, PathBuf)> = packages
         .iter()
         .filter_map(|entry| {
-            let name = entry.get("name").and_then(toml::Value::as_str)?.to_string();
-            let install_path =
-                entry.get("install_path").and_then(toml::Value::as_str).unwrap_or("");
-            let relative = install_path.strip_prefix("kennel_packages/")?;
-            if relative.is_empty()
-                || relative.contains('/')
-                || relative.contains('\\')
-                || relative == "."
-                || relative == ".."
-            {
-                return None;
-            }
-            let candidate = packages_root.join(relative);
-            if !candidate.is_dir() {
-                return None;
-            }
-            let canonical = fs::canonicalize(&candidate).ok()?;
-            if path_security::ensure_path_within_root(
-                &canonical,
-                &canonical_packages_root,
-                "Kennel package path",
-            )
-            .is_err()
-            {
-                return None;
-            }
+            let name = entry.get("name")?.as_str()?;
+            let install_path = entry.get("install_path")?.as_str()?;
+            let canonical = resolve_kennel_install_path(&canonical_packages_root, install_path)?;
             Some((name, canonical))
         })
         .collect();
 
-    entries.sort_by(|left, right| left.0.cmp(&right.0));
+    entries.sort_by(|left, right| left.0.cmp(right.0));
     entries.dedup_by(|left, right| left.0 == right.0);
     entries.into_iter().map(|(_, path)| path).collect()
 }
@@ -694,9 +657,7 @@ pub fn locked_kennel_package_path(start: &Path, package_name: &str) -> Option<Pa
     let Some(project_root) = nearest_kennel_project_root(start) else {
         return None;
     };
-    let lockfile_path = project_root.join("kennel.lock");
-    let lockfile_source = fs::read_to_string(&lockfile_path).ok()?;
-    let lockfile = lockfile_source.parse::<toml::Value>().ok()?;
+    let lockfile = read_kennel_lockfile(&project_root)?;
     let packages = lockfile.get("package").and_then(toml::Value::as_array)?;
 
     let install_path = packages
@@ -707,6 +668,22 @@ pub fn locked_kennel_package_path(start: &Path, package_name: &str) -> Option<Pa
     let packages_root = project_root.join("kennel_packages");
     let canonical_packages_root =
         path_security::canonicalize_root(&packages_root, "Kennel package root").ok()?;
+    resolve_kennel_install_path(&canonical_packages_root, install_path)
+}
+
+const MAX_KENNEL_LOCKFILE_BYTES: usize = 8 * 1024 * 1024;
+
+fn read_kennel_lockfile(project_root: &Path) -> Option<toml::Value> {
+    let bytes =
+        read_regular_file_bounded(&project_root.join("kennel.lock"), MAX_KENNEL_LOCKFILE_BYTES)
+            .ok()??;
+    std::str::from_utf8(&bytes).ok()?.parse().ok()
+}
+
+fn resolve_kennel_install_path(
+    canonical_packages_root: &Path,
+    install_path: &str,
+) -> Option<PathBuf> {
     let relative = install_path.strip_prefix("kennel_packages/")?;
     if relative.is_empty()
         || relative.contains('/')
@@ -716,14 +693,14 @@ pub fn locked_kennel_package_path(start: &Path, package_name: &str) -> Option<Pa
     {
         return None;
     }
-    let candidate = packages_root.join(relative);
+    let candidate = canonical_packages_root.join(relative);
     if !candidate.is_dir() {
         return None;
     }
     let canonical = fs::canonicalize(&candidate).ok()?;
     path_security::ensure_path_within_root(
         &canonical,
-        &canonical_packages_root,
+        canonical_packages_root,
         "Kennel package path",
     )
     .ok()?;
@@ -878,6 +855,26 @@ mod tests {
         assert!(!roots.iter().any(|root| root.ends_with("stale-package")));
 
         fs::remove_dir_all(&project_root).expect("failed to clean up project root");
+    }
+
+    #[test]
+    fn oversized_kennel_lockfile_does_not_supply_search_roots() {
+        let project = tempfile::tempdir().unwrap();
+        let root = project.path();
+        fs::create_dir_all(root.join("kennel_packages/dependency")).unwrap();
+        let path = root.join("kennel.lock");
+        let mut lockfile =
+            b"[[package]]\nname = \"dependency\"\ninstall_path = \"kennel_packages/dependency\"\n#"
+                .to_vec();
+        lockfile.resize(MAX_KENNEL_LOCKFILE_BYTES, b' ');
+        fs::write(&path, &lockfile).unwrap();
+        let installed = locked_kennel_package_path(root, "dependency").unwrap();
+        assert_eq!(automatic_kennel_package_search_paths(root), vec![installed]);
+
+        lockfile.push(b' ');
+        fs::write(&path, lockfile).unwrap();
+        assert!(locked_kennel_package_path(root, "dependency").is_none());
+        assert!(automatic_kennel_package_search_paths(root).is_empty());
     }
 
     #[test]

@@ -429,7 +429,9 @@ detached spawn now performs its body and can produce effects.
   its lockfile are discovered automatically. Kujo does not scan arbitrary
   `kennel_packages/` contents, walk unrelated parent projects, or fetch packages
   during import. Missing or stale installs therefore remain an installation
-  problem rather than becoming an implicit search path.
+  problem rather than becoming an implicit search path. The runtime reads
+  regular UTF-8 Kennel lockfiles up to 8 MiB. An unreadable, malformed, or
+  larger lockfile contributes no package search roots.
 - For each search root Kujo checks candidates in this exact precedence order:
   - `<module_name>.kujo` (legacy flat behavior),
   - for dotted module names only, `<seg1>/<seg2>/.../<segN>.kujo` (directory-backed dotted resolution).

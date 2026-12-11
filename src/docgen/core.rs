@@ -16,6 +16,7 @@ use crate::docgen::render;
 use crate::docgen::DocgenError;
 use crate::interpreter::Interpreter;
 use crate::path_security::{canonicalize_root, ensure_path_within_root};
+use crate::runtime_limits::read_regular_file_bounded;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -26,6 +27,7 @@ use std::path::{Path, PathBuf};
 pub const DOCGEN_DEFAULT_MAX_FILE_SIZE_BYTES: u64 = 2 * 1024 * 1024;
 pub const DOCGEN_DEFAULT_MAX_FILES: usize = 20_000;
 pub const DOCGEN_DEFAULT_MAX_DEPTH: usize = 64;
+const MAX_CACHE_ENTRY_BYTES: usize = 32 * 1024 * 1024;
 pub const DOCGEN_CACHE_SCHEMA_VERSION: &str = "docgen-cache/v1";
 pub const DOCGEN_ADAPTER_CACHE_VERSION: &str = "2026-05-19";
 
@@ -938,8 +940,9 @@ fn load_docgen_cached_symbols(
     relative_path: &Path,
 ) -> Result<Option<Vec<DocSymbol>>, DocgenError> {
     let cache_path = docgen_cache_path(cache_dir, cache_key);
-    let cache_text = match fs::read_to_string(&cache_path) {
-        Ok(text) => text,
+    let cache_bytes = match read_regular_file_bounded(&cache_path, MAX_CACHE_ENTRY_BYTES) {
+        Ok(Some(bytes)) => bytes,
+        Ok(None) => return Ok(None),
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => {
             return Err(DocgenError::new(format!(
@@ -949,7 +952,7 @@ fn load_docgen_cached_symbols(
             )));
         }
     };
-    let entry: DocgenCacheEntry = match serde_json::from_str(&cache_text) {
+    let entry: DocgenCacheEntry = match serde_json::from_slice(&cache_bytes) {
         Ok(parsed) => parsed,
         Err(_) => return Ok(None),
     };
@@ -999,6 +1002,12 @@ fn store_docgen_cached_symbols(
         let mut writer = BufWriter::new(&mut staging);
         serde_json::to_writer(&mut writer, &entry).map_err(|error| write_error(&error))?;
         writer.flush().map_err(|error| write_error(&error))?;
+    }
+    if staging.as_file().metadata().map_err(|error| write_error(&error))?.len()
+        > MAX_CACHE_ENTRY_BYTES as u64
+    {
+        // The documentation is still usable when its derived cache is too large.
+        return Ok(());
     }
     staging.persist(&cache_path).map_err(|error| write_error(&error.error))?;
     Ok(())
@@ -1132,6 +1141,22 @@ pub fn supported_languages() -> Vec<&'static str> {
 mod tests {
     use super::*;
     use std::io::Read;
+
+    #[test]
+    fn invalid_and_oversized_cache_files_are_misses() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        let relative = Path::new("source.kujo");
+        let cache = docgen_cache_path(root, "key");
+        fs::write(&cache, [0xff]).unwrap();
+        assert!(load_docgen_cached_symbols(root, "key", "kujo", "v1", relative).unwrap().is_none());
+
+        fs::File::create(&cache).unwrap().set_len(MAX_CACHE_ENTRY_BYTES as u64 + 1).unwrap();
+        assert!(load_docgen_cached_symbols(root, "key", "kujo", "v1", relative).unwrap().is_none());
+
+        store_docgen_cached_symbols(root, "key", "kujo", "v1", relative, &[]).unwrap();
+        assert!(load_docgen_cached_symbols(root, "key", "kujo", "v1", relative).unwrap().is_some());
+    }
 
     #[test]
     fn replacing_cache_preserves_the_snapshot_of_existing_readers() {
