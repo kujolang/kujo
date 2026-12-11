@@ -55,10 +55,14 @@ pub enum RegexEngine {
 #[derive(Clone, Debug)]
 enum Engine {
     Never,
-    Literals(AhoCorasick),
+    Literals {
+        matcher: AhoCorasick,
+        matches_terminator: bool,
+    },
     Regex {
         matcher: Regex,
         prefixes: Option<AhoCorasick>,
+        matches_terminator: bool,
     },
     #[cfg(feature = "search-pcre2")]
     Pcre2(pcre2::bytes::Regex),
@@ -130,10 +134,12 @@ impl Matcher {
                     reject_line_terminator(pattern.as_bytes(), terminator, options.crlf)?;
                 }
             }
+            let matches_terminator = options.multiline
+                && patterns.iter().any(|pattern| pattern.as_bytes().contains(&terminator));
             return AhoCorasick::builder()
                 .match_kind(MatchKind::LeftmostFirst)
                 .build(patterns)
-                .map(Engine::Literals)
+                .map(|matcher| Engine::Literals { matcher, matches_terminator })
                 .map_err(|error| error.to_string());
         }
         if options.whole_line {
@@ -161,6 +167,7 @@ impl Matcher {
                 nodes.extend(node.kind().subs());
             }
         }
+        let matches_terminator = options.multiline && hir_may_match_byte(&hir, terminator);
         // A finite prefix set is required by every match, even in the presence
         // of anchors or Unicode. It can rule out complete records without
         // treating the buffer as a single regex haystack.
@@ -189,13 +196,24 @@ impl Matcher {
                     .nfa_size_limit(Some(10 * 1024 * 1024)),
             )
             .build_from_hir(&hir)
-            .map(|matcher| Engine::Regex { matcher, prefixes })
+            .map(|matcher| Engine::Regex { matcher, prefixes, matches_terminator })
             .map_err(|error| error.to_string())
+    }
+
+    pub(super) fn may_match_across_records(&self) -> bool {
+        self.multiline
+            && match &self.engine {
+                Engine::Never => false,
+                Engine::Literals { matches_terminator, .. }
+                | Engine::Regex { matches_terminator, .. } => *matches_terminator,
+                #[cfg(feature = "search-pcre2")]
+                Engine::Pcre2(_) => true,
+            }
     }
 
     fn prefilter(&self) -> Option<&AhoCorasick> {
         match &self.engine {
-            Engine::Literals(matcher) => Some(matcher),
+            Engine::Literals { matcher, .. } => Some(matcher),
             Engine::Regex { prefixes, .. } => prefixes.as_ref(),
             _ => None,
         }
@@ -273,7 +291,7 @@ impl Matcher {
         spans.clear();
         match &self.engine {
             Engine::Never => Ok(()),
-            Engine::Literals(matcher) => extend(
+            Engine::Literals { matcher, .. } => extend(
                 spans,
                 limit,
                 matcher.find_iter(input).map(|matched| matched.start()..matched.end()),
@@ -340,7 +358,7 @@ impl Matcher {
                     })
                     .collect()
             }
-            Engine::Literals(matcher) => {
+            Engine::Literals { matcher, .. } => {
                 matcher.find(&input[start..]).map_or_else(Vec::new, |matched| {
                     vec![(None, Some(start + matched.start()..start + matched.end()))]
                 })
@@ -381,7 +399,7 @@ impl Matcher {
         // Regex's interpolation grammar also defines $0 and unknown groups for literals.
         let mut expanded = Vec::new();
         match &self.engine {
-            Engine::Literals(matcher) => {
+            Engine::Literals { matcher, .. } => {
                 if let Some(matched) = matcher.find(&matched_line[start..]) {
                     expand_literal_replacement(
                         replacement,
@@ -395,6 +413,29 @@ impl Matcher {
         }
         expanded
     }
+}
+
+fn hir_may_match_byte(hir: &regex_syntax::hir::Hir, byte: u8) -> bool {
+    use regex_syntax::hir::Class;
+
+    let mut nodes = vec![hir];
+    while let Some(node) = nodes.pop() {
+        let matches = match node.kind() {
+            HirKind::Literal(literal) => literal.0.contains(&byte),
+            HirKind::Class(Class::Bytes(class)) => {
+                class.iter().any(|range| (range.start()..=range.end()).contains(&byte))
+            }
+            HirKind::Class(Class::Unicode(class)) => {
+                class.iter().any(|range| (range.start()..=range.end()).contains(&char::from(byte)))
+            }
+            _ => false,
+        };
+        if matches {
+            return true;
+        }
+        nodes.extend(node.kind().subs());
+    }
+    false
 }
 
 fn reject_line_terminator(bytes: &[u8], terminator: u8, crlf: bool) -> Result<(), String> {

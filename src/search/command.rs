@@ -169,7 +169,6 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
     let preserve_binary_layout = !cfg!(target_os = "macos")
         && config.output == Output::Json
         && !config.no_mmap
-        && !config.multiline
         && !config.text
         && !config.null_data
         && matches!(encoding, None | Some("auto" | "none"))
@@ -444,12 +443,15 @@ fn search_file(
     out: &mut impl Write,
 ) -> io::Result<Outcome> {
     let start = Instant::now();
-    let (source, preserve_binary_layout): (Box<dyn Read>, bool) =
+    let (source, mapped_layout): (Box<dyn Read>, bool) =
         if file.stdin { (Box::new(io::stdin().lock()), false) } else { inputs.open(&file.path)? };
     let reader = input::reader(source, config.encoding.as_deref()).map_err(diagnostic)?;
     let terminator = if config.null_data { 0 } else { b'\n' };
     let binary = !config.text && !config.null_data;
     let convert_binary = binary && (file.explicit || config.binary);
+    let preserve_binary_layout = convert_binary
+        && config.output == Output::Json
+        && (mapped_layout || matcher.may_match_across_records());
     let binary_offset = std::cell::Cell::new(None);
     let binary_records = if preserve_binary_layout {
         input::BinaryRecords::PreserveNul

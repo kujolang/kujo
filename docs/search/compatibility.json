@@ -1318,6 +1318,9 @@
           "json",
           "json-binary-explicit",
           "json-binary-explicit-buffered",
+          "json-binary-multiline",
+          "json-binary-multiline-buffered",
+          "json-binary-multiline-single-line",
           "json-invalid-utf8",
           "json-max-count-trailing-context",
           "json-max-count-zero",
@@ -1645,7 +1648,8 @@
         "platform_limitations": null,
         "known_deviations_or_open_checks": "Only the --no-mmap negation is accepted. Eligible line-oriented binary JSON uses the upstream slice layout with buffered I/O. Forced memory maps are unavailable.",
         "differential_fixtures": [
-          "json-binary-explicit-buffered"
+          "json-binary-explicit-buffered",
+          "json-binary-multiline-buffered"
         ]
       }
     },
@@ -1674,6 +1678,9 @@
         "platform_limitations": null,
         "known_deviations_or_open_checks": "Some multiline combinations and large-input resource behavior require verification.",
         "differential_fixtures": [
+          "json-binary-multiline",
+          "json-binary-multiline-buffered",
+          "json-binary-multiline-single-line",
           "json-multiline",
           "multiline",
           "multiline-dotall",
