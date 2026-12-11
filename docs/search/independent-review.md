@@ -114,7 +114,8 @@ Source review also found that the helper's stderr can fill the temporary
 volume. The 16 KiB diagnostic limit applies after exit. A descendant can
 survive cancellation or hold a pipe open because the destructor owns only
 the direct child. A decoded multiline stream can grow beyond the
-original file-size limit. These concerns apply to the explicitly selected
+original file-size limit. An explicit `--max-bytes` now bounds the
+searched helper output. These concerns apply to the explicitly selected
 transform path. Release qualification requires bounded diagnostic retention,
 process-tree cleanup, and executable early-close tests that preserve
 diagnostic-bearing helper failures.

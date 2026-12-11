@@ -54,15 +54,20 @@ verification data as run artifacts and lacks release publishing steps.
 
 The pinned baseline is ripgrep 16.0.0 at
 `669cb4c755db20b26c3af3d923c042ae224c7496`. The current generated
-inventory covers 108 logical options and 194 spellings. It marks 60
-implemented, 36 partial and 12 unsupported. Differential fixtures cover
-64 option families, including interactions. Compression uses only explicitly
+inventory covers 108 logical options and 194 spellings. It marks 61
+implemented, 36 partial and 11 unsupported. Differential fixtures cover
+65 option families, including interactions. Compression uses only explicitly
 requested tools. Binary JSON preserves the original NUL bytes and byte accounting for
 eligible automatically mapped files and regexes that can match across
 records. Kujo uses safe buffered I/O. `--no-mmap` selects stream record
 boundaries for line-oriented queries. Forced mapping remains unavailable.
 BOMs take precedence over explicitly named encodings unless decoding is
-disabled with `--encoding=none`.
+disabled with `--encoding=none`. `--max-bytes` bounds files, stdin and
+helper output before decoding. All 161 cases passed against the Mac oracle
+in a build of the shared CLI source at `7ccaca1a`, with an APFS filename
+skip. This used a minimal file opener in the probe. The
+[hosted build](https://github.com/kujolang/kujo/actions/runs/48900008119)
+qualifies the two integrated executables.
 
 The first hosted Linux runs each executed 148 cases and found the same
 binary JSON mismatch. Both native Mac architectures passed that first run with 146 checks each
