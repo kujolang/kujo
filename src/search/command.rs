@@ -162,8 +162,26 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
     if let Some(encoding) = &config.encoding {
         let _ = input::reader(io::empty(), Some(encoding)).map_err(diagnostic)?;
     }
-    let inputs =
-        input::SearchInputs::new(config.preprocessor.take(), &config.pre_globs, config.search_zip)?;
+    // On platforms where upstream automatically maps a few ordinary files,
+    // JSON exposes embedded NUL bytes and their original line offsets. Preserve
+    // that layout with safe buffered reads, keeping the decoder for BOM input.
+    let encoding = config.encoding.as_deref();
+    let preserve_binary_layout = !cfg!(target_os = "macos")
+        && config.output == Output::Json
+        && !config.no_mmap
+        && !config.multiline
+        && !config.text
+        && !config.null_data
+        && matches!(encoding, None | Some("auto" | "none"))
+        && config.roots.len() <= 10
+        && config.roots.iter().all(|path| path.is_file());
+    let inputs = input::SearchInputs::new(
+        config.preprocessor.take(),
+        &config.pre_globs,
+        config.search_zip,
+        preserve_binary_layout,
+        encoding != Some("none"),
+    )?;
     let paths = walk(&config.roots, &walk_options).map_err(diagnostic)?;
     let mut result = Outcome::default();
     let paths = paths.filter_map(|file| match file {
@@ -426,13 +444,20 @@ fn search_file(
     out: &mut impl Write,
 ) -> io::Result<Outcome> {
     let start = Instant::now();
-    let source: Box<dyn Read> =
-        if file.stdin { Box::new(io::stdin().lock()) } else { inputs.open(&file.path)? };
+    let (source, preserve_binary_layout): (Box<dyn Read>, bool) =
+        if file.stdin { (Box::new(io::stdin().lock()), false) } else { inputs.open(&file.path)? };
     let reader = input::reader(source, config.encoding.as_deref()).map_err(diagnostic)?;
     let terminator = if config.null_data { 0 } else { b'\n' };
     let binary = !config.text && !config.null_data;
     let convert_binary = binary && (file.explicit || config.binary);
     let binary_offset = std::cell::Cell::new(None);
+    let binary_records = if preserve_binary_layout {
+        input::BinaryRecords::PreserveNul
+    } else if convert_binary {
+        input::BinaryRecords::SplitAtNul
+    } else {
+        input::BinaryRecords::AsText
+    };
     let counts_only = !matches!(config.output, Output::Normal | Output::Json);
     let existence_only = config.quiet && !config.stats && config.output != Output::Json
         || matches!(config.output, Output::FilesWithMatches | Output::FilesWithoutMatch);
@@ -461,7 +486,7 @@ fn search_file(
     let mut matched_records = 0;
     let mut last_match_end = 0;
     let scanned = scan(
-        input::BinaryReader::new(reader, convert_binary, &binary_offset),
+        input::BinaryReader::new(reader, binary_records, &binary_offset),
         matcher,
         &options,
         |record| {
@@ -477,6 +502,11 @@ fn search_file(
                 return Ok(Continue(()));
             }
             context.push(record, |filtered| {
+                if preserve_binary_layout && binary_offset.get().is_none() {
+                    if let Some(position) = memchr::memchr(0, filtered.bytes) {
+                        binary_offset.set(Some(filtered.offset + position as u64));
+                    }
+                }
                 if filtered.selected {
                     matched_lines += record_lines(filtered.bytes, terminator);
                     matches += filtered.matches.len() as u64;
@@ -531,15 +561,21 @@ fn search_file(
             _ => {}
         }
     }
+    let mut bytes_searched = if config.max_count.is_some_and(|limit| matched_records >= limit) {
+        last_match_end
+    } else {
+        scanned.bytes
+    };
+    if preserve_binary_layout {
+        if let Some(offset) = binary_offset {
+            bytes_searched = bytes_searched.min(offset);
+        }
+    }
     let stats = Stats {
         elapsed: start.elapsed(),
         searches: 1,
         searches_with_match: u64::from(matched_lines > 0),
-        bytes_searched: if config.max_count.is_some_and(|limit| matched_records >= limit) {
-            last_match_end
-        } else {
-            scanned.bytes
-        },
+        bytes_searched,
         bytes_printed: printer.out.bytes,
         matched_lines,
         matches,

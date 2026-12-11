@@ -118,6 +118,7 @@ pub(super) struct Config {
     pub(super) preprocessor: Option<OsString>,
     pub(super) pre_globs: Vec<String>,
     pub(super) search_zip: bool,
+    pub(super) no_mmap: bool,
     pub(super) replace: Option<String>,
     pub(super) path_separator: Option<u8>,
     pub(super) stdin_consumed: bool,
@@ -272,7 +273,7 @@ impl Arguments {
             "pcre2" => config.engine = RegexEngine::Pcre2,
             "auto-hybrid-regex" => config.engine = RegexEngine::Auto,
             "no-pcre2" | "no-auto-hybrid-regex" => config.engine = RegexEngine::Default,
-            "no-mmap" => {}
+            "no-mmap" => config.no_mmap = true,
             "quiet" => config.quiet = true,
             "hidden" | "no-hidden" => config.hidden = name == "hidden",
             "follow" | "no-follow" => config.follow = name == "follow",

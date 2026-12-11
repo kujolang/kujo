@@ -121,7 +121,7 @@ PARTIAL = {
     "ignore-file": "Ignore precedence and portability require expanded fixture coverage.",
     "json": "Timing is nondeterministic. Binary, byte offsets and event ordering require further verification.",
     "line-buffered": "Interactive flush and broken-pipe behavior require verification.",
-    "mmap": "Only the --no-mmap negation is accepted. Forced memory maps are unavailable.",
+    "mmap": "Only the --no-mmap negation is accepted. Eligible line-oriented binary JSON uses the upstream slice layout with buffered I/O. Forced memory maps are unavailable.",
     "multiline": "Some multiline combinations and large-input resource behavior require verification.",
     "multiline-dotall": "Default-engine and PCRE2 interactions require differential verification.",
     "no-ignore-global": "Git configuration and path resolution require platform verification.",

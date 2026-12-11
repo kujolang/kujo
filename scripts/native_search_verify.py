@@ -145,6 +145,7 @@ def examples():
         Case("json-invalid-utf8", ("--json", "-a", "TODO", "invalid"), json_lines=True),
         Case("json-multiline", ("--json", "-U", r"TODO\nnext", "multi"), json_lines=True),
         Case("json-binary-explicit", ("--json", "TODO", "binary"), json_lines=True),
+        Case("json-binary-explicit-buffered", ("--json", "--no-mmap", "TODO", "binary"), json_lines=True),
         Case("config", ("todo", "src/main.kujo"), config=True),
         Case("config-override", ("--no-config", "todo", "src/main.kujo"), config=True),
         Case("compress-gzip", ("-z", "TODO", ".external/input.gz"), requires=("gzip",)),

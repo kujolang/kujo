@@ -50,9 +50,6 @@ jobs:
       CARGO_INCREMENTAL: '0'
       CARGO_PROFILE_DEV_DEBUG: '0'
       PCRE2_SYS_STATIC: '1'
-    defaults:
-      run:
-        shell: bash
     steps:
       - name: Check out Kujo
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -69,6 +66,7 @@ jobs:
         run: cargo +1.96.0 test --locked --features search-rg,search-pcre2 --test search_cli_contracts --test search_native_contracts
 
       - name: Build the pinned ripgrep oracle
+        shell: bash
         run: |
           oracle="$RUNNER_TEMP/ripgrep-oracle"
           git init --quiet "$oracle"
@@ -79,6 +77,7 @@ jobs:
             --manifest-path "$oracle/Cargo.toml" --target-dir "$oracle/target"
 
       - name: Compare both entry points against ripgrep
+        shell: bash
         run: |
           suffix=''
           python=python3
@@ -93,6 +92,7 @@ jobs:
             --report target/native-search-differential.json
 
       - name: Benchmark the optimized standalone on Linux
+        shell: bash
         if: matrix.platform == 'linux-x64'
         run: |
           cargo +1.96.0 build --locked --release --no-default-features \

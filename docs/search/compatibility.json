@@ -23,7 +23,7 @@
     "implemented": 60,
     "partial": 36,
     "unsupported": 12,
-    "with_differential_fixture": 63
+    "with_differential_fixture": 64
   },
   "options": [
     {
@@ -1314,6 +1314,7 @@
           "compress-gzip-json",
           "json",
           "json-binary-explicit",
+          "json-binary-explicit-buffered",
           "json-invalid-utf8",
           "json-max-count-trailing-context",
           "json-max-count-zero",
@@ -1637,8 +1638,10 @@
         ],
         "restricted_values": null,
         "platform_limitations": null,
-        "known_deviations_or_open_checks": "Only the --no-mmap negation is accepted. Forced memory maps are unavailable.",
-        "differential_fixtures": []
+        "known_deviations_or_open_checks": "Only the --no-mmap negation is accepted. Eligible line-oriented binary JSON uses the upstream slice layout with buffered I/O. Forced memory maps are unavailable.",
+        "differential_fixtures": [
+          "json-binary-explicit-buffered"
+        ]
       }
     },
     {

@@ -9,6 +9,8 @@ use encoding_rs::Encoding;
 use encoding_rs_io::DecodeReaderBytesBuilder;
 use ignore::overrides::{Override, OverrideBuilder};
 
+const BUFFER_CAPACITY: usize = 64 * 1024;
+
 /// Buffer a byte stream with BOM detection or an explicitly selected encoding.
 pub fn reader(input: impl Read, encoding: Option<&str>) -> Result<impl BufRead, String> {
     let mut builder = DecodeReaderBytesBuilder::new();
@@ -24,12 +26,19 @@ pub fn reader(input: impl Read, encoding: Option<&str>) -> Result<impl BufRead, 
             builder.encoding(Some(codec));
         }
     }
-    Ok(BufReader::with_capacity(64 * 1024, builder.build(input)))
+    Ok(BufReader::with_capacity(BUFFER_CAPACITY, builder.build(input)))
+}
+
+#[derive(PartialEq, Eq)]
+pub(super) enum BinaryRecords {
+    AsText,
+    SplitAtNul,
+    PreserveNul,
 }
 
 pub(super) struct BinaryReader<'a, R> {
     inner: R,
-    convert: bool,
+    records: BinaryRecords,
     buffer: Vec<u8>,
     consumed: usize,
     offset: u64,
@@ -37,8 +46,12 @@ pub(super) struct BinaryReader<'a, R> {
 }
 
 impl<'a, R> BinaryReader<'a, R> {
-    pub(super) fn new(inner: R, convert: bool, binary_offset: &'a Cell<Option<u64>>) -> Self {
-        Self { inner, convert, buffer: Vec::new(), consumed: 0, offset: 0, binary_offset }
+    pub(super) fn new(
+        inner: R,
+        records: BinaryRecords,
+        binary_offset: &'a Cell<Option<u64>>,
+    ) -> Self {
+        Self { inner, records, buffer: Vec::new(), consumed: 0, offset: 0, binary_offset }
     }
 }
 
@@ -54,7 +67,7 @@ impl<R: BufRead> Read for BinaryReader<'_, R> {
 
 impl<R: BufRead> BufRead for BinaryReader<'_, R> {
     fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
-        if !self.convert {
+        if self.records == BinaryRecords::AsText {
             return self.inner.fill_buf();
         }
         if self.consumed < self.buffer.len() {
@@ -63,18 +76,29 @@ impl<R: BufRead> BufRead for BinaryReader<'_, R> {
         self.buffer.clear();
         self.consumed = 0;
         let slice = self.inner.fill_buf()?;
-        let Some(index) = memchr::memchr(0, slice) else {
+        if self.records == BinaryRecords::PreserveNul && self.offset >= BUFFER_CAPACITY as u64 {
+            return Ok(slice);
+        }
+        let inspected = if self.records == BinaryRecords::PreserveNul {
+            &slice[..slice.len().min(BUFFER_CAPACITY - self.offset as usize)]
+        } else {
+            slice
+        };
+        let Some(index) = memchr::memchr(0, inspected) else {
             return Ok(slice);
         };
         if self.binary_offset.get().is_none() {
             self.binary_offset.set(Some(self.offset + index as u64));
+        }
+        if self.records == BinaryRecords::PreserveNul {
+            return Ok(slice);
         }
         self.buffer.extend(slice.iter().map(|byte| if *byte == 0 { b'\n' } else { *byte }));
         Ok(&self.buffer)
     }
 
     fn consume(&mut self, amount: usize) {
-        if self.convert {
+        if self.records != BinaryRecords::AsText {
             if !self.buffer.is_empty() {
                 self.consumed += amount;
             }
@@ -89,6 +113,8 @@ pub(super) struct SearchInputs {
     preprocessor: Option<OsString>,
     pre_globs: Override,
     compressed: bool,
+    preserve_binary_layout: bool,
+    sniff_bom: bool,
 }
 
 impl SearchInputs {
@@ -96,6 +122,8 @@ impl SearchInputs {
         preprocessor: Option<OsString>,
         pre_globs: &[String],
         compressed: bool,
+        preserve_binary_layout: bool,
+        sniff_bom: bool,
     ) -> io::Result<Self> {
         let pre_globs = if pre_globs.is_empty() {
             Override::empty()
@@ -106,16 +134,16 @@ impl SearchInputs {
             }
             builder.build().map_err(io::Error::other)?
         };
-        Ok(Self { preprocessor, pre_globs, compressed })
+        Ok(Self { preprocessor, pre_globs, compressed, preserve_binary_layout, sniff_bom })
     }
 
-    pub(super) fn open(&self, path: &Path) -> io::Result<Box<dyn Read>> {
+    pub(super) fn open(&self, path: &Path) -> io::Result<(Box<dyn Read>, bool)> {
         let (mut file, _) = crate::path_security::open_regular_file(path)?;
         if let Some(program) = &self.preprocessor {
             if !self.pre_globs.matched(path, false).is_ignore() {
                 let mut command = Command::new(resolve_program(program)?);
                 command.arg(path).stdin(file);
-                return Ok(Box::new(ProcessInput::spawn(command, "preprocessor")?));
+                return Ok((Box::new(ProcessInput::spawn(command, "preprocessor")?), false));
             }
         }
         if self.compressed {
@@ -126,7 +154,7 @@ impl SearchInputs {
             });
             if let Some(codec) = named {
                 if let Some(decoded) = codec.open(&file)? {
-                    return Ok(Box::new(decoded));
+                    return Ok((Box::new(decoded), false));
                 }
             }
             let mut magic = Vec::with_capacity(6);
@@ -138,13 +166,30 @@ impl SearchInputs {
             {
                 if Some(codec.program) != named.map(|codec| codec.program) {
                     if let Some(decoded) = codec.open(&file)? {
-                        return Ok(Box::new(decoded));
+                        return Ok((Box::new(decoded), false));
                     }
                 }
             }
         }
-        Ok(Box::new(file))
+        let preserve_binary_layout =
+            self.preserve_binary_layout && (!self.sniff_bom || !starts_with_bom(&mut file)?);
+        Ok((Box::new(file), preserve_binary_layout))
     }
+}
+
+fn starts_with_bom(file: &mut File) -> io::Result<bool> {
+    let mut bytes = [0; 3];
+    let mut length = 0;
+    while length < bytes.len() {
+        match file.read(&mut bytes[length..]) {
+            Ok(0) => break,
+            Ok(read) => length += read,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
+        }
+    }
+    file.rewind()?;
+    Ok(Encoding::for_bom(&bytes[..length]).is_some())
 }
 
 struct Codec {
@@ -284,6 +329,28 @@ impl Drop for ProcessInput {
         if !matches!(self.child.try_wait(), Ok(Some(_))) {
             let _ = self.child.kill();
             let _ = self.child.wait();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn binary_records_preserve_or_replace_nuls_at_the_same_byte_offset() {
+        let input = b"TODO\nbinary\0TODO\n";
+        for (mode, expected) in [
+            (BinaryRecords::PreserveNul, &input[..]),
+            (BinaryRecords::SplitAtNul, &b"TODO\nbinary\nTODO\n"[..]),
+        ] {
+            let offset = Cell::new(None);
+            let mut output = Vec::new();
+            BinaryReader::new(BufReader::with_capacity(3, &input[..]), mode, &offset)
+                .read_to_end(&mut output)
+                .unwrap();
+            assert_eq!(expected, output);
+            assert_eq!(Some(11), offset.get());
         }
     }
 }
