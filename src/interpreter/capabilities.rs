@@ -135,6 +135,9 @@ pub fn capability_for_native_function(name: &str) -> Option<NativeCapability> {
     match name {
         // Filesystem read
         "regular_file_digest"
+        | "search_scan_file"
+        | "search_scan_files"
+        | "search_walk"
         | "xml_file_select"
         | "text_file_read"
         | "json_file_read"

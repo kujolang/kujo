@@ -1059,6 +1059,7 @@ impl TypeChecker {
         for (name, n) in crate::interpreter::native_functions::web_data::BUILTINS
             .iter()
             .chain(crate::interpreter::native_functions::platform::BUILTINS)
+            .chain(crate::interpreter::native_functions::search::BUILTINS)
         {
             self.functions.insert(
                 name.to_string(),
@@ -3187,7 +3188,7 @@ impl TypeChecker {
             }
         }
 
-        None
+        crate::module::embedded_module_path(module_name)
     }
 
     fn function_signature_from_params(

@@ -5,6 +5,9 @@ Last updated: 2026-09-02
 
 This inventory is the canonical support table for runtime-native functions registered by `Interpreter::get_builtin_names()` in `src/interpreter/mod.rs`.
 
+The [native search API](NATIVE_SEARCH_API.md) describes the embedded
+`std.search` module and its streaming records, pattern reuse and resource limits.
+
 Arity key:
 
 - `exact N`: strict arity, exactly N arguments
@@ -406,6 +409,12 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `regex_match` | `regex_match(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := regex_match(...)` |
 | `regex_find_all` | `regex_find_all(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := regex_find_all(...)` |
 | `regex_replace_with` | `regex_replace_with(text, pattern, callback)` | exact 3 | string | Invalid pattern, callback, return type, or resource limit; callback errors propagate. | `none` | `regex_replace_with("abc", "b", replacement)` |
+| `search_compile` | `search_compile(patterns, options)` | exact 2 | pattern dictionary | Invalid pattern, options, or compilation limit. | `none` | `search_compile("TODO", {})` |
+| `search_scan` | `search_scan(input, pattern, options, visitor)` | exact 4 | statistics dictionary | Invalid input or options, budget, or visitor error. | `none` | `search_scan("TODO", pattern, {}, visit)` |
+| `search_scan_file` | `search_scan_file(path, pattern, options, visitor)` | exact 4 | statistics dictionary | Invalid input, file or visitor error, or budget. | `filesystem-read` | `search_scan_file("notes.txt", pattern, {}, visit)` |
+| `search_scan_files` | `search_scan_files(roots, pattern, walk_options, scan_options, visitor)` | exact 5 | statistics dictionary | Invalid input, file or visitor error, or budget. | `filesystem-read` | `search_scan_files(["src"], pattern, {}, {}, visit)` |
+| `search_scan_stdin` | `search_scan_stdin(pattern, options, visitor)` | exact 3 | statistics dictionary | Invalid options, input or visitor error, or budget. | `none` | `search_scan_stdin(pattern, {}, visit)` |
+| `search_walk` | `search_walk(roots, options, visitor)` | exact 3 | statistics dictionary | Invalid paths or options, visitor error, or budget. | `filesystem-read` | `search_walk(["."], {}, visit)` |
 | `regex_count` | `regex_count(text, pattern)` | exact 2 | integer | Invalid pattern or non-string arguments raise errors. Counts non-overlapping matches without allocating matched strings. | `none` | `regex_count("a12 b34", "[0-9]+")` |
 | `regex_replace` | `regex_replace(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := regex_replace(...)` |
 | `regex_split` | `regex_split(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := regex_split(...)` |

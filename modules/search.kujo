@@ -1,0 +1,48 @@
+# Native search façade. The scan and traversal primitives also serve kujo grep.
+
+export func compile(patterns, options) {
+    return search_compile(patterns, options)
+}
+
+export let visit := search_scan
+export let visit_file := search_scan_file
+
+export func start_file(path, pattern, options, visitor) {
+    func scan_file() {
+        return visit_file(path, pattern, options, visitor)
+    }
+    return spawn_task(scan_file)
+}
+
+export let visit_stdin := search_scan_stdin
+export let visit_paths := search_walk
+
+# Collect a bounded number of matching/context records. The callback interface
+# can stream records when callers do not need to retain them.
+export func collect_matches(input, pattern, options, max_records) {
+    if !is_int(max_records) || max_records < 1 || max_records > 10000 {
+        throw "max_records must be an integer from 1 to 10000"
+    }
+    mut records := []
+    mut remaining_bytes := 8388608
+    mut truncated := false
+    func retain(event) {
+        if event == null {
+            return {"records": records, "truncated": truncated}
+        }
+        let size := len(event["bytes"])
+        if len(records) == max_records || size > remaining_bytes {
+            truncated = true
+            return false
+        }
+        records = push(records, event)
+        remaining_bytes -= size
+        return true
+    }
+    let stats := visit(input, pattern, options, retain)
+    let retained := retain(null)
+    return {"records": retained["records"], "statistics": stats, "truncated": retained["truncated"]}
+}
+
+# The multi-file visitor runs in the caller's scope, as the single-file visitor does.
+export let visit_files := search_scan_files
