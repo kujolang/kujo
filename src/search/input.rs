@@ -113,6 +113,7 @@ pub(super) struct SearchInputs {
     preprocessor: Option<OsString>,
     pre_globs: Override,
     compressed: bool,
+    probe_compression_magic: bool,
     preserve_binary_layout: bool,
     sniff_bom: bool,
 }
@@ -134,7 +135,18 @@ impl SearchInputs {
             }
             builder.build().map_err(io::Error::other)?
         };
-        Ok(Self { preprocessor, pre_globs, compressed, preserve_binary_layout, sniff_bom })
+        // The reference registers built-in magic rules without resolving PATH
+        // on Unix. Windows registers only rules with a resolvable helper.
+        let probe_compression_magic =
+            compressed && CODECS.iter().any(|codec| !codec.magic.is_empty() && codec.registered());
+        Ok(Self {
+            preprocessor,
+            pre_globs,
+            compressed,
+            probe_compression_magic,
+            preserve_binary_layout,
+            sniff_bom,
+        })
     }
 
     pub(super) fn open(&self, path: &Path) -> io::Result<(Box<dyn Read>, bool)> {
@@ -157,18 +169,25 @@ impl SearchInputs {
                     return Ok((Box::new(decoded), false));
                 }
             }
-            let mut magic = Vec::with_capacity(6);
-            (&mut file).take(6).read_to_end(&mut magic)?;
-            file.rewind()?;
-            if let Some(codec) = CODECS
-                .iter()
-                .find(|codec| !codec.magic.is_empty() && magic.starts_with(codec.magic))
-            {
-                if Some(codec.program) != named.map(|codec| codec.program) {
-                    if let Some(decoded) = codec.open(&file)? {
-                        return Ok((Box::new(decoded), false));
+            if self.probe_compression_magic {
+                let mut magic = Vec::with_capacity(6);
+                (&mut file).take(6).read_to_end(&mut magic)?;
+                file.rewind()?;
+                if let Some(codec) = CODECS
+                    .iter()
+                    .find(|codec| !codec.magic.is_empty() && magic.starts_with(codec.magic))
+                {
+                    if Some(codec.program) != named.map(|codec| codec.program) {
+                        if let Some(decoded) = codec.open(&file)? {
+                            return Ok((Box::new(decoded), false));
+                        }
                     }
                 }
+            }
+            if self.probe_compression_magic || named.is_some_and(Codec::registered) {
+                // A decompression reader uses buffered binary handling even
+                // when no helper could start or the file is uncompressed.
+                return Ok((Box::new(file), false));
             }
         }
         let preserve_binary_layout =
@@ -200,6 +219,10 @@ struct Codec {
 }
 
 impl Codec {
+    fn registered(&self) -> bool {
+        resolve_program(OsStr::new(self.program)).is_ok()
+    }
+
     fn open(&self, file: &File) -> io::Result<Option<ProcessInput>> {
         // The decoder consumes an already opened regular file. A pathname
         // cannot be reinterpreted as a decoder argument or reopened as a FIFO.
@@ -336,6 +359,24 @@ impl Drop for ProcessInput {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(windows))]
+    #[test]
+    fn compression_magic_fallback_uses_buffered_binary_handling() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("ordinary");
+        let bytes = b"before\0match\n";
+        std::fs::write(&path, bytes).unwrap();
+
+        for compressed in [false, true] {
+            let inputs = SearchInputs::new(None, &[], compressed, true, true).unwrap();
+            let (mut input, preserve_layout) = inputs.open(&path).unwrap();
+            assert_eq!(preserve_layout, !compressed);
+            let mut output = Vec::new();
+            input.read_to_end(&mut output).unwrap();
+            assert_eq!(output, bytes);
+        }
+    }
 
     #[test]
     fn binary_records_preserve_or_replace_nuls_at_the_same_byte_offset() {

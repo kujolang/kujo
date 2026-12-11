@@ -164,6 +164,8 @@ def examples():
         Case("compress-zstd", ("-z", "TODO", ".external/input.zstd"), requires=("zstd",)),
         Case("compress-unix", ("-z", "TODO", ".external/input.Z"), requires=("uncompress",)),
         Case("compress-gzip-json", ("--json", "-z", "TODO", ".external/input.gz"), json_lines=True, requires=("gzip",)),
+        Case("compress-raw-binary-json", ("--json", "-z", "TODO", "binary"), json_lines=True),
+        Case("compress-raw-binary-json-no-decoder", ("--json", "-z", "TODO", "binary"), json_lines=True, isolated_path=True),
         Case("compress-disabled", ("-z", "--no-search-zip", "TODO", ".external/input.gz")),
         Case("preprocessor-explicit", ("--pre", sys.executable, "^PREPROCESSED$", ".external/with space.py")),
         Case("preprocessor-glob", ("--pre", sys.executable, "--pre-glob=*.py", "--sort=path", "^PREPROCESSED$", ".external/with space.py", ".external/raw")),

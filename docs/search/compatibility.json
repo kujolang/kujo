@@ -1315,6 +1315,8 @@
         "differential_fixtures": [
           "byte-filename-json",
           "compress-gzip-json",
+          "compress-raw-binary-json",
+          "compress-raw-binary-json-no-decoder",
           "json",
           "json-binary-explicit",
           "json-binary-explicit-buffered",
@@ -2456,6 +2458,8 @@
           "compress-gzip-magic",
           "compress-lz4",
           "compress-lzma",
+          "compress-raw-binary-json",
+          "compress-raw-binary-json-no-decoder",
           "compress-unix",
           "compress-xz",
           "compress-zstd",
