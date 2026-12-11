@@ -69,10 +69,14 @@ binary JSON mismatch. Both native Mac architectures passed that first run with 1
 and one APFS filename capability skip. The follow-up corrected the Linux
 regression. Both Linux architectures passed all 149 checks at `2d581a60`.
 The local Intel Mac standalone passed all 153 checks at `68f4b821`, with
-one APFS filename capability skip. The Windows
-build hit a vendored OpenSSL Perl dependency error under the MSYS shell.
-The follow-up workflow uses the platform shell for Cargo builds and reruns
-both CLI interfaces against the pinned oracle.
+one APFS filename capability skip. Both Linux architectures passed 155
+checks once BOM precedence and multiline binary JSON were included.
+The Windows build initially hit a vendored OpenSSL Perl dependency error.
+The subsequent native PowerShell build passed that step. Full Windows
+qualification exposed a separate implicit-stdin issue in the older
+build: a null device was treated as readable input. Kujo now inspects
+the Windows handle type and distinguishes null devices from files and
+pipes. The new contract also covers Unix sockets.
 
 Independent compatibility review reproduced the BOM precedence and multiline
 NUL problems before the fixes. A direct test build then ran all 29
@@ -137,10 +141,17 @@ run. Values are warm-cache medians of five trials after one warmup.
 | kujo-source-tree | 7.80 | 8.04 | 1.03× |
 
 The large literal case exceeded the 15% target. The regex and dense-output
-cases exceeded the 25% target. The hosted RSS samples reflect the benchmark
+cases exceeded the 25% target. A second optimized Linux run reproduced
+the dense-output gap at 61.72 ms versus upstream's 27.63 ms with equivalent
+results. [Second benchmark artifact](https://github.com/kujolang/kujo/actions/runs/48897692272/artifacts/16582117405) The hosted RSS samples reflect the benchmark
 driver's prior allocations, so they cannot validate the peak-memory gate.
 In particular, both tools and all scenarios after dense output reported
 82.35 MiB. Use the timing and equivalence fields from this run.
+The revised harness separates Linux RSS from the timing trials using GNU
+time. A bounded Linux fixture measured a minimal child at 8,900 KiB via GNU
+time versus 94,852 KiB via the contaminated direct wait, and measured
+33,348 KiB after allocating 24 MiB. The revised release benchmark is
+[tracked in hosted CI](https://github.com/kujolang/kujo/actions/runs/48898887820).
 
 [Raw optimized Linux samples](evidence/benchmark-linux-optimized.json) · [Hosted Linux run](https://github.com/kujolang/kujo/actions/runs/48897119564/artifacts/16581222094)
 
@@ -148,7 +159,9 @@ In particular, both tools and all scenarios after dense output reported
 
 Experimental. Full CLI parity, forced memory mapping, full style and
 hyperlink formatting, optimized built-in performance, a complete native
-platform matrix, consumer workflows and release authorization remain
-open. RunLedger attempt
+platform matrix, consumer workflows and release qualification remain open.
+The [independent review](independent-review.md#continuation-review-of-external-input)
+records early-close exit handling and resource limits for optional input
+transforms. RunLedger attempt
 `2026-12-11-codex-continue-native-search-release-blockers-001` identifies
 this pass. ShipCheck passed 12 checks with four warnings and zero errors.

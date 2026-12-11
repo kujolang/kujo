@@ -93,3 +93,28 @@ Source inspection supports the shared-engine boundary and existing
 filesystem authority model. Release qualification still requires executable
 evidence for regex, ignore and output parity, cancellation, performance,
 and cross-platform behavior.
+
+## Continuation review of external input
+
+The normal search path still opens local data directly. The optional `-z`
+and `--pre` input paths launch a decoder or preprocessor and stream its
+stdout. The preprocessor receives the filename as one argument. Compressed
+input uses the already-open regular file.
+
+The continuation reviewer reproduced an early-close status mismatch on
+macOS with both Kujo entry points and the pinned ripgrep oracle. A helper
+printed one matching line, wrote a diagnostic to stderr, and exited 7.
+Full scans returned 2 everywhere. With `-m1` or `-l`, the oracle returned 2
+and surfaced the diagnostic, while both Kujo commands returned 0 with
+empty stderr. Kujo's search currently leaves this exit to the input
+reader's destructor, which reaps or kills the direct child without
+reporting its result.
+
+Source review also found that the helper's stderr can fill the temporary
+volume. The 16 KiB diagnostic limit applies after exit. A descendant can
+survive cancellation or hold a pipe open because the destructor owns only
+the direct child. A decoded multiline stream can grow beyond the
+original file-size limit. These concerns apply to the explicitly selected
+transform path. Release qualification requires bounded diagnostic retention,
+process-tree cleanup, and executable early-close tests that preserve
+diagnostic-bearing helper failures.
