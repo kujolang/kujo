@@ -65,7 +65,11 @@ BOMs take precedence over explicitly named encodings unless decoding is
 disabled with `--encoding=none`.
 
 The first hosted Linux runs each executed 148 cases and found the same
-binary JSON mismatch. Native macOS ARM64 passed that first run. The Windows
+binary JSON mismatch. Both native Mac architectures passed that first run with 146 checks each
+and one APFS filename capability skip. The follow-up corrected the Linux
+regression. Both Linux architectures passed all 149 checks at `2d581a60`.
+The local Intel Mac standalone passed all 153 checks at `68f4b821`, with
+one APFS filename capability skip. The Windows
 build hit a vendored OpenSSL Perl dependency error under the MSYS shell.
 The follow-up workflow uses the platform shell for Cargo builds and reruns
 both CLI interfaces against the pinned oracle.
@@ -111,6 +115,34 @@ the previous sampled run. Common-output time increased to 3,286 ms from
 are needed to attribute that change. The performance targets remain open.
 
 [Raw development benchmark samples](evidence/benchmark-continuation.json)
+
+## Optimized standalone on Linux x86-64
+
+The hosted runner measured locked Rust 1.96.0 release builds at
+`2d581a60` and the pinned upstream revision. All ten workloads passed
+the equivalence check. The built-in CLI was outside this optimized timing
+run. Values are warm-cache medians of five trials after one warmup.
+
+| Scenario | Upstream ms | Kujo rg ms | Kujo/upstream |
+| --- | ---: | ---: | ---: |
+| startup | 2.00 | 1.83 | 0.91× |
+| large-literal | 4.01 | 4.83 | 1.20× |
+| large-no-match | 3.83 | 4.16 | 1.09× |
+| large-literals | 4.68 | 4.56 | 0.97× |
+| large-regex | 4.30 | 5.67 | 1.32× |
+| common-output | 23.22 | 44.82 | 1.93× |
+| standard-input | 4.49 | 5.23 | 1.16× |
+| tree-one-thread | 5.17 | 3.83 | 0.74× |
+| tree-four-threads | 6.03 | 4.08 | 0.68× |
+| kujo-source-tree | 7.80 | 8.04 | 1.03× |
+
+The large literal case exceeded the 15% target. The regex and dense-output
+cases exceeded the 25% target. The hosted RSS samples reflect the benchmark
+driver's prior allocations, so they cannot validate the peak-memory gate.
+In particular, both tools and all scenarios after dense output reported
+82.35 MiB. Use the timing and equivalence fields from this run.
+
+[Raw optimized Linux samples](evidence/benchmark-linux-optimized.json) · [Hosted Linux run](https://github.com/kujolang/kujo/actions/runs/48897119564/artifacts/16581222094)
 
 ## Release status
 
