@@ -67,6 +67,9 @@ The following command families are covered by schema-gating integration tests in
 
 ### `kujo format --json`
 
+The `--check` and `--write` flags are mutually exclusive in both output modes.
+Combining them yields usage exit code `2` before opening or changing the file.
+
 Top-level object fields:
 
 - `command` (string, constant `"format"`)
@@ -82,6 +85,10 @@ Top-level object fields:
 - `formatted_source` (string or null)
 
 ### `kujo lint --json`
+
+With `--fix`, stdout contains only the issue array, including when fixes are
+applied. The issues describe the source before the fixes, so their locations
+refer to the original input.
 
 Top-level array of issue objects. Per item fields:
 

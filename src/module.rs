@@ -177,7 +177,7 @@ impl ModuleLoader {
         }
     }
 
-    fn collect_exported_symbol_names(program: &[Stmt]) -> Vec<String> {
+    pub(crate) fn collect_exported_symbol_names(program: &[Stmt]) -> Vec<String> {
         let mut names = Vec::new();
         for stmt in program {
             if let Stmt::Export { stmt } = stmt {

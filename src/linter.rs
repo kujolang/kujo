@@ -1,6 +1,6 @@
-use crate::lexer::{self, Token, TokenKind};
+use crate::lexer::{self, InterpolatedPart, Token, TokenKind};
 use regex::RegexSet;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,94 +67,158 @@ pub fn apply_safe_fixes(source: &str, issues: &[LintIssue]) -> String {
     }
 
     let mut output = String::with_capacity(source.len());
-    for (index, line) in source.lines().enumerate() {
-        if index != 0 {
-            output.push('\n');
-        }
+    for (index, segment) in source.split_inclusive('\n').enumerate() {
+        let (line, ending) = split_line_ending(segment);
         output.push_str(replacement_by_line.get(&(index + 1)).copied().unwrap_or(line));
-    }
-    if source.ends_with('\n') {
-        output.push('\n');
+        output.push_str(ending);
     }
     output
 }
 
+fn split_line_ending(segment: &str) -> (&str, &str) {
+    if let Some(line) = segment.strip_suffix("\r\n") {
+        (line, "\r\n")
+    } else if let Some(line) = segment.strip_suffix('\n') {
+        (line, "\n")
+    } else {
+        (segment, "")
+    }
+}
+
+fn interpolation_identifiers(tokens: &[Token]) -> HashSet<String> {
+    fn expressions(parts: &[InterpolatedPart]) -> impl Iterator<Item = &str> {
+        parts.iter().filter_map(|part| match part {
+            InterpolatedPart::Expression(expression) => Some(expression.as_str()),
+            InterpolatedPart::Text(_) => None,
+        })
+    }
+
+    let mut pending: Vec<std::borrow::Cow<'_, str>> = tokens
+        .iter()
+        .filter_map(|token| match &token.kind {
+            TokenKind::InterpolatedString(parts) => Some(parts),
+            _ => None,
+        })
+        .flat_map(|parts| expressions(parts))
+        .map(std::borrow::Cow::Borrowed)
+        .collect();
+    let mut names = HashSet::new();
+    while let Some(expression) = pending.pop() {
+        for token in lexer::tokenize_with_diagnostics(&expression).tokens {
+            match token.kind {
+                TokenKind::Identifier(name) => {
+                    names.insert(name);
+                }
+                TokenKind::InterpolatedString(parts) => {
+                    pending.extend(parts.into_iter().filter_map(|part| match part {
+                        InterpolatedPart::Expression(expression) => {
+                            Some(std::borrow::Cow::Owned(expression))
+                        }
+                        InterpolatedPart::Text(_) => None,
+                    }));
+                }
+                _ => {}
+            }
+        }
+    }
+    names
+}
+
 fn check_unused_variables(source: &str, tokens: &[Token]) -> Vec<LintIssue> {
     let mut source_lines = None;
-
     let mut usage_counts: HashMap<&str, usize> = HashMap::new();
-    let mut declarations: Vec<(&str, usize, usize)> = Vec::new();
-
-    for token in tokens.iter() {
-        if let TokenKind::Identifier(name) = &token.kind {
-            *usage_counts.entry(name.as_str()).or_insert(0) += 1;
+    let mut has_exports = false;
+    for token in tokens {
+        match &token.kind {
+            TokenKind::Identifier(name) => *usage_counts.entry(name.as_str()).or_insert(0) += 1,
+            TokenKind::Keyword(keyword) if keyword == "export" => has_exports = true,
+            _ => {}
         }
     }
-
-    let mut index = 0;
-    while index < tokens.len() {
-        if matches!(&tokens[index].kind, TokenKind::Keyword(k) if k == "let") {
-            let mut decl_index = index + 1;
-            if matches!(tokens.get(decl_index).map(|t| &t.kind), Some(TokenKind::Keyword(k)) if k == "mut")
-            {
-                decl_index += 1;
-            }
-            if let Some(token) = tokens.get(decl_index) {
-                if let TokenKind::Identifier(name) = &token.kind {
-                    declarations.push((
-                        name.as_str(),
-                        token.line,
-                        token.column.saturating_sub(name.chars().count()),
-                    ));
-                }
-            }
-        } else if matches!(&tokens[index].kind, TokenKind::Keyword(k) if k == "const") {
-            if let Some(token) = tokens.get(index + 1) {
-                if let TokenKind::Identifier(name) = &token.kind {
-                    declarations.push((
-                        name.as_str(),
-                        token.line,
-                        token.column.saturating_sub(name.chars().count()),
-                    ));
-                }
-            }
-        }
-        index += 1;
-    }
+    let interpolated = interpolation_identifiers(tokens);
+    let mut export_analysis = None;
 
     let mut issues = Vec::new();
-    for (name, line, column) in declarations.into_iter() {
-        if name.starts_with('_') {
+    for (index, token) in tokens.iter().enumerate() {
+        let declaration = match &token.kind {
+            TokenKind::Keyword(keyword) if keyword == "let" => {
+                let next = tokens.get(index + 1);
+                if matches!(next.map(|token| &token.kind), Some(TokenKind::Keyword(keyword)) if keyword == "mut")
+                {
+                    tokens.get(index + 2)
+                } else {
+                    next
+                }
+            }
+            TokenKind::Keyword(keyword) if keyword == "const" => tokens.get(index + 1),
+            _ => continue,
+        };
+        let Some(Token { kind: TokenKind::Identifier(name), line, column, byte_offset }) =
+            declaration
+        else {
+            continue;
+        };
+        if name.starts_with('_')
+            || interpolated.contains(name)
+            || usage_counts.get(name.as_str()).copied().unwrap_or(0) > 1
+        {
             continue;
         }
 
-        if usage_counts.get(name).copied().unwrap_or(0) <= 1 {
-            let replacement_line = source_lines
-                .get_or_insert_with(|| source.lines().collect::<Vec<_>>())
-                .get(line.saturating_sub(1))
-                .map(|original| {
-                    let needle = format!("let {}", name);
-                    if original.contains(&needle) {
-                        original.replacen(&needle, &format!("let _{}", name), 1)
-                    } else {
-                        original.to_string()
-                    }
-                })
-                .unwrap_or_default();
-
-            issues.push(LintIssue {
-                rule_id: "unused-variable".to_string(),
-                line,
-                column,
-                severity: LintSeverity::Warning,
-                message: format!("Variable '{}' is declared but never used", name),
-                fix: Some(LintFix {
-                    replacement_line,
+        let mut allow_fix = true;
+        if has_exports {
+            let (exported, parse_succeeded) = export_analysis.get_or_insert_with(|| {
+                let parsed = crate::parser::Parser::new(tokens.to_vec()).parse_with_diagnostics();
+                let exported =
+                    crate::module::ModuleLoader::collect_exported_symbol_names(&parsed.stmts)
+                        .into_iter()
+                        .collect::<HashSet<_>>();
+                (exported, parsed.diagnostics.is_empty())
+            });
+            if exported.contains(name) {
+                continue;
+            }
+            // Recovery can lose export declarations, so keep the source intact.
+            allow_fix = *parse_succeeded;
+        }
+        let name_length = name.chars().count();
+        let replacement = format!("_{name}");
+        let fix = if allow_fix
+            && name_length < lexer::MAX_IDENTIFIER_LENGTH
+            && !usage_counts.contains_key(replacement.as_str())
+            && !interpolated.contains(&replacement)
+        {
+            let lines = source_lines.get_or_insert_with(|| {
+                source
+                    .split_inclusive('\n')
+                    .scan(0, |offset, segment| {
+                        let start = *offset;
+                        *offset += segment.len();
+                        Some((start, split_line_ending(segment).0))
+                    })
+                    .collect::<Vec<_>>()
+            });
+            lines.get(line.saturating_sub(1)).and_then(|(start, original)| {
+                let offset = byte_offset.checked_sub(*start)?;
+                let prefix = original.get(..offset)?;
+                let tail = original.get(offset..)?;
+                Some(LintFix {
+                    replacement_line: format!("{prefix}_{tail}"),
                     description: "Prefix unused variable with '_' to mark as intentional"
                         .to_string(),
-                }),
-            });
-        }
+                })
+            })
+        } else {
+            None
+        };
+        issues.push(LintIssue {
+            rule_id: "unused-variable".to_string(),
+            line: *line,
+            column: column.saturating_sub(name_length),
+            severity: LintSeverity::Warning,
+            message: format!("Variable '{}' is declared but never used", name),
+            fix,
+        });
     }
 
     issues
@@ -374,6 +438,51 @@ mod tests {
         assert!(issues.iter().any(|issue| issue.rule_id == "unused-variable"));
         let fixed = apply_safe_fixes(source, &issues);
         assert!(fixed.contains("let _value := 1"));
+    }
+
+    #[test]
+    fn autofix_edits_only_the_identifier_and_preserves_line_endings() {
+        let source = concat!(
+            "print(\"let value 🐕\"); let value := 1\r\n",
+            "const extra := 2\n",
+            "let   final_value := 3",
+        );
+        assert_eq!(
+            apply_safe_fixes(source, &lint_source(source)),
+            concat!(
+                "print(\"let value 🐕\"); let _value := 1\r\n",
+                "const _extra := 2\n",
+                "let   _final_value := 3",
+            )
+        );
+    }
+
+    #[test]
+    fn autofix_preserves_interpolated_and_exported_names_and_avoids_collisions() {
+        let source = concat!(
+            "let name := \"Ada\"\r\n",
+            "print(\"${name}\")\r\n",
+            "export let total := 1\r\n",
+            "export const other := 2\r\n",
+            "let _count := 2\r\n",
+            "let count := 3\r\n",
+        );
+        let issues = lint_source(source);
+        assert_eq!(apply_safe_fixes(source, &issues), source);
+        let unused: Vec<_> =
+            issues.iter().filter(|issue| issue.rule_id == "unused-variable").collect();
+        assert_eq!(unused.len(), 1, "{issues:?}");
+        assert!(unused[0].message.contains("'count'"));
+        assert!(unused[0].fix.is_none());
+    }
+
+    #[test]
+    fn autofix_does_not_exceed_the_identifier_length_limit() {
+        let name = "a".repeat(crate::lexer::MAX_IDENTIFIER_LENGTH);
+        let source = format!("let {name} := 1\n");
+        let issues = lint_source(&source);
+        assert_eq!(issues.len(), 1);
+        assert!(issues[0].fix.is_none());
     }
 
     #[test]

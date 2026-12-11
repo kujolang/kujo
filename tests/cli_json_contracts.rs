@@ -115,6 +115,23 @@ fn lint_json_contract_is_stable() {
 }
 
 #[test]
+fn lint_fix_json_stdout_is_a_single_document_after_edit_and_noop() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("lint_input.kujo");
+    write_fixture(&file, "let value := 42\r\n");
+    let args = ["lint", file.to_str().unwrap(), "--fix", "--json"];
+
+    let report = run_kujo(&args);
+    assert!(report.status.success());
+    assert_eq!(parse_stdout_json(&report)[0]["rule_id"], "unused-variable");
+    assert_eq!(fs::read(&file).unwrap(), b"let _value := 42\r\n");
+
+    let report = run_kujo(&args);
+    assert!(report.status.success());
+    assert_eq!(parse_stdout_json(&report), serde_json::json!([]));
+}
+
+#[test]
 fn docgen_json_contract_is_stable() {
     let dir = unique_temp_dir("docgen_json_contract");
     let file = dir.join("docgen_input.kujo");

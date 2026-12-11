@@ -393,7 +393,7 @@ enum Commands {
         no_sort_imports: bool,
 
         /// Check if formatting changes are required
-        #[arg(long, default_value_t = false)]
+        #[arg(long, default_value_t = false, conflicts_with = "write")]
         check: bool,
 
         /// Write formatted output back to file
@@ -2045,8 +2045,10 @@ async fn async_main(cli: Option<Cli>) {
                         eprintln!("Failed to write lint fixes to '{}': {}", file.display(), err);
                         std::process::exit(CliExitCode::IoError.code());
                     }
-                    println!("applied safe lint fixes to {}", file.display());
-                } else {
+                    if !json {
+                        println!("applied safe lint fixes to {}", file.display());
+                    }
+                } else if !json {
                     println!("no safe lint fixes applied");
                 }
             }

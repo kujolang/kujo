@@ -41,6 +41,22 @@ fn write_fixture(path: &Path, content: &str) {
 }
 
 #[test]
+fn format_check_and_write_conflict_before_file_mutation() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("format_input.kujo");
+    let source = "let value:=1\n";
+    write_fixture(&file, source);
+
+    for extra in [None, Some("--json")] {
+        let mut args = vec!["format", file.to_str().unwrap(), "--check", "--write"];
+        args.extend(extra);
+        let output = run_kujo(&args);
+        assert_eq!(output.status.code(), Some(EXIT_USAGE_ERROR));
+        assert_eq!(fs::read_to_string(&file).unwrap(), source);
+    }
+}
+
+#[test]
 fn cli_help_exits_zero() {
     let output = run_kujo(&["--help"]);
     assert_eq!(output.status.code(), Some(0));
