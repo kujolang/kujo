@@ -14,7 +14,7 @@ const BUFFER_CAPACITY: usize = 64 * 1024;
 /// Buffer a byte stream with BOM detection or an explicitly selected encoding.
 pub fn reader(input: impl Read, encoding: Option<&str>) -> Result<impl BufRead, String> {
     let mut builder = DecodeReaderBytesBuilder::new();
-    builder.utf8_passthru(true).strip_bom(true);
+    builder.utf8_passthru(true).strip_bom(true).bom_override(true);
     match encoding {
         None | Some("auto") => {}
         Some("none") => {

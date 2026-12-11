@@ -232,7 +232,8 @@
           "line-offsets-only-matching",
           "multiline-offset",
           "utf16-bom",
-          "utf8-bom"
+          "utf8-bom",
+          "utf8-bom-no-sniff"
         ]
       }
     },
@@ -574,7 +575,9 @@
         "platform_limitations": "Non-UTF-8 content and paths are distinct. Windows path representation requires verification.",
         "known_deviations_or_open_checks": "Encoding and binary detection interactions remain unverified.",
         "differential_fixtures": [
-          "legacy-encoding"
+          "json-utf16-bom-overrides-encoding",
+          "legacy-encoding",
+          "utf8-bom-no-sniff"
         ]
       }
     },
@@ -1319,7 +1322,9 @@
           "json-max-count-trailing-context",
           "json-max-count-zero",
           "json-multiline",
-          "json-no-match"
+          "json-no-match",
+          "json-utf16-bom-binary",
+          "json-utf16-bom-overrides-encoding"
         ]
       }
     },
