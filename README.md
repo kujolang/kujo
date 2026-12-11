@@ -121,6 +121,9 @@ Use `--` before script arguments that could be mistaken for Kujo options:
 kujo run tool.kujo -- --help
 ```
 
+Search a directory with `kujo grep "TODO" .`. The [native search guide](docs/search/usage.md)
+covers CLI options, the optional standalone executable, and `std.search`.
+
 ## Safety Model Snapshot
 
 Kujo is not a sandbox. A normal `kujo run` is trusted and can use host-effect

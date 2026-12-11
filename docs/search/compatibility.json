@@ -1,0 +1,3012 @@
+{
+  "schema_version": 1,
+  "upstream": {
+    "version": "16.0.0",
+    "commit": "669cb4c755db20b26c3af3d923c042ae224c7496",
+    "repository": "https://github.com/BurntSushi/ripgrep",
+    "definitions": "crates/core/flags/defs.rs",
+    "oracle_build": "cargo build --locked --release --features pcre2",
+    "licenses": [
+      "MIT",
+      "Unlicense"
+    ]
+  },
+  "status_contract": {
+    "implemented": "Every spelling reaches the parser and no known flag-specific gap is recorded. This status does not establish oracle parity.",
+    "partial": "Some spellings, values, behavior, platforms, or required verification remain outstanding.",
+    "unsupported": "No spelling is accepted.",
+    "differential_fixtures": "Fixture coverage by argument spelling. Results are recorded by native_search_verify.py, not inferred from presence."
+  },
+  "counts": {
+    "logical_options": 108,
+    "distinct_spellings": 194,
+    "implemented": 52,
+    "partial": 35,
+    "unsupported": 21,
+    "with_differential_fixture": 53
+  },
+  "options": [
+    {
+      "long": "--regexp",
+      "short": "-e",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "PATTERN"
+      },
+      "upstream_default": null,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Repeated occurrences accumulate in argument order.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--regexp",
+          "-e"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Default regex compilation diagnostics differ. Advanced regex syntax requires expanded verification.",
+        "differential_fixtures": [
+          "explicit-patterns",
+          "smart-case-across-patterns"
+        ]
+      }
+    },
+    {
+      "long": "--file",
+      "short": "-f",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "PATTERNFILE"
+      },
+      "upstream_default": null,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [
+        {
+          "when": "value is -",
+          "with": "another consumer of the same stdin stream"
+        }
+      ],
+      "override_behavior": "Repeated occurrences accumulate in argument order.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--file",
+          "-f"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "empty-pattern-file",
+          "pattern-file",
+          "pattern-stdin"
+        ]
+      }
+    },
+    {
+      "long": "--after-context",
+      "short": "-A",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "NUM"
+      },
+      "upstream_default": 0,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Overrides --context for trailing lines regardless of argument order.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--after-context",
+          "-A"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Advanced context interactions lack full differential coverage.",
+        "differential_fixtures": [
+          "context-max-count",
+          "context-override",
+          "json-max-count-trailing-context",
+          "max-count-match-in-trailing-context"
+        ]
+      }
+    },
+    {
+      "long": "--before-context",
+      "short": "-B",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "NUM"
+      },
+      "upstream_default": 0,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Overrides --context for leading lines regardless of argument order.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--before-context",
+          "-B"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Advanced context interactions lack full differential coverage.",
+        "differential_fixtures": [
+          "context-override"
+        ]
+      }
+    },
+    {
+      "long": "--binary",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--no-binary"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": "Automatic detection. Explicit input can report a binary match.",
+      "mutually_exclusive_modes": [
+        "--text"
+      ],
+      "hard_conflicts": [],
+      "override_behavior": "Last binary mode wins across --binary, --text, and their negations.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--binary",
+          "--no-binary"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Binary diagnostics and behavior depend on match location and discovery mode; parity remains unverified.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--block-buffered",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--no-block-buffered"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": "Automatic from output destination.",
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "unsupported",
+        "accepted_spellings": [],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--byte-offset",
+      "short": "-b",
+      "aliases": [],
+      "negations": [
+        "--no-byte-offset"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--byte-offset",
+          "--no-byte-offset",
+          "-b"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "invalid-utf8",
+          "line-offsets-only-matching",
+          "multiline-offset",
+          "utf16-bom",
+          "utf8-bom"
+        ]
+      }
+    },
+    {
+      "long": "--case-sensitive",
+      "short": "-s",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": "Case-sensitive matching.",
+      "mutually_exclusive_modes": [
+        "--ignore-case",
+        "--smart-case"
+      ],
+      "hard_conflicts": [],
+      "override_behavior": "Last case mode wins across --case-sensitive, --ignore-case, and --smart-case.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--case-sensitive",
+          "-s"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "case-order"
+        ]
+      }
+    },
+    {
+      "long": "--color",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "WHEN",
+        "choices": [
+          "never",
+          "auto",
+          "always",
+          "ansi"
+        ]
+      },
+      "upstream_default": "auto",
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--color"
+        ],
+        "restricted_values": null,
+        "platform_limitations": "TTY color and Windows console behavior lack verification.",
+        "known_deviations_or_open_checks": "Default ANSI palette only. Windows console and TTY auto-detection require verification.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--colors",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "COLOR_SPEC"
+      },
+      "upstream_default": "Built-in styles by output field.",
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Repeated occurrences accumulate in argument order.",
+      "kujo": {
+        "status": "unsupported",
+        "accepted_spellings": [],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--column",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--no-column"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": "Enabled by --vimgrep.",
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--column",
+          "--no-column"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "columns"
+        ]
+      }
+    },
+    {
+      "long": "--context",
+      "short": "-C",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "NUM"
+      },
+      "upstream_default": 0,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Fallback for leading or trailing context when the corresponding one-sided flag was omitted.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--context",
+          "-C"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Advanced context interactions lack full differential coverage.",
+        "differential_fixtures": [
+          "context",
+          "context-override",
+          "context-separator",
+          "json"
+        ]
+      }
+    },
+    {
+      "long": "--context-separator",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--no-context-separator"
+      ],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "SEPARATOR"
+      },
+      "upstream_default": "--",
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--context-separator",
+          "--no-context-separator"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Decoded separator currently must be UTF-8.",
+        "differential_fixtures": [
+          "context-separator"
+        ]
+      }
+    },
+    {
+      "long": "--count",
+      "short": "-c",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [
+        "--count-matches",
+        "--files-with-matches",
+        "--files-without-match",
+        "--json"
+      ],
+      "hard_conflicts": [],
+      "override_behavior": "Last search output mode wins. With -o, count matches instead of matching records.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--count",
+          "-c"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "count-lines",
+          "invert-count"
+        ]
+      }
+    },
+    {
+      "long": "--count-matches",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [
+        "--count",
+        "--files-with-matches",
+        "--files-without-match",
+        "--json"
+      ],
+      "hard_conflicts": [],
+      "override_behavior": "Last search output mode wins. With -v, count selected records.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--count-matches"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "count-matches"
+        ]
+      }
+    },
+    {
+      "long": "--crlf",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--no-crlf"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [
+        "--null-data"
+      ],
+      "hard_conflicts": [],
+      "override_behavior": "Last positive record terminator mode wins across --crlf and --null-data.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--crlf",
+          "--no-crlf"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "crlf",
+          "crlf-literal-rejected"
+        ]
+      }
+    },
+    {
+      "long": "--debug",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "unsupported",
+        "accepted_spellings": [],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--dfa-size-limit",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "NUM+SUFFIX?"
+      },
+      "upstream_default": "Default regex engine cache limit.",
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "unsupported",
+        "accepted_spellings": [],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--encoding",
+      "short": "-E",
+      "aliases": [],
+      "negations": [
+        "--no-encoding"
+      ],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "ENCODING"
+      },
+      "upstream_default": "auto",
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--encoding",
+          "--no-encoding",
+          "-E"
+        ],
+        "restricted_values": null,
+        "platform_limitations": "Non-UTF-8 content and paths are distinct. Windows path representation requires verification.",
+        "known_deviations_or_open_checks": "Encoding and binary detection interactions remain unverified.",
+        "differential_fixtures": [
+          "legacy-encoding"
+        ]
+      }
+    },
+    {
+      "long": "--engine",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "ENGINE",
+        "choices": [
+          "default",
+          "pcre2",
+          "auto"
+        ]
+      },
+      "upstream_default": "default",
+      "mutually_exclusive_modes": [
+        "--auto-hybrid-regex",
+        "--pcre2"
+      ],
+      "hard_conflicts": [],
+      "override_behavior": "Last regex engine selection wins across --engine, --pcre2, and --auto-hybrid-regex.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--engine"
+        ],
+        "restricted_values": null,
+        "platform_limitations": "Optional PCRE2 package must be available for the target build.",
+        "known_deviations_or_open_checks": "PCRE2 requires the optional search-pcre2 build feature.",
+        "differential_fixtures": [
+          "auto-regex-engine"
+        ]
+      }
+    },
+    {
+      "long": "--field-context-separator",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "SEPARATOR"
+      },
+      "upstream_default": "-",
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "unsupported",
+        "accepted_spellings": [],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--field-match-separator",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "SEPARATOR"
+      },
+      "upstream_default": ":",
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "unsupported",
+        "accepted_spellings": [],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--files",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Overrides search output modes at any position. Last non-search mode wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--files"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "depth",
+          "explicit-files",
+          "glob",
+          "hidden-no-ignore",
+          "iglob",
+          "ignore-no-parent",
+          "ignore-no-vcs",
+          "ignore-overrides",
+          "ignore-precedence",
+          "reverse-sort-across-roots",
+          "size",
+          "symlink-cycle",
+          "symlink-do-not-follow",
+          "types"
+        ]
+      }
+    },
+    {
+      "long": "--files-with-matches",
+      "short": "-l",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [
+        "--count",
+        "--count-matches",
+        "--files-without-match",
+        "--json"
+      ],
+      "hard_conflicts": [],
+      "override_behavior": "Last search output mode wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--files-with-matches",
+          "-l"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "files-with-match-null"
+        ]
+      }
+    },
+    {
+      "long": "--files-without-match",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [
+        "--count",
+        "--count-matches",
+        "--files-with-matches",
+        "--json"
+      ],
+      "hard_conflicts": [],
+      "override_behavior": "Last search output mode wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--files-without-match"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "files-without-match"
+        ]
+      }
+    },
+    {
+      "long": "--fixed-strings",
+      "short": "-F",
+      "aliases": [],
+      "negations": [
+        "--no-fixed-strings"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--fixed-strings",
+          "--no-fixed-strings",
+          "-F"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Advanced multiline, smart-case and empty-pattern interactions require differential verification.",
+        "differential_fixtures": [
+          "fixed",
+          "fixed-empty"
+        ]
+      }
+    },
+    {
+      "long": "--follow",
+      "short": "-L",
+      "aliases": [],
+      "negations": [
+        "--no-follow"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--follow",
+          "--no-follow",
+          "-L"
+        ],
+        "restricted_values": null,
+        "platform_limitations": "Symlink semantics depend on OS and filesystem.",
+        "known_deviations_or_open_checks": "Symlink and race behavior require platform verification.",
+        "differential_fixtures": [
+          "symlink-cycle"
+        ]
+      }
+    },
+    {
+      "long": "--generate",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "KIND",
+        "choices": [
+          "man",
+          "complete-bash",
+          "complete-zsh",
+          "complete-fish",
+          "complete-powershell",
+          "complete-nushell"
+        ]
+      },
+      "upstream_default": null,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "unsupported",
+        "accepted_spellings": [],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--glob",
+      "short": "-g",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "GLOB"
+      },
+      "upstream_default": null,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Later rules within the same glob family take precedence. --iglob rules are applied after --glob rules.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--glob",
+          "-g"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "glob",
+          "symlink-do-not-follow"
+        ]
+      }
+    },
+    {
+      "long": "--glob-case-insensitive",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--no-glob-case-insensitive"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--glob-case-insensitive",
+          "--no-glob-case-insensitive"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--glob-not",
+      "short": "-G",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "GLOB"
+      },
+      "upstream_default": null,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Flips the negation of its argument before appending to the --glob family.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--glob-not",
+          "-G"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--heading",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--no-heading"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": "Enabled with terminal stdout unless --vimgrep.",
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--heading",
+          "--no-heading"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Terminal layout lacks TTY verification.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--help",
+      "short": "-h",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--help",
+          "-h"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Describes available Kujo options. Upstream help text and short help presentation differ.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--hidden",
+      "short": "-.",
+      "aliases": [],
+      "negations": [
+        "--no-hidden"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--hidden",
+          "--no-hidden",
+          "-."
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "hidden-no-ignore"
+        ]
+      }
+    },
+    {
+      "long": "--hostname-bin",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "COMMAND"
+      },
+      "upstream_default": "Platform fallback when hostname-based hyperlinks are requested.",
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "unsupported",
+        "accepted_spellings": [],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--hyperlink-format",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "FORMAT",
+        "choices": "Computed by upstream."
+      },
+      "upstream_default": "None.",
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "unsupported",
+        "accepted_spellings": [],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--iglob",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "GLOB"
+      },
+      "upstream_default": null,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Applied after the --glob family. Later rules within the same family take precedence.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--iglob"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "iglob"
+        ]
+      }
+    },
+    {
+      "long": "--ignore-case",
+      "short": "-i",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [
+        "--case-sensitive",
+        "--smart-case"
+      ],
+      "hard_conflicts": [],
+      "override_behavior": "Last case mode wins across --case-sensitive, --ignore-case, and --smart-case.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--ignore-case",
+          "-i"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "case-order",
+          "case-unicode",
+          "short-flags"
+        ]
+      }
+    },
+    {
+      "long": "--ignore-file",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "PATH"
+      },
+      "upstream_default": null,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Repeated occurrences accumulate in argument order.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--ignore-file"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Ignore precedence and portability require expanded fixture coverage.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--ignore-file-case-insensitive",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--no-ignore-file-case-insensitive"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--ignore-file-case-insensitive",
+          "--no-ignore-file-case-insensitive"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--in",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "INPUTFILE"
+      },
+      "upstream_default": null,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [
+        {
+          "when": "value is -",
+          "with": "another consumer of the same stdin stream"
+        }
+      ],
+      "override_behavior": "Repeated occurrences accumulate in argument order.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--in"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--in0",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "INPUTFILE"
+      },
+      "upstream_default": null,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [
+        {
+          "when": "value is -",
+          "with": "another consumer of the same stdin stream"
+        }
+      ],
+      "override_behavior": "Repeated occurrences accumulate in argument order.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--in0"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--include-zero",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--no-include-zero"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "unsupported",
+        "accepted_spellings": [],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--invert-match",
+      "short": "-v",
+      "aliases": [],
+      "negations": [
+        "--no-invert-match"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--invert-match",
+          "--no-invert-match",
+          "-v"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "invert-count"
+        ]
+      }
+    },
+    {
+      "long": "--json",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--no-json"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [
+        "--count",
+        "--count-matches",
+        "--files-with-matches",
+        "--files-without-match"
+      ],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--json",
+          "--no-json"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Timing is nondeterministic. Binary, byte offsets and event ordering require further verification.",
+        "differential_fixtures": [
+          "byte-filename-json",
+          "json",
+          "json-binary-explicit",
+          "json-invalid-utf8",
+          "json-max-count-trailing-context",
+          "json-max-count-zero",
+          "json-multiline",
+          "json-no-match"
+        ]
+      }
+    },
+    {
+      "long": "--line-buffered",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--no-line-buffered"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": "Automatic from output destination.",
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--line-buffered",
+          "--no-line-buffered"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Interactive flush and broken-pipe behavior require verification.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--line-number",
+      "short": "-n",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": "Normal terminal output except stdin. Also implied by columns or vimgrep.",
+      "mutually_exclusive_modes": [
+        "--no-line-number"
+      ],
+      "hard_conflicts": [],
+      "override_behavior": "Last of --line-number and --no-line-number wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--line-number",
+          "-n"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "case-unicode",
+          "context",
+          "crlf",
+          "line-offsets-only-matching",
+          "max-count-match-in-trailing-context",
+          "multiline",
+          "null-data",
+          "short-flags",
+          "stdin"
+        ]
+      }
+    },
+    {
+      "long": "--no-line-number",
+      "short": "-N",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [
+        "--line-number"
+      ],
+      "hard_conflicts": [],
+      "override_behavior": "Last of --no-line-number and --line-number wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--no-line-number",
+          "-N"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--line-regexp",
+      "short": "-x",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [
+        "--word-regexp"
+      ],
+      "hard_conflicts": [],
+      "override_behavior": "Last boundary mode wins across --line-regexp and --word-regexp.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--line-regexp",
+          "-x"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "crlf",
+          "line"
+        ]
+      }
+    },
+    {
+      "long": "--max-bytes",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "NUM"
+      },
+      "upstream_default": "Unlimited.",
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "unsupported",
+        "accepted_spellings": [],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--max-columns",
+      "short": "-M",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "NUM"
+      },
+      "upstream_default": "Unlimited.",
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "unsupported",
+        "accepted_spellings": [],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--max-columns-preview",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--no-max-columns-preview"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "unsupported",
+        "accepted_spellings": [],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--max-count",
+      "short": "-m",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "NUM"
+      },
+      "upstream_default": "Unlimited.",
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--max-count",
+          "-m"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "context-max-count",
+          "json-max-count-trailing-context",
+          "json-max-count-zero",
+          "max-count-match-in-trailing-context",
+          "max-count-zero"
+        ]
+      }
+    },
+    {
+      "long": "--max-depth",
+      "short": "-d",
+      "aliases": [
+        "--maxdepth"
+      ],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "NUM"
+      },
+      "upstream_default": "Unlimited.",
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--max-depth",
+          "--maxdepth",
+          "-d"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "depth"
+        ]
+      }
+    },
+    {
+      "long": "--max-filesize",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "NUM+SUFFIX?"
+      },
+      "upstream_default": "Unlimited.",
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--max-filesize"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "size"
+        ]
+      }
+    },
+    {
+      "long": "--mmap",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--no-mmap"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": "Automatic heuristic.",
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--no-mmap"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Only the --no-mmap negation is accepted. Forced memory maps are unavailable.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--multiline",
+      "short": "-U",
+      "aliases": [],
+      "negations": [
+        "--no-multiline"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--multiline",
+          "--no-multiline",
+          "-U"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Some multiline combinations and large-input resource behavior require verification.",
+        "differential_fixtures": [
+          "json-multiline",
+          "multiline",
+          "multiline-dotall",
+          "multiline-null-data-anchors",
+          "multiline-offset",
+          "multiline-only-matching-replace-trailing-lf",
+          "multiline-only-matching-trailing-lf",
+          "multiline-replace-trailing-lf",
+          "multiline-vimgrep-replace-trailing-lf"
+        ]
+      }
+    },
+    {
+      "long": "--multiline-dotall",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--no-multiline-dotall"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--multiline-dotall",
+          "--no-multiline-dotall"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Default-engine and PCRE2 interactions require differential verification.",
+        "differential_fixtures": [
+          "multiline-dotall"
+        ]
+      }
+    },
+    {
+      "long": "--no-config",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--no-config"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "config-override"
+        ]
+      }
+    },
+    {
+      "long": "--no-ignore",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--ignore"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Sets every implicit ignore source. Later source-specific flags can re-enable individual sources.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--no-ignore",
+          "--ignore"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "hidden-no-ignore",
+          "ignore-overrides"
+        ]
+      }
+    },
+    {
+      "long": "--no-ignore-dot",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--ignore-dot"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--no-ignore-dot",
+          "--ignore-dot"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "ignore-overrides"
+        ]
+      }
+    },
+    {
+      "long": "--no-ignore-exclude",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--ignore-exclude"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--no-ignore-exclude",
+          "--ignore-exclude"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--no-ignore-files",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--ignore-files"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--no-ignore-files",
+          "--ignore-files"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--no-ignore-global",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--ignore-global"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--no-ignore-global",
+          "--ignore-global"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Git configuration and path resolution require platform verification.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--no-ignore-messages",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--ignore-messages"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--no-ignore-messages",
+          "--ignore-messages"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--no-ignore-parent",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--ignore-parent"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--no-ignore-parent",
+          "--ignore-parent"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "ignore-no-parent"
+        ]
+      }
+    },
+    {
+      "long": "--no-ignore-vcs",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--ignore-vcs"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--no-ignore-vcs",
+          "--ignore-vcs"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "ignore-no-vcs"
+        ]
+      }
+    },
+    {
+      "long": "--no-messages",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--messages"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--no-messages",
+          "--messages"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--no-require-git",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--require-git"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--no-require-git",
+          "--require-git"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--no-unicode",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--unicode"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--no-unicode",
+          "--unicode"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Unicode and invalid-byte interactions require expanded differential verification.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--null",
+      "short": "-0",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--null",
+          "-0"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "files-with-match-null"
+        ]
+      }
+    },
+    {
+      "long": "--null-data",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [
+        "--crlf"
+      ],
+      "hard_conflicts": [],
+      "override_behavior": "Last positive record terminator mode wins across --null-data and --crlf.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--null-data"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "multiline-null-data-anchors",
+          "null-data",
+          "null-data-dot-newlines",
+          "null-data-literal-newlines"
+        ]
+      }
+    },
+    {
+      "long": "--one-file-system",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--no-one-file-system"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--one-file-system",
+          "--no-one-file-system"
+        ],
+        "restricted_values": null,
+        "platform_limitations": "Filesystem identity and mount behavior depend on OS and filesystem.",
+        "known_deviations_or_open_checks": "Mount boundaries require native platform verification.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--only-matching",
+      "short": "-o",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--only-matching",
+          "-o"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "auto-regex-engine",
+          "fixed-empty",
+          "line-offsets-only-matching",
+          "multiline-only-matching-replace-trailing-lf",
+          "multiline-only-matching-trailing-lf",
+          "null-data",
+          "null-data-dot-newlines",
+          "null-data-literal-newlines",
+          "pcre2-backreference",
+          "pcre2-lookbehind",
+          "regex-line-terminator-class"
+        ]
+      }
+    },
+    {
+      "long": "--path-separator",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "SEPARATOR"
+      },
+      "upstream_default": "Platform path separator.",
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--path-separator"
+        ],
+        "restricted_values": null,
+        "platform_limitations": "Default differs across Unix and Windows.",
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--passthru",
+      "short": null,
+      "aliases": [
+        "--passthrough"
+      ],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "unsupported",
+        "accepted_spellings": [],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--pcre2",
+      "short": "-P",
+      "aliases": [],
+      "negations": [
+        "--no-pcre2"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": "Default regex engine.",
+      "mutually_exclusive_modes": [
+        "--auto-hybrid-regex",
+        "--engine"
+      ],
+      "hard_conflicts": [],
+      "override_behavior": "Last regex engine selection wins across --engine, --pcre2, and --auto-hybrid-regex.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--pcre2",
+          "--no-pcre2",
+          "-P"
+        ],
+        "restricted_values": null,
+        "platform_limitations": "Optional PCRE2 package must be available for the target build.",
+        "known_deviations_or_open_checks": "PCRE2 requires the optional search-pcre2 build feature.",
+        "differential_fixtures": [
+          "pcre2-backreference",
+          "pcre2-lookbehind"
+        ]
+      }
+    },
+    {
+      "long": "--pcre2-version",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--pcre2-version"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Reports PCRE2 only when the optional search-pcre2 feature is enabled.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--pre",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--no-pre"
+      ],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "COMMAND"
+      },
+      "upstream_default": null,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "unsupported",
+        "accepted_spellings": [],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--pre-glob",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "GLOB"
+      },
+      "upstream_default": null,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "unsupported",
+        "accepted_spellings": [],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--pretty",
+      "short": "-p",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Sets color always, headings and line numbers. Later individual settings take precedence.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--pretty",
+          "-p"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Default ANSI palette only. Interactive consumer and TTY behavior remain unverified.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--quiet",
+      "short": "-q",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--quiet",
+          "-q"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Early-exit and mixed I/O errors require expanded differential coverage.",
+        "differential_fixtures": [
+          "quiet-no-match",
+          "quiet-suppresses-error-exit"
+        ]
+      }
+    },
+    {
+      "long": "--regex-size-limit",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "NUM+SUFFIX?"
+      },
+      "upstream_default": "Default compiled regex size limit.",
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "unsupported",
+        "accepted_spellings": [],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--replace",
+      "short": "-r",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "REPLACEMENT"
+      },
+      "upstream_default": null,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--replace",
+          "-r"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Raw bytes in replacement arguments are unavailable.",
+        "differential_fixtures": [
+          "multiline-only-matching-replace-trailing-lf",
+          "multiline-replace-trailing-lf",
+          "multiline-vimgrep-replace-trailing-lf",
+          "regex-captures-replace"
+        ]
+      }
+    },
+    {
+      "long": "--search-zip",
+      "short": "-z",
+      "aliases": [],
+      "negations": [
+        "--no-search-zip"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "unsupported",
+        "accepted_spellings": [],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--smart-case",
+      "short": "-S",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [
+        "--case-sensitive",
+        "--ignore-case"
+      ],
+      "hard_conflicts": [],
+      "override_behavior": "Last case mode wins across --case-sensitive, --ignore-case, and --smart-case.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--smart-case",
+          "-S"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Regex syntax and Unicode interactions require expanded differential verification.",
+        "differential_fixtures": [
+          "smart-case",
+          "smart-case-across-patterns",
+          "smart-case-class-name",
+          "smart-case-regex-class"
+        ]
+      }
+    },
+    {
+      "long": "--sort",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "SORTBY",
+        "choices": [
+          "none",
+          "path",
+          "modified",
+          "accessed",
+          "created"
+        ]
+      },
+      "upstream_default": "none",
+      "mutually_exclusive_modes": [
+        "--sort-files",
+        "--sortr"
+      ],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--sort"
+        ],
+        "restricted_values": [
+          "none",
+          "path"
+        ],
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Only none and path are accepted. Timestamp sort keys are unavailable.",
+        "differential_fixtures": [
+          "count-lines",
+          "default-roots",
+          "depth",
+          "explicit-dot",
+          "explicit-files",
+          "files-with-match-null",
+          "glob",
+          "hidden-no-ignore",
+          "iglob",
+          "ignore-no-parent",
+          "ignore-no-vcs",
+          "ignore-overrides",
+          "ignore-precedence",
+          "size",
+          "symlink-cycle",
+          "symlink-do-not-follow",
+          "types"
+        ]
+      }
+    },
+    {
+      "long": "--sortr",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "SORTBY",
+        "choices": [
+          "none",
+          "path",
+          "modified",
+          "accessed",
+          "created"
+        ]
+      },
+      "upstream_default": "none",
+      "mutually_exclusive_modes": [
+        "--sort",
+        "--sort-files"
+      ],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--sortr"
+        ],
+        "restricted_values": [
+          "none",
+          "path"
+        ],
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Only none and path are accepted. Timestamp sort keys are unavailable.",
+        "differential_fixtures": [
+          "reverse-sort-across-roots"
+        ]
+      }
+    },
+    {
+      "long": "--stats",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--no-stats"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--stats",
+          "--no-stats"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Elapsed time is nondeterministic. Counters and edge cases need differential coverage.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--stop-on-nonmatch",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "unsupported",
+        "accepted_spellings": [],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--text",
+      "short": "-a",
+      "aliases": [],
+      "negations": [
+        "--no-text"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [
+        "--binary"
+      ],
+      "hard_conflicts": [],
+      "override_behavior": "Last binary mode wins across --binary, --text, and their negations.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--text",
+          "--no-text",
+          "-a"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "binary-text",
+          "invalid-utf8",
+          "json-invalid-utf8"
+        ]
+      }
+    },
+    {
+      "long": "--threads",
+      "short": "-j",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "NUM"
+      },
+      "upstream_default": "RIPGREP_THREADS or available parallelism up to 12, subject to serial modes.",
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Zero restores environment or automatic selection. Explicit sorting forces serial execution.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--threads",
+          "-j"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Search workers use bounded batches with whole-file output. Traversal and interactive modes differ.",
+        "differential_fixtures": [
+          "broken-pipe-long-line",
+          "broken-pipe-small",
+          "default-roots"
+        ]
+      }
+    },
+    {
+      "long": "--trace",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "unsupported",
+        "accepted_spellings": [],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--trim",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--no-trim"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "unsupported",
+        "accepted_spellings": [],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--type",
+      "short": "-t",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "TYPE"
+      },
+      "upstream_default": null,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Repeated occurrences accumulate in argument order.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--type",
+          "-t"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "types"
+        ]
+      }
+    },
+    {
+      "long": "--type-not",
+      "short": "-T",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "TYPE"
+      },
+      "upstream_default": null,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Repeated occurrences accumulate in argument order.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--type-not",
+          "-T"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--type-add",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "TYPESPEC"
+      },
+      "upstream_default": null,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Repeated occurrences accumulate in argument order.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--type-add"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "types"
+        ]
+      }
+    },
+    {
+      "long": "--type-clear",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "argument",
+        "metavar": "TYPE"
+      },
+      "upstream_default": null,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Repeated occurrences accumulate in argument order.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--type-clear"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--type-list",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Overrides search output modes at any position. Last non-search mode wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--type-list"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--unrestricted",
+      "short": "-u",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Up to three occurrences. The first disables implicit ignores, the second enables hidden files, and the third selects binary search.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--unrestricted",
+          "-u"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--version",
+      "short": "-V",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--version",
+          "-V"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Identifies Kujo and reports the reference release. Consumer version-check compatibility is unverified.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--vimgrep",
+      "short": null,
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--vimgrep"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Output interactions and actual editor consumers remain unverified.",
+        "differential_fixtures": [
+          "multiline-vimgrep-replace-trailing-lf"
+        ]
+      }
+    },
+    {
+      "long": "--with-filename",
+      "short": "-H",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": "Enabled for multiple paths, a directory root, or vimgrep.",
+      "mutually_exclusive_modes": [
+        "--no-filename"
+      ],
+      "hard_conflicts": [],
+      "override_behavior": "Last of --with-filename and --no-filename wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--with-filename",
+          "-H"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "byte-filename",
+          "explicit-stdin",
+          "short-flags"
+        ]
+      }
+    },
+    {
+      "long": "--no-filename",
+      "short": "-I",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [
+        "--with-filename"
+      ],
+      "hard_conflicts": [],
+      "override_behavior": "Last of --no-filename and --with-filename wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--no-filename",
+          "-I"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--word-regexp",
+      "short": "-w",
+      "aliases": [],
+      "negations": [],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [
+        "--line-regexp"
+      ],
+      "hard_conflicts": [],
+      "override_behavior": "Last boundary mode wins across --line-regexp and --word-regexp.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--word-regexp",
+          "-w"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "word"
+        ]
+      }
+    },
+    {
+      "long": "--auto-hybrid-regex",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--no-auto-hybrid-regex"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [
+        "--engine",
+        "--pcre2"
+      ],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "partial",
+        "accepted_spellings": [
+          "--auto-hybrid-regex",
+          "--no-auto-hybrid-regex"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": "Fallback requires the optional search-pcre2 build feature.",
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--no-pcre2-unicode",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--pcre2-unicode"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--no-pcre2-unicode",
+          "--pcre2-unicode"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": []
+      }
+    },
+    {
+      "long": "--sort-files",
+      "short": null,
+      "aliases": [],
+      "negations": [
+        "--no-sort-files"
+      ],
+      "accepted_values": {
+        "kind": "switch"
+      },
+      "upstream_default": false,
+      "mutually_exclusive_modes": [
+        "--sort",
+        "--sortr"
+      ],
+      "hard_conflicts": [],
+      "override_behavior": "Last value or opposed switch wins.",
+      "kujo": {
+        "status": "implemented",
+        "accepted_spellings": [
+          "--sort-files",
+          "--no-sort-files"
+        ],
+        "restricted_values": null,
+        "platform_limitations": null,
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": []
+      }
+    }
+  ]
+}

@@ -193,6 +193,7 @@ jobs:
           "${binary_path}" --version
           "${binary_path}" run examples/hello.kujo
           "${binary_path}" lsp --help
+          "${binary_path}" grep -q -F "Kujo" README.md
 
       - name: Package artifact and checksum
         shell: bash

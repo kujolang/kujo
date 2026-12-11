@@ -1,0 +1,123 @@
+{
+  "schema": "kujo.factory.team-plan/v1",
+  "type": "feature",
+  "roles": [
+    {
+      "id": "chain.planner",
+      "layer": "planning",
+      "permission": "PROPOSE",
+      "tools": [],
+      "sourceCommit": "ce87309d8c920695cf5337ca76155ff188a7bf24"
+    },
+    {
+      "id": "chain.spec-writer",
+      "layer": "planning",
+      "permission": "PROPOSE",
+      "tools": [],
+      "sourceCommit": "ce87309d8c920695cf5337ca76155ff188a7bf24"
+    },
+    {
+      "id": "chain.core-developer",
+      "layer": "execution",
+      "permission": "PROPOSE",
+      "tools": [],
+      "sourceCommit": "ce87309d8c920695cf5337ca76155ff188a7bf24"
+    },
+    {
+      "id": "chain.test-runner",
+      "layer": "routine worker",
+      "permission": "PROPOSE",
+      "tools": [],
+      "sourceCommit": "ce87309d8c920695cf5337ca76155ff188a7bf24"
+    },
+    {
+      "id": "chain.code-reviewer",
+      "layer": "verification",
+      "permission": "PROPOSE",
+      "tools": [],
+      "sourceCommit": "ce87309d8c920695cf5337ca76155ff188a7bf24"
+    },
+    {
+      "id": "chain.release-verifier",
+      "layer": "verification",
+      "permission": "PROPOSE",
+      "tools": [],
+      "sourceCommit": "ce87309d8c920695cf5337ca76155ff188a7bf24"
+    },
+    {
+      "id": "chain.general-commander",
+      "layer": "strategic",
+      "permission": "PROPOSE",
+      "tools": [],
+      "sourceCommit": "ce87309d8c920695cf5337ca76155ff188a7bf24"
+    },
+    {
+      "id": "chain.chief-of-staff",
+      "layer": "strategic",
+      "permission": "PROPOSE",
+      "tools": [],
+      "sourceCommit": "ce87309d8c920695cf5337ca76155ff188a7bf24"
+    },
+    {
+      "id": "chain.systems-architect",
+      "layer": "strategic",
+      "permission": "PROPOSE",
+      "tools": [],
+      "sourceCommit": "ce87309d8c920695cf5337ca76155ff188a7bf24"
+    },
+    {
+      "id": "chain.qa-lead",
+      "layer": "verification",
+      "permission": "PROPOSE",
+      "tools": [],
+      "sourceCommit": "ce87309d8c920695cf5337ca76155ff188a7bf24"
+    },
+    {
+      "id": "chain.sitrep-agent",
+      "layer": "knowledge",
+      "permission": "PROPOSE",
+      "tools": [],
+      "sourceCommit": "ce87309d8c920695cf5337ca76155ff188a7bf24"
+    },
+    {
+      "id": "chain.risk-officer",
+      "layer": "planning",
+      "permission": "PROPOSE",
+      "tools": [],
+      "sourceCommit": "ce87309d8c920695cf5337ca76155ff188a7bf24"
+    },
+    {
+      "id": "chain.security-reviewer",
+      "layer": "verification",
+      "permission": "PROPOSE",
+      "tools": [],
+      "sourceCommit": "ce87309d8c920695cf5337ca76155ff188a7bf24"
+    }
+  ],
+  "specialistCatalog": null,
+  "skills": [
+    {
+      "id": "kujo-core-language",
+      "sourceCommit": "76c249632b08bc6e2c6d08846094040ac94f4b91",
+      "permissions": []
+    }
+  ],
+  "requiredVerification": [
+    "independent-review",
+    "trusted-tests",
+    "exact-source-release-binding"
+  ],
+  "humanReview": true,
+  "escalation": "human operator; preserve failed evidence and start a new run",
+  "retryLimit": 2,
+  "budget": {
+    "ceiling": null,
+    "currency": "USD",
+    "estimatedCost": null,
+    "enforceable": false
+  },
+  "missingProviderCapabilities": [],
+  "executionAuthorized": false,
+  "executionStatus": "planning-only; existing Dispatch application workflow remains the executable path",
+  "blockedReasons": []
+}

@@ -7,6 +7,19 @@ on:
   pull_request:
 
 jobs:
+  native-search:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked --features search-rg,search-pcre2 --test search_cli_contracts --test search_native_contracts
+
   loop-condition-regressions:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest

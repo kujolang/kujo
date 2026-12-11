@@ -1,0 +1,30 @@
+{
+  "name": "kujo-native-search",
+  "version": "0.1.0",
+  "description": "Verify both search entry points against the committed fixture.",
+  "tests": [
+    {
+      "name": "built-in search",
+      "check": "output_contains",
+      "params": {
+        "command": "./target/debug/kujo grep -n -F native_search_receipt docs/search/eval-fixture.txt",
+        "expected": "2:native_search_receipt"
+      }
+    },
+    {
+      "name": "standalone search",
+      "check": "output_contains",
+      "params": {
+        "command": "./target/debug/rg -n -F native_search_receipt docs/search/eval-fixture.txt",
+        "expected": "2:native_search_receipt"
+      }
+    },
+    {
+      "name": "no match status",
+      "check": "command_fails",
+      "params": {
+        "command": "./target/debug/kujo grep -F absent_search_receipt docs/search/eval-fixture.txt"
+      }
+    }
+  ]
+}

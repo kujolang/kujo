@@ -216,3 +216,10 @@ not remove a different installation.
 
 For contributor setup and test commands, continue with
 [CONTRIBUTING.md](CONTRIBUTING.md).
+
+
+## Optional standalone search executable
+
+The normal Kujo install includes `kujo grep`. An opt-in build produces the
+standalone `rg` executable in the checkout's target directory. See the
+[native search installation guide](docs/search/usage.md#optional-standalone-executable).

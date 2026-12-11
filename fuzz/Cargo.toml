@@ -58,3 +58,10 @@ path = "fuzz_targets/pdf_html_profile.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "search_scan"
+path = "fuzz_targets/search_scan.rs"
+test = false
+doc = false
+bench = false

@@ -1,0 +1,545 @@
+#!/usr/bin/env python3
+"""Compare native search entry points with a pinned ripgrep release.
+
+Python's standard library provides binary process capture, fixtures and per-child
+wait4 measurements. This script is development tooling only.
+"""
+
+import argparse
+import base64
+import dataclasses
+import json
+import os
+from pathlib import Path
+import platform
+import random
+import shutil
+import signal
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+
+
+UPSTREAM_VERSION = b"ripgrep 16.0.0 (rev 669cb4c755)"
+REPOSITORY = Path(__file__).resolve().parent.parent
+
+
+@dataclasses.dataclass(frozen=True)
+class Case:
+    name: str
+    args: tuple
+    stdin: bytes | None = None
+    config: bool = False
+    json_lines: bool = False
+    broken_pipe: bool = False
+
+
+def examples():
+    return [
+        Case("default-roots", ("-j1", "--sort=path", "TODO")),
+        Case("explicit-dot", ("--sort=path", "TODO", ".")),
+        Case("no-match", ("missing", "src/main.kujo")),
+        Case("missing-file", ("TODO", "absent")),
+        Case("quiet-suppresses-error-exit", ("-q", "TODO", "absent", "src/main.kujo")),
+        Case("quiet-no-match", ("-q", "missing", "src/main.kujo")),
+        Case("fixed", ("-F", "[exit]", "src/main.kujo")),
+        Case("fixed-empty", ("-Fo", "", "src/main.kujo")),
+        Case("explicit-patterns", ("-eTODO", "-eFIXME", "src/main.kujo")),
+        Case("pattern-file", ("-f", "patterns", "src/main.kujo")),
+        Case("pattern-stdin", ("-f", "-", "src/main.kujo"), b"TODO\nFIXME\n"),
+        Case("empty-pattern-file", ("-f", "empty", "src/main.kujo")),
+        Case("argument-termination", ("--", "-leading", "src/main.kujo")),
+        Case("short-flags", ("-inH", "todo", "src/main.kujo")),
+        Case("case-order", ("-i", "-s", "todo", "src/main.kujo")),
+        Case("smart-case", ("-S", "todo", "src/main.kujo")),
+        Case("smart-case-regex-class", ("-S", "[a-z]+", "upper")),
+        Case("smart-case-class-name", ("-S", "[[:lower:]]", "upper")),
+        Case("smart-case-across-patterns", ("-S", "-e", "todo", "-e", "FIXME", "src/main.kujo")),
+        Case("word", ("-w", "TODO", "src/main.kujo")),
+        Case("line", ("-x", "TODO", "src/main.kujo")),
+        Case("case-unicode", ("-in", "café", "unicode")),
+        Case("regex-captures-replace", ("-r", "${name}=$2", r"(?<name>TODO)(!)?", "src/main.kujo")),
+        Case("regex-newline-rejected", (r"TODO\n", "src/main.kujo")),
+        Case("regex-invalid", ("[", "src/main.kujo")),
+        Case("pcre2-lookbehind", ("-Po", r"(?<=TO)DO", "src/main.kujo")),
+        Case("pcre2-backreference", ("-Po", r"(TODO)!\s+\1", "src/main.kujo")),
+        Case("auto-regex-engine", ("--engine=auto", "-o", r"TODO(?=!)", "src/main.kujo")),
+        Case("context", ("-n", "-C1", "TODO", "src/main.kujo")),
+        Case("context-override", ("-C1", "-A0", "-B2", "TODO", "src/main.kujo")),
+        Case("context-separator", ("-C0", "--context-separator=sep", "TODO", "src/main.kujo")),
+        Case("context-max-count", ("-m1", "-A2", "TODO", "src/main.kujo")),
+        Case("max-count-match-in-trailing-context", ("-m1", "-A3", "-n", "^a$", "-"), b"a\nb\na\nb\nc\n"),
+        Case("line-offsets-only-matching", ("-nbo", "TODO", "src/main.kujo")),
+        Case("columns", ("--column", "TODO", "src/main.kujo")),
+        Case("count-lines", ("-c", "--sort=path", "TODO", "src", "notes")),
+        Case("reverse-sort-across-roots", ("--files", "--sortr=path", "notes", "src")),
+        Case("count-matches", ("--count-matches", "TODO", "src/main.kujo")),
+        Case("invert-count", ("-vc", "TODO", "src/main.kujo")),
+        Case("max-count-zero", ("-m0", "TODO", "src/main.kujo")),
+        Case("files-without-match", ("--files-without-match", "missing", "src/main.kujo")),
+        Case("files-with-match-null", ("-l0", "--sort=path", "TODO", "src")),
+        Case("explicit-files", ("--files", "--sort=path", "src")),
+        Case("ignore-precedence", ("--files", "--sort=path", ".")),
+        Case("ignore-no-vcs", ("--files", "--sort=path", "--no-ignore-vcs", "src")),
+        Case("ignore-no-parent", ("--files", "--sort=path", "--no-ignore-parent", "src")),
+        Case("ignore-overrides", ("--files", "--sort=path", "--no-ignore", "--ignore-dot", "src")),
+        Case("hidden-no-ignore", ("--files", "--sort=path", "--hidden", "--no-ignore", "src")),
+        Case("hidden-explicit", ("TODO", "src/.hidden")),
+        Case("glob", ("--files", "--sort=path", "-g*.kujo", "-g!bad*", "src")),
+        Case("iglob", ("--files", "--sort=path", "--iglob=*.KUJO", "src")),
+        Case("types", ("--files", "--sort=path", "--type-add=test:*.kujo", "-ttest", "src")),
+        Case("depth", ("--files", "--sort=path", "--max-depth=1", "src")),
+        Case("size", ("--files", "--sort=path", "--max-filesize=10", "src")),
+        Case("stdin", ("-n", "TODO"), b"start\nTODO\nend"),
+        Case("explicit-stdin", ("-H", "TODO", "-"), b"start\nTODO\n"),
+        Case("null-data", ("--null-data", "-no", "TODO"), b"start\0TODO\0second TODO\0"),
+        Case("null-data-literal-newlines", ("--null-data", "-o", "^TODO"), b"start\nTODO\0"),
+        Case("null-data-dot-newlines", ("--null-data", "-o", "start.TODO"), b"start\nTODO\0"),
+        Case("multiline-null-data-anchors", ("-U", "--null-data", "^TODO$", "-"), b"TODO\0a\0"),
+        Case("crlf", ("--crlf", "-nx", "TODO", "crlf")),
+        Case("crlf-literal-rejected", ("--crlf", r"\r", "crlf")),
+        Case("regex-line-terminator-class", ("-o", r"[\r\n]", "crlf")),
+        Case("multiline", ("-Un", r"TODO\nnext", "multi")),
+        Case("multiline-replace-trailing-lf", ("-Ur", "x", r"foo\n", "multiline-trailing-lf")),
+        Case("multiline-vimgrep-replace-trailing-lf", ("-U", "--vimgrep", "-r", "x", r"foo\n", "multiline-trailing-lf")),
+        Case("multiline-only-matching-trailing-lf", ("-Uo", r"foo\n", "multiline-trailing-lf")),
+        Case("multiline-only-matching-replace-trailing-lf", ("-Uor", "x", r"foo\n", "multiline-trailing-lf")),
+        Case("multiline-offset", ("-Ub", r"TODO\nnext", "multi")),
+        Case("multiline-dotall", ("-U", "--multiline-dotall", "TODO.+next", "multi")),
+        Case("utf8-bom", ("-b", "TODO", "bom")),
+        Case("utf16-bom", ("-b", "TODO", "utf16")),
+        Case("legacy-encoding", ("--encoding", "windows-1252", "café", "latin1")),
+        Case("binary-explicit", ("TODO", "binary")),
+        Case("binary-text", ("-a", "TODO", "binary")),
+        Case("invalid-utf8", ("-a", "-b", "TODO", "invalid")),
+        Case("broken-pipe-small", ("-j1", "TODO", "src/main.kujo"), broken_pipe=True),
+        Case("broken-pipe-long-line", ("-j1", "TODO", ".long-line"), broken_pipe=True),
+        Case("json", ("--json", "-C1", "TODO", "src/main.kujo"), json_lines=True),
+        Case("json-no-match", ("--json", "missing", "src/main.kujo"), json_lines=True),
+        Case("json-max-count-zero", ("--json", "-m0", "a", "-"), b"a", json_lines=True),
+        Case("json-max-count-trailing-context", ("--json", "-m1", "-A3", "^a$", "-"), b"a\nb\na\nb\nc\n", json_lines=True),
+        Case("json-invalid-utf8", ("--json", "-a", "TODO", "invalid"), json_lines=True),
+        Case("json-multiline", ("--json", "-U", r"TODO\nnext", "multi"), json_lines=True),
+        Case("json-binary-explicit", ("--json", "TODO", "binary"), json_lines=True),
+        Case("config", ("todo", "src/main.kujo"), config=True),
+        Case("config-override", ("--no-config", "todo", "src/main.kujo"), config=True),
+    ]
+
+
+def write_fixture(root):
+    files = {
+        ".git/HEAD": b"ref: refs/heads/main\n",
+        ".git/info/exclude": b"excluded.kujo\n",
+        ".gitignore": b"*.txt\n",
+        ".ignore": b"!keep.txt\nkeep.log\n",
+        ".rgignore": b"!keep.log\n",
+        "src/.hidden": b"TODO hidden\n",
+        "src/main.kujo": b"preamble\nTODO! TODO\nnext\nlowercase todo\nFIXME\nmiddle\n- leading\n-leading\nTODOISH\nTODO",
+        "src/other.kujo": b"TODO\n",
+        "src/bad.kujo": b"TODO bad\n",
+        "src/excluded.kujo": b"TODO excluded\n",
+        "src/drop.txt": b"TODO drop\n",
+        "src/keep.txt": b"TODO whitelisted\n",
+        "src/keep.log": b"TODO whitelisted\n",
+        "src/deep/nested.kujo": b"TODO nested\n",
+        "notes/plan.md": b"TODO notes\n",
+        "patterns": b"TODO\nFIXME\n",
+        "empty": b"",
+        "upper": b"ONLY\n",
+        "crlf": b"TODO\r\nnext\r\n",
+        "multi": b"before\nTODO\nnext\nlast\n",
+        "multiline-trailing-lf": b"foo\nbar\n",
+        "bom": b"\xef\xbb\xbfTODO\n",
+        "utf16": b"\xff\xfe" + "TODO\nnext\n".encode("utf-16le"),
+        "unicode": "CAFÉ\ncafÉ\nother\n".encode(),
+        "latin1": b"caf\xe9\n",
+        "binary": b"TODO\nbinary\0TODO\n",
+        "invalid": b"prefix\xffTODO\n",
+        ".long-line": b"TODO" + b"x" * 1_000_000,
+        ".rgrc": b"# A comment and blank line are ignored.\n\n--ignore-case\n--line-number\n",
+    }
+    for name, content in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+
+
+def additional_cases(root):
+    cases, skips = [], []
+    try:
+        (root / "linked.kujo").symlink_to("src/main.kujo")
+        (root / "src" / "cycle").symlink_to(".", target_is_directory=True)
+    except OSError as error:
+        skips.append({"case": "symlink selection and cycle tests", "reason": error.strerror})
+    else:
+        cases.extend([
+            Case("symlink-explicit", ("TODO", "linked.kujo")),
+            Case("symlink-do-not-follow", ("--files", "--sort=path", "-g*.kujo", ".")),
+            Case("symlink-cycle", ("--files", "-L", "--sort=path", "src")),
+        ])
+    if os.name == "posix":
+        name = b"invalid-\xff-name"
+        try:
+            with open(os.fsencode(root) + b"/" + name, "wb") as out:
+                out.write(b"TODO bytes\n")
+        except OSError as error:
+            skips.append({"case": "non-UTF-8 filename", "reason": error.strerror})
+        else:
+            path = os.fsdecode(name)
+            cases.extend([
+                Case("byte-filename", ("-H", "TODO", path)),
+                Case("byte-filename-json", ("--json", "TODO", path), json_lines=True),
+            ])
+    else:
+        skips.append({"case": "non-UTF-8 filename", "reason": "requires POSIX byte paths"})
+    return cases, skips
+
+
+def generated_cases():
+    """Bounded, seeded input and option combinations with replayable stdout/stderr."""
+    rng = random.Random(6690)
+    alphabet = (b"a", b"b", b"x", b"A", b" ", b"\n", b"\r", b"\xff", b"\0")
+    patterns = ("a+", "A?", "a|b", "x[AB]", "^b", "b$", "[a-z]+", "", r"\bA\b")
+    cases = []
+    for index in range(24):
+        opts = rng.choice(((), ("-i",), ("-S",), ("-F",), ("-i", "-s")))
+        output = rng.choice(((), ("-b",), ("-o",), ("-n", "-C1"), ("-c",), ("-v",)))
+        data = b"".join(rng.choices(alphabet, k=rng.randrange(0, 256)))
+        cases.append(Case(f"generated-{index:02}", ("-a", *opts, *output, rng.choice(patterns), "-"), data))
+    return cases
+
+
+def base_environment(root):
+    env = os.environ.copy()
+    for key in list(env):
+        if key.startswith(("RIPGREP_", "GIT_CONFIG_")) or key in ("NO_COLOR", "GREP_COLORS"):
+            env.pop(key)
+    env.update(
+        HOME=str(root), USERPROFILE=str(root), XDG_CONFIG_HOME=str(root),
+        TERM="dumb", LC_ALL="C", GIT_CONFIG_NOSYSTEM="1",
+    )
+    return env
+
+
+def normalize_json_lines(data):
+    """Retain event order, field presence and timing value types."""
+    def object_with_unique_keys(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise ValueError("duplicate JSON object member")
+        return obj
+
+    if data and not data.endswith(b"\n"):
+        raise ValueError("JSON Lines output has no final newline")
+    events = [json.loads(line, object_pairs_hook=object_with_unique_keys) for line in data.split(b"\n")[:-1]]
+    for event in events:
+        body = event.get("data", {})
+        for container, field in ((body, "elapsed_total"), (body.get("stats", {}), "elapsed")):
+            if field not in container:
+                continue
+            duration = container[field]
+            if not isinstance(duration, dict):
+                raise ValueError(f"{field} is not a timing object")
+            for key, expected in (("secs", int), ("nanos", int), ("human", str)):
+                if key in duration:
+                    if type(duration[key]) is not expected:
+                        raise ValueError(f"{field}.{key} has unexpected type")
+                    duration[key] = expected()
+    return json.dumps(events, sort_keys=True, allow_nan=False)
+
+
+def compare(case, upstream, candidate):
+    differences = []
+    if upstream.returncode != candidate.returncode:
+        differences.append("exit_status")
+    if upstream.stderr != candidate.stderr:
+        differences.append("stderr")
+    if case.json_lines:
+        try:
+            if normalize_json_lines(upstream.stdout) != normalize_json_lines(candidate.stdout):
+                differences.append("stdout_json")
+        except (ValueError, TypeError, AttributeError):
+            differences.append("stdout_invalid_json")
+    elif upstream.stdout != candidate.stdout:
+        differences.append("stdout")
+    return differences
+
+
+def encode_output(result):
+    return {
+        "exit_status": result.returncode,
+        "stdout_b64": base64.b64encode(result.stdout).decode("ascii"),
+        "stderr_b64": base64.b64encode(result.stderr).decode("ascii"),
+    }
+
+
+def execute(command, case, root, env):
+    env = env.copy()
+    if case.config:
+        env["RIPGREP_CONFIG_PATH"] = str(root / ".rgrc")
+    if case.broken_pipe:
+        read_end, write_end = os.pipe()
+        os.close(read_end)
+        try:
+            result = subprocess.run(
+                [*command, *case.args], stdin=subprocess.DEVNULL, stdout=write_end,
+                stderr=subprocess.PIPE, cwd=root, env=env, timeout=30, check=False,
+            )
+            result.stdout = b""
+            return result
+        finally:
+            os.close(write_end)
+    stdin = {"stdin": subprocess.DEVNULL} if case.stdin is None else {"input": case.stdin}
+    return subprocess.run(
+        [*command, *case.args], **stdin, capture_output=True,
+        cwd=root, env=env, timeout=30, check=False,
+    )
+
+
+def differential(commands, root, env):
+    write_fixture(root)
+    results = []
+    platform_cases, skips = additional_cases(root)
+    for case in examples() + platform_cases + generated_cases():
+        runs = {name: execute(command, case, root, env) for name, command in commands.items()}
+        differences = {
+            "kujo_grep_vs_upstream": compare(case, runs["upstream"], runs["kujo_grep"]),
+            "kujo_rg_vs_upstream": compare(case, runs["upstream"], runs["kujo_rg"]),
+            "kujo_rg_vs_kujo_grep": compare(case, runs["kujo_grep"], runs["kujo_rg"]),
+        }
+        results.append({
+            "case": case.name, "args": case.args,
+            "stdin_b64": None if case.stdin is None else base64.b64encode(case.stdin).decode("ascii"),
+            "uses_config": case.config, "compares_json": case.json_lines,
+            "broken_pipe": case.broken_pipe, "differences": differences,
+            "outputs": {name: encode_output(result) for name, result in runs.items()},
+        })
+    failed = sum(any(result["differences"].values()) for result in results)
+    return {"passing": len(results) - failed, "failing": failed, "skipped": skips, "cases": results}
+
+
+def corpus(root):
+    trees = root / "tree"
+    trees.mkdir()
+    (trees / ".ignore").write_text("ignored/\n")
+    (trees / "ignored").mkdir()
+    (trees / "ignored" / "ignored.txt").write_text("KUJO_SEARCH_NEEDLE\n")
+    common = b"another ordinary source line with several ASCII words\n"
+    rare = b"line with KUJO_SEARCH_NEEDLE and caf\xc3\xa9\n"
+    for directory in range(12):
+        parent = trees / f"scope-{directory:02}"
+        parent.mkdir()
+        for entry in range(16):
+            (parent / f"source-{entry:02}.txt").write_bytes((common * 50 + rare) * 2)
+    big = root / "large.txt"
+    with big.open("wb") as out:
+        for _ in range(32):
+            out.write(common * 10_000)
+            out.write(rare)
+    return trees, big
+
+
+def measure(command, args, stdin_path, env):
+    start = time.monotonic_ns()
+    if not hasattr(os, "wait4") or not hasattr(os, "posix_spawn"):
+        with open(stdin_path, "rb") as stdin:
+            status = subprocess.run(
+                [*command, *args], stdin=stdin, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, env=env, timeout=60, check=False,
+            ).returncode
+        return {"wall_ns": time.monotonic_ns() - start, "exit_status": status}
+
+    io_actions = [
+        (os.POSIX_SPAWN_OPEN, 0, str(stdin_path), os.O_RDONLY, 0),
+        (os.POSIX_SPAWN_OPEN, 1, os.devnull, os.O_WRONLY, 0),
+        (os.POSIX_SPAWN_OPEN, 2, os.devnull, os.O_WRONLY, 0),
+    ]
+    def timeout(_signum, _frame):
+        raise TimeoutError(f"benchmark command exceeded 60 seconds: {command[0]}")
+
+    old_handler = signal.signal(signal.SIGALRM, timeout)
+    try:
+        child = os.posix_spawn(command[0], [*command, *args], env, file_actions=io_actions)
+        signal.setitimer(signal.ITIMER_REAL, 60)
+        try:
+            _, status, usage = os.wait4(child, 0)
+        except TimeoutError:
+            try:
+                os.kill(child, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            os.wait4(child, 0)
+            raise
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, old_handler)
+    return {
+        "wall_ns": time.monotonic_ns() - start,
+        "user_seconds": usage.ru_utime, "system_seconds": usage.ru_stime,
+        "peak_rss_bytes": usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024),
+        "exit_status": os.waitstatus_to_exitcode(status),
+    }
+
+
+def benchmark(commands, root, env, repeats, warmups):
+    load_start = os.getloadavg() if hasattr(os, "getloadavg") else None
+    trees, big = corpus(root)
+    files = sorted(trees.glob("scope-*/*.txt"))
+    source_bytes = sum(path.stat().st_size for path in files)
+    repo = str(REPOSITORY)
+    scenarios = [
+        ("startup", ("-F", "absent", str(files[0])), os.devnull, files[0].stat().st_size, 1),
+        ("large-literal", ("-j1", "-Fc", "KUJO_SEARCH_NEEDLE", str(big)), os.devnull, big.stat().st_size, 1),
+        ("large-no-match", ("-j1", "-F", "not found anywhere", str(big)), os.devnull, big.stat().st_size, 1),
+        ("large-literals", ("-j1", "-Fc", "-eKUJO_SEARCH_NEEDLE", "-ecafé", str(big)), os.devnull, big.stat().st_size, 1),
+        ("large-regex", ("-j1", "-c", r"KUJO_[A-Z]+_NEEDLE", str(big)), os.devnull, big.stat().st_size, 1),
+        ("common-output", ("-j1", "-F", "ordinary", str(big)), os.devnull, big.stat().st_size, 1),
+        ("standard-input", ("-Fc", "KUJO_SEARCH_NEEDLE", "-"), big, big.stat().st_size, 1),
+        ("tree-one-thread", ("-j1", "-Fl", "--no-ignore-parent", "KUJO_SEARCH_NEEDLE", str(trees)), os.devnull, source_bytes, len(files)),
+        ("tree-four-threads", ("-j4", "-Fl", "--no-ignore-parent", "KUJO_SEARCH_NEEDLE", str(trees)), os.devnull, source_bytes, len(files)),
+        ("kujo-source-tree", ("-j1", "-Fc", "TODO", "-g*.rs", str(REPOSITORY / "src")), os.devnull, None, None),
+    ]
+    results = []
+    rng = random.Random(20261211)
+    for name, args, stdin_path, size, file_count in scenarios:
+        with open(stdin_path, "rb") as stdin:
+            stdin_bytes = stdin.read()
+        case = Case(name, args, stdin_bytes)
+        outputs = {tool: execute(command, case, REPOSITORY, env) for tool, command in commands.items()}
+        oracle = outputs["upstream"]
+        # Unsorted recursive selection may order complete file records differently.
+        # Validate the exact multiset of records and keep status and stderr strict.
+        if name.startswith("tree-") or name == "kujo-source-tree":
+            for output in outputs.values():
+                output.stdout = b"".join(sorted(output.stdout.splitlines(keepends=True)))
+        deviations = {tool: compare(case, oracle, output) for tool, output in outputs.items()}
+        result = {"name": name, "args": args, "bytes": size, "file_count": file_count, "deviations": deviations}
+        results.append(result)
+        if any(deviations.values()) or oracle.returncode not in (0, 1):
+            result["skipped"] = "commands disagree on results or oracle returned an error"
+            continue
+        result["output_bytes"] = len(oracle.stdout)
+        if name.startswith("tree-"):
+            result["files_with_matches"] = len(oracle.stdout.splitlines())
+            if result["files_with_matches"] != file_count:
+                result["skipped"] = "oracle did not search all synthetic source files"
+                continue
+        elif name in ("large-literal", "large-literals", "large-regex", "standard-input", "kujo-source-tree"):
+            result["matched_lines"] = sum(int(line.rsplit(b":", 1)[-1]) for line in oracle.stdout.splitlines())
+        else:
+            result["matched_lines"] = len(oracle.stdout.splitlines())
+        timings = {tool: [] for tool in commands}
+        tools = list(commands)
+        for iteration in range(warmups + repeats):
+            rng.shuffle(tools)
+            for tool in tools:
+                sample = measure(commands[tool], args, stdin_path, env)
+                if sample["exit_status"] != oracle.returncode:
+                    raise RuntimeError(f"{tool}: result changed during timing: {name}")
+                if iteration >= warmups:
+                    timings[tool].append(sample)
+        result["samples"] = timings
+        result["summary"] = {}
+        upstream_median = statistics.median(sample["wall_ns"] for sample in timings["upstream"])
+        for tool, samples in timings.items():
+            wall = [sample["wall_ns"] for sample in samples]
+            rss = [sample["peak_rss_bytes"] for sample in samples if "peak_rss_bytes" in sample]
+            median = statistics.median(wall)
+            result["summary"][tool] = {
+                "median_wall_ns": median, "median_relative_to_upstream": median / upstream_median,
+                "variance_wall_ns2": statistics.pvariance(wall),
+                "min_wall_ns": min(wall), "max_wall_ns": max(wall),
+                "median_peak_rss_bytes": statistics.median(rss) if rss else None,
+            }
+    return {
+        "cache": "warm", "repetitions": repeats, "warmups": warmups, "cwd": repo,
+        "load_average_start": load_start,
+        "load_average_end": os.getloadavg() if hasattr(os, "getloadavg") else None,
+        "scenarios": results,
+    }
+
+
+def host_details():
+    details = {"logical_cores": os.cpu_count()}
+    if sys.platform == "darwin":
+        for key in ("machdep.cpu.brand_string", "machdep.cpu.features", "machdep.cpu.leaf7_features", "hw.memsize"):
+            result = subprocess.run(["/usr/sbin/sysctl", "-n", key], capture_output=True, text=True, check=False)
+            if result.returncode == 0:
+                details[key] = result.stdout.strip()
+    elif sys.platform.startswith("linux"):
+        cpuinfo = Path("/proc/cpuinfo")
+        if cpuinfo.is_file():
+            for line in cpuinfo.read_text().splitlines():
+                key, sep, value = line.partition(":")
+                key = key.strip()
+                if sep and key in ("model name", "flags", "Features"):
+                    details.setdefault(key, value.strip())
+        meminfo = Path("/proc/meminfo")
+        if meminfo.is_file():
+            details["mem_total"] = meminfo.read_text().splitlines()[0]
+    return details
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("mode", choices=("differential", "benchmark"))
+    parser.add_argument("--upstream", type=Path, required=True)
+    parser.add_argument("--kujo", type=Path, help="required for differential mode and for full CLI benchmark coverage")
+    parser.add_argument("--kujo-rg", type=Path, required=True)
+    parser.add_argument("--report", type=Path, required=True)
+    parser.add_argument("--repeat", type=int, default=9)
+    parser.add_argument("--warmup", type=int, default=2)
+    parser.add_argument("--candidate-profile", default="unspecified", help="record candidate build flags/profile")
+    options = parser.parse_args()
+    if options.repeat < 1 or options.warmup < 0:
+        parser.error("--repeat must be positive and --warmup must be nonnegative")
+    if options.mode == "differential" and options.kujo is None:
+        parser.error("differential mode requires --kujo")
+    for binary in (options.upstream, options.kujo, options.kujo_rg):
+        if binary is not None and not binary.is_file():
+            parser.error(f"binary does not exist: {binary}")
+    commands = {
+        "upstream": [str(options.upstream.resolve())],
+        "kujo_rg": [str(options.kujo_rg.resolve())],
+    }
+    if options.kujo is not None:
+        commands["kujo_grep"] = [str(options.kujo.resolve()), "grep"]
+    with tempfile.TemporaryDirectory(prefix="kujo-native-search-") as directory:
+        root = Path(directory)
+        home = root / "home"
+        home.mkdir()
+        fixtures = root / "fixtures"
+        fixtures.mkdir()
+        env = base_environment(home)
+        version = subprocess.run(
+            [*commands["upstream"], "--version"], capture_output=True, check=True, env=env,
+        ).stdout
+        if version.splitlines()[0] != UPSTREAM_VERSION:
+            parser.error(f"oracle must be {UPSTREAM_VERSION.decode()}; got {version.splitlines()[0]!r}")
+        if options.mode == "benchmark":
+            report = benchmark(commands, fixtures, env, options.repeat, options.warmup)
+        else:
+            report = differential(commands, fixtures, env)
+    metadata = {
+        "kujo_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPOSITORY, text=True).strip(),
+        "kujo_worktree_clean": not subprocess.check_output(["git", "status", "--porcelain"], cwd=REPOSITORY),
+        "upstream_version": version.decode(), "candidate_profile": options.candidate_profile,
+        "platform": platform.platform(), "machine": platform.machine(),
+        "hardware": host_details(), "commands": commands,
+        "python": platform.python_version(),
+        "fixture_volume_free_bytes": shutil.disk_usage(tempfile.gettempdir()).free,
+    }
+    options.report.parent.mkdir(parents=True, exist_ok=True)
+    options.report.write_text(json.dumps({"metadata": metadata, **report}, indent=2) + "\n")
+    if options.mode == "differential":
+        print(f"{report['passing']} passed, {report['failing']} failed. Report {options.report}")
+        return int(report["failing"] > 0)
+    skipped = sum("skipped" in result for result in report["scenarios"])
+    print(f"{len(report['scenarios']) - skipped} timed, {skipped} skipped. Report {options.report}")
+    return int(skipped > 0)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

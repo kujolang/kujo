@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add experimental native search via `kujo grep`, the embedded `std.search` module, and the opt-in `rg` build target.
+
 - Validate lint exports without cloning tokens or recording unused AST spans, and avoid preparing edits for exported bindings.
 - Recognize unused standalone mutable declarations and identify obvious type mismatches from source tokens, so comments and strings do not produce type errors.
 - Apply parser nesting limits to recursive type annotations, destructuring, exported statements, and else-if clauses.
