@@ -1,4 +1,20 @@
+use cap_fs_ext::OpenOptionsSyncExt;
+use std::fs::{File, Metadata};
+use std::io;
 use std::path::{Component, Path, PathBuf};
+
+/// Open an ambient input without blocking on special files, then validate the opened handle.
+pub(crate) fn open_regular_file(path: &Path) -> io::Result<(File, Metadata)> {
+    let mut options = cap_std::fs::OpenOptions::new();
+    options.read(true).nonblock(true);
+    let file = cap_std::fs::File::open_ambient_with(path, &options, cap_std::ambient_authority())?;
+    let file = file.into_std();
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "Input must be a regular file"));
+    }
+    Ok((file, metadata))
+}
 
 fn unsafe_path_message(context: &str, raw_path: &str, reason: &str) -> String {
     format!("Unsafe {} '{}': {}", context, raw_path, reason)

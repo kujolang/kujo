@@ -40,6 +40,8 @@ regression assertions for reuse and invalidation.
 Generic type diagnostics examine tokens once, tracking nested angle brackets
 and the commas at each annotation's own depth.
 
+Unopened documents read from disk must resolve to regular files.
+
 The stdio transport limits each header block to 8 KiB, including its terminating blank line. It rejects incomplete headers and repeated `Content-Length` fields, and rejects payloads larger than 8 MiB before allocating the message buffer.
 
 Stdio dispatch is synchronous. A cancellation remembered before its matching

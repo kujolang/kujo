@@ -6,6 +6,7 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Require regular input files for editor disk reads and AI cassette replay.
 - Treat an unsuccessful workflow-pack process as a runtime error when its structured report does not report failure.
 - Discover workflow packs through native path lists, including Windows drive-letter paths.
 - Enforce the Kujo source-size limit when runtime and editor analysis load imported modules.

@@ -1189,7 +1189,7 @@ fn write_lsp_message<W: Write>(writer: &mut W, value: &Value) -> io::Result<()> 
 
 fn read_document_file(path: &Path) -> Result<String, String> {
     let read_error = |error: io::Error| format!("Failed to read '{}': {}", path.display(), error);
-    let file = fs::File::open(path).map_err(read_error)?;
+    let (file, metadata) = crate::path_security::open_regular_file(path).map_err(read_error)?;
     let limit = MAX_LSP_MESSAGE_BYTES as u64;
     let size_error = || {
         format!(
@@ -1198,7 +1198,7 @@ fn read_document_file(path: &Path) -> Result<String, String> {
             limit
         )
     };
-    if file.metadata().map_err(read_error)?.len() > limit {
+    if metadata.len() > limit {
         return Err(size_error());
     }
 
@@ -2520,6 +2520,7 @@ mod tests {
         assert_eq!(read_document_file(&path).unwrap().len(), MAX_LSP_MESSAGE_BYTES);
         file.set_len(MAX_LSP_MESSAGE_BYTES as u64 + 1).unwrap();
         assert!(read_document_file(&path).unwrap_err().contains("document exceeds maximum size"));
+        assert!(read_document_file(directory.path()).is_err());
     }
 
     #[test]

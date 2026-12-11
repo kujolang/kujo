@@ -1545,7 +1545,9 @@ fn replay_ai_cassette(
     key: &str,
 ) -> Result<Option<AiHttpResponse>, String> {
     let path = cassette_path(dir, key);
-    let contents = match fs::read_to_string(&path) {
+    let contents = match crate::path_security::open_regular_file(&path)
+        .and_then(|(file, _)| io::read_to_string(file))
+    {
         Ok(contents) => contents,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => {
@@ -4870,6 +4872,9 @@ mod tests {
     fn replay_cassette_distinguishes_missing_and_unreadable_paths() {
         let directory = tempfile::tempdir().unwrap();
         assert!(replay_ai_cassette("ai_chat", directory.path(), "absent").unwrap().is_none());
+        fs::create_dir(cassette_path(directory.path(), "directory")).unwrap();
+        let result = replay_ai_cassette("ai_chat", directory.path(), "directory");
+        assert!(matches!(result, Err(error) if error.contains("could not be read")));
         fs::write(cassette_path(directory.path(), "invalid"), [0xff]).unwrap();
         let result = replay_ai_cassette("ai_chat", directory.path(), "invalid");
         assert!(matches!(result, Err(error) if error.contains("could not be read")));

@@ -5,7 +5,6 @@ use crate::lexer::tokenize_with_file;
 use crate::parser::Parser;
 use crate::path_security;
 use crate::runtime_limits::DEFAULT_MAX_SOURCE_BYTES;
-use cap_fs_ext::OpenOptionsSyncExt;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -61,16 +60,7 @@ pub(crate) fn read_module_source(path: &Path) -> io::Result<String> {
             format!("Module source exceeds maximum allowed {limit} bytes"),
         )
     };
-    let mut options = cap_std::fs::OpenOptions::new();
-    options.read(true).nonblock(true);
-    let file = cap_std::fs::File::open_ambient_with(path, &options, cap_std::ambient_authority())?;
-    let metadata = file.metadata()?;
-    if !metadata.is_file() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "Module source must be a regular file",
-        ));
-    }
+    let (file, metadata) = path_security::open_regular_file(path)?;
     if metadata.len() > limit {
         return Err(too_large());
     }
