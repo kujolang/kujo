@@ -438,6 +438,9 @@ detached spawn now performs its body and can produce effects.
   - absolute/drive-prefixed paths are rejected,
   - symlink-resolved canonical targets must remain inside the active search root.
 - Import cycles are rejected with deterministic runtime diagnostics that include the full cycle chain (for example `Circular import detected: a -> b -> a`).
+- Imported module sources must be regular files and share the
+  `1,048,576`-byte source limit. A runtime import above the limit reports a
+  module-load error. Split larger generated modules into files within the limit.
 - Module cache behavior:
   - cache keys are scoped by package-root context plus canonical module path,
   - cached exports are reused only while module source metadata is unchanged,

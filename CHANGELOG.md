@@ -6,6 +6,7 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Enforce the Kujo source-size limit when runtime and editor analysis load imported modules.
 - Scan generic type annotations in one pass when reporting editor diagnostics.
 - Preserve project credential values byte for byte and validate the complete stdin value before storing it.
 - Bound native server TLS upgrades with a monotonic handshake deadline and preserve post-handshake socket timeouts.

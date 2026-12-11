@@ -4,9 +4,12 @@ use crate::interpreter::{Environment, Interpreter, RuntimeCapabilityPolicy, Valu
 use crate::lexer::tokenize_with_file;
 use crate::parser::Parser;
 use crate::path_security;
+use crate::runtime_limits::DEFAULT_MAX_SOURCE_BYTES;
+use cap_fs_ext::OpenOptionsSyncExt;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
@@ -48,6 +51,37 @@ struct LoadingModule {
 struct ResolvedModulePath {
     module_path: PathBuf,
     cache_key: ModuleCacheKey,
+}
+
+pub(crate) fn read_module_source(path: &Path) -> io::Result<String> {
+    let limit = DEFAULT_MAX_SOURCE_BYTES as u64;
+    let too_large = || {
+        io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("Module source exceeds maximum allowed {limit} bytes"),
+        )
+    };
+    let mut options = cap_std::fs::OpenOptions::new();
+    options.read(true).nonblock(true);
+    let file = cap_std::fs::File::open_ambient_with(path, &options, cap_std::ambient_authority())?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Module source must be a regular file",
+        ));
+    }
+    if metadata.len() > limit {
+        return Err(too_large());
+    }
+    let mut bytes = Vec::new();
+    file.take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() > DEFAULT_MAX_SOURCE_BYTES {
+        return Err(too_large());
+    }
+    String::from_utf8(bytes).map_err(|_| {
+        io::Error::new(io::ErrorKind::InvalidData, "stream did not contain valid UTF-8")
+    })
 }
 
 impl ModuleSourceState {
@@ -421,7 +455,7 @@ impl ModuleLoader {
 
         let load_result = (|| {
             let module_path = resolved_module.module_path.clone();
-            let source = fs::read_to_string(&module_path).map_err(|e| {
+            let source = read_module_source(&module_path).map_err(|e| {
                 Self::runtime_error(format!("Failed to read module '{}': {}", module_name, e))
             })?;
 
@@ -762,6 +796,35 @@ mod tests {
         }
         assert_eq!(loader.search_paths.len(), search_count);
         assert_eq!(loader.automatic_search_starts.len(), discovery_count);
+    }
+
+    #[test]
+    fn module_source_limit_accepts_exact_boundary_and_rejects_growth() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("sized_module.kujo");
+        let mut loader = ModuleLoader::new();
+        loader.add_search_path(root.path());
+        let mut source = String::from("export answer := 42\n");
+        source.push_str(&" ".repeat(DEFAULT_MAX_SOURCE_BYTES - source.len()));
+        fs::write(&path, &source).unwrap();
+        assert!(matches!(loader.get_symbol("sized_module", "answer").unwrap(), Value::Int(42)));
+
+        source.push(' ');
+        fs::write(&path, &source).unwrap();
+        let error = loader.get_symbol("sized_module", "answer").unwrap_err();
+        assert!(error.message.contains("Module source exceeds maximum allowed 1048576 bytes"));
+        assert!(loader.loading_stack.is_empty());
+        assert!(loader.loading_stack_index.is_empty());
+    }
+
+    #[test]
+    fn module_source_must_be_a_regular_file() {
+        let root = tempfile::tempdir().unwrap();
+        let error = read_module_source(root.path()).unwrap_err();
+        assert!(matches!(
+            error.kind(),
+            io::ErrorKind::InvalidData | io::ErrorKind::PermissionDenied
+        ));
     }
 
     #[test]

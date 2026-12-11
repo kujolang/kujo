@@ -3298,10 +3298,12 @@ impl TypeChecker {
     fn parsed_module(&mut self, module_name: &str) -> Option<(PathBuf, Arc<Vec<Stmt>>)> {
         let module_path = self.resolve_module_import_path(module_name)?;
         self.module_dependencies.insert(module_path.clone());
-        let source = self
-            .module_ast_cache
-            .source_override(&module_path)
-            .or_else(|| fs::read_to_string(&module_path).ok().map(Arc::<str>::from))?;
+        let source = self.module_ast_cache.source_override(&module_path).or_else(|| {
+            crate::module::read_module_source(&module_path).ok().map(Arc::<str>::from)
+        })?;
+        if source.len() > crate::runtime_limits::DEFAULT_MAX_SOURCE_BYTES {
+            return None;
+        }
         let mut hasher = DefaultHasher::new();
         source.hash(&mut hasher);
         let source_hash = hasher.finish();
@@ -5850,6 +5852,26 @@ mod tests {
             let invalid = check_source(source);
             assert!(!invalid.errors.is_empty(), "{source}");
         }
+    }
+
+    #[test]
+    fn imported_source_analysis_limits_disk_and_editor_buffers() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("sized_helper.kujo");
+        fs::write(&path, "export answer := 42\n").unwrap();
+        let path = path.canonicalize().unwrap();
+        let cache = Arc::new(ModuleAnalysisCache::default());
+        let mut checker = TypeChecker::with_module_cache(Arc::clone(&cache));
+        checker.add_search_path(root.path());
+        assert!(checker.parsed_module("sized_helper").is_some());
+
+        let oversized = " ".repeat(crate::runtime_limits::DEFAULT_MAX_SOURCE_BYTES + 1);
+        cache.set_source_override(path.clone(), Arc::from(oversized.as_str()));
+        assert!(checker.parsed_module("sized_helper").is_none());
+
+        cache.clear_source_override(&path);
+        fs::write(&path, oversized).unwrap();
+        assert!(checker.parsed_module("sized_helper").is_none());
     }
 
     #[test]
