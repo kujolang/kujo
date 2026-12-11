@@ -11,7 +11,7 @@ This document defines automation-facing contracts for Kujo CLI JSON outputs and 
 Kujo user-facing commands follow this policy:
 
 - `0`: command completed successfully
-- `1`: command completed with a generic command failure or unmet gate (for example `format --check`, `lint` errors, failed `test-run` assertions, benchmark throughput gate failures)
+- `1`: command completed with a generic command failure or unmet gate (for example failed `test-run` assertions or benchmark throughput gate failures)
 - `2`: command-line usage/argument parse error (Clap-level usage failure)
 - `3`: lexical/parser diagnostic failure
 - `4`: runtime execution/semantic failure
@@ -20,7 +20,7 @@ Kujo user-facing commands follow this policy:
 
 Notes:
 
-- Commands that intentionally gate behavior (for example format check mode) use `1` when the requested gate is not met.
+- Commands that intentionally gate behavior (for example format check mode) can define their own failure status. See each command contract.
 - For automation, treat any non-zero exit as failure unless a command-specific policy explicitly documents otherwise.
 - `tests/cli_contracts.rs` and `tests/cli_json_contracts.rs` lock these exit-code contracts.
 
@@ -69,6 +69,8 @@ The following command families are covered by schema-gating integration tests in
 
 The `--check` and `--write` flags are mutually exclusive in both output modes.
 Combining them yields usage exit code `2` before opening or changing the file.
+A formatting mismatch with `--check` returns exit code `4` and reports
+`needs_formatting` in JSON mode.
 
 Top-level object fields:
 
@@ -88,7 +90,8 @@ Top-level object fields:
 
 With `--fix`, stdout contains only the issue array, including when fixes are
 applied. The issues describe the source before the fixes, so their locations
-refer to the original input.
+refer to the original input. Error-severity issues return exit code `4`
+with the issue array on stdout.
 
 Top-level array of issue objects. Per item fields:
 

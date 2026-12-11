@@ -482,7 +482,7 @@ from src.core.math import add
 - Successful program output and successful `--json` payloads are emitted on `stdout`.
 - Exit-code categories are stable for automation:
   - `0`: success
-  - `1`: command failure or unmet gate (`format --check`, lint/test failure)
+  - `1`: command failure or unmet gate (for example a failed test)
   - `2`: command-line usage or argument parse error
   - `3`: lexer/parser diagnostic error
   - `4`: runtime semantic/execution error
