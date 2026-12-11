@@ -40,6 +40,7 @@ DEFAULTS = {
     "max-bytes": "Unlimited.",
     "max-columns": "Unlimited.",
     "max-count": "Unlimited.",
+    "max-bytes": "Unlimited.",
     "max-depth": "Unlimited.",
     "max-filesize": "Unlimited.",
     "mmap": "Automatic heuristic.",

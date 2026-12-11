@@ -98,6 +98,7 @@ pub(super) struct Config {
     pub(super) line_number: Option<bool>,
     pub(super) with_filename: Option<bool>,
     pub(super) max_count: Option<usize>,
+    pub(super) max_bytes: Option<u64>,
     pub(super) max_columns: Option<usize>,
     pub(super) max_columns_preview: bool,
     pub(super) max_depth: Option<usize>,
@@ -409,6 +410,12 @@ impl Arguments {
             }
             "replace" => config.replace = Some(string()?),
             "max-count" => config.max_count = Some(number(name, &string()?)?),
+            "max-bytes" => {
+                let value = string()?;
+                config.max_bytes = Some(
+                    value.parse().map_err(|_| format!("invalid value for --max-bytes: {value}"))?,
+                );
+            }
             "max-columns" => {
                 let limit = number(name, &string()?)?;
                 config.max_columns = (limit != 0).then_some(limit);

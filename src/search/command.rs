@@ -460,7 +460,11 @@ fn search_file(
     let start = Instant::now();
     let (source, mapped_layout): (Box<dyn Read>, bool) =
         if file.stdin { (Box::new(io::stdin().lock()), false) } else { inputs.open(&file.path)? };
-    let reader = input::reader(source, config.encoding.as_deref()).map_err(diagnostic)?;
+    let reader = input::reader(
+        source.take(config.max_bytes.unwrap_or(u64::MAX)),
+        config.encoding.as_deref(),
+    )
+    .map_err(diagnostic)?;
     let terminator = if config.null_data { 0 } else { b'\n' };
     let binary = !config.text && !config.null_data;
     let convert_binary = binary && (file.explicit || config.binary);

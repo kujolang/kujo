@@ -22,7 +22,10 @@ The default regex engine supports Unicode and avoids backtracking.
 Line mode streams input, while multiline can buffer the entire input and
 its match spans. Web encoding labels are accepted with `--encoding`. The
 automatic mode recognizes UTF-8 and UTF-16 signatures. A byte-order mark
-takes precedence over a named encoding. `--encoding none` searches raw bytes. Default binary detection uses NUL bytes.
+takes precedence over a named encoding. `--encoding none` searches raw bytes. Default binary detection uses NUL bytes. Use
+`--max-bytes` to limit the bytes read per input before text decoding. On
+compressed or preprocessed input, the limit applies to the helper's
+output.
 
 Use `-z` to stream decompressed files through codecs found on `PATH`. Kujo
 recognizes gzip, bzip2, xz, LZ4, LZMA, Brotli, Zstandard and Unix compress

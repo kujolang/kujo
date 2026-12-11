@@ -20,10 +20,10 @@
   "counts": {
     "logical_options": 108,
     "distinct_spellings": 194,
-    "implemented": 60,
+    "implemented": 61,
     "partial": 36,
-    "unsupported": 12,
-    "with_differential_fixture": 64
+    "unsupported": 11,
+    "with_differential_fixture": 65
   },
   "options": [
     {
@@ -1329,7 +1329,9 @@
           "json-multiline",
           "json-no-match",
           "json-utf16-bom-binary",
-          "json-utf16-bom-overrides-encoding"
+          "json-utf16-bom-overrides-encoding",
+          "max-bytes-decompressed",
+          "max-bytes-stdin"
         ]
       }
     },
@@ -1392,6 +1394,7 @@
           "crlf",
           "field-separators-binary",
           "line-offsets-only-matching",
+          "max-bytes-repeated",
           "max-count-match-in-trailing-context",
           "multiline",
           "null-data",
@@ -1469,12 +1472,21 @@
       "hard_conflicts": [],
       "override_behavior": "Last value or opposed switch wins.",
       "kujo": {
-        "status": "unsupported",
-        "accepted_spellings": [],
+        "status": "implemented",
+        "accepted_spellings": [
+          "--max-bytes"
+        ],
         "restricted_values": null,
         "platform_limitations": null,
-        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
-        "differential_fixtures": []
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "max-bytes-before-decoding",
+          "max-bytes-decompressed",
+          "max-bytes-multiline",
+          "max-bytes-repeated",
+          "max-bytes-stdin",
+          "max-bytes-zero"
+        ]
       }
     },
     {
@@ -1684,6 +1696,7 @@
           "json-binary-multiline-buffered",
           "json-binary-multiline-single-line",
           "json-multiline",
+          "max-bytes-multiline",
           "multiline",
           "multiline-dotall",
           "multiline-null-data-anchors",
@@ -2465,6 +2478,7 @@
           "compress-zstd",
           "compression-missing-decoder",
           "compression-overrides-preprocessor",
+          "max-bytes-decompressed",
           "preprocessor-overrides-compression"
         ]
       }
