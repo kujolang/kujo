@@ -1023,7 +1023,11 @@ pub fn parse_csv_rows(text: &str) -> Result<Value, String> {
         Closed,
     }
     let mut state = State::Start;
-    for (offset, byte) in text.bytes().enumerate() {
+    // csv::Reader treats the leading UTF-8 signature as part of the encoding.
+    let body = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let signature_bytes = text.len() - body.len();
+    for (offset, byte) in body.bytes().enumerate() {
+        let offset = offset + signature_bytes;
         state = match (state, byte) {
             (State::Start, b'"') => State::Quoted,
             (State::Quoted, b'"') => State::Closed,
@@ -3020,6 +3024,17 @@ mod tests {
             received
         });
         (format!("http://{}", address), handle)
+    }
+
+    #[test]
+    fn positional_csv_accepts_a_utf8_signature_before_a_quoted_field() {
+        let result = parse_csv_rows("\u{feff}\"first,field\",second").unwrap();
+        let json = to_json(&result).unwrap();
+        assert_eq!(json, r#"[["first,field","second"]]"#);
+        assert_eq!(
+            parse_csv_rows("\u{feff}plain\"invalid").unwrap_err(),
+            "CSV invalid quoting at byte 8"
+        );
     }
 
     #[test]

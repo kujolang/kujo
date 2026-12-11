@@ -5,8 +5,33 @@
 use super::super::persistent_queue::PersistentQueue as VecDeque;
 use crate::builtins;
 use crate::interpreter::{DictMap, IntDictMap, Interpreter, Value};
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+
+fn sort_value_order(left: &Value, right: &Value) -> Ordering {
+    fn group(value: &Value) -> u8 {
+        match value {
+            Value::Int(_) | Value::Float(_) => 0,
+            Value::Str(_) => 1,
+            _ => 2,
+        }
+    }
+    match (left, right) {
+        (Value::Int(left), Value::Int(right)) => left.cmp(right),
+        (Value::Float(left), Value::Float(right)) => {
+            left.partial_cmp(right).unwrap_or_else(|| left.is_nan().cmp(&right.is_nan()))
+        }
+        (Value::Int(left), Value::Float(right)) => {
+            Value::compare_int_float(*left, *right).unwrap_or(Ordering::Less)
+        }
+        (Value::Float(left), Value::Int(right)) => {
+            Value::compare_int_float(*right, *left).unwrap_or(Ordering::Less).reverse()
+        }
+        (Value::Str(left), Value::Str(right)) => left.as_ref().cmp(right.as_ref()),
+        _ => group(left).cmp(&group(right)),
+    }
+}
 
 const SET_INDEX_MIN_ITEMS: usize = 32;
 
@@ -699,20 +724,7 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
                 strict_arity_error("sort", 1, arg_values.len())
             } else if let Some(Value::Array(arr)) = arg_values.first() {
                 let mut sorted = (**arr).clone();
-                sorted.sort_by(|a, b| match (a, b) {
-                    (Value::Int(x), Value::Int(y)) => x.cmp(y),
-                    (Value::Float(x), Value::Float(y)) => {
-                        x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal)
-                    }
-                    (Value::Int(x), Value::Float(y)) => {
-                        Value::compare_int_float(*x, *y).unwrap_or(std::cmp::Ordering::Equal)
-                    }
-                    (Value::Float(x), Value::Int(y)) => Value::compare_int_float(*y, *x)
-                        .map(std::cmp::Ordering::reverse)
-                        .unwrap_or(std::cmp::Ordering::Equal),
-                    (Value::Str(x), Value::Str(y)) => x.as_ref().cmp(y.as_ref()),
-                    _ => std::cmp::Ordering::Equal,
-                });
+                sorted.sort_by(sort_value_order);
                 Value::Array(Arc::new(sorted))
             } else {
                 Value::Error("sort requires an array argument".to_string())
@@ -1824,6 +1836,35 @@ mod tests {
                 result
             );
         }
+    }
+
+    #[test]
+    fn sort_uses_a_consistent_order_for_mixed_values() {
+        let inputs = [
+            Value::Bool(true),
+            Value::Str(Arc::new("z".to_string())),
+            Value::Float(f64::NAN),
+            Value::Int(9_007_199_254_740_993),
+            Value::Float(9_007_199_254_740_992.0),
+            Value::Null,
+            Value::Str(Arc::new("a".to_string())),
+            Value::Float(f64::NEG_INFINITY),
+            Value::Int(3),
+        ];
+        let mut interpreter = Interpreter::new();
+        let array = Value::Array(Arc::new(inputs.to_vec()));
+        let Some(Value::Array(sorted)) = handle(&mut interpreter, "sort", &[array]) else {
+            panic!("sort did not return an array");
+        };
+        assert!(matches!(sorted[0], Value::Float(n) if n == f64::NEG_INFINITY));
+        assert!(matches!(sorted[1], Value::Int(3)));
+        assert!(matches!(sorted[2], Value::Float(n) if n == 9_007_199_254_740_992.0));
+        assert!(matches!(sorted[3], Value::Int(9_007_199_254_740_993)));
+        assert!(matches!(sorted[4], Value::Float(n) if n.is_nan()));
+        assert!(matches!(&sorted[5], Value::Str(s) if s.as_str() == "a"));
+        assert!(matches!(&sorted[6], Value::Str(s) if s.as_str() == "z"));
+        assert!(matches!(sorted[7], Value::Bool(true)));
+        assert!(matches!(sorted[8], Value::Null));
     }
 
     #[test]
