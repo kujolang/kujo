@@ -478,16 +478,72 @@ def measure(command, args, stdin_path, env):
     finally:
         signal.setitimer(signal.ITIMER_REAL, 0)
         signal.signal(signal.SIGALRM, old_handler)
-    return {
+    sample = {
         "wall_ns": time.monotonic_ns() - start,
         "user_seconds": usage.ru_utime, "system_seconds": usage.ru_stime,
-        "peak_rss_bytes": usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024),
         "exit_status": os.waitstatus_to_exitcode(status),
     }
+    if sys.platform == "darwin":
+        sample["peak_rss_bytes"] = usage.ru_maxrss
+    return sample
+
+
+def gnu_time_path(env):
+    executable = shutil.which("time", path=env.get("PATH"))
+    if executable is None:
+        return None
+    try:
+        version = subprocess.run(
+            [executable, "--version"], env=env, capture_output=True, timeout=5, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if version.returncode == 0 and b"GNU Time" in version.stdout:
+        return executable
+    return None
+
+
+def measure_linux_rss(gnu_time, command, args, stdin_path, env, report_path, expected):
+    # GNU time launches the workload from a fresh, small process. Linux
+    # wait4 on the directly Python-spawned process can include pre-exec RSS.
+    try:
+        report_path.unlink(missing_ok=True)
+        with open(stdin_path, "rb") as stdin, subprocess.Popen(
+            [gnu_time, "-q", "-f", "%M", "-o", str(report_path), "--", *command, *args],
+            stdin=stdin, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            env=env, start_new_session=True,
+        ) as child:
+            try:
+                result = child.wait(timeout=60)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(child.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                return None, "GNU time peak RSS trial exceeded 60 seconds"
+        if result != expected:
+            return None, f"GNU time exited {result}, expected workload exit {expected}"
+        rss_kib = int(report_path.read_text().strip())
+        if rss_kib <= 0:
+            return None, "GNU time did not report a positive peak RSS"
+        return rss_kib * 1024, None
+    except (OSError, ValueError) as error:
+        return None, f"GNU time peak RSS unavailable ({type(error).__name__})"
 
 
 def benchmark(commands, root, env, repeats, warmups):
     load_start = os.getloadavg() if hasattr(os, "getloadavg") else None
+    linux_time = gnu_time_path(env) if sys.platform.startswith("linux") else None
+    if linux_time:
+        rss_method = {"method": "gnu-time", "executable": linux_time, "separate_trials": True}
+    elif sys.platform == "darwin" and hasattr(os, "wait4") and hasattr(os, "posix_spawn"):
+        rss_method = {"method": "darwin-wait4", "separate_trials": False}
+    else:
+        reason = (
+            "GNU time not available on PATH" if sys.platform.startswith("linux")
+            else "no supported peak RSS collector on this platform"
+        )
+        rss_method = {"method": "unavailable", "reason": reason}
     trees, big = corpus(root)
     files = sorted(trees.glob("scope-*/*.txt"))
     source_bytes = sum(path.stat().st_size for path in files)
@@ -543,6 +599,17 @@ def benchmark(commands, root, env, repeats, warmups):
                     raise RuntimeError(f"{tool}: result changed during timing: {name}")
                 if iteration >= warmups:
                     timings[tool].append(sample)
+        if linux_time:
+            for tool, samples in timings.items():
+                for sample in samples:
+                    rss, reason = measure_linux_rss(
+                        linux_time, commands[tool], args, stdin_path, env,
+                        root / "peak-rss-kib.txt", oracle.returncode,
+                    )
+                    if reason:
+                        sample["peak_rss_unavailable"] = reason
+                    else:
+                        sample["peak_rss_bytes"] = rss
         result["samples"] = timings
         result["summary"] = {}
         upstream_median = statistics.median(sample["wall_ns"] for sample in timings["upstream"])
@@ -555,11 +622,13 @@ def benchmark(commands, root, env, repeats, warmups):
                 "variance_wall_ns2": statistics.pvariance(wall),
                 "min_wall_ns": min(wall), "max_wall_ns": max(wall),
                 "median_peak_rss_bytes": statistics.median(rss) if rss else None,
+                "peak_rss_samples": len(rss),
             }
     return {
         "cache": "warm", "repetitions": repeats, "warmups": warmups, "cwd": repo,
         "load_average_start": load_start,
         "load_average_end": os.getloadavg() if hasattr(os, "getloadavg") else None,
+        "peak_rss_measurement": rss_method,
         "scenarios": results,
     }
 
