@@ -1,8 +1,13 @@
 use std::cell::Cell;
-use std::io::{BufRead, BufReader, Read};
+use std::ffi::{OsStr, OsString};
+use std::fs::File;
+use std::io::{self, BufRead, BufReader, Read, Seek};
+use std::path::Path;
+use std::process::{Child, ChildStdout, Command, Stdio};
 
 use encoding_rs::Encoding;
 use encoding_rs_io::DecodeReaderBytesBuilder;
+use ignore::overrides::{Override, OverrideBuilder};
 
 /// Buffer a byte stream with BOM detection or an explicitly selected encoding.
 pub fn reader(input: impl Read, encoding: Option<&str>) -> Result<impl BufRead, String> {
@@ -76,5 +81,209 @@ impl<R: BufRead> BufRead for BinaryReader<'_, R> {
             self.offset += amount as u64;
         }
         self.inner.consume(amount);
+    }
+}
+
+/// Input transformations used only when requested by the command line.
+pub(super) struct SearchInputs {
+    preprocessor: Option<OsString>,
+    pre_globs: Override,
+    compressed: bool,
+}
+
+impl SearchInputs {
+    pub(super) fn new(
+        preprocessor: Option<OsString>,
+        pre_globs: &[String],
+        compressed: bool,
+    ) -> io::Result<Self> {
+        let pre_globs = if pre_globs.is_empty() {
+            Override::empty()
+        } else {
+            let mut builder = OverrideBuilder::new(std::env::current_dir()?);
+            for glob in pre_globs {
+                builder.add(glob).map_err(io::Error::other)?;
+            }
+            builder.build().map_err(io::Error::other)?
+        };
+        Ok(Self { preprocessor, pre_globs, compressed })
+    }
+
+    pub(super) fn open(&self, path: &Path) -> io::Result<Box<dyn Read>> {
+        let (mut file, _) = crate::path_security::open_regular_file(path)?;
+        if let Some(program) = &self.preprocessor {
+            if !self.pre_globs.matched(path, false).is_ignore() {
+                let mut command = Command::new(resolve_program(program)?);
+                command.arg(path).stdin(file);
+                return Ok(Box::new(ProcessInput::spawn(command, "preprocessor")?));
+            }
+        }
+        if self.compressed {
+            let named = path.file_name().and_then(|name| {
+                CODECS.iter().find(|codec| {
+                    codec.suffixes.iter().any(|suffix| name.as_encoded_bytes().ends_with(suffix))
+                })
+            });
+            if let Some(codec) = named {
+                if let Some(decoded) = codec.open(&file)? {
+                    return Ok(Box::new(decoded));
+                }
+            }
+            let mut magic = Vec::with_capacity(6);
+            (&mut file).take(6).read_to_end(&mut magic)?;
+            file.rewind()?;
+            if let Some(codec) = CODECS
+                .iter()
+                .find(|codec| !codec.magic.is_empty() && magic.starts_with(codec.magic))
+            {
+                if Some(codec.program) != named.map(|codec| codec.program) {
+                    if let Some(decoded) = codec.open(&file)? {
+                        return Ok(Box::new(decoded));
+                    }
+                }
+            }
+        }
+        Ok(Box::new(file))
+    }
+}
+
+struct Codec {
+    suffixes: &'static [&'static [u8]],
+    magic: &'static [u8],
+    program: &'static str,
+    args: &'static [&'static str],
+}
+
+impl Codec {
+    fn open(&self, file: &File) -> io::Result<Option<ProcessInput>> {
+        // The decoder consumes an already opened regular file. A pathname
+        // cannot be reinterpreted as a decoder argument or reopened as a FIFO.
+        let decoded = resolve_program(OsStr::new(self.program)).and_then(|program| {
+            let mut command = Command::new(program);
+            command.args(self.args).stdin(file.try_clone()?);
+            ProcessInput::spawn(command, "decompressor")
+        });
+        match decoded {
+            Ok(reader) => Ok(Some(reader)),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::NotFound | io::ErrorKind::PermissionDenied
+                ) =>
+            {
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        }
+    }
+}
+
+const CODECS: &[Codec] = &[
+    Codec { suffixes: &[b".gz", b".tgz"], magic: b"\x1f\x8b", program: "gzip", args: &["-dc"] },
+    Codec { suffixes: &[b".bz2", b".tbz2"], magic: b"BZh", program: "bzip2", args: &["-dc"] },
+    Codec { suffixes: &[b".xz", b".txz"], magic: b"\xfd7zXZ\0", program: "xz", args: &["-dc"] },
+    Codec { suffixes: &[b".lz4"], magic: b"\x04\x22\x4d\x18", program: "lz4", args: &["-dc"] },
+    Codec { suffixes: &[b".lzma"], magic: b"", program: "xz", args: &["--format=lzma", "-dc"] },
+    Codec { suffixes: &[b".br"], magic: b"", program: "brotli", args: &["-dc"] },
+    Codec {
+        suffixes: &[b".zst", b".zstd"],
+        magic: b"\x28\xb5\x2f\xfd",
+        program: "zstd",
+        args: &["-qdc"],
+    },
+    Codec { suffixes: &[b".Z"], magic: b"\x1f\x9d", program: "uncompress", args: &["-c"] },
+];
+
+#[cfg(not(windows))]
+fn resolve_program(program: &OsStr) -> io::Result<std::path::PathBuf> {
+    Ok(program.into())
+}
+
+#[cfg(windows)]
+fn resolve_program(program: &OsStr) -> io::Result<std::path::PathBuf> {
+    // Use an explicit path to prevent CreateProcess from preferring the
+    // current directory over PATH. Batch scripts invoke cmd.exe implicitly.
+    let mut name = std::path::PathBuf::from(program);
+    if name.extension().is_none() {
+        name.set_extension("exe");
+    }
+    if !name.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("exe")) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "expected a Windows executable (.exe)",
+        ));
+    }
+    if name.is_absolute() || name.components().count() > 1 {
+        return std::path::absolute(name);
+    }
+    if let Some(paths) = std::env::var_os("PATH") {
+        for directory in std::env::split_paths(&paths).filter(|path| !path.as_os_str().is_empty()) {
+            let candidate = directory.join(&name);
+            if candidate.is_file() {
+                return std::path::absolute(candidate);
+            }
+        }
+    }
+    Err(io::Error::new(
+        io::ErrorKind::NotFound,
+        format!("{} is unavailable on PATH", name.display()),
+    ))
+}
+
+/// Stream stdout and reap the direct child on EOF or an abandoned search.
+/// Redirect stderr to a file so stderr volume cannot deadlock the stdout pipe.
+struct ProcessInput {
+    child: Child,
+    stdout: Option<ChildStdout>,
+    stderr: File,
+    kind: &'static str,
+}
+
+impl ProcessInput {
+    fn spawn(mut command: Command, kind: &'static str) -> io::Result<Self> {
+        let stderr = tempfile::tempfile()?;
+        let mut child =
+            command.stdout(Stdio::piped()).stderr(stderr.try_clone()?).spawn().map_err(
+                |error| io::Error::new(error.kind(), format!("{kind} could not start: {error}")),
+            )?;
+        let stdout = child.stdout.take();
+        Ok(Self { child, stdout, stderr, kind })
+    }
+}
+
+impl Read for ProcessInput {
+    fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
+        let Some(stdout) = &mut self.stdout else {
+            return Ok(0);
+        };
+        if output.is_empty() {
+            return Ok(0);
+        }
+        let count = stdout.read(output)?;
+        if count == 0 {
+            self.stdout = None;
+            let status = self.child.wait()?;
+            if !status.success() {
+                self.stderr.rewind()?;
+                let mut diagnostic = Vec::new();
+                (&mut self.stderr).take(16 * 1024).read_to_end(&mut diagnostic)?;
+                return Err(io::Error::other(format!(
+                    "{} failed ({status}): {}",
+                    self.kind,
+                    String::from_utf8_lossy(&diagnostic).trim_end(),
+                )));
+            }
+        }
+        Ok(count)
+    }
+}
+
+impl Drop for ProcessInput {
+    fn drop(&mut self) {
+        self.stdout = None;
+        if !matches!(self.child.try_wait(), Ok(Some(_))) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
     }
 }

@@ -1,14 +1,17 @@
 use std::ffi::{OsStr, OsString};
+use std::fs::Metadata;
 use std::io::{self, BufWriter, IsTerminal, Read, Seek, Write};
+use std::ops::Range;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use base64::Engine as _;
+use bstr::ByteSlice;
 use rayon::prelude::*;
 use serde_json::{json, Value};
 
-use super::args::{self, Action, Case, Config, Output};
+use super::args::{self, Action, BufferMode, Case, Config, Output, SortKey};
 use super::input;
 use super::scan::{scan, MatchCase, Matcher, PatternOptions, Record, ScanOptions};
 use super::walk::{type_definitions, walk, SearchFile, WalkOptions};
@@ -26,7 +29,8 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &str) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let mut out = BufWriter::with_capacity(64 * 1024, stdout.lock());
+    let capacity = if line_buffered(&config, terminal) { 0 } else { 64 * 1024 };
+    let mut out = BufWriter::with_capacity(capacity, stdout.lock());
     match run(config, name, terminal, &mut out) {
         Ok(status) => match out.flush() {
             Ok(()) => ExitCode::from(status),
@@ -46,6 +50,14 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &str) -> ExitCode {
 
 fn diagnostic(message: impl Into<String>) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, message.into())
+}
+
+fn line_buffered(config: &Config, terminal: bool) -> bool {
+    match config.buffer {
+        BufferMode::Auto => terminal,
+        BufferMode::Line => true,
+        BufferMode::Block => false,
+    }
 }
 
 fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> io::Result<u8> {
@@ -78,8 +90,9 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
     if config.action == Action::Search && config.max_count == Some(0) {
         return Ok(1);
     }
-    let sort_path = config.sort.as_ref().is_some_and(|(kind, _)| kind == "path");
-    let reverse = config.sort.as_ref().is_some_and(|(kind, reverse)| kind == "path" && *reverse);
+    if let Some((key, _)) = config.sort {
+        check_sort_supported(key)?;
+    }
     let mut walk_options = WalkOptions {
         hidden: config.hidden,
         follow: config.follow,
@@ -97,7 +110,7 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
         one_file_system: config.one_file_system,
         max_depth: config.max_depth,
         max_filesize: config.max_filesize,
-        sorted: sort_path && !reverse,
+        sorted: config.sort == Some((SortKey::Path, false)),
         skip_stdout: config.action != Action::Files,
         stdin: true,
         ..WalkOptions::default()
@@ -118,7 +131,7 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
         .threads
         .filter(|count| *count != 0)
         .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, usize::from).min(12));
-    walk_options.terse_io_errors = threads > 1 && !sort_path && many_inputs;
+    walk_options.terse_io_errors = threads > 1 && config.sort.is_none() && many_inputs;
     let show_path = config
         .with_filename
         .unwrap_or(config.vimgrep || config.roots.len() > 1 || config.roots[0].is_dir());
@@ -149,6 +162,8 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
     if let Some(encoding) = &config.encoding {
         let _ = input::reader(io::empty(), Some(encoding)).map_err(diagnostic)?;
     }
+    let inputs =
+        input::SearchInputs::new(config.preprocessor.take(), &config.pre_globs, config.search_zip)?;
     let paths = walk(&config.roots, &walk_options).map_err(diagnostic)?;
     let mut result = Outcome::default();
     let paths = paths.filter_map(|file| match file {
@@ -168,14 +183,7 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
             None
         }
     });
-    let mut paths: Box<dyn Iterator<Item = SearchFile>> = if reverse {
-        let mut collected: Vec<_> = paths.collect();
-        collected.sort_unstable_by(|left, right| left.path.cmp(&right.path));
-        collected.reverse();
-        Box::new(collected.into_iter())
-    } else {
-        Box::new(paths)
-    };
+    let mut paths = order_paths(paths, config.sort);
     // Traversal errors are recorded outside the search workers. Keep this
     // independent of whether the consumer requests serial or parallel output.
     let color = match config.color.as_deref() {
@@ -187,11 +195,17 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
                 && std::env::var_os("TERM").as_deref() != Some(OsStr::new("dumb"))
         }
     };
-    let format = Format { show_path, lines, heading, color };
+    let format = Format {
+        show_path,
+        lines,
+        heading,
+        color,
+        line_buffered: line_buffered(&config, terminal),
+    };
     let pool = if threads > 1
-        && !sort_path
+        && config.sort.is_none()
         && !config.quiet
-        && !config.line_buffered
+        && !format.line_buffered
         && config.action == Action::Search
         && !config.roots.iter().any(|path| path.as_os_str() == "-")
         && many_inputs
@@ -211,7 +225,7 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
     } else if heading {
         Some(&b""[..])
     } else if (config.before > 0 || config.after > 0) && !config.no_context_separator {
-        Some(config.context_separator.as_deref().unwrap_or("--").as_bytes())
+        Some(config.context_separator.as_deref().unwrap_or(b"--"))
     } else {
         None
     };
@@ -229,7 +243,8 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
                     .into_par_iter()
                     .map(|file| {
                         let mut spool = tempfile::spooled_tempfile(128 * 1024);
-                        let outcome = search_file(&file, &config, format, &matcher, &mut spool);
+                        let outcome =
+                            search_file(&file, &config, &inputs, format, &matcher, &mut spool);
                         (file, outcome, spool)
                     })
                     .collect()
@@ -253,11 +268,11 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
             if config.action == Action::Files {
                 totals.found = true;
                 if !config.quiet {
-                    write_path(out, &file, &config)?;
+                    write_path(out, &file, &config, format.color)?;
                 }
             } else {
                 let mut writer = HeadedWriter::new(out, separator.filter(|_| totals.printed));
-                let outcome = search_file(&file, &config, format, &matcher, &mut writer);
+                let outcome = search_file(&file, &config, &inputs, format, &matcher, &mut writer);
                 integrate(&file, &config, outcome, &mut totals)?;
             }
             if config.quiet && !config.stats && config.output != Output::Json && totals.found {
@@ -287,6 +302,63 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
     })
 }
 
+fn timestamp(key: SortKey, metadata: &Metadata) -> io::Result<SystemTime> {
+    match key {
+        SortKey::Modified => metadata.modified(),
+        SortKey::Accessed => metadata.accessed(),
+        SortKey::Created => metadata.created(),
+        SortKey::Path => unreachable!("path sorting does not use timestamps"),
+    }
+}
+
+fn check_sort_supported(key: SortKey) -> io::Result<()> {
+    let attribute = match key {
+        SortKey::Path => return Ok(()),
+        SortKey::Modified => "last modified",
+        SortKey::Accessed => "last accessed",
+        SortKey::Created => "creation time",
+    };
+    std::env::current_exe()
+        .and_then(|path| path.metadata())
+        .and_then(|metadata| timestamp(key, &metadata))
+        .map(|_| ())
+        .map_err(|error| diagnostic(format!("sorting by {attribute} isn't supported: {error}")))
+}
+
+fn order_paths<'a>(
+    paths: impl Iterator<Item = SearchFile> + 'a,
+    order: Option<(SortKey, bool)>,
+) -> Box<dyn Iterator<Item = SearchFile> + 'a> {
+    match order {
+        None | Some((SortKey::Path, false)) => Box::new(paths),
+        Some((SortKey::Path, true)) => {
+            let mut paths: Vec<_> = paths.collect();
+            paths.sort_by(|left, right| right.path.cmp(&left.path));
+            Box::new(paths.into_iter())
+        }
+        Some((key, reverse)) => {
+            let mut paths: Vec<_> = paths
+                .map(|file| {
+                    let time =
+                        file.path.metadata().and_then(|metadata| timestamp(key, &metadata)).ok();
+                    (file, (time.is_none(), time))
+                })
+                .collect();
+            // Stable ordering preserves traversal/input order when times tie.
+            paths.sort_by(
+                |(_, left), (_, right)| {
+                    if reverse {
+                        right.cmp(left)
+                    } else {
+                        left.cmp(right)
+                    }
+                },
+            );
+            Box::new(paths.into_iter().map(|(file, _)| file))
+        }
+    }
+}
+
 fn stdin_input() -> bool {
     if io::stdin().is_terminal() {
         return false;
@@ -310,6 +382,7 @@ struct Format {
     lines: bool,
     heading: bool,
     color: bool,
+    line_buffered: bool,
 }
 
 #[derive(Default)]
@@ -347,16 +420,14 @@ fn integrate(
 fn search_file(
     file: &SearchFile,
     config: &Config,
+    inputs: &input::SearchInputs,
     format: Format,
     matcher: &Matcher,
     out: &mut impl Write,
 ) -> io::Result<Outcome> {
     let start = Instant::now();
-    let source: Box<dyn Read> = if file.stdin {
-        Box::new(io::stdin().lock())
-    } else {
-        Box::new(crate::path_security::open_regular_file(&file.path)?.0)
-    };
+    let source: Box<dyn Read> =
+        if file.stdin { Box::new(io::stdin().lock()) } else { inputs.open(&file.path)? };
     let reader = input::reader(source, config.encoding.as_deref()).map_err(diagnostic)?;
     let terminator = if config.null_data { 0 } else { b'\n' };
     let binary = !config.text && !config.null_data;
@@ -442,9 +513,9 @@ fn search_file(
                     binary_offset.unwrap_or_default()
                 )?;
             }
-            Output::Count | Output::CountMatches if found => {
+            Output::Count | Output::CountMatches if found || config.include_zero => {
                 if format.show_path {
-                    out.write_all(&path_bytes(file, config))?;
+                    styled(out, format.color, b"\x1b[35m", &path_bytes(file, config))?;
                     out.write_all(if config.null { b"\0" } else { b":" })?;
                 }
                 let count = if config.output == Output::CountMatches && !config.invert {
@@ -455,7 +526,7 @@ fn search_file(
                 writeln!(out, "{count}")?;
             }
             Output::FilesWithMatches | Output::FilesWithoutMatch if found => {
-                write_path(out, file, config)?
+                write_path(out, file, config, format.color)?
             }
             _ => {}
         }
@@ -581,8 +652,13 @@ fn path_bytes(file: &SearchFile, config: &Config) -> Vec<u8> {
     }
 }
 
-fn write_path(out: &mut impl Write, file: &SearchFile, config: &Config) -> io::Result<()> {
-    out.write_all(&path_bytes(file, config))?;
+fn write_path(
+    out: &mut impl Write,
+    file: &SearchFile,
+    config: &Config,
+    color: bool,
+) -> io::Result<()> {
+    styled(out, color, b"\x1b[35m", &path_bytes(file, config))?;
     out.write_all(if config.null { b"\0" } else { b"\n" })
 }
 
@@ -672,12 +748,20 @@ impl<W: Write> Printer<'_, '_, W> {
             && !self.config.no_context_separator
             && self.last_line.is_some_and(|last| record.line > last + 1)
         {
-            let separator = self.config.context_separator.as_deref().unwrap_or("--");
-            self.out.write_all(separator.as_bytes())?;
+            let separator = self.config.context_separator.as_deref().unwrap_or(b"--");
+            self.out.write_all(separator)?;
             self.out.write_all(&[self.options.terminator])?;
         }
         let terminator = [self.options.terminator];
         let bytes = record.bytes.strip_suffix(&terminator).unwrap_or(record.bytes);
+        let detailed = self.format.color
+            || self.config.column
+            || self.config.stats
+            || self.config.only_matching
+            || self.config.vimgrep
+            || self.config.replace.is_some();
+        let line_matches =
+            if detailed && (record.selected || self.config.invert) { record.matches } else { &[] };
         if !only
             && !self.config.vimgrep
             && record.selected
@@ -689,9 +773,18 @@ impl<W: Write> Printer<'_, '_, W> {
         {
             self.prefix(true, record.line, record.matches[0].start as u64 + 1, record.offset)?;
             let end = record.matches.last().map_or(bytes.len(), |span| bytes.len().max(span.end));
-            let expanded = self.replaced(&record.bytes[..end], record.matches);
-            self.out.write_all(&expanded)?;
-            self.out.write_all(&terminator)?;
+            let (expanded, matches) =
+                self.replaced(&record.bytes[..end], 0..end, record.matches.iter().cloned());
+            if !self.write_limited(
+                &expanded,
+                0..expanded.len(),
+                &matches,
+                line_matches.len(),
+                true,
+            )? {
+                self.out.write_all(&expanded)?;
+                self.out.write_all(&terminator)?;
+            }
         } else if only || self.config.vimgrep && record.selected && !record.matches.is_empty() {
             for span in record.matches {
                 let preceding = &bytes[..span.start.min(bytes.len())];
@@ -704,13 +797,42 @@ impl<W: Write> Printer<'_, '_, W> {
                 self.prefix(true, line, column as u64, if only { offset } else { record.offset })?;
                 if !only {
                     if self.config.replace.is_some() {
-                        let replacement = self.replaced(
-                            &record.bytes[..bytes.len().max(span.end)],
-                            std::slice::from_ref(span),
+                        let end = bytes.len().max(span.end);
+                        let (replacement, matches) = self.replaced(
+                            &record.bytes[..end],
+                            0..end,
+                            std::iter::once(span.clone()),
                         );
+                        if self.write_limited(
+                            &replacement,
+                            0..replacement.len(),
+                            &matches,
+                            line_matches.len(),
+                            true,
+                        )? {
+                            continue;
+                        }
                         self.out.write_all(&replacement)?;
                     } else {
-                        self.out.write_all(bytes)?;
+                        let matches = if self.format.color {
+                            std::slice::from_ref(span)
+                        } else {
+                            line_matches
+                        };
+                        if self.write_limited(
+                            record.bytes,
+                            0..record.bytes.len(),
+                            matches,
+                            line_matches.len(),
+                            true,
+                        )? {
+                            continue;
+                        }
+                        self.write_highlighted(
+                            record.bytes,
+                            0..bytes.len(),
+                            std::slice::from_ref(span),
+                        )?;
                     }
                 } else {
                     let expanded;
@@ -724,12 +846,27 @@ impl<W: Write> Printer<'_, '_, W> {
                     } else {
                         &record.bytes[span.clone()]
                     };
+                    let match_range = [0..matched.len()];
+                    let matches = if self.format.color { &match_range[..] } else { line_matches };
+                    if self.write_limited(
+                        matched,
+                        0..matched.len(),
+                        matches,
+                        line_matches.len(),
+                        true,
+                    )? {
+                        continue;
+                    }
                     styled(&mut self.out, self.format.color, b"\x1b[1m\x1b[31m", matched)?;
                     if matched.ends_with(&terminator) {
                         continue;
                     }
                 }
-                self.out.write_all(&terminator)?;
+                if only && self.options.crlf {
+                    self.out.write_all(b"\r\n")?;
+                } else {
+                    self.out.write_all(&terminator)?;
+                }
             }
         } else {
             let mut byte_offset = record.offset;
@@ -751,71 +888,162 @@ impl<W: Write> Printer<'_, '_, W> {
                     column as u64,
                     byte_offset,
                 )?;
+                let end = start + part.len();
+                let full_end = (end + 1).min(record.bytes.len());
                 if let Some(replacement) = self.config.replace.as_ref().filter(|_| record.selected)
                 {
-                    let mut cursor = start;
-                    let end = start + part.len();
-                    for span in
-                        record.matches.iter().filter(|span| span.start >= start && span.end <= end)
-                    {
-                        self.out.write_all(&bytes[cursor..span.start])?;
-                        self.out.write_all(&self.matcher.replace(
-                            bytes,
-                            span.start,
-                            replacement.as_bytes(),
-                        ))?;
-                        cursor = span.end;
-                    }
-                    self.out.write_all(&bytes[cursor..end])?;
-                } else if self.format.color && record.selected {
-                    let end = start + part.len();
-                    let mut cursor = start;
-                    for span in
-                        record.matches.iter().filter(|span| span.start < end && span.end > start)
-                    {
-                        let match_start = span.start.max(start);
-                        let match_end = span.end.min(end);
-                        self.out.write_all(&bytes[cursor..match_start])?;
-                        styled(
-                            &mut self.out,
+                    let contained =
+                        record.matches.iter().filter(|span| span.start >= start && span.end <= end);
+                    if self.config.max_columns.is_some() {
+                        let (expanded, matches) =
+                            self.replaced(record.bytes, start..full_end, contained.cloned());
+                        if !self.write_limited(
+                            &expanded,
+                            0..expanded.len(),
+                            &matches,
+                            line_matches.len(),
                             true,
-                            b"\x1b[1m\x1b[31m",
-                            &bytes[match_start..match_end],
-                        )?;
-                        cursor = match_end;
+                        )? {
+                            let content = expanded.strip_suffix(&terminator).unwrap_or(&expanded);
+                            self.write_highlighted(content, 0..content.len(), &matches)?;
+                            self.out.write_all(&terminator)?;
+                        }
+                    } else {
+                        let mut cursor = start;
+                        for span in contained {
+                            self.out.write_all(&bytes[cursor..span.start])?;
+                            self.out.write_all(&self.matcher.replace(
+                                bytes,
+                                span.start,
+                                replacement.as_bytes(),
+                            ))?;
+                            cursor = span.end;
+                        }
+                        self.out.write_all(&bytes[cursor..end])?;
+                        self.out.write_all(&terminator)?;
                     }
-                    self.out.write_all(&bytes[cursor..end])?;
-                } else {
-                    self.out.write_all(part)?;
+                } else if !self.write_limited(
+                    record.bytes,
+                    start..full_end,
+                    line_matches,
+                    line_matches.len(),
+                    record.selected,
+                )? {
+                    self.write_highlighted(record.bytes, start..end, line_matches)?;
+                    self.out.write_all(&terminator)?;
                 }
-                self.out.write_all(&terminator)?;
                 byte_offset += part.len() as u64 + 1;
             }
         }
         self.last_line =
             Some(record.line + record_lines(record.bytes, self.options.terminator) - 1);
-        if self.config.line_buffered {
+        if self.format.line_buffered {
             self.out.flush()?;
         }
         Ok(())
     }
 
-    fn replaced(&self, bytes: &[u8], spans: &[std::ops::Range<usize>]) -> Vec<u8> {
+    fn replaced(
+        &self,
+        bytes: &[u8],
+        line: Range<usize>,
+        spans: impl IntoIterator<Item = Range<usize>>,
+    ) -> (Vec<u8>, Vec<Range<usize>>) {
         let mut expanded = Vec::new();
-        let mut cursor = 0;
+        let mut matches = Vec::new();
+        let mut cursor = line.start;
         if let Some(replacement) = &self.config.replace {
             for span in spans {
                 expanded.extend_from_slice(&bytes[cursor..span.start]);
+                let match_start = expanded.len();
                 expanded.extend(self.matcher.replace(bytes, span.start, replacement.as_bytes()));
+                if self.config.max_columns.is_some() {
+                    matches.push(match_start..expanded.len());
+                }
                 cursor = span.end;
             }
         }
-        expanded.extend_from_slice(&bytes[cursor..]);
-        expanded
+        expanded.extend_from_slice(&bytes[cursor..line.end]);
+        (expanded, matches)
+    }
+
+    fn write_highlighted(
+        &mut self,
+        bytes: &[u8],
+        line: Range<usize>,
+        matches: &[Range<usize>],
+    ) -> io::Result<()> {
+        if !self.format.color {
+            return self.out.write_all(&bytes[line]);
+        }
+        let mut cursor = line.start;
+        for span in matches.iter().filter(|span| span.start < line.end && span.end > line.start) {
+            let start = span.start.max(line.start);
+            let end = span.end.min(line.end);
+            self.out.write_all(&bytes[cursor..start])?;
+            styled(&mut self.out, true, b"\x1b[1m\x1b[31m", &bytes[start..end])?;
+            cursor = end;
+        }
+        self.out.write_all(&bytes[cursor..line.end])
+    }
+
+    /// The omission threshold counts bytes, including a present line
+    /// terminator. A preview limit instead counts grapheme clusters.
+    fn write_limited(
+        &mut self,
+        bytes: &[u8],
+        line: Range<usize>,
+        matches: &[Range<usize>],
+        original_count: usize,
+        selected: bool,
+    ) -> io::Result<bool> {
+        let Some(limit) = self.config.max_columns.filter(|&limit| line.len() > limit) else {
+            return Ok(false);
+        };
+        if self.config.max_columns_preview {
+            let preview_end = bytes[line.clone()]
+                .grapheme_indices()
+                .nth(limit - 1)
+                .map_or(line.end, |(_, end, _)| line.start + end);
+            let mut render_end = preview_end;
+            if bytes[line.start..render_end].ends_with(&[self.options.terminator]) {
+                render_end -= 1;
+                if self.options.crlf && bytes[line.start..render_end].ends_with(b"\r") {
+                    render_end -= 1;
+                }
+            }
+            self.write_highlighted(bytes, line.start..render_end, matches)?;
+            if matches.is_empty() {
+                self.out.write_all(b" [... omitted end of long line]")?;
+            } else {
+                let remaining = matches
+                    .iter()
+                    .filter(|span| span.start >= preview_end && span.start < line.end)
+                    .count();
+                let kind = if remaining == 1 { "match" } else { "matches" };
+                write!(self.out, " [... {remaining} more {kind}]")?;
+            }
+        } else if original_count != 0 && !self.config.only_matching {
+            write!(self.out, "[Omitted long line with {original_count} matches]")?;
+        } else if selected {
+            self.out.write_all(b"[Omitted long matching line]")?;
+        } else {
+            self.out.write_all(b"[Omitted long context line]")?;
+        }
+        if self.options.crlf {
+            self.out.write_all(b"\r\n")?;
+        } else {
+            self.out.write_all(&[self.options.terminator])?;
+        }
+        Ok(true)
     }
 
     fn prefix(&mut self, selected: bool, line: u64, column: u64, offset: u64) -> io::Result<()> {
-        let delimiter = if selected { b":" } else { b"-" };
+        let delimiter = if selected {
+            self.config.field_match_separator.as_deref().unwrap_or(b":")
+        } else {
+            self.config.field_context_separator.as_deref().unwrap_or(b"-")
+        };
         if self.format.show_path && !self.format.heading {
             styled(
                 &mut self.out,
@@ -842,7 +1070,11 @@ impl<W: Write> Printer<'_, '_, W> {
             self.out.write_all(delimiter)?;
         }
         if self.config.byte_offset {
-            write!(self.out, "{offset}")?;
+            if self.format.color {
+                write!(self.out, "\x1b[0m{offset}\x1b[0m")?;
+            } else {
+                write!(self.out, "{offset}")?;
+            }
             self.out.write_all(delimiter)?;
         }
         Ok(())
@@ -877,7 +1109,7 @@ impl<W: Write> Printer<'_, '_, W> {
             }),
         )?;
         self.last_line = Some(record.line);
-        if self.config.line_buffered {
+        if self.format.line_buffered {
             self.out.flush()?;
         }
         Ok(())
@@ -909,4 +1141,130 @@ fn pcre_version(out: &mut impl Write) -> io::Result<u8> {
 #[cfg(not(feature = "search-pcre2"))]
 fn pcre_version(_: &mut impl Write) -> io::Result<u8> {
     Err(diagnostic("PCRE2 is unavailable in this build (enable search-pcre2)"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs::{File, FileTimes};
+
+    fn temp_search(config: Config, bytes: &[u8]) -> (u8, Vec<u8>) {
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        file.write_all(bytes).unwrap();
+        let mut out = Vec::new();
+        let status =
+            run(Config { roots: vec![file.path().to_owned()], ..config }, "rg", false, &mut out)
+                .unwrap();
+        (status, out)
+    }
+
+    #[test]
+    fn zero_count_does_not_change_no_match_status() {
+        let (status, stdout) = temp_search(
+            Config {
+                patterns: vec!["no match".into()],
+                output: Output::CountMatches,
+                include_zero: true,
+                ..Config::default()
+            },
+            b"one two\n",
+        );
+        assert_eq!(status, 1);
+        assert_eq!(stdout, b"0\n");
+    }
+
+    #[test]
+    fn standard_printer_applies_distinct_field_separators() {
+        let (status, stdout) = temp_search(
+            Config {
+                patterns: vec!["hit".into()],
+                line_number: Some(true),
+                field_match_separator: Some(b":>".to_vec()),
+                field_context_separator: Some(b"-|".to_vec()),
+                before: 1,
+                ..Config::default()
+            },
+            b"context\nhit\n",
+        );
+        assert_eq!(status, 0);
+        assert_eq!(stdout, b"1-|context\n2:>hit\n");
+    }
+
+    #[test]
+    fn long_line_preview_counts_extended_graphemes() {
+        let (status, stdout) = temp_search(
+            Config {
+                patterns: vec!["foo".into()],
+                max_columns: Some(3),
+                max_columns_preview: true,
+                ..Config::default()
+            },
+            "👩‍💻foo long\nfoo\nfoo".as_bytes(),
+        );
+        assert_eq!(status, 0);
+        assert_eq!(
+            stdout,
+            "👩‍💻fo [... omitted end of long line]\nfoo [... omitted end of long line]\nfoo\n"
+                .as_bytes(),
+        );
+    }
+
+    #[test]
+    fn long_line_omissions_preserve_crlf_mode() {
+        let (status, stdout) = temp_search(
+            Config {
+                patterns: vec!["foo".into()],
+                max_columns: Some(2),
+                crlf: true,
+                ..Config::default()
+            },
+            b"foo\nfoo\r\nfoo",
+        );
+        assert_eq!(status, 0);
+        assert_eq!(stdout, b"[Omitted long matching line]\r\n".repeat(3));
+    }
+
+    #[test]
+    fn only_matching_uses_crlf_after_short_matches() {
+        let (status, stdout) = temp_search(
+            Config {
+                patterns: vec!["foo".into()],
+                max_columns: Some(3),
+                only_matching: true,
+                crlf: true,
+                ..Config::default()
+            },
+            b"prefix foo barcode\r\n",
+        );
+        assert_eq!(status, 0);
+        assert_eq!(stdout, b"foo\r\n");
+    }
+
+    #[test]
+    fn timestamp_sort_keeps_tie_order_and_places_missing_times_last() {
+        let directory = tempfile::tempdir().unwrap();
+        let fixture = |name: &str, seconds: u64| {
+            let path = directory.path().join(name);
+            let file = File::create(&path).unwrap();
+            let time = SystemTime::UNIX_EPOCH + Duration::from_secs(seconds);
+            file.set_times(FileTimes::new().set_modified(time)).unwrap();
+            path
+        };
+        let newer = fixture("modified-later", 300);
+        let older = fixture("modified-earlier", 200);
+        let equal = fixture("modified-tie", 200);
+        let missing = directory.path().join("missing");
+        let ordered = |reverse| {
+            let files = [&newer, &older, &equal, &missing].into_iter().map(|path| SearchFile {
+                path: path.to_owned(),
+                explicit: true,
+                stdin: false,
+            });
+            order_paths(files, Some((SortKey::Modified, reverse)))
+                .map(|file| file.path)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ordered(false), [&older, &equal, &newer, &missing].map(PathBuf::from));
+        assert_eq!(ordered(true), [&missing, &newer, &older, &equal].map(PathBuf::from));
+    }
 }

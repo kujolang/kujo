@@ -41,6 +41,7 @@ Output and execution
   -o, --only-matching           Output each nonempty match
   -c, --count                   Count matching lines
       --count-matches           Count individual matches
+      --include-zero            Include zero counts in count output
   -l, --files-with-matches      List paths with matches
       --files-without-match     List paths without matches
       --json                   Emit JSON Lines
@@ -54,14 +55,23 @@ Output and execution
   -A, --after-context N         Show N following lines
   -B, --before-context N        Show N preceding lines
   -C, --context N               Show N lines on either side
+      --field-match-separator S  Set the delimiter in match records
+      --field-context-separator S Set the delimiter in context records
+  -M, --max-columns N           Omit long matching or context lines
+      --max-columns-preview     Preview content beyond --max-columns
   -m, --max-count N             Limit matches per file
   -j, --threads N               Set worker count
   -q, --quiet                   Suppress output and return on a match
   -a, --text                    Treat all input as text
       --binary                 Search binary files for matches
   -E, --encoding LABEL         Decode text using the given encoding
-      --sort path              Sort by path
-      --sortr path             Sort by descending path
+  -z, --search-zip             Search compressed files using decoders on PATH
+      --pre PROGRAM           Search the output of an explicit preprocessor
+      --pre-glob GLOB         Limit preprocessing to matching paths
+      --sort KEY               Sort by path, modified, accessed or created
+      --sortr KEY              Sort by the same keys in descending order
+      --line-buffered          Flush output by line
+      --block-buffered         Buffer blocks of output
       --stats                  Report search statistics
       --no-config              Ignore RIPGREP_CONFIG_PATH
       --no-messages            Suppress diagnostics for unreadable files

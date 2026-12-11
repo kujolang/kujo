@@ -566,6 +566,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a680398c10c7bc0488067c4612226ea905a85f607134b69f3068d505d58c4214"
 dependencies = [
  "memchr",
+ "regex-automata",
  "serde_core",
 ]
 
@@ -2779,6 +2780,7 @@ dependencies = [
  "apple-native-keyring-store",
  "base64 0.21.7",
  "bcrypt",
+ "bstr",
  "cap-fs-ext",
  "cap-std",
  "clap",

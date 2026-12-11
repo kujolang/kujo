@@ -107,3 +107,28 @@ fn literal_chunk_prefilter_keeps_offsets_after_split_records() {
     assert!(result.status.success(), "{:?}", result);
     assert_eq!(result.stdout, format!("60001:{offset}:literal-hit\n").as_bytes());
 }
+
+#[cfg(unix)]
+#[test]
+fn explicit_preprocessor_receives_literal_path_and_open_input() {
+    use std::os::unix::fs::PermissionsExt;
+    let directory = tempfile::tempdir().unwrap();
+    let directory = directory.path();
+    let filter = directory.join("trusted filter");
+    std::fs::write(&filter, "#!/bin/sh\nprintf '%s\n' \"$1\"\ncat\n").unwrap();
+    std::fs::set_permissions(&filter, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let name = "filename with ; punctuation.txt";
+    std::fs::write(directory.join(name), "original\n").unwrap();
+    let result = search(
+        directory,
+        &["--pre", filter.to_str().unwrap(), "--pre-glob", "*.txt", "filename|original", name],
+        None,
+    );
+    assert!(result.status.success(), "{:?}", result);
+    assert_eq!(result.stdout, format!("{name}\noriginal\n").as_bytes());
+
+    let result =
+        search(directory, &["--pre", filter.to_str().unwrap(), "--no-pre", "filename", name], None);
+    assert_eq!(result.status.code(), Some(1));
+    assert!(result.stdout.is_empty());
+}

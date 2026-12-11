@@ -24,6 +24,19 @@ its match spans. Web encoding labels are accepted with `--encoding`. The
 automatic mode recognizes UTF-8 and UTF-16 signatures. `--encoding none`
 searches raw bytes. Default binary detection uses NUL bytes.
 
+Use `-z` to stream decompressed files through codecs found on `PATH`. Kujo
+recognizes gzip, bzip2, xz, LZ4, LZMA, Brotli, Zstandard and Unix compress
+suffixes and checks supported file signatures when the name does not identify
+an available decoder. A missing decoder leaves that input eligible for raw
+search. Compressed archive contents are searched as one byte stream.
+
+Use `--pre PROGRAM` to search a trusted program's stdout and `--pre-glob GLOB`
+to restrict the inputs it receives. Kujo passes the path as one argument and
+the open input file on stdin. The most recent positive `-z` or `--pre` takes
+precedence. Kujo invokes the program directly and Windows expects an executable
+with an `.exe` extension. Standard input and ordinary search skip these
+transforms. External program error formatting can differ from ripgrep's.
+
 `--json` emits search events as JSON Lines. Match spans and offsets use
 bytes in the searched input, after decoding when applicable. JSON also
 represents strings that contain invalid UTF-8 as base64 bytes. Use the

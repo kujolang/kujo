@@ -36,6 +36,22 @@ pub(super) enum Case {
     Smart,
 }
 
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub(super) enum BufferMode {
+    #[default]
+    Auto,
+    Line,
+    Block,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum SortKey {
+    Path,
+    Modified,
+    Accessed,
+    Created,
+}
+
 #[derive(Debug, Default)]
 pub(super) struct Config {
     pub(super) action: Action,
@@ -76,11 +92,14 @@ pub(super) struct Config {
     pub(super) no_messages: bool,
     pub(super) with_heading: Option<bool>,
     pub(super) stats: bool,
-    pub(super) line_buffered: bool,
+    pub(super) buffer: BufferMode,
+    pub(super) include_zero: bool,
     pub(super) vimgrep: bool,
     pub(super) line_number: Option<bool>,
     pub(super) with_filename: Option<bool>,
     pub(super) max_count: Option<usize>,
+    pub(super) max_columns: Option<usize>,
+    pub(super) max_columns_preview: bool,
     pub(super) max_depth: Option<usize>,
     pub(super) max_filesize: Option<u64>,
     pub(super) threads: Option<usize>,
@@ -89,11 +108,16 @@ pub(super) struct Config {
     pub(super) globs: Vec<(String, bool)>,
     pub(super) type_changes: Vec<TypeChange>,
     pub(super) ignore_files: Vec<PathBuf>,
-    pub(super) sort: Option<(String, bool)>,
+    pub(super) sort: Option<(SortKey, bool)>,
     pub(super) color: Option<String>,
     pub(super) encoding: Option<String>,
-    pub(super) context_separator: Option<String>,
+    pub(super) context_separator: Option<Vec<u8>>,
     pub(super) no_context_separator: bool,
+    pub(super) field_match_separator: Option<Vec<u8>>,
+    pub(super) field_context_separator: Option<Vec<u8>>,
+    pub(super) preprocessor: Option<OsString>,
+    pub(super) pre_globs: Vec<String>,
+    pub(super) search_zip: bool,
     pub(super) replace: Option<String>,
     pub(super) path_separator: Option<u8>,
     pub(super) stdin_consumed: bool,
@@ -311,6 +335,21 @@ impl Arguments {
                 config.binary = name == "binary";
                 config.text = false;
             }
+            "pre" => {
+                let command = next()?;
+                config.preprocessor = (!command.is_empty()).then_some(command);
+                if config.preprocessor.is_some() {
+                    config.search_zip = false;
+                }
+            }
+            "no-pre" => config.preprocessor = None,
+            "pre-glob" => config.pre_globs.push(string()?),
+            "search-zip" | "no-search-zip" => {
+                config.search_zip = name == "search-zip";
+                if config.search_zip {
+                    config.preprocessor = None;
+                }
+            }
             "text" | "no-text" => {
                 config.text = name == "text";
                 config.binary = false;
@@ -339,21 +378,25 @@ impl Arguments {
             "only-matching" => config.only_matching = true,
             "vimgrep" => config.vimgrep = true,
             "stats" | "no-stats" => config.stats = name == "stats",
-            "line-buffered" | "no-line-buffered" => config.line_buffered = name == "line-buffered",
+            "line-buffered" => config.buffer = BufferMode::Line,
+            "block-buffered" => config.buffer = BufferMode::Block,
+            "no-line-buffered" | "no-block-buffered" => config.buffer = BufferMode::Auto,
+            "include-zero" | "no-include-zero" => config.include_zero = name == "include-zero",
             "no-config" => self.no_config = true,
             "after-context" => self.after = Some(number(name, &string()?)?),
             "before-context" => self.before = Some(number(name, &string()?)?),
             "context" => self.context = Some(number(name, &string()?)?),
             "context-separator" => {
                 config.no_context_separator = false;
-                let separator = unescape(&string()?);
-                config.context_separator = Some(String::from_utf8(separator).map_err(|_| {
-                    "--context-separator currently requires a UTF-8 separator".to_owned()
-                })?);
+                config.context_separator = Some(unescape(&string()?));
             }
             "no-context-separator" => {
                 config.context_separator = None;
                 config.no_context_separator = true;
+            }
+            "field-match-separator" => config.field_match_separator = Some(unescape(&string()?)),
+            "field-context-separator" => {
+                config.field_context_separator = Some(unescape(&string()?));
             }
             "path-separator" => {
                 let separator = unescape(&string()?);
@@ -365,6 +408,13 @@ impl Arguments {
             }
             "replace" => config.replace = Some(string()?),
             "max-count" => config.max_count = Some(number(name, &string()?)?),
+            "max-columns" => {
+                let limit = number(name, &string()?)?;
+                config.max_columns = (limit != 0).then_some(limit);
+            }
+            "max-columns-preview" | "no-max-columns-preview" => {
+                config.max_columns_preview = name == "max-columns-preview";
+            }
             "max-depth" | "maxdepth" => config.max_depth = Some(number(name, &string()?)?),
             "max-filesize" => config.max_filesize = Some(size(&string()?)?),
             "threads" => {
@@ -396,11 +446,14 @@ impl Arguments {
                 let key = string()?;
                 config.sort = match key.as_str() {
                     "none" => None,
-                    "path" => Some((key, name == "sortr")),
-                    _ => return Err(format!("sort key {key:?} is unavailable in this build")),
+                    "path" => Some((SortKey::Path, name == "sortr")),
+                    "modified" => Some((SortKey::Modified, name == "sortr")),
+                    "accessed" => Some((SortKey::Accessed, name == "sortr")),
+                    "created" => Some((SortKey::Created, name == "sortr")),
+                    _ => return Err(format!("choice '{key}' is unrecognized")),
                 }
             }
-            "sort-files" => config.sort = Some(("path".into(), false)),
+            "sort-files" => config.sort = Some((SortKey::Path, false)),
             "no-sort-files" => config.sort = None,
             _ => return Err(format!("unsupported or unrecognized flag --{name}")),
         }
@@ -922,7 +975,7 @@ mod tests {
         assert!(parse(&["--path-separator", "é", "foo"]).is_err());
         assert!(parse(&["--json=false", "foo"]).is_err());
         assert!(parse(&["--max-filesize", "18446744073709551615G", "foo"]).is_err());
-        assert!(parse(&["--sort=modified", "foo"]).is_err());
+        assert!(parse(&["--sort=unexpected", "foo"]).is_err());
         assert!(parse(&["--engine=missing", "foo"]).is_err());
     }
 
@@ -934,6 +987,70 @@ mod tests {
         assert_eq!(pcre2.engine, RegexEngine::Pcre2);
         let auto = parse(&["-P", "--engine=auto", "foo"]).unwrap();
         assert_eq!(auto.engine, RegexEngine::Auto);
+    }
+
+    #[test]
+    fn output_limits_sorting_and_buffering_use_last_setting() {
+        let config = parse(&[
+            "-M7",
+            "--max-columns-preview",
+            "--no-max-columns-preview",
+            "--include-zero",
+            "--line-buffered",
+            "--block-buffered",
+            "--sortr=modified",
+            "foo",
+        ])
+        .unwrap();
+        assert_eq!(config.max_columns, Some(7));
+        assert!(!config.max_columns_preview);
+        assert!(config.include_zero);
+        assert_eq!(config.buffer, BufferMode::Block);
+        assert_eq!(config.sort, Some((SortKey::Modified, true)));
+
+        let config = parse(&[
+            "--no-block-buffered",
+            "--no-include-zero",
+            "--sort=created",
+            "-M9",
+            "-M0",
+            "foo",
+        ])
+        .unwrap();
+        assert_eq!(config.buffer, BufferMode::Auto);
+        assert_eq!(config.sort, Some((SortKey::Created, false)));
+        assert_eq!(config.max_columns, None);
+        assert!(!config.include_zero);
+    }
+
+    #[test]
+    fn separators_preserve_arbitrary_escaped_bytes() {
+        let config = parse(&[
+            r"--field-match-separator=\t",
+            r"--field-context-separator=\x00",
+            r"--context-separator=\xFF",
+            "foo",
+        ])
+        .unwrap();
+        assert_eq!(config.field_match_separator.as_deref(), Some(&b"\t"[..]));
+        assert_eq!(config.field_context_separator.as_deref(), Some(&b"\0"[..]));
+        assert_eq!(config.context_separator.as_deref(), Some(&b"\xff"[..]));
+    }
+
+    #[test]
+    fn preprocessors_and_decompression_are_mutually_exclusive() {
+        let config = parse(&["-z", "--pre=command", "--pre-glob=*.p", "foo"]).unwrap();
+        assert_eq!(config.preprocessor, Some("command".into()));
+        assert_eq!(config.pre_globs, ["*.p"]);
+        assert!(!config.search_zip);
+
+        let config = parse(&["--pre=command", "-z", "--no-search-zip", "foo"]).unwrap();
+        assert_eq!(config.preprocessor, None);
+        assert!(!config.search_zip);
+
+        let config = parse(&["-z", "--pre=", "foo"]).unwrap();
+        assert_eq!(config.preprocessor, None);
+        assert!(config.search_zip);
     }
 
     #[test]

@@ -5,7 +5,7 @@ use aho_corasick::{AhoCorasick, MatchKind};
 use memchr::{memchr, memchr_iter};
 use regex_automata::{meta::Regex, Input};
 use regex_syntax::ast::{self, Ast, ClassSetItem};
-use regex_syntax::hir::HirKind;
+use regex_syntax::hir::{literal::Extractor, HirKind};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum MatchCase {
@@ -56,7 +56,10 @@ pub enum RegexEngine {
 enum Engine {
     Never,
     Literals(AhoCorasick),
-    Regex(Regex),
+    Regex {
+        matcher: Regex,
+        prefixes: Option<AhoCorasick>,
+    },
     #[cfg(feature = "search-pcre2")]
     Pcre2(pcre2::bytes::Regex),
 }
@@ -158,6 +161,26 @@ impl Matcher {
                 nodes.extend(node.kind().subs());
             }
         }
+        // A finite prefix set is required by every match, even in the presence
+        // of anchors or Unicode. It can rule out complete records without
+        // treating the buffer as a single regex haystack.
+        let prefixes = if options.multiline {
+            None
+        } else {
+            let sequence = Extractor::new().extract(&hir);
+            sequence
+                .literals()
+                .filter(|literals| {
+                    !literals.is_empty()
+                        && literals.iter().all(|literal| literal.as_bytes().len() >= 2)
+                })
+                .and_then(|literals| {
+                    AhoCorasick::builder()
+                        .match_kind(MatchKind::LeftmostFirst)
+                        .build(literals.iter().map(|literal| literal.as_bytes()))
+                        .ok()
+                })
+        };
         Regex::builder()
             .configure(
                 Regex::config()
@@ -166,8 +189,16 @@ impl Matcher {
                     .nfa_size_limit(Some(10 * 1024 * 1024)),
             )
             .build_from_hir(&hir)
-            .map(Engine::Regex)
+            .map(|matcher| Engine::Regex { matcher, prefixes })
             .map_err(|error| error.to_string())
+    }
+
+    fn prefilter(&self) -> Option<&AhoCorasick> {
+        match &self.engine {
+            Engine::Literals(matcher) => Some(matcher),
+            Engine::Regex { prefixes, .. } => prefixes.as_ref(),
+            _ => None,
+        }
     }
 
     #[cfg(feature = "search-pcre2")]
@@ -247,7 +278,7 @@ impl Matcher {
                 limit,
                 matcher.find_iter(input).map(|matched| matched.start()..matched.end()),
             ),
-            Engine::Regex(matcher) => extend(
+            Engine::Regex { matcher, .. } => extend(
                 spans,
                 limit,
                 matcher.find_iter(input).map(|matched| matched.start()..matched.end()),
@@ -276,7 +307,7 @@ impl Matcher {
             return Vec::new();
         }
         match &self.engine {
-            Engine::Regex(matcher) => {
+            Engine::Regex { matcher, .. } => {
                 let mut captures = matcher.create_captures();
                 matcher.captures(Input::new(input).span(start..input.len()), &mut captures);
                 let Some(pattern) = captures.pattern() else {
@@ -319,7 +350,7 @@ impl Matcher {
     }
 
     pub(super) fn replace(&self, matched_line: &[u8], start: usize, replacement: &[u8]) -> Vec<u8> {
-        if let Engine::Regex(regex) = &self.engine {
+        if let Engine::Regex { matcher: regex, .. } = &self.engine {
             let mut captures = regex.create_captures();
             regex.captures(Input::new(matched_line).span(start..matched_line.len()), &mut captures);
             return captures.interpolate_bytes(matched_line, replacement);
@@ -453,7 +484,7 @@ pub struct ScanOptions {
     /// Limit spans per line, or across the whole input for multiline matching.
     pub max_submatches_per_record: Option<usize>,
     pub skip_binary: bool,
-    /// Omit unselected records from the visitor for eligible literal searches.
+    /// Omit proven unselected records from the visitor when a prefix filter is available.
     pub skip_unmatched_records: bool,
     pub crlf: bool,
 }
@@ -552,17 +583,20 @@ pub fn scan(
             cursor = end;
         }
         if options.skip_unmatched_records && !options.invert {
-            if let Engine::Literals(literal) = &matcher.engine {
-                if !literal.is_match(&buffer[cursor..]) {
-                    if let Some(end) = memchr::memrchr(options.terminator, &buffer[cursor..]) {
-                        let consumed = end + cursor + 1;
-                        let skipped = &buffer[cursor..consumed];
-                        stats.bytes += skipped.len() as u64;
-                        line += memchr_iter(options.terminator, skipped).count() as u64;
-                        pending.extend_from_slice(&buffer[consumed..]);
-                        reader.consume(length);
-                        continue;
-                    }
+            if let Some(prefilter) = matcher.prefilter() {
+                let remainder = &buffer[cursor..];
+                let candidate = prefilter.find(remainder);
+                let start = candidate.map_or(remainder.len(), |matched| matched.start());
+                if let Some(end) = memchr::memrchr(options.terminator, &remainder[..start]) {
+                    let skipped = &remainder[..=end];
+                    stats.bytes += skipped.len() as u64;
+                    line += memchr_iter(options.terminator, skipped).count() as u64;
+                    cursor += skipped.len();
+                }
+                if candidate.is_none() && !remainder.is_empty() {
+                    pending.extend_from_slice(&buffer[cursor..]);
+                    reader.consume(length);
+                    continue;
                 }
             }
         }
@@ -674,4 +708,49 @@ fn scan_multiline(
         line += lines;
     }
     Ok(stats)
+}
+
+#[cfg(test)]
+mod prefix_tests {
+    use super::*;
+    use std::io::BufReader;
+
+    #[test]
+    fn prefix_filter_preserves_selected_records_across_chunks() {
+        let input = b"other\n\xffbad\nfoo 7\nxyz\nfoo 8\r\nfoo 9";
+        for pattern in [r"foo [0-9]", r"\A(foo [0-9])\z", r"xyz|foo [0-9]", r"foo|[0-9]*"] {
+            let matcher = Matcher::compile(
+                &[pattern.into()],
+                &PatternOptions { crlf: true, ..PatternOptions::default() },
+            )
+            .unwrap();
+            for capacity in 1..=input.len() {
+                let collect = |skip_unmatched_records| {
+                    let mut selected = Vec::new();
+                    let stats = scan(
+                        BufReader::with_capacity(capacity, &input[..]),
+                        &matcher,
+                        &ScanOptions {
+                            crlf: true,
+                            skip_unmatched_records,
+                            ..ScanOptions::default()
+                        },
+                        |record| {
+                            if record.selected {
+                                selected.push((
+                                    record.line,
+                                    record.offset,
+                                    record.matches.to_vec(),
+                                ));
+                            }
+                            Ok(ControlFlow::Continue(()))
+                        },
+                    )
+                    .unwrap();
+                    (selected, stats)
+                };
+                assert_eq!(collect(true), collect(false), "{pattern}, capacity {capacity}");
+            }
+        }
+    }
 }
