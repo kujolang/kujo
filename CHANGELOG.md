@@ -8,6 +8,7 @@ This file records user-visible changes to Kujo, following
 
 - Preserve exported and interpolated bindings, avoid name collisions, and target identifier spans without changing line endings in lint autofixes.
 - Keep `lint --fix --json` stdout to one issue array and reject conflicting formatter check and write flags before touching files.
+- Publish each `kujo init` starter file atomically without replacing an existing path.
 - Require regular input files for editor disk reads and AI cassette replay.
 - Treat an unsuccessful workflow-pack process as a runtime error when its structured report does not report failure.
 - Discover workflow packs through native path lists, including Windows drive-letter paths.

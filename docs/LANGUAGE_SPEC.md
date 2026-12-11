@@ -462,6 +462,8 @@ from src.core.math import add
 ### 5.11 Package workflow and lockfile determinism
 
 - `kujo init` creates a package manifest (`kujo.toml`) and a starter source layout.
+  It publishes each generated file without replacing an existing path, including
+  when multiple invocations initialize the same directory.
 - `kujo package-add <name> --version <range>` updates dependency declarations in the manifest and preserves comments and other project metadata.
   It serializes edits in the resolved manifest directory via the persistent
   `.kujo-package-add.lock` file and publishes each change atomically. The

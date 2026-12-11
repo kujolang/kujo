@@ -40,6 +40,37 @@ fn parse_stdout_json(output: &Output) -> Value {
 }
 
 #[test]
+fn concurrent_init_creates_complete_files_and_preserves_existing_content() {
+    let root = tempfile::tempdir().unwrap();
+    let manifest = root.path().join("kujo.toml");
+    let entry = root.path().join("src/main.kujo");
+    let children: Vec<_> = ["first", "second"]
+        .into_iter()
+        .map(|name| {
+            Command::new(kujo_binary())
+                .current_dir(root.path())
+                .args(["init", "--name", name])
+                .stdout(std::process::Stdio::null())
+                .spawn()
+                .unwrap()
+        })
+        .collect();
+    for mut child in children {
+        assert!(child.wait().unwrap().success());
+    }
+    let contents = fs::read_to_string(&manifest).unwrap();
+    let package = kujo::package_workflow::parse_manifest(&contents).unwrap().package;
+    assert!(matches!(package.name.as_str(), "first" | "second"));
+    assert_eq!(fs::read_to_string(&entry).unwrap(), "print(\"Hello from Kujo\")\n");
+
+    fs::write(&entry, "print(\"Existing\")\n").unwrap();
+    let result = run_kujo(&["init", "--name", "third"], root.path());
+    assert!(result.status.success());
+    assert_eq!(fs::read_to_string(&manifest).unwrap(), contents);
+    assert_eq!(fs::read_to_string(&entry).unwrap(), "print(\"Existing\")\n");
+}
+
+#[test]
 fn package_add_preserves_project_metadata_and_dependency_comments() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("kujo.toml");

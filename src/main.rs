@@ -1118,6 +1118,30 @@ fn report_run_runtime_error_and_exit(
 
 const PACKAGE_ADD_LOCK_NAME: &str = ".kujo-package-add.lock";
 
+fn initialize_project_file(path: &Path, content: &str) -> std::io::Result<()> {
+    use std::io::Write;
+
+    if path.try_exists()? {
+        return Ok(());
+    }
+    let directory = path.parent().expect("initialization path has a parent");
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(".kujo-init-");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(fs::Permissions::from_mode(0o666));
+    }
+    let mut staged = builder.tempfile_in(directory)?;
+    staged.write_all(content.as_bytes())?;
+    staged.as_file().sync_all()?;
+    match staged.persist_noclobber(path) {
+        Ok(_) => Ok(()),
+        Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+        Err(error) => Err(error.error),
+    }
+}
+
 fn lock_package_manifest(path: &Path) -> std::io::Result<(fs::File, fs::File)> {
     use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt, OpenOptionsSyncExt};
     use cap_std::fs::{Dir, OpenOptions};
@@ -2125,20 +2149,12 @@ async fn async_main(cli: Option<Cli>) {
                 std::process::exit(CliExitCode::IoError.code());
             }
 
-            let manifest_path = project_dir.join("kujo.toml");
-            if !manifest_path.exists() {
-                let manifest = package_workflow::default_manifest(&package_name);
-                if let Err(err) = std::fs::write(&manifest_path, manifest) {
-                    eprintln!("Failed to write '{}': {}", manifest_path.display(), err);
-                    std::process::exit(CliExitCode::IoError.code());
-                }
-            }
-
-            let main_source_path = src_dir.join("main.kujo");
-            if !main_source_path.exists() {
-                if let Err(err) = std::fs::write(&main_source_path, "print(\"Hello from Kujo\")\n")
-                {
-                    eprintln!("Failed to write '{}': {}", main_source_path.display(), err);
+            for (path, content) in [
+                (project_dir.join("kujo.toml"), package_workflow::default_manifest(&package_name)),
+                (src_dir.join("main.kujo"), "print(\"Hello from Kujo\")\n".to_string()),
+            ] {
+                if let Err(err) = initialize_project_file(&path, &content) {
+                    eprintln!("Failed to write '{}': {}", path.display(), err);
                     std::process::exit(CliExitCode::IoError.code());
                 }
             }
