@@ -16,8 +16,8 @@ pub fn diagnose_with_analysis(analysis: &AnalyzedProgram) -> Vec<Diagnostic> {
 
     diagnostics.extend(analysis.lexer_diagnostics.iter().map(to_lsp_diagnostic));
     diagnostics.extend(analysis.parser_diagnostics.iter().map(to_lsp_parse_diagnostic));
-    diagnostics.extend(check_delimiter_balance(&tokens));
-    diagnostics.extend(check_type_annotation_syntax(&tokens));
+    diagnostics.extend(check_delimiter_balance(tokens));
+    diagnostics.extend(check_type_annotation_syntax(tokens));
     diagnostics.extend(analysis.semantic_diagnostics.iter().map(|error| {
         let (line, column) = semantic_location(error, tokens);
         let mut diagnostic = Diagnostic::new(
@@ -179,65 +179,55 @@ fn check_delimiter_balance(tokens: &[Token]) -> Vec<Diagnostic> {
 
 fn check_type_annotation_syntax(tokens: &[Token]) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-
-    for (index, token) in tokens.iter().enumerate() {
-        if !is_symbol(token, "Result") && !is_symbol(token, "Option") {
-            continue;
-        }
-
-        if !matches!(
-            tokens.get(index + 1).map(|token| &token.kind),
-            Some(TokenKind::Operator(op)) if op == "<"
-        ) {
-            continue;
-        }
-
-        let mut depth = 0usize;
-        let mut saw_top_level_comma = false;
-        let mut closed = false;
-
-        for generic_token in tokens.iter().skip(index + 1) {
-            match &generic_token.kind {
-                TokenKind::Operator(op) if op == "<" => depth += 1,
-                TokenKind::Operator(op) if op == ">" => {
-                    depth = depth.saturating_sub(1);
-                    if depth == 0 {
-                        closed = true;
-                        break;
-                    }
+    let mut openings = Vec::new();
+    for (previous, current) in tokens.iter().zip(tokens.iter().skip(1)) {
+        match &current.kind {
+            TokenKind::Operator(op) if op == "<" => {
+                let annotation = (is_symbol(previous, "Result") || is_symbol(previous, "Option"))
+                    .then_some(previous);
+                if annotation.is_some() || !openings.is_empty() {
+                    openings.push((annotation, false));
                 }
-                TokenKind::Punctuation(',') if depth == 1 => {
-                    saw_top_level_comma = true;
-                }
-                _ => {}
             }
+            TokenKind::Operator(op) if op == ">" => {
+                if let Some((Some(annotation), saw_comma)) = openings.pop() {
+                    diagnostics.extend(type_annotation_diagnostic(annotation, saw_comma, true));
+                }
+            }
+            TokenKind::Punctuation(',') => {
+                if let Some((_, saw_comma)) = openings.last_mut() {
+                    *saw_comma = true;
+                }
+            }
+            _ => {}
         }
-
-        if is_symbol(token, "Result") && !saw_top_level_comma {
-            diagnostics.push(
-                Diagnostic::new(
-                    DIAGNOSTIC_CODE_LSP,
-                    DiagnosticSeverity::Error,
-                    DiagnosticSubsystem::Lsp,
-                    "Expected ',' in Result<T, E> type",
-                )
-                .with_location(None, token.line, token.column),
-            );
-        } else if !closed {
-            let type_name = if is_symbol(token, "Result") { "Result<T, E>" } else { "Option<T>" };
-            diagnostics.push(
-                Diagnostic::new(
-                    DIAGNOSTIC_CODE_LSP,
-                    DiagnosticSeverity::Error,
-                    DiagnosticSubsystem::Lsp,
-                    format!("Expected '>' in {} type", type_name),
-                )
-                .with_location(None, token.line, token.column),
-            );
+    }
+    for (annotation, saw_comma) in openings {
+        if let Some(annotation) = annotation {
+            diagnostics.extend(type_annotation_diagnostic(annotation, saw_comma, false));
         }
     }
 
     diagnostics
+}
+
+fn type_annotation_diagnostic(token: &Token, saw_comma: bool, closed: bool) -> Option<Diagnostic> {
+    let is_result = is_symbol(token, "Result");
+    let message = match (is_result, saw_comma, closed) {
+        (true, false, _) => "Expected ',' in Result<T, E> type",
+        (true, true, false) => "Expected '>' in Result<T, E> type",
+        (false, _, false) => "Expected '>' in Option<T> type",
+        _ => return None,
+    };
+    Some(
+        Diagnostic::new(
+            DIAGNOSTIC_CODE_LSP,
+            DiagnosticSeverity::Error,
+            DiagnosticSubsystem::Lsp,
+            message,
+        )
+        .with_location(None, token.line, token.column),
+    )
 }
 
 fn is_symbol(token: &Token, name: &str) -> bool {
@@ -294,6 +284,31 @@ mod tests {
                 && diagnostic.message.contains("Expected ')'")
                 && diagnostic.code == "KUJOPARSE001"
         }));
+    }
+
+    #[test]
+    fn nested_type_diagnostics_keep_commas_at_their_own_depth() {
+        let source =
+            "Result<Result<int, string> >\nOption<Result<int> >\nOption<Result<int, string";
+        let diagnostics = diagnose(source);
+        let messages: Vec<_> = diagnostics
+            .iter()
+            .filter(|diagnostic| {
+                diagnostic.message.ends_with(" type")
+                    && (diagnostic.message.starts_with("Expected ',' in Result")
+                        || diagnostic.message.starts_with("Expected '>' in"))
+            })
+            .map(|diagnostic| (diagnostic.line, diagnostic.message.as_str()))
+            .collect();
+        assert_eq!(
+            messages,
+            [
+                (1, "Expected ',' in Result<T, E> type"),
+                (2, "Expected ',' in Result<T, E> type"),
+                (3, "Expected '>' in Option<T> type"),
+                (3, "Expected '>' in Result<T, E> type"),
+            ]
+        );
     }
 
     #[test]
