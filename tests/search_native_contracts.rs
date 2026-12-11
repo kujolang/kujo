@@ -193,3 +193,52 @@ fn stdin_search_streams_binary_safe_records_in_both_runtime_modes() {
         assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     }
 }
+
+#[test]
+fn native_before_context_drops_inverted_match_metadata_and_bounds_retained_bytes() {
+    support::success(
+        r#"
+        from std.search import compile, collect_matches
+        let text := repeat(repeat("a", 4096) + "\n", 24) + "keep\n"
+        let result := collect_matches(text, compile("a", {"fixed": true}), {"invert": true, "before": 24}, 25)
+        assert_equal(result["truncated"], false)
+        assert_equal(result["statistics"]["matches"], 0)
+        assert_equal(len(result["records"]), 25)
+        assert_equal(result["records"][0]["kind"], "context")
+        assert_equal(result["records"][0]["submatches"], [])
+        assert_equal(result["records"][23]["submatches"], [])
+        assert_equal(result["records"][24]["kind"], "match")
+        "#,
+    );
+    support::failure(
+        r#"
+        from std.search import compile, visit
+        let text := repeat(repeat("a", 809999) + "\n", 10) + "needle\n"
+        func accept(event) { throw "unexpected match over before-context budget" }
+        visit(text, compile("needle", {"fixed": true}), {"before": 10000}, accept)
+        "#,
+        "search before-context memory limit exceeded",
+    );
+}
+
+#[test]
+fn collect_matches_charges_capture_metadata_to_its_retention_budget() {
+    support::success(
+        r#"
+        from std.search import compile, collect_matches
+        let pattern := compile("(?<letter>a)", {})
+        let text := repeat(repeat("a", 32) + "\n", 100)
+        let result := collect_matches(text, pattern, {"captures": true}, 100)
+        let retained := len(result["records"])
+        assert(retained > 0 && retained < 100)
+        assert_equal(result["truncated"], true)
+        assert_equal(result["statistics"]["stopped"], true)
+        assert_equal(result["statistics"]["matched_lines"], retained + 1)
+        assert_equal(result["records"][0]["submatches"][0]["groups"][1]["name"], "letter")
+        let oversized := collect_matches(repeat("a", 3000), pattern, {"captures": true}, 2)
+        assert_equal(oversized["truncated"], true)
+        assert_equal(len(oversized["records"]), 0)
+        assert_equal(oversized["statistics"]["matches"], 3000)
+        "#,
+    );
+}

@@ -31,6 +31,7 @@ const MAX_PATTERN_COUNT: usize = 1024;
 const DEFAULT_SCAN_BYTES: u64 = 64 << 20;
 const DEFAULT_WALK_FILES: u64 = 100_000;
 const MAX_CONTEXT_RECORDS: u64 = 10_000;
+const NATIVE_BEFORE_CONTEXT_BYTES: usize = 8 * 1024 * 1024;
 const MAX_SUBMATCHES_PER_RECORD: usize = 100_000;
 const MAX_CAPTURE_GROUPS_PER_RECORD: usize = 100_000;
 const MATCH_OPTIONS: &[&str] = &[
@@ -477,7 +478,9 @@ fn scan_reader(
     let mut stopped = false;
     let mut selected = 0;
     let mut matches = 0;
-    let mut context = Context::new(before as usize, after as usize, limit);
+    let mut context = Context::new(before as usize, after as usize, limit)
+        .bounded_before(NATIVE_BEFORE_CONTEXT_BYTES)
+        .map_err(|failure| error(failure.to_string()))?;
     let stats = scan(reader, &matcher, &scan_options, |record| {
         budget.check()?;
         let emit = |record: Record<'_>| {

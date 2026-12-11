@@ -29,7 +29,7 @@ print(stats["matched_lines"])
 | `visit_stdin(pattern, options, visitor)` | Scan standard input. |
 | `visit_paths(roots, options, visitor)` | Stream file paths and diagnostics from an ignore-aware walk. |
 | `visit_files(roots, pattern, walk_options, scan_options, visitor)` | Scan selected files, forward traversal diagnostics, and aggregate statistics. |
-| `collect_matches(input, pattern, options, max_records)` | Collect records from memory with an explicit record ceiling and a separate 8 MiB retained-content ceiling. |
+| `collect_matches(input, pattern, options, max_records)` | Collect records from memory with an explicit record ceiling and an 8 MiB accounting budget for retained bytes and metadata. |
 
 `visit_file`, `start_file`, `visit_paths`, and `visit_files` require filesystem-read access in
 restricted execution. The same policy applies inside the visitor. Visitors are
@@ -63,7 +63,11 @@ default. Choose `"none"` to preserve input bytes, `"auto"` for BOM detection, or
 an explicit encoding label such as `"utf-16le"`. The byte budget defaults to
 64 MiB per input and applies to decoded bytes when transcoding. A byte-limit error can follow earlier complete records. A partial
 record at the limit never becomes a match. Context sizes are measured in
-records and capped at 10,000 on each side. Context-mode match limits count
+records and capped at 10,000 on each side. Native before-context storage
+charges buffered record bytes, per-copy overhead, and queue capacity to an
+8 MiB budget. A scan
+returns an error if buffering the requested before-context window would
+exceed that budget. Context events expose empty submatch arrays. Context-mode match limits count
 match records, which may span multiple lines in multiline mode. Multiline
 matching buffers the bounded input before emitting records. The scanner
 allows up to 100,000 submatches per record in line mode or per input in
@@ -107,3 +111,9 @@ in line-oriented scans. Each group's dictionary contains `index`, `name`,
 `start` and `end`. Group zero covers the complete match. Unnamed groups have
 a null name. Unmatched groups have null offsets. The combined capture group
 limit is 100,000 entries per record.
+
+`collect_matches` charges each retained record's byte payload, 4 KiB of
+record metadata, 2 KiB per submatch or capture group, and up to four bytes
+per character in capture names. It sets `truncated` when the next record
+would exceed this budget or the requested record limit. Visitors can
+process larger result sets one record at a time.

@@ -17,6 +17,35 @@ export func start_file(path, pattern, options, visitor) {
 export let visit_stdin := search_scan_stdin
 export let visit_paths := search_walk
 
+# Charge retained payload and structural metadata against one budget. The fixed
+# charges cover owned dictionaries, array entries, and their allocation overhead.
+func remaining_collection_budget(event, budget) {
+    mut remaining := budget - len(event["bytes"]) - 4096
+    if remaining < 0 {
+        return remaining
+    }
+    for span in event["submatches"] {
+        remaining -= 2048
+        if remaining < 0 {
+            return remaining
+        }
+        let groups := get_default(span, "groups", null)
+        if groups != null {
+            for group in groups {
+                remaining -= 2048
+                let name := group["name"]
+                if name != null {
+                    remaining -= len(name) * 4
+                }
+                if remaining < 0 {
+                    return remaining
+                }
+            }
+        }
+    }
+    return remaining
+}
+
 # Collect a bounded number of matching/context records. The callback interface
 # can stream records when callers do not need to retain them.
 export func collect_matches(input, pattern, options, max_records) {
@@ -30,13 +59,17 @@ export func collect_matches(input, pattern, options, max_records) {
         if event == null {
             return {"records": records, "truncated": truncated}
         }
-        let size := len(event["bytes"])
-        if len(records) == max_records || size > remaining_bytes {
+        if len(records) == max_records {
+            truncated = true
+            return false
+        }
+        let remaining := remaining_collection_budget(event, remaining_bytes)
+        if remaining < 0 {
             truncated = true
             return false
         }
         records = push(records, event)
-        remaining_bytes -= size
+        remaining_bytes = remaining
         return true
     }
     let stats := visit(input, pattern, options, retain)
