@@ -25,7 +25,14 @@ required-features = ["runtime-network"]
 name = "kujo-run"
 path = "src/bin/kujo-run.rs"
 
+[[bin]]
+name = "rg"
+path = "src/bin/rg.rs"
+required-features = ["search-rg"]
+
 [features]
+search-rg = []
+search-pcre2 = ["dep:pcre2"]
 default = ["runtime-db", "runtime-image", "runtime-pdf", "runtime-archive", "runtime-network", "runtime-jit"]
 runtime-db = ["dep:rusqlite", "dep:postgres", "dep:postgres-openssl", "dep:mysql_async"]
 runtime-image = ["dep:image"]
@@ -55,7 +62,14 @@ time = { version = "0.3.55", features = ["large-dates", "parsing"] }
 tzdb = { version = "0.7.3", default-features = false }
 uuid = { version = "1.10", features = ["v4"] }
 regex = "1"
+regex-automata = "0.4"
+regex-syntax = "0.8"
+pcre2 = { version = "0.2.11", optional = true }
 aho-corasick = "1.1"
+memchr = "2"
+ignore = "=0.4.35"
+encoding_rs_io = "0.1.7"
+lexopt = "0.3"
 rustyline = "14.0"
 tiny_http = { version = "0.12", features = ["ssl-openssl"] }
 reqwest = { version = "0.12", features = ["blocking", "json"], optional = true }
@@ -130,7 +144,7 @@ target-lexicon = { version = "0.12", optional = true }
 stacker = "0.1.25"
 
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "1.1.6", features = ["event"] }
+rustix = { version = "1.1.6", features = ["event", "fs"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-native-keyring-store = { version = "1.1.0", optional = true }

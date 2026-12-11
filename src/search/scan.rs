@@ -1,0 +1,677 @@
+use std::io::{self, BufRead};
+use std::ops::{ControlFlow, Range};
+
+use aho_corasick::{AhoCorasick, MatchKind};
+use memchr::{memchr, memchr_iter};
+use regex_automata::{meta::Regex, Input};
+use regex_syntax::ast::{self, Ast, ClassSetItem};
+use regex_syntax::hir::HirKind;
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum MatchCase {
+    #[default]
+    Sensitive,
+    Insensitive,
+    Smart,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PatternOptions {
+    pub fixed: bool,
+    pub case: MatchCase,
+    pub word: bool,
+    pub whole_line: bool,
+    pub multiline: bool,
+    pub dotall: bool,
+    pub unicode: bool,
+    pub crlf: bool,
+}
+
+impl Default for PatternOptions {
+    fn default() -> Self {
+        Self {
+            fixed: false,
+            case: MatchCase::Sensitive,
+            word: false,
+            whole_line: false,
+            multiline: false,
+            dotall: false,
+            unicode: true,
+            crlf: false,
+        }
+    }
+}
+
+/// Regular expression strategy. The default engine has bounded compilation
+/// and avoids backtracking; advanced PCRE2 expressions require a build feature.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum RegexEngine {
+    #[default]
+    Default,
+    Auto,
+    Pcre2,
+}
+
+#[derive(Clone, Debug)]
+enum Engine {
+    Never,
+    Literals(AhoCorasick),
+    Regex(Regex),
+    #[cfg(feature = "search-pcre2")]
+    Pcre2(pcre2::bytes::Regex),
+}
+
+#[derive(Clone, Debug)]
+pub struct Matcher {
+    engine: Engine,
+    multiline: bool,
+}
+
+impl Matcher {
+    pub fn compile(patterns: &[String], options: &PatternOptions) -> Result<Self, String> {
+        Self::compile_with_engine(patterns, options, RegexEngine::Default, b'\n')
+    }
+
+    pub fn compile_with_engine(
+        patterns: &[String],
+        options: &PatternOptions,
+        engine: RegexEngine,
+        terminator: u8,
+    ) -> Result<Self, String> {
+        let attempt = || Self::default_engine(patterns, options, terminator);
+        let compiled = match engine {
+            RegexEngine::Default => attempt()?,
+            RegexEngine::Pcre2 => Self::pcre_engine(patterns, options, terminator)?,
+            RegexEngine::Auto => match attempt() {
+                Ok(compiled) => compiled,
+                Err(default_error) if cfg!(feature = "search-pcre2") => {
+                    Self::pcre_engine(patterns, options, terminator).map_err(|pcre_error| {
+                        format!("default regex engine: {default_error}\nPCRE2: {pcre_error}")
+                    })?
+                }
+                Err(error) => return Err(error),
+            },
+        };
+        Ok(Self { engine: compiled, multiline: options.multiline })
+    }
+
+    fn default_engine(
+        patterns: &[String],
+        options: &PatternOptions,
+        terminator: u8,
+    ) -> Result<Engine, String> {
+        if patterns.is_empty() {
+            return Ok(Engine::Never);
+        }
+        let literals = options.fixed
+            || patterns.iter().all(|pattern| !pattern.contains(regex_syntax::is_meta_character));
+        let mut expression = patterns
+            .iter()
+            .map(|pattern| {
+                let pattern = if options.fixed { regex::escape(pattern) } else { pattern.clone() };
+                format!("(?:{pattern})")
+            })
+            .collect::<Vec<_>>()
+            .join("|");
+        let mut parser = ast::parse::Parser::new();
+        let syntax = parser.parse(&expression).map_err(|error| error.to_string())?;
+        let insensitive = ast::visit(&syntax, LiteralFacts::default())?.ignore_case(options.case);
+        if literals
+            && !insensitive
+            && !options.whole_line
+            && !options.word
+            && patterns.iter().all(|pattern| !pattern.is_empty())
+        {
+            if !options.multiline {
+                for pattern in patterns {
+                    reject_line_terminator(pattern.as_bytes(), terminator, options.crlf)?;
+                }
+            }
+            return AhoCorasick::builder()
+                .match_kind(MatchKind::LeftmostFirst)
+                .build(patterns)
+                .map(Engine::Literals)
+                .map_err(|error| error.to_string());
+        }
+        if options.whole_line {
+            expression = format!("^(?:{expression})$");
+        } else if options.word {
+            expression = format!(r"\b{{start-half}}(?:{expression})\b{{end-half}}");
+        }
+        let mut parser = regex_syntax::ParserBuilder::new();
+        let hir = parser
+            .utf8(false)
+            .multi_line(true)
+            .crlf(options.crlf)
+            .unicode(options.unicode)
+            .dot_matches_new_line(options.multiline && options.dotall)
+            .case_insensitive(insensitive)
+            .build()
+            .parse(&expression)
+            .map_err(|error| error.to_string())?;
+        if !options.multiline {
+            let mut nodes = vec![&hir];
+            while let Some(node) = nodes.pop() {
+                if let HirKind::Literal(literal) = node.kind() {
+                    reject_line_terminator(&literal.0, terminator, options.crlf)?;
+                }
+                nodes.extend(node.kind().subs());
+            }
+        }
+        Regex::builder()
+            .configure(
+                Regex::config()
+                    .line_terminator(if options.multiline { b'\n' } else { terminator })
+                    .utf8_empty(false)
+                    .nfa_size_limit(Some(10 * 1024 * 1024)),
+            )
+            .build_from_hir(&hir)
+            .map(Engine::Regex)
+            .map_err(|error| error.to_string())
+    }
+
+    #[cfg(feature = "search-pcre2")]
+    fn pcre_engine(
+        patterns: &[String],
+        options: &PatternOptions,
+        _terminator: u8,
+    ) -> Result<Engine, String> {
+        if patterns.is_empty() {
+            return Ok(Engine::Never);
+        }
+        let mut facts = LiteralFacts::default();
+        for ch in patterns.iter().flat_map(|pattern| pattern.chars()) {
+            facts.literal(ch);
+        }
+        let flag = if facts.ignore_case(options.case) { "i" } else { "" };
+        let patterns: Vec<_> = patterns
+            .iter()
+            .map(|pattern| {
+                let pattern = if options.fixed { regex::escape(pattern) } else { pattern.clone() };
+                format!("(?{flag}:{pattern})")
+            })
+            .collect();
+        let mut expression = patterns.join("|");
+        if options.whole_line {
+            expression = format!("^(?:{expression})$");
+        } else if options.word {
+            expression = format!(r"(?<!\w)(?:{expression})(?!\w)");
+        }
+        // Disable PCRE2 directives that can lift defaults by supplying explicit
+        // ceilings to the engine. Per-pattern directives can only lower these.
+        expression = format!("(*LIMIT_MATCH=10000000)(*LIMIT_DEPTH=1000){expression}");
+        pcre2::bytes::RegexBuilder::new()
+            .multi_line(true)
+            .crlf(options.crlf)
+            .ucp(options.unicode)
+            .utf(options.unicode)
+            .dotall(options.multiline && options.dotall)
+            .build(&expression)
+            .map(Engine::Pcre2)
+            .map_err(|error| error.to_string())
+    }
+
+    #[cfg(not(feature = "search-pcre2"))]
+    fn pcre_engine(_: &[String], _: &PatternOptions, _: u8) -> Result<Engine, String> {
+        Err("PCRE2 is unavailable in this build (enable search-pcre2)".into())
+    }
+
+    fn matches(
+        &self,
+        input: &[u8],
+        spans: &mut Vec<Range<usize>>,
+        limit: Option<usize>,
+    ) -> io::Result<()> {
+        fn extend(
+            spans: &mut Vec<Range<usize>>,
+            limit: Option<usize>,
+            matches: impl Iterator<Item = Range<usize>>,
+        ) -> io::Result<()> {
+            if let Some(limit) = limit {
+                let mut matches = matches;
+                spans.extend(matches.by_ref().take(limit));
+                if matches.next().is_some() {
+                    return Err(io::Error::other("search submatch limit exceeded"));
+                }
+            } else {
+                spans.extend(matches);
+            }
+            Ok(())
+        }
+
+        spans.clear();
+        match &self.engine {
+            Engine::Never => Ok(()),
+            Engine::Literals(matcher) => extend(
+                spans,
+                limit,
+                matcher.find_iter(input).map(|matched| matched.start()..matched.end()),
+            ),
+            Engine::Regex(matcher) => extend(
+                spans,
+                limit,
+                matcher.find_iter(input).map(|matched| matched.start()..matched.end()),
+            ),
+            #[cfg(feature = "search-pcre2")]
+            Engine::Pcre2(matcher) => {
+                for found in matcher.find_iter(input) {
+                    let found = found.map_err(io::Error::other)?;
+                    if limit.is_some_and(|limit| spans.len() >= limit) {
+                        return Err(io::Error::other("search submatch limit exceeded"));
+                    }
+                    spans.push(found.start()..found.end());
+                }
+                Ok(())
+            }
+        }
+    }
+
+    /// Return numbered capture spans and their optional names, starting at group zero.
+    pub fn capture_ranges(
+        &self,
+        input: &[u8],
+        start: usize,
+    ) -> Vec<(Option<String>, Option<Range<usize>>)> {
+        if start > input.len() {
+            return Vec::new();
+        }
+        match &self.engine {
+            Engine::Regex(matcher) => {
+                let mut captures = matcher.create_captures();
+                matcher.captures(Input::new(input).span(start..input.len()), &mut captures);
+                let Some(pattern) = captures.pattern() else {
+                    return Vec::new();
+                };
+                matcher
+                    .group_info()
+                    .pattern_names(pattern)
+                    .enumerate()
+                    .map(|(index, name)| {
+                        (
+                            name.map(str::to_owned),
+                            captures.get_group(index).map(|span| span.start..span.end),
+                        )
+                    })
+                    .collect()
+            }
+            #[cfg(feature = "search-pcre2")]
+            Engine::Pcre2(matcher) => {
+                let mut captures = matcher.capture_locations();
+                if matcher.captures_read_at(&mut captures, input, start).ok().flatten().is_none() {
+                    return Vec::new();
+                }
+                matcher
+                    .capture_names()
+                    .iter()
+                    .enumerate()
+                    .map(|(index, name)| {
+                        (name.clone(), captures.get(index).map(|(start, end)| start..end))
+                    })
+                    .collect()
+            }
+            Engine::Literals(matcher) => {
+                matcher.find(&input[start..]).map_or_else(Vec::new, |matched| {
+                    vec![(None, Some(start + matched.start()..start + matched.end()))]
+                })
+            }
+            Engine::Never => Vec::new(),
+        }
+    }
+
+    pub(super) fn replace(&self, matched_line: &[u8], start: usize, replacement: &[u8]) -> Vec<u8> {
+        if let Engine::Regex(regex) = &self.engine {
+            let mut captures = regex.create_captures();
+            regex.captures(Input::new(matched_line).span(start..matched_line.len()), &mut captures);
+            return captures.interpolate_bytes(matched_line, replacement);
+        }
+        #[cfg(feature = "search-pcre2")]
+        if let Engine::Pcre2(regex) = &self.engine {
+            let mut captures = regex.capture_locations();
+            if regex.captures_read_at(&mut captures, matched_line, start).ok().flatten().is_some() {
+                let mut expanded = Vec::new();
+                regex_automata::util::interpolate::bytes(
+                    replacement,
+                    |index, out| {
+                        if let Some((start, end)) = captures.get(index) {
+                            out.extend_from_slice(&matched_line[start..end]);
+                        }
+                    },
+                    |name| {
+                        regex
+                            .capture_names()
+                            .iter()
+                            .position(|entry| entry.as_deref() == Some(name))
+                    },
+                    &mut expanded,
+                );
+                return expanded;
+            }
+        }
+        // Regex's interpolation grammar also defines $0 and unknown groups for literals.
+        let mut expanded = Vec::new();
+        match &self.engine {
+            Engine::Literals(matcher) => {
+                if let Some(matched) = matcher.find(&matched_line[start..]) {
+                    expand_literal_replacement(
+                        replacement,
+                        matched.start()..matched.end(),
+                        &matched_line[start..],
+                        &mut expanded,
+                    );
+                }
+            }
+            _ => {}
+        }
+        expanded
+    }
+}
+
+fn reject_line_terminator(bytes: &[u8], terminator: u8, crlf: bool) -> Result<(), String> {
+    if let Some(&byte) = bytes.iter().find(|byte| **byte == terminator || (crlf && **byte == b'\r'))
+    {
+        let escaped = if byte == 0 {
+            String::from("\\0")
+        } else {
+            char::from(byte).escape_default().to_string()
+        };
+        return Err(format!(
+            "the literal \"{escaped}\" is not allowed in a regex\n\nConsider enabling multiline mode with the --multiline flag (or -U for short).\nWhen multiline mode is enabled, new line characters can be matched.",
+        ));
+    }
+    Ok(())
+}
+
+#[derive(Default)]
+struct LiteralFacts {
+    any: bool,
+    uppercase: bool,
+}
+
+impl LiteralFacts {
+    fn literal(&mut self, ch: char) {
+        self.any = true;
+        self.uppercase |= ch.is_uppercase();
+    }
+
+    fn ignore_case(&self, case: MatchCase) -> bool {
+        case == MatchCase::Insensitive || case == MatchCase::Smart && self.any && !self.uppercase
+    }
+}
+
+impl ast::Visitor for LiteralFacts {
+    type Output = Self;
+    type Err = String;
+
+    fn finish(self) -> Result<Self, String> {
+        Ok(self)
+    }
+
+    fn visit_pre(&mut self, ast: &Ast) -> Result<(), String> {
+        if let Ast::Literal(literal) = ast {
+            self.literal(literal.c);
+        }
+        Ok(())
+    }
+
+    fn visit_class_set_item_pre(&mut self, item: &ClassSetItem) -> Result<(), String> {
+        match item {
+            ClassSetItem::Literal(literal) => self.literal(literal.c),
+            ClassSetItem::Range(range) => {
+                self.literal(range.start.c);
+                self.literal(range.end.c);
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+fn expand_literal_replacement(
+    replacement: &[u8],
+    span: Range<usize>,
+    line: &[u8],
+    output: &mut Vec<u8>,
+) {
+    regex_automata::util::interpolate::bytes(
+        replacement,
+        |number, output| {
+            if number == 0 {
+                output.extend_from_slice(&line[span.clone()]);
+            }
+        },
+        |_| None,
+        output,
+    );
+}
+
+#[derive(Clone, Debug)]
+pub struct ScanOptions {
+    pub invert: bool,
+    pub terminator: u8,
+    pub max_matches: Option<u64>,
+    pub max_bytes: Option<u64>,
+    /// Limit spans per line, or across the whole input for multiline matching.
+    pub max_submatches_per_record: Option<usize>,
+    pub skip_binary: bool,
+    /// Omit unselected records from the visitor for eligible literal searches.
+    pub skip_unmatched_records: bool,
+    pub crlf: bool,
+}
+
+impl Default for ScanOptions {
+    fn default() -> Self {
+        Self {
+            invert: false,
+            terminator: b'\n',
+            max_matches: None,
+            max_bytes: None,
+            max_submatches_per_record: None,
+            skip_binary: false,
+            skip_unmatched_records: false,
+            crlf: false,
+        }
+    }
+}
+
+/// Bytes include the input terminator, when present. Ranges are relative to bytes.
+#[derive(Clone, Copy, Debug)]
+pub struct Record<'a> {
+    pub line: u64,
+    pub offset: u64,
+    pub bytes: &'a [u8],
+    pub matches: &'a [Range<usize>],
+    pub selected: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct ScanStats {
+    pub bytes: u64,
+    pub matched_lines: u64,
+    pub matches: u64,
+    pub binary_offset: Option<u64>,
+}
+
+/// Return a record without its configured terminator.
+pub fn content<'a>(bytes: &'a [u8], options: &ScanOptions) -> &'a [u8] {
+    let terminated = bytes.ends_with(&[options.terminator]);
+    let bytes = bytes.strip_suffix(&[options.terminator]).unwrap_or(bytes);
+    if terminated && options.crlf && options.terminator == b'\n' {
+        bytes.strip_suffix(b"\r").unwrap_or(bytes)
+    } else {
+        bytes
+    }
+}
+
+pub fn scan(
+    mut reader: impl BufRead,
+    matcher: &Matcher,
+    options: &ScanOptions,
+    mut visitor: impl FnMut(Record<'_>) -> io::Result<ControlFlow<()>>,
+) -> io::Result<ScanStats> {
+    if options.max_matches == Some(0) {
+        return Ok(ScanStats::default());
+    }
+    if matcher.multiline {
+        return scan_multiline(reader, matcher, options, visitor);
+    }
+
+    let mut stats = ScanStats::default();
+    let mut pending = Vec::new();
+    let mut spans = Vec::new();
+    let mut line = 1;
+    let limit = options.max_bytes.unwrap_or(u64::MAX);
+    loop {
+        let buffer = reader.fill_buf()?;
+        let remaining = limit.saturating_sub(stats.bytes + pending.len() as u64);
+        let length = buffer.len().min(usize::try_from(remaining).unwrap_or(usize::MAX));
+        let buffer = &buffer[..length];
+        if options.skip_binary && options.terminator != 0 {
+            if let Some(index) = memchr(0, buffer) {
+                stats.binary_offset = Some(stats.bytes + pending.len() as u64 + index as u64);
+                break;
+            }
+        }
+        let mut cursor = 0;
+        if !pending.is_empty() && !buffer.is_empty() {
+            let Some(end) = memchr(options.terminator, buffer).map(|index| index + 1) else {
+                pending.extend_from_slice(buffer);
+                reader.consume(length);
+                continue;
+            };
+            pending.extend_from_slice(&buffer[..end]);
+            matcher.matches(
+                content(&pending, options),
+                &mut spans,
+                options.max_submatches_per_record,
+            )?;
+            if emit(&pending, &spans, line, &mut stats, options, &mut visitor)?.is_break() {
+                return Ok(stats);
+            }
+            pending.clear();
+            line += 1;
+            cursor = end;
+        }
+        if options.skip_unmatched_records && !options.invert {
+            if let Engine::Literals(literal) = &matcher.engine {
+                if !literal.is_match(&buffer[cursor..]) {
+                    if let Some(end) = memchr::memrchr(options.terminator, &buffer[cursor..]) {
+                        let consumed = end + cursor + 1;
+                        let skipped = &buffer[cursor..consumed];
+                        stats.bytes += skipped.len() as u64;
+                        line += memchr_iter(options.terminator, skipped).count() as u64;
+                        pending.extend_from_slice(&buffer[consumed..]);
+                        reader.consume(length);
+                        continue;
+                    }
+                }
+            }
+        }
+        let start = cursor;
+        for end in memchr_iter(options.terminator, &buffer[start..]).map(|index| index + start + 1)
+        {
+            let bytes = &buffer[cursor..end];
+            matcher.matches(
+                content(bytes, options),
+                &mut spans,
+                options.max_submatches_per_record,
+            )?;
+            if emit(bytes, &spans, line, &mut stats, options, &mut visitor)?.is_break() {
+                return Ok(stats);
+            }
+            line += 1;
+            cursor = end;
+        }
+        if buffer.is_empty() {
+            if !pending.is_empty() {
+                matcher.matches(
+                    content(&pending, options),
+                    &mut spans,
+                    options.max_submatches_per_record,
+                )?;
+                let _ = emit(&pending, &spans, line, &mut stats, options, &mut visitor)?;
+            }
+            break;
+        }
+        pending.extend_from_slice(&buffer[cursor..]);
+        reader.consume(length);
+    }
+    Ok(stats)
+}
+
+fn emit(
+    bytes: &[u8],
+    spans: &[Range<usize>],
+    line: u64,
+    stats: &mut ScanStats,
+    options: &ScanOptions,
+    visitor: &mut impl FnMut(Record<'_>) -> io::Result<ControlFlow<()>>,
+) -> io::Result<ControlFlow<()>> {
+    let selected = spans.is_empty() == options.invert;
+    let offset = stats.bytes;
+    stats.bytes += bytes.len() as u64;
+    if selected {
+        let lines = memchr_iter(options.terminator, bytes).count()
+            + usize::from(!bytes.ends_with(&[options.terminator]));
+        stats.matched_lines += lines as u64;
+        stats.matches += spans.len() as u64;
+    }
+    if visitor(Record { line, offset, bytes, matches: spans, selected })?.is_break()
+        || options.max_matches.is_some_and(|max| stats.matched_lines >= max)
+    {
+        return Ok(ControlFlow::Break(()));
+    }
+    Ok(ControlFlow::Continue(()))
+}
+
+fn scan_multiline(
+    reader: impl BufRead,
+    matcher: &Matcher,
+    options: &ScanOptions,
+    mut visitor: impl FnMut(Record<'_>) -> io::Result<ControlFlow<()>>,
+) -> io::Result<ScanStats> {
+    use std::io::Read;
+
+    let mut bytes = Vec::new();
+    reader.take(options.max_bytes.unwrap_or(u64::MAX)).read_to_end(&mut bytes)?;
+    let mut stats = ScanStats::default();
+    if options.skip_binary && options.terminator != 0 {
+        if let Some(index) = memchr(0, &bytes) {
+            stats.binary_offset = Some(index as u64);
+            return Ok(stats);
+        }
+    }
+
+    let mut spans = Vec::new();
+    matcher.matches(&bytes, &mut spans, options.max_submatches_per_record)?;
+    if bytes.ends_with(&[options.terminator])
+        && spans.last().is_some_and(|span| span.start == bytes.len())
+    {
+        spans.pop();
+    }
+    let mut line = 1;
+    let mut from = 0;
+    let mut next_match = 0;
+    let mut relative = Vec::new();
+    let mut ends = memchr_iter(options.terminator, &bytes).map(|index| index + 1);
+    while from < bytes.len() {
+        let mut end = ends.next().unwrap_or(bytes.len());
+        relative.clear();
+        let mut lines = 1;
+        while let Some(span) =
+            spans.get(next_match).filter(|span| span.start < end || end == bytes.len())
+        {
+            while span.end > end {
+                end = ends.next().unwrap_or(bytes.len());
+                lines += 1;
+            }
+            relative.push(span.start - from..span.end - from);
+            next_match += 1;
+        }
+        if emit(&bytes[from..end], &relative, line, &mut stats, options, &mut visitor)?.is_break() {
+            break;
+        }
+        from = end;
+        line += lines;
+    }
+    Ok(stats)
+}

@@ -46,6 +46,7 @@ pub mod path_security;
 pub mod repl;
 pub mod reserved_names;
 pub mod runtime_limits;
+pub mod search;
 pub mod serve_http;
 pub mod type_checker;
 pub mod vm;

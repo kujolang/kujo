@@ -16,3 +16,13 @@ crate archives.
 The Kujo source archive contains the dependency lockfile and the license files
 for vendored dependencies. The lockfile identifies the remaining registry
 dependencies and their exact versions.
+
+
+## Native search dependencies
+
+The pinned versions are in `Cargo.lock`. Native search links the standalone
+`ignore` and `globset` libraries (MIT OR Unlicense), `lexopt` (MIT), and `encoding_rs_io` (MIT OR Apache-2.0). It also directly
+uses the existing `regex-syntax`, `regex-automata` (MIT OR Apache-2.0), and `memchr` (MIT OR Unlicense).
+The optional `search-pcre2` feature adds the Rust `pcre2` and `pcre2-sys`
+bindings (MIT OR Unlicense) and PCRE2 (BSD-3-Clause). The upstream ripgrep
+executable is a test oracle and is not included in Kujo artifacts.

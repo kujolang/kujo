@@ -37,6 +37,12 @@ Current stable v1.0.0 baseline for CLI `--json` mode:
 - `stderr` carries human-readable error text for failures.
 - A non-zero exit code indicates failure.
 
+Experimental `kujo grep --json` emits JSON Lines, with zero or more search
+events followed by a summary. It follows the search command's status contract
+of 0 for results, 1 for no results, and 2 for errors. Read any emitted events
+alongside the process status because a later input can fail after earlier
+matches have already streamed to stdout. See the [native search guide](search/usage.md).
+
 Exception for `kujo run --json-runtime-diagnostics`:
 
 - runtime/VM execution failures emit a machine-readable JSON error payload on `stdout`

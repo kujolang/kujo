@@ -1,0 +1,69 @@
+Search files or standard input. Directory searches respect ignore rules and
+skip hidden files by default. Use -- to end option parsing.
+
+Matching
+  -e, --regexp PATTERN          Add a pattern
+  -f, --file PATH               Read one pattern per line
+  -F, --fixed-strings           Treat patterns as literals
+  -i, --ignore-case             Match without regard to case
+  -s, --case-sensitive          Match case exactly
+  -S, --smart-case              Ignore case for lowercase patterns
+  -w, --word-regexp             Match with word boundaries
+  -x, --line-regexp             Match whole lines
+  -v, --invert-match            Select nonmatching lines
+  -U, --multiline               Allow matches to span lines
+      --multiline-dotall       Match line terminators with a dot
+      --crlf                   Recognize CRLF line boundaries
+      --no-unicode             Allow byte-oriented regex matching
+
+File selection
+      --files                  List files that would be searched
+  -g, --glob GLOB               Include or exclude paths
+      --iglob GLOB             Match paths case-insensitively
+  -t, --type TYPE               Include files of this type
+  -T, --type-not TYPE           Exclude files of this type
+      --type-list              List file types
+      --type-add SPEC          Add a file type definition
+      --type-clear TYPE        Clear a file type definition
+      --hidden                 Include hidden files and directories
+      --no-ignore              Disable discovered ignore rules
+      --ignore-file PATH        Add ignore rules from PATH
+  -L, --follow                  Follow symbolic links
+  -d, --max-depth N             Set the maximum directory depth
+      --max-filesize SIZE       Skip large files
+      --one-file-system         Keep each walk on one filesystem
+
+Output and execution
+  -n, --line-number             Show line numbers
+  -N, --no-line-number          Hide line numbers
+  -H, --with-filename           Show filenames
+  -I, --no-filename             Hide filenames
+  -o, --only-matching           Output each nonempty match
+  -c, --count                   Count matching lines
+      --count-matches           Count individual matches
+  -l, --files-with-matches      List paths with matches
+      --files-without-match     List paths without matches
+      --json                   Emit JSON Lines
+      --vimgrep                Output each match with filename, line and column
+      --heading                Group results under filenames
+      --column                 Show the first matching byte column
+  -b, --byte-offset             Show byte offsets
+  -0, --null                    Terminate filenames with NUL
+      --null-data              Use NUL as the input line terminator
+  -r, --replace REPLACEMENT     Substitute matches in output
+  -A, --after-context N         Show N following lines
+  -B, --before-context N        Show N preceding lines
+  -C, --context N               Show N lines on either side
+  -m, --max-count N             Limit matches per file
+  -j, --threads N               Set worker count
+  -q, --quiet                   Suppress output and return on a match
+  -a, --text                    Treat all input as text
+      --binary                 Search binary files for matches
+  -E, --encoding LABEL         Decode text using the given encoding
+      --sort path              Sort by path
+      --sortr path             Sort by descending path
+      --stats                  Report search statistics
+      --no-config              Ignore RIPGREP_CONFIG_PATH
+      --no-messages            Suppress diagnostics for unreadable files
+  -h, --help                    Show help
+  -V, --version                 Report version and implementation

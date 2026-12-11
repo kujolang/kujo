@@ -1,0 +1,109 @@
+use std::io::Write;
+use std::process::{Command, Output, Stdio};
+
+fn search(directory: &std::path::Path, args: &[&str], input: Option<&[u8]>) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_kujo"));
+    command.arg("grep");
+    run(command, directory, args, input)
+}
+
+fn run(
+    mut command: Command,
+    directory: &std::path::Path,
+    args: &[&str],
+    input: Option<&[u8]>,
+) -> Output {
+    command
+        .current_dir(directory)
+        .env_remove("RIPGREP_CONFIG_PATH")
+        .env_remove("RIPGREP_THREADS")
+        .args(args)
+        .stdin(if input.is_some() { Stdio::piped() } else { Stdio::null() })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    let mut child = command.spawn().unwrap();
+    if let Some(input) = input {
+        child.stdin.take().unwrap().write_all(input).unwrap();
+    }
+    child.wait_with_output().unwrap()
+}
+
+#[test]
+fn cli_searches_without_project_and_respects_ignore_and_delimiter() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    std::fs::write(path.join(".ignore"), "private\n").unwrap();
+    std::fs::write(path.join("private"), "match\n").unwrap();
+    std::fs::write(path.join("visible"), "before\n--match\nafter\n").unwrap();
+    let listed = search(path, &["--files"], None);
+    assert!(listed.status.success());
+    assert_eq!(listed.stdout, b"visible\n");
+    let selected = search(path, &["-nC1", "--", "--match"], None);
+    assert!(selected.status.success(), "{:?}", selected);
+    assert_eq!(selected.stdout, b"visible-1-before\nvisible:2:--match\nvisible-3-after\n");
+    let explicit = search(path, &["-F", "match", "private"], None);
+    assert_eq!(explicit.stdout, b"match\n");
+    assert_eq!(search(path, &["impossible"], None).status.code(), Some(1));
+    assert_eq!(search(path, &["--unsupported-flag"], None).status.code(), Some(2));
+}
+
+#[test]
+fn json_carries_raw_bytes_and_stdin_offsets() {
+    let directory = tempfile::tempdir().unwrap();
+    let result =
+        search(directory.path(), &["--json", "-a", "match", "-"], Some(b"no\n\xffmatch\n"));
+    assert!(result.status.success(), "{:?}", result);
+    let values: Vec<serde_json::Value> = result
+        .stdout
+        .split(|byte| *byte == b'\n')
+        .filter(|line| !line.is_empty())
+        .map(|line| serde_json::from_slice(line).unwrap())
+        .collect();
+    assert_eq!(values.len(), 4);
+    assert_eq!(values[1]["data"]["path"]["text"], "<stdin>");
+    assert_eq!(values[1]["data"]["lines"]["bytes"], "/21hdGNoCg==");
+    assert_eq!(values[1]["data"]["absolute_offset"], 3);
+    assert_eq!(values[1]["data"]["submatches"][0]["start"], 1);
+}
+
+#[test]
+fn multiline_only_matching_and_replacement_keep_record_boundaries() {
+    let directory = tempfile::tempdir().unwrap();
+    let directory = directory.path();
+    let input = b"foo\nbar\n";
+    let replaced = search(directory, &["-Ur", "x", r"foo\n", "-"], Some(input));
+    assert!(replaced.status.success(), "{:?}", replaced);
+    assert_eq!(replaced.stdout, b"x\n");
+    let only = search(directory, &["-Uo", r"foo\n", "-"], Some(input));
+    assert!(only.status.success(), "{:?}", only);
+    assert_eq!(only.stdout, b"foo\n");
+}
+
+#[cfg(feature = "search-rg")]
+#[test]
+fn optional_executable_uses_same_command_path() {
+    let directory = tempfile::tempdir().unwrap();
+    let directory = directory.path();
+    std::fs::write(directory.join("source"), "skip\nTODO one\nTODO two\n").unwrap();
+    let args = ["-nC1", "--sort=path", "TODO", "."];
+    let builtin = search(directory, &args, None);
+    let standalone = run(Command::new(env!("CARGO_BIN_EXE_rg")), directory, &args, None);
+    assert!(builtin.status.success(), "{:?}", builtin);
+    assert_eq!(builtin.stdout, standalone.stdout);
+    assert_eq!(builtin.stderr, standalone.stderr);
+    assert_eq!(builtin.status, standalone.status);
+}
+
+#[test]
+fn literal_chunk_prefilter_keeps_offsets_after_split_records() {
+    let directory = tempfile::tempdir().unwrap();
+    let directory = directory.path();
+    let mut contents = b"ordinary line\n".repeat(60_000);
+    let offset = contents.len();
+    contents.extend_from_slice(b"literal-hit\n");
+    std::fs::write(directory.join("long.txt"), contents).unwrap();
+
+    let result = search(directory, &["-nbF", "literal-hit", "long.txt"], None);
+    assert!(result.status.success(), "{:?}", result);
+    assert_eq!(result.stdout, format!("60001:{offset}:literal-hit\n").as_bytes());
+}

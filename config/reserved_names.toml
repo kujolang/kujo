@@ -1,5 +1,6 @@
 core_commands = [
   "run",
+  "grep",
   "check",
   "serve",
   "repl",
