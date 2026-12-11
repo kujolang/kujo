@@ -1,6 +1,7 @@
 // Capability-gated TLS sockets and STARTTLS-style TCP stream upgrades.
 
 use super::file_stream::write_file_range;
+use crate::interpreter::tls_socket::TlsSocket;
 use crate::interpreter::{DictMap, Interpreter, Value};
 use crate::network_policy;
 use openssl::hash::MessageDigest;
@@ -11,6 +12,7 @@ use openssl::x509::X509;
 use std::io::{Read, Write};
 use std::net::{Shutdown, TcpStream};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug)]
 struct ClientOptions {
@@ -203,7 +205,7 @@ fn build_acceptor(
     Ok((builder.build(), fingerprint))
 }
 
-fn handshake_error(role: &str, err: HandshakeError<TcpStream>) -> Value {
+fn handshake_error(role: &str, err: HandshakeError<TlsSocket>) -> Value {
     let category = match err {
         HandshakeError::SetupFailure(_) => "SETUP_FAILED",
         HandshakeError::Failure(_) => "HANDSHAKE_FAILED",
@@ -213,7 +215,7 @@ fn handshake_error(role: &str, err: HandshakeError<TcpStream>) -> Value {
 }
 
 fn tls_value(
-    stream: SslStream<TcpStream>,
+    stream: SslStream<TlsSocket>,
     peer_addr: String,
     server_name: String,
     peer_verified: bool,
@@ -280,7 +282,7 @@ fn tls_connect(arg_values: &[Value]) -> Value {
         Ok(stream) => stream,
         Err(message) => return error(message),
     };
-    match connector.connect(host.as_ref(), stream) {
+    match connector.connect(host.as_ref(), TlsSocket::new(stream)) {
         Ok(stream) => tls_value(stream, address, host.as_ref().clone(), true),
         Err(err) => handshake_error("client", err),
     }
@@ -308,7 +310,7 @@ fn tls_upgrade_client(arg_values: &[Value]) -> Value {
         Ok(stream) => stream,
         Err(err) => return err,
     };
-    match connector.connect(server_name.as_ref(), stream) {
+    match connector.connect(server_name.as_ref(), TlsSocket::new(stream)) {
         Ok(stream) => tls_value(stream, peer_addr, server_name.as_ref().clone(), true),
         Err(err) => handshake_error("client", err),
     }
@@ -343,11 +345,25 @@ fn tls_acceptor(arg_values: &[Value]) -> Value {
 }
 
 fn tls_upgrade_server(arg_values: &[Value]) -> Value {
-    if arg_values.len() != 2 {
+    if !(2..=3).contains(&arg_values.len()) {
         return Value::Error(
-            "tls_upgrade_server requires (TcpStream, TlsAcceptor) arguments".to_string(),
+            "tls_upgrade_server requires (TcpStream, TlsAcceptor, optional_timeout_ms) arguments"
+                .to_string(),
         );
     }
+    let timeout = match arg_values.get(2) {
+        None => None,
+        Some(Value::Int(ms)) if (1..=600_000).contains(ms) => {
+            Some(Duration::from_millis(*ms as u64))
+        }
+        _ => {
+            return Value::Error(
+                "TLS server handshake timeout must be an integer from 1 to 600000 milliseconds"
+                    .to_string(),
+            )
+        }
+    };
+    let started = Instant::now();
     let Some(Value::TlsAcceptor { acceptor, .. }) = arg_values.get(1) else {
         return Value::Error(
             "tls_upgrade_server requires a TlsAcceptor as its second argument".to_string(),
@@ -357,8 +373,32 @@ fn tls_upgrade_server(arg_values: &[Value]) -> Value {
         Ok(stream) => stream,
         Err(err) => return err,
     };
-    match acceptor.accept(stream) {
-        Ok(stream) => tls_value(stream, peer_addr, String::new(), false),
+    let timeout = match timeout {
+        Some(timeout) => timeout,
+        None => match stream.read_timeout() {
+            Ok(read_timeout) => {
+                let default = Duration::from_secs(30);
+                read_timeout.map_or(default, |read_timeout| read_timeout.min(default))
+            }
+            Err(_) => return error("TLS server SETUP_FAILED"),
+        },
+    };
+    let deadline = started + timeout;
+    let transport = match TlsSocket::for_handshake(stream, deadline) {
+        Ok(transport) => transport,
+        Err(_) => return error("TLS server SETUP_FAILED"),
+    };
+    let result = acceptor.accept(transport);
+    if Instant::now() >= deadline {
+        return error("TLS server HANDSHAKE_TIMED_OUT");
+    }
+    match result {
+        Ok(mut stream) => {
+            if stream.get_mut().finish_handshake().is_err() {
+                return error("TLS server SETUP_FAILED");
+            }
+            tls_value(stream, peer_addr, String::new(), false)
+        }
         Err(err) => handshake_error("server", err),
     }
 }
@@ -613,6 +653,33 @@ mod tests {
         let parsed = parse_client_options(Some(&client_options)).unwrap();
         assert_eq!(parsed.min_version, SslVersion::TLS1_2);
         assert_eq!(parsed.ca_pem.as_deref(), Some("fixture-ca"));
+    }
+
+    #[test]
+    fn idle_server_handshake_honors_deadline_and_closes_transport() {
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut peer = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        peer.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        let (stream, address) = listener.accept().unwrap();
+        let plain = Value::TcpStream {
+            stream: Arc::new(Mutex::new(Some(stream))),
+            peer_addr: address.to_string(),
+        };
+        let acceptor = Value::TlsAcceptor {
+            acceptor: Arc::new(
+                SslAcceptor::mozilla_intermediate_v5(SslMethod::tls_server()).unwrap().build(),
+            ),
+            certificate_sha256: String::new(),
+            min_protocol: "1.2".to_string(),
+        };
+        let result = tls_upgrade_server(&[plain.clone(), acceptor, Value::Int(70)]);
+        assert!(
+            matches!(result, Value::ErrorObject { message, .. } if message == "TLS server HANDSHAKE_TIMED_OUT")
+        );
+        assert!(take_tcp_stream(&plain, "test").is_err());
+        assert_eq!(peer.read(&mut [0]).unwrap(), 0);
     }
 
     #[test]

@@ -6,6 +6,7 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Bound native server TLS upgrades with a monotonic handshake deadline and preserve post-handshake socket timeouts.
 - Restore protected formatter fragments in one scan per fragment kind, preserve literal private-use characters, and write the document into one output buffer.
 - Use bounded UTF-8 checkpoints for repeated character indexing and short slices of long strings.
 - Reuse JSON Schema array paths and avoid copying keyword names during instance validation.

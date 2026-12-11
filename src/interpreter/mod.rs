@@ -45,6 +45,8 @@ mod row_spill_proof;
 pub(crate) mod string_access;
 pub mod tasks;
 mod test_runner;
+#[doc(hidden)]
+pub mod tls_socket;
 mod value;
 
 // Re-exports for backward compatibility

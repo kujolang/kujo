@@ -1541,7 +1541,7 @@ pub enum Value {
     TcpStream { stream: Arc<Mutex<Option<std::net::TcpStream>>>, peer_addr: String },
     /// TLS stream for verified client connections or server-side accepted sessions.
     TlsStream {
-        stream: Arc<Mutex<Option<openssl::ssl::SslStream<std::net::TcpStream>>>>,
+        stream: Arc<Mutex<Option<openssl::ssl::SslStream<super::tls_socket::TlsSocket>>>>,
         peer_addr: String,
         server_name: String,
         protocol: String,
