@@ -1,9 +1,9 @@
 use crate::lexer::{self, InterpolatedPart, Token, TokenKind};
-use regex::RegexSet;
+use serde::Serialize;
 use std::collections::{HashMap, HashSet};
-use std::sync::LazyLock;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum LintSeverity {
     Warning,
     Error,
@@ -18,28 +18,29 @@ impl LintSeverity {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LintFix {
-    pub replacement_line: String,
     pub description: String,
+    pub replacement_line: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct LintIssue {
-    pub rule_id: String,
-    pub line: usize,
     pub column: usize,
-    pub severity: LintSeverity,
-    pub message: String,
     pub fix: Option<LintFix>,
+    pub line: usize,
+    pub message: String,
+    pub rule_id: String,
+    pub severity: LintSeverity,
 }
 
 pub fn lint_source(source: &str) -> Vec<LintIssue> {
     let mut issues = Vec::new();
     match lexer::tokenize(source) {
         Ok(tokens) => {
-            issues.extend(check_unused_variables(source, &tokens));
             issues.extend(check_unreachable_code(source, &tokens));
+            issues.extend(check_obvious_type_mismatches(&tokens));
+            issues.extend(check_unused_variables(source, tokens));
         }
         Err(diagnostics) => {
             issues.extend(diagnostics.into_iter().map(|diagnostic| LintIssue {
@@ -52,7 +53,6 @@ pub fn lint_source(source: &str) -> Vec<LintIssue> {
             }));
         }
     }
-    issues.extend(check_obvious_type_mismatches(source));
     issues.extend(check_missing_error_handling_patterns(source));
     issues.sort_by(|a, b| (a.line, a.column, &a.rule_id).cmp(&(b.line, b.column, &b.rule_id)));
     issues
@@ -124,33 +124,31 @@ fn interpolation_identifiers(tokens: &[Token]) -> HashSet<String> {
     names
 }
 
-fn check_unused_variables(source: &str, tokens: &[Token]) -> Vec<LintIssue> {
-    let mut source_lines = None;
+fn check_unused_variables(source: &str, tokens: Vec<Token>) -> Vec<LintIssue> {
+    struct UnusedBinding {
+        name: String,
+        line: usize,
+        column: usize,
+        byte_offset: usize,
+        can_prefix: bool,
+    }
+
     let mut usage_counts: HashMap<&str, usize> = HashMap::new();
     let mut has_exports = false;
-    for token in tokens {
+    for token in &tokens {
         match &token.kind {
             TokenKind::Identifier(name) => *usage_counts.entry(name.as_str()).or_insert(0) += 1,
             TokenKind::Keyword(keyword) if keyword == "export" => has_exports = true,
             _ => {}
         }
     }
-    let interpolated = interpolation_identifiers(tokens);
-    let mut export_analysis = None;
-
-    let mut issues = Vec::new();
+    let interpolated = interpolation_identifiers(&tokens);
+    let mut candidates = Vec::new();
     for (index, token) in tokens.iter().enumerate() {
         let declaration = match &token.kind {
-            TokenKind::Keyword(keyword) if keyword == "let" => {
-                let next = tokens.get(index + 1);
-                if matches!(next.map(|token| &token.kind), Some(TokenKind::Keyword(keyword)) if keyword == "mut")
-                {
-                    tokens.get(index + 2)
-                } else {
-                    next
-                }
+            TokenKind::Keyword(keyword) if matches!(keyword.as_str(), "let" | "mut" | "const") => {
+                tokens.get(index + 1)
             }
-            TokenKind::Keyword(keyword) if keyword == "const" => tokens.get(index + 1),
             _ => continue,
         };
         let Some(Token { kind: TokenKind::Identifier(name), line, column, byte_offset }) =
@@ -165,66 +163,86 @@ fn check_unused_variables(source: &str, tokens: &[Token]) -> Vec<LintIssue> {
             continue;
         }
 
-        let mut allow_fix = true;
-        if has_exports {
-            let (exported, parse_succeeded) = export_analysis.get_or_insert_with(|| {
-                let parsed = crate::parser::Parser::new(tokens.to_vec()).parse_with_diagnostics();
-                let exported =
-                    crate::module::ModuleLoader::collect_exported_symbol_names(&parsed.stmts)
-                        .into_iter()
-                        .collect::<HashSet<_>>();
-                (exported, parsed.diagnostics.is_empty())
-            });
-            if exported.contains(name) {
-                continue;
-            }
-            // Recovery can lose export declarations, so keep the source intact.
-            allow_fix = *parse_succeeded;
-        }
         let name_length = name.chars().count();
         let replacement = format!("_{name}");
-        let fix = if allow_fix
-            && name_length < lexer::MAX_IDENTIFIER_LENGTH
-            && !usage_counts.contains_key(replacement.as_str())
-            && !interpolated.contains(&replacement)
-        {
-            let lines = source_lines.get_or_insert_with(|| {
-                source
-                    .split_inclusive('\n')
-                    .scan(0, |offset, segment| {
-                        let start = *offset;
-                        *offset += segment.len();
-                        Some((start, split_line_ending(segment).0))
-                    })
-                    .collect::<Vec<_>>()
-            });
-            lines.get(line.saturating_sub(1)).and_then(|(start, original)| {
-                let offset = byte_offset.checked_sub(*start)?;
-                let prefix = original.get(..offset)?;
-                let tail = original.get(offset..)?;
-                Some(LintFix {
-                    replacement_line: format!("{prefix}_{tail}"),
-                    description: "Prefix unused variable with '_' to mark as intentional"
-                        .to_string(),
-                })
-            })
-        } else {
-            None
-        };
-        issues.push(LintIssue {
-            rule_id: "unused-variable".to_string(),
+        candidates.push(UnusedBinding {
+            name: name.clone(),
             line: *line,
             column: column.saturating_sub(name_length),
-            severity: LintSeverity::Warning,
-            message: format!("Variable '{}' is declared but never used", name),
-            fix,
+            byte_offset: *byte_offset,
+            can_prefix: name_length < lexer::MAX_IDENTIFIER_LENGTH
+                && !usage_counts.contains_key(replacement.as_str())
+                && !interpolated.contains(&replacement),
         });
     }
 
-    issues
+    let (exported, syntax_valid) = if has_exports && !candidates.is_empty() {
+        // Use the runtime parser and export rules. Lint can transfer the
+        // token buffer now, and this check does not need AST spans.
+        let parsed = crate::parser::Parser::new(tokens).parse_without_ast_spans();
+        let exported = crate::module::ModuleLoader::collect_exported_symbol_names(&parsed.stmts)
+            .into_iter()
+            .collect::<HashSet<_>>();
+        (exported, parsed.diagnostics.is_empty())
+    } else {
+        (HashSet::new(), true)
+    };
+
+    let mut source_lines = None;
+    candidates
+        .into_iter()
+        .filter(|binding| !exported.contains(&binding.name))
+        .map(|binding| {
+            // A recovered export may be missing from the parsed program.
+            let fix = if syntax_valid && binding.can_prefix {
+                let lines = source_lines.get_or_insert_with(|| {
+                    source
+                        .split_inclusive('\n')
+                        .scan(0, |offset, segment| {
+                            let start = *offset;
+                            *offset += segment.len();
+                            Some((start, split_line_ending(segment).0))
+                        })
+                        .collect::<Vec<_>>()
+                });
+                lines.get(binding.line.saturating_sub(1)).and_then(|(start, original)| {
+                    let offset = binding.byte_offset.checked_sub(*start)?;
+                    let prefix = original.get(..offset)?;
+                    let tail = original.get(offset..)?;
+                    Some(LintFix {
+                        replacement_line: format!("{prefix}_{tail}"),
+                        description: "Prefix unused variable with '_' to mark as intentional"
+                            .to_string(),
+                    })
+                })
+            } else {
+                None
+            };
+            LintIssue {
+                rule_id: "unused-variable".to_string(),
+                line: binding.line,
+                column: binding.column,
+                severity: LintSeverity::Warning,
+                message: format!("Variable '{}' is declared but never used", binding.name),
+                fix,
+            }
+        })
+        .collect()
 }
 
 fn check_unreachable_code(source: &str, tokens: &[Token]) -> Vec<LintIssue> {
+    let mut previous_line = 0;
+    let has_terminator = tokens.iter().any(|token| {
+        let starts_line = token.line != previous_line;
+        previous_line = token.line;
+        starts_line
+            && matches!(&token.kind, TokenKind::Keyword(keyword)
+                if matches!(keyword.as_str(), "return" | "break" | "continue"))
+    });
+    if !has_terminator {
+        return Vec::new();
+    }
+
     #[derive(Clone, Default)]
     struct LineFacts {
         brace_opens: usize,
@@ -339,15 +357,7 @@ fn check_unreachable_code(source: &str, tokens: &[Token]) -> Vec<LintIssue> {
     issues
 }
 
-fn check_obvious_type_mismatches(source: &str) -> Vec<LintIssue> {
-    static RULES: LazyLock<RegexSet> = LazyLock::new(|| {
-        RegexSet::new([
-            r#"let\s+[A-Za-z_][A-Za-z0-9_]*\s*:\s*int\s*:=\s*""#,
-            r#"let\s+[A-Za-z_][A-Za-z0-9_]*\s*:\s*float\s*:=\s*""#,
-            r"let\s+[A-Za-z_][A-Za-z0-9_]*\s*:\s*bool\s*:=\s*[0-9]",
-        ])
-        .expect("type mismatch rules must compile")
-    });
+fn check_obvious_type_mismatches(tokens: &[Token]) -> Vec<LintIssue> {
     const MESSAGES: [&str; 3] = [
         "Obvious type mismatch: int annotation assigned a string literal",
         "Obvious type mismatch: float annotation assigned a string literal",
@@ -355,14 +365,38 @@ fn check_obvious_type_mismatches(source: &str) -> Vec<LintIssue> {
     ];
 
     let mut issues = Vec::new();
-    for (index, line) in source.lines().enumerate() {
-        if !line.contains("let") {
+    let mut flagged_line = 0;
+    let mut seen = [false; MESSAGES.len()];
+    for window in tokens.windows(6) {
+        let [declaration, binding, colon, annotation, assignment, value] = window else {
+            continue;
+        };
+        if !matches!(&declaration.kind, TokenKind::Keyword(keyword) if keyword == "let")
+            || !matches!(binding.kind, TokenKind::Identifier(_))
+            || !matches!(colon.kind, TokenKind::Punctuation(':'))
+            || !matches!(&assignment.kind, TokenKind::Operator(operator) if operator == ":=")
+            || value.line != declaration.line
+        {
             continue;
         }
-        for rule in RULES.matches(line).iter() {
+        let TokenKind::Keyword(annotation) = &annotation.kind else {
+            continue;
+        };
+        let rule = match (annotation.as_str(), &value.kind) {
+            ("int", TokenKind::String(_) | TokenKind::InterpolatedString(_)) => 0,
+            ("float", TokenKind::String(_) | TokenKind::InterpolatedString(_)) => 1,
+            ("bool", TokenKind::Int(_) | TokenKind::Float(_)) => 2,
+            _ => continue,
+        };
+        if flagged_line != declaration.line {
+            flagged_line = declaration.line;
+            seen.fill(false);
+        }
+        if !seen[rule] {
+            seen[rule] = true;
             issues.push(LintIssue {
                 rule_id: "obvious-type-mismatch".to_string(),
-                line: index + 1,
+                line: flagged_line,
                 column: 1,
                 severity: LintSeverity::Error,
                 message: MESSAGES[rule].to_string(),
@@ -370,7 +404,9 @@ fn check_obvious_type_mismatches(source: &str) -> Vec<LintIssue> {
             });
         }
     }
-
+    issues.sort_by_key(|issue| {
+        (issue.line, MESSAGES.iter().position(|message| *message == issue.message))
+    });
     issues
 }
 
@@ -474,6 +510,38 @@ mod tests {
         assert_eq!(unused.len(), 1, "{issues:?}");
         assert!(unused[0].message.contains("'count'"));
         assert!(unused[0].fix.is_none());
+    }
+
+    #[test]
+    fn autofix_validates_exports_and_keeps_private_mutable_bindings_fixable() {
+        let source =
+            "export mut amount := 3\r\nexport let [first, ...rest] := [1, 2]\r\nmut local := 4\r\n";
+        let issues = lint_source(source);
+        assert_eq!(issues.len(), 1, "{issues:?}");
+        assert_eq!(
+            apply_safe_fixes(source, &issues),
+            "export mut amount := 3\r\nexport let [first, ...rest] := [1, 2]\r\nmut _local := 4\r\n",
+        );
+
+        let incomplete = "export func helper() {\n}\nmut local := 4\nlet broken :=\n";
+        let issues = lint_source(incomplete);
+        assert!(issues.iter().any(|issue| issue.message.contains("'local'")));
+        assert_eq!(apply_safe_fixes(incomplete, &issues), incomplete);
+    }
+
+    #[test]
+    fn lint_distinguishes_typed_declarations_from_comments_and_strings() {
+        let source = concat!(
+            "# let comment: int := \"ignored\"\n",
+            "print(\"let text: int := \\\"ignored\\\"\")\n",
+            "let actual: int := \"wrong\"\n",
+        );
+        let mismatches: Vec<_> = lint_source(source)
+            .into_iter()
+            .filter(|issue| issue.rule_id == "obvious-type-mismatch")
+            .map(|issue| issue.line)
+            .collect();
+        assert_eq!(mismatches, [3]);
     }
 
     #[test]

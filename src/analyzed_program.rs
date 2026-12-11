@@ -40,7 +40,7 @@ impl AnalyzedProgram {
         let lexed = lexer::tokenize_with_diagnostics(&source);
         let tokens = lexed.tokens;
         let mut parser = parser::Parser::new(tokens.clone());
-        let parsed = parser.parse_with_diagnostics();
+        let parsed = parser.parse_without_ast_spans();
         let declared = collect_declared_symbols(&parsed.stmts);
 
         let search_paths = source_path

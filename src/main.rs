@@ -2020,7 +2020,7 @@ async fn async_main(cli: Option<Cli>) {
                         "check": check,
                         "write": write,
                     },
-                    "formatted_source": if write { serde_json::Value::Null } else { serde_json::Value::String(formatted.clone()) },
+                    "formatted_source": if write { serde_json::Value::Null } else { serde_json::Value::String(formatted) },
                 });
 
                 match serde_json::to_string_pretty(&output) {
@@ -2078,30 +2078,7 @@ async fn async_main(cli: Option<Cli>) {
             }
 
             if json {
-                let json_items: Vec<serde_json::Value> = issues
-                    .iter()
-                    .map(|issue| {
-                        serde_json::json!({
-                            "rule_id": issue.rule_id,
-                            "line": issue.line,
-                            "column": issue.column,
-                            "severity": issue.severity.as_str(),
-                            "message": issue.message,
-                            "fix": issue.fix.as_ref().map(|fix| serde_json::json!({
-                                "replacement_line": fix.replacement_line,
-                                "description": fix.description,
-                            })),
-                        })
-                    })
-                    .collect();
-
-                match serde_json::to_string_pretty(&json_items) {
-                    Ok(serialized) => println!("{}", serialized),
-                    Err(e) => {
-                        eprintln!("Failed to serialize lint results: {}", e);
-                        std::process::exit(CliExitCode::InternalError.code());
-                    }
-                }
+                emit_json_or_internal_error(&issues, "lint results");
             } else {
                 for issue in issues.iter() {
                     println!(

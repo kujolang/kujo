@@ -456,7 +456,7 @@ impl ModuleLoader {
                     ))
                 })?;
             let mut parser = Parser::new(tokens);
-            let parse_output = parser.parse_with_diagnostics();
+            let parse_output = parser.parse_without_ast_spans();
             if !parse_output.diagnostics.is_empty() {
                 let first = parse_output
                     .diagnostics

@@ -138,6 +138,7 @@ pub struct Parser {
     max_block_depth: usize,
     max_collection_literal_items: usize,
     ast_spans: Vec<AstNodeSpan>,
+    record_ast_spans: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -174,6 +175,7 @@ impl Parser {
             max_block_depth: limits.max_block_depth,
             max_collection_literal_items: limits.max_collection_literal_items,
             ast_spans: Vec::new(),
+            record_ast_spans: true,
         }
     }
 
@@ -248,8 +250,10 @@ impl Parser {
     }
 
     fn record_ast_span(&mut self, kind: AstNodeSpanKind, start_pos: usize, end_pos: usize) {
-        self.ast_spans
-            .push(AstNodeSpan { kind, span: self.span_between_positions(start_pos, end_pos) });
+        if self.record_ast_spans {
+            self.ast_spans
+                .push(AstNodeSpan { kind, span: self.span_between_positions(start_pos, end_pos) });
+        }
     }
 
     fn push_diagnostic(&mut self, message: impl Into<String>) {
@@ -497,6 +501,15 @@ impl Parser {
 
     /// Parse the entire token stream into statements and parser diagnostics.
     pub fn parse_with_diagnostics(&mut self) -> ParseOutput {
+        self.parse_program(true)
+    }
+
+    pub(crate) fn parse_without_ast_spans(&mut self) -> ParseOutput {
+        self.parse_program(false)
+    }
+
+    fn parse_program(&mut self, record_ast_spans: bool) -> ParseOutput {
+        self.record_ast_spans = record_ast_spans;
         self.diagnostics.clear();
         self.ast_spans.clear();
         let mut stmts = Vec::new();
