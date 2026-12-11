@@ -384,12 +384,27 @@ fn stdin_input() -> bool {
     {
         use rustix::fs::{fstat, FileType};
         fstat(io::stdin()).is_ok_and(|stat| {
-            matches!(FileType::from_raw_mode(stat.st_mode), FileType::RegularFile | FileType::Fifo)
+            matches!(
+                FileType::from_raw_mode(stat.st_mode),
+                FileType::RegularFile | FileType::Fifo | FileType::Socket
+            )
         })
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        true
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Storage::FileSystem::{
+            GetFileType, FILE_TYPE_DISK, FILE_TYPE_PIPE,
+        };
+
+        let stdin = io::stdin();
+        // SAFETY: GetFileType inspects the process's stdin handle without taking ownership.
+        let kind = unsafe { GetFileType(stdin.as_raw_handle()) };
+        matches!(kind, FILE_TYPE_DISK | FILE_TYPE_PIPE)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        false
     }
 }
 

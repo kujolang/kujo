@@ -48,6 +48,45 @@ fn cli_searches_without_project_and_respects_ignore_and_delimiter() {
 }
 
 #[test]
+fn implicit_input_distinguishes_a_null_device_from_a_pipe() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path();
+    std::fs::write(path.join("source"), "match from disk\n").unwrap();
+
+    let from_disk = search(path, &["match"], None);
+    assert!(from_disk.status.success(), "{from_disk:?}");
+    assert_eq!(from_disk.stdout, b"source:match from disk\n");
+
+    let from_pipe = search(path, &["match"], Some(b"match from stdin\n"));
+    assert!(from_pipe.status.success(), "{from_pipe:?}");
+    assert_eq!(from_pipe.stdout, b"match from stdin\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn implicit_input_accepts_a_unix_socket() {
+    use std::net::Shutdown;
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::UnixStream;
+
+    let directory = tempfile::tempdir().unwrap();
+    let (reader, mut writer) = UnixStream::pair().unwrap();
+    writer.write_all(b"match from socket\n").unwrap();
+    writer.shutdown(Shutdown::Write).unwrap();
+    let reader: OwnedFd = reader.into();
+    let result = Command::new(env!("CARGO_BIN_EXE_kujo"))
+        .args(["grep", "match"])
+        .current_dir(directory.path())
+        .env_remove("RIPGREP_CONFIG_PATH")
+        .env_remove("RIPGREP_THREADS")
+        .stdin(Stdio::from(reader))
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(result.stdout, b"match from socket\n");
+}
+
+#[test]
 fn json_carries_raw_bytes_and_stdin_offsets() {
     let directory = tempfile::tempdir().unwrap();
     let result =
