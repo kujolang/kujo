@@ -67,7 +67,11 @@ helper output before decoding. All 161 cases passed against the Mac oracle
 in a build of the shared CLI source at `7ccaca1a`, with an APFS filename
 skip. This used a minimal file opener in the probe. The
 [hosted build](https://github.com/kujolang/kujo/actions/runs/48900008119)
-qualifies the two integrated executables.
+qualifies the two integrated executables. Its native Linux ARM64 job passed
+all 163 cases. On Windows x86-64, source `dc0d940f` passed all 12 CLI and
+native API contracts and all 150 differential cases. The raw byte filename
+test requires POSIX, and two optional decoder executables were missing.
+[Windows evidence](https://github.com/kujolang/kujo/actions/runs/48897949007/artifacts/16582786657)
 
 The first hosted Linux runs each executed 148 cases and found the same
 binary JSON mismatch. Both native Mac architectures passed that first run with 146 checks each
@@ -128,37 +132,37 @@ are needed to attribute that change. The performance targets remain open.
 ## Optimized standalone on Linux x86-64
 
 The hosted runner measured locked Rust 1.96.0 release builds at
-`2d581a60` and the pinned upstream revision. All ten workloads passed
+`dcdc93bf` and the pinned upstream revision. All ten workloads passed
 the equivalence check. The built-in CLI was outside this optimized timing
-run. Values are warm-cache medians of five trials after one warmup.
+run. Values are warm-cache medians of five trials after one warmup. Linux
+peak RSS was measured in five separate GNU-time trials for each tool and
+workload.
 
-| Scenario | Upstream ms | Kujo rg ms | Kujo/upstream |
-| --- | ---: | ---: | ---: |
-| startup | 2.00 | 1.83 | 0.91× |
-| large-literal | 4.01 | 4.83 | 1.20× |
-| large-no-match | 3.83 | 4.16 | 1.09× |
-| large-literals | 4.68 | 4.56 | 0.97× |
-| large-regex | 4.30 | 5.67 | 1.32× |
-| common-output | 23.22 | 44.82 | 1.93× |
-| standard-input | 4.49 | 5.23 | 1.16× |
-| tree-one-thread | 5.17 | 3.83 | 0.74× |
-| tree-four-threads | 6.03 | 4.08 | 0.68× |
-| kujo-source-tree | 7.80 | 8.04 | 1.03× |
+| Scenario | Upstream ms | Kujo rg ms | Kujo/upstream | Peak RSS MiB (upstream / Kujo rg) |
+| --- | ---: | ---: | ---: | ---: |
+| startup | 2.47 | 2.20 | 0.89× | 6.25 / 4.62 |
+| large-literal | 5.10 | 6.09 | 1.19× | 22.62 / 4.75 |
+| large-no-match | 5.33 | 5.66 | 1.06× | 22.75 / 4.50 |
+| large-literals | 5.79 | 6.04 | 1.04× | 22.62 / 4.62 |
+| large-regex | 5.85 | 6.96 | 1.19× | 22.62 / 4.75 |
+| common-output | 28.90 | 60.31 | 2.09× | 22.75 / 4.88 |
+| standard-input | 5.94 | 6.74 | 1.13× | 6.12 / 4.62 |
+| tree-one-thread | 6.67 | 5.01 | 0.75× | 6.25 / 4.75 |
+| tree-four-threads | 6.41 | 5.50 | 0.86× | 6.75 / 5.38 |
+| kujo-source-tree | 10.03 | 10.63 | 1.06× | 7.38 / 5.75 |
 
-The large literal case exceeded the 15% target. The regex and dense-output
-cases exceeded the 25% target. A second optimized Linux run reproduced
-the dense-output gap at 61.72 ms versus upstream's 27.63 ms with equivalent
-results. [Second benchmark artifact](https://github.com/kujolang/kujo/actions/runs/48897692272/artifacts/16582117405) The hosted RSS samples reflect the benchmark
-driver's prior allocations, so they cannot validate the peak-memory gate.
-In particular, both tools and all scenarios after dense output reported
-82.35 MiB. Use the timing and equivalence fields from this run.
-The revised harness separates Linux RSS from the timing trials using GNU
-time. A bounded Linux fixture measured a minimal child at 8,900 KiB via GNU
-time versus 94,852 KiB via the contaminated direct wait, and measured
-33,348 KiB after allocating 24 MiB. The revised release benchmark is
-[tracked in hosted CI](https://github.com/kujolang/kujo/actions/runs/48898887820).
+Large literal search exceeded the 15% target, and dense output took 2.09×
+upstream time. Earlier optimized runs measured that dense-output gap at
+1.93× and 2.23× with equivalent results. This host's standalone peak RSS
+was within the 1.5× target on all ten workloads. These measurements cover
+one architecture and the standalone build.
 
-[Raw optimized Linux samples](evidence/benchmark-linux-optimized.json) · [Hosted Linux run](https://github.com/kujolang/kujo/actions/runs/48897119564/artifacts/16581222094)
+The earlier Linux RSS samples included inherited driver memory and cannot
+validate the memory gate. A bounded fixture measured a minimal child at
+8,900 KiB via GNU time versus 94,852 KiB via the directly Python-spawned
+wait, and measured 33,348 KiB after allocating 24 MiB.
+
+[Current optimized samples](evidence/benchmark-linux-opt-rss.json) · [Hosted benchmark](https://github.com/kujolang/kujo/actions/runs/48898887820/artifacts/16584290162) · [Earlier timing samples](evidence/benchmark-linux-optimized.json) · [Second timing artifact](https://github.com/kujolang/kujo/actions/runs/48897692272/artifacts/16582117405)
 
 ## Release status
 
