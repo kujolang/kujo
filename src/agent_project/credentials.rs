@@ -305,14 +305,28 @@ fn validate_secret(value: &str) -> Result<(), AgentError> {
 }
 
 fn read_stdin_secret() -> Result<String, AgentError> {
-    let mut input = String::new();
-    io::stdin()
-        .take((MAX_CREDENTIAL_BYTES + 2) as u64)
-        .read_to_string(&mut input)
+    read_secret(io::stdin().lock())
+}
+
+fn read_secret(reader: impl Read) -> Result<String, AgentError> {
+    let mut input = Vec::new();
+    // Allow a CRLF terminator and read one more byte to prove the input fits.
+    reader
+        .take((MAX_CREDENTIAL_BYTES + 3) as u64)
+        .read_to_end(&mut input)
         .map_err(|e| ioerr(format!("Could not read credential from stdin: {e}")))?;
-    let value = input.trim_end_matches(['\r', '\n']).to_string();
-    validate_secret(&value)?;
-    Ok(value)
+    let value = input
+        .strip_suffix(b"\r\n")
+        .or_else(|| input.strip_suffix(b"\n"))
+        .or_else(|| input.strip_suffix(b"\r"))
+        .unwrap_or(&input);
+    if value.len() > MAX_CREDENTIAL_BYTES {
+        return Err(usage("Credential exceeds the 64 KiB safety limit."));
+    }
+    let value = std::str::from_utf8(value)
+        .map_err(|e| ioerr(format!("Could not read credential from stdin: {e}")))?;
+    validate_secret(value)?;
+    Ok(value.to_owned())
 }
 
 fn current_project_root() -> Result<PathBuf, AgentError> {
@@ -502,7 +516,7 @@ fn remove_project_secret(root: &Path, name: &str) -> Result<bool, AgentError> {
 fn parse_env_file(source: &str) -> Result<BTreeMap<String, String>, AgentError> {
     let mut entries = BTreeMap::new();
     for (index, raw) in source.lines().enumerate() {
-        let line = raw.trim();
+        let line = raw.trim_start();
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
@@ -584,6 +598,30 @@ fn secure_atomic_write(path: &Path, body: &str) -> Result<(), AgentError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stdin_accepts_one_terminator_and_rejects_input_beyond_the_read_limit() {
+        let secret = "x".repeat(MAX_CREDENTIAL_BYTES);
+        for terminator in ["", "\n", "\r\n", "\r"] {
+            let input = format!("{secret}{terminator}");
+            assert!(read_secret(input.as_bytes()).is_ok_and(|value| value == secret));
+        }
+        let input = format!("{secret}\r\nx");
+        assert!(read_secret(input.as_bytes()).is_err());
+        assert!(read_secret(&b"placeholder\n\n"[..]).is_err());
+        assert!(read_secret(&b" placeholder \r\n"[..]).is_ok_and(|value| value == " placeholder "));
+    }
+
+    #[test]
+    fn project_credentials_preserve_value_bytes_across_updates() {
+        let root = tempfile::tempdir().unwrap();
+        let secret = "  placeholder=é\t ";
+        for (name, value) in [("TEST_FIRST", secret), ("TEST_SECOND", "placeholder")] {
+            assert!(write_project_secret(root.path(), name, value).is_ok());
+        }
+        assert!(read_project_secret(root.path(), "TEST_FIRST")
+            .is_ok_and(|value| value.as_deref() == Some(secret)));
+    }
 
     #[test]
     fn concurrent_project_credential_updates_preserve_every_entry() {

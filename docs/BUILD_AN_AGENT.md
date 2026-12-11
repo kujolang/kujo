@@ -114,6 +114,10 @@ and written with owner-only permissions. `kujo agent auth status openai` reports
 the source without printing the value, and `kujo agent auth remove openai`
 revokes the saved user credential.
 
+Project credential values preserve whitespace after the first `=` in
+`.env.local`. When supplying a credential through stdin, provide a single
+value with an optional final line ending.
+
 API-key connectors use the same secure path without adding secrets to connector
 configuration or source control:
 
