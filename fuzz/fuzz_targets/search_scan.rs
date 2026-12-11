@@ -36,6 +36,7 @@ fuzz_target!(|data: &[u8]| {
         ..ScanOptions::default()
     };
     let mut remaining = bytes;
+    let mut expected_matches = Vec::new();
     let outcome = scan(
         BufReader::with_capacity(usize::from(*size) + 1, Cursor::new(bytes)),
         &matcher,
@@ -46,11 +47,30 @@ fuzz_target!(|data: &[u8]| {
             for span in record.matches {
                 assert!(span.start <= span.end && span.end <= record.bytes.len());
             }
+            if record.selected {
+                expected_matches.push((record.offset, record.line, record.matches.to_vec()));
+            }
             Ok(ControlFlow::Continue(()))
         },
     );
     if let Ok(outcome) = outcome {
         assert!(remaining.is_empty());
         assert_eq!(outcome.bytes as usize, bytes.len());
+
+        let mut filtered_matches = Vec::new();
+        let filtered = scan(
+            BufReader::with_capacity(usize::from(*size) + 1, Cursor::new(bytes)),
+            &matcher,
+            &ScanOptions { skip_unmatched_records: true, ..options },
+            |record| {
+                if record.selected {
+                    filtered_matches.push((record.offset, record.line, record.matches.to_vec()));
+                }
+                Ok(ControlFlow::Continue(()))
+            },
+        )
+        .unwrap();
+        assert_eq!(outcome, filtered);
+        assert_eq!(expected_matches, filtered_matches);
     }
 });

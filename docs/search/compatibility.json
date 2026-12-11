@@ -20,10 +20,10 @@
   "counts": {
     "logical_options": 108,
     "distinct_spellings": 194,
-    "implemented": 52,
-    "partial": 35,
-    "unsupported": 21,
-    "with_differential_fixture": 53
+    "implemented": 60,
+    "partial": 36,
+    "unsupported": 12,
+    "with_differential_fixture": 63
   },
   "options": [
     {
@@ -50,6 +50,7 @@
         "known_deviations_or_open_checks": "Default regex compilation diagnostics differ. Advanced regex syntax requires expanded verification.",
         "differential_fixtures": [
           "explicit-patterns",
+          "include-zero-count-lines",
           "smart-case-across-patterns"
         ]
       }
@@ -188,12 +189,18 @@
       "hard_conflicts": [],
       "override_behavior": "Last value or opposed switch wins.",
       "kujo": {
-        "status": "unsupported",
-        "accepted_spellings": [],
+        "status": "implemented",
+        "accepted_spellings": [
+          "--block-buffered",
+          "--no-block-buffered"
+        ],
         "restricted_values": null,
         "platform_limitations": null,
-        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
-        "differential_fixtures": []
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "buffering-last-option-wins",
+          "buffering-negated-options"
+        ]
       }
     },
     {
@@ -334,7 +341,8 @@
         "platform_limitations": null,
         "known_deviations_or_open_checks": null,
         "differential_fixtures": [
-          "columns"
+          "columns",
+          "max-columns-omit-match-count"
         ]
       }
     },
@@ -364,6 +372,8 @@
           "context",
           "context-override",
           "context-separator",
+          "context-separator-binary",
+          "field-separators-binary",
           "json"
         ]
       }
@@ -384,16 +394,17 @@
       "hard_conflicts": [],
       "override_behavior": "Last value or opposed switch wins.",
       "kujo": {
-        "status": "partial",
+        "status": "implemented",
         "accepted_spellings": [
           "--context-separator",
           "--no-context-separator"
         ],
         "restricted_values": null,
         "platform_limitations": null,
-        "known_deviations_or_open_checks": "Decoded separator currently must be UTF-8.",
+        "known_deviations_or_open_checks": null,
         "differential_fixtures": [
-          "context-separator"
+          "context-separator",
+          "context-separator-binary"
         ]
       }
     },
@@ -425,6 +436,8 @@
         "known_deviations_or_open_checks": null,
         "differential_fixtures": [
           "count-lines",
+          "field-separators-count",
+          "include-zero-count-lines",
           "invert-count"
         ]
       }
@@ -455,7 +468,8 @@
         "platform_limitations": null,
         "known_deviations_or_open_checks": null,
         "differential_fixtures": [
-          "count-matches"
+          "count-matches",
+          "include-zero-count-matches"
         ]
       }
     },
@@ -486,7 +500,8 @@
         "known_deviations_or_open_checks": null,
         "differential_fixtures": [
           "crlf",
-          "crlf-literal-rejected"
+          "crlf-literal-rejected",
+          "max-columns-crlf-omission"
         ]
       }
     },
@@ -611,12 +626,16 @@
       "hard_conflicts": [],
       "override_behavior": "Last value or opposed switch wins.",
       "kujo": {
-        "status": "unsupported",
-        "accepted_spellings": [],
+        "status": "implemented",
+        "accepted_spellings": [
+          "--field-context-separator"
+        ],
         "restricted_values": null,
         "platform_limitations": null,
-        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
-        "differential_fixtures": []
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "field-separators-binary"
+        ]
       }
     },
     {
@@ -633,12 +652,17 @@
       "hard_conflicts": [],
       "override_behavior": "Last value or opposed switch wins.",
       "kujo": {
-        "status": "unsupported",
-        "accepted_spellings": [],
+        "status": "implemented",
+        "accepted_spellings": [
+          "--field-match-separator"
+        ],
         "restricted_values": null,
         "platform_limitations": null,
-        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
-        "differential_fixtures": []
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "field-separators-binary",
+          "field-separators-count"
+        ]
       }
     },
     {
@@ -671,8 +695,10 @@
           "ignore-no-vcs",
           "ignore-overrides",
           "ignore-precedence",
+          "reverse-sort-accessed",
           "reverse-sort-across-roots",
           "size",
+          "sort-modified",
           "symlink-cycle",
           "symlink-do-not-follow",
           "types"
@@ -1212,12 +1238,18 @@
       "hard_conflicts": [],
       "override_behavior": "Last value or opposed switch wins.",
       "kujo": {
-        "status": "unsupported",
-        "accepted_spellings": [],
+        "status": "implemented",
+        "accepted_spellings": [
+          "--include-zero",
+          "--no-include-zero"
+        ],
         "restricted_values": null,
         "platform_limitations": null,
-        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
-        "differential_fixtures": []
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "include-zero-count-lines",
+          "include-zero-count-matches"
+        ]
       }
     },
     {
@@ -1279,6 +1311,7 @@
         "known_deviations_or_open_checks": "Timing is nondeterministic. Binary, byte offsets and event ordering require further verification.",
         "differential_fixtures": [
           "byte-filename-json",
+          "compress-gzip-json",
           "json",
           "json-binary-explicit",
           "json-invalid-utf8",
@@ -1312,7 +1345,10 @@
         "restricted_values": null,
         "platform_limitations": null,
         "known_deviations_or_open_checks": "Interactive flush and broken-pipe behavior require verification.",
-        "differential_fixtures": []
+        "differential_fixtures": [
+          "buffering-last-option-wins",
+          "buffering-negated-options"
+        ]
       }
     },
     {
@@ -1341,7 +1377,9 @@
         "differential_fixtures": [
           "case-unicode",
           "context",
+          "context-separator-binary",
           "crlf",
+          "field-separators-binary",
           "line-offsets-only-matching",
           "max-count-match-in-trailing-context",
           "multiline",
@@ -1442,12 +1480,23 @@
       "hard_conflicts": [],
       "override_behavior": "Last value or opposed switch wins.",
       "kujo": {
-        "status": "unsupported",
-        "accepted_spellings": [],
+        "status": "implemented",
+        "accepted_spellings": [
+          "--max-columns",
+          "-M"
+        ],
         "restricted_values": null,
         "platform_limitations": null,
-        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
-        "differential_fixtures": []
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "max-columns-crlf-omission",
+          "max-columns-disabled",
+          "max-columns-omit",
+          "max-columns-omit-match-count",
+          "max-columns-preview",
+          "max-columns-preview-graphemes",
+          "max-columns-preview-reset"
+        ]
       }
     },
     {
@@ -1465,12 +1514,19 @@
       "hard_conflicts": [],
       "override_behavior": "Last value or opposed switch wins.",
       "kujo": {
-        "status": "unsupported",
-        "accepted_spellings": [],
+        "status": "implemented",
+        "accepted_spellings": [
+          "--max-columns-preview",
+          "--no-max-columns-preview"
+        ],
         "restricted_values": null,
         "platform_limitations": null,
-        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
-        "differential_fixtures": []
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "max-columns-preview",
+          "max-columns-preview-graphemes",
+          "max-columns-preview-reset"
+        ]
       }
     },
     {
@@ -2207,12 +2263,20 @@
       "hard_conflicts": [],
       "override_behavior": "Last value or opposed switch wins.",
       "kujo": {
-        "status": "unsupported",
-        "accepted_spellings": [],
+        "status": "partial",
+        "accepted_spellings": [
+          "--pre",
+          "--no-pre"
+        ],
         "restricted_values": null,
         "platform_limitations": null,
-        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
-        "differential_fixtures": []
+        "known_deviations_or_open_checks": "Uses direct program execution and an already-opened file. External command failure diagnostics and Windows executable resolution can differ.",
+        "differential_fixtures": [
+          "compression-overrides-preprocessor",
+          "preprocessor-explicit",
+          "preprocessor-glob",
+          "preprocessor-overrides-compression"
+        ]
       }
     },
     {
@@ -2229,12 +2293,16 @@
       "hard_conflicts": [],
       "override_behavior": "Last value or opposed switch wins.",
       "kujo": {
-        "status": "unsupported",
-        "accepted_spellings": [],
+        "status": "implemented",
+        "accepted_spellings": [
+          "--pre-glob"
+        ],
         "restricted_values": null,
         "platform_limitations": null,
-        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
-        "differential_fixtures": []
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "preprocessor-glob"
+        ]
       }
     },
     {
@@ -2355,12 +2423,31 @@
       "hard_conflicts": [],
       "override_behavior": "Last value or opposed switch wins.",
       "kujo": {
-        "status": "unsupported",
-        "accepted_spellings": [],
+        "status": "partial",
+        "accepted_spellings": [
+          "--search-zip",
+          "--no-search-zip",
+          "-z"
+        ],
         "restricted_values": null,
         "platform_limitations": null,
-        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
-        "differential_fixtures": []
+        "known_deviations_or_open_checks": "Requires optional codecs on PATH. Decoder selection and failures are not fully verified across platforms.",
+        "differential_fixtures": [
+          "compress-brotli",
+          "compress-bzip2",
+          "compress-disabled",
+          "compress-gzip",
+          "compress-gzip-json",
+          "compress-gzip-magic",
+          "compress-lz4",
+          "compress-lzma",
+          "compress-unix",
+          "compress-xz",
+          "compress-zstd",
+          "compression-missing-decoder",
+          "compression-overrides-preprocessor",
+          "preprocessor-overrides-compression"
+        ]
       }
     },
     {
@@ -2423,12 +2510,9 @@
         "accepted_spellings": [
           "--sort"
         ],
-        "restricted_values": [
-          "none",
-          "path"
-        ],
+        "restricted_values": null,
         "platform_limitations": null,
-        "known_deviations_or_open_checks": "Only none and path are accepted. Timestamp sort keys are unavailable.",
+        "known_deviations_or_open_checks": "Path and timestamp keys are available. Timestamp availability and ordering need native platform qualification.",
         "differential_fixtures": [
           "count-lines",
           "default-roots",
@@ -2443,7 +2527,9 @@
           "ignore-no-vcs",
           "ignore-overrides",
           "ignore-precedence",
+          "preprocessor-glob",
           "size",
+          "sort-modified",
           "symlink-cycle",
           "symlink-do-not-follow",
           "types"
@@ -2478,13 +2564,11 @@
         "accepted_spellings": [
           "--sortr"
         ],
-        "restricted_values": [
-          "none",
-          "path"
-        ],
+        "restricted_values": null,
         "platform_limitations": null,
-        "known_deviations_or_open_checks": "Only none and path are accepted. Timestamp sort keys are unavailable.",
+        "known_deviations_or_open_checks": "Path and timestamp keys are available. Timestamp availability and ordering need native platform qualification.",
         "differential_fixtures": [
+          "reverse-sort-accessed",
           "reverse-sort-across-roots"
         ]
       }
@@ -2866,6 +2950,8 @@
         "differential_fixtures": [
           "byte-filename",
           "explicit-stdin",
+          "field-separators-binary",
+          "field-separators-count",
           "short-flags"
         ]
       }

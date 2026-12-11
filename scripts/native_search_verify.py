@@ -7,8 +7,11 @@ wait4 measurements. This script is development tooling only.
 
 import argparse
 import base64
+import bz2
 import dataclasses
+import gzip
 import json
+import lzma
 import os
 from pathlib import Path
 import platform
@@ -24,6 +27,7 @@ import time
 
 UPSTREAM_VERSION = b"ripgrep 16.0.0 (rev 669cb4c755)"
 REPOSITORY = Path(__file__).resolve().parent.parent
+LONG_LINES = b"pre1234567\nfoo fooqwertyfoo\nlast444444\nxxfoo\nxfoo\nx\n"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -34,6 +38,8 @@ class Case:
     config: bool = False
     json_lines: bool = False
     broken_pipe: bool = False
+    requires: tuple = ()
+    isolated_path: bool = False
 
 
 def examples():
@@ -69,13 +75,29 @@ def examples():
         Case("context", ("-n", "-C1", "TODO", "src/main.kujo")),
         Case("context-override", ("-C1", "-A0", "-B2", "TODO", "src/main.kujo")),
         Case("context-separator", ("-C0", "--context-separator=sep", "TODO", "src/main.kujo")),
+        Case("context-separator-binary", ("-n", "-C1", r"--context-separator=\xFF", "hit", "-"), b"hit\none\nskip\ntwo\nhit\n"),
         Case("context-max-count", ("-m1", "-A2", "TODO", "src/main.kujo")),
         Case("max-count-match-in-trailing-context", ("-m1", "-A3", "-n", "^a$", "-"), b"a\nb\na\nb\nc\n"),
         Case("line-offsets-only-matching", ("-nbo", "TODO", "src/main.kujo")),
         Case("columns", ("--column", "TODO", "src/main.kujo")),
+        Case("max-columns-omit", ("-M5", "foo", "-"), LONG_LINES),
+        Case("max-columns-omit-match-count", ("-M5", "--column", "foo", "-"), LONG_LINES),
+        Case("max-columns-preview", ("-M5", "--max-columns-preview", "foo", "-"), LONG_LINES),
+        Case("max-columns-preview-reset", ("-M5", "--max-columns-preview", "--no-max-columns-preview", "foo", "-"), LONG_LINES),
+        Case("max-columns-disabled", ("-M3", "-M0", "foo", "-"), LONG_LINES),
+        Case("max-columns-preview-graphemes", ("-M3", "--max-columns-preview", "foo", "-"), "👩‍💻foo on long line\ncafé foo zzz\nfoo\n".encode()),
+        Case("max-columns-crlf-omission", ("--crlf", "-M2", "foo", "-"), b"foo\nfoo\r\nfoo"),
+        Case("field-separators-binary", ("-nH", "-C1", r"--field-match-separator=\t", r"--field-context-separator=\xFF", "TODO", "-"), b"before\nTODO\nafter\n"),
+        Case("field-separators-count", ("-H", "-c", r"--field-match-separator=\t", "TODO", "src/main.kujo")),
+        Case("buffering-last-option-wins", ("--block-buffered", "--line-buffered", "TODO", "-"), b"TODO\n"),
+        Case("buffering-negated-options", ("--line-buffered", "--no-line-buffered", "--block-buffered", "--no-block-buffered", "TODO", "-"), b"TODO\n"),
         Case("count-lines", ("-c", "--sort=path", "TODO", "src", "notes")),
         Case("reverse-sort-across-roots", ("--files", "--sortr=path", "notes", "src")),
+        Case("sort-modified", ("--files", "--sort=modified", ".timestamps/late", ".timestamps/early")),
+        Case("reverse-sort-accessed", ("--files", "--sortr=accessed", ".timestamps/late", ".timestamps/early")),
         Case("count-matches", ("--count-matches", "TODO", "src/main.kujo")),
+        Case("include-zero-count-lines", ("--include-zero", "-c", "-e", "absent", "src/main.kujo")),
+        Case("include-zero-count-matches", ("--include-zero", "--count-matches", "absent", "src/main.kujo")),
         Case("invert-count", ("-vc", "TODO", "src/main.kujo")),
         Case("max-count-zero", ("-m0", "TODO", "src/main.kujo")),
         Case("files-without-match", ("--files-without-match", "missing", "src/main.kujo")),
@@ -125,6 +147,21 @@ def examples():
         Case("json-binary-explicit", ("--json", "TODO", "binary"), json_lines=True),
         Case("config", ("todo", "src/main.kujo"), config=True),
         Case("config-override", ("--no-config", "todo", "src/main.kujo"), config=True),
+        Case("compress-gzip", ("-z", "TODO", ".external/input.gz"), requires=("gzip",)),
+        Case("compress-gzip-magic", ("--search-zip", "TODO", ".external/magic"), requires=("gzip",)),
+        Case("compress-bzip2", ("-z", "TODO", ".external/input.bz2"), requires=("bzip2",)),
+        Case("compress-xz", ("-z", "TODO", ".external/input.xz"), requires=("xz",)),
+        Case("compress-lzma", ("-z", "TODO", ".external/input.lzma"), requires=("xz",)),
+        Case("compress-lz4", ("-z", "TODO", ".external/input.lz4"), requires=("lz4",)),
+        Case("compress-brotli", ("-z", "TODO", ".external/input.br"), requires=("brotli",)),
+        Case("compress-zstd", ("-z", "TODO", ".external/input.zstd"), requires=("zstd",)),
+        Case("compress-unix", ("-z", "TODO", ".external/input.Z"), requires=("uncompress",)),
+        Case("compress-gzip-json", ("--json", "-z", "TODO", ".external/input.gz"), json_lines=True, requires=("gzip",)),
+        Case("compress-disabled", ("-z", "--no-search-zip", "TODO", ".external/input.gz")),
+        Case("preprocessor-explicit", ("--pre", sys.executable, "^PREPROCESSED$", ".external/with space.py")),
+        Case("preprocessor-glob", ("--pre", sys.executable, "--pre-glob=*.py", "--sort=path", "^PREPROCESSED$", ".external/with space.py", ".external/raw")),
+        Case("preprocessor-overrides-compression", ("-z", "--pre", sys.executable, "^PREPROCESSED$", ".external/with space.py")),
+        Case("compression-overrides-preprocessor", ("--pre", sys.executable, "-z", "TODO", ".external/input.gz"), requires=("gzip",)),
     ]
 
 
@@ -164,6 +201,56 @@ def write_fixture(root):
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(content)
+    (root / ".timestamps").mkdir()
+    for name, accessed, modified in (("early", 1_700_000_004, 1_700_000_001), ("late", 1_700_000_003, 1_700_000_002)):
+        path = root / ".timestamps" / name
+        path.write_bytes(b"content\n")
+        os.utime(path, (accessed, modified))
+    write_external_fixtures(root)
+
+
+def write_external_fixtures(root):
+    external = root / ".external"
+    external.mkdir()
+    (external / "raw").write_bytes(b"PREPROCESSED\n")
+    (external / "raw-with-suffix.gz").write_bytes(b"TODO uncompressed\n")
+    (external / "with space.py").write_bytes(
+        b"import pathlib, sys\n"
+        b"assert len(sys.argv) == 1\n"
+        b"assert sys.stdin.buffer.read() == pathlib.Path(sys.argv[0]).read_bytes()\n"
+        b"print('PRE' + 'PROCESSED')\n"
+    )
+    source = b"line without a marker\n" * 20 + b"TODO compressed\n"
+    compressed_gzip = gzip.compress(source, mtime=0)
+    files = {
+        "input.gz": compressed_gzip,
+        "magic": compressed_gzip,
+        "input.bz2": bz2.compress(source),
+        "input.xz": lzma.compress(source),
+        "input.lzma": lzma.compress(source, format=lzma.FORMAT_ALONE),
+        # Encoded from source above with lz4 -q -c, brotli -c, zstd -q -c and
+        # compress -c. Replaying these fixtures requires only the decoder.
+        "input.lz4": bytes.fromhex(
+            "04224d186440a72e000000ff076c696e6520776974686f75742061206d61726b65720a1600ff90f001"
+            "544f444f20636f6d707265737365640a00000000a450d1ff"
+        ),
+        "input.br": bytes.fromhex(
+            "1fc701a08c54b5bf1e6b7b93530a65c89003f64b5be0115be0212bf99f4c4664008b9eeba0cf5446b65f01"
+        ),
+        "input.zstd": bytes.fromhex(
+            "28b52ffd045875010064026c696e6520776974686f75742061206d61726b65720a544f444f20636f6d707265737365640a"
+            "01003e539d4d208e2c15"
+        ),
+        "input.Z": bytes.fromhex(
+            "1f9d906cd2b82903e24e1a3a68ded4a103220c883661e4ac29234741c081050f265cd8f061c489152f12348850214387102552b"
+            "42870a446931d5382648991e4c6931e55866c99b12447941f578aec793366d09d355ffecc3973a84d984075d274e913a74ca13"
+            "c9f2ebd8a946ad1a84db32ab57a742a51a84cb126ad6a54aad3b16dc3aefd9ab6ebd9ad65dfb205abd62b5aae0aa83c21f204"
+            "c498376de0c82933674e19320a00"
+        ),
+    }
+    for name, content in files.items():
+        (external / name).write_bytes(content)
+    (external / "empty-path").mkdir()
 
 
 def additional_cases(root):
@@ -180,6 +267,7 @@ def additional_cases(root):
             Case("symlink-cycle", ("--files", "-L", "--sort=path", "src")),
         ])
     if os.name == "posix":
+        cases.append(Case("compression-missing-decoder", ("-z", "TODO", ".external/raw-with-suffix.gz"), isolated_path=True))
         name = b"invalid-\xff-name"
         try:
             with open(os.fsencode(root) + b"/" + name, "wb") as out:
@@ -279,6 +367,8 @@ def execute(command, case, root, env):
     env = env.copy()
     if case.config:
         env["RIPGREP_CONFIG_PATH"] = str(root / ".rgrc")
+    if case.isolated_path:
+        env["PATH"] = str(root / ".external" / "empty-path")
     if case.broken_pipe:
         read_end, write_end = os.pipe()
         os.close(read_end)
@@ -303,6 +393,10 @@ def differential(commands, root, env):
     results = []
     platform_cases, skips = additional_cases(root)
     for case in examples() + platform_cases + generated_cases():
+        absent = [name for name in case.requires if not shutil.which(name, path=env.get("PATH"))]
+        if absent:
+            skips.append({"case": case.name, "reason": "missing optional decoder: " + ", ".join(absent)})
+            continue
         runs = {name: execute(command, case, root, env) for name, command in commands.items()}
         differences = {
             "kujo_grep_vs_upstream": compare(case, runs["upstream"], runs["kujo_grep"]),
@@ -313,7 +407,7 @@ def differential(commands, root, env):
             "case": case.name, "args": case.args,
             "stdin_b64": None if case.stdin is None else base64.b64encode(case.stdin).decode("ascii"),
             "uses_config": case.config, "compares_json": case.json_lines,
-            "broken_pipe": case.broken_pipe, "differences": differences,
+            "broken_pipe": case.broken_pipe, "isolated_path": case.isolated_path, "differences": differences,
             "outputs": {name: encode_output(result) for name, result in runs.items()},
         })
     failed = sum(any(result["differences"].values()) for result in results)
