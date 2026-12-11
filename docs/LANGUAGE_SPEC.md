@@ -171,7 +171,10 @@ Notes:
 - Spread (`...`) is valid in array/dictionary literal element positions.
 - `Ok/Err/Some/None` pattern matching remains contextual and parser-driven.
 - Ordinary VM and interpreter calls are bounded to 256 nested calls. Interpreter calls, including imported functions invoked by VM scripts, grow the host stack before recursive body execution. Exceeding the bound remains a catchable runtime error. Synchronous cross-runtime callback bridges retain their separate 32-entry limit.
-- Parser safety limits: expression nesting depth is capped at `256` and statement-block nesting depth is capped at `128`. Inputs beyond either limit fail with parser diagnostics instead of recursing indefinitely.
+- Parser safety limits cap expression depth at `256`, including recursive
+  generic type annotations and destructuring patterns. Statement nesting is
+  capped at `128`, including exported statements and else-if clauses.
+  Inputs beyond either limit produce parser diagnostics.
 - Assignment operators (`:=`, `=`, `+=`, `-=`, `*=`, `/=`, `%=`) are statement-level only. Chained assignments (for example `a := b := 1`) are rejected with parser diagnostics.
 
 ### 4.1 Operator Precedence And Associativity

@@ -828,7 +828,10 @@ impl Parser {
                         }
                         _ => {
                             // Regular pattern (can be nested)
-                            let pattern = self.parse_pattern()?;
+                            let pattern = self.with_expression_depth(
+                                "nested destructuring pattern",
+                                Self::parse_pattern,
+                            )?;
                             elements.push(pattern);
                         }
                     }
@@ -1394,8 +1397,7 @@ impl Parser {
     fn parse_export(&mut self) -> Option<Stmt> {
         self.advance(); // export
 
-        // Parse the statement to be exported
-        let stmt = self.parse_stmt()?;
+        let stmt = self.with_block_depth("exported statement", Self::parse_stmt)?;
 
         Some(Stmt::Export { stmt: Box::new(stmt) })
     }
@@ -1409,7 +1411,7 @@ impl Parser {
         let else_branch = if matches!(self.peek(), TokenKind::Keyword(k) if k == "else") {
             self.advance(); // else
             if matches!(self.peek(), TokenKind::Keyword(k) if k == "if") {
-                let nested_if = self.parse_if()?;
+                let nested_if = self.with_block_depth("else-if clause", Self::parse_if)?;
                 Some(vec![nested_if])
             } else {
                 self.parse_statement_block(
@@ -2190,7 +2192,8 @@ impl Parser {
         }
         self.advance(); // consume <
 
-        let ok_type = self.parse_type_annotation_inner()?;
+        let ok_type =
+            self.with_expression_depth("type annotation", Self::parse_type_annotation_inner)?;
 
         if !matches!(self.peek(), TokenKind::Punctuation(',')) {
             self.push_diagnostic("Expected ',' in Result<T, E> type annotation");
@@ -2198,7 +2201,8 @@ impl Parser {
         }
         self.advance(); // consume ,
 
-        let err_type = self.parse_type_annotation_inner()?;
+        let err_type =
+            self.with_expression_depth("type annotation", Self::parse_type_annotation_inner)?;
 
         if !matches!(self.peek(), TokenKind::Operator(op) if op == ">") {
             self.push_diagnostic("Expected '>' in Result<T, E> type annotation");
@@ -2220,7 +2224,8 @@ impl Parser {
         }
         self.advance(); // consume <
 
-        let inner_type = self.parse_type_annotation_inner()?;
+        let inner_type =
+            self.with_expression_depth("type annotation", Self::parse_type_annotation_inner)?;
 
         if !matches!(self.peek(), TokenKind::Operator(op) if op == ">") {
             self.push_diagnostic("Expected '>' in Option<T> type annotation");

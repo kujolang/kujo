@@ -304,6 +304,28 @@ fn parser_reports_block_depth_limit_for_nested_if_blocks() {
 }
 
 #[test]
+fn parser_applies_existing_limits_to_recursive_declaration_and_branch_syntax() {
+    let limits =
+        ParserLimits { max_expression_depth: 2, max_block_depth: 2, ..ParserLimits::default() };
+    for (source, context) in [
+        ("export export export let value := 1", "exported statement"),
+        ("if true {} else if true {} else if true {} else if true {}", "if block"),
+        ("let [[[[value]]]] := []", "nested destructuring pattern"),
+        ("let value: Option<Option<Option<int> > > := 1", "type annotation"),
+    ] {
+        let output = parse_output_with_limits(source, limits);
+        assert!(
+            output.diagnostics.iter().any(|diagnostic| {
+                diagnostic.message.contains("nesting depth of 2 exceeded")
+                    && diagnostic.message.contains(context)
+            }),
+            "{source}: {:?}",
+            output.diagnostics
+        );
+    }
+}
+
+#[test]
 fn parser_accepts_expression_depth_at_limit_boundary() {
     let limits =
         ParserLimits { max_expression_depth: 16, max_block_depth: 64, ..ParserLimits::default() };

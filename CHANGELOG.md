@@ -8,6 +8,7 @@ This file records user-visible changes to Kujo, following
 
 - Validate lint exports without cloning tokens or recording unused AST spans, and avoid preparing edits for exported bindings.
 - Recognize unused standalone mutable declarations and identify obvious type mismatches from source tokens, so comments and strings do not produce type errors.
+- Apply parser nesting limits to recursive type annotations, destructuring, exported statements, and else-if clauses.
 - Avoid intermediate JSON values in lint reports and a redundant formatted source copy in JSON previews.
 - Enforce whole-file byte limits on opened filesystem and DocGen anchor inputs, with explicit diagnostics for non-regular or oversized files.
 - Limit AI replay and recorded cassettes to 64 MiB, and bound MCP package identity manifest reads at 8 MiB.
