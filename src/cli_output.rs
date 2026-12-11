@@ -1,3 +1,4 @@
+use serde::ser::{SerializeSeq, Serializer};
 use serde::Serialize;
 
 /// Serialize any value as pretty JSON.
@@ -18,8 +19,17 @@ where
     U: Serialize,
     F: FnMut(&T) -> U,
 {
-    let rows: Vec<U> = items.iter().map(&mut map).collect();
-    to_pretty_json(&rows)
+    let mut bytes = Vec::new();
+    let mut serializer = serde_json::Serializer::pretty(&mut bytes);
+    let mut rows = serializer.serialize_seq(Some(items.len()))?;
+    for item in items {
+        rows.serialize_element(&map(item))?;
+    }
+    rows.end()?;
+    // JSON emitted by serde_json is UTF-8. Reuse its buffer as the returned string.
+    String::from_utf8(bytes).map_err(|error| {
+        serde_json::Error::io(std::io::Error::new(std::io::ErrorKind::InvalidData, error))
+    })
 }
 
 /// Emit a mapped list as pretty JSON.
@@ -68,7 +78,14 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
 {
-    columns.into_iter().map(|column| column.as_ref().to_string()).collect::<Vec<_>>().join("\t")
+    let mut row = String::new();
+    for (index, column) in columns.into_iter().enumerate() {
+        if index > 0 {
+            row.push('\t');
+        }
+        row.push_str(column.as_ref());
+    }
+    row
 }
 
 /// Emit tab-delimited rows to stdout.
@@ -132,6 +149,18 @@ mod tests {
         let error = to_pretty_json(&AlwaysFailSerialize)
             .expect_err("serialization should fail intentionally");
         assert!(error.to_string().contains("forced serialization failure"));
+    }
+
+    #[test]
+    fn mapped_output_matches_pretty_json_and_preserves_empty_columns() {
+        let rows = ["", "é", "line\nfeed"];
+        let map = |row: &&str| serde_json::json!({"text": row, "metadata": [true, false]});
+        assert_eq!(
+            to_json_array(&rows, map).unwrap(),
+            serde_json::to_string_pretty(&rows.iter().map(map).collect::<Vec<_>>()).unwrap()
+        );
+        assert_eq!(to_json_array(&[] as &[u8], |row| *row).unwrap(), "[]");
+        assert_eq!(format_tsv_row(["", "unicode é", ""]), "\tunicode é\t");
     }
 
     #[test]

@@ -2,6 +2,8 @@
 
 use std::time::Duration;
 
+const NANOS_PER_SECOND: u128 = 1_000_000_000;
+
 #[derive(Debug, Clone)]
 pub struct Statistics {
     pub mean: Duration,
@@ -42,18 +44,29 @@ impl Statistics {
 }
 
 fn calculate_mean(samples: &[Duration]) -> Duration {
-    let total: Duration = samples.iter().sum();
-    total / samples.len() as u32
+    // Convert only the remainder to nanoseconds after dividing the seconds.
+    // The average fits in a Duration even if the sum does not.
+    let (seconds, nanos) = samples.iter().fold((0_u128, 0_u128), |(seconds, nanos), sample| {
+        (seconds + u128::from(sample.as_secs()), nanos + u128::from(sample.subsec_nanos()))
+    });
+    let count = samples.len() as u128;
+    let fractional_nanos = ((seconds % count) * NANOS_PER_SECOND + nanos) / count;
+    Duration::new(
+        (seconds / count + fractional_nanos / NANOS_PER_SECOND) as u64,
+        (fractional_nanos % NANOS_PER_SECOND) as u32,
+    )
 }
 
 fn calculate_median(samples: &[Duration]) -> Duration {
-    let mut sorted = samples.to_vec();
-    sorted.sort();
-    let mid = sorted.len() / 2;
-    if sorted.len() % 2 == 0 {
-        (sorted[mid - 1] + sorted[mid]) / 2
+    let mut ordered = samples.to_vec();
+    let mid = ordered.len() / 2;
+    let even = ordered.len().is_multiple_of(2);
+    let (lower, upper_middle, _) = ordered.select_nth_unstable(mid);
+    if even {
+        let lower_middle = *lower.iter().max().expect("an even nonempty sample has a lower half");
+        lower_middle + (*upper_middle - lower_middle) / 2
     } else {
-        sorted[mid]
+        *upper_middle
     }
 }
 
@@ -68,7 +81,8 @@ fn calculate_stddev(samples: &[Duration], mean: Duration) -> Duration {
         .sum::<f64>()
         / samples.len() as f64;
 
-    Duration::from_nanos(variance.sqrt() as u64)
+    let nanos = variance.sqrt() as u128;
+    Duration::new((nanos / NANOS_PER_SECOND) as u64, (nanos % NANOS_PER_SECOND) as u32)
 }
 
 /// Compare speedup between baseline and optimized implementations
@@ -102,6 +116,27 @@ mod tests {
         assert_eq!(stats.min, Duration::from_millis(10));
         assert_eq!(stats.max, Duration::from_millis(13));
         assert_eq!(stats.samples, 5);
+    }
+
+    #[test]
+    fn statistics_preserve_large_durations_and_fractional_medians() {
+        let latest = Duration::MAX;
+        let earlier = latest - Duration::from_nanos(1);
+        let adjacent = Statistics::from_samples(&[latest, earlier]).unwrap();
+        assert_eq!(adjacent.mean, earlier);
+        assert_eq!(adjacent.median, earlier);
+        assert_eq!(adjacent.min, earlier);
+        assert_eq!(adjacent.max, latest);
+
+        let wide = Statistics::from_samples(&[Duration::ZERO, latest]).unwrap();
+        assert_eq!(wide.mean, latest / 2);
+        assert_eq!(wide.median, latest / 2);
+        assert!(wide.stddev.abs_diff(wide.mean) <= Duration::from_secs(4096));
+
+        let unordered = [6, 5, 2, 4, 1, 3].map(Duration::from_nanos);
+        let stats = Statistics::from_samples(&unordered).unwrap();
+        assert_eq!(stats.mean, Duration::from_nanos(3));
+        assert_eq!(stats.median, Duration::from_nanos(3));
     }
 
     #[test]

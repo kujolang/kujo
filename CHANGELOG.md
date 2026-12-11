@@ -27,6 +27,9 @@ This file records user-visible changes to Kujo, following
 - Render native Markdown into one output buffer while borrowing unchanged inline text.
 - Reuse CSV record buffers and share parsed header keys. Order export cells through one column index.
 - Stage vector top-k scores from a contiguous matrix and skip matrix allocation when scoring is unnecessary.
+- Bound workflow-pack manifests and Kennel lockfile reads at 8 MiB and treat DocGen cache entries above 32 MiB as cache misses.
+- Apply the 8 MiB per-file text limit to single and batched asynchronous reads.
+- Encode mapped CLI output a row at a time and preserve full-range durations in benchmark statistics.
 
 - Share editor binding analysis across definition, references, and rename. Handle generator names, anonymous parameters, and loop and exception bindings, keep member accesses out of local rename edits, and reject binding conflicts and incomplete interpolation renames.
 - Index editor scopes without copying the ancestor chain for every token. Stream CLI rename edits over the original source and cap unopened LSP document reads at 8 MiB.
