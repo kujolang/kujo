@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Preserve binary match bytes in search JSON, honor Unicode byte-order marks ahead of named encodings, and select implicit piped input by handle type.
+
 - Bound native search context and collected metadata. The search CLI adds compressed-file input, explicit preprocessors, timestamp sorting, zero counts, output field separators and Unicode-aware long-line previews. Default regex searches can skip records that lack a required match prefix.
 
 - Add experimental native search via `kujo grep`, the embedded `std.search` module, and the opt-in `rg` build target.

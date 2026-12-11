@@ -21,8 +21,8 @@ The default regex engine supports Unicode and avoids backtracking.
 `--fixed-strings` enables literal search. Use `-U` for multiline expressions.
 Line mode streams input, while multiline can buffer the entire input and
 its match spans. Web encoding labels are accepted with `--encoding`. The
-automatic mode recognizes UTF-8 and UTF-16 signatures. `--encoding none`
-searches raw bytes. Default binary detection uses NUL bytes.
+automatic mode recognizes UTF-8 and UTF-16 signatures. A byte-order mark
+takes precedence over a named encoding. `--encoding none` searches raw bytes. Default binary detection uses NUL bytes.
 
 Use `-z` to stream decompressed files through codecs found on `PATH`. Kujo
 recognizes gzip, bzip2, xz, LZ4, LZMA, Brotli, Zstandard and Unix compress
@@ -53,7 +53,7 @@ Build explicitly from a checkout. Enable `search-pcre2` as well if the
 consumer requires lookaround or backreferences.
 
 ```sh
-cargo build --locked --release --features search-rg,search-pcre2 --bin rg
+cargo build --locked --release --no-default-features --features search-rg,search-pcre2 --bin rg
 ./target/release/rg --version
 ./target/release/rg --files
 ```

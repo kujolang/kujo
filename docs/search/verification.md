@@ -1,5 +1,9 @@
 # Native search verification
 
+See the [continuation report](continuation.md) for the expanded CLI profile,
+native retention fix and platform qualification. The measurements below
+describe the initial implementation.
+
 ## Readiness
 
 **Experimental.** Kujo now provides three local entry points backed by the
@@ -41,7 +45,7 @@ both Kujo entry points with the same optional feature choice.
 git clone --branch 16.0.0 --depth 1 https://github.com/BurntSushi/ripgrep /tmp/ripgrep-16
 cargo build --manifest-path /tmp/ripgrep-16/Cargo.toml --locked --release --features pcre2
 cargo build --locked --release --features search-rg,search-pcre2 --bin kujo --bin rg
-python3 scripts/generate_search_compatibility.py --upstream /tmp/ripgrep-16 --check
+python3 scripts/generate_search_compatibility.py /tmp/ripgrep-16 --check
 python3 scripts/native_search_verify.py differential \
   --upstream /tmp/ripgrep-16/target/release/rg --kujo target/release/kujo \
   --kujo-rg target/release/rg --report /tmp/kujo-search-differential.json
