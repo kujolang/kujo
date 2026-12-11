@@ -6,6 +6,10 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Enforce whole-file byte limits on opened filesystem and DocGen anchor inputs, with explicit diagnostics for non-regular or oversized files.
+- Limit AI replay and recorded cassettes to 64 MiB, and bound MCP package identity manifest reads at 8 MiB.
+- Give mixed-value sorting a stable order and accept the UTF-8 signature before quoted positional CSV fields.
+
 - Preserve exported and interpolated bindings, avoid name collisions, and target identifier spans without changing line endings in lint autofixes.
 - Keep `lint --fix --json` stdout to one issue array and reject conflicting formatter check and write flags before touching files.
 - Publish each `kujo init` starter file atomically without replacing an existing path.

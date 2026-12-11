@@ -15,6 +15,7 @@ use std::process::Command;
 
 const MCP_ENTRY_FILE: &str = "mcp.kujo";
 const MCP_PACKAGE_NAME: &str = "mcp";
+const MAX_KENNEL_MANIFEST_BYTES: usize = 8 * 1024 * 1024;
 const MCP_PACKAGE_PATH_ENV: &str = "KUJO_MCP_PATH";
 const ECOSYSTEM_INSTALL_ROOT_ENV: &str = "KUJO_INSTALL_ROOT";
 const DEFAULT_ECOSYSTEM_INSTALL_DIR: &str = ".kujo";
@@ -243,10 +244,15 @@ fn mcp_package_root_from_dogfood(target_repo: &Path) -> Option<PathBuf> {
 /// Random repositories that merely contain a same-named script are ignored.
 fn is_canonical_mcp_package_root(path: &Path) -> bool {
     let kennel_toml = path.join("kennel.toml");
-    if !kennel_toml.is_file() || !path.join(MCP_ENTRY_FILE).is_file() {
+    if !path.join(MCP_ENTRY_FILE).is_file() {
         return false;
     }
-    let Ok(source) = std::fs::read_to_string(&kennel_toml) else {
+    let Ok(Some(bytes)) =
+        crate::runtime_limits::read_regular_file_bounded(&kennel_toml, MAX_KENNEL_MANIFEST_BYTES)
+    else {
+        return false;
+    };
+    let Ok(source) = std::str::from_utf8(&bytes) else {
         return false;
     };
     let Ok(value) = source.parse::<toml::Value>() else {
@@ -360,6 +366,22 @@ mod tests {
         fs::write(root.join("kennel.toml"), "[package]\nname = \"mcp\"\nversion = \"1.0.0\"\n")
             .unwrap();
         fs::write(root.join(MCP_ENTRY_FILE), "# canonical mcp make entry\n").unwrap();
+    }
+
+    #[test]
+    fn canonical_package_discovery_bounds_manifest_reads() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        write_canonical_mcp_package(root);
+        assert!(is_canonical_mcp_package_root(root));
+        let manifest = root.join("kennel.toml");
+        fs::OpenOptions::new()
+            .write(true)
+            .open(manifest)
+            .unwrap()
+            .set_len(MAX_KENNEL_MANIFEST_BYTES as u64 + 1)
+            .unwrap();
+        assert!(!is_canonical_mcp_package_root(root));
     }
 
     #[test]

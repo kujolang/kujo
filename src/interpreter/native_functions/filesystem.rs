@@ -26,7 +26,6 @@ use zip::{write::SimpleFileOptions, ZipArchive, ZipWriter};
 
 const ZIP_UNIX_FILE_TYPE_MASK: u32 = 0o170000;
 const ZIP_UNIX_SYMLINK_FILE_TYPE: u32 = 0o120000;
-const MAX_FILE_READ_BYTES: u64 = runtime_limits::MAX_FILE_IO_BYTES as u64;
 const MAX_FILE_WRITE_BYTES: usize = runtime_limits::MAX_FILE_IO_BYTES;
 
 // Retain only the smallest limit+1 matching names. Enumerating the directory is
@@ -450,18 +449,18 @@ impl ZipExtractionLimits {
     };
 }
 
-fn validate_read_size_limit(path: &str) -> Result<(), String> {
-    let metadata = std::fs::metadata(path)
-        .map_err(|error| format!("Cannot read file '{}': {}", path, error))?;
-    let file_size = metadata.len();
-    if file_size > MAX_FILE_READ_BYTES {
-        return Err(format!(
-            "Cannot read file '{}': exceeds maximum read size ({} bytes > {} bytes)",
-            path, file_size, MAX_FILE_READ_BYTES
-        ));
-    }
+fn read_file_bytes(path: &str) -> Result<Vec<u8>, String> {
+    let limit = runtime_limits::MAX_FILE_IO_BYTES;
+    runtime_limits::read_regular_file_bounded(Path::new(path), limit)
+        .map_err(|error| format!("Cannot read file '{path}': {error}"))?
+        .ok_or_else(|| {
+            format!("Cannot read file '{path}': exceeds maximum read size of {limit} bytes")
+        })
+}
 
-    Ok(())
+fn read_file_text(path: &str) -> Result<String, String> {
+    String::from_utf8(read_file_bytes(path)?)
+        .map_err(|_| format!("Cannot read file '{path}': stream did not contain valid UTF-8"))
 }
 
 fn validate_write_size_limit(path: &str, payload_size: usize) -> Result<(), String> {
@@ -1209,20 +1208,12 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
 
                 // Spawn async task to read file
                 AsyncRuntime::spawn_task(async move {
-                    if let Err(error) = validate_read_size_limit(path_clone.as_ref()) {
-                        let _ = tx.send(Err(error));
-                        return Value::Null;
-                    }
-
-                    match tokio::fs::read_to_string(path_clone.as_ref()).await {
-                        Ok(content) => {
-                            let _ = tx.send(Ok(Value::Str(Arc::new(content))));
-                        }
-                        Err(e) => {
-                            let path_str = path_clone.as_ref().clone();
-                            let _ = tx.send(Err(format!("Cannot read file '{}': {}", path_str, e)));
-                        }
-                    }
+                    let result = tokio::task::spawn_blocking(move || read_file_text(&path_clone))
+                        .await
+                        .map_err(|error| format!("File read task failed: {error}"))
+                        .and_then(|result| result)
+                        .map(|text| Value::Str(Arc::new(text)));
+                    let _ = tx.send(result);
                     Value::Null
                 });
 
@@ -1451,13 +1442,9 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
             }
 
             if let Some(Value::Str(path)) = arg_values.first() {
-                if let Err(error) = validate_read_size_limit(path.as_ref()) {
-                    return Some(Value::Error(error));
-                }
-
-                match std::fs::read_to_string(path.as_ref()) {
+                match read_file_text(path) {
                     Ok(content) => Value::Str(Arc::new(content)),
-                    Err(e) => Value::Error(format!("Cannot read file '{}': {}", path.as_ref(), e)),
+                    Err(error) => Value::Error(error),
                 }
             } else {
                 Value::Error("read_file_sync requires a string path argument".to_string())
@@ -1472,13 +1459,14 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
             }
 
             if let Some(Value::Str(path)) = arg_values.first() {
-                if let Err(error) = validate_read_size_limit(path.as_ref()) {
-                    return Some(Value::Error(error));
-                }
-
-                match std::fs::read(path.as_ref()) {
-                    Ok(bytes) => Value::Str(Arc::new(String::from_utf8_lossy(&bytes).into_owned())),
-                    Err(e) => Value::Error(format!("Cannot read file '{}': {}", path.as_ref(), e)),
+                match read_file_bytes(path) {
+                    Ok(bytes) => {
+                        let text = String::from_utf8(bytes).unwrap_or_else(|error| {
+                            String::from_utf8_lossy(error.as_bytes()).into_owned()
+                        });
+                        Value::Str(Arc::new(text))
+                    }
+                    Err(error) => Value::Error(error),
                 }
             } else {
                 Value::Error("read_file_lossy requires a string path argument".to_string())
@@ -1679,15 +1667,9 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
             }
 
             if let Some(Value::Str(path)) = arg_values.first() {
-                if let Err(error) = validate_read_size_limit(path.as_ref()) {
-                    return Some(Value::Error(error));
-                }
-
-                match std::fs::read(path.as_ref()) {
+                match read_file_bytes(path) {
                     Ok(bytes) => Value::bytes(bytes),
-                    Err(e) => {
-                        Value::Error(format!("Cannot read binary file '{}': {}", path.as_ref(), e))
-                    }
+                    Err(error) => Value::Error(error),
                 }
             } else {
                 Value::Error("read_binary_file requires a string path argument".to_string())
@@ -2121,11 +2103,7 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
             }
 
             if let Some(Value::Str(path)) = arg_values.first() {
-                if let Err(error) = validate_read_size_limit(path.as_ref()) {
-                    return Some(Value::Error(error));
-                }
-
-                match std::fs::read_to_string(path.as_ref()) {
+                match read_file_text(path) {
                     Ok(content) => {
                         let lines: Vec<Value> = content
                             .lines()
@@ -2133,7 +2111,7 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
                             .collect();
                         Value::Array(Arc::new(lines))
                     }
-                    Err(e) => Value::Error(format!("Cannot read file '{}': {}", path.as_ref(), e)),
+                    Err(error) => Value::Error(error),
                 }
             } else {
                 Value::Error("read_lines requires a string path argument".to_string())
@@ -2668,6 +2646,41 @@ mod beneath_tests {
     use super::*;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::thread;
+
+    #[test]
+    fn whole_file_readers_check_the_regular_file_and_byte_limit() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("sample.txt");
+        let path_text = path.to_str().unwrap();
+        fs::write(&path, vec![b'a'; runtime_limits::MAX_FILE_IO_BYTES]).unwrap();
+        assert_eq!(read_file_text(path_text).unwrap().len(), runtime_limits::MAX_FILE_IO_BYTES);
+        assert!(read_file_bytes(directory.path().to_str().unwrap()).is_err());
+
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_len(runtime_limits::MAX_FILE_IO_BYTES as u64 + 1)
+            .unwrap();
+        let input = Value::Str(Arc::new(path_text.to_string()));
+        let mut interpreter = Interpreter::new();
+        for name in
+            ["read_file", "read_file_sync", "read_file_lossy", "read_binary_file", "read_lines"]
+        {
+            let result = handle(&mut interpreter, name, std::slice::from_ref(&input));
+            assert!(
+                matches!(result, Some(Value::Error(message)) if message.contains("maximum read size")),
+                "{name}"
+            );
+        }
+        let Some(Value::Promise { receiver, .. }) =
+            handle(&mut interpreter, "read_file_async", &[input])
+        else {
+            panic!("expected an async read promise");
+        };
+        let error = AsyncRuntime::block_on(receiver.lock().unwrap().clone()).unwrap().unwrap_err();
+        assert!(error.contains("maximum read size"));
+    }
 
     #[cfg(unix)]
     #[test]

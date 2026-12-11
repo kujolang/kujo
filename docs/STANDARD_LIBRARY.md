@@ -25,7 +25,7 @@ Collection and numeric diagnostic contracts:
 - `get`, `get_default`, `has_key`, and dictionary `remove` accept string or integer keys across all representations. Integer keys use canonical decimal spelling. Dictionary `contains` retains its string-key-only contract.
 
 - `sum` reports integer accumulator overflow as a runtime error rather than wrapping or panicking. Existing float promotion and non-numeric-element behavior are unchanged.
-- `sort` compares integer/float pairs without rounding the integer first. Language-wide float equality is unchanged.
+- `sort` is stable. It orders numbers first, placing NaN after other numbers, then strings in lexical order, then all other values in input order. Mixed integer/float comparisons retain exact integer precision.
 - `unique` preserves first occurrences and verifies equality when debug summaries collide, including compound values, secrets, and byte buffers. `invert` swaps keys and primitive values for all supported dictionary representations; unsupported values are skipped consistently.
 - Failed string inputs to `parse_int`, `parse_float`, `to_int`, and `to_float` retain their original diagnostic when at most 128 Unicode characters long. Longer inputs show the first 128 characters and total input byte count; the input itself is unchanged.
 
@@ -284,8 +284,8 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `is_function` | `is_function(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := is_function(...)` |
 | `assert` | `assert(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := assert(...)` |
 | `debug` | `debug(...)` | variadic (0+) | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := debug(...)` |
-| `read_file` | `read_file(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-read` | `result := read_file(...)` |
-| `read_file_lossy` | `read_file_lossy(path)` | exact 1 | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-read` | `result := read_file_lossy(...)` |
+| `read_file` | `read_file(...)` | handler-defined | dynamic (Value) | Reads a regular file up to 8 MiB. Returns an error on invalid arguments or read failure. | `filesystem-read` | `result := read_file(...)` |
+| `read_file_lossy` | `read_file_lossy(path)` | exact 1 | dynamic (Value) | Reads a regular file up to 8 MiB. Returns an error on invalid arguments or read failure. | `filesystem-read` | `result := read_file_lossy(...)` |
 | `read_file_beneath` | `read_file_beneath(root, relative_path, max_bytes)` | exact 3 | string | Rejects invalid relative paths, symlink/reparse traversal, non-regular files, oversized reads, and invalid UTF-8; capability-denied when gated. | `filesystem-read` | `text := read_file_beneath("trusted", "docs/note.txt", 1048576)` |
 | `list_dir_beneath` | `list_dir_beneath(root, relative_directory, after, suffix, limit, max_entries)` | exact 6 | dict | Returns bounded names, next_cursor, truncated and scanned; rejects symlink/reparse traversal, invalid paths/UTF-8, limits outside 1..1000 and scan ceilings outside 1..100000, or exceeding the scan ceiling. | `filesystem-read` | `page := list_dir_beneath(".", "records", "", ".json", 100, 100000)` |
 | `digest_file_beneath` | `digest_file_beneath(root, relative_path, max_bytes)` | exact 3 | dict | Same no-follow regular-file boundary as rooted readers; limit 1..=67108864; fails on overflow. | `filesystem-read` | `digest := digest_file_beneath("trusted", "article.pdf", 67108864)` |
@@ -297,7 +297,7 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `write_file_atomic` | `write_file_atomic(path, content_or_bytes, overwrite?)` | 2..=3 | bool | Value::Error on invalid args/types/operation, size-limit violations, or atomic finalization failures; defaults to no-overwrite. | `filesystem-write` | `ok := write_file_atomic("state.json", payload, true)` |
 | `append_file` | `append_file(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-write` | `result := append_file(...)` |
 | `file_exists` | `file_exists(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-read` | `result := file_exists(...)` |
-| `read_lines` | `read_lines(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-read` | `result := read_lines(...)` |
+| `read_lines` | `read_lines(...)` | handler-defined | dynamic (Value) | Reads a regular file up to 8 MiB. Returns an error on invalid arguments or read failure. | `filesystem-read` | `result := read_lines(...)` |
 | `jsonl_query` | `jsonl_query(path, options)` | exact 2 | array | Streams JSONL with bounded `max_rows`, optional dotted-field equality filtering, and optional constant-memory nested joins. Join options `join_path`, `left_field`, and `right_field` must be supplied together. Lines are capped at 1 MiB and invalid records fail closed. | `filesystem-read` | `rows := jsonl_query("evidence.jsonl", {"filter_field": "provider", "filter_equals": "crux", "max_rows": 100})` |
 | `list_dir` | `list_dir(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-read` | `result := list_dir(...)` |
 | `list_dir_page` | `list_dir_page(path, after, limit, suffix)` | exact 4 | dictionary | UTF-8 filenames greater than exclusive filename cursor, filtered by suffix, sorted lexically. Limit 1..10000. Returns entries, next_after, truncated, examined_entries and buffered_entries. Scans the directory with at most limit+1 retained names; no snapshot across calls. Entry errors fail closed. | `filesystem-read` | `page := list_dir_page("records", "", 100, ".json")` |
@@ -307,7 +307,7 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `rename_file` | `rename_file(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-write` | `result := rename_file(...)` |
 | `publish_file_noreplace` | `publish_file_noreplace(source_path, destination_path)` | exact 2 | dictionary receipt | Atomically hard-links a regular single-link source at an absent same-filesystem destination, removes the source, syncs affected directories, and verifies retained identity. It never replaces an existing destination. A returned receipt always has `published=true`; callers must require `verified=true` and reconcile any false durability fact. | `filesystem-write`, `filesystem-delete` | `receipt := publish_file_noreplace("private-spool/body", "blobs/message.body")` |
 | `copy_file` | `copy_file(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-write`, `filesystem-read` | `result := copy_file(...)` |
-| `read_binary_file` | `read_binary_file(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-read` | `result := read_binary_file(...)` |
+| `read_binary_file` | `read_binary_file(...)` | handler-defined | dynamic (Value) | Reads a regular file up to 8 MiB. Returns an error on invalid arguments or read failure. | `filesystem-read` | `result := read_binary_file(...)` |
 | `write_binary_file` | `write_binary_file(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-write` | `result := write_binary_file(...)` |
 | `io_read_bytes` | `io_read_bytes(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-read` | `result := io_read_bytes(...)` |
 | `io_write_bytes` | `io_write_bytes(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-write` | `result := io_write_bytes(...)` |
@@ -783,7 +783,7 @@ page-name storage scoped to the active call.
 
 ### Headerless CSV
 
-`parse_csv_rows(text)` returns an array of rows, each an array of strings. Every
+`parse_csv_rows(text)` returns an array of rows, each an array of strings. It accepts an optional leading UTF-8 byte-order mark. Every
 record is data; leading zeros, decimal spelling, whitespace and empty fields are
 preserved. Use explicit numeric conversion when needed. Commas delimit fields;
 quoted fields support doubled quotes and embedded newlines. CRLF, LF and CR
@@ -836,7 +836,7 @@ Ordinary capability and call-depth checks apply. Existing arrays are not subject
 to the `range` construction limit. Stable merge sorting uses O(n log n) comparisons and O(n) index storage;
 returned elements retain value-copy semantics. Comparators must define consistent
 ordering; inconsistent results have unspecified ordering but cannot cause a native
-sort panic or unbounded comparison loop. Existing `sort` remains unchanged.
+sort panic or unbounded comparison loop.
 
 ### UTF-8 bytes and indexed writes
 

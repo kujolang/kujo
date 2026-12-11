@@ -20,6 +20,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const MAX_AI_TOOL_LOOP_STEPS: i64 = 16;
 const AI_CASSETTE_VERSION: i64 = 1;
+const MAX_AI_CASSETTE_BYTES: usize = 64 * 1024 * 1024;
 const HTTP_RESPONSE_STREAM_CHUNK_BYTES: usize = 16 * 1024;
 const HTTP_RESPONSE_STREAM_EVENT_CAPACITY: usize = 16;
 const MAX_FILE_HTTP_TIMEOUT_MS: i64 = 300_000;
@@ -1545,9 +1546,18 @@ fn replay_ai_cassette(
     key: &str,
 ) -> Result<Option<AiHttpResponse>, String> {
     let path = cassette_path(dir, key);
-    let contents = match crate::path_security::open_regular_file(&path)
-        .and_then(|(file, _)| io::read_to_string(file))
-    {
+    let contents = runtime_limits::read_regular_file_bounded(&path, MAX_AI_CASSETTE_BYTES)
+        .and_then(|bytes| {
+            let bytes = bytes.ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("exceeds the {MAX_AI_CASSETTE_BYTES}-byte cassette limit"),
+                )
+            })?;
+            String::from_utf8(bytes)
+                .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.utf8_error()))
+        });
+    let contents = match contents {
         Ok(contents) => contents,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => {
@@ -1635,7 +1645,9 @@ fn store_ai_cassette(
             format!("{} failed: could not create AI cassette staging file: {}", surface, error)
         })?;
     {
-        let mut writer = io::BufWriter::new(&mut temporary);
+        let output =
+            runtime_limits::BoundedWriter::new(&mut temporary, MAX_AI_CASSETTE_BYTES as u64);
+        let mut writer = io::BufWriter::new(output);
         serde_json::to_writer_pretty(&mut writer, &cassette).map_err(|error| {
             format!("{} failed: cassette serialization error: {}", surface, error)
         })?;
@@ -4866,6 +4878,16 @@ mod tests {
             matches!(replayed.json, Some(Value::Dict(body)) if matches!(body.get("ok"), Some(Value::Bool(true))))
         );
         let _ = fs::remove_dir_all(temp_dir);
+    }
+
+    #[test]
+    fn oversized_replay_cassette_is_a_read_error() {
+        let directory = tempfile::tempdir().unwrap();
+        let key = "fixture";
+        let path = cassette_path(directory.path(), key);
+        fs::File::create(path).unwrap().set_len(MAX_AI_CASSETTE_BYTES as u64 + 1).unwrap();
+        let result = replay_ai_cassette("ai_chat", directory.path(), key);
+        assert!(matches!(result, Err(error) if error.contains("cassette limit")));
     }
 
     #[test]

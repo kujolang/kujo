@@ -2,6 +2,7 @@
 use crate::builtins::{json_to_kujo_value, kujo_value_to_json, validate_json_nesting_depth};
 use crate::interpreter::capabilities::NativeCapability;
 use crate::interpreter::{Interpreter, Value};
+use crate::runtime_limits::BoundedWriter;
 use html5ever::tokenizer::{
     states::RawKind, BufferQueue, TagKind, Token, TokenSink, TokenSinkResult, Tokenizer,
     TokenizerOpts,
@@ -99,24 +100,6 @@ fn line_read(reader: &mut impl BufRead, max: usize) -> Result<Option<String>, St
     }
     String::from_utf8(bytes).map(Some).map_err(|e| e.to_string())
 }
-struct BoundedWriter<W> {
-    inner: W,
-    remaining: u64,
-}
-impl<W: Write> Write for BoundedWriter<W> {
-    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
-        if b.len() as u64 > self.remaining {
-            return Err(std::io::Error::other("output byte limit exceeded"));
-        }
-        let n = self.inner.write(b)?;
-        self.remaining -= n as u64;
-        Ok(n)
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        self.inner.flush()
-    }
-}
-
 struct HtmlSink {
     events: RefCell<Vec<Json>>,
     max: usize,
@@ -746,8 +729,7 @@ fn jsonl_wrap(
         tempfile::NamedTempFile::new_in(destination.parent().unwrap_or(Path::new(".")))
             .map_err(io)?;
     {
-        let mut writer =
-            BoundedWriter { inner: BufWriter::new(temporary.as_file_mut()), remaining: maximum };
+        let mut writer = BoundedWriter::new(BufWriter::new(temporary.as_file_mut()), maximum);
         writer.write_all(b"{").map_err(io)?;
         for (key, value) in metadata {
             serde_json::to_writer(&mut writer, key).map_err(|e| e.to_string())?;
@@ -961,8 +943,7 @@ pub fn handle(interp: &mut Interpreter, name: &str, args: &[Value]) -> Option<Va
                     tempfile::NamedTempFile::new_in(path.parent().unwrap_or(Path::new(".")))
                         .map_err(io)?;
                 {
-                    let mut w =
-                        BoundedWriter { inner: BufWriter::new(tmp.as_file_mut()), remaining: max };
+                    let mut w = BoundedWriter::new(BufWriter::new(tmp.as_file_mut()), max);
                     serde_json::to_writer_pretty(&mut w, &value).map_err(|e| e.to_string())?;
                     w.write_all(b"\n").map_err(io)?;
                     w.flush().map_err(io)?;
@@ -1038,7 +1019,7 @@ pub fn handle(interp: &mut Interpreter, name: &str, args: &[Value]) -> Option<Va
                 if len > max {
                     return Err("output byte limit exceeded".into());
                 }
-                let mut w = BoundedWriter { inner: BufWriter::new(file), remaining: max - len };
+                let mut w = BoundedWriter::new(BufWriter::new(file), max - len);
                 for row in rows.iter() {
                     serde_json::to_writer(&mut w, &kujo_value_to_json(row)?)
                         .map_err(|e| e.to_string())?;

@@ -240,6 +240,8 @@ Operational guidance:
 
 ### 4.4 Filesystem and Archive APIs
 
+Whole-file readers, including `read_file_async`, require a regular file and enforce the 8 MiB ceiling while reading the opened file. The confined file APIs also apply their caller-provided bounds.
+
 Relevant APIs: read/write/delete/path/directory/archive helpers.
 
 Policy boundaries:

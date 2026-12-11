@@ -61,10 +61,47 @@ pub(crate) fn read_regular_file_bounded(
     Ok((bytes.len() <= limit).then_some(bytes))
 }
 
+/// Stop a write before it would exceed its byte budget.
+pub(crate) struct BoundedWriter<W> {
+    inner: W,
+    remaining: u64,
+}
+impl<W> BoundedWriter<W> {
+    pub(crate) fn new(inner: W, limit: u64) -> Self {
+        Self { inner, remaining: limit }
+    }
+}
+
+impl<W: std::io::Write> std::io::Write for BoundedWriter<W> {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        if b.len() as u64 > self.remaining {
+            return Err(std::io::Error::other("output byte limit exceeded"));
+        }
+        let n = self.inner.write(b)?;
+        self.remaining -= n as u64;
+        Ok(n)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.inner.flush()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::read_regular_file_bounded;
     use std::fs;
+
+    #[test]
+    fn bounded_writer_preserves_the_exact_limit() {
+        use std::io::Write;
+        let mut output = Vec::new();
+        let mut writer = super::BoundedWriter::new(&mut output, 3);
+        writer.write_all(b"ab").unwrap();
+        assert!(writer.write_all(b"cd").is_err());
+        writer.write_all(b"c").unwrap();
+        assert!(writer.write_all(b"d").is_err());
+        assert_eq!(output, b"abc");
+    }
 
     #[test]
     fn metadata_reads_enforce_the_open_file_type_and_exact_limit() {

@@ -1,6 +1,7 @@
 use crate::docgen::model::{DocGap, DocGapKind, DocProject, DocSymbol, DocVisibility};
 #[cfg(feature = "runtime-network")]
 use crate::network_policy::{blocked_http_literal_ip, BlockedDnsAddresses, StrictDnsResolver};
+use crate::runtime_limits::{read_regular_file_bounded, MAX_FILE_IO_BYTES};
 #[cfg(test)]
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -316,7 +317,7 @@ pub fn detect_broken_doc_links(
     let started_at = Instant::now();
     let mut checked_links = 0usize;
     let mut checked_external_links = 0usize;
-    let mut local_anchor_cache: BTreeMap<PathBuf, Option<AnchorValidationIndex>> = BTreeMap::new();
+    let mut local_anchor_cache = BTreeMap::new();
     let external_client =
         if options.validate_external_links && !options.external_link_allowlist.is_empty() {
             build_external_link_client(
@@ -449,13 +450,16 @@ pub fn detect_broken_doc_links(
                     continue;
                 }
 
-                if options.validate_local_anchors
-                    && !fragment.is_empty()
-                    && !local_anchor_exists(&target, fragment, &mut local_anchor_cache)
-                {
+                if options.validate_local_anchors && !fragment.is_empty() {
+                    let diagnostic_target =
+                        match local_anchor_exists(&target, fragment, &mut local_anchor_cache) {
+                            Ok(true) => continue,
+                            Ok(false) => format!("{}#{}", target.display(), fragment),
+                            Err(reason) => format!("{}#{} ({reason})", target.display(), fragment),
+                        };
                     broken.push(BrokenLinkFinding {
                         symbol: symbol.qualified_name.clone(),
-                        target: format!("{}#{}", target.display(), fragment),
+                        target: diagnostic_target,
                         line: idx + 1,
                         kind: BrokenLinkKind::LocalAnchorMissing,
                     });
@@ -479,28 +483,22 @@ fn link_validation_time_budget_exhausted(
 fn local_anchor_exists(
     target: &Path,
     fragment: &str,
-    cache: &mut BTreeMap<PathBuf, Option<AnchorValidationIndex>>,
-) -> bool {
+    cache: &mut BTreeMap<PathBuf, Result<AnchorValidationIndex, &'static str>>,
+) -> Result<bool, &'static str> {
     let anchor = normalize_anchor(fragment);
     if anchor.is_empty() {
-        return true;
+        return Ok(true);
     }
 
-    let key = target.to_path_buf();
-    if !cache.contains_key(&key) {
+    let result = cache.entry(target.to_path_buf()).or_insert_with(|| {
         increment_local_anchor_file_read_count();
-        let parsed = match std::fs::read_to_string(target) {
-            Ok(content) => Some(parse_anchor_index(&content)),
-            Err(_) => None,
-        };
-        cache.insert(key.clone(), parsed);
-    }
-
-    let Some(index) = cache.get(&key).and_then(|entry| entry.as_ref()) else {
-        return false;
-    };
-
-    index.contains_normalized_anchor(&anchor)
+        let bytes = read_regular_file_bounded(target, MAX_FILE_IO_BYTES)
+            .map_err(|_| "anchor target could not be read as a regular file")?
+            .ok_or("anchor target exceeds 8 MiB")?;
+        let text = std::str::from_utf8(&bytes).map_err(|_| "anchor target is not valid UTF-8")?;
+        Ok(parse_anchor_index(text))
+    });
+    result.as_ref().map(|index| index.contains_normalized_anchor(&anchor)).map_err(|reason| *reason)
 }
 
 fn parse_anchor_index(content: &str) -> AnchorValidationIndex {
@@ -824,6 +822,25 @@ mod tests {
             }
         }
         calls
+    }
+
+    #[test]
+    fn oversized_local_anchor_target_reports_the_validation_limit() {
+        let _guard = lock_test_mutex(&LINK_VALIDATION_COUNTER_TEST_MUTEX);
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path();
+        fs::File::create(root.join("large.md"))
+            .unwrap()
+            .set_len(MAX_FILE_IO_BYTES as u64 + 1)
+            .unwrap();
+        let project = doc_project_with_symbol(
+            root,
+            vec!["[one](large.md#first) [two](large.md#second)".to_string()],
+        );
+        let options = LinkValidationOptions { validate_local_anchors: true, ..Default::default() };
+        let report = detect_broken_doc_links(root, &project, options);
+        assert_eq!(report.broken_links.len(), 2);
+        assert!(report.broken_links.iter().all(|link| link.target.contains("exceeds 8 MiB")));
     }
 
     #[test]

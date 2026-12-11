@@ -246,7 +246,7 @@ Default DocGen link validation is local-file existence only:
 2. Local link fragments (`#anchor`) and query segments (`?query`) are ignored in default mode.
 3. External links (`http://`, `https://`, `mailto:`) are not validated in default mode.
 
-Optional local-anchor validation mode is available with `--validate-local-anchors`:
+Optional local-anchor validation mode is available with `--validate-local-anchors`. Anchor checks read up to 8 MiB of UTF-8 from a regular file. A link whose target cannot be checked reports the reason and counts toward the broken-link gate.
 1. Local links that include a fragment (`#...`) require the target anchor to exist in the referenced local file.
 2. Markdown heading slugs and basic HTML `id="..."`/`name="..."` anchors are supported.
 

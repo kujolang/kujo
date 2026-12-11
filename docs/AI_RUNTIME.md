@@ -45,7 +45,7 @@ Kujo AI helpers can replay committed response cassettes without opening a socket
 
 Recorded cassettes order response header keys consistently. In fallthrough replay
 mode, a missing cassette permits a network request. Replay requires a regular
-file. If a cassette exists and cannot be read, replay returns an error.
+file. Cassettes are regular UTF-8 JSON files up to 64 MiB. Recording publishes only a complete cassette within the limit. An unreadable or oversized cassette produces a replay error.
 
 Environment controls:
 
