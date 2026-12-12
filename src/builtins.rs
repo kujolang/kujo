@@ -19,6 +19,7 @@ use sha2::{Digest, Sha256};
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::env;
+#[cfg(feature = "runtime-network")]
 use std::fs;
 #[cfg(feature = "runtime-network")]
 use std::fs::{File, OpenOptions};
@@ -38,6 +39,7 @@ use time::{Date, OffsetDateTime, UtcDateTime};
 use uuid::Uuid;
 
 mod json_serialize;
+mod kv_store;
 
 /// Global seeded RNG for deterministic testing
 /// When set, all random functions use this instead of thread_rng()
@@ -1417,49 +1419,14 @@ fn kv_store_path() -> Result<PathBuf, String> {
     Ok(cwd.join(".kujo_kv.json"))
 }
 
-fn load_kv_store(path: &Path) -> Result<HashMap<String, String>, String> {
-    if !path.exists() {
-        return Ok(HashMap::new());
-    }
-
-    let contents = fs::read_to_string(path)
-        .map_err(|error| format!("Failed to read kv store '{}': {}", path.display(), error))?;
-
-    if contents.trim().is_empty() {
-        return Ok(HashMap::new());
-    }
-
-    serde_json::from_str::<HashMap<String, String>>(&contents)
-        .map_err(|error| format!("Failed to parse kv store '{}': {}", path.display(), error))
-}
-
-fn save_kv_store(path: &Path, data: &HashMap<String, String>) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|error| {
-            format!("Failed to prepare kv store directory '{}': {}", parent.display(), error)
-        })?;
-    }
-
-    let encoded = serde_json::to_string_pretty(data)
-        .map_err(|error| format!("Failed to encode kv store: {}", error))?;
-    fs::write(path, encoded)
-        .map_err(|error| format!("Failed to write kv store '{}': {}", path.display(), error))
-}
-
 /// Persist a key/value pair in a lightweight local JSON store.
 pub fn kv_set(key: &str, value: &str) -> Result<bool, String> {
-    let path = kv_store_path()?;
-    let mut data = load_kv_store(&path)?;
-    data.insert(key.to_string(), value.to_string());
-    save_kv_store(&path, &data)?;
-    Ok(true)
+    kv_store::set(&kv_store_path()?, key, value)
 }
 
 /// Retrieve a value by key from the lightweight local JSON store.
 pub fn kv_get(key: &str) -> Result<Option<String>, String> {
-    let path = kv_store_path()?;
-    let data = load_kv_store(&path)?;
-    Ok(data.get(key).cloned())
+    kv_store::get(&kv_store_path()?, key)
 }
 
 /// System operation functions

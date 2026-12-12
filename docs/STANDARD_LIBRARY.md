@@ -381,8 +381,8 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `env_float` | `env_float(name: string, default?: number) -> float` | handler-defined | float | Without a default, returns `Value::ErrorObject` when missing or not a valid float; with a default, returns it for missing or invalid values. Restricted runs require `env-read`. | `env-read` | `result := env_float("TIMEOUT", 1.5)` |
 | `env_bool` | `env_bool(name: string, default?: bool) -> bool` | handler-defined | bool | Without a default, returns `Value::ErrorObject` when missing or invalid; with a default, returns it for missing or invalid values. Boolean text accepts `true/1/yes/on` or `false/0/no/off` case-insensitively. Restricted runs require `env-read`. | `env-read` | `result := env_bool("ENABLED", false)` |
 | `env_required` | `env_required(name: string) -> string` | handler-defined | string | `Value::ErrorObject` when absent; an explicitly set empty value is returned; restricted runs require `env-read`. | `env-read` | `result := env_required("TOKEN")` |
-| `kv_set` | `kv_set(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-write` | `result := kv_set(...)` |
-| `kv_get` | `kv_get(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-read` | `result := kv_get(...)` |
+| `kv_set` | `kv_set(key, value)` | exact 2 | bool | Saves a string pair in a local JSON store (8 MiB limit). Updates are serialized and published atomically. | `filesystem-write` | `result := kv_set("key", "value")` |
+| `kv_get` | `kv_get(key)` | exact 1 | string or null | Reads a complete snapshot of the local JSON store (8 MiB limit). Missing keys return null. | `filesystem-read` | `result := kv_get("key")` |
 | `env_set` | `env_set(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `env-write` | `result := env_set(...)` |
 | `env_list` | `env_list(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `env-read` | `result := env_list(...)` |
 | `args` | `args(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := args(...)` |
@@ -539,7 +539,7 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `decode_text_file_range_info` | `decode_text_file_range_info(path, offset, count, transfer_encoding, charset, max_output_bytes, prefix_bytes)` | exact 7 | string, int, int, string, string, int, int | Streams an exact file range through strict transfer decoding and then strict registered-charset conversion to UTF-8. Both decoded octets and UTF-8 output share the explicit 64 MiB ceiling; returns hashes, sizes, NUL/ASCII facts and only a caller-capped UTF-8 prefix (maximum 4096 bytes). | `filesystem-read` | `info := decode_text_file_range_info(path, 0, size, "quoted-printable", "iso-8859-1", 1048576, 64)` |
 | `sha256_canonical_text_file_range` | `sha256_canonical_text_file_range(path, offset, count, mode)` | exact 4 | string, int, int, string | Streams and hashes an exact CRLF text range after deterministic `relaxed-crlf` or `simple-crlf` line canonicalization. Bare CR/LF, lines over 1 MiB, invalid ranges, and unsupported modes fail closed. | `filesystem-read` | `digest := sha256_canonical_text_file_range(path, body_offset, body_size, "relaxed-crlf")` |
 | `md5` | `md5(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := md5(...)` |
-| `md5_file` | `md5_file(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-read` | `result := md5_file(...)` |
+| `md5_file` | `md5_file(path)` | exact 1 | string | Streams file contents with bounded memory and returns a hexadecimal digest. | `filesystem-read` | `result := md5_file("artifact.bin")` |
 | `hash_password` | `hash_password(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := hash_password(...)` |
 | `verify_password` | `verify_password(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := verify_password(...)` |
 | `aes_encrypt` | `aes_encrypt(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := aes_encrypt(...)` |
@@ -589,6 +589,16 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `tls_receive` | `tls_receive(stream, size)` | handler-defined | string or bytes | Reads at most the validated receive-size limit and returns UTF-8 text or raw bytes. | `network-client` | `reply := tls_receive(tls, 4096)` |
 | `tls_close` | `tls_close(stream)` | handler-defined | bool | Performs TLS and TCP shutdown and idempotently consumes the live stream. | `none` | `tls_close(tls)` |
 | `tls_info` | `tls_info(stream_or_acceptor)` | handler-defined | dictionary | Returns a `kujo.tls.info.v1` envelope with negotiated protocol/cipher and SHA-256 certificate fingerprints, never certificate private material. | `none` | `info := tls_info(tls)` |
+
+## Local key/value store
+
+The local key/value store defaults to `.kujo_kv.json` in the current directory
+and accepts a path override through `KUJO_KV_PATH`. The store uses a persistent
+`.kujo-kv.lock` beside the resolved store to coordinate writers in that
+directory. Keep the lock in place while writers may be running. New stores use
+owner-only permissions on Unix. Updates follow existing symbolic links to
+regular stores and retain existing permission bits. Other hard links to a
+replaced store keep the prior snapshot. A store over 8 MiB returns an error.
 
 ## Native layout JSON-LD
 
