@@ -809,103 +809,65 @@ impl Parser {
         match self.peek() {
             // Array destructuring: [a, b, ...rest]
             TokenKind::Punctuation('[') => {
-                self.advance(); // [
+                self.advance();
                 let mut elements = Vec::new();
                 let mut rest = None;
-
-                loop {
-                    match self.peek() {
-                        TokenKind::Punctuation(']') => {
-                            self.advance();
-                            break;
+                while !matches!(self.peek(), TokenKind::Punctuation(']')) {
+                    if matches!(self.peek(), TokenKind::Operator(operator) if operator == "...") {
+                        if rest.is_some() {
+                            self.push_diagnostic(
+                                "Destructuring pattern may contain only one rest binding",
+                            );
+                            return None;
                         }
-                        TokenKind::Operator(op) if op == "..." => {
-                            // Rest element: ...rest
-                            self.advance(); // ...
-                            if let TokenKind::Identifier(name) = self.advance() {
-                                rest = Some(name.clone());
-                            }
-                            // After rest element, expect closing bracket
-                            if matches!(self.peek(), TokenKind::Punctuation(']')) {
-                                self.advance();
-                                break;
-                            }
-                        }
-                        TokenKind::Identifier(name) if name == "_" => {
-                            // Ignore placeholder
-                            self.advance();
-                            elements.push(Pattern::Ignore);
-                        }
-                        _ => {
-                            // Regular pattern (can be nested)
-                            let pattern = self.with_expression_depth(
-                                "nested destructuring pattern",
-                                Self::parse_pattern,
-                            )?;
-                            elements.push(pattern);
-                        }
+                        rest = Some(self.parse_pattern_rest()?);
+                    } else {
+                        elements.push(self.with_expression_depth(
+                            "nested destructuring pattern",
+                            Self::parse_pattern,
+                        )?);
                     }
-
-                    // Check for comma or closing bracket
-                    match self.peek() {
-                        TokenKind::Punctuation(',') => {
-                            self.advance();
-                        }
-                        TokenKind::Punctuation(']') => {
-                            self.advance();
-                            break;
-                        }
-                        _ => break,
+                    if !matches!(self.peek(), TokenKind::Punctuation(',')) {
+                        break;
                     }
+                    self.advance();
                 }
 
-                Some(Pattern::Array { elements, rest })
+                self.expect_punctuation(']', "to close array destructuring pattern")
+                    .then_some(Pattern::Array { elements, rest })
             }
             // Dict destructuring: {name, email, ...rest}
             TokenKind::Punctuation('{') => {
-                self.advance(); // {
+                self.advance();
                 let mut keys = Vec::new();
                 let mut rest = None;
-
-                loop {
-                    match self.peek() {
-                        TokenKind::Punctuation('}') => {
-                            self.advance();
-                            break;
+                while !matches!(self.peek(), TokenKind::Punctuation('}')) {
+                    if matches!(self.peek(), TokenKind::Operator(operator) if operator == "...") {
+                        if rest.is_some() {
+                            self.push_diagnostic(
+                                "Destructuring pattern may contain only one rest binding",
+                            );
+                            return None;
                         }
-                        TokenKind::Operator(op) if op == "..." => {
-                            // Rest element: ...rest
-                            self.advance(); // ...
-                            if let TokenKind::Identifier(name) = self.advance() {
-                                rest = Some(name.clone());
-                            }
-                            // After rest element, expect closing brace
-                            if matches!(self.peek(), TokenKind::Punctuation('}')) {
-                                self.advance();
-                                break;
-                            }
-                        }
-                        TokenKind::Identifier(key) => {
-                            keys.push(key.clone());
-                            self.advance();
-                        }
-                        _ => break,
+                        rest = Some(self.parse_pattern_rest()?);
+                    } else {
+                        let TokenKind::Identifier(key) = self.peek() else {
+                            self.push_diagnostic(
+                                "Expected binding name in dictionary destructuring pattern",
+                            );
+                            return None;
+                        };
+                        keys.push(key.clone());
+                        self.advance();
                     }
-
-                    // Check for comma or closing brace
-                    match self.peek() {
-                        TokenKind::Punctuation(',') => {
-                            self.advance();
-                        }
-                        TokenKind::Punctuation('}') => {
-                            self.advance();
-                            break;
-                        }
-                        _ => break,
+                    if !matches!(self.peek(), TokenKind::Punctuation(',')) {
+                        break;
                     }
+                    self.advance();
                 }
 
-                Some(Pattern::Dict { keys, rest })
+                self.expect_punctuation('}', "to close dictionary destructuring pattern")
+                    .then_some(Pattern::Dict { keys, rest })
             }
             // Ignore placeholder: _
             TokenKind::Identifier(name) if name == "_" => {
@@ -920,6 +882,17 @@ impl Parser {
             }
             _ => None,
         }
+    }
+
+    fn parse_pattern_rest(&mut self) -> Option<String> {
+        self.advance(); // ...
+        let TokenKind::Identifier(name) = self.peek() else {
+            self.push_diagnostic("Expected binding name after '...' in destructuring pattern");
+            return None;
+        };
+        let name = name.clone();
+        self.advance();
+        Some(name)
     }
 
     fn parse_const(&mut self) -> Option<Stmt> {

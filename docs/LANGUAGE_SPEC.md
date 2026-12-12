@@ -373,6 +373,8 @@ detached spawn now performs its body and can produce effects.
 - Tasks inherit the submitting capability policy. Generator resume intersects creation and resumer policies. Neither mechanism grants additional host capabilities.
 - Generator aliases share progress. Yield suspends owned state, return completes without yielding, and a terminal error is cached. Iteration is lazy; `break` does not drain the generator. Struct generator methods use the same continuation contract and snapshot their receiver at invocation. Async generators remain explicitly unsupported.
 - `yield from` is not supported. Forward values with `for item in source { yield item }` inside a synchronous generator. The [delegation decision](designs/YIELD_FROM_DECISION.md) specifies the deferred candidate and its compatibility prerequisites.
+- Array and dictionary destructuring require their closing delimiter. A rest
+  binding uses `...name` and may appear once per pattern. A trailing comma is allowed.
 - Current VM/interpreter parity and capability notes for `spawn`, spread/destructuring, and match-binding surfaces are tracked in `docs/VM_INTERPRETER_PARITY_MATRIX.md`.
 
 ### 5.8 Numeric semantics

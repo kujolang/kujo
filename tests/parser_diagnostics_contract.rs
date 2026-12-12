@@ -304,6 +304,29 @@ fn parser_reports_block_depth_limit_for_nested_if_blocks() {
 }
 
 #[test]
+fn parser_checks_destructuring_delimiters_and_anonymous_rest() {
+    let limits = ParserLimits::default();
+    for (source, message) in [
+        ("let [item := [1]", "to close array destructuring pattern"),
+        ("let {item := {\"item\": 1}", "to close dictionary destructuring pattern"),
+        ("let [...] := [1]", "Expected binding name after '...'"),
+        ("let { ...rest, ...other } := {}", "only one rest binding"),
+    ] {
+        let parsed = parse_output_with_limits(source, limits);
+        assert!(
+            parsed.diagnostics.iter().any(|issue| issue.message.contains(message)),
+            "{source}: {:?}",
+            parsed.diagnostics
+        );
+    }
+    let valid = parse_output_with_limits(
+        "let [_, ...tail,] := [1, 2]\nlet {...rest, key,} := {\"key\": 3}",
+        limits,
+    );
+    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics);
+}
+
+#[test]
 fn parser_applies_existing_limits_to_recursive_declaration_and_branch_syntax() {
     let limits =
         ParserLimits { max_expression_depth: 2, max_block_depth: 2, ..ParserLimits::default() };
