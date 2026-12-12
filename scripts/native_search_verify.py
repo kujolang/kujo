@@ -652,6 +652,29 @@ def benchmark(commands, root, env, repeats, warmups):
             (parent / f"source-{index:02}.txt").write_bytes(body)
             sparse_count += 1
             sparse_size += len(body)
+    compressed_scenarios = []
+    for codec, suffix in (("gzip", "gz"), ("zstd", "zst")):
+        executable = shutil.which(codec, path=env.get("PATH"))
+        if executable is None:
+            continue
+        tree = root / f"{codec}-tree"
+        tree.mkdir()
+        expanded_bytes = 0
+        for index in range(40):
+            source = (f"entry {index:02} without the marker\n".encode() * 1200
+                      + b"KUJO_SEARCH_NEEDLE\n")
+            if codec == "gzip":
+                compressed = gzip.compress(source, mtime=0)
+            else:
+                compressed = subprocess.run(
+                    [executable, "-q", "-c"], input=source, env=env, check=True, capture_output=True,
+                ).stdout
+            (tree / f"source-{index:02}.txt.{suffix}").write_bytes(compressed)
+            expanded_bytes += len(source)
+        compressed_scenarios.append(
+            (f"tree-compressed-{codec}", ("-zF", "KUJO_SEARCH_NEEDLE", str(tree)),
+             os.devnull, expanded_bytes, 40)
+        )
     scenarios = [
         ("startup", ("-F", "absent", str(files[0])), os.devnull, files[0].stat().st_size, 1),
         ("large-literal", ("-j1", "-Fc", "KUJO_SEARCH_NEEDLE", str(big)), os.devnull, big.stat().st_size, 1),
@@ -674,6 +697,7 @@ def benchmark(commands, root, env, repeats, warmups):
         ("repo-fn-line-count", ("-Fc", "fn ", str(REPOSITORY / "src")), os.devnull, None, None),
         ("kujo-source-tree", ("-j1", "-Fc", "TODO", "-g*.rs", str(REPOSITORY / "src")), os.devnull, None, None),
     ]
+    scenarios.extend(compressed_scenarios)
     if "rgrep" in commands:
         scenarios.append(("source-tree-file-list", ("-j1", "-Fl", "--no-ignore", "--hidden", "-g*.rs", "TODO", str(REPOSITORY / "src")), os.devnull, None, None))
     results = []
@@ -695,7 +719,10 @@ def benchmark(commands, root, env, repeats, warmups):
                 tool_args["rgrep"] = ("-Fn", "ordinary", str(dense_tree))
             elif name == "source-tree-file-list":
                 tool_args["rgrep"] = ("-Fl", "--include=*.rs", "TODO", str(REPOSITORY / "src"))
-            elif name not in ("tree-four-threads", "tree-dense-four-threads", "tree-sparse-four-threads", "tree-sparse-file-list", "kujo-source-tree", "repo-fn-line-count"):
+            elif not name.startswith("tree-compressed-") and name not in (
+                "tree-four-threads", "tree-dense-four-threads", "tree-sparse-four-threads",
+                "tree-sparse-file-list", "kujo-source-tree", "repo-fn-line-count",
+            ):
                 grep_args = tuple(arg for arg in args if arg != "-j1")
                 tool_args["rgrep"] = ("-E", *grep_args) if name == "large-regex" else grep_args
         outputs = {}
@@ -743,6 +770,13 @@ def benchmark(commands, root, env, repeats, warmups):
             if result["files_with_matches"] != file_count:
                 result["skipped"] = "oracle did not search all synthetic source files"
                 continue
+        elif name.startswith("tree-compressed-"):
+            records = len(oracle.stdout.splitlines())
+            if records != file_count:
+                result["skipped"] = "compressed fixture returned an unexpected number of matches"
+                continue
+            result["matched_lines"] = records
+            result["expanded_bytes"] = size
         elif name.startswith("tree-sparse-"):
             records = len(oracle.stdout.splitlines())
             expected = file_count if name == "tree-sparse-file-list" else 32
