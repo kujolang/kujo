@@ -1142,6 +1142,35 @@ fn initialize_project_file(path: &Path, content: &str) -> std::io::Result<()> {
     }
 }
 
+fn read_package_metadata(path: &Path, opened: Option<&fs::File>) -> String {
+    let limit = runtime_limits::MAX_FILE_IO_BYTES;
+    let result = match opened {
+        Some(file) => file.metadata().and_then(|metadata| {
+            if metadata.len() > limit as u64 {
+                Ok(None)
+            } else {
+                runtime_limits::read_bounded(file, limit)
+            }
+        }),
+        None => runtime_limits::read_regular_file_bounded(path, limit),
+    };
+    let result = result.and_then(|bytes| decode_bounded_text(bytes, limit));
+    result.unwrap_or_else(|error| {
+        eprintln!("Failed to read '{}': {}", path.display(), error);
+        std::process::exit(CliExitCode::IoError.code());
+    })
+}
+
+fn decode_bounded_text(bytes: Option<Vec<u8>>, limit: usize) -> std::io::Result<String> {
+    let bytes = bytes.ok_or_else(|| file_size_limit_error(limit))?;
+    String::from_utf8(bytes)
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
+}
+
+fn file_size_limit_error(limit: usize) -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::InvalidData, format!("exceeds {limit} bytes"))
+}
+
 fn lock_package_manifest(path: &Path) -> std::io::Result<(fs::File, fs::File)> {
     use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt, OpenOptionsSyncExt};
     use cap_std::fs::{Dir, OpenOptions};
@@ -1175,6 +1204,10 @@ fn lock_package_manifest(path: &Path) -> std::io::Result<(fs::File, fs::File)> {
 
 fn write_package_lockfile(manifest: &Path, lockfile: &Path, text: &str) -> std::io::Result<()> {
     use std::io::{Error, ErrorKind, Write};
+
+    if text.len() > runtime_limits::MAX_FILE_IO_BYTES {
+        return Err(file_size_limit_error(runtime_limits::MAX_FILE_IO_BYTES));
+    }
 
     let (target, permissions) = match fs::symlink_metadata(lockfile) {
         Ok(_) => {
@@ -2109,7 +2142,14 @@ async fn async_main(cli: Option<Cli>) {
                     .to_string(),
             };
 
-            if let Some(reservation) = reserved_names::reservation_for_package_name(&package_name) {
+            let trimmed_name = package_name.trim();
+            if trimmed_name.is_empty() {
+                report_cli_error_and_exit(
+                    "Package name must not be empty",
+                    CliExitCode::UsageError,
+                );
+            }
+            if let Some(reservation) = reserved_names::reservation_for_package_name(trimmed_name) {
                 report_cli_error_and_exit(
                     format!(
                         "Package name '{}' is reserved by Kujo (category: {}). Choose a different project/package name.",
@@ -2140,7 +2180,7 @@ async fn async_main(cli: Option<Cli>) {
         }
 
         Commands::PackageAdd { name, version, manifest } => {
-            use std::io::{Read, Write};
+            use std::io::Write;
 
             let manifest_path = manifest.unwrap_or_else(|| PathBuf::from("kujo.toml"));
             let report_read_error = |err| -> ! {
@@ -2153,12 +2193,9 @@ async fn async_main(cli: Option<Cli>) {
             };
             let target =
                 fs::canonicalize(&manifest_path).unwrap_or_else(|err| report_read_error(err));
-            let (lock, mut manifest_file) =
+            let (lock, manifest_file) =
                 lock_package_manifest(&target).unwrap_or_else(|err| report_write_error(err));
-            let mut content = String::new();
-            if let Err(err) = manifest_file.read_to_string(&mut content) {
-                report_read_error(err);
-            }
+            let content = read_package_metadata(&manifest_path, Some(&manifest_file));
             let updated = match package_workflow::add_dependency(&content, &name, &version) {
                 Ok(manifest_content) => manifest_content,
                 Err(message) => {
@@ -2167,6 +2204,9 @@ async fn async_main(cli: Option<Cli>) {
                 }
             };
 
+            if updated.len() > runtime_limits::MAX_FILE_IO_BYTES {
+                report_write_error(file_size_limit_error(runtime_limits::MAX_FILE_IO_BYTES));
+            }
             if updated != content {
                 let write_result = (|| -> std::io::Result<()> {
                     let permissions = manifest_file.metadata()?.permissions();
@@ -2190,13 +2230,7 @@ async fn async_main(cli: Option<Cli>) {
 
         Commands::PackageInstall { manifest, lockfile, frozen } => {
             let manifest_path = manifest.unwrap_or_else(|| PathBuf::from("kujo.toml"));
-            let content = match fs::read_to_string(&manifest_path) {
-                Ok(content) => content,
-                Err(err) => {
-                    eprintln!("Failed to read '{}': {}", manifest_path.display(), err);
-                    std::process::exit(CliExitCode::IoError.code());
-                }
-            };
+            let content = read_package_metadata(&manifest_path, None);
             let parsed = match package_workflow::parse_manifest(&content) {
                 Ok(manifest_data) => manifest_data,
                 Err(message) => {
@@ -2207,16 +2241,8 @@ async fn async_main(cli: Option<Cli>) {
 
             let lockfile_path =
                 lockfile.unwrap_or_else(|| package_workflow::default_lockfile_path(&manifest_path));
-            let expected_lockfile = package_workflow::lockfile_from_manifest(&parsed);
-
             if frozen {
-                let lockfile_content = match fs::read_to_string(&lockfile_path) {
-                    Ok(content) => content,
-                    Err(err) => {
-                        eprintln!("Failed to read '{}': {}", lockfile_path.display(), err);
-                        std::process::exit(CliExitCode::IoError.code());
-                    }
-                };
+                let lockfile_content = read_package_metadata(&lockfile_path, None);
 
                 let lockfile_data = match package_workflow::parse_lockfile(&lockfile_content) {
                     Ok(lockfile_data) => lockfile_data,
@@ -2235,6 +2261,7 @@ async fn async_main(cli: Option<Cli>) {
 
                 println!("lockfile verified\t{}", lockfile_path.display());
             } else {
+                let expected_lockfile = package_workflow::lockfile_from_manifest(&parsed);
                 let lockfile_text = match package_workflow::serialize_lockfile(&expected_lockfile) {
                     Ok(lockfile_text) => lockfile_text,
                     Err(message) => {
@@ -2264,13 +2291,7 @@ async fn async_main(cli: Option<Cli>) {
 
         Commands::PackagePublish { manifest, publish } => {
             let manifest_path = manifest.unwrap_or_else(|| PathBuf::from("kujo.toml"));
-            let content = match fs::read_to_string(&manifest_path) {
-                Ok(content) => content,
-                Err(err) => {
-                    eprintln!("Failed to read '{}': {}", manifest_path.display(), err);
-                    std::process::exit(CliExitCode::IoError.code());
-                }
-            };
+            let content = read_package_metadata(&manifest_path, None);
             let parsed = match package_workflow::parse_manifest(&content) {
                 Ok(manifest_data) => manifest_data,
                 Err(message) => {

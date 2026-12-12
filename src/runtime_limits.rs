@@ -50,14 +50,20 @@ pub(crate) fn read_regular_file_bounded(
     path: &std::path::Path,
     limit: usize,
 ) -> std::io::Result<Option<Vec<u8>>> {
-    use std::io::Read;
-
     let (file, metadata) = crate::path_security::open_regular_file(path)?;
     if metadata.len() > limit as u64 {
         return Ok(None);
     }
+    read_bounded(file, limit)
+}
+
+pub(crate) fn read_bounded(
+    reader: impl std::io::Read,
+    limit: usize,
+) -> std::io::Result<Option<Vec<u8>>> {
     let mut bytes = Vec::new();
-    file.take((limit as u64).saturating_add(1)).read_to_end(&mut bytes)?;
+    let mut reader = reader.take((limit as u64).saturating_add(1));
+    std::io::Read::read_to_end(&mut reader, &mut bytes)?;
     Ok((bytes.len() <= limit).then_some(bytes))
 }
 

@@ -176,6 +176,63 @@ fn package_add_updates_symlink_target_and_keeps_file_mode() {
 }
 
 #[test]
+fn package_commands_bound_metadata_reads_and_writes() {
+    const LIMIT: usize = 8 * 1024 * 1024;
+    let root = tempfile::tempdir().unwrap();
+    let manifest = root.path().join("kujo.toml");
+    let mut original = b"[package]\nname = 'bounded-demo'\nversion = '1'\n#".to_vec();
+    original.resize(LIMIT, b' ');
+    fs::write(&manifest, &original).unwrap();
+
+    let install = run_kujo(&["package-install"], root.path());
+    assert!(install.status.success(), "{}", stderr_text(&install));
+
+    let add = run_kujo(&["package-add", "alpha", "--version", "1"], root.path());
+    assert_eq!(add.status.code(), Some(5), "{}", stderr_text(&add));
+    assert!(stderr_text(&add).contains("exceeds 8388608 bytes"));
+    assert_eq!(fs::read(&manifest).unwrap(), original);
+
+    let lockfile = root.path().join("kujo.lock");
+    let mut lock = fs::read(&lockfile).unwrap();
+    lock.extend_from_slice(b"\n#");
+    lock.resize(LIMIT + 1, b' ');
+    fs::write(&lockfile, &lock).unwrap();
+    let frozen = run_kujo(&["package-install", "--frozen"], root.path());
+    assert_eq!(frozen.status.code(), Some(5), "{}", stderr_text(&frozen));
+    assert!(stderr_text(&frozen).contains("kujo.lock"));
+    assert!(stderr_text(&frozen).contains("exceeds 8388608 bytes"));
+    assert_eq!(fs::read(&lockfile).unwrap(), lock);
+
+    original.push(b' ');
+    fs::write(&manifest, original).unwrap();
+    let preview = run_kujo(&["package-publish"], root.path());
+    assert_eq!(preview.status.code(), Some(5), "{}", stderr_text(&preview));
+    assert!(stderr_text(&preview).contains("exceeds 8388608 bytes"));
+}
+
+#[test]
+fn package_commands_reject_blank_project_and_dependency_metadata() {
+    let root = tempfile::tempdir().unwrap();
+    let init = run_kujo(&["init", "--dir", "blank", "--name", "   "], root.path());
+    assert_eq!(init.status.code(), Some(2), "{}", stderr_text(&init));
+    assert!(!root.path().join("blank").exists());
+
+    for (binding, message) in [
+        ("' ' = '1'", "dependency name must not be empty"),
+        ("alpha = ' '", "dependency 'alpha' must have a version"),
+    ] {
+        fs::write(
+            root.path().join("kujo.toml"),
+            format!("[package]\nname = 'blank-demo'\nversion = '1'\n[dependencies]\n{binding}\n"),
+        )
+        .unwrap();
+        let preview = run_kujo(&["package-publish"], root.path());
+        assert_eq!(preview.status.code(), Some(4), "{}", stderr_text(&preview));
+        assert!(stderr_text(&preview).contains(message), "{}", stderr_text(&preview));
+    }
+}
+
+#[test]
 fn package_install_rejects_manifest_as_lockfile_and_leaves_it_intact() {
     let root = tempfile::tempdir().unwrap();
     let manifest = root.path().join("kujo.toml");

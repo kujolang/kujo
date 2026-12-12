@@ -144,6 +144,15 @@ fn validate_manifest(manifest: &KujoManifest, trust: PackageTrust) -> Result<(),
         return Err("Invalid kujo.toml: [package].version must not be empty".to_string());
     }
 
+    for (name, version) in &manifest.dependencies {
+        if name.trim().is_empty() {
+            return Err("Invalid kujo.toml: dependency name must not be empty".to_string());
+        }
+        if version.trim().is_empty() {
+            return Err(format!("Invalid kujo.toml: dependency '{name}' must have a version"));
+        }
+    }
+
     if trust == PackageTrust::ThirdParty {
         if let Some(reservation) = reserved_names::reservation_for_package_name(package_name) {
             return Err(format!(

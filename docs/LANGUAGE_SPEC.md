@@ -483,6 +483,11 @@ from src.core.math import add
 - Package workflow imports use the same package-root-aware module resolution rules as ordinary runtime imports, so nested layouts under `src/` remain available on the default VM path.
 - Installations may add shared first-party source-module roots with the platform path-list environment variable `KUJO_MODULE_PATH`; local project roots and explicit paths retain precedence over locked Kennel package roots. `KUJO_MODULE_PATH` remains available for custom modules and non-Kennel workflows.
 
+Local package commands accept UTF-8 regular files of at most 8 MiB for
+`kujo.toml` and `kujo.lock`. Generated manifest edits and lockfiles obey the
+same limit. Package and dependency names and versions must contain at least
+one non-whitespace character.
+
 ### 5.12 Diagnostics and CLI exit codes
 
 - CLI diagnostics are emitted on `stderr`.
