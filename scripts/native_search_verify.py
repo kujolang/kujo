@@ -695,7 +695,7 @@ def benchmark(commands, root, env, repeats, warmups):
                 tool_args["rgrep"] = ("-Fn", "ordinary", str(dense_tree))
             elif name == "source-tree-file-list":
                 tool_args["rgrep"] = ("-Fl", "--include=*.rs", "TODO", str(REPOSITORY / "src"))
-            elif name not in ("tree-four-threads", "tree-dense-four-threads", "tree-sparse-four-threads", "tree-sparse-file-list", "kujo-source-tree"):
+            elif name not in ("tree-four-threads", "tree-dense-four-threads", "tree-sparse-four-threads", "tree-sparse-file-list", "kujo-source-tree", "repo-fn-line-count"):
                 grep_args = tuple(arg for arg in args if arg != "-j1")
                 tool_args["rgrep"] = ("-E", *grep_args) if name == "large-regex" else grep_args
         outputs = {
