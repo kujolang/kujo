@@ -92,6 +92,9 @@ Top-level object fields:
   - `write` (boolean)
 - `formatted_source` (string or null)
 
+The formatter preserves the bytes inside string literals, interpolation
+expressions, and comments. Line endings outside those spans are normalized to LF.
+
 ### `kujo lint --json`
 
 With `--fix`, stdout contains only the issue array, including when fixes are
@@ -265,6 +268,12 @@ Agent Project commands use versioned payload identifiers:
   expose the provider or connector target, credential environment-variable name,
   scope, storage class, and status, but never credential bytes.
 - `kujo-agent-error/v1` on Agent Project JSON-mode failures written to `stderr`.
+
+Agent Project manifests, provider and integration JSON files, and file prompts
+must be regular UTF-8 files no larger than 8 MiB. Input failures use the
+existing error payload when JSON output is requested. Agent runs without
+`--workcell` reject prompts longer than 6,000 Unicode scalar values with
+exit code 2 before invoking integrations.
 
 Agent credentials must never be accepted as ordinary command arguments because
 arguments may be retained in shell history or visible in process listings.

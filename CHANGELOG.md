@@ -6,6 +6,10 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Preserve block comment and interpolation bytes during formatting, and sort quoted imports by source spelling.
+- Apply the core parser's source byte limit to the lean launcher. Bound Agent Project and core package file inputs.
+- Reject local Agent Project prompts above the existing context budget before dispatch, and retain separate private Workcell run definitions. Serialize Workcell runs sharing an image build context.
+
 - Add search color styles and hyperlinks, generated help and shell completions, debug and trace diagnostics, and the remaining pattern, context and output flag families.
 - Bound external search helper diagnostics and preserve match output on early helper failure. Reduce repeated record scans and writes during plain dense-output searches.
 

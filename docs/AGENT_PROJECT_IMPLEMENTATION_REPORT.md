@@ -100,6 +100,17 @@ loopback development endpoint. Secret-like repository files fail Doctor without
 printing their values. Capability flags authorize effects; they are not described
 as sandboxing. Workcell provides the separately documented container boundary.
 
+Agent Project commands read each manifest, provider or integration JSON file,
+and prompt supplied with `--file` as a regular UTF-8 file of at most 8 MiB.
+Optional inspection inputs such as `.env.example` and Eval summaries are omitted
+if they cannot be read within the same limit. Local runs reject user prompts
+over 6,000 Unicode scalar values before invoking any integration. Integration
+context still shares that prompt budget. Each Workcell run retains a private
+definition under `.kujo-agent/workcell-run-*.json` for receipt verification.
+Runs in the same checkout use `.kujo-agent/workcell.lock` to keep the shared
+Agents SDK image context stable through child completion. Separate checkouts run
+independently.
+
 ## Offline proof
 
 All seven profiles scaffold deterministically and pass Doctor, inspect, run, and

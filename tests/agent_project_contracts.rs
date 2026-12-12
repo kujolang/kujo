@@ -83,6 +83,160 @@ fn all_profiles_scaffold_deterministically_and_validate() {
     }
 }
 
+#[test]
+fn agent_inspect_enforces_project_metadata_byte_limits() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path();
+    let created = run(&["agent", "new", "owned", "--no-git"], path);
+    assert!(created.status.success(), "{:?}", created);
+
+    let project = path.join("owned");
+    for relative in ["agent.project.json", "config/model.json", "agent/manifest.json"] {
+        let file = project.join(relative);
+        let original = fs::read(&file).unwrap();
+        let mut padded = original.clone();
+        padded.resize(kujo::runtime_limits::MAX_FILE_IO_BYTES, b' ');
+        fs::write(&file, &padded).unwrap();
+        let exact = run(&["agent", "inspect", "--json"], &project);
+        assert!(exact.status.success(), "{relative}: {:?}", exact);
+
+        padded.push(b' ');
+        fs::write(&file, &padded).unwrap();
+        let oversized = run(&["agent", "inspect", "--json"], &project);
+        assert!(!oversized.status.success(), "{relative}: {:?}", oversized);
+        assert!(String::from_utf8_lossy(&oversized.stderr)
+            .contains("8388608-byte Agent Project input limit"));
+        fs::write(&file, original).unwrap();
+    }
+}
+
+#[test]
+fn local_agent_rejects_long_prompts_before_dispatch_instead_of_truncating() {
+    let root = tempfile::tempdir().unwrap();
+    let created = run(&["agent", "new", "owned", "--provider", "fixture", "--no-git"], root.path());
+    assert!(created.status.success(), "{:?}", created);
+    let project = root.path().join("owned");
+    let sdk = project.join("kennel_packages/agents-sdk/src/agents");
+    fs::create_dir_all(&sdk).unwrap();
+    fs::write(sdk.join("runner.kujo"), "").unwrap();
+    fs::write(project.join("src/main.kujo"), "print(args()[0])\n").unwrap();
+    let prompt_file = project.join("prompt.txt");
+    let prompt = "é".repeat(6000);
+    fs::write(&prompt_file, &prompt).unwrap();
+    let args = ["agent", "run", "--file", "prompt.txt", "--json"];
+
+    let exact = run(&args, &project);
+    assert!(exact.status.success(), "{:?}", exact);
+    let result: Value = serde_json::from_slice(&exact.stdout).unwrap();
+    assert_eq!(result["output"], prompt);
+
+    fs::write(prompt_file, format!("{prompt}x")).unwrap();
+    let oversized = run(&args, &project);
+    assert_eq!(oversized.status.code(), Some(2), "{:?}", oversized);
+    assert!(oversized.stdout.is_empty());
+    let error: Value = serde_json::from_slice(&oversized.stderr).unwrap();
+    assert!(error["message"].as_str().unwrap().contains("exceeds 6000 characters"));
+}
+
+#[cfg(unix)]
+#[test]
+fn workcell_runs_keep_distinct_private_definition_files() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = tempfile::tempdir().unwrap();
+    let created = run(
+        &["agent", "new", "owned", "--profile", "hardened", "--provider", "fixture", "--no-git"],
+        root.path(),
+    );
+    assert!(created.status.success(), "{:?}", created);
+    let project = root.path().join("owned");
+    for args in [
+        &["init", "-q"][..],
+        &["add", "."][..],
+        &[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.test",
+            "commit",
+            "-qm",
+            "fixture",
+        ][..],
+    ] {
+        let git = Command::new("git").args(args).current_dir(&project).output().unwrap();
+        assert!(git.status.success(), "{:?}", git);
+    }
+
+    fs::create_dir_all(project.join("kennel_packages/agents-sdk/src")).unwrap();
+    let mock = project.join("kennel_packages/workcell/bin/workcell");
+    fs::create_dir_all(mock.parent().unwrap()).unwrap();
+    fs::write(
+        &mock,
+        r#"#!/bin/sh
+if [ -n "$KUJO_WORKCELL_TEST_BARRIER" ]; then
+    touch "$KUJO_WORKCELL_TEST_BARRIER/ready"
+    i=0
+    while [ ! -e "$KUJO_WORKCELL_TEST_BARRIER/release" ] && [ "$i" -lt 200 ]; do
+        sleep 0.05
+        i=$((i+1))
+    done
+fi
+cat "$3"
+"#,
+    )
+    .unwrap();
+    fs::set_permissions(&mock, fs::Permissions::from_mode(0o700)).unwrap();
+
+    for prompt in ["first prompt", "second prompt"] {
+        let output = run(&["agent", "run", prompt, "--workcell", "--json"], &project);
+        assert!(output.status.success(), "{:?}", output);
+        let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+        let command = result["output"]["command"].as_array().unwrap();
+        assert_eq!(command.last().unwrap(), prompt);
+    }
+
+    let barrier = tempfile::tempdir().unwrap();
+    let child = Command::new(env!("CARGO_BIN_EXE_kujo"))
+        .args(["agent", "run", "in flight", "--workcell", "--json"])
+        .current_dir(&project)
+        .env("KUJO_WORKCELL_TEST_BARRIER", barrier.path())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !barrier.path().join("ready").exists() && std::time::Instant::now() < deadline {
+        thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let reached_workcell = barrier.path().join("ready").exists();
+    let lock_path = project.join(".kujo-agent/workcell.lock");
+    let lock = fs::OpenOptions::new().read(true).write(true).open(lock_path);
+    let locked_during_run = lock.as_ref().is_ok_and(|file| {
+        fs2::FileExt::try_lock_exclusive(file)
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::WouldBlock)
+    });
+    fs::write(barrier.path().join("release"), "").unwrap();
+    let result = child.wait_with_output().unwrap();
+    assert!(result.status.success(), "{:?}", result);
+    assert!(reached_workcell && locked_during_run);
+    fs2::FileExt::try_lock_exclusive(&lock.unwrap()).unwrap();
+
+    let mut prompts = Vec::new();
+    for entry in fs::read_dir(project.join(".kujo-agent")).unwrap() {
+        let entry = entry.unwrap();
+        if entry.path().extension().and_then(|value| value.to_str()) != Some("json") {
+            continue;
+        }
+        assert_eq!(entry.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+        let definition: Value = serde_json::from_slice(&fs::read(entry.path()).unwrap()).unwrap();
+        prompts.push(
+            definition["command"].as_array().unwrap().last().unwrap().as_str().unwrap().to_owned(),
+        );
+    }
+    prompts.sort();
+    assert_eq!(prompts, ["first prompt", "in flight", "second prompt"]);
+}
+
 fn assert_generated_shape(project: &Path, profile: &str) {
     for required in [
         "agent.project.json",

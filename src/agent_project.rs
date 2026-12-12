@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
@@ -21,6 +22,7 @@ const CONTRACT: &str = "kujo-agent-project/v1";
 const INSPECT_CONTRACT: &str = "kujo-agent-inspect/v1";
 const RUN_CONTRACT: &str = "kujo-agent-run/v1";
 const EVAL_CONTRACT: &str = "kujo-agent-eval/v1";
+const MAX_AGENT_PROMPT_CHARS: usize = 6000;
 const ERROR_CONTRACT: &str = "kujo-agent-error/v1";
 const PROFILES: &[&str] =
     &["basic", "tools", "knowledge", "workflow", "hardened", "observable", "full"];
@@ -306,7 +308,7 @@ fn discover(start: &Path) -> Result<PathBuf, AgentError> {
 }
 fn load(root: &Path) -> Result<ProjectManifest, AgentError> {
     let text =
-        fs::read_to_string(root.join("agent.project.json")).map_err(|e| ioerr(e.to_string()))?;
+        read_project_text(&root.join("agent.project.json")).map_err(|e| ioerr(e.to_string()))?;
     let mut m: ProjectManifest = serde_json::from_str(&text)
         .map_err(|e| usage(format!("Malformed Agent Project manifest: {e}")))?;
     if m.contract != CONTRACT {
@@ -391,9 +393,24 @@ fn validate_project_path(root: &Path, rel: &str, file: bool) -> Result<PathBuf, 
     Ok(canonical)
 }
 
+fn read_project_text(path: &Path) -> std::io::Result<String> {
+    use crate::runtime_limits::{read_regular_file_bounded, MAX_FILE_IO_BYTES};
+
+    let bytes = read_regular_file_bounded(path, MAX_FILE_IO_BYTES)?.ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!(
+                "{} exceeds the {MAX_FILE_IO_BYTES}-byte Agent Project input limit",
+                path.display()
+            ),
+        )
+    })?;
+    String::from_utf8(bytes)
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
+}
+
 fn parse_json_file(path: &Path, label: &str) -> Result<Value, AgentError> {
-    let source =
-        fs::read_to_string(path).map_err(|e| usage(format!("Cannot read {label}: {e}")))?;
+    let source = read_project_text(path).map_err(|e| usage(format!("Cannot read {label}: {e}")))?;
     serde_json::from_str(&source).map_err(|e| usage(format!("Malformed {label}: {e}")))
 }
 
@@ -493,10 +510,10 @@ fn validate_workcell(path: &Path) -> Result<(), AgentError> {
     Ok(())
 }
 fn inspection(root: &Path, m: &ProjectManifest) -> Value {
-    let model: Value = fs::read_to_string(root.join(&m.runtime.provider_config))
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or(json!({}));
+    let model: Value =
+        parse_json_file(&root.join(&m.runtime.provider_config), "provider configuration")
+            .ok()
+            .unwrap_or(json!({}));
     let skills = list_names(&root.join(&m.agent.skills));
     let tools = list_names(&root.join(&m.agent.tools));
     let dependencies = declared_dependencies(root);
@@ -670,7 +687,7 @@ fn declared_dependencies(root: &Path) -> BTreeMap<String, Value> {
 
 fn credential_names(root: &Path) -> Vec<String> {
     let mut names = Vec::new();
-    if let Ok(source) = fs::read_to_string(root.join(".env.example")) {
+    if let Ok(source) = read_project_text(&root.join(".env.example")) {
         for line in source.lines() {
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') {
@@ -766,7 +783,7 @@ fn prompt_from(a: &RunArgs, root: &Path) -> Result<String, AgentError> {
             if !c.starts_with(root) {
                 return Err(usage("Prompt file must remain inside the Agent Project."));
             }
-            fs::read_to_string(c).map_err(|e| ioerr(e.to_string()))
+            read_project_text(&c).map_err(|e| ioerr(e.to_string()))
         }
         (None, None) => Ok("Hello".into()),
     }
@@ -976,7 +993,7 @@ fn prepare_integrations(
     } else {
         format!("{prompt}\n\nRepository integration context:\n{}", context.join("\n\n"))
     };
-    Ok(PreparedRun { prompt: truncate_text(&effective, 6000), evidence })
+    Ok(PreparedRun { prompt: truncate_text(&effective, MAX_AGENT_PROMPT_CHARS), evidence })
 }
 
 fn installed_package(root: &Path, package: &str) -> Result<PathBuf, AgentError> {
@@ -1051,6 +1068,11 @@ fn run(a: RunArgs) -> Result<(), AgentError> {
     if a.workcell {
         return run_in_workcell(&root, &m, &prompt, &a);
     }
+    if prompt.chars().nth(MAX_AGENT_PROMPT_CHARS).is_some() {
+        return Err(usage(format!(
+            "Agent prompt exceeds {MAX_AGENT_PROMPT_CHARS} characters. Shorten the prompt and rerun."
+        )));
+    }
     let agents_sdk = root.join("kennel_packages/agents-sdk");
     if !agents_sdk.join("src/agents/runner.kujo").is_file() {
         return Err(fail(
@@ -1103,7 +1125,7 @@ fn invoke_live_model(
     prompt: &str,
 ) -> Result<String, AgentError> {
     let ai_sdk = installed_package(root, "ai-sdk")?;
-    let config_source = fs::read_to_string(root.join(&project.runtime.provider_config))
+    let config_source = read_project_text(&root.join(&project.runtime.provider_config))
         .map_err(|e| ioerr(e.to_string()))?;
     let config: Value = serde_json::from_str(&config_source)
         .map_err(|e| usage(format!("Malformed provider configuration: {e}")))?;
@@ -1193,6 +1215,8 @@ fn run_in_workcell(
         .as_ref()
         .ok_or_else(|| usage("This Agent Project profile does not configure Workcell."))?;
     let agents_sdk = installed_package(root, "agents-sdk")?;
+    // Keep the shared image context stable until the Workcell child has finished.
+    let _lock = credentials::lock_workcell_run(root)?;
     let head = Command::new("git")
         .args(["rev-parse", "--verify", "HEAD"])
         .current_dir(root)
@@ -1226,9 +1250,13 @@ fn run_in_workcell(
     *last = Value::String(prompt.to_string());
     let runtime_dir = root.join(".kujo-agent");
     fs::create_dir_all(&runtime_dir).map_err(|e| ioerr(e.to_string()))?;
-    let runtime_definition = runtime_dir.join("workcell-run.json");
-    fs::write(&runtime_definition, format!("{}\n", serde_json::to_string_pretty(&value).unwrap()))
+    let mut staged = tempfile::Builder::new()
+        .prefix("workcell-run-")
+        .suffix(".json")
+        .tempfile_in(&runtime_dir)
         .map_err(|e| ioerr(e.to_string()))?;
+    serde_json::to_writer_pretty(staged.as_file_mut(), &value).map_err(|e| ioerr(e.to_string()))?;
+    staged.write_all(b"\n").map_err(|e| ioerr(e.to_string()))?;
 
     let local = root.join("kennel_packages/workcell/bin/workcell");
     let mut command = if local.is_file() { Command::new(local) } else { Command::new("workcell") };
@@ -1237,7 +1265,7 @@ fn run_in_workcell(
     fs::create_dir_all(&workcell_temp).map_err(|e| ioerr(e.to_string()))?;
     command
         .args(["run", "--file"])
-        .arg(&runtime_definition)
+        .arg(staged.path())
         .arg("--repo")
         .arg(root)
         .arg("--no-pull")
@@ -1270,6 +1298,10 @@ fn run_in_workcell(
             "Workcell profile, manifest, and backend overrides require a portable v2 definition.",
         ));
     }
+    // A Workcell receipt can retain the definition path. Keep each run's
+    // private file at that path so later runs cannot change its evidence.
+    let (definition_file, _) = staged.keep().map_err(|e| ioerr(e.to_string()))?;
+    drop(definition_file);
     let output = command
         .env("KUJO_BIN", kujo)
         .env("TMPDIR", &workcell_temp)
@@ -1317,21 +1349,22 @@ fn run_in_workcell(
 fn prepare_workcell_agents_sdk(root: &Path, source: &Path) -> Result<(), AgentError> {
     let image_root = root.join("workcell-image");
     let target = image_root.join("agents-sdk");
-    let stage = image_root.join(format!(".agents-sdk-stage-{}", std::process::id()));
-    if stage.exists() {
-        return Err(ioerr("Workcell Agents SDK staging path already exists."));
-    }
-    copy_tree_bounded(source, &stage, 0)?;
-    fs::write(stage.join(".kujo-agent-managed"), "agents-sdk\n")
+    fs::create_dir_all(&image_root).map_err(|e| ioerr(e.to_string()))?;
+    let stage = tempfile::Builder::new()
+        .prefix(".agents-sdk-stage-")
+        .tempdir_in(&image_root)
+        .map_err(|e| ioerr(e.to_string()))?;
+    let staged_sdk = stage.path().join("agents-sdk");
+    copy_tree_bounded(source, &staged_sdk, 0)?;
+    fs::write(staged_sdk.join(".kujo-agent-managed"), "agents-sdk\n")
         .map_err(|e| ioerr(e.to_string()))?;
     if target.exists() {
         if !target.join(".kujo-agent-managed").is_file() {
-            let _ = fs::remove_dir_all(&stage);
             return Err(usage("Refusing to replace unmanaged workcell-image/agents-sdk content."));
         }
         fs::remove_dir_all(&target).map_err(|e| ioerr(e.to_string()))?;
     }
-    fs::rename(&stage, &target).map_err(|e| ioerr(e.to_string()))
+    fs::rename(&staged_sdk, &target).map_err(|e| ioerr(e.to_string()))
 }
 
 fn copy_tree_bounded(source: &Path, target: &Path, depth: usize) -> Result<(), AgentError> {
@@ -1503,9 +1536,8 @@ fn eval(a: ProjectArgs) -> Result<(), AgentError> {
         .map_err(|e| ioerr(e.to_string()))?;
     let passed = out.status.success();
     if a.json {
-        let summary = fs::read_to_string(root.join(".eval-results/summary.json"))
-            .ok()
-            .and_then(|value| serde_json::from_str::<Value>(&value).ok());
+        let summary =
+            parse_json_file(&root.join(".eval-results/summary.json"), "eval summary").ok();
         println!(
             "{}",
             serde_json::to_string_pretty(&json!({
