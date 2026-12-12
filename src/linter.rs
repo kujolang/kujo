@@ -40,6 +40,7 @@ pub fn lint_source(source: &str) -> Vec<LintIssue> {
         Ok(tokens) => {
             issues.extend(check_unreachable_code(source, &tokens));
             issues.extend(check_obvious_type_mismatches(&tokens));
+            issues.extend(check_missing_error_handling_patterns(&tokens));
             issues.extend(check_unused_variables(source, tokens));
         }
         Err(diagnostics) => {
@@ -53,7 +54,6 @@ pub fn lint_source(source: &str) -> Vec<LintIssue> {
             }));
         }
     }
-    issues.extend(check_missing_error_handling_patterns(source));
     issues.sort_by(|a, b| (a.line, a.column, &a.rule_id).cmp(&(b.line, b.column, &b.rule_id)));
     issues
 }
@@ -177,9 +177,9 @@ fn check_unused_variables(source: &str, tokens: Vec<Token>) -> Vec<LintIssue> {
     }
 
     let (exported, syntax_valid) = if has_exports && !candidates.is_empty() {
-        // Use the runtime parser and export rules. Lint can transfer the
-        // token buffer now, and this check does not need AST spans.
-        let parsed = crate::parser::Parser::new(tokens).parse_without_ast_spans();
+        // Validate every statement with the runtime parser and retain only
+        // the exports needed to protect externally visible names.
+        let parsed = crate::parser::Parser::new(tokens).parse_export_statements();
         let exported = crate::module::ModuleLoader::collect_exported_symbol_names(&parsed.stmts)
             .into_iter()
             .collect::<HashSet<_>>();
@@ -188,33 +188,38 @@ fn check_unused_variables(source: &str, tokens: Vec<Token>) -> Vec<LintIssue> {
         (HashSet::new(), true)
     };
 
-    let mut source_lines = None;
+    let mut source_lines = source
+        .split_inclusive('\n')
+        .scan(0, |offset, segment| {
+            let start = *offset;
+            *offset += segment.len();
+            Some((start, split_line_ending(segment).0))
+        })
+        .enumerate()
+        .peekable();
     candidates
         .into_iter()
         .filter(|binding| !exported.contains(&binding.name))
         .map(|binding| {
             // A recovered export may be missing from the parsed program.
             let fix = if syntax_valid && binding.can_prefix {
-                let lines = source_lines.get_or_insert_with(|| {
-                    source
-                        .split_inclusive('\n')
-                        .scan(0, |offset, segment| {
-                            let start = *offset;
-                            *offset += segment.len();
-                            Some((start, split_line_ending(segment).0))
+                // Candidate declarations arrive in source order. Retain one
+                // line so several candidates on it can share the same scan.
+                while source_lines.peek().is_some_and(|(index, _)| index + 1 < binding.line) {
+                    source_lines.next();
+                }
+                source_lines.peek().filter(|(index, _)| index + 1 == binding.line).and_then(
+                    |(_, (start, original))| {
+                        let offset = binding.byte_offset.checked_sub(*start)?;
+                        let prefix = original.get(..offset)?;
+                        let tail = original.get(offset..)?;
+                        Some(LintFix {
+                            replacement_line: format!("{prefix}_{tail}"),
+                            description: "Prefix unused variable with '_' to mark as intentional"
+                                .to_string(),
                         })
-                        .collect::<Vec<_>>()
-                });
-                lines.get(binding.line.saturating_sub(1)).and_then(|(start, original)| {
-                    let offset = binding.byte_offset.checked_sub(*start)?;
-                    let prefix = original.get(..offset)?;
-                    let tail = original.get(offset..)?;
-                    Some(LintFix {
-                        replacement_line: format!("{prefix}_{tail}"),
-                        description: "Prefix unused variable with '_' to mark as intentional"
-                            .to_string(),
-                    })
-                })
+                    },
+                )
             } else {
                 None
             };
@@ -410,55 +415,84 @@ fn check_obvious_type_mismatches(tokens: &[Token]) -> Vec<LintIssue> {
     issues
 }
 
-fn check_missing_error_handling_patterns(source: &str) -> Vec<LintIssue> {
+fn check_missing_error_handling_patterns(tokens: &[Token]) -> Vec<LintIssue> {
+    let fallible_name = |token: &Token| {
+        matches!(&token.kind, TokenKind::Identifier(name)
+            if matches!(name.as_str(), "read_file" | "http_get" | "parse_json"))
+    };
+    if !tokens.iter().any(fallible_name) {
+        return Vec::new();
+    }
+
     let mut issues = Vec::new();
-    let mut brace_depth = 0_i32;
-    let mut try_depths: Vec<i32> = Vec::new();
-    let mut previous_starts_try = false;
+    let mut brace_depth = 0_i64;
+    let mut try_depths = Vec::new();
+    let mut previous_try_line = None;
+    let mut remaining = tokens;
 
-    for (index, line) in source.lines().enumerate() {
-        let trimmed = line.trim();
-        let line_number = index + 1;
+    while let Some(first) = remaining.first() {
+        let line = first.line;
+        let count = remaining.iter().take_while(|token| token.line == line).count();
+        let (line_tokens, after_line) = remaining.split_at(count);
+        remaining = after_line;
 
-        if trimmed.starts_with("try") && trimmed.contains('{') {
-            try_depths.push(brace_depth + 1);
+        let starts_try = matches!(&first.kind, TokenKind::Keyword(keyword) if keyword == "try");
+        let handled_by_block = !try_depths.is_empty();
+        let handled_inline = starts_try
+            || line_tokens.iter().any(|token| {
+                matches!(&token.kind,
+                TokenKind::Operator(op) if matches!(op.as_str(), "?" | "??" | "?."))
+                    || matches!(&token.kind, TokenKind::Keyword(keyword) if keyword == "except")
+            });
+        if !handled_by_block
+            && !handled_inline
+            && previous_try_line != line.checked_sub(1)
+            && line_tokens.iter().enumerate().any(|(index, token)| {
+                let previous = index.checked_sub(1).map(|index| &line_tokens[index].kind);
+                fallible_name(token)
+                    && matches!(
+                        line_tokens
+                            .get(index + 1)
+                            .or_else(|| remaining.first())
+                            .map(|token| &token.kind),
+                        Some(TokenKind::Punctuation('('))
+                    )
+                    && !matches!(previous, Some(TokenKind::Punctuation('.')))
+                    && !matches!(previous, Some(TokenKind::Keyword(keyword)) if keyword == "func")
+            })
+        {
+            issues.push(LintIssue {
+                rule_id: "missing-error-handling-pattern".to_string(),
+                line,
+                column: 1,
+                severity: LintSeverity::Warning,
+                message: "Potentially fallible call without explicit error-handling pattern"
+                    .to_string(),
+                fix: None,
+            });
         }
 
-        let has_error_prone_call = trimmed.contains("read_file(")
-            || trimmed.contains("http_get(")
-            || trimmed.contains("parse_json(");
-        if has_error_prone_call {
-            let handled_inline =
-                trimmed.starts_with("try") || trimmed.contains("?") || trimmed.contains("except");
-            let handled_by_block = try_depths.first().is_some_and(|depth| brace_depth >= *depth);
-            if !handled_inline && !handled_by_block && !previous_starts_try {
-                issues.push(LintIssue {
-                    rule_id: "missing-error-handling-pattern".to_string(),
-                    line: line_number,
-                    column: 1,
-                    severity: LintSeverity::Warning,
-                    message: "Potentially fallible call without explicit error-handling pattern"
-                        .to_string(),
-                    fix: None,
-                });
-            }
-        }
-
-        for byte in line.bytes() {
-            match byte {
-                b'{' => brace_depth += 1,
-                b'}' => brace_depth -= 1,
+        let mut opening_try = starts_try;
+        for token in line_tokens {
+            match token.kind {
+                TokenKind::Punctuation('{') => {
+                    brace_depth += 1;
+                    if opening_try {
+                        try_depths.push(brace_depth);
+                        opening_try = false;
+                    }
+                }
+                TokenKind::Punctuation('}') => {
+                    brace_depth -= 1;
+                    while try_depths.last().is_some_and(|depth| brace_depth < *depth) {
+                        try_depths.pop();
+                    }
+                }
                 _ => {}
             }
         }
-        // Every retained depth is at most the current depth at the start of
-        // the next line, so new try depths append in increasing order.
-        while try_depths.last().is_some_and(|depth| brace_depth < *depth) {
-            try_depths.pop();
-        }
-        previous_starts_try = trimmed.starts_with("try");
+        previous_try_line = starts_try.then_some(line);
     }
-
     issues
 }
 
@@ -624,6 +658,27 @@ mod tests {
             .map(|issue| issue.line)
             .collect();
         assert_eq!(unreachable, [6]);
+    }
+
+    #[test]
+    fn lint_uses_tokens_for_fallible_calls_and_braces() {
+        let source = concat!(
+            "# read_file(\"ignored\")\n",
+            "print(\"http_get(\")\n",
+            "try {\n",
+            "    print(\"}\")\n",
+            "    read_file(\"handled\")\n",
+            "} except err { print(err) }\n",
+            "parse_json (\"{}\");\n",
+            "tools.read_file(\"method\")\n",
+            "read_file(\"literal ? is not handling\")\n",
+        );
+        let lines: Vec<_> = lint_source(source)
+            .into_iter()
+            .filter(|issue| issue.rule_id == "missing-error-handling-pattern")
+            .map(|issue| issue.line)
+            .collect();
+        assert_eq!(lines, [7, 9]);
     }
 
     #[test]

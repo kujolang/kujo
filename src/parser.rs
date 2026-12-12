@@ -501,14 +501,22 @@ impl Parser {
 
     /// Parse the entire token stream into statements and parser diagnostics.
     pub fn parse_with_diagnostics(&mut self) -> ParseOutput {
-        self.parse_program(true)
+        self.parse_program(true, |_| true)
     }
 
     pub(crate) fn parse_without_ast_spans(&mut self) -> ParseOutput {
-        self.parse_program(false)
+        self.parse_program(false, |_| true)
     }
 
-    fn parse_program(&mut self, record_ast_spans: bool) -> ParseOutput {
+    pub(crate) fn parse_export_statements(&mut self) -> ParseOutput {
+        self.parse_program(false, |stmt| matches!(stmt, Stmt::Export { .. }))
+    }
+
+    fn parse_program(
+        &mut self,
+        record_ast_spans: bool,
+        retain: impl Fn(&Stmt) -> bool,
+    ) -> ParseOutput {
         self.record_ast_spans = record_ast_spans;
         self.diagnostics.clear();
         self.ast_spans.clear();
@@ -523,7 +531,9 @@ impl Parser {
             let diagnostics_before = self.diagnostics.len();
             let pos_before = self.pos;
             if let Some(stmt) = self.parse_stmt() {
-                stmts.push(stmt);
+                if retain(&stmt) {
+                    stmts.push(stmt);
+                }
             } else {
                 if self.diagnostics.len() == diagnostics_before {
                     self.push_diagnostic("Invalid statement");
@@ -1439,8 +1449,8 @@ impl Parser {
     fn parse_expr_inner(&mut self) -> Option<Expr> {
         // Check for enum tag (e.g., Result::Ok(...))
         if let TokenKind::Identifier(a) = self.peek() {
-            if self.tokens.get(self.pos + 1).map(|t| &t.kind)
-                == Some(&TokenKind::Operator("::".into()))
+            if matches!(self.tokens.get(self.pos + 1).map(|token| &token.kind),
+                Some(TokenKind::Operator(operator)) if operator == "::")
             {
                 let base = a.clone();
                 self.advance(); // base
@@ -1472,33 +1482,32 @@ impl Parser {
             }
         }
 
-        // Check for throw - still uses Tag since it's a control-flow primitive
-        if let TokenKind::Identifier(name) = self.peek() {
-            let name_clone = name.clone();
-            if name_clone.as_str() == "throw"
-                && self.tokens.get(self.pos + 1).map(|t| &t.kind)
-                    == Some(&TokenKind::Punctuation('('))
+        // Throw uses a tag because it is a control-flow primitive.
+        if matches!(self.peek(), TokenKind::Identifier(name) if name == "throw")
+            && matches!(
+                self.tokens.get(self.pos + 1).map(|token| &token.kind),
+                Some(TokenKind::Punctuation('('))
+            )
+        {
+            self.advance(); // name
+            self.advance(); // (
+            let mut args = Vec::new();
+            while !matches!(self.peek(), TokenKind::Punctuation(')'))
+                && !matches!(self.peek(), TokenKind::Eof)
             {
-                self.advance(); // name
-                self.advance(); // (
-                let mut args = Vec::new();
-                while !matches!(self.peek(), TokenKind::Punctuation(')'))
-                    && !matches!(self.peek(), TokenKind::Eof)
-                {
-                    if let Some(arg) = self.parse_expr() {
-                        args.push(arg);
-                    }
-                    if matches!(self.peek(), TokenKind::Punctuation(',')) {
-                        self.advance();
-                    } else {
-                        break;
-                    }
+                if let Some(arg) = self.parse_expr() {
+                    args.push(arg);
                 }
-                if !self.expect_punctuation(')', "to close throw(...) arguments") {
-                    return None;
+                if matches!(self.peek(), TokenKind::Punctuation(',')) {
+                    self.advance();
+                } else {
+                    break;
                 }
-                return Some(Expr::Tag(name_clone, args));
             }
+            if !self.expect_punctuation(')', "to close throw(...) arguments") {
+                return None;
+            }
+            return Some(Expr::Tag("throw".to_owned(), args));
         }
 
         self.parse_pipe()

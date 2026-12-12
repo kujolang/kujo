@@ -6,6 +6,9 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Keep only export statements during lint validation and build fixes without indexing all source lines.
+- Avoid parser lookahead string allocations and use direct byte offsets for ASCII lexer input.
+- Recognize fallible calls and try-block braces from tokens when linting source.
 - Validate lint exports without cloning tokens or recording unused AST spans, and avoid preparing edits for exported bindings.
 - Recognize unused standalone mutable declarations and identify obvious type mismatches from source tokens, so comments and strings do not produce type errors.
 - Apply parser nesting limits to recursive type annotations, destructuring, exported statements, and else-if clauses.

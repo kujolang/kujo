@@ -94,7 +94,9 @@ refer to the original input. Error-severity issues return exit code `4`
 with the issue array on stdout. Unused private bindings declared with `let`,
 `mut`, or `const` can get prefix fixes. Exported bindings and bindings
 referenced by interpolation keep their names. If parsing a module with exports
-produces diagnostics, lint suppresses prefix fixes for that module.
+produces diagnostics, lint suppresses prefix fixes for that module. The
+fallible-call warning uses source tokens to identify calls, try braces, and
+inline error handling.
 
 Top-level array of issue objects. Per item fields:
 
