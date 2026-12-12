@@ -25,6 +25,8 @@ use super::{
 };
 
 const HELP: &str = include_str!("help.txt");
+const PARALLEL_OUTPUT_MEMORY: usize = 16 * 1024 * 1024;
+const MAX_IN_MEMORY_FILE_OUTPUT: usize = 4 * 1024 * 1024;
 
 pub fn cli(args: impl IntoIterator<Item = OsString>, name: &str) -> ExitCode {
     let stdout = io::stdout();
@@ -273,13 +275,14 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
             if batch.is_empty() {
                 break;
             }
-            // Delay writes until each worker has completed a file to avoid
-            // mixing file records. Spools bound resident memory per worker.
+            // Keep a bounded amount of completed output in memory. Large
+            // results can still spill without mixing or losing file records.
+            let memory_limit = spool_memory_limit(batch.len());
             let results: Vec<_> = pool.install(|| {
                 batch
                     .into_par_iter()
                     .map(|file| {
-                        let mut spool = tempfile::spooled_tempfile(128 * 1024);
+                        let mut spool = tempfile::spooled_tempfile(memory_limit);
                         // Once the spool rolls over, coalesce the printer's
                         // fragments instead of issuing a file write per fragment.
                         let mut buffered = BufWriter::with_capacity(16 * 1024, &mut spool);
@@ -294,7 +297,7 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
                     })
                     .collect()
             });
-            for (file, outcome, mut spool) in results {
+            for (file, outcome, spool) in results {
                 if input::termination_status().is_some() {
                     break;
                 }
@@ -305,8 +308,7 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
                             out.write_all(separator)?;
                             out.write_all(b"\n")?;
                         }
-                        spool.rewind()?;
-                        io::copy(&mut spool, out)?;
+                        write_spool(spool, out)?;
                     }
                 }
             }
@@ -357,6 +359,21 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
     } else {
         1
     })
+}
+
+fn spool_memory_limit(files: usize) -> usize {
+    (PARALLEL_OUTPUT_MEMORY / files).min(MAX_IN_MEMORY_FILE_OUTPUT)
+}
+
+fn write_spool(spool: tempfile::SpooledTempFile, out: &mut impl Write) -> io::Result<()> {
+    match spool.into_inner() {
+        tempfile::SpooledData::InMemory(bytes) => out.write_all(bytes.get_ref()),
+        tempfile::SpooledData::OnDisk(mut file) => {
+            file.rewind()?;
+            io::copy(&mut file, out)?;
+            Ok(())
+        }
+    }
 }
 
 fn timestamp(key: SortKey, metadata: &Metadata) -> io::Result<SystemTime> {
@@ -1466,6 +1483,28 @@ fn pcre_version(_: &mut impl Write) -> io::Result<u8> {
 mod tests {
     use super::*;
     use std::fs::{File, FileTimes};
+
+    #[test]
+    fn ordered_output_spools_share_a_bounded_batch_budget() {
+        for files in [1, 2, 4, 8, 12, 24, 127] {
+            assert!(spool_memory_limit(files) * files <= PARALLEL_OUTPUT_MEMORY);
+            assert!(spool_memory_limit(files) <= MAX_IN_MEMORY_FILE_OUTPUT);
+        }
+        assert_eq!(spool_memory_limit(8), 2 * 1024 * 1024);
+    }
+
+    #[test]
+    fn ordered_output_preserves_memory_and_spill_bytes() {
+        for limit in [3, 32] {
+            let mut spool = tempfile::spooled_tempfile(limit);
+            spool.write_all(b"one").unwrap();
+            spool.write_all(b"two").unwrap();
+            assert_eq!(spool.is_rolled(), limit == 3);
+            let mut output = Vec::new();
+            write_spool(spool, &mut output).unwrap();
+            assert_eq!(output, b"onetwo");
+        }
+    }
 
     fn temp_search(config: Config, bytes: &[u8]) -> (u8, Vec<u8>) {
         let mut file = tempfile::NamedTempFile::new().unwrap();
