@@ -123,7 +123,7 @@ def examples():
         Case("max-columns-crlf-omission", ("--crlf", "-M2", "foo", "-"), b"foo\nfoo\r\nfoo"),
         Case("field-separators-binary", ("-nH", "-C1", r"--field-match-separator=\t", r"--field-context-separator=\xFF", "TODO", "-"), b"before\nTODO\nafter\n"),
         Case("plain-prefix-null-and-offsets", ("-Hnb0", "--column", "-C1", r"--field-match-separator=\t", "TODO", "-"), b"before\n  TODO\nafter\n"),
-        Case("literal-dictionary-spans", ("-Fno", "-ea", "-eab", "-ecafé", "-"), ("no\n" * 400 + "ab café\n").encode()),
+        Case("literal-dictionary-spans", ("-Fno", "-eabc", "-eabcd", "-ecafé", "-"), ("no\n" * 400 + "abcd café\n").encode()),
         Case("field-separators-count", ("-H", "-c", r"--field-match-separator=\t", "TODO", "src/main.kujo")),
         Case("buffering-last-option-wins", ("--block-buffered", "--line-buffered", "TODO", "-"), b"TODO\n"),
         Case("buffering-negated-options", ("--line-buffered", "--no-line-buffered", "--block-buffered", "--no-block-buffered", "TODO", "-"), b"TODO\n"),

@@ -1,7 +1,7 @@
 use std::io::{self, BufRead};
 use std::ops::{ControlFlow, Range};
 
-use aho_corasick::{AhoCorasick, MatchKind};
+use aho_corasick::{packed, AhoCorasick, MatchKind};
 use memchr::{memchr, memchr_iter, memmem};
 use regex_automata::{
     meta::Regex, util::prefilter::Prefilter, Input, MatchKind as PrefilterKind, Span,
@@ -63,7 +63,7 @@ pub(super) struct RegexLimits {
 #[derive(Clone, Debug)]
 enum LiteralFinder {
     Single(memmem::Finder<'static>),
-    Dictionary { exact: AhoCorasick, fast: Option<Prefilter> },
+    Dictionary { exact: AhoCorasick, fast: Option<packed::Searcher> },
 }
 
 impl LiteralFinder {
@@ -80,7 +80,7 @@ impl LiteralFinder {
 
     fn candidate_start(&self, input: &[u8]) -> Option<usize> {
         if let Self::Dictionary { fast: Some(fast), .. } = self {
-            return fast.find(input, Span::from(0..input.len())).map(|span| span.start);
+            return fast.find(input).map(|found| found.start());
         }
         self.first(input).map(|span| span.start)
     }
@@ -192,8 +192,15 @@ impl Matcher {
                         .map_err(|error| error.to_string())?,
                     // A packed prefilter can scan sparse input in wider steps.
                     // Keep the exact dictionary for spans and line selection.
-                    fast: Prefilter::new(PrefilterKind::LeftmostFirst, patterns)
-                        .filter(Prefilter::is_fast),
+                    fast: if patterns.len() <= 64 && patterns.iter().all(|p| p.len() >= 3) {
+                        packed::Config::new()
+                            .match_kind(packed::MatchKind::LeftmostFirst)
+                            .builder()
+                            .extend(patterns)
+                            .build()
+                    } else {
+                        None
+                    },
                 },
             };
             return Ok(Engine::Literals { matcher, matches_terminator });
