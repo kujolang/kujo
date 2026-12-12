@@ -41,6 +41,7 @@ impl Drop for CallbackBridgeGuard {
 }
 
 pub const MAX_FILE_IO_BYTES: usize = 8 * 1024 * 1024;
+pub(crate) const MAX_TLS_PEM_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_NETWORK_BODY_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_PARALLEL_HTTP_REQUESTS: usize = 128;
 
