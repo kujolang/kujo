@@ -6,6 +6,10 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Verify fixture exit codes, capture output within limits, run fixtures in filename order, and report snapshot read and write failures.
+- Stage DocGen artifacts before publication and refuse symbolic-link output destinations.
+- Read TLS certificates and keys through bounded file handles, and report the actual static-server listen URL.
+
 - Serialize concurrent local key/value updates, publish complete snapshots, and bound store memory. Stream `md5_file` over large inputs.
 - Preserve mixed source line endings in lint fixes and editor positions. Check the complete literal initializer before reporting an obvious type mismatch.
 - Bound formatter input and output and publish formatter and lint edits atomically. Report unsuccessful interpreter and VM benchmarks through the CLI exit status.
