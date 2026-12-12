@@ -480,9 +480,11 @@ fn search_parallel_tree(
     implicit_root: bool,
     out: &mut impl Write,
 ) -> io::Result<Outcome> {
-    // Budget logical spool bytes for each worker, queue slot, and the writer.
-    let memory_limit = spool_memory_limit(threads * 2 + 1);
-    let (sender, receiver) = mpsc::sync_channel(threads);
+    // Plain output can queue entire files. One slot lets the writer prefetch
+    // a result while leaving more of the spool budget with active workers.
+    let queue_slots = if config.output == Output::Normal { 1 } else { threads };
+    let memory_limit = spool_memory_limit(threads + queue_slots + 1);
+    let (sender, receiver) = mpsc::sync_channel(queue_slots);
     let stop = AtomicBool::new(false);
     std::thread::scope(|scope| {
         let stop = &stop;
