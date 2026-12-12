@@ -497,7 +497,7 @@ fn search_parallel_tree(
             .map_err(diagnostic)
         });
         let mut totals = Outcome::default();
-        let drained = receiver.into_iter().try_for_each(|result| {
+        let drained = receiver.into_iter().try_for_each(|result| -> io::Result<()> {
             if input::termination_status().is_some() {
                 return Ok(());
             }
