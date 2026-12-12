@@ -2015,21 +2015,10 @@ pub fn handle(
                 eprintln!("Promise.all: received {} promises", promises.len());
             }
 
-            if promises.is_empty() {
-                // Empty array - return immediately resolved promise with empty array
-                let (tx, rx) = tokio::sync::oneshot::channel();
-                let _ = tx.send(Ok(Value::Array(Arc::new(vec![]))));
-                return Some(Value::Promise {
-                    receiver: std::sync::Arc::new(std::sync::Mutex::new(rx.into())),
-                    is_polled: std::sync::Arc::new(std::sync::Mutex::new(false)),
-                    cached_result: std::sync::Arc::new(std::sync::Mutex::new(None)),
-                    task_handle: None,
-                });
-            }
-
             let mut results = vec![Value::Null; promises.len()];
             // (result_index, receiver, is_polled, cached_result)
             let mut pending_promises = Vec::with_capacity(promises.len());
+            let mut cached_error = None;
 
             for (idx, promise) in promises.iter().enumerate() {
                 match promise {
@@ -2040,10 +2029,9 @@ pub fn handle(
                                     results[idx] = value;
                                 }
                                 Err(err) => {
-                                    return Some(resolved_promise(Err(format!(
-                                        "Promise {} rejected: {}",
-                                        idx, err
-                                    ))));
+                                    cached_error.get_or_insert_with(|| {
+                                        format!("Promise {idx} rejected: {err}")
+                                    });
                                 }
                             }
                             continue;
@@ -2068,6 +2056,9 @@ pub fn handle(
                 }
             }
 
+            if let Some(error) = cached_error {
+                return Some(resolved_promise(Err(error)));
+            }
             if pending_promises.is_empty() {
                 return Some(resolved_promise(Ok(Value::Array(Arc::new(results)))));
             }
@@ -2094,56 +2085,22 @@ pub fn handle(
                     );
                 }
 
-                // Extract all receivers
-                let mut futures = Vec::with_capacity(count);
-                for (idx, receiver_arc, is_polled, cached_result) in pending_promises {
-                    let actual_rx = {
-                        let recv_guard = match lock_or_async_error(
-                            receiver_arc.as_ref(),
-                            "Promise.all.receiver",
-                        ) {
-                            Ok(guard) => guard,
-                            Err(error) => {
-                                let _ = tx.send(Err(error));
-                                return Value::Null;
-                            }
-                        };
-
-                        recv_guard.clone()
-                    };
-                    futures.push((idx, actual_rx, is_polled, cached_result));
-                }
-
-                if debug_async {
-                    eprintln!(
-                        "Promise.all: prepared {} futures, awaiting with bounded in-task concurrency",
-                        futures.len()
-                    );
-                }
-
-                // Collect all results
-                let mut results = vec![Value::Null; count];
                 let mut completed = 0;
-
-                // Await receivers with bounded in-task concurrency (no per-receiver tokio::spawn overhead)
-                let mut pending = futures.into_iter();
-                let mut in_flight = FuturesUnordered::new();
-                let make_wait_future = |idx, rx, is_polled, cached_result| async move {
-                    (idx, rx.await, is_polled, cached_result)
-                };
-
-                for _ in 0..effective_batch_size {
-                    match pending.next() {
-                        Some((idx, rx, is_polled, cached_result)) => {
-                            in_flight.push(make_wait_future(idx, rx, is_polled, cached_result));
+                let mut in_flight = futures::stream::iter(pending_promises)
+                    .map(|(index, receiver, is_polled, cached_result)| async move {
+                        let waiter = lock_or_async_error(receiver.as_ref(), "Promise.all.receiver")
+                            .map(|guard| guard.clone())?;
+                        Ok::<_, String>((index, waiter.await, is_polled, cached_result))
+                    })
+                    .buffer_unordered(effective_batch_size);
+                while let Some(waited) = in_flight.next().await {
+                    let (idx, recv_result, is_polled, cached_result) = match waited {
+                        Ok(waited) => waited,
+                        Err(error) => {
+                            let _ = tx.send(Err(error));
+                            return Value::Null;
                         }
-                        None => break,
-                    }
-                }
-
-                while let Some((idx, recv_result, is_polled, cached_result)) =
-                    in_flight.next().await
-                {
+                    };
                     if debug_async {
                         eprintln!("Promise.all: awaiting task {}/{}", completed + 1, count);
                     }
@@ -2198,17 +2155,6 @@ pub fn handle(
                             )));
                             return Value::Null;
                         }
-                    }
-
-                    if let Some((next_idx, next_rx, next_is_polled, next_cached_result)) =
-                        pending.next()
-                    {
-                        in_flight.push(make_wait_future(
-                            next_idx,
-                            next_rx,
-                            next_is_polled,
-                            next_cached_result,
-                        ));
                     }
                 }
 
@@ -2681,6 +2627,44 @@ mod tests {
             }),
             _ => panic!("Expected Promise value"),
         }
+    }
+
+    #[test]
+    fn promise_all_keeps_cached_values_and_original_pending_indices() {
+        let mut interpreter = Interpreter::new();
+        for name in ["Promise.all", "await_all"] {
+            let cached = resolved_promise(Ok(Value::Int(12)));
+            handle(&mut interpreter, "promise_wait", std::slice::from_ref(&cached));
+            let pending = resolved_promise(Ok(Value::Int(34)));
+            let values =
+                Value::Array(Arc::new(vec![pending.clone(), cached.clone(), pending, cached]));
+            let all = handle(&mut interpreter, name, &[values, Value::Int(1)]).unwrap();
+            let Value::Array(result) = await_promise(all).unwrap() else {
+                panic!("expected array");
+            };
+            assert_eq!(
+                result
+                    .iter()
+                    .map(|entry| match entry {
+                        Value::Int(n) => *n,
+                        other => panic!("unexpected value {other:?}"),
+                    })
+                    .collect::<Vec<_>>(),
+                vec![34, 12, 34, 12]
+            );
+        }
+    }
+
+    #[test]
+    fn promise_all_checks_later_argument_shapes_before_returning_cached_rejection() {
+        let mut interpreter = Interpreter::new();
+        let cached = resolved_promise(Err("producer error".into()));
+        handle(&mut interpreter, "promise_wait", std::slice::from_ref(&cached));
+        let values = Value::Array(Arc::new(vec![cached, Value::Int(7)]));
+        let result = handle(&mut interpreter, "Promise.all", &[values]).unwrap();
+        assert!(
+            matches!(result, Value::Error(message) if message.contains("element 1 is not a Promise"))
+        );
     }
 
     #[test]
