@@ -282,7 +282,7 @@ impl NativeCompression {
 
 #[cfg(unix)]
 fn system_decoder(program: &str) -> bool {
-    use std::os::unix::fs::PermissionsExt;
+    use rustix::fs::{access, Access};
 
     let Some(path) = std::env::var_os("PATH") else {
         return false;
@@ -290,10 +290,7 @@ fn system_decoder(program: &str) -> bool {
     // A caller's custom executable takes precedence over the system codec.
     for directory in std::env::split_paths(&path) {
         let candidate = directory.join(program);
-        if candidate
-            .metadata()
-            .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
-        {
+        if candidate.is_file() && access(&candidate, Access::EXEC_OK).is_ok() {
             return directory == Path::new("/usr/bin") || directory == Path::new("/bin");
         }
     }
@@ -856,6 +853,43 @@ impl Drop for ProcessInput {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn bounded_native_gzip_rewinds_streams_that_need_the_helper() {
+        use std::io::Write;
+
+        let compression = NativeCompression { gzip: true, zstd: false };
+        let fixture = tempfile::tempdir().unwrap();
+        let path = fixture.path().join("member.gz");
+        let encode = |data: &[u8]| {
+            let mut writer = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+            writer.write_all(data).unwrap();
+            writer.finish().unwrap()
+        };
+        let mut parts = encode(b"first\n");
+        parts.extend_from_slice(&encode(b"second\n"));
+        std::fs::write(&path, &parts).unwrap();
+        let mut file = File::open(&path).unwrap();
+        assert_eq!(
+            compression.decode(&CODECS[0], &mut file, parts.len() as u64).unwrap(),
+            Some(b"first\nsecond\n".to_vec())
+        );
+
+        for encoded in [
+            parts[..parts.len() - 3].to_vec(),
+            encode(b"binary\0bytes"),
+            encode(&vec![b'x'; 1024 * 1024 + 1]),
+        ] {
+            std::fs::write(&path, &encoded).unwrap();
+            let mut file = File::open(&path).unwrap();
+            assert!(compression
+                .decode(&CODECS[0], &mut file, encoded.len() as u64)
+                .unwrap()
+                .is_none());
+            assert_eq!(file.stream_position().unwrap(), 0);
+        }
+    }
 
     #[cfg(not(windows))]
     #[test]

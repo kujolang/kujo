@@ -210,8 +210,8 @@ def examples():
         Case("json-binary-multiline-single-line", ("--json", "-U", "TODO", "binary-multi"), json_lines=True),
         Case("config", ("todo", "src/main.kujo"), config=True),
         Case("config-override", ("--no-config", "todo", "src/main.kujo"), config=True),
-        Case("compress-gzip-truncated", ("-z", "TODO", ".external/truncated.gz"), requires=("gzip",)),
         Case("compress-gzip-members", ("-z", "TODO", ".external/members.gz"), requires=("gzip",)),
+        Case("compress-gzip-unavailable", ("-z", "TODO", ".external/input.gz"), isolated_path=True),
         Case("compress-gzip", ("-z", "TODO", ".external/input.gz"), requires=("gzip",)),
         Case("compress-gzip-magic", ("--search-zip", "TODO", ".external/magic"), requires=("gzip",)),
         Case("compress-bzip2", ("-z", "TODO", ".external/input.bz2"), requires=("bzip2",)),
@@ -305,7 +305,6 @@ def write_external_fixtures(root):
     compressed_gzip = gzip.compress(source, mtime=0)
     files = {
         "input.gz": compressed_gzip,
-        "truncated.gz": compressed_gzip[:-3],
         "members.gz": compressed_gzip * 2,
         "magic": compressed_gzip,
         "input.bz2": bz2.compress(source),
