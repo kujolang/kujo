@@ -3,6 +3,10 @@
 The next benchmark measures direct search from parallel traversal workers.
 [Parallel sparse-tree search](sparse-tree-benchmark.md)
 
+The compressed search and parallel record follow-up measures both Kujo
+commands against Blood bgrep, ripgrep and GNU rgrep on one Linux runner.
+[Head-to-head benchmarks](bgrep-head-to-head.md)
+
 ## Hot paths
 
 - The prior worker path passed output through a 16 KiB buffer before copying it to the memory spool. Workers now append directly to the spool until its spill limit. The disk path keeps buffered writes. A spill is verified byte-for-byte against serial output.
