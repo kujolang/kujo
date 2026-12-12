@@ -9,9 +9,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 pub const DEFAULT_CHANNEL_CAPACITY: usize = 256;
 
-fn shared_value_store() -> &'static Mutex<HashMap<String, Arc<Mutex<Value>>>> {
-    static SHARED_VALUE_STORE: OnceLock<Mutex<HashMap<String, Arc<Mutex<Value>>>>> =
-        OnceLock::new();
+fn shared_value_store() -> &'static Mutex<HashMap<String, Value>> {
+    static SHARED_VALUE_STORE: OnceLock<Mutex<HashMap<String, Value>>> = OnceLock::new();
     SHARED_VALUE_STORE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
@@ -59,7 +58,9 @@ pub fn handle(_interp: &mut Interpreter, name: &str, _arg_values: &[Value]) -> O
                 Ok(guard) => guard,
                 Err(error) => return Some(error),
             };
-            store.insert(key, Arc::new(Mutex::new(value)));
+            let replaced = store.insert(key, value);
+            drop(store);
+            drop(replaced);
             Value::Bool(true)
         }
         "shared_get" => {
@@ -68,7 +69,7 @@ pub fn handle(_interp: &mut Interpreter, name: &str, _arg_values: &[Value]) -> O
             }
 
             let key = match &arg_values[0] {
-                Value::Str(s) => s.as_ref().clone(),
+                Value::Str(s) => s.as_str(),
                 _ => {
                     return Some(Value::Error("shared_get key must be a string".to_string()));
                 }
@@ -78,12 +79,8 @@ pub fn handle(_interp: &mut Interpreter, name: &str, _arg_values: &[Value]) -> O
                 Ok(guard) => guard,
                 Err(error) => return Some(error),
             };
-            if let Some(cell) = store.get(&key) {
-                let value = match lock_or_concurrency_error(cell, "shared_get.value") {
-                    Ok(guard) => guard.clone(),
-                    Err(error) => return Some(error),
-                };
-                value
+            if let Some(value) = store.get(key) {
+                value.clone()
             } else {
                 Value::Error(format!("shared_get key '{}' not found", key))
             }
@@ -94,7 +91,7 @@ pub fn handle(_interp: &mut Interpreter, name: &str, _arg_values: &[Value]) -> O
             }
 
             let key = match &arg_values[0] {
-                Value::Str(s) => s.as_ref().clone(),
+                Value::Str(s) => s.as_str(),
                 _ => {
                     return Some(Value::Error("shared_has key must be a string".to_string()));
                 }
@@ -104,7 +101,7 @@ pub fn handle(_interp: &mut Interpreter, name: &str, _arg_values: &[Value]) -> O
                 Ok(guard) => guard,
                 Err(error) => return Some(error),
             };
-            Value::Bool(store.contains_key(&key))
+            Value::Bool(store.contains_key(key))
         }
         "shared_delete" => {
             if arg_values.len() != 1 {
@@ -112,7 +109,7 @@ pub fn handle(_interp: &mut Interpreter, name: &str, _arg_values: &[Value]) -> O
             }
 
             let key = match &arg_values[0] {
-                Value::Str(s) => s.as_ref().clone(),
+                Value::Str(s) => s.as_str(),
                 _ => {
                     return Some(Value::Error("shared_delete key must be a string".to_string()));
                 }
@@ -122,7 +119,9 @@ pub fn handle(_interp: &mut Interpreter, name: &str, _arg_values: &[Value]) -> O
                 Ok(guard) => guard,
                 Err(error) => return Some(error),
             };
-            Value::Bool(store.remove(&key).is_some())
+            let removed = store.remove(key);
+            drop(store);
+            Value::Bool(removed.is_some())
         }
         "shared_add_int" => {
             if arg_values.len() != 2 {
@@ -132,7 +131,7 @@ pub fn handle(_interp: &mut Interpreter, name: &str, _arg_values: &[Value]) -> O
             }
 
             let key = match &arg_values[0] {
-                Value::Str(s) => s.as_ref().clone(),
+                Value::Str(s) => s.as_str(),
                 _ => {
                     return Some(Value::Error("shared_add_int key must be a string".to_string()));
                 }
@@ -145,16 +144,13 @@ pub fn handle(_interp: &mut Interpreter, name: &str, _arg_values: &[Value]) -> O
                 }
             };
 
-            let store = match lock_or_concurrency_error(shared_value_store(), "shared_add_int") {
+            let mut store = match lock_or_concurrency_error(shared_value_store(), "shared_add_int")
+            {
                 Ok(guard) => guard,
                 Err(error) => return Some(error),
             };
-            if let Some(cell) = store.get(&key) {
-                let mut value = match lock_or_concurrency_error(cell, "shared_add_int.value") {
-                    Ok(guard) => guard,
-                    Err(error) => return Some(error),
-                };
-                match &mut *value {
+            if let Some(value) = store.get_mut(key) {
+                match value {
                     Value::Int(current) => match current.checked_add(delta) {
                         Some(next) => {
                             *current = next;
@@ -176,4 +172,39 @@ pub fn handle(_interp: &mut Interpreter, name: &str, _arg_values: &[Value]) -> O
     };
 
     Some(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    #[test]
+    fn cancellation_releases_a_full_channel_sender_without_enqueuing() {
+        let channel = Arc::new(Mutex::new(mpsc::sync_channel(1)));
+        channel.lock().unwrap().0.try_send(Value::Int(5)).unwrap();
+        let flag = Arc::new(AtomicBool::new(false));
+        let mut interpreter = Interpreter::new();
+        interpreter.task_cancellation = Some(Arc::clone(&flag));
+        let worker_channel = Arc::clone(&channel);
+        let (entered, wait_entered) = mpsc::channel();
+        let (done, wait_done) = mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            entered.send(()).unwrap();
+            let result = interpreter.channel_send(&worker_channel, Value::Int(9));
+            done.send(result).unwrap();
+        });
+        wait_entered.recv_timeout(Duration::from_secs(3)).unwrap();
+        flag.store(true, Ordering::Release);
+        let result = wait_done.recv_timeout(Duration::from_secs(3));
+        let receiver = channel.lock().unwrap();
+        assert!(matches!(receiver.1.try_recv(), Ok(Value::Int(5))));
+        // On failure, draining the full channel still lets the worker exit.
+        drop(receiver);
+        worker.join().unwrap();
+        assert!(matches!(result, Ok(Value::Error(message)) if message == "Task was cancelled"));
+        assert!(matches!(channel.lock().unwrap().1.try_recv(), Err(mpsc::TryRecvError::Empty)));
+    }
 }

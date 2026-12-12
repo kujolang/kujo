@@ -6090,12 +6090,17 @@ impl VM {
                                     eprintln!("VM Await: about to block_on receiver");
                                 }
 
-                                // Use the runtime handle to block on the receiver
-                                // This works even when we're already inside a tokio runtime
+                                let wait =
+                                    actual_rx.wait(self.interpreter.task_cancellation.as_deref());
                                 let result = match self.runtime_handle.as_ref() {
-                                    Some(handle) => handle.block_on(actual_rx),
-                                    None => crate::interpreter::AsyncRuntime::runtime()
-                                        .block_on(actual_rx),
+                                    Some(handle) => handle.block_on(wait),
+                                    None => crate::interpreter::AsyncRuntime::block_on(wait),
+                                };
+                                let Some(result) = result else {
+                                    self.throw_runtime_value(Value::Error(
+                                        "Task was cancelled".to_string(),
+                                    ))?;
+                                    continue;
                                 };
 
                                 if std::env::var("DEBUG_ASYNC").is_ok() {
@@ -7769,14 +7774,9 @@ impl VM {
                                 ));
                             }
                             let value = args.remove(0);
-                            let sender = chan
-                                .lock()
-                                .map_err(|_| "channel.send: shared state lock poisoned")?
-                                .0
-                                .clone();
-                            match sender.send(value) {
-                                Ok(_) => Ok(Value::Bool(true)),
-                                Err(_) => Err("Failed to send to channel".to_string()),
+                            match self.interpreter.channel_send(&chan, value) {
+                                Value::Error(message) => Err(message),
+                                result => Ok(result),
                             }
                         }
                         "receive" => {

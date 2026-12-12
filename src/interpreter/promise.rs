@@ -8,7 +8,9 @@ use futures::future::Shared;
 use futures::FutureExt;
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll};
+use std::time::Duration;
 use tokio::sync::oneshot::{self, error::TryRecvError};
 
 type Receiver = oneshot::Receiver<Result<Value, String>>;
@@ -55,6 +57,22 @@ impl Future for PromiseReceiver {
 }
 
 impl PromiseReceiver {
+    // Cancellation belongs to this waiter, not the shared producer result.
+    pub(crate) async fn wait(mut self, cancellation: Option<&AtomicBool>) -> Option<Completion> {
+        let Some(cancellation) = cancellation else {
+            return Some(self.await);
+        };
+        loop {
+            if cancellation.load(Ordering::Acquire) {
+                return None;
+            }
+            tokio::select! {
+                result = &mut self => return Some(result),
+                _ = tokio::time::sleep(Duration::from_millis(2)) => {}
+            }
+        }
+    }
+
     pub fn try_recv(&mut self) -> Result<Result<Value, String>, TryRecvError> {
         // Cooperative VM dispatch polls periodically. A temporary waiter avoids
         // replacing the wakers registered by other tasks on this same promise.
@@ -65,5 +83,27 @@ impl PromiseReceiver {
             Poll::Ready(Err(_)) => Err(TryRecvError::Closed),
             Poll::Pending => Err(TryRecvError::Empty),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cancelling_a_pending_waiter_preserves_the_shared_result() {
+        super::super::AsyncRuntime::block_on(async {
+            let (sender, receiver) = oneshot::channel();
+            let receiver = PromiseReceiver::from(receiver);
+            let cancelled = AtomicBool::new(false);
+            let waiting = receiver.clone().wait(Some(&cancelled));
+            tokio::pin!(waiting);
+            assert!(futures::poll!(waiting.as_mut()).is_pending());
+            cancelled.store(true, Ordering::Release);
+            assert!(waiting.await.is_none());
+
+            sender.send(Ok(Value::Int(42))).unwrap();
+            assert!(matches!(receiver.await, Ok(Ok(Value::Int(42)))));
+        });
     }
 }

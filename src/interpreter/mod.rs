@@ -7415,7 +7415,12 @@ impl Interpreter {
                             drop(recv_guard); // Release lock before blocking
 
                             // Block on the receiver using tokio runtime
-                            AsyncRuntime::block_on(actual_rx)
+                            match AsyncRuntime::block_on(
+                                actual_rx.wait(self.task_cancellation.as_deref()),
+                            ) {
+                                Some(result) => result,
+                                None => return Value::Error("Task was cancelled".to_string()),
+                            }
                         };
 
                         // Now update the cache with the result
@@ -7828,7 +7833,7 @@ impl Interpreter {
         None
     }
 
-    fn channel_send(
+    pub(crate) fn channel_send(
         &self,
         chan: &Arc<Mutex<(std::sync::mpsc::SyncSender<Value>, std::sync::mpsc::Receiver<Value>)>>,
         value: Value,
@@ -7839,9 +7844,27 @@ impl Interpreter {
         };
         let sender = chan_lock.0.clone();
         drop(chan_lock);
-        match sender.send(value) {
-            Ok(_) => Value::Bool(true),
-            Err(_) => Value::Error("Failed to send to channel".to_string()),
+        let Some(cancellation) = self.task_cancellation.as_deref() else {
+            return match sender.send(value) {
+                Ok(()) => Value::Bool(true),
+                Err(_) => Value::Error("Failed to send to channel".to_string()),
+            };
+        };
+        let mut value = value;
+        loop {
+            if cancellation.load(std::sync::atomic::Ordering::Acquire) {
+                return Value::Error("Task was cancelled".to_string());
+            }
+            match sender.try_send(value) {
+                Ok(()) => return Value::Bool(true),
+                Err(std::sync::mpsc::TrySendError::Full(pending)) => {
+                    value = pending;
+                    std::thread::sleep(std::time::Duration::from_millis(2));
+                }
+                Err(std::sync::mpsc::TrySendError::Disconnected(_)) => {
+                    return Value::Error("Failed to send to channel".to_string());
+                }
+            }
         }
     }
 

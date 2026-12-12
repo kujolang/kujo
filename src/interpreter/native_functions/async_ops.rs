@@ -866,12 +866,13 @@ pub fn handle(
 
                         guard.clone()
                     };
-                    let result = AsyncRuntime::block_on(async {
-                        match actual_rx.await {
-                            Ok(result) => result,
-                            Err(_) => Err("Promise channel closed before resolution".to_string()),
-                        }
-                    });
+                    let result = match AsyncRuntime::block_on(
+                        actual_rx.wait(_interp.task_cancellation.as_deref()),
+                    ) {
+                        Some(Ok(result)) => result,
+                        Some(Err(_)) => Err("Promise channel closed before resolution".to_string()),
+                        None => return Some(Value::Error("Task was cancelled".to_string())),
+                    };
                     if let Err(error) =
                         cache_promise_result(is_polled, cached_result, result.clone())
                     {
