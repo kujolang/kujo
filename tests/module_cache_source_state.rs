@@ -65,3 +65,86 @@ fn repeated_search_path_registration_refreshes_locked_package_discovery() {
         Value::Int(42)
     ));
 }
+
+#[cfg(unix)]
+#[test]
+fn equal_size_and_mtime_do_not_hide_atomic_module_replacement() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("identity_module.kujo");
+    let replacement = temp.path().join("staged.kujo");
+    fs::write(&path, "export answer := 19\n").unwrap();
+    fs::write(&replacement, "export answer := 91\n").unwrap();
+    let original = path.metadata().unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&replacement)
+        .unwrap()
+        .set_times(fs::FileTimes::new().set_modified(original.modified().unwrap()))
+        .unwrap();
+
+    let mut loader = ModuleLoader::new();
+    loader.add_search_path(temp.path());
+    assert!(matches!(loader.get_symbol("identity_module", "answer").unwrap(), Value::Int(19)));
+    fs::rename(replacement, &path).unwrap();
+    let updated = path.metadata().unwrap();
+    assert_eq!(updated.len(), original.len());
+    assert_eq!(updated.modified().unwrap(), original.modified().unwrap());
+    assert!(matches!(loader.get_symbol("identity_module", "answer").unwrap(), Value::Int(91)));
+}
+
+#[test]
+fn successful_initializer_can_remove_its_own_source() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("one_shot_module.kujo");
+    fs::write(
+        &path,
+        format!(
+            "delete_file({})\nexport answer := 42\n",
+            serde_json::to_string(path.to_str().unwrap()).unwrap(),
+        ),
+    )
+    .unwrap();
+    let mut loader = ModuleLoader::new();
+    loader.add_search_path(temp.path());
+    assert!(matches!(loader.get_symbol("one_shot_module", "answer").unwrap(), Value::Int(42)));
+    assert!(!path.exists());
+    assert!(loader
+        .get_symbol("one_shot_module", "answer")
+        .unwrap_err()
+        .message
+        .contains("Module not found"));
+}
+
+#[test]
+fn selective_import_uses_one_source_snapshot_in_both_runtimes() {
+    let temp = tempfile::tempdir().unwrap();
+    let replacement = "export first := 111\nexport second := 222\n";
+    let initial = format!(
+        "write_file(\"rewriting.kujo\", {}, true)\nexport first := 1\nexport second := 2\n",
+        serde_json::to_string(replacement).unwrap(),
+    );
+    fs::write(
+        temp.path().join("main.kujo"),
+        concat!(
+            "from rewriting import first, second\n",
+            "print([first, second])\n",
+            "from rewriting import first, second\n",
+            "print([first, second])\n",
+        ),
+    )
+    .unwrap();
+    for interpreter in [false, true] {
+        fs::write(temp.path().join("rewriting.kujo"), &initial).unwrap();
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_kujo"));
+        command.current_dir(temp.path()).args(["run", "main.kujo"]);
+        if interpreter {
+            command.arg("--interpreter");
+        }
+        let output = command.output().unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap().lines().collect::<Vec<_>>(),
+            ["[1, 2]", "[111, 222]"]
+        );
+    }
+}

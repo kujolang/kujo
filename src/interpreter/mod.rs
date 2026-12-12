@@ -5552,16 +5552,20 @@ impl Interpreter {
                         }
                     }
                     Some(symbol_list) => {
-                        // Selective import: from math import add, sub
-                        for symbol_name in symbol_list {
-                            match self.module_loader.get_symbol(module, symbol_name) {
-                                Ok(value) => {
-                                    self.env.define(symbol_name.clone(), value);
+                        if let [name] = symbol_list.as_slice() {
+                            match self.module_loader.get_symbol(module, name) {
+                                Ok(value) => self.env.define(name.clone(), value),
+                                Err(err) => self.return_value = Some(Value::Error(err.message)),
+                            }
+                        } else if !symbol_list.is_empty() {
+                            let names: Vec<_> = symbol_list.iter().map(String::as_str).collect();
+                            match self.module_loader.get_symbols(module, &names) {
+                                Ok(values) => {
+                                    for (name, value) in symbol_list.iter().zip(values) {
+                                        self.env.define(name.clone(), value);
+                                    }
                                 }
-                                Err(err) => {
-                                    self.return_value = Some(Value::Error(err.message));
-                                    return;
-                                }
+                                Err(err) => self.return_value = Some(Value::Error(err.message)),
                             }
                         }
                     }

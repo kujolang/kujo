@@ -6287,6 +6287,9 @@ impl VM {
                     let result: Result<Value, Value> = match name.as_str() {
                         "__vm_import_all" => self.vm_import_all(&args).map_err(Value::Error),
                         "__vm_import_symbol" => self.vm_import_symbol(&args).map_err(Value::Error),
+                        "__vm_import_symbols" => {
+                            self.vm_import_symbols(&args).map_err(Value::Error)
+                        }
                         _ => {
                             let native_result = if name == "ai_stream_chat"
                                 && args.len() == 3
@@ -6515,6 +6518,30 @@ impl VM {
             .map_err(|err| err.message)?;
 
         self.define_import_binding_in_current_scope(symbol_name, value);
+        Ok(Value::Null)
+    }
+
+    fn vm_import_symbols(&mut self, args: &[Value]) -> Result<Value, String> {
+        let [Value::Str(module), Value::Array(symbols)] = args else {
+            return Err(
+                "__vm_import_symbols expects a module name and an array of symbol names".into()
+            );
+        };
+        let names = symbols
+            .iter()
+            .map(|symbol| match symbol {
+                Value::Str(name) => Ok(name.as_str()),
+                _ => Err("__vm_import_symbols expects only string symbol names".to_string()),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let values = self
+            .interpreter
+            .module_loader
+            .get_symbols(module, &names)
+            .map_err(|err| err.message)?;
+        for (name, value) in names.into_iter().zip(values) {
+            self.define_import_binding_in_current_scope(name.to_owned(), value);
+        }
         Ok(Value::Null)
     }
 
@@ -9565,6 +9592,7 @@ impl VM {
                             let result = match name.as_str() {
                                 "__vm_import_all" => self.vm_import_all(&args),
                                 "__vm_import_symbol" => self.vm_import_symbol(&args),
+                                "__vm_import_symbols" => self.vm_import_symbols(&args),
                                 _ => {
                                     let native_result = if name == "ai_stream_chat"
                                         && args.len() == 3

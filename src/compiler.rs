@@ -1291,14 +1291,24 @@ impl Compiler {
                         if self.scope_depth > 0 {
                             self.runtime_bindings.extend(symbol_list.iter().cloned());
                         }
-                        for symbol_name in symbol_list {
-                            let import_symbol_const =
+                        if let [symbol_name] = symbol_list.as_slice() {
+                            let symbol =
                                 self.chunk.add_constant(Constant::String(symbol_name.clone()));
-
                             self.chunk.emit(OpCode::LoadConst(import_module_const));
-                            self.chunk.emit(OpCode::LoadConst(import_symbol_const));
+                            self.chunk.emit(OpCode::LoadConst(symbol));
                             self.chunk
                                 .emit(OpCode::CallNative("__vm_import_symbol".to_string(), 2));
+                            self.chunk.emit(OpCode::Pop);
+                        } else if !symbol_list.is_empty() {
+                            self.chunk.emit(OpCode::LoadConst(import_module_const));
+                            for symbol_name in symbol_list {
+                                let symbol =
+                                    self.chunk.add_constant(Constant::String(symbol_name.clone()));
+                                self.chunk.emit(OpCode::LoadConst(symbol));
+                            }
+                            self.chunk.emit(OpCode::MakeArray(symbol_list.len()));
+                            self.chunk
+                                .emit(OpCode::CallNative("__vm_import_symbols".to_string(), 2));
                             self.chunk.emit(OpCode::Pop);
                         }
                     }
