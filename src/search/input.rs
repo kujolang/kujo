@@ -301,10 +301,36 @@ fn system_decoder(program: &str) -> bool {
     for directory in std::env::split_paths(&path) {
         let candidate = directory.join(program);
         if candidate.is_file() && access(&candidate, Access::EXEC_OK).is_ok() {
-            return directory == Path::new("/usr/bin") || directory == Path::new("/bin");
+            if directory == Path::new("/usr/bin") || directory == Path::new("/bin") {
+                return true;
+            }
+            #[cfg(target_os = "linux")]
+            if program == "zstd" && directory == Path::new("/usr/local/bin") {
+                return is_local_zstd_binary(&candidate);
+            }
+            return false;
         }
     }
     false
+}
+
+#[cfg(target_os = "linux")]
+fn is_local_zstd_binary(candidate: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+
+    // Hosted Ubuntu runners install their distribution of zstd here.
+    // Preserve custom helpers, including symlinks and shell scripts.
+    let Ok(metadata) = candidate.symlink_metadata() else {
+        return false;
+    };
+    if !metadata.is_file() || metadata.uid() != 0 || metadata.mode() & 0o022 != 0 {
+        return false;
+    }
+    let mut magic = [0; 4];
+    File::open(candidate)
+        .and_then(|mut file| file.read_exact(&mut magic))
+        .is_ok()
+        && magic == *b"\x7fELF"
 }
 
 fn starts_with_bom(file: &mut File) -> io::Result<bool> {
