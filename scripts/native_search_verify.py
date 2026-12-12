@@ -40,6 +40,7 @@ class Case:
     broken_pipe: bool = False
     requires: tuple = ()
     isolated_path: bool = False
+    unordered_separator: bytes | None = None
 
 
 PASSTHRU_LINES = b"   nope\n\tfoo x\nfoo y\n  other\nfoo z\n       more\n"
@@ -138,6 +139,12 @@ def examples():
         Case("max-count-zero", ("-m0", "TODO", "src/main.kujo")),
         Case("files-without-match", ("--files-without-match", "missing", "src/main.kujo")),
         Case("files-with-match-null", ("-l0", "--sort=path", "TODO", "src")),
+        Case("parallel-tree-list", ("-j4", "--files", "src"), unordered_separator=b"\n"),
+        Case("parallel-tree-list-null", ("-j4", "--files", "-0", "src"), unordered_separator=b"\0"),
+        Case("parallel-tree-count", ("-j4", "-c", "--include-zero", "TODO", "src"), unordered_separator=b"\n"),
+        Case("parallel-tree-files-with-match", ("-j4", "-Fl0", "TODO", "src"), unordered_separator=b"\0"),
+        Case("parallel-tree-files-without-match", ("-j4", "--files-without-match", "missing", "src"), unordered_separator=b"\n"),
+        Case("small-file-encoding-and-binary", ("-j4", "-Fl", "a", "small"), unordered_separator=b"\n"),
         Case("explicit-files", ("--files", "--sort=path", "src")),
         Case("ignore-precedence", ("--files", "--sort=path", ".")),
         Case("ignore-no-vcs", ("--files", "--sort=path", "--no-ignore-vcs", "src")),
@@ -237,6 +244,12 @@ def write_fixture(root):
         "src/keep.log": b"TODO whitelisted\n",
         "src/deep/nested.kujo": b"TODO nested\n",
         "notes/plan.md": b"TODO notes\n",
+        "small/scoped/match": b"a\nx\0a\n",
+        "small/scoped/no-match": b"x\na\0a\n",
+        "small/utf16": b"\xff\xfe" + "a\n".encode("utf-16le"),
+        "small/utf8": b"\xef\xbb\xbfa\n",
+        "small/bom-only": b"\xef\xbb\xbf",
+        "small/short": b"a",
         "patterns": b"TODO\nFIXME\n",
         "empty": b"",
         "upper": b"ONLY\n",
@@ -412,6 +425,16 @@ def compare(case, upstream, candidate):
                 differences.append("stdout_json")
         except (ValueError, TypeError, AttributeError):
             differences.append("stdout_invalid_json")
+    elif case.unordered_separator is not None:
+        def records(data):
+            if data and not data.endswith(case.unordered_separator):
+                raise ValueError("unterminated record")
+            return sorted(data.split(case.unordered_separator))
+        try:
+            if records(upstream.stdout) != records(candidate.stdout):
+                differences.append("stdout")
+        except ValueError:
+            differences.append("stdout_unterminated")
     elif upstream.stdout != candidate.stdout:
         differences.append("stdout")
     return differences
@@ -607,6 +630,20 @@ def benchmark(commands, root, env, repeats, warmups):
     dense_files = 8
     for index in range(dense_files):
         (dense_tree / f"file-{index:02}.txt").write_bytes(dense_bytes)
+    sparse_tree = root / "sparse-tree"
+    sparse_tree.mkdir()
+    sparse_count = 0
+    sparse_size = 0
+    for directory in range(64):
+        parent = sparse_tree / f"component-{directory:02}"
+        parent.mkdir()
+        for index in range(20):
+            body = f"component={directory:02} source={index:02} ordinary text\n".encode() * 4
+            if directory % 2 == 0 and index == 0:
+                body += b"KUJO_SEARCH_NEEDLE\n"
+            (parent / f"source-{index:02}.txt").write_bytes(body)
+            sparse_count += 1
+            sparse_size += len(body)
     scenarios = [
         ("startup", ("-F", "absent", str(files[0])), os.devnull, files[0].stat().st_size, 1),
         ("large-literal", ("-j1", "-Fc", "KUJO_SEARCH_NEEDLE", str(big)), os.devnull, big.stat().st_size, 1),
@@ -619,6 +656,9 @@ def benchmark(commands, root, env, repeats, warmups):
         ("standard-input", ("-Fc", "KUJO_SEARCH_NEEDLE", "-"), big, big.stat().st_size, 1),
         ("tree-one-thread", ("-j1", "-Fl", "--no-ignore-parent", "KUJO_SEARCH_NEEDLE", str(trees)), os.devnull, source_bytes, len(files)),
         ("tree-four-threads", ("-j4", "-Fl", "--no-ignore-parent", "KUJO_SEARCH_NEEDLE", str(trees)), os.devnull, source_bytes, len(files)),
+        ("tree-sparse-one-thread", ("-j1", "-Fl", "--no-ignore", "KUJO_SEARCH_NEEDLE", str(sparse_tree)), os.devnull, sparse_size, sparse_count),
+        ("tree-sparse-four-threads", ("-j4", "-Fl", "--no-ignore", "KUJO_SEARCH_NEEDLE", str(sparse_tree)), os.devnull, sparse_size, sparse_count),
+        ("tree-sparse-file-list", ("-j4", "--files", "--no-ignore", str(sparse_tree)), os.devnull, sparse_size, sparse_count),
         ("tree-dense-one-thread", ("-j1", "-Fn", "--no-ignore-parent", "ordinary", str(dense_tree)), os.devnull, dense_files * len(dense_bytes), dense_files),
         ("tree-dense-four-threads", ("-j4", "-Fn", "--no-ignore-parent", "ordinary", str(dense_tree)), os.devnull, dense_files * len(dense_bytes), dense_files),
         ("kujo-source-tree", ("-j1", "-Fc", "TODO", "-g*.rs", str(REPOSITORY / "src")), os.devnull, None, None),
@@ -638,11 +678,13 @@ def benchmark(commands, root, env, repeats, warmups):
             # the fixture selection explicitly and omit incompatible modes.
             if name == "tree-one-thread":
                 tool_args["rgrep"] = ("--exclude-dir=ignored", "--exclude=.ignore", "-Fl", "KUJO_SEARCH_NEEDLE", str(trees))
+            elif name == "tree-sparse-one-thread":
+                tool_args["rgrep"] = ("-Fl", "KUJO_SEARCH_NEEDLE", str(sparse_tree))
             elif name == "tree-dense-one-thread":
                 tool_args["rgrep"] = ("-Fn", "ordinary", str(dense_tree))
             elif name == "source-tree-file-list":
                 tool_args["rgrep"] = ("-Fl", "--include=*.rs", "TODO", str(REPOSITORY / "src"))
-            elif name not in ("tree-four-threads", "tree-dense-four-threads", "kujo-source-tree"):
+            elif name not in ("tree-four-threads", "tree-dense-four-threads", "tree-sparse-four-threads", "tree-sparse-file-list", "kujo-source-tree"):
                 grep_args = tuple(arg for arg in args if arg != "-j1")
                 tool_args["rgrep"] = ("-E", *grep_args) if name == "large-regex" else grep_args
         outputs = {
@@ -667,6 +709,13 @@ def benchmark(commands, root, env, repeats, warmups):
             if result["files_with_matches"] != file_count:
                 result["skipped"] = "oracle did not search all synthetic source files"
                 continue
+        elif name.startswith("tree-sparse-"):
+            records = len(oracle.stdout.splitlines())
+            expected = file_count if name == "tree-sparse-file-list" else 32
+            if records != expected:
+                result["skipped"] = "sparse fixture returned an unexpected number of records"
+                continue
+            result["files_listed"] = records
         elif name == "source-tree-file-list":
             result["files_with_matches"] = len(oracle.stdout.splitlines())
         elif name in ("large-literal", "large-literals", "large-regex", "standard-input", "kujo-source-tree", "common-count-lines"):

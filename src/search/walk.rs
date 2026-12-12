@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use ignore::overrides::OverrideBuilder;
 use ignore::types::{FileTypeDef, Types, TypesBuilder};
-use ignore::WalkBuilder;
+use ignore::{DirEntry, WalkBuilder, WalkState};
 
 #[derive(Clone, Debug)]
 pub enum TypeChange {
@@ -141,13 +141,10 @@ pub fn type_definitions(options: &WalkOptions) -> Result<Vec<FileTypeDef>, Strin
     Ok(types(options)?.definitions().to_vec())
 }
 
-/// Iterate selected files and diagnostics without collecting the directory tree.
-/// Dropping the iterator stops traversal. A root that does not exist yields a
-/// diagnostic and leaves the remaining roots eligible for traversal.
-pub fn walk(
+fn prepare_walk(
     roots: &[PathBuf],
     options: &WalkOptions,
-) -> Result<impl Iterator<Item = Result<SearchFile, WalkDiagnostic>>, String> {
+) -> Result<(WalkBuilder, Vec<WalkDiagnostic>), String> {
     let cwd = std::env::current_dir()
         .map_err(|error| format!("cannot get current directory: {error}"))?;
     let overrides = if options.globs.is_empty() {
@@ -199,11 +196,34 @@ pub fn walk(
     if options.ignore_explicit_files {
         for path in &options.ignore_files {
             if let Some(error) = builder.add_ignore(path) {
-                diagnostics.push(Err(WalkDiagnostic::new(error, true)));
+                diagnostics.push(WalkDiagnostic::new(error, true));
             }
         }
     }
 
+    Ok((builder, diagnostics))
+}
+
+fn selected_entry(entry: DirEntry) -> (Option<SearchFile>, Option<WalkDiagnostic>) {
+    let stdin = entry.is_stdin();
+    let regular = entry.file_type().is_some_and(|kind| kind.is_file());
+    let directory = entry.file_type().is_some_and(|kind| kind.is_dir())
+        || (entry.depth() == 0 && entry.path_is_symlink() && entry.path().is_dir());
+    let explicit = stdin || (entry.depth() == 0 && !directory);
+    let diagnostic = entry.error().cloned().map(|error| WalkDiagnostic::new(error, true));
+    let file =
+        (explicit || regular).then(|| SearchFile { path: entry.into_path(), explicit, stdin });
+    (file, diagnostic)
+}
+
+/// Iterate selected files and diagnostics without collecting the directory tree.
+/// Dropping the iterator stops traversal. A root that does not exist yields a
+/// diagnostic and leaves the remaining roots eligible for traversal.
+pub fn walk(
+    roots: &[PathBuf],
+    options: &WalkOptions,
+) -> Result<impl Iterator<Item = Result<SearchFile, WalkDiagnostic>>, String> {
+    let (builder, diagnostics) = prepare_walk(roots, options)?;
     let mut pending_file = None;
     let mut entries = builder.build();
     let terse_io_errors = options.terse_io_errors;
@@ -218,20 +238,10 @@ pub fn walk(
                     return Some(Err(WalkDiagnostic::traversal_error(error, terse_io_errors)))
                 }
             };
-            let stdin = entry.is_stdin();
-            let regular = entry.file_type().is_some_and(|kind| kind.is_file());
-            let directory = entry.file_type().is_some_and(|kind| kind.is_dir())
-                || (entry.depth() == 0 && entry.path_is_symlink() && entry.path().is_dir());
-            let explicit = stdin || (entry.depth() == 0 && !directory);
-            let diagnostic = entry.error().cloned();
-            let file = (explicit || regular).then(|| SearchFile {
-                path: entry.into_path(),
-                explicit,
-                stdin,
-            });
+            let (file, diagnostic) = selected_entry(entry);
             if let Some(error) = diagnostic {
                 pending_file = file;
-                return Some(Err(WalkDiagnostic::new(error, true)));
+                return Some(Err(error));
             }
             if let Some(file) = file {
                 return Some(Ok(file));
@@ -239,7 +249,42 @@ pub fn walk(
         }
         None
     });
-    Ok(diagnostics.into_iter().chain(selected))
+    Ok(diagnostics.into_iter().map(Err).chain(selected))
+}
+
+pub(super) fn walk_parallel(
+    roots: &[PathBuf],
+    options: &WalkOptions,
+    threads: usize,
+    visitor: impl Fn(Result<SearchFile, WalkDiagnostic>) -> WalkState + Sync,
+) -> Result<(), String> {
+    let (mut builder, diagnostics) = prepare_walk(roots, options)?;
+    for error in diagnostics {
+        if visitor(Err(error)) == WalkState::Quit {
+            return Ok(());
+        }
+    }
+    builder.threads(threads).build_parallel().run(|| {
+        Box::new(|result| {
+            let entry = match result {
+                Ok(entry) => entry,
+                Err(error) => {
+                    return visitor(Err(WalkDiagnostic::traversal_error(
+                        error,
+                        options.terse_io_errors,
+                    )));
+                }
+            };
+            let (file, diagnostic) = selected_entry(entry);
+            if let Some(error) = diagnostic {
+                if visitor(Err(error)) == WalkState::Quit {
+                    return WalkState::Quit;
+                }
+            }
+            file.map_or(WalkState::Continue, |file| visitor(Ok(file)))
+        })
+    });
+    Ok(())
 }
 
 #[cfg(test)]

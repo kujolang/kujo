@@ -5,7 +5,10 @@ use std::io::{self, BufWriter, IsTerminal, Read, Seek, Write};
 use std::ops::Range;
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::mpsc;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    mpsc,
+};
 use std::time::{Duration, Instant, SystemTime};
 
 use base64::Engine as _;
@@ -17,7 +20,7 @@ use super::input;
 use super::scan::{
     scan, scan_selection, MatchCase, Matcher, PatternOptions, Record, RegexLimits, ScanOptions,
 };
-use super::walk::{type_definitions, walk, SearchFile, WalkOptions};
+use super::walk::{type_definitions, walk, walk_parallel, SearchFile, WalkDiagnostic, WalkOptions};
 use super::Context;
 use super::{
     generate,
@@ -191,6 +194,7 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
         && matches!(encoding, None | Some("auto" | "none"))
         && config.roots.len() <= 10
         && config.roots.iter().all(|path| path.is_file());
+    let plain_files = config.preprocessor.is_none() && !config.search_zip;
     let inputs = input::SearchInputs::new(
         config.preprocessor.take(),
         &config.pre_globs,
@@ -198,28 +202,6 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
         preserve_binary_layout,
         encoding != Some("none"),
     )?;
-    let paths = walk(&config.roots, &walk_options).map_err(diagnostic)?;
-    let mut result = Outcome::default();
-    let paths = paths.filter_map(|file| match file {
-        Ok(mut file) => {
-            if implicit_root && !file.stdin {
-                if let Ok(relative) = file.path.strip_prefix(".") {
-                    file.path = relative.to_path_buf();
-                }
-            }
-            Some(file)
-        }
-        Err(error) => {
-            if !config.no_messages && !(error.ignore && config.no_ignore_messages) {
-                eprintln!("rg: {error}");
-            }
-            result.error |= !error.ignore;
-            None
-        }
-    });
-    let mut paths = order_paths(paths, config.sort);
-    // Traversal errors are recorded outside the search workers. Keep this
-    // independent of whether the consumer requests serial or parallel output.
     let color = match config.color.as_deref() {
         Some("always" | "ansi") => true,
         Some("never") => false,
@@ -241,6 +223,51 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
         color,
         line_buffered: line_buffered(&config, terminal),
     };
+    if (2..=12).contains(&threads)
+        && config.roots.len() == 1
+        && many_inputs
+        && config.sort.is_none()
+        && !config.quiet
+        && !config.stats
+        && !format.line_buffered
+        && plain_files
+        && (config.action == Action::Files
+            || matches!(
+                config.output,
+                Output::FilesWithMatches
+                    | Output::FilesWithoutMatch
+                    | Output::Count
+                    | Output::CountMatches
+            ))
+    {
+        let totals = search_parallel_tree(
+            &config,
+            &walk_options,
+            &inputs,
+            format,
+            &matcher,
+            threads.min(rayon::max_num_threads()),
+            implicit_root,
+            out,
+        )?;
+        return finish_run(&config, totals, start, out);
+    }
+
+    let paths = walk(&config.roots, &walk_options).map_err(diagnostic)?;
+    let mut result = Outcome::default();
+    let paths = paths.filter_map(|file| match file {
+        Ok(mut file) => {
+            normalize_implicit_path(&mut file, implicit_root);
+            Some(file)
+        }
+        Err(error) => {
+            record_walk_error(&config, error, &mut result);
+            None
+        }
+    });
+    let mut paths = order_paths(paths, config.sort);
+    // Traversal errors are recorded outside the search workers. Keep this
+    // independent of whether the consumer requests serial or parallel output.
     let pool = if threads > 1
         && config.sort.is_none()
         && !config.quiet
@@ -352,10 +379,120 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
         }
     }
     drop(paths);
+    totals.error |= result.error;
+    finish_run(&config, totals, start, out)
+}
+
+fn normalize_implicit_path(file: &mut SearchFile, implicit_root: bool) {
+    if implicit_root && !file.stdin {
+        if let Ok(relative) = file.path.strip_prefix(".") {
+            file.path = relative.to_path_buf();
+        }
+    }
+}
+
+fn record_walk_error(config: &Config, error: WalkDiagnostic, totals: &mut Outcome) {
+    if !config.no_messages && !(error.ignore && config.no_ignore_messages) {
+        eprintln!("rg: {error}");
+    }
+    totals.error |= !error.ignore;
+}
+
+enum TreeResult {
+    FoundPath(SearchFile),
+    Searched(SearchFile, io::Result<Outcome>, Vec<u8>),
+    WalkError(WalkDiagnostic),
+}
+
+#[allow(clippy::too_many_arguments)]
+fn search_parallel_tree(
+    config: &Config,
+    walk_options: &WalkOptions,
+    inputs: &input::SearchInputs,
+    format: Format,
+    matcher: &Matcher,
+    threads: usize,
+    implicit_root: bool,
+    out: &mut impl Write,
+) -> io::Result<Outcome> {
+    use ignore::WalkState;
+    let (sender, receiver) = mpsc::sync_channel(threads);
+    let stop = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        let stop = &stop;
+        let producer = scope.spawn(move || {
+            walk_parallel(&config.roots, walk_options, threads, |result| {
+                if stop.load(Ordering::Relaxed) || input::termination_status().is_some() {
+                    return WalkState::Quit;
+                }
+                let result = match result {
+                    Ok(mut file) => {
+                        normalize_implicit_path(&mut file, implicit_root);
+                        if config.action == Action::Files {
+                            TreeResult::FoundPath(file)
+                        } else {
+                            let mut output = Vec::new();
+                            let report =
+                                search_file(&file, config, inputs, format, matcher, &mut output);
+                            if report.as_ref().is_ok_and(|report| {
+                                !report.found && !report.printed && !report.error
+                            }) {
+                                return WalkState::Continue;
+                            }
+                            TreeResult::Searched(file, report, output)
+                        }
+                    }
+                    Err(error) => TreeResult::WalkError(error),
+                };
+                if sender.send(result).is_err() {
+                    WalkState::Quit
+                } else {
+                    WalkState::Continue
+                }
+            })
+            .map_err(diagnostic)
+        });
+        let mut totals = Outcome::default();
+        let drained = receiver.into_iter().try_for_each(|result| {
+            if input::termination_status().is_some() {
+                return Ok(());
+            }
+            match result {
+                TreeResult::FoundPath(file) => {
+                    totals.found = true;
+                    write_path(out, &file, config, format.color)
+                }
+                TreeResult::Searched(file, report, output) => {
+                    if let Some(report) = integrate(&file, config, report, &mut totals)? {
+                        if report.printed {
+                            out.write_all(&output)?;
+                        }
+                    }
+                    Ok(())
+                }
+                TreeResult::WalkError(error) => {
+                    record_walk_error(config, error, &mut totals);
+                    Ok(())
+                }
+            }
+        });
+        stop.store(true, Ordering::Relaxed);
+        let walked = producer.join().expect("search traversal worker panicked");
+        drained?;
+        walked?;
+        Ok(totals)
+    })
+}
+
+fn finish_run(
+    config: &Config,
+    totals: Outcome,
+    start: Instant,
+    out: &mut impl Write,
+) -> io::Result<u8> {
     if let Some(status) = input::termination_status() {
         return Ok(status);
     }
-    totals.error |= result.error;
     if config.action == Action::Search && config.output == Output::Json {
         json_line(
             out,
@@ -581,7 +718,10 @@ fn search_file(
     let (mut source, mapped_layout) = if file.stdin {
         (input::SearchInput::Plain(Box::new(io::stdin().lock())), false)
     } else {
-        inputs.open(&file.path)?
+        let allow_read_ahead = !file.explicit
+            && config.max_bytes.is_none()
+            && matches!(config.encoding.as_deref(), None | Some("auto"));
+        inputs.open(&file.path, allow_read_ahead)?
     };
     let failed_transform = |error: io::Error, printed| {
         if !config.no_messages {

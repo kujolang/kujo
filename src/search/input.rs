@@ -17,6 +17,7 @@ use encoding_rs_io::DecodeReaderBytesBuilder;
 use ignore::overrides::{Override, OverrideBuilder};
 
 const BUFFER_CAPACITY: usize = 64 * 1024;
+const SMALL_FILE_READ_AHEAD: usize = 8 * 1024;
 
 /// Buffer a byte stream with BOM detection or an explicitly selected encoding.
 pub fn reader(input: impl Read, encoding: Option<&str>) -> Result<impl BufRead, String> {
@@ -156,8 +157,12 @@ impl SearchInputs {
         })
     }
 
-    pub(super) fn open(&self, path: &Path) -> io::Result<(SearchInput<'static>, bool)> {
-        let (mut file, _) = crate::path_security::open_regular_file(path)?;
+    pub(super) fn open(
+        &self,
+        path: &Path,
+        allow_read_ahead: bool,
+    ) -> io::Result<(SearchInput<'static>, bool)> {
+        let (mut file, metadata) = crate::path_security::open_regular_file(path)?;
         if let Some(program) = &self.preprocessor {
             if !self.pre_globs.matched(path, false).is_ignore() {
                 let mut command = Command::new(resolve_program(program)?);
@@ -197,12 +202,23 @@ impl SearchInputs {
             if self.probe_compression_magic || named.is_some_and(Codec::registered) {
                 // A decompression reader uses buffered binary handling even
                 // when no helper could start or the file is uncompressed.
-                return Ok((SearchInput::Plain(Box::new(file)), false));
+                return Ok((SearchInput::File(file), false));
             }
         }
         let preserve_binary_layout =
             self.preserve_binary_layout && (!self.sniff_bom || !starts_with_bom(&mut file)?);
-        Ok((SearchInput::Plain(Box::new(file)), preserve_binary_layout))
+        let input = if allow_read_ahead
+            && self.sniff_bom
+            && !self.preserve_binary_layout
+            && (1..=SMALL_FILE_READ_AHEAD as u64).contains(&metadata.len())
+        {
+            // Serve the decoder's initial three-byte read from the same OS
+            // read as the payload, while preserving its chunk boundaries.
+            SearchInput::SmallFile(BufReader::with_capacity(SMALL_FILE_READ_AHEAD, file))
+        } else {
+            SearchInput::File(file)
+        };
+        Ok((input, preserve_binary_layout))
     }
 }
 
@@ -311,13 +327,15 @@ pub(super) fn resolve_program(program: &OsStr) -> io::Result<std::path::PathBuf>
 /// Preserve an explicit completion boundary through decoding and search.
 pub(super) enum SearchInput<'a> {
     Plain(Box<dyn Read + 'a>),
+    File(File),
+    SmallFile(BufReader<File>),
     Transform(ProcessInput),
 }
 
 impl SearchInput<'_> {
     pub(super) fn finish(&mut self) -> io::Result<()> {
         match self {
-            Self::Plain(_) => Ok(()),
+            Self::Plain(_) | Self::File(_) | Self::SmallFile(_) => Ok(()),
             Self::Transform(process) => process.close(false),
         }
     }
@@ -340,6 +358,8 @@ impl Read for SearchInput<'_> {
         }
         match self {
             Self::Plain(reader) => reader.read(output),
+            Self::File(file) => file.read(output),
+            Self::SmallFile(file) => file.read(output),
             Self::Transform(process) => process.read(output),
         }
     }
@@ -712,7 +732,7 @@ mod tests {
 
         for compressed in [false, true] {
             let inputs = SearchInputs::new(None, &[], compressed, true, true).unwrap();
-            let (mut input, preserve_layout) = inputs.open(&path).unwrap();
+            let (mut input, preserve_layout) = inputs.open(&path, false).unwrap();
             assert_eq!(preserve_layout, !compressed);
             let mut output = Vec::new();
             input.read_to_end(&mut output).unwrap();
