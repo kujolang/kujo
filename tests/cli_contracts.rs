@@ -157,6 +157,70 @@ fn bench_rejects_empty_inputs_and_reports_failed_required_modes() {
     assert!(String::from_utf8_lossy(&oversize.stdout).contains("exceeds 1048576 bytes"));
 }
 
+fn run_repl(source: &str) -> std::process::Output {
+    use std::io::Write;
+    use std::process::Stdio;
+
+    let mut child = Command::new(kujo_binary())
+        .arg("repl")
+        .env("NO_COLOR", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(source.as_bytes()).unwrap();
+    child.wait_with_output().unwrap()
+}
+
+#[test]
+fn repl_uses_lexer_continuation_and_keeps_submissions_independent() {
+    let output = run_repl(concat!(
+        "print(1) // {\n",
+        "/* unclosed-looking \" [\n",
+        "*/ print(2)\n",
+        "func fail() { return 1 / 0 }\n",
+        "fail(); print(999)\n",
+        "if true { print(42) }\n",
+        "let answer := 7\n",
+        "let credential := secret(\"repl-example-value\")\n",
+        ":vars\n",
+        ":reset\n",
+        ":vars\n",
+        ":quit\n",
+    ));
+    assert!(output.status.success(), "{output:?}");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let lines: Vec<_> = stdout.lines().map(|line| line.trim_start_matches("kujo> ")).collect();
+    assert!(lines.contains(&"1"), "{stdout}");
+    assert!(lines.contains(&"2"), "{stdout}");
+    assert_eq!(stdout.matches("Division by zero").count(), 1, "{stdout}");
+    assert!(!stdout.contains("999"), "{stdout}");
+    assert!(lines.contains(&"42"), "{stdout}");
+    assert!(stdout.contains("answer = 7"));
+    assert!(stdout.contains("credential = \"***\""));
+    assert!(!stdout.contains("repl-example-value"));
+    assert_eq!(stdout.matches("answer = 7").count(), 1);
+    assert!(stdout.contains("(No user bindings)"));
+}
+
+#[test]
+fn repl_rejects_oversized_source_and_accepts_the_next_submission() {
+    let source = format!("#{}\nprint(5)\n:quit\n", " ".repeat(1_048_576));
+    let output = run_repl(&source);
+    assert!(output.status.success(), "{output:?}");
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert!(stdout.contains("REPL submission exceeds 1048576 bytes"), "{stdout}");
+    assert!(stdout.lines().any(|line| line.trim_start_matches("kujo> ") == "5"));
+}
+
+#[test]
+fn repl_reports_incomplete_submission_at_eof() {
+    let result = run_repl("func incomplete() {\n");
+    assert_eq!(result.status.code(), Some(EXIT_RUNTIME_ERROR), "{result:?}");
+    assert!(String::from_utf8_lossy(&result.stderr).contains("Incomplete REPL submission"));
+}
+
 #[test]
 fn cli_help_exits_zero() {
     let output = run_kujo(&["--help"]);

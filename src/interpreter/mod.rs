@@ -5293,32 +5293,13 @@ impl Interpreter {
     pub fn eval_stmt_repl(&mut self, stmt: &Stmt) -> Result<(), Box<KujoError>> {
         self.eval_stmt(stmt);
 
-        // Check if an error occurred during evaluation
-        if let Some(ref val) = self.return_value {
-            match val {
-                Value::Error(msg) => {
-                    let err = KujoError::runtime_error(
-                        msg.clone(),
-                        crate::errors::SourceLocation::unknown(),
-                    )
-                    .with_call_stack(self.call_stack.clone());
-                    self.return_value = None; // Clear error for next input
-                    return Err(Box::new(err));
-                }
-                Value::ErrorObject { message, .. } => {
-                    let err = KujoError::runtime_error(
-                        message.clone(),
-                        crate::errors::SourceLocation::unknown(),
-                    )
-                    .with_call_stack(self.call_stack.clone());
-                    self.return_value = None; // Clear error for next input
-                    return Err(Box::new(err));
-                }
-                _ => {}
-            }
+        match self.return_value.take() {
+            Some(Value::Error(message) | Value::ErrorObject { message, .. }) => Err(Box::new(
+                KujoError::runtime_error(message, crate::errors::SourceLocation::unknown())
+                    .with_call_stack(self.call_stack.clone()),
+            )),
+            _ => Ok(()),
         }
-
-        Ok(())
     }
 
     /// Public wrapper for evaluating an expression (for REPL use)
@@ -5326,8 +5307,9 @@ impl Interpreter {
     pub fn eval_expr_repl(&mut self, expr: &Expr) -> Result<Value, Box<KujoError>> {
         let value = self.eval_expr(expr);
 
-        // Check if the value is an error
-        match value {
+        // An expression may also have set the interpreter's pending error.
+        let pending = self.return_value.take().filter(Self::is_error_value);
+        match pending.unwrap_or(value) {
             Value::Error(msg) => Err(Box::new(
                 KujoError::runtime_error(msg, crate::errors::SourceLocation::unknown())
                     .with_call_stack(self.call_stack.clone()),
@@ -5336,7 +5318,7 @@ impl Interpreter {
                 KujoError::runtime_error(message, crate::errors::SourceLocation::unknown())
                     .with_call_stack(self.call_stack.clone()),
             )),
-            _ => Ok(value),
+            value => Ok(value),
         }
     }
 

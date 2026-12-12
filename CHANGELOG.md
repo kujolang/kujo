@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Use lexer-aware REPL continuation, handle UTF-8 completion boundaries, and report incomplete input at EOF.
+- Isolate REPL runtime errors between submissions, bound their source size, and show user bindings with redacted secrets.
 - Make `unique` use runtime equality and stop collection callbacks at the first runtime error in either execution mode.
 - Enforce exact callback arity on the VM fast path.
 - Reject empty or failed benchmark runs, bound benchmark inputs, and reuse overflow-safe statistics for benchmark receipts.

@@ -65,6 +65,17 @@ Automation recommendation:
 
 The following command families are covered by schema-gating integration tests in `tests/cli_json_contracts.rs`.
 
+### `kujo repl`
+
+The REPL accepts submissions up to 1 MiB. Open delimiters, block comments,
+and interpolation expressions can continue across lines. Mismatched closing
+delimiters and unterminated ordinary strings are submitted for diagnostics.
+Closing stdin while the editor is waiting for a continuation exits with code
+`4`. A runtime error stops the current submission and leaves later
+submissions usable. `:vars` lists user bindings in alphabetical order with
+secret values redacted and startup names omitted. `:reset` clears user
+bindings.
+
 ### `kujo bench`
 
 The benchmark runner accepts regular UTF-8 Kujo source files up to 1 MiB.

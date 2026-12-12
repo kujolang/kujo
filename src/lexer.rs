@@ -126,24 +126,31 @@ pub fn tokenize_with_file(
     source: &str,
     file: Option<&str>,
 ) -> Result<Vec<Token>, Vec<LexerDiagnostic>> {
-    tokenize_with_diagnostics_and_file(source, file, None).into_result()
+    tokenize_with_diagnostics_and_file(source, file, None, None).into_result()
 }
 
 pub fn tokenize_with_diagnostics(source: &str) -> LexOutput {
-    tokenize_with_diagnostics_and_file(source, None, None)
+    tokenize_with_diagnostics_and_file(source, None, None, None)
 }
 
 pub(crate) fn tokenize_with_string_ends(
     source: &str,
     string_ends: &mut Vec<usize>,
 ) -> Result<Vec<Token>, Vec<LexerDiagnostic>> {
-    tokenize_with_diagnostics_and_file(source, None, Some(string_ends)).into_result()
+    tokenize_with_diagnostics_and_file(source, None, Some(string_ends), None).into_result()
+}
+
+pub(crate) fn tokenize_repl_submission(source: &str) -> (LexOutput, bool) {
+    let mut unfinished = false;
+    let output = tokenize_with_diagnostics_and_file(source, None, None, Some(&mut unfinished));
+    (output, unfinished)
 }
 
 fn tokenize_with_diagnostics_and_file(
     source: &str,
     file: Option<&str>,
     mut string_ends: Option<&mut Vec<usize>>,
+    mut unfinished: Option<&mut bool>,
 ) -> LexOutput {
     let chars: Vec<char> = source.chars().collect();
     // Character indices are already byte offsets for ASCII input.
@@ -373,6 +380,9 @@ fn tokenize_with_diagnostics_and_file(
                         }
 
                         if !interpolation_closed {
+                            if let Some(flag) = unfinished.as_deref_mut() {
+                                *flag = true;
+                            }
                             string_error = true;
                             push_diag(
                                 &mut diagnostics,
@@ -831,6 +841,9 @@ fn tokenize_with_diagnostics_and_file(
                     }
 
                     if !found_end {
+                        if let Some(flag) = unfinished.as_deref_mut() {
+                            *flag = true;
+                        }
                         push_diag(
                             &mut diagnostics,
                             LexerDiagnosticKind::UnterminatedComment,

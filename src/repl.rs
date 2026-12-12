@@ -22,11 +22,14 @@ use rustyline::history::DefaultHistory;
 use rustyline::validate::{ValidationContext, ValidationResult, Validator};
 use rustyline::{Context, Editor, Helper};
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 struct ReplHelper {
     completion_items: Vec<String>,
+    incomplete: Cell<bool>,
+    validated: RefCell<Option<lexer::LexOutput>>,
 }
 
 impl ReplHelper {
@@ -45,15 +48,15 @@ impl ReplHelper {
         completion_items.sort();
         completion_items.dedup();
 
-        Self { completion_items }
+        Self { completion_items, incomplete: Cell::new(false), validated: RefCell::new(None) }
     }
 
     fn completion_start(line: &str, pos: usize) -> usize {
-        let prefix = &line[..pos];
-        prefix
-            .rfind(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_' || ch == ':' || ch == '.'))
-            .map(|index| index + 1)
-            .unwrap_or(0)
+        line[..pos]
+            .char_indices()
+            .rev()
+            .find(|(_, ch)| !(ch.is_ascii_alphanumeric() || matches!(ch, '_' | ':' | '.')))
+            .map_or(0, |(index, ch)| index + ch.len_utf8())
     }
 }
 
@@ -98,7 +101,10 @@ impl Highlighter for ReplHelper {
 
 impl Validator for ReplHelper {
     fn validate(&self, ctx: &mut ValidationContext<'_>) -> Result<ValidationResult, ReadlineError> {
-        if is_input_complete_text(ctx.input()) {
+        let (complete, output) = inspect_submission(ctx.input());
+        self.incomplete.set(!complete);
+        self.validated.replace(output);
+        if complete {
             Ok(ValidationResult::Valid(None))
         } else {
             Ok(ValidationResult::Incomplete)
@@ -110,6 +116,7 @@ impl Validator for ReplHelper {
 pub struct Repl {
     interpreter: Interpreter,
     editor: Editor<ReplHelper, DefaultHistory>,
+    initial_bindings: HashSet<String>,
 }
 
 impl Repl {
@@ -163,7 +170,10 @@ impl Repl {
     pub fn new() -> Result<Self, Box<dyn std::error::Error>> {
         let mut editor = Editor::<ReplHelper, DefaultHistory>::new()?;
         editor.set_helper(Some(ReplHelper::new()));
-        Ok(Repl { interpreter: Interpreter::new(), editor })
+        let interpreter = Interpreter::new();
+        let initial_bindings =
+            interpreter.env.scopes.iter().flat_map(|scope| scope.keys()).cloned().collect();
+        Ok(Repl { interpreter, editor, initial_bindings })
     }
 
     /// Displays the welcome banner with version and help information
@@ -200,54 +210,41 @@ impl Repl {
     pub fn run(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         self.show_banner();
 
-        let mut buffer = String::new();
-
+        let prompt = "kujo> ".bright_green().to_string();
         loop {
-            // Determine prompt based on whether we're in multi-line mode
-            let prompt = if buffer.is_empty() {
-                "kujo> ".bright_green().to_string()
-            } else {
-                "....> ".bright_blue().to_string()
-            };
-
             match self.editor.readline(&prompt) {
                 Ok(line) => {
-                    // Add to history
+                    if line.len() > crate::runtime_limits::DEFAULT_MAX_SOURCE_BYTES {
+                        self.eval_input(&line, None);
+                        continue;
+                    }
                     let _ = self.editor.add_history_entry(line.as_str());
-
-                    // Check for special commands (only when not in multi-line mode)
-                    if buffer.is_empty()
-                        && (line.trim().starts_with(':') || line.trim().starts_with(".help"))
-                    {
-                        if self.handle_command(line.trim()) {
-                            continue;
-                        } else {
-                            break; // :quit was called
+                    let trimmed = line.trim();
+                    if trimmed.starts_with(':') || trimmed.starts_with(".help") {
+                        if !self.handle_command(trimmed) {
+                            break;
                         }
+                        continue;
                     }
 
-                    // Accumulate input
-                    buffer.push_str(&line);
-                    buffer.push('\n');
-
-                    // Check if input is complete
-                    if self.is_input_complete(&buffer) {
-                        self.eval_input(&buffer);
-                        buffer.clear();
-                    }
+                    let output = self.editor.helper().and_then(|helper| helper.validated.take());
+                    self.eval_input(&line, output);
                 }
                 Err(ReadlineError::Interrupted) => {
+                    if let Some(helper) = self.editor.helper() {
+                        helper.incomplete.set(false);
+                        helper.validated.take();
+                    }
                     println!("{}", "^C (Ctrl+C to interrupt, :quit to exit)".bright_yellow());
-                    buffer.clear();
                 }
                 Err(ReadlineError::Eof) => {
+                    if self.editor.helper().is_some_and(|helper| helper.incomplete.get()) {
+                        return Err("Incomplete REPL submission at end of input".into());
+                    }
                     println!("{}", "\nGoodbye!".bright_cyan());
                     break;
                 }
-                Err(err) => {
-                    eprintln!("{} {}", "Error:".bright_red(), err);
-                    break;
-                }
+                Err(err) => return Err(err.into()),
             }
         }
 
@@ -378,52 +375,51 @@ impl Repl {
         println!("{}", "Defined Variables:".bright_cyan().bold());
         println!();
 
-        // Get all variables from all scopes
-        let _all_vars: HashMap<String, &Value> = HashMap::new();
-
-        // Access the environment - we need to iterate through scopes
-        // For now, we'll show this as a simplified view
-        // In a full implementation, we'd expose more of the environment structure
-
-        println!("  {}", "(Variable inspection not yet fully implemented)".dimmed());
-        println!("  {}", "Tip: You can still use variables normally in the REPL".dimmed());
+        let visible: BTreeMap<_, _> = self
+            .interpreter
+            .env
+            .scopes
+            .iter()
+            .flat_map(|scope| scope.iter())
+            .filter(|(name, _)| !self.initial_bindings.contains(name.as_str()))
+            .collect();
+        if visible.is_empty() {
+            println!("  {}", "(No user bindings)".dimmed());
+        }
+        for (name, value) in visible {
+            println!("  {name} = {}", self.format_value_inline(value));
+        }
         println!();
     }
 
-    /// Checks if the input is syntactically complete
-    /// Returns true if all brackets/braces/parentheses are balanced
-    fn is_input_complete(&self, input: &str) -> bool {
-        is_input_complete_text(input)
-    }
-
     /// Evaluates the input code and displays the result
-    fn eval_input(&mut self, input: &str) {
-        let trimmed = input.trim();
-
-        // Skip empty input
-        if trimmed.is_empty() {
+    fn eval_input(&mut self, input: &str, validated: Option<lexer::LexOutput>) {
+        let limit = crate::runtime_limits::DEFAULT_MAX_SOURCE_BYTES;
+        if input.len() > limit {
+            println!("{} REPL submission exceeds {limit} bytes", "Error:".bright_red());
+            return;
+        }
+        if input.trim().is_empty() {
             return;
         }
 
-        // Tokenize and parse
-        let tokens = match lexer::tokenize(input) {
-            Ok(tokens) => tokens,
-            Err(diagnostics) => {
-                for diagnostic in diagnostics {
-                    println!(
-                        "{} {}:{} {}",
-                        "Error:".bright_red(),
-                        diagnostic.line,
-                        diagnostic.column,
-                        diagnostic.message
-                    );
-                }
-                return;
+        let lexer::LexOutput { tokens, diagnostics } =
+            validated.unwrap_or_else(|| lexer::tokenize_with_diagnostics(input));
+        if !diagnostics.is_empty() {
+            for diagnostic in diagnostics {
+                println!(
+                    "{} {}:{} {}",
+                    "Error:".bright_red(),
+                    diagnostic.line,
+                    diagnostic.column,
+                    diagnostic.message
+                );
             }
-        };
+            return;
+        }
         let mut parser = parser::Parser::new(tokens);
 
-        let parse_output = parser.parse_with_diagnostics();
+        let parse_output = parser.parse_without_ast_spans();
         if !parse_output.diagnostics.is_empty() {
             for diagnostic in parse_output.diagnostics {
                 println!(
@@ -437,31 +433,18 @@ impl Repl {
             return;
         }
 
-        match parse_output.stmts {
-            stmts if !stmts.is_empty() => {
-                // Execute statements
-                for stmt in &stmts {
-                    match stmt {
-                        // For expression statements in REPL, show the value
-                        Stmt::ExprStmt(expr) => match self.interpreter.eval_expr_repl(expr) {
-                            Ok(value) => {
-                                self.print_value(&value);
-                            }
-                            Err(err) => {
-                                self.print_error(&err);
-                            }
-                        },
-                        // For other statements, just execute
-                        _ => {
-                            if let Err(err) = self.interpreter.eval_stmt_repl(stmt) {
-                                self.print_error(&err);
-                            }
-                        }
-                    }
+        for stmt in &parse_output.stmts {
+            let result = match stmt {
+                Stmt::ExprStmt(expr) => self.interpreter.eval_expr_repl(expr).map(Some),
+                _ => self.interpreter.eval_stmt_repl(stmt).map(|()| None),
+            };
+            match result {
+                Ok(Some(value)) => self.print_value(&value),
+                Ok(None) => {}
+                Err(err) => {
+                    self.print_error(&err);
+                    break;
                 }
-            }
-            _ => {
-                // Empty parse result
             }
         }
     }
@@ -476,7 +459,7 @@ impl Repl {
                 println!("{} {}", "=>".bright_blue(), n.to_string().bright_white());
             }
             Value::Str(s) => {
-                println!("{} {}", "=>".bright_blue(), format!("\"{}\"", s).bright_green());
+                println!("{} {}", "=>".bright_blue(), format!("{s:?}").bright_green());
             }
             Value::Secret(_) => {
                 println!("{} {}", "=>".bright_blue(), "\"***\"".bright_green());
@@ -496,16 +479,16 @@ impl Repl {
             }
             Value::Dict(map) => {
                 print!("{} {}", "=>".bright_blue(), "{".bright_white());
-                let mut keys: Vec<&Arc<str>> = map.keys().collect();
-                keys.sort_by(|a, b| a.as_ref().cmp(b.as_ref()));
-                for (i, key) in keys.iter().enumerate() {
+                let mut entries: Vec<_> = map.iter().collect();
+                entries.sort_unstable_by(|(a, _), (b, _)| a.as_ref().cmp(b.as_ref()));
+                for (i, (key, value)) in entries.into_iter().enumerate() {
                     if i > 0 {
                         print!(", ");
                     }
                     print!(
                         "{}: {}",
-                        format!("\"{}\"", key).bright_yellow(),
-                        self.format_value_inline(map.get(key.as_ref()).unwrap())
+                        format!("{key:?}").bright_yellow(),
+                        self.format_value_inline(value)
                     );
                 }
                 println!("{}", "}".bright_white());
@@ -520,7 +503,7 @@ impl Repl {
                     }
                     print!(
                         "{}: {}",
-                        format!("\"{}\"", key).bright_yellow(),
+                        format!("{key:?}").bright_yellow(),
                         self.format_value_inline(value)
                     );
                 }
@@ -535,7 +518,9 @@ impl Repl {
             }
             Value::Struct { name, fields } => {
                 print!("{} {}", "=>".bright_blue(), format!("{} {{ ", name).bright_cyan());
-                for (i, (key, val)) in fields.iter().enumerate() {
+                let mut fields: Vec<_> = fields.iter().collect();
+                fields.sort_unstable_by(|(a, _), (b, _)| a.cmp(b));
+                for (i, (key, val)) in fields.into_iter().enumerate() {
                     if i > 0 {
                         print!(", ");
                     }
@@ -555,7 +540,7 @@ impl Repl {
         match value {
             Value::Int(n) => n.to_string(),
             Value::Float(n) => n.to_string(),
-            Value::Str(s) => format!("\"{}\"", s),
+            Value::Str(s) => format!("{s:?}"),
             Value::Secret(_) => "\"***\"".to_string(),
             Value::Bool(b) => b.to_string(),
             Value::Array(_) => "[...]".to_string(),
@@ -578,57 +563,43 @@ impl Default for Repl {
     }
 }
 
-fn is_input_complete_text(input: &str) -> bool {
-    let trimmed = input.trim();
-
-    if trimmed.is_empty() {
-        return true;
+/// The editor can hand the final token stream to evaluation unchanged.
+fn inspect_submission(input: &str) -> (bool, Option<lexer::LexOutput>) {
+    if input.len() > crate::runtime_limits::DEFAULT_MAX_SOURCE_BYTES
+        || input.trim_start().starts_with(':')
+        || input.trim_start().starts_with(".help")
+    {
+        return (true, None);
     }
 
-    if trimmed.ends_with('\\') {
-        return false;
+    let (output, unfinished_lexeme) = lexer::tokenize_repl_submission(input);
+    if !output.diagnostics.is_empty() && !unfinished_lexeme {
+        return (true, Some(output));
     }
 
-    let mut brace_count = 0;
-    let mut bracket_count = 0;
-    let mut paren_count = 0;
-    let mut in_string = false;
-    let mut escape_next = false;
-    let mut in_comment = false;
-
-    for ch in trimmed.chars() {
-        if in_comment {
-            if ch == '\n' {
-                in_comment = false;
-            }
-            continue;
-        }
-
-        if escape_next {
-            escape_next = false;
-            continue;
-        }
-
+    let mut expected = Vec::new();
+    for token in &output.tokens {
+        let lexer::TokenKind::Punctuation(ch) = token.kind else { continue };
         match ch {
-            '\\' if in_string => escape_next = true,
-            '"' => in_string = !in_string,
-            '#' if !in_string => in_comment = true,
-            '{' if !in_string => brace_count += 1,
-            '}' if !in_string => brace_count -= 1,
-            '[' if !in_string => bracket_count += 1,
-            ']' if !in_string => bracket_count -= 1,
-            '(' if !in_string => paren_count += 1,
-            ')' if !in_string => paren_count -= 1,
+            '(' => expected.push(')'),
+            '[' => expected.push(']'),
+            '{' => expected.push('}'),
+            ')' | ']' | '}' if expected.pop() != Some(ch) => return (true, Some(output)),
             _ => {}
         }
     }
 
-    !in_string && brace_count == 0 && bracket_count == 0 && paren_count == 0
+    let complete = !unfinished_lexeme && expected.is_empty();
+    (complete, complete.then_some(output))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{is_input_complete_text, Repl};
+    use super::{inspect_submission, Repl};
+
+    fn is_input_complete_text(input: &str) -> bool {
+        inspect_submission(input).0
+    }
 
     #[test]
     fn multiline_validator_detects_unclosed_delimiters() {
@@ -637,14 +608,36 @@ mod tests {
     }
 
     #[test]
-    fn multiline_validator_detects_line_continuation() {
-        assert!(!is_input_complete_text("let x := 1 + \\\n"));
+    fn multiline_validator_submits_invalid_line_continuation() {
+        assert!(is_input_complete_text("let x := 1 + \\\n"));
     }
 
     #[test]
     fn multiline_validator_accepts_complete_input() {
         assert!(is_input_complete_text("let x := 1\n"));
         assert!(is_input_complete_text("print(1)\n"));
+    }
+
+    #[test]
+    fn completion_uses_utf8_character_boundaries() {
+        for line in ["é print", "🙂print", "字len", "print"] {
+            let start = super::ReplHelper::completion_start(line, line.len());
+            let expected = if line.ends_with("len") { "len" } else { "print" };
+            assert_eq!(&line[start..], expected);
+        }
+    }
+
+    #[test]
+    fn validator_uses_lexer_boundaries_and_submits_malformed_delimiters() {
+        assert!(is_input_complete_text("print(1) // {"));
+        assert!(is_input_complete_text("print(1) # \\"));
+        assert!(is_input_complete_text("/* [ */ print(1)"));
+        assert!(!is_input_complete_text("/* ["));
+        assert!(is_input_complete_text("([)]"));
+        assert!(is_input_complete_text("print(1))"));
+        assert!(is_input_complete_text("print(\"unterminated"));
+        assert!(!is_input_complete_text(r#"print("${1+"#));
+        assert!(is_input_complete_text(r#"print("${1 + 2}")"#));
     }
 
     #[test]
