@@ -334,10 +334,10 @@ pub(super) enum SearchInput<'a> {
 }
 
 impl SearchInput<'_> {
-    pub(super) fn small_literal_match(
+    pub(super) fn small_literal_match<T>(
         &mut self,
-        search: impl FnOnce(&[u8]) -> bool,
-    ) -> io::Result<Option<bool>> {
+        search: impl FnOnce(&[u8]) -> T,
+    ) -> io::Result<Option<T>> {
         let Self::SmallFile(file) = self else {
             return Ok(None);
         };

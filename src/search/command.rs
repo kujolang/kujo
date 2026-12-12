@@ -771,13 +771,13 @@ fn search_file(
         && !config.binary
     {
         if let Some(search) = matcher.plain_literal_matcher() {
-            if let Some(matched) =
+            if let Some((matched, binary)) =
                 source.small_literal_match(|bytes| search(bytes, !config.text))?
             {
                 if input::termination_status().is_some() {
                     return Ok(Outcome::default());
                 }
-                let found = matched != (config.output == Output::FilesWithoutMatch);
+                let found = !binary && (matched != (config.output == Output::FilesWithoutMatch));
                 let printed = found && !config.quiet;
                 if printed {
                     write_path(out, file, config, format.color)?;
@@ -931,7 +931,7 @@ fn search_file(
     let binary_offset = binary_offset.get();
     let mut found = matched_lines != 0;
     if config.output == Output::FilesWithoutMatch {
-        found = !found;
+        found = !found && scanned.binary_offset.is_none();
     }
     if !config.quiet {
         let out = &mut printer.out;

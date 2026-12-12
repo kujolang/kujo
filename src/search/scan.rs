@@ -272,7 +272,9 @@ impl Matcher {
     }
 
     /// A line-delimited literal cannot match across a record boundary.
-    pub(super) fn plain_literal_matcher(&self) -> Option<impl Fn(&[u8], bool) -> bool + '_> {
+    pub(super) fn plain_literal_matcher(
+        &self,
+    ) -> Option<impl Fn(&[u8], bool) -> (bool, bool) + '_> {
         let Engine::Literals { matcher, .. } = &self.engine else {
             return None;
         };
@@ -282,16 +284,17 @@ impl Matcher {
         Some(move |bytes: &[u8], skip_binary: bool| {
             let probe_end = bytes.len().min(3);
             let (probe, rest) = bytes.split_at(probe_end);
-            let candidates = if skip_binary && memchr(0, probe).is_some() {
-                return false;
-            } else if skip_binary && memchr(0, rest).is_some() {
+            if skip_binary && memchr(0, probe).is_some() {
+                return (false, true);
+            }
+            if skip_binary && memchr(0, rest).is_some() {
                 // The decoder exposes its initial probe separately. A NUL in
                 // the second chunk only leaves complete records from the first.
-                &probe[..memchr::memrchr(b'\n', probe).map_or(0, |end| end + 1)]
-            } else {
-                bytes
-            };
-            matcher.first(candidates).is_some()
+                let end = memchr::memrchr(b'\n', probe).map_or(0, |end| end + 1);
+                let found = matcher.first(&probe[..end]).is_some();
+                return (found, !found);
+            }
+            (matcher.first(bytes).is_some(), false)
         })
     }
 
@@ -939,7 +942,7 @@ mod prefix_tests {
                     for skip_binary in [true, false] {
                         let mut matched = false;
                         let options = ScanOptions { skip_binary, ..ScanOptions::default() };
-                        scan_selection(
+                        let stats = scan_selection(
                             Cursor::new(probe).chain(Cursor::new(rest)),
                             &matcher,
                             &options,
@@ -955,7 +958,7 @@ mod prefix_tests {
                         .unwrap();
                         assert_eq!(
                             find(&bytes[..length], skip_binary),
-                            matched,
+                            (matched, stats.binary_offset.is_some()),
                             "{pattern:?} {:?} {skip_binary}",
                             &bytes[..length]
                         );
