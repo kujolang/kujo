@@ -149,7 +149,9 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
         let stdin = config.action != Action::Files && !config.stdin_consumed && stdin_input();
         config.roots.push(PathBuf::from(if stdin { "-" } else { "." }));
     }
-    let many_inputs = config.roots.len() > 1 || config.roots[0].is_dir();
+    let first_root = &config.roots[0];
+    let many_inputs =
+        config.roots.len() > 1 || (first_root.as_os_str() != "-" && first_root.is_dir());
     let threads = config
         .threads
         .filter(|count| *count != 0)
@@ -232,7 +234,6 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
         && config.after == 0;
     if (2..=12).contains(&threads)
         && config.roots.len() == 1
-        && config.roots[0].as_os_str() != "-"
         && many_inputs
         && config.sort.is_none()
         && !config.quiet

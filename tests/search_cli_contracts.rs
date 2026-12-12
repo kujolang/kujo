@@ -57,9 +57,12 @@ fn implicit_input_distinguishes_a_null_device_from_a_pipe() {
     assert!(from_disk.status.success(), "{from_disk:?}");
     assert_eq!(from_disk.stdout, b"source:match from disk\n");
 
-    let from_pipe = search(path, &["match"], Some(b"match from stdin\n"));
-    assert!(from_pipe.status.success(), "{from_pipe:?}");
-    assert_eq!(from_pipe.stdout, b"match from stdin\n");
+    std::fs::create_dir(path.join("-")).unwrap();
+    for args in [&["-j2", "match"][..], &["-j2", "match", "-"][..]] {
+        let from_pipe = search(path, args, Some(b"match from stdin\n"));
+        assert!(from_pipe.status.success(), "{from_pipe:?}");
+        assert_eq!(from_pipe.stdout, b"match from stdin\n");
+    }
 }
 
 #[cfg(unix)]
