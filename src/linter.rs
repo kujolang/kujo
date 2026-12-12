@@ -67,22 +67,14 @@ pub fn apply_safe_fixes(source: &str, issues: &[LintIssue]) -> String {
     }
 
     let mut output = String::with_capacity(source.len());
-    for (index, segment) in source.split_inclusive('\n').enumerate() {
-        let (line, ending) = split_line_ending(segment);
+    for (index, (line, ending)) in lexer::source_lines(source).enumerate() {
+        if line.is_empty() && ending.is_empty() {
+            break;
+        }
         output.push_str(replacement_by_line.get(&(index + 1)).copied().unwrap_or(line));
         output.push_str(ending);
     }
     output
-}
-
-fn split_line_ending(segment: &str) -> (&str, &str) {
-    if let Some(line) = segment.strip_suffix("\r\n") {
-        (line, "\r\n")
-    } else if let Some(line) = segment.strip_suffix('\n') {
-        (line, "\n")
-    } else {
-        (segment, "")
-    }
 }
 
 fn interpolation_identifiers(tokens: &[Token]) -> HashSet<String> {
@@ -196,12 +188,11 @@ fn check_unused_variables(source: &str, tokens: Vec<Token>) -> Vec<LintIssue> {
             // A recovered export may be missing from the parsed program.
             let fix = if syntax_valid && binding.can_prefix {
                 let lines = source_lines.get_or_insert_with(|| {
-                    source
-                        .split_inclusive('\n')
-                        .scan(0, |offset, segment| {
+                    lexer::source_lines(source)
+                        .scan(0, |offset, (line, ending)| {
                             let start = *offset;
-                            *offset += segment.len();
-                            Some((start, split_line_ending(segment).0))
+                            *offset += line.len() + ending.len();
+                            Some((start, line))
                         })
                         .collect::<Vec<_>>()
                 });
@@ -301,7 +292,7 @@ fn check_unreachable_code(source: &str, tokens: &[Token]) -> Vec<LintIssue> {
     let mut unreachable_at_depth: Option<i64> = None;
     let mut pending_expression: Option<(i64, usize)> = None;
 
-    for (index, line) in source.lines().enumerate() {
+    for (index, (line, _)) in lexer::source_lines(source).enumerate() {
         let line_number = index + 1;
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with("//") {
@@ -367,8 +358,8 @@ fn check_obvious_type_mismatches(tokens: &[Token]) -> Vec<LintIssue> {
     let mut issues = Vec::new();
     let mut flagged_line = 0;
     let mut seen = [false; MESSAGES.len()];
-    for window in tokens.windows(6) {
-        let [declaration, binding, colon, annotation, assignment, value] = window else {
+    for window in tokens.windows(7) {
+        let [declaration, binding, colon, annotation, assignment, value, next] = window else {
             continue;
         };
         if !matches!(&declaration.kind, TokenKind::Keyword(keyword) if keyword == "let")
@@ -376,6 +367,8 @@ fn check_obvious_type_mismatches(tokens: &[Token]) -> Vec<LintIssue> {
             || !matches!(colon.kind, TokenKind::Punctuation(':'))
             || !matches!(&assignment.kind, TokenKind::Operator(operator) if operator == ":=")
             || value.line != declaration.line
+            // These tokens may continue the initializer on this or the next line.
+            || matches!(next.kind, TokenKind::Operator(_) | TokenKind::Punctuation('(' | '[' | '.'))
         {
             continue;
         }
@@ -416,7 +409,7 @@ fn check_missing_error_handling_patterns(source: &str) -> Vec<LintIssue> {
     let mut try_depths: Vec<i32> = Vec::new();
     let mut previous_starts_try = false;
 
-    for (index, line) in source.lines().enumerate() {
+    for (index, (line, _)) in lexer::source_lines(source).enumerate() {
         let trimmed = line.trim();
         let line_number = index + 1;
 
@@ -465,6 +458,34 @@ fn check_missing_error_handling_patterns(source: &str) -> Vec<LintIssue> {
 #[cfg(test)]
 mod tests {
     use super::{apply_safe_fixes, lint_source};
+
+    #[test]
+    fn lint_fixes_mixed_newlines_using_lexer_line_boundaries() {
+        let source = "print(1)\rlet unused := 1\r\nlet kept := 2\nprint(kept)\r";
+        let issues = lint_source(source);
+        let unused = issues.iter().find(|issue| issue.rule_id == "unused-variable").unwrap();
+        assert_eq!(unused.line, 2);
+        assert!(unused.fix.is_some());
+        assert_eq!(
+            apply_safe_fixes(source, &issues),
+            "print(1)\rlet _unused := 1\r\nlet kept := 2\nprint(kept)\r"
+        );
+    }
+
+    #[test]
+    fn lint_checks_complete_literal_initializers() {
+        let source = concat!(
+            "let comparison: bool := 1 == 1\n",
+            "let multiline: bool := 1\n== 1\n",
+            "let length: int := \"abc\".len()\n",
+            "let mismatch: bool := 1\n",
+        );
+        let issues = lint_source(source);
+        let mismatch: Vec<_> =
+            issues.iter().filter(|issue| issue.rule_id == "obvious-type-mismatch").collect();
+        assert_eq!(mismatch.len(), 1);
+        assert_eq!(mismatch[0].line, 5);
+    }
 
     #[test]
     fn lint_reports_unused_variable_and_offers_fix() {

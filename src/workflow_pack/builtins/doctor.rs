@@ -910,16 +910,14 @@ fn detect_project_signals(cwd: &Path) -> ProjectSignals {
 }
 
 fn read_npm_scripts(package_json_path: &Path) -> Vec<String> {
-    if !package_json_path.is_file() {
+    let Ok(Some(content)) = crate::runtime_limits::read_regular_file_bounded(
+        package_json_path,
+        crate::runtime_limits::MAX_FILE_IO_BYTES,
+    ) else {
         return Vec::new();
-    }
-    let content = match std::fs::read_to_string(package_json_path) {
-        Ok(content) => content,
-        Err(_) => return Vec::new(),
     };
-    let parsed: Value = match serde_json::from_str(&content) {
-        Ok(value) => value,
-        Err(_) => return Vec::new(),
+    let Ok(parsed) = serde_json::from_slice::<Value>(&content) else {
+        return Vec::new();
     };
     let scripts = match parsed.get("scripts").and_then(Value::as_object) {
         Some(scripts) => scripts,

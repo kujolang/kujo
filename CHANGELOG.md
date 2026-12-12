@@ -6,6 +6,10 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Serialize concurrent local key/value updates, publish complete snapshots, and bound store memory. Stream `md5_file` over large inputs.
+- Preserve mixed source line endings in lint fixes and editor positions. Check the complete literal initializer before reporting an obvious type mismatch.
+- Bound formatter input and output and publish formatter and lint edits atomically. Report unsuccessful interpreter and VM benchmarks through the CLI exit status.
+
 - Preserve block comment and interpolation bytes during formatting, and sort quoted imports by source spelling.
 - Apply the core parser's source byte limit to the lean launcher. Bound Agent Project and core package file inputs.
 - Reject local Agent Project prompts above the existing context budget before dispatch, and retain separate private Workcell run definitions. Serialize Workcell runs sharing an image build context.

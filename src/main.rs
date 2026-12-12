@@ -371,8 +371,8 @@ enum Commands {
         path: Option<PathBuf>,
 
         /// Number of iterations per benchmark (default: 10)
-        #[arg(short, long, default_value_t = 10)]
-        iterations: usize,
+        #[arg(short, long, default_value = "10")]
+        iterations: std::num::NonZeroUsize,
 
         /// Number of warmup runs (default: 2)
         #[arg(short, long, default_value_t = 2)]
@@ -1252,6 +1252,66 @@ fn write_package_lockfile(manifest: &Path, lockfile: &Path, text: &str) -> std::
     Ok(())
 }
 
+fn read_tool_source_or_exit(path: &Path, editing: bool) -> String {
+    use source_input::SourceReadError;
+    let limit = parser::DEFAULT_MAX_SOURCE_BYTES;
+    let result = if editing {
+        runtime_limits::read_regular_file_bounded(path, limit)
+            .map_err(SourceReadError::Io)
+            .and_then(|bytes| match bytes {
+                Some(bytes) => String::from_utf8(bytes).map_err(|error| {
+                    SourceReadError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, error))
+                }),
+                None => Err(SourceReadError::TooLarge { bytes: limit + 1, lower_bound: true }),
+            })
+    } else {
+        source_input::read_source(path, limit)
+    };
+    result.unwrap_or_else(|error| {
+        let message = match error {
+            SourceReadError::Io(error) => error.to_string(),
+            SourceReadError::TooLarge { bytes, lower_bound } => {
+                source_input::size_message(bytes, limit, lower_bound)
+            }
+        };
+        eprintln!("Failed to read .kujo file '{}': {message}", path.display());
+        std::process::exit(CliExitCode::IoError.code());
+    })
+}
+
+fn replace_tool_source(path: &Path, original: &str, updated: &str) -> std::io::Result<()> {
+    use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt, OpenOptionsSyncExt};
+    use std::io::{Error, ErrorKind, Write};
+
+    let target = path.canonicalize()?;
+    let mut options = cap_std::fs::OpenOptions::new();
+    options.read(true).write(true).follow(FollowSymlinks::No).nonblock(true);
+    let file =
+        cap_std::fs::File::open_ambient_with(&target, &options, cap_std::ambient_authority())?
+            .into_std();
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        return Err(Error::new(ErrorKind::InvalidInput, "input must be a regular file"));
+    }
+
+    let directory = target.parent().ok_or_else(|| Error::other("missing source directory"))?;
+    let mut staged = tempfile::Builder::new().prefix(".kujo-source-").tempfile_in(directory)?;
+    staged.write_all(updated.as_bytes())?;
+    staged.as_file().set_permissions(metadata.permissions())?;
+    staged.as_file().sync_all()?;
+
+    let unchanged = runtime_limits::read_file_bounded(&file, &metadata, original.len())?.as_deref()
+        == Some(original.as_bytes());
+    if !unchanged
+        || path.canonicalize()? != target
+        || same_file::Handle::from_file(file)? != same_file::Handle::from_path(&target)?
+    {
+        return Err(Error::other("source changed; rerun the command on the current file"));
+    }
+    staged.persist(target).map_err(|error| error.error)?;
+    Ok(())
+}
+
 fn read_kujo_source_for_parse(file: &Path) -> String {
     use source_input::SourceReadError;
 
@@ -1945,9 +2005,10 @@ async fn async_main(cli: Option<Cli>) {
         }
 
         Commands::Bench { path, iterations, warmup } => {
-            use benchmarks::{BenchmarkRunner, Reporter};
+            use benchmarks::{BenchmarkRunner, ExecutionMode, Reporter};
 
-            let runner = BenchmarkRunner::new().with_iterations(iterations).with_warmup(warmup);
+            let runner =
+                BenchmarkRunner::new().with_iterations(iterations.get()).with_warmup(warmup);
 
             Reporter::print_header("Kujo Performance Benchmarks");
 
@@ -1987,26 +2048,34 @@ async fn async_main(cli: Option<Cli>) {
 
             // Print summary
             Reporter::print_summary(&results);
+
+            if results.is_empty()
+                || results
+                    .iter()
+                    .flat_map(|(_, modes)| modes)
+                    .any(|result| !matches!(result.mode, ExecutionMode::JIT) && !result.success)
+            {
+                std::process::exit(CliExitCode::RuntimeError.code());
+            }
         }
 
         Commands::Format { file, indent, line_length, no_sort_imports, check, write, json } => {
-            let source = match fs::read_to_string(&file) {
-                Ok(content) => content,
-                Err(err) => {
-                    eprintln!("Failed to read .kujo file '{}': {}", file.display(), err);
-                    std::process::exit(CliExitCode::IoError.code());
-                }
-            };
+            let source = read_tool_source_or_exit(&file, write);
             let options = formatter::FormatterOptions {
                 indent_width: indent,
                 line_length,
                 sort_imports: !no_sort_imports,
             };
-            let formatted = formatter::format_source(&source, &options);
+            let formatted =
+                formatter::try_format_source(&source, &options, runtime_limits::MAX_FILE_IO_BYTES)
+                    .unwrap_or_else(|message| {
+                        eprintln!("{message} ({} bytes)", runtime_limits::MAX_FILE_IO_BYTES);
+                        std::process::exit(CliExitCode::RuntimeError.code());
+                    });
             let changed = source != formatted;
 
-            if write {
-                if let Err(err) = fs::write(&file, &formatted) {
+            if write && changed {
+                if let Err(err) = replace_tool_source(&file, &source, &formatted) {
                     eprintln!("Failed to write formatted file '{}': {}", file.display(), err);
                     std::process::exit(CliExitCode::IoError.code());
                 }
@@ -2065,24 +2134,18 @@ async fn async_main(cli: Option<Cli>) {
             } else if write {
                 println!("formatted {}", file.display());
             } else {
-                println!("{}", formatted);
+                print!("{}", formatted);
             }
         }
 
         Commands::Lint { file, fix, json } => {
-            let source = match fs::read_to_string(&file) {
-                Ok(content) => content,
-                Err(err) => {
-                    eprintln!("Failed to read .kujo file '{}': {}", file.display(), err);
-                    std::process::exit(CliExitCode::IoError.code());
-                }
-            };
+            let source = read_tool_source_or_exit(&file, fix);
             let issues = linter::lint_source(&source);
 
             if fix {
                 let fixed = linter::apply_safe_fixes(&source, &issues);
                 if fixed != source {
-                    if let Err(err) = fs::write(&file, fixed) {
+                    if let Err(err) = replace_tool_source(&file, &source, &fixed) {
                         eprintln!("Failed to write lint fixes to '{}': {}", file.display(), err);
                         std::process::exit(CliExitCode::IoError.code());
                     }

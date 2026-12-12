@@ -17,6 +17,15 @@ impl Default for FormatterOptions {
 }
 
 pub fn format_source(source: &str, options: &FormatterOptions) -> String {
+    try_format_source(source, options, usize::MAX).expect("formatted source length overflow")
+}
+
+pub(crate) fn try_format_source(
+    source: &str,
+    options: &FormatterOptions,
+    max_bytes: usize,
+) -> Result<String, &'static str> {
+    const LIMIT: &str = "formatted source exceeds the output byte limit";
     let (masked, fragments) = protect_non_code(source);
     let source = if masked.contains('\r') {
         Cow::Owned(masked.replace("\r\n", "\n").replace('\r', "\n"))
@@ -46,8 +55,14 @@ pub fn format_source(source: &str, options: &FormatterOptions) -> String {
         let leading_closes = normalized.bytes().take_while(|byte| *byte == b'}').count();
         indent_level = indent_level.saturating_sub(leading_closes);
         // Line wrapping stays disabled until it can respect syntax.
-        output.extend(std::iter::repeat_n(' ', options.indent_width * indent_level));
-        output.push_str(normalized.trim());
+        let indent = options.indent_width.checked_mul(indent_level).ok_or(LIMIT)?;
+        let text = normalized.trim();
+        let available = max_bytes.saturating_sub(output.len());
+        if indent > available || text.len() > available - indent {
+            return Err(LIMIT);
+        }
+        output.extend(std::iter::repeat_n(' ', indent));
+        output.push_str(text);
 
         let (opens, closes) = count_code_braces(&normalized);
         let remaining_closes = closes.saturating_sub(leading_closes);
@@ -61,7 +76,12 @@ pub fn format_source(source: &str, options: &FormatterOptions) -> String {
     if trailing_newline {
         output.push('\n');
     }
-    restore_fragments(Cow::Owned(output), &fragments, ('\u{e000}', '\u{e001}')).into_owned()
+    let formatted =
+        restore_fragments(Cow::Owned(output), &fragments, ('\u{e000}', '\u{e001}')).into_owned();
+    if formatted.len() > max_bytes {
+        return Err(LIMIT);
+    }
+    Ok(formatted)
 }
 
 fn sort_leading_import_block(lines: &mut [&str], fragments: &[&str]) {

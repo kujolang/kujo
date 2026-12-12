@@ -57,6 +57,73 @@ fn format_check_and_write_conflict_before_file_mutation() {
 }
 
 #[test]
+fn formatter_preview_matches_written_bytes_and_rejects_excessive_indentation() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("format.kujo");
+    let source = "func f(){\nif true {\nprint(1)\n}\n}\n";
+    fs::write(&input, source).unwrap();
+    let path = input.to_str().unwrap();
+    let excessive = usize::MAX.to_string();
+    let invalid = run_kujo(&["format", path, "--indent", &excessive, "--write"]);
+    assert_eq!(invalid.status.code(), Some(EXIT_RUNTIME_ERROR), "{invalid:?}");
+    assert_eq!(fs::read_to_string(&input).unwrap(), source);
+
+    let preview = run_kujo(&["format", path]);
+    assert!(preview.status.success(), "{preview:?}");
+    assert!(run_kujo(&["format", path, "--write"]).status.success());
+    assert_eq!(preview.stdout, fs::read(&input).unwrap());
+}
+
+#[cfg(unix)]
+#[test]
+fn format_and_lint_publish_source_edits_atomically_through_symlinks() {
+    use std::io::Read;
+    use std::os::unix::fs::{symlink, PermissionsExt};
+
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("target.kujo");
+    let alias = dir.path().join("alias.kujo");
+    symlink(&target, &alias).unwrap();
+    let path = alias.to_str().unwrap();
+
+    for (command, flag, source, expected) in [
+        ("format", "--write", "let x:=1\n", "let x := 1\n"),
+        ("lint", "--fix", "let unused := 1\r", "let _unused := 1\r"),
+    ] {
+        fs::write(&target, source).unwrap();
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o640)).unwrap();
+        let mut previous_handle = fs::File::open(&target).unwrap();
+        let edited = run_kujo(&[command, path, flag]);
+        assert!(edited.status.success(), "{edited:?}");
+        let mut previous = String::new();
+        previous_handle.read_to_string(&mut previous).unwrap();
+        assert_eq!(previous, source);
+        assert_eq!(fs::read_to_string(&alias).unwrap(), expected);
+        assert!(fs::symlink_metadata(&alias).unwrap().is_symlink());
+        assert_eq!(fs::metadata(&target).unwrap().permissions().mode() & 0o777, 0o640);
+    }
+}
+
+#[test]
+fn benchmark_reports_required_runtime_failures_with_a_nonzero_exit() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("bench.kujo");
+    let path = input.to_str().unwrap();
+    fs::write(&input, "let malformed := \n").unwrap();
+
+    let result = run_kujo(&["bench", path, "-i", "1", "-w", "0"]);
+    assert_eq!(result.status.code(), Some(EXIT_RUNTIME_ERROR), "{result:?}");
+    assert!(String::from_utf8_lossy(&result.stdout).contains("Parse error"));
+
+    let result = run_kujo(&["bench", path, "-i", "0"]);
+    assert_eq!(result.status.code(), Some(EXIT_USAGE_ERROR), "{result:?}");
+
+    fs::write(&input, "let usable := 1\n").unwrap();
+    let result = run_kujo(&["bench", path, "-i", "1", "-w", "0"]);
+    assert!(result.status.success(), "{result:?}");
+}
+
+#[test]
 fn lean_launcher_applies_the_source_limit_before_decoding() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("source.kujo");

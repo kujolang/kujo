@@ -1235,8 +1235,7 @@ fn request_position(params: Option<&Value>, source: &str) -> Option<(usize, usiz
 }
 
 fn utf16_column_to_char_column(source: &str, line: usize, utf16_column: usize) -> Option<usize> {
-    let raw_content = source.split('\n').nth(line)?;
-    let content = raw_content.strip_suffix('\r').unwrap_or(raw_content);
+    let (content, _) = crate::lexer::source_lines(source).nth(line)?;
     let mut utf16_offset = 0usize;
     let mut char_column = 0usize;
     for character in content.chars() {
@@ -1262,7 +1261,7 @@ impl Utf16LineIndex {
         let mut lines = Vec::new();
         let mut surrogate_positions = Vec::new();
         let mut line_start = 0;
-        for line in source.split('\n') {
+        for (line, _) in crate::lexer::source_lines(source) {
             let char_count = if line.is_ascii() {
                 line.len()
             } else {
@@ -1324,9 +1323,8 @@ fn source_byte_offset(source: &str, position: (usize, usize)) -> Option<usize> {
     let (target_line, target_character) = position;
     let mut line_start = 0usize;
 
-    for (line_number, segment) in source.split('\n').enumerate() {
+    for (line_number, (content, ending)) in crate::lexer::source_lines(source).enumerate() {
         if line_number == target_line {
-            let content = segment.strip_suffix('\r').unwrap_or(segment);
             let mut utf16_offset = 0usize;
             for (byte_index, character) in content.char_indices() {
                 if utf16_offset == target_character {
@@ -1339,7 +1337,7 @@ fn source_byte_offset(source: &str, position: (usize, usize)) -> Option<usize> {
             }
             return (utf16_offset == target_character).then_some(line_start + content.len());
         }
-        line_start = line_start.saturating_add(segment.len()).saturating_add(1);
+        line_start += content.len() + ending.len();
     }
 
     None
@@ -1781,6 +1779,19 @@ mod tests {
     use std::collections::HashSet;
     use std::fs;
     use std::io::Cursor;
+
+    #[test]
+    fn editor_positions_agree_on_mixed_newlines_and_surrogates() {
+        let source = "first\r🙂x\r\nlast\n";
+        assert_eq!(super::utf16_column_to_char_column(source, 1, 2), Some(1));
+        assert_eq!(super::utf16_column_to_char_column(source, 1, 1), None);
+        assert_eq!(super::source_byte_offset(source, (1, 2)), Some(10));
+        assert_eq!(super::source_byte_offset(source, (3, 0)), Some(source.len()));
+        let index = super::Utf16LineIndex::new(source);
+        assert_eq!(index.column(2, 2), 2);
+        assert_eq!(index.column(2, usize::MAX), 3);
+        assert_eq!(index.column(3, 2), 1);
+    }
 
     #[test]
     fn lifecycle_initialize_shutdown_exit_returns_clean_exit() {

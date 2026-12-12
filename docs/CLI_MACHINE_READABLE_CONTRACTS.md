@@ -71,6 +71,20 @@ Automation recommendation:
 
 The following command families are covered by schema-gating integration tests in `tests/cli_json_contracts.rs`.
 
+### Source editing and benchmarks
+
+`format` and `lint` read at most 1,048,576 source bytes. Oversized inputs
+return I/O exit code 5. `format` returns exit code 4 if formatting would
+exceed its 8 MiB output limit. Plain formatter previews print the exact
+formatted bytes. `format --write` and `lint --fix` edit regular files by
+staging a sibling replacement. They retain the source's permission bits and
+update a symbolic link's target. Existing hard links keep the previous file contents.
+An edit fails if it detects that the source changed after reading it.
+
+`bench` requires a positive iteration count. A run with no benchmark files or
+a failed interpreter or VM result exits with code 4 after printing the report.
+An unavailable or unsupported JIT mode remains diagnostic.
+
 ### `kujo format --json`
 
 The `--check` and `--write` flags are mutually exclusive in both output modes.
@@ -104,6 +118,7 @@ with the issue array on stdout. Unused private bindings declared with `let`,
 `mut`, or `const` can get prefix fixes. Exported bindings and bindings
 referenced by interpolation keep their names. If parsing a module with exports
 produces diagnostics, lint suppresses prefix fixes for that module.
+Autofixes preserve LF, CRLF, and bare CR line endings.
 
 Top-level array of issue objects. Per item fields:
 

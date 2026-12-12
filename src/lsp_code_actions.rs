@@ -13,7 +13,8 @@ pub struct CodeAction {
 
 pub fn code_actions(source: &str) -> Vec<CodeAction> {
     let diagnostics = lsp_diagnostics::diagnose(source);
-    let source_lines: Vec<&str> = source.lines().collect();
+    let source_lines: Vec<&str> =
+        crate::lexer::source_lines(source).map(|(line, _)| line).collect();
 
     let mut actions = Vec::new();
 

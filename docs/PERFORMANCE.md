@@ -134,6 +134,10 @@ kujo bench fibonacci.kujo
 kujo bench fibonacci.kujo -i 20 -w 5
 ```
 
+Benchmark files must be regular UTF-8 source files no larger than 1 MiB.
+The CLI reports failure when the interpreter or VM fails or when there are
+no input files. JIT support varies by workload and build.
+
 Benchmark output is useful for local comparison and regression diagnosis. Do not
 publish broad cross-language or JIT speedup claims from ad hoc runs; use a
 documented benchmark campaign with pinned hardware, commands, inputs, and
