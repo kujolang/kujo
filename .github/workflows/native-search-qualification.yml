@@ -99,7 +99,7 @@ jobs:
             --features search-rg,search-pcre2 --bin rg
           python3 scripts/native_search_verify.py benchmark \
             --upstream "$RUNNER_TEMP/ripgrep-oracle/target/release/rg" \
-            --kujo-rg target/release/rg --repeat 5 --warmup 1 \
+            --kujo-rg target/release/rg --rgrep "$(command -v grep)" --repeat 5 --warmup 1 \
             --candidate-profile 'Rust 1.96.0; locked release, search-rg and search-pcre2, default runtime features disabled' \
             --report target/native-search-benchmark.json
 

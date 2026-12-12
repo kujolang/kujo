@@ -495,19 +495,19 @@ def corpus(root):
     return trees, big
 
 
-def measure(command, args, stdin_path, env):
+def measure(command, args, stdin_path, env, stdout_path=os.devnull):
     start = time.monotonic_ns()
     if not hasattr(os, "wait4") or not hasattr(os, "posix_spawn"):
-        with open(stdin_path, "rb") as stdin:
+        with open(stdin_path, "rb") as stdin, open(stdout_path, "wb") as stdout:
             status = subprocess.run(
-                [*command, *args], stdin=stdin, stdout=subprocess.DEVNULL,
+                [*command, *args], stdin=stdin, stdout=stdout,
                 stderr=subprocess.DEVNULL, env=env, timeout=60, check=False,
             ).returncode
         return {"wall_ns": time.monotonic_ns() - start, "exit_status": status}
 
     io_actions = [
         (os.POSIX_SPAWN_OPEN, 0, str(stdin_path), os.O_RDONLY, 0),
-        (os.POSIX_SPAWN_OPEN, 1, os.devnull, os.O_WRONLY, 0),
+        (os.POSIX_SPAWN_OPEN, 1, str(stdout_path), os.O_WRONLY | os.O_TRUNC | os.O_CREAT, 0o600),
         (os.POSIX_SPAWN_OPEN, 2, os.devnull, os.O_WRONLY, 0),
     ]
     def timeout(_signum, _frame):
@@ -554,14 +554,14 @@ def gnu_time_path(env):
     return None
 
 
-def measure_linux_rss(gnu_time, command, args, stdin_path, env, report_path, expected):
+def measure_linux_rss(gnu_time, command, args, stdin_path, env, report_path, expected, stdout_path):
     # GNU time launches the workload from a fresh, small process. Linux
     # wait4 on the directly Python-spawned process can include pre-exec RSS.
     try:
         report_path.unlink(missing_ok=True)
-        with open(stdin_path, "rb") as stdin, subprocess.Popen(
+        with open(stdin_path, "rb") as stdin, open(stdout_path, "wb") as stdout, subprocess.Popen(
             [gnu_time, "-q", "-f", "%M", "-o", str(report_path), "--", *command, *args],
-            stdin=stdin, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            stdin=stdin, stdout=stdout, stderr=subprocess.DEVNULL,
             env=env, start_new_session=True,
         ) as child:
             try:
@@ -599,54 +599,85 @@ def benchmark(commands, root, env, repeats, warmups):
     files = sorted(trees.glob("scope-*/*.txt"))
     source_bytes = sum(path.stat().st_size for path in files)
     repo = str(REPOSITORY)
+    dense_tree = root / "dense-tree"
+    dense_tree.mkdir()
+    dense_bytes = b"another ordinary source line with several ASCII words\n" * 16_000
+    dense_files = 8
+    for index in range(dense_files):
+        (dense_tree / f"file-{index:02}.txt").write_bytes(dense_bytes)
     scenarios = [
         ("startup", ("-F", "absent", str(files[0])), os.devnull, files[0].stat().st_size, 1),
         ("large-literal", ("-j1", "-Fc", "KUJO_SEARCH_NEEDLE", str(big)), os.devnull, big.stat().st_size, 1),
         ("large-no-match", ("-j1", "-F", "not found anywhere", str(big)), os.devnull, big.stat().st_size, 1),
         ("large-literals", ("-j1", "-Fc", "-eKUJO_SEARCH_NEEDLE", "-ecafé", str(big)), os.devnull, big.stat().st_size, 1),
         ("large-regex", ("-j1", "-c", r"KUJO_[A-Z]+_NEEDLE", str(big)), os.devnull, big.stat().st_size, 1),
+        ("common-count-lines", ("-j1", "-Fc", "ordinary", str(big)), os.devnull, big.stat().st_size, 1),
         ("common-output", ("-j1", "-F", "ordinary", str(big)), os.devnull, big.stat().st_size, 1),
+        ("common-prefixed-output", ("-j1", "-FHn", "ordinary", str(big)), os.devnull, big.stat().st_size, 1),
         ("standard-input", ("-Fc", "KUJO_SEARCH_NEEDLE", "-"), big, big.stat().st_size, 1),
         ("tree-one-thread", ("-j1", "-Fl", "--no-ignore-parent", "KUJO_SEARCH_NEEDLE", str(trees)), os.devnull, source_bytes, len(files)),
         ("tree-four-threads", ("-j4", "-Fl", "--no-ignore-parent", "KUJO_SEARCH_NEEDLE", str(trees)), os.devnull, source_bytes, len(files)),
+        ("tree-dense-one-thread", ("-j1", "-Fn", "--no-ignore-parent", "ordinary", str(dense_tree)), os.devnull, dense_files * len(dense_bytes), dense_files),
+        ("tree-dense-four-threads", ("-j4", "-Fn", "--no-ignore-parent", "ordinary", str(dense_tree)), os.devnull, dense_files * len(dense_bytes), dense_files),
         ("kujo-source-tree", ("-j1", "-Fc", "TODO", "-g*.rs", str(REPOSITORY / "src")), os.devnull, None, None),
     ]
+    if "rgrep" in commands:
+        scenarios.append(("source-tree-file-list", ("-j1", "-Fl", "--no-ignore", "--hidden", "-g*.rs", "TODO", str(REPOSITORY / "src")), os.devnull, None, None))
     results = []
+    stdout_path = root / "benchmark.stdout"
     rng = random.Random(20261211)
     for name, args, stdin_path, size, file_count in scenarios:
         with open(stdin_path, "rb") as stdin:
             stdin_bytes = stdin.read()
         case = Case(name, args, stdin_bytes)
-        outputs = {tool: execute(command, case, REPOSITORY, env) for tool, command in commands.items()}
+        tool_args = {tool: args for tool in commands if tool != "rgrep"}
+        if "rgrep" in commands:
+            # GNU rgrep is serial and has no Git ignore processing. Match
+            # the fixture selection explicitly and omit incompatible modes.
+            if name == "tree-one-thread":
+                tool_args["rgrep"] = ("--exclude-dir=ignored", "--exclude=.ignore", "-Fl", "KUJO_SEARCH_NEEDLE", str(trees))
+            elif name == "tree-dense-one-thread":
+                tool_args["rgrep"] = ("-Fn", "ordinary", str(dense_tree))
+            elif name == "source-tree-file-list":
+                tool_args["rgrep"] = ("-Fl", "--include=*.rs", "TODO", str(REPOSITORY / "src"))
+            elif name not in ("tree-four-threads", "tree-dense-four-threads", "kujo-source-tree"):
+                grep_args = tuple(arg for arg in args if arg != "-j1")
+                tool_args["rgrep"] = ("-E", *grep_args) if name == "large-regex" else grep_args
+        outputs = {
+            tool: execute(commands[tool], Case(name, arguments, stdin_bytes), REPOSITORY, env)
+            for tool, arguments in tool_args.items()
+        }
         oracle = outputs["upstream"]
         # Unsorted recursive selection may order complete file records differently.
         # Validate the exact multiset of records and keep status and stderr strict.
-        if name.startswith("tree-") or name == "kujo-source-tree":
+        if name.startswith("tree-") or name in ("kujo-source-tree", "source-tree-file-list"):
             for output in outputs.values():
                 output.stdout = b"".join(sorted(output.stdout.splitlines(keepends=True)))
         deviations = {tool: compare(case, oracle, output) for tool, output in outputs.items()}
-        result = {"name": name, "args": args, "bytes": size, "file_count": file_count, "deviations": deviations}
+        result = {"name": name, "args": args, "tool_args": tool_args, "bytes": size, "file_count": file_count, "deviations": deviations}
         results.append(result)
         if any(deviations.values()) or oracle.returncode not in (0, 1):
             result["skipped"] = "commands disagree on results or oracle returned an error"
             continue
         result["output_bytes"] = len(oracle.stdout)
-        if name.startswith("tree-"):
+        if name in ("tree-one-thread", "tree-four-threads"):
             result["files_with_matches"] = len(oracle.stdout.splitlines())
             if result["files_with_matches"] != file_count:
                 result["skipped"] = "oracle did not search all synthetic source files"
                 continue
-        elif name in ("large-literal", "large-literals", "large-regex", "standard-input", "kujo-source-tree"):
+        elif name == "source-tree-file-list":
+            result["files_with_matches"] = len(oracle.stdout.splitlines())
+        elif name in ("large-literal", "large-literals", "large-regex", "standard-input", "kujo-source-tree", "common-count-lines"):
             result["matched_lines"] = sum(int(line.rsplit(b":", 1)[-1]) for line in oracle.stdout.splitlines())
         else:
             result["matched_lines"] = len(oracle.stdout.splitlines())
-        timings = {tool: [] for tool in commands}
-        tools = list(commands)
+        timings = {tool: [] for tool in tool_args}
+        tools = list(tool_args)
         for iteration in range(warmups + repeats):
             rng.shuffle(tools)
             for tool in tools:
-                sample = measure(commands[tool], args, stdin_path, env)
-                if sample["exit_status"] != oracle.returncode:
+                sample = measure(commands[tool], tool_args[tool], stdin_path, env, stdout_path)
+                if sample["exit_status"] != oracle.returncode or stdout_path.stat().st_size != len(oracle.stdout):
                     raise RuntimeError(f"{tool}: result changed during timing: {name}")
                 if iteration >= warmups:
                     timings[tool].append(sample)
@@ -654,8 +685,8 @@ def benchmark(commands, root, env, repeats, warmups):
             for tool, samples in timings.items():
                 for sample in samples:
                     rss, reason = measure_linux_rss(
-                        linux_time, commands[tool], args, stdin_path, env,
-                        root / "peak-rss-kib.txt", oracle.returncode,
+                        linux_time, commands[tool], tool_args[tool], stdin_path, env,
+                        root / "peak-rss-kib.txt", oracle.returncode, stdout_path,
                     )
                     if reason:
                         sample["peak_rss_unavailable"] = reason
@@ -680,6 +711,7 @@ def benchmark(commands, root, env, repeats, warmups):
         "load_average_start": load_start,
         "load_average_end": os.getloadavg() if hasattr(os, "getloadavg") else None,
         "peak_rss_measurement": rss_method,
+        "stdout_sink": "regular file, truncated for every trial",
         "scenarios": results,
     }
 
@@ -711,6 +743,9 @@ def main():
     parser.add_argument("--upstream", type=Path, required=True)
     parser.add_argument("--kujo", type=Path, help="required for differential mode and for full CLI benchmark coverage")
     parser.add_argument("--kujo-rg", type=Path, required=True)
+    parser.add_argument("--rgrep", type=Path, help="GNU grep executable, run with -r for equivalent rgrep workloads")
+    parser.add_argument("--before-kujo", type=Path, help="unchanged kujo executable for benchmark A/B")
+    parser.add_argument("--before-rg", type=Path, help="unchanged Kujo rg executable for benchmark A/B")
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--repeat", type=int, default=9)
     parser.add_argument("--warmup", type=int, default=2)
@@ -720,7 +755,14 @@ def main():
         parser.error("--repeat must be positive and --warmup must be nonnegative")
     if options.mode == "differential" and options.kujo is None:
         parser.error("differential mode requires --kujo")
-    for binary in (options.upstream, options.kujo, options.kujo_rg):
+    optional_tools = (
+        ("rgrep", options.rgrep, ["-r"]),
+        ("before_kujo_grep", options.before_kujo, ["grep"]),
+        ("before_kujo_rg", options.before_rg, []),
+    )
+    if options.mode != "benchmark" and any(path for _, path, _ in optional_tools):
+        parser.error("--rgrep and --before-* require benchmark mode")
+    for binary in (options.upstream, options.kujo, options.kujo_rg, *(path for _, path, _ in optional_tools)):
         if binary is not None and not binary.is_file():
             parser.error(f"binary does not exist: {binary}")
     commands = {
@@ -729,6 +771,10 @@ def main():
     }
     if options.kujo is not None:
         commands["kujo_grep"] = [str(options.kujo.resolve()), "grep"]
+    for name, path, arguments in optional_tools:
+        if path is not None:
+            commands[name] = [str(path.absolute()), *arguments]
+    rgrep_version = None
     with tempfile.TemporaryDirectory(prefix="kujo-native-search-") as directory:
         root = Path(directory)
         home = root / "home"
@@ -741,6 +787,10 @@ def main():
         ).stdout
         if version.splitlines()[0] != UPSTREAM_VERSION:
             parser.error(f"oracle must be {UPSTREAM_VERSION.decode()}; got {version.splitlines()[0]!r}")
+        if options.rgrep is not None:
+            rgrep_version = subprocess.check_output([*commands["rgrep"], "--version"], env=env, text=True)
+            if "GNU grep" not in rgrep_version.splitlines()[0]:
+                parser.error("--rgrep must identify itself as GNU grep")
         if options.mode == "benchmark":
             report = benchmark(commands, fixtures, env, options.repeat, options.warmup)
         else:
@@ -748,7 +798,8 @@ def main():
     metadata = {
         "kujo_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPOSITORY, text=True).strip(),
         "kujo_worktree_clean": not subprocess.check_output(["git", "status", "--porcelain"], cwd=REPOSITORY),
-        "upstream_version": version.decode(), "candidate_profile": options.candidate_profile,
+        "upstream_version": version.decode(), "rgrep_version": rgrep_version,
+        "candidate_profile": options.candidate_profile,
         "platform": platform.platform(), "machine": platform.machine(),
         "hardware": host_details(), "commands": commands,
         "python": platform.python_version(),
