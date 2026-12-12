@@ -57,6 +57,81 @@ fn format_check_and_write_conflict_before_file_mutation() {
 }
 
 #[test]
+fn higher_order_callbacks_stop_at_the_first_runtime_error_in_both_modes() {
+    let root = tempfile::tempdir().unwrap();
+    let fixture = root.path().join("callback_failure.kujo");
+    let source = r#"
+func fail(value) {
+    print(value)
+    return value / 0
+}
+func fail_reduce(total, value) {
+    return fail(value)
+}
+try { print(map([1, 2], fail)) } except err { print("map caught") }
+try { print(filter([1, 2], fail)) } except err { print("filter caught") }
+try { print(find([1, 2], fail)) } except err { print("find caught") }
+try { print(any([1, 2], fail)) } except err { print("any caught") }
+try { print(all([1, 2], fail)) } except err { print("all caught") }
+try { print(reduce([1, 2], 0, fail_reduce)) } except err { print("reduce caught") }
+print(map([1], func(value) { return Err(value) }))
+"#;
+    write_fixture(&fixture, source);
+    for interpreter in [false, true] {
+        let mut args = vec!["run", fixture.to_str().unwrap()];
+        if interpreter {
+            args.insert(1, "--interpreter");
+        }
+        let output = run_kujo(&args);
+        assert!(output.status.success(), "{output:?}");
+        let stdout = String::from_utf8(output.stdout).unwrap();
+        assert_eq!(
+            stdout.lines().take(12).collect::<Vec<_>>(),
+            [
+                "1",
+                "map caught",
+                "1",
+                "filter caught",
+                "1",
+                "find caught",
+                "1",
+                "any caught",
+                "1",
+                "all caught",
+                "1",
+                "reduce caught"
+            ]
+        );
+        assert_eq!(stdout.lines().skip(12).collect::<Vec<_>>(), ["[Err(1)]"], "{stdout:?}");
+    }
+}
+
+#[test]
+fn higher_order_calls_reject_extra_args_and_unique_uses_runtime_equality() {
+    let root = tempfile::tempdir().unwrap();
+    let fixture = root.path().join("collections.kujo");
+    let file = fixture.to_str().unwrap();
+    for interpreter in [false, true] {
+        let mut args = vec!["run", file];
+        if interpreter {
+            args.insert(1, "--interpreter");
+        }
+        write_fixture(&fixture, "print(map([1], func(value) { return value }, 0))\n");
+        let failure = run_kujo(&args);
+        assert_eq!(failure.status.code(), Some(EXIT_RUNTIME_ERROR), "{failure:?}");
+        assert!(String::from_utf8_lossy(&failure.stderr).contains("map expects 2 arguments, got 3"));
+
+        write_fixture(
+            &fixture,
+            "print(unique([1.0, 1, 2, 1]))\nprint(unique([0.0, -0.0]))\nprint(unique([[1], [1.0], [2]]))\n",
+        );
+        let success = run_kujo(&args);
+        assert!(success.status.success(), "{success:?}");
+        assert_eq!(String::from_utf8(success.stdout).unwrap(), "[1, 2]\n[0]\n[[1], [2]]\n");
+    }
+}
+
+#[test]
 fn cli_help_exits_zero() {
     let output = run_kujo(&["--help"]);
     assert_eq!(output.status.code(), Some(0));

@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Make `unique` use runtime equality and stop collection callbacks at the first runtime error in either execution mode.
+- Enforce exact callback arity on the VM fast path.
 - Bound local package manifest and lockfile I/O, reject blank package metadata, and avoid cloning lockfiles in frozen installs.
 - Preserve block comments and interpolated string contents during formatting, including editor range formatting.
 - Bound formatter input and editor and CLI output, and skip writes to already formatted files.

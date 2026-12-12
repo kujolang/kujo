@@ -8279,12 +8279,17 @@ impl VM {
         name: &str,
         args: &[Value],
     ) -> Option<Result<Value, String>> {
+        let expected = match name {
+            "map" | "filter" | "find" | "any" | "all" => 2,
+            "reduce" => 3,
+            _ => return None,
+        };
+        if args.len() != expected {
+            // Use the shared native arity diagnostic.
+            return None;
+        }
         match name {
             "map" => {
-                if args.len() < 2 {
-                    return Some(Err("map requires two arguments: array and function".to_string()));
-                }
-
                 let (array, func) = match (args.first(), args.get(1)) {
                     (Some(Value::Array(arr)), Some(func @ Value::BytecodeFunction { .. })) => {
                         (arr.clone(), func.clone())
@@ -8305,12 +8310,6 @@ impl VM {
                 Some(Ok(Value::Array(Arc::new(result))))
             }
             "filter" => {
-                if args.len() < 2 {
-                    return Some(Err(
-                        "filter requires two arguments: array and function".to_string()
-                    ));
-                }
-
                 let (array, func) = match (args.first(), args.get(1)) {
                     (Some(Value::Array(arr)), Some(func @ Value::BytecodeFunction { .. })) => {
                         (arr.clone(), func.clone())
@@ -8334,13 +8333,6 @@ impl VM {
                 Some(Ok(Value::Array(Arc::new(result))))
             }
             "reduce" => {
-                if args.len() < 3 {
-                    return Some(Err(
-                        "reduce requires three arguments: array, initial value, and function"
-                            .to_string(),
-                    ));
-                }
-
                 let (array, initial, func) = match (args.first(), args.get(1), args.get(2)) {
                     (
                         Some(Value::Array(arr)),
@@ -8382,12 +8374,6 @@ impl VM {
                 Some(Ok(accumulator))
             }
             "find" => {
-                if args.len() < 2 {
-                    return Some(
-                        Err("find requires two arguments: array and function".to_string()),
-                    );
-                }
-
                 let (array, func) = match (args.first(), args.get(1)) {
                     (Some(Value::Array(arr)), Some(func @ Value::BytecodeFunction { .. })) => {
                         (arr.clone(), func.clone())
@@ -8410,10 +8396,6 @@ impl VM {
                 Some(Ok(Value::Int(0)))
             }
             "any" => {
-                if args.len() < 2 {
-                    return Some(Err("any requires two arguments: array and function".to_string()));
-                }
-
                 let (array, func) = match (args.first(), args.get(1)) {
                     (Some(Value::Array(arr)), Some(func @ Value::BytecodeFunction { .. })) => {
                         (arr.clone(), func.clone())
@@ -8436,10 +8418,6 @@ impl VM {
                 Some(Ok(Value::Bool(false)))
             }
             "all" => {
-                if args.len() < 2 {
-                    return Some(Err("all requires two arguments: array and function".to_string()));
-                }
-
                 let (array, func) = match (args.first(), args.get(1)) {
                     (Some(Value::Array(arr)), Some(func @ Value::BytecodeFunction { .. })) => {
                         (arr.clone(), func.clone())

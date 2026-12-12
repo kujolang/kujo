@@ -581,6 +581,12 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `tls_close` | `tls_close(stream)` | handler-defined | bool | Performs TLS and TCP shutdown and idempotently consumes the live stream. | `none` | `tls_close(tls)` |
 | `tls_info` | `tls_info(stream_or_acceptor)` | handler-defined | dictionary | Returns a `kujo.tls.info.v1` envelope with negotiated protocol/cipher and SHA-256 certificate fingerprints, never certificate private material. | `none` | `info := tls_info(tls)` |
 
+`unique(array)` keeps the first occurrence under Kujo's runtime equality,
+including equivalent integers and floats and structurally equal collections.
+`map`, `filter`, `reduce`, `find`, `any`, and `all` stop at the first callback
+runtime error and propagate it to the caller. Callback return values such as
+`Err(value)` remain ordinary values.
+
 ## Native layout JSON-LD
 
 `render_layout_native` JSON-escapes dynamic structured-data strings and encodes

@@ -6,7 +6,7 @@ use super::super::persistent_queue::PersistentQueue as VecDeque;
 use crate::builtins;
 use crate::interpreter::{DictMap, IntDictMap, Interpreter, Value};
 use std::cmp::Ordering;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 fn sort_value_order(left: &Value, right: &Value) -> Ordering {
@@ -59,16 +59,102 @@ fn can_index_set(items: &[Value]) -> bool {
     items.iter().all(|item| ExactSetKey::from_value(item).is_some())
 }
 
+fn float_order_key(value: f64) -> u64 {
+    let bits = if value == 0.0 { 0 } else { value.to_bits() };
+    const SIGN: u64 = 1 << 63;
+    if bits & SIGN == 0 {
+        bits | SIGN
+    } else {
+        !bits
+    }
+}
+
+#[derive(Default)]
+struct FloatSetIndex {
+    exact: HashSet<u64>,
+    nearby: BTreeMap<u64, f64>,
+}
+
+impl FloatSetIndex {
+    fn contains(&self, value: f64) -> bool {
+        if value.is_nan() {
+            return false;
+        }
+        // At magnitude 2 and above, the distance to any other float is
+        // at least EPSILON. Infinities also use exact equality.
+        if value.abs() >= 2.0 {
+            return self.exact.contains(&value.to_bits());
+        }
+        let low = float_order_key(value - f64::EPSILON);
+        let high = float_order_key(value + f64::EPSILON);
+        self.nearby.range(low..=high).any(|(_, candidate)| Value::float_equals(*candidate, value))
+    }
+
+    fn insert(&mut self, value: f64) {
+        if value.abs() >= 2.0 {
+            self.exact.insert(value.to_bits());
+        } else if !value.is_nan() {
+            self.nearby.insert(float_order_key(value), value);
+        }
+    }
+}
+
+#[derive(Default)]
+struct ScalarSetIndex<'a> {
+    exact: HashSet<ExactSetKey<'a>>,
+    floats: FloatSetIndex,
+    rounded_integers: FloatSetIndex,
+}
+
+impl<'a> ScalarSetIndex<'a> {
+    fn contains(&self, value: &'a Value) -> bool {
+        match value {
+            Value::Float(value) => {
+                self.floats.contains(*value) || self.rounded_integers.contains(*value)
+            }
+            Value::Int(value) => {
+                self.exact.contains(&ExactSetKey::Int(*value))
+                    || self.floats.contains(*value as f64)
+            }
+            value => ExactSetKey::from_value(value).is_some_and(|key| self.exact.contains(&key)),
+        }
+    }
+
+    fn insert(&mut self, value: &'a Value) {
+        if let Some(key) = ExactSetKey::from_value(value) {
+            self.exact.insert(key);
+        }
+        match value {
+            Value::Float(value) => self.floats.insert(*value),
+            Value::Int(value) => self.rounded_integers.insert(*value as f64),
+            _ => {}
+        }
+    }
+}
+
 fn extend_ordered_set(initial: &[Value], items: &[Value]) -> Vec<Value> {
     let mut result = initial.to_vec();
-    // Float equality is approximate and also compares across numeric types.
-    // Use the existing ordered scan for floats and other non-indexed values.
     if items.len() >= SET_INDEX_MIN_ITEMS && can_index_set(initial) && can_index_set(items) {
         let mut seen: HashSet<_> = initial.iter().filter_map(ExactSetKey::from_value).collect();
         for (item, key) in
             items.iter().filter_map(|item| ExactSetKey::from_value(item).map(|key| (item, key)))
         {
             if seen.insert(key) {
+                result.push(item.clone());
+            }
+        }
+    } else if items.len() >= SET_INDEX_MIN_ITEMS
+        && initial.iter().chain(items).all(|value| {
+            matches!(value, Value::Float(_)) || ExactSetKey::from_value(value).is_some()
+        })
+    {
+        let mut seen = ScalarSetIndex::default();
+        for item in initial {
+            seen.insert(item);
+        }
+        for item in items {
+            if !seen.contains(item) {
+                seen.insert(item);
                 result.push(item.clone());
             }
         }
@@ -534,33 +620,22 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
                 return Some(strict_arity_error("map", 2, arg_values.len()));
             }
 
-            if arg_values.len() < 2 {
-                return Some(Value::Error(
-                    "map requires two arguments: array and function".to_string(),
-                ));
-            }
-
             let (array, func) = match (arg_values.first(), arg_values.get(1)) {
                 (
                     Some(Value::Array(arr)),
-                    Some(func @ Value::Function(_, _, _))
-                    | Some(func @ Value::BytecodeFunction { .. }),
-                ) => (arr.clone(), func.clone()),
+                    Some(func @ (Value::Function(_, _, _) | Value::BytecodeFunction { .. })),
+                ) => (arr, func),
                 _ => {
-                    if std::env::var("DEBUG_VM").is_ok() {
-                        eprintln!(
-                            "map arg types: first={:?}, second={:?}",
-                            arg_values.first(),
-                            arg_values.get(1)
-                        );
-                    }
                     return Some(Value::Error("map expects an array and a function".to_string()));
                 }
             };
 
-            let mut result = Vec::new();
+            let mut result = Vec::with_capacity(array.len());
             for element in array.iter() {
-                let func_result = interp.call_user_function(&func, &[element.clone()]);
+                let func_result = interp.call_user_function_owned(func, vec![element.clone()]);
+                if Interpreter::is_error_value(&func_result) {
+                    return Some(func_result);
+                }
                 result.push(func_result);
             }
             Value::Array(Arc::new(result))
@@ -571,18 +646,11 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
                 return Some(strict_arity_error("filter", 2, arg_values.len()));
             }
 
-            if arg_values.len() < 2 {
-                return Some(Value::Error(
-                    "filter requires two arguments: array and function".to_string(),
-                ));
-            }
-
             let (array, func) = match (arg_values.first(), arg_values.get(1)) {
                 (
                     Some(Value::Array(arr)),
-                    Some(func @ Value::Function(_, _, _))
-                    | Some(func @ Value::BytecodeFunction { .. }),
-                ) => (arr.clone(), func.clone()),
+                    Some(func @ (Value::Function(_, _, _) | Value::BytecodeFunction { .. })),
+                ) => (arr, func),
                 _ => {
                     return Some(Value::Error("filter expects an array and a function".to_string()))
                 }
@@ -590,7 +658,10 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
 
             let mut result = Vec::new();
             for element in array.iter() {
-                let func_result = interp.call_user_function(&func, &[element.clone()]);
+                let func_result = interp.call_user_function_owned(func, vec![element.clone()]);
+                if Interpreter::is_error_value(&func_result) {
+                    return Some(func_result);
+                }
                 if func_result.is_truthy() {
                     result.push(element.clone());
                 }
@@ -603,13 +674,6 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
                 return Some(strict_arity_error("reduce", 3, arg_values.len()));
             }
 
-            if arg_values.len() < 3 {
-                return Some(Value::Error(
-                    "reduce requires three arguments: array, initial value, and function"
-                        .to_string(),
-                ));
-            }
-
             let (array, initial, func) =
                 match (arg_values.first(), arg_values.get(1), arg_values.get(2)) {
                     (
@@ -617,7 +681,7 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
                         Some(init),
                         Some(func @ Value::Function(_, _, _))
                         | Some(func @ Value::BytecodeFunction { .. }),
-                    ) => (arr.clone(), init.clone(), func.clone()),
+                    ) => (arr, init.clone(), func),
                     _ => {
                         return Some(Value::Error(
                             "reduce expects an array, an initial value, and a function".to_string(),
@@ -627,7 +691,11 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
 
             let mut accumulator = initial;
             for element in array.iter() {
-                accumulator = interp.call_user_function(&func, &[accumulator, element.clone()]);
+                accumulator =
+                    interp.call_user_function_owned(func, vec![accumulator, element.clone()]);
+                if Interpreter::is_error_value(&accumulator) {
+                    return Some(accumulator);
+                }
             }
             accumulator
         }
@@ -637,23 +705,19 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
                 return Some(strict_arity_error("find", 2, arg_values.len()));
             }
 
-            if arg_values.len() < 2 {
-                return Some(Value::Error(
-                    "find requires two arguments: array and function".to_string(),
-                ));
-            }
-
             let (array, func) = match (arg_values.first(), arg_values.get(1)) {
                 (
                     Some(Value::Array(arr)),
-                    Some(func @ Value::Function(_, _, _))
-                    | Some(func @ Value::BytecodeFunction { .. }),
-                ) => (arr.clone(), func.clone()),
+                    Some(func @ (Value::Function(_, _, _) | Value::BytecodeFunction { .. })),
+                ) => (arr, func),
                 _ => return Some(Value::Error("find expects an array and a function".to_string())),
             };
 
             for element in array.iter() {
-                let func_result = interp.call_user_function(&func, &[element.clone()]);
+                let func_result = interp.call_user_function_owned(func, vec![element.clone()]);
+                if Interpreter::is_error_value(&func_result) {
+                    return Some(func_result);
+                }
                 if func_result.is_truthy() {
                     return Some(element.clone());
                 }
@@ -666,23 +730,19 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
                 return Some(strict_arity_error("any", 2, arg_values.len()));
             }
 
-            if arg_values.len() < 2 {
-                return Some(Value::Error(
-                    "any requires two arguments: array and function".to_string(),
-                ));
-            }
-
             let (array, func) = match (arg_values.first(), arg_values.get(1)) {
                 (
                     Some(Value::Array(arr)),
-                    Some(func @ Value::Function(_, _, _))
-                    | Some(func @ Value::BytecodeFunction { .. }),
-                ) => (arr.clone(), func.clone()),
+                    Some(func @ (Value::Function(_, _, _) | Value::BytecodeFunction { .. })),
+                ) => (arr, func),
                 _ => return Some(Value::Error("any expects an array and a function".to_string())),
             };
 
             for element in array.iter() {
-                let func_result = interp.call_user_function(&func, &[element.clone()]);
+                let func_result = interp.call_user_function_owned(func, vec![element.clone()]);
+                if Interpreter::is_error_value(&func_result) {
+                    return Some(func_result);
+                }
                 if func_result.is_truthy() {
                     return Some(Value::Bool(true));
                 }
@@ -695,23 +755,19 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
                 return Some(strict_arity_error("all", 2, arg_values.len()));
             }
 
-            if arg_values.len() < 2 {
-                return Some(Value::Error(
-                    "all requires two arguments: array and function".to_string(),
-                ));
-            }
-
             let (array, func) = match (arg_values.first(), arg_values.get(1)) {
                 (
                     Some(Value::Array(arr)),
-                    Some(func @ Value::Function(_, _, _))
-                    | Some(func @ Value::BytecodeFunction { .. }),
-                ) => (arr.clone(), func.clone()),
+                    Some(func @ (Value::Function(_, _, _) | Value::BytecodeFunction { .. })),
+                ) => (arr, func),
                 _ => return Some(Value::Error("all expects an array and a function".to_string())),
             };
 
             for element in array.iter() {
-                let func_result = interp.call_user_function(&func, &[element.clone()]);
+                let func_result = interp.call_user_function_owned(func, vec![element.clone()]);
+                if Interpreter::is_error_value(&func_result) {
+                    return Some(func_result);
+                }
                 if !func_result.is_truthy() {
                     return Some(Value::Bool(false));
                 }
@@ -747,30 +803,7 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
             if 1 != arg_values.len() {
                 strict_arity_error("unique", 1, arg_values.len())
             } else if let Some(Value::Array(arr)) = arg_values.first() {
-                let mut seen: HashMap<String, &Value> = HashMap::new();
-                let mut result = Vec::new();
-
-                for element in arr.iter() {
-                    let key = element.dictionary_len().map_or_else(
-                        || format!("{:?}", element),
-                        |len| format!("Dictionary{{{len} keys}}"),
-                    );
-                    // Equal dictionary representations need the same bucket.
-                    // Debug strings can collide (notably redacted secrets and
-                    // opaque values). Keep the ordinary one-hash lookup path;
-                    // only ambiguous collisions need semantic comparisons.
-                    if let Some(prior) = seen.get(&key) {
-                        if Value::equals(prior, element)
-                            || result.iter().any(|prior| Value::equals(prior, element))
-                        {
-                            continue;
-                        }
-                    } else {
-                        seen.insert(key, element);
-                    }
-                    result.push(element.clone());
-                }
-                Value::Array(Arc::new(result))
+                Value::array(extend_ordered_set(&[], arr))
             } else {
                 Value::Error("unique requires an array argument".to_string())
             }
@@ -1695,6 +1728,59 @@ mod tests {
     use super::handle;
     use crate::interpreter::{Interpreter, LeakyFunctionBody, Value};
     use std::sync::Arc;
+
+    #[test]
+    fn indexed_scalar_deduplication_matches_ordered_runtime_equality() {
+        use super::extend_ordered_set;
+
+        let mut values = vec![
+            Value::Int(9_007_199_254_740_992),
+            Value::Int(9_007_199_254_740_993),
+            Value::Float(9_007_199_254_740_992.0),
+            Value::Float(0.0),
+            Value::Float(-0.0),
+            Value::Int(0),
+            Value::Float(0.75 * f64::EPSILON),
+            Value::Float(1.5 * f64::EPSILON),
+            Value::Float(f64::NAN),
+            Value::Float(f64::NAN),
+            Value::Float(f64::INFINITY),
+            Value::Float(f64::NEG_INFINITY),
+            Value::Float(2.0 - f64::EPSILON),
+            Value::Int(2),
+            Value::Float(2.0),
+            Value::Float(-2.0 + f64::EPSILON),
+            Value::Float(-2.0),
+            Value::Int(-2),
+            Value::Bool(true),
+            Value::Null,
+        ];
+        for n in -48..48 {
+            values.push(Value::Float(n as f64 * f64::EPSILON / 4.0));
+            values.push(Value::Int(n));
+            values.push(Value::Float(n as f64));
+        }
+        values.extend(values.clone());
+        for initial in [&[][..], &values[..16]] {
+            let mut expected = initial.to_vec();
+            for value in &values {
+                if !expected.iter().any(|seen| Value::equals(seen, value)) {
+                    expected.push(value.clone());
+                }
+            }
+            let actual = extend_ordered_set(initial, &values);
+            assert_eq!(actual.len(), expected.len());
+            for (actual, expected) in actual.iter().zip(&expected) {
+                match (actual, expected) {
+                    (Value::Float(a), Value::Float(b)) => assert_eq!(a.to_bits(), b.to_bits()),
+                    (Value::Int(a), Value::Int(b)) => assert_eq!(a, b),
+                    (Value::Bool(a), Value::Bool(b)) => assert_eq!(a, b),
+                    (Value::Null, Value::Null) => (),
+                    _ => panic!("different representatives: {actual:?}, {expected:?}"),
+                }
+            }
+        }
+    }
 
     #[test]
     fn ordered_set_operations_preserve_fast_and_fallback_equality() {
