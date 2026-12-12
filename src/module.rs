@@ -4,7 +4,9 @@ use crate::interpreter::{Environment, Interpreter, RuntimeCapabilityPolicy, Valu
 use crate::lexer::tokenize_with_file;
 use crate::parser::Parser;
 use crate::path_security;
-use crate::runtime_limits::{read_regular_file_bounded, DEFAULT_MAX_SOURCE_BYTES};
+use crate::runtime_limits::{
+    read_file_bounded, read_regular_file_bounded, DEFAULT_MAX_SOURCE_BYTES,
+};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -30,7 +32,7 @@ struct ModuleCacheKey {
 
 #[derive(Debug, Clone)]
 struct CachedModule {
-    module: Module,
+    module: Arc<Module>,
     source_state: ModuleSourceState,
 }
 
@@ -38,6 +40,10 @@ struct CachedModule {
 struct ModuleSourceState {
     modified: Option<SystemTime>,
     len: u64,
+    #[cfg(unix)]
+    identity: Option<(u64, u64, i64, i64)>,
+    #[cfg(windows)]
+    created: Option<u64>,
 }
 
 #[derive(Debug, Clone)]
@@ -52,6 +58,7 @@ struct ResolvedModulePath {
     cache_key: ModuleCacheKey,
 }
 
+const MAX_MODULE_INITIALIZATION_DEPTH: usize = 64;
 const SEARCH_MODULE_PATH: &str = "<stdlib>/std.search.kujo";
 const SEARCH_MODULE_SOURCE: &str = include_str!("../modules/search.kujo");
 
@@ -67,7 +74,12 @@ pub(crate) fn read_module_source(path: &Path) -> io::Result<String> {
     if let Some(source) = embedded_module_source(path) {
         return Ok(source.to_owned());
     }
-    let bytes = read_regular_file_bounded(path, DEFAULT_MAX_SOURCE_BYTES)?.ok_or_else(|| {
+    let (file, metadata) = path_security::open_regular_file(path)?;
+    decode_module_source(&file, &metadata)
+}
+
+fn decode_module_source(file: &fs::File, metadata: &fs::Metadata) -> io::Result<String> {
+    let bytes = read_file_bounded(file, metadata, DEFAULT_MAX_SOURCE_BYTES)?.ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::InvalidData,
             format!("Module source exceeds maximum allowed {DEFAULT_MAX_SOURCE_BYTES} bytes"),
@@ -78,22 +90,59 @@ pub(crate) fn read_module_source(path: &Path) -> io::Result<String> {
     })
 }
 
+fn read_module_for_initialization(path: &Path) -> io::Result<(String, Option<ModuleSourceState>)> {
+    if let Some(source) = embedded_module_source(path) {
+        return Ok((source.to_owned(), Some(ModuleSourceState::embedded(source))));
+    }
+
+    let (file, metadata) = path_security::open_regular_file(path)?;
+    let source = decode_module_source(&file, &metadata)?;
+    let before = ModuleSourceState::from_metadata(&metadata);
+    let stable = before.is_some()
+        && file.metadata().ok().as_ref().and_then(ModuleSourceState::from_metadata) == before;
+    Ok((source, if stable { before } else { None }))
+}
+
 impl ModuleSourceState {
-    fn from_path(path: &Path) -> Result<Self, Box<KujoError>> {
-        if let Some(source) = embedded_module_source(path) {
-            return Ok(Self { modified: None, len: source.len() as u64 });
+    fn embedded(source: &str) -> Self {
+        Self {
+            modified: None,
+            len: source.len() as u64,
+            #[cfg(unix)]
+            identity: None,
+            #[cfg(windows)]
+            created: None,
         }
-        let metadata = fs::metadata(path).map_err(|error| {
-            ModuleLoader::runtime_error(format!(
-                "Failed to read module metadata '{}': {}",
-                path.display(),
-                error
-            ))
-        })?;
+    }
 
-        let modified = metadata.modified().ok();
+    fn from_metadata(metadata: &fs::Metadata) -> Option<Self> {
+        if !metadata.is_file() {
+            return None;
+        }
+        #[cfg(unix)]
+        use std::os::unix::fs::MetadataExt;
+        #[cfg(windows)]
+        use std::os::windows::fs::MetadataExt;
+        Some(Self {
+            modified: Some(metadata.modified().ok()?),
+            len: metadata.len(),
+            #[cfg(unix)]
+            identity: Some((
+                metadata.dev(),
+                metadata.ino(),
+                metadata.ctime(),
+                metadata.ctime_nsec(),
+            )),
+            #[cfg(windows)]
+            created: Some(metadata.creation_time()),
+        })
+    }
 
-        Ok(Self { modified, len: metadata.len() })
+    fn from_path(path: &Path) -> Option<Self> {
+        if let Some(source) = embedded_module_source(path) {
+            return Some(Self::embedded(source));
+        }
+        fs::metadata(path).ok().as_ref().and_then(Self::from_metadata)
     }
 }
 
@@ -266,16 +315,19 @@ impl ModuleLoader {
     /// Adds a search path for module resolution.
     #[allow(dead_code)]
     pub fn add_search_path<P: AsRef<Path>>(&mut self, path: P) {
-        let path = path.as_ref().to_path_buf();
-        if !self.search_paths.contains(&path) {
-            self.search_paths.push(path.clone());
-        }
-        if !self.automatic_search_starts.contains(&path) {
-            self.automatic_search_starts.push(path);
-        }
-        // Re-adding a path still refreshes lockfile discovery. Deduplicate the
-        // stored roots without changing the caller's explicit refresh behavior.
+        self.register_search_path(path.as_ref());
+        // Explicit re-registration refreshes lockfile discovery.
         *self.automatic_search_paths.borrow_mut() = None;
+    }
+
+    fn register_search_path(&mut self, path: &Path) {
+        if !self.search_paths.iter().any(|existing| existing == path) {
+            self.search_paths.push(path.to_path_buf());
+        }
+        if !self.automatic_search_starts.iter().any(|existing| existing == path) {
+            self.automatic_search_starts.push(path.to_path_buf());
+            *self.automatic_search_paths.get_mut() = None;
+        }
     }
 
     fn module_search_roots(&self) -> Vec<PathBuf> {
@@ -290,9 +342,15 @@ impl ModuleLoader {
         roots.extend(self.search_paths.iter().cloned());
         let mut automatic_search_paths = self.automatic_search_paths.borrow_mut();
         let automatic_search_paths = automatic_search_paths.get_or_insert_with(|| {
+            if isolated_imports_enabled() {
+                return Vec::new();
+            }
+            let mut visited_projects = HashSet::new();
             self.automatic_search_starts
                 .iter()
-                .flat_map(|path| automatic_kennel_package_search_paths(path))
+                .filter_map(|path| nearest_kennel_project_root(path))
+                .filter(|root| visited_projects.insert(root.clone()))
+                .flat_map(|root| kennel_package_search_paths(&root))
                 .collect()
         });
         roots.extend(automatic_search_paths.iter().cloned());
@@ -373,39 +431,48 @@ impl ModuleLoader {
 
             for normalized_filename in &resolution_candidates {
                 let full_path = canonical_search_root.join(normalized_filename);
-                if full_path.exists() {
-                    let canonical_module_path = fs::canonicalize(&full_path).map_err(|error| {
-                        Self::runtime_error(format!(
+                let canonical_module_path = match fs::canonicalize(&full_path) {
+                    Ok(path) => path,
+                    Err(error)
+                        if matches!(
+                            error.kind(),
+                            io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+                        ) =>
+                    {
+                        continue
+                    }
+                    Err(error) => {
+                        return Err(Self::runtime_error(format!(
                             "Failed to resolve module '{}' path '{}': {}",
                             module_name,
                             full_path.display(),
                             error
-                        ))
-                    })?;
+                        )));
+                    }
+                };
 
-                    if path_security::ensure_path_within_root(
-                        &canonical_module_path,
-                        &canonical_search_root,
-                        "module import path",
-                    )
-                    .is_err()
-                    {
-                        return Err(Self::runtime_error(format!(
+                if path_security::ensure_path_within_root(
+                    &canonical_module_path,
+                    &canonical_search_root,
+                    "module import path",
+                )
+                .is_err()
+                {
+                    return Err(Self::runtime_error(format!(
                             "Unsafe module import '{}': resolved path '{}' escapes module search root '{}'",
                             module_name,
                             canonical_module_path.display(),
                             canonical_search_root.display()
                         )));
-                    }
-
-                    return Ok(Some(ResolvedModulePath {
-                        module_path: canonical_module_path.clone(),
-                        cache_key: ModuleCacheKey {
-                            package_root: canonical_search_root.clone(),
-                            module_path: canonical_module_path,
-                        },
-                    }));
                 }
+
+                return Ok(Some(ResolvedModulePath {
+                    module_path: canonical_module_path.clone(),
+                    cache_key: ModuleCacheKey {
+                        package_root: canonical_search_root.clone(),
+                        module_path: canonical_module_path,
+                    },
+                }));
             }
         }
 
@@ -420,6 +487,10 @@ impl ModuleLoader {
 
     /// Loads a module by name, returning cached version if available.
     pub fn load_module(&mut self, module_name: &str) -> Result<Module, Box<KujoError>> {
+        self.load_shared_module(module_name).map(|module| (*module).clone())
+    }
+
+    fn load_shared_module(&mut self, module_name: &str) -> Result<Arc<Module>, Box<KujoError>> {
         let resolved_module = self.resolve_module_path(module_name)?.ok_or_else(|| {
             let help = Self::missing_module_help(module_name);
             Self::runtime_error_with_help(
@@ -441,15 +512,20 @@ impl ModuleLoader {
             )));
         }
 
-        let current_source_state = ModuleSourceState::from_path(&resolved_module.module_path)?;
-
         if let Some(cached_module) = self.loaded_modules.get(&cache_key) {
-            if cached_module.source_state == current_source_state {
-                return Ok(cached_module.module.clone());
+            if ModuleSourceState::from_path(&resolved_module.module_path).as_ref()
+                == Some(&cached_module.source_state)
+            {
+                return Ok(Arc::clone(&cached_module.module));
             }
         }
 
         self.loaded_modules.remove(&cache_key);
+        if self.loading_stack.len() >= MAX_MODULE_INITIALIZATION_DEPTH {
+            return Err(Self::runtime_error(format!(
+                "Module initialization depth exceeds {MAX_MODULE_INITIALIZATION_DEPTH} while loading '{module_name}'"
+            )));
+        }
 
         let loading_stack_position = self.loading_stack.len();
         self.loading_stack.push(LoadingModule {
@@ -460,9 +536,10 @@ impl ModuleLoader {
 
         let load_result = (|| {
             let module_path = resolved_module.module_path.clone();
-            let source = read_module_source(&module_path).map_err(|e| {
-                Self::runtime_error(format!("Failed to read module '{}': {}", module_name, e))
-            })?;
+            let (source, source_state) =
+                read_module_for_initialization(&module_path).map_err(|e| {
+                    Self::runtime_error(format!("Failed to read module '{}': {}", module_name, e))
+                })?;
 
             let tokens = tokenize_with_file(&source, Some(&module_path.to_string_lossy()))
                 .map_err(|diagnostics| {
@@ -498,19 +575,18 @@ impl ModuleLoader {
             let program = parse_output.stmts;
             let export_names = Self::collect_exported_symbol_names(&program);
 
-            let mut interpreter =
-                Interpreter::with_capability_policy(self.capability_policy.clone());
-            let mut active_loader = std::mem::take(self);
+            let policy = self.capability_policy.clone();
+            let mut active_loader = std::mem::replace(self, Self::transfer_placeholder());
             if embedded_module_source(&module_path).is_none() {
                 if let Some(parent) = module_path.parent() {
-                    active_loader.add_search_path(parent);
+                    active_loader.register_search_path(parent);
                 }
             }
-            interpreter.module_loader = active_loader;
+            let mut interpreter = Interpreter::with_module_loader(policy, active_loader);
             interpreter.source_file = Some(module_path.to_string_lossy().to_string());
-            interpreter.eval_stmts(&program);
+            stacker::maybe_grow(512 * 1024, 2 * 1024 * 1024, || interpreter.eval_stmts(&program));
 
-            *self = std::mem::take(&mut interpreter.module_loader);
+            *self = std::mem::replace(&mut interpreter.module_loader, Self::transfer_placeholder());
 
             if let Some(return_value) = interpreter.return_value.take() {
                 match return_value {
@@ -547,23 +623,39 @@ impl ModuleLoader {
                 }
             }
 
-            Ok(Module { name: module_name.to_string(), path: module_path.clone(), exports })
+            let module =
+                Arc::new(Module { name: module_name.to_string(), path: module_path, exports });
+            Ok((module, source_state))
         })();
 
         if let Some(loading_module) = self.loading_stack.pop() {
             self.loading_stack_index.remove(&loading_module.cache_key);
         }
 
-        let module = load_result?;
-        let source_state = ModuleSourceState::from_path(&module.path)?;
-        // An initializer may replace its own source. Its exports belong to the
-        // input we evaluated, not the replacement observed after evaluation.
-        if source_state == current_source_state {
-            self.loaded_modules
-                .insert(cache_key, CachedModule { module: module.clone(), source_state });
+        let (module, source_state) = load_result?;
+        // Cache only the file actually read, and only while that identity
+        // still describes the current path after initializer side effects.
+        if let Some(source_state) = source_state {
+            if ModuleSourceState::from_path(&module.path).as_ref() == Some(&source_state) {
+                self.loaded_modules
+                    .insert(cache_key, CachedModule { module: Arc::clone(&module), source_state });
+            }
         }
 
         Ok(module)
+    }
+
+    fn exported_symbol(
+        module: &Module,
+        module_name: &str,
+        symbol_name: &str,
+    ) -> Result<Value, Box<KujoError>> {
+        module.exports.get(symbol_name).cloned().ok_or_else(|| {
+            Self::runtime_error(format!(
+                "Symbol '{}' not found in module '{}'",
+                symbol_name, module_name
+            ))
+        })
     }
 
     /// Gets a specific symbol from a module.
@@ -572,15 +664,17 @@ impl ModuleLoader {
         module_name: &str,
         symbol_name: &str,
     ) -> Result<Value, Box<KujoError>> {
-        let module = self.load_module(module_name)?;
+        let module = self.load_shared_module(module_name)?;
+        Self::exported_symbol(&module, module_name, symbol_name)
+    }
 
-        module.exports.get(symbol_name).cloned().ok_or_else(|| {
-            Box::new(KujoError::new(
-                ErrorKind::RuntimeError,
-                format!("Symbol '{}' not found in module '{}'", symbol_name, module_name),
-                crate::errors::SourceLocation::unknown(),
-            ))
-        })
+    pub(crate) fn get_symbols(
+        &mut self,
+        module_name: &str,
+        symbols: &[&str],
+    ) -> Result<Vec<Value>, Box<KujoError>> {
+        let module = self.load_shared_module(module_name)?;
+        symbols.iter().map(|name| Self::exported_symbol(&module, module_name, name)).collect()
     }
 
     /// Gets all exports from a module.
@@ -588,8 +682,8 @@ impl ModuleLoader {
         &mut self,
         module_name: &str,
     ) -> Result<HashMap<String, Value>, Box<KujoError>> {
-        let module = self.load_module(module_name)?;
-        Ok(module.exports)
+        let module = self.load_shared_module(module_name)?;
+        Ok(module.exports.clone())
     }
 }
 
@@ -647,7 +741,11 @@ pub fn automatic_kennel_package_search_paths(start: &Path) -> Vec<PathBuf> {
     let Some(project_root) = nearest_kennel_project_root(start) else {
         return Vec::new();
     };
-    let Some(lockfile) = read_kennel_lockfile(&project_root) else {
+    kennel_package_search_paths(&project_root)
+}
+
+fn kennel_package_search_paths(project_root: &Path) -> Vec<PathBuf> {
+    let Some(lockfile) = read_kennel_lockfile(project_root) else {
         return Vec::new();
     };
     let Some(packages) = lockfile.get("package").and_then(toml::Value::as_array) else {
@@ -687,15 +785,14 @@ pub fn locked_kennel_package_path(start: &Path, package_name: &str) -> Option<Pa
     let lockfile = read_kennel_lockfile(&project_root)?;
     let packages = lockfile.get("package").and_then(toml::Value::as_array)?;
 
-    let install_path = packages
-        .iter()
-        .filter(|entry| entry.get("name").and_then(toml::Value::as_str) == Some(package_name))
-        .find_map(|entry| entry.get("install_path").and_then(toml::Value::as_str))?;
-
     let packages_root = project_root.join("kennel_packages");
     let canonical_packages_root =
         path_security::canonicalize_root(&packages_root, "Kennel package root").ok()?;
-    resolve_kennel_install_path(&canonical_packages_root, install_path)
+    packages
+        .iter()
+        .filter(|entry| entry.get("name").and_then(toml::Value::as_str) == Some(package_name))
+        .filter_map(|entry| entry.get("install_path").and_then(toml::Value::as_str))
+        .find_map(|path| resolve_kennel_install_path(&canonical_packages_root, path))
 }
 
 const MAX_KENNEL_LOCKFILE_BYTES: usize = 8 * 1024 * 1024;
@@ -1025,6 +1122,62 @@ mod tests {
         );
 
         fs::remove_dir_all(&temp_root).expect("failed to clean up temp module dir");
+    }
+
+    #[test]
+    fn deep_import_failure_clears_initializers_and_allows_retry() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut loader = ModuleLoader::new();
+        loader.add_search_path(temp.path());
+        for index in 0..=MAX_MODULE_INITIALIZATION_DEPTH {
+            let source = if index == MAX_MODULE_INITIALIZATION_DEPTH {
+                "export answer := 42\n".to_string()
+            } else {
+                format!("from depth_module_{} import answer\nexport answer := answer\n", index + 1)
+            };
+            fs::write(temp.path().join(format!("depth_module_{index}.kujo")), source).unwrap();
+        }
+        let initializations = module_loader_initialization_count();
+        let error = loader.load_module("depth_module_0").unwrap_err();
+        assert!(error.message.contains("Module initialization depth exceeds"), "{error:?}");
+        assert!(loader.loading_stack.is_empty());
+        assert!(loader.loading_stack_index.is_empty());
+        assert!(matches!(loader.get_symbol("depth_module_1", "answer").unwrap(), Value::Int(42)));
+        assert_eq!(module_loader_initialization_count(), initializations);
+    }
+
+    #[test]
+    fn named_kennel_lookup_matches_search_when_earlier_duplicate_is_uninstalled() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let installed = root.join("kennel_packages/installed");
+        fs::create_dir_all(&installed).unwrap();
+        fs::write(
+            root.join("kennel.lock"),
+            concat!(
+            "[[package]]\nname = \"dependency\"\ninstall_path = \"kennel_packages/missing\"\n",
+            "[[package]]\nname = \"dependency\"\ninstall_path = \"kennel_packages/installed\"\n",
+        ),
+        )
+        .unwrap();
+        let expected = installed.canonicalize().unwrap();
+        assert_eq!(automatic_kennel_package_search_paths(root), vec![expected.clone()]);
+        assert_eq!(locked_kennel_package_path(root, "dependency"), Some(expected));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn module_path_errors_do_not_silently_fall_back_to_a_lower_search_root() {
+        let first = tempfile::tempdir().unwrap();
+        let second = tempfile::tempdir().unwrap();
+        let filename = "unresolvable_module.kujo";
+        std::os::unix::fs::symlink(filename, first.path().join(filename)).unwrap();
+        fs::write(second.path().join(filename), "export answer := 42\n").unwrap();
+        let mut loader = ModuleLoader::new();
+        loader.add_search_path(first.path());
+        loader.add_search_path(second.path());
+        let error = loader.load_module("unresolvable_module").unwrap_err();
+        assert!(error.message.contains("Failed to resolve module"), "{error:?}");
     }
 
     #[test]

@@ -523,7 +523,15 @@ impl Interpreter {
     }
 
     pub fn with_capability_policy(capability_policy: RuntimeCapabilityPolicy) -> Self {
-        let mut interpreter = Self::with_environment(capability_policy, Environment::default());
+        Self::with_module_loader(capability_policy, ModuleLoader::new())
+    }
+
+    pub(crate) fn with_module_loader(
+        capability_policy: RuntimeCapabilityPolicy,
+        loader: ModuleLoader,
+    ) -> Self {
+        let mut interpreter =
+            Self::with_environment_and_loader(capability_policy, Environment::default(), loader);
         interpreter.register_builtins();
         interpreter
     }
