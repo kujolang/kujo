@@ -1,5 +1,8 @@
 # Dense parallel search benchmark
 
+The next pass measured direct worker output, prefix formatting, and line
+counts. [Native search throughput hardening](native-search-throughput.md)
+
 File workers previously spilled each result after 128 KiB, including common
 recursive searches with a filename and line number on every match. They now
 share a 16 MiB staged-output budget per batch, with a 4 MiB ceiling per file.
