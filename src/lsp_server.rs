@@ -2363,7 +2363,8 @@ mod tests {
     fn utf16_line_index_matches_prefix_counting_for_each_column() {
         let source = "é😀𐐀\r\nabc\n\n中🎨x\n";
         let index = super::Utf16LineIndex::new(source);
-        for (line, text) in source.split('\n').enumerate() {
+        for (line, segment) in source.split('\n').enumerate() {
+            let text = segment.strip_suffix('\r').unwrap_or(segment);
             for column in 0usize..=8 {
                 assert_eq!(
                     index.column(line + 1, column),

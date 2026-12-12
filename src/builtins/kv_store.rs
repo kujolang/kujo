@@ -28,26 +28,18 @@ struct Store {
 impl Store {
     fn open(path: &Path, create_parent: bool) -> Result<Self, String> {
         let resolved = (|| -> io::Result<PathBuf> {
-            match path.canonicalize() {
-                Ok(path) => Ok(path),
+            match fs::symlink_metadata(path) {
+                // Resolve the final symlink before choosing the lock and staging
+                // directory, and reject dangling links without replacing them.
+                Ok(metadata) if metadata.is_symlink() => path.canonicalize(),
+                Ok(_) => Ok(path.to_path_buf()),
                 Err(error) if error.kind() == ErrorKind::NotFound => {
-                    // A missing store starts empty. An existing, broken link is
-                    // an error so it cannot be replaced with a different store.
-                    match fs::symlink_metadata(path) {
-                        Err(error) if error.kind() == ErrorKind::NotFound => {}
-                        Err(error) => return Err(error),
-                        Ok(_) => return Err(error),
-                    }
-                    let parent = path
-                        .parent()
-                        .filter(|parent| !parent.as_os_str().is_empty())
-                        .unwrap_or_else(|| Path::new("."));
                     if create_parent {
-                        fs::create_dir_all(parent)?;
+                        if let Some(parent) = path.parent() {
+                            fs::create_dir_all(parent)?;
+                        }
                     }
-                    let name =
-                        path.file_name().ok_or_else(|| io::Error::other("missing filename"))?;
-                    Ok(parent.join(name))
+                    Ok(path.to_path_buf())
                 }
                 Err(error) => Err(error),
             }
@@ -63,8 +55,14 @@ impl Store {
         let directory =
             cap_std::fs::Dir::open_ambient_dir(self.directory(), cap_std::ambient_authority())?;
         let mut options = cap_std::fs::OpenOptions::new();
-        options.read(true).write(true).create(true).follow(FollowSymlinks::No).nonblock(true);
-        let file = directory.open_with(LOCK_NAME, &options)?.into_std();
+        options.read(true).write(true).follow(FollowSymlinks::No).nonblock(true);
+        let file = match directory.open_with(LOCK_NAME, options.clone().create_new(true)) {
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => {
+                directory.open_with(LOCK_NAME, &options)
+            }
+            result => result,
+        }?
+        .into_std();
         if !file.metadata()?.is_file() {
             return Err(io::Error::other("kv lock must be a regular file"));
         }
