@@ -64,24 +64,38 @@ else
   done <"$matcher_dir/commits" >"$paths_file"
 fi
 
+# Use Git's NUL-delimited verbose format to classify every path in one process.
+matches_file="$matcher_dir/matches"
+if git -C "$matcher_dir" check-ignore --no-index -z -v --stdin <"$paths_file" >"$matches_file"; then
+  :
+elif [[ "$?" != 1 ]]; then
+  echo "[tool-artifacts] ERROR: could not check artifact paths"
+  exit 1
+fi
+
 violations=()
-while IFS= read -r -d '' changed_path; do
-  if git -C "$matcher_dir" check-ignore --no-index -q -- "$changed_path"; then
-    if git check-ignore --no-index -q -- "$changed_path"; then
-      :
-    elif [[ "$?" == 1 ]]; then
-      continue
-    else
-      echo "[tool-artifacts] ERROR: could not check repository path: $changed_path"
-      exit 1
-    fi
-    match="$(git -C "$matcher_dir" check-ignore --no-index -v -- "$changed_path")"
-    violations+=("$changed_path ($match)")
-  elif [[ "$?" != 1 ]]; then
-    echo "[tool-artifacts] ERROR: could not check artifact path: $changed_path"
+while IFS= read -r -d '' rule_source; do
+  if ! IFS= read -r -d '' rule_line ||
+     ! IFS= read -r -d '' rule_pattern ||
+     ! IFS= read -r -d '' changed_path; then
+    echo "[tool-artifacts] ERROR: incomplete Git ignore result"
     exit 1
   fi
-done <"$paths_file"
+  # Verbose mode also reports a matching negation, which allows the path.
+  if [[ "$rule_pattern" == '!'* ]]; then
+    continue
+  fi
+  if git check-ignore --no-index -q -- "$changed_path"; then
+    :
+  elif [[ "$?" == 1 ]]; then
+    continue
+  else
+    echo "[tool-artifacts] ERROR: could not check repository path: $changed_path"
+    exit 1
+  fi
+  printf -v match '%s:%s:%s\t%s' "$rule_source" "$rule_line" "$rule_pattern" "$changed_path"
+  violations+=("$changed_path ($match)")
+done <"$matches_file"
 
 if (( ${#violations[@]} > 0 )); then
   echo "[tool-artifacts] ERROR: pushed commits add or modify ignored Kujo tool artifacts"
