@@ -435,7 +435,9 @@ detached spawn now performs its body and can produce effects.
   during import. Missing or stale installs therefore remain an installation
   problem rather than becoming an implicit search path. The runtime reads
   regular UTF-8 Kennel lockfiles up to 8 MiB. An unreadable, malformed, or
-  larger lockfile contributes no package search roots.
+  larger lockfile contributes no package search roots. Discovery processes
+  each canonical project once per refresh. For repeated package names, the
+  first resolvable install in lockfile order supplies that package's root.
 - For each search root Kujo checks candidates in this exact precedence order:
   - `<module_name>.kujo` (legacy flat behavior),
   - for dotted module names only, `<seg1>/<seg2>/.../<segN>.kujo` (directory-backed dotted resolution).
@@ -443,18 +445,25 @@ detached spawn now performs its body and can produce effects.
   - parent traversal (`..`) is rejected,
   - absolute/drive-prefixed paths are rejected,
   - symlink-resolved canonical targets must remain inside the active search root.
-- Import cycles are rejected with deterministic runtime diagnostics that include the full cycle chain (for example `Circular import detected: a -> b -> a`).
+- Import cycles raise a runtime error with the full cycle chain, for example
+  `Circular import detected: a -> b -> a`. At most 64 module initializers
+  may be active at once. Imports satisfied by the cache require no additional
+  initialization slot.
 - Imported module sources must be regular files and share the
   `1,048,576`-byte source limit. A runtime import above the limit reports a
   module-load error. Split larger generated modules into files within the limit.
-- Module cache behavior:
-  - cache keys are scoped by package-root context plus canonical module path,
-  - cached exports are reused only while module source metadata is unchanged,
-  - when source metadata changes (mtime/size), the module is re-evaluated and cache state is refreshed.
-  - if source metadata changes during initialization, the current evaluation is
-    returned but is not cached as the replacement source; a subsequent import
-    evaluates the replacement. This remains metadata-based freshness, not a
-    content or transitive-dependency fingerprint.
+- An existing candidate that fails path resolution reports an error. A missing
+  candidate lets resolution try the next path in the documented order.
+- A selective import resolves and loads its module once. Every symbol in that
+  statement comes from the same evaluated module. A missing symbol fails the
+  statement before any selected name is bound.
+- The module cache is scoped by package-root context and canonical module path.
+  Freshness checks use size and modification time, plus file identity and
+  change time on Unix or creation time on Windows. The loader records metadata
+  from the file handle it reads. If the source changes during the read or the
+  path changes or disappears during initialization, a successful evaluation is
+  returned for that import only. The cache tracks individual source metadata.
+  Content digests and transitive dependency invalidation are outside this contract.
 
 Example:
 

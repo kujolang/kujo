@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Resolve selective imports from a single module evaluation and bound nested initialization. Improve module cache freshness, propagate resolution errors, and avoid repeated Kennel lockfile discovery.
+
 - Reclaim dropped database leases, reject expired checkouts, roll back SQLite leases on return, and reset returned MySQL sessions.
 - Enforce the supplied CA bundle as the sole verified PostgreSQL trust store. Preserve database scalar values and report malformed SQLite text and parameter arguments.
 

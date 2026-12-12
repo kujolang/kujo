@@ -392,6 +392,12 @@ Cross-platform module-escape coverage strategy:
 - Non-Unix environments use deterministic module-name traversal hardening coverage via `runtime_security_module_loader_rejects_parent_traversal_import_name_cross_platform` (integration) plus module-loader unit contracts that reject unsafe import names before filesystem resolution.
 - This split avoids flaky Windows symlink privilege assumptions while preserving deterministic escape-boundary coverage for release gates.
 
+Module loading bounds concurrent initializer depth and the bytes read from
+each regular source file. Candidate resolution reports unexpected I/O errors
+before trying lower-precedence modules. Module cache freshness uses metadata
+from the opened source. Host filesystem isolation remains the boundary for
+concurrent changes to trusted search-root directories.
+
 ## Bounded web-data mechanisms
 
 The web-data APIs documented in STANDARD_LIBRARY.md are capability-gated before
