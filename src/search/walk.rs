@@ -88,10 +88,7 @@ pub struct WalkDiagnostic {
 
 impl WalkDiagnostic {
     fn new(error: ignore::Error, ignore: bool) -> Self {
-        Self {
-            message: error.to_string(),
-            ignore,
-        }
+        Self { message: error.to_string(), ignore }
     }
 
     fn traversal_error(error: ignore::Error, terse: bool) -> Self {
@@ -102,10 +99,7 @@ impl WalkDiagnostic {
                     .and_then(std::io::Error::get_ref)
                     .and_then(std::error::Error::source)
                 {
-                    return Self {
-                        message: format!("{}: {cause}", path.display()),
-                        ignore: false,
-                    };
+                    return Self { message: format!("{}: {cause}", path.display()), ignore: false };
                 }
             }
         }
@@ -130,9 +124,7 @@ fn types(options: &WalkOptions) -> Result<Types, String> {
                 builder.clear(name);
             }
             TypeChange::Add(definition) => {
-                builder
-                    .add_def(definition)
-                    .map_err(|error| error.to_string())?;
+                builder.add_def(definition).map_err(|error| error.to_string())?;
             }
             TypeChange::Select(name) => {
                 builder.select(name);
@@ -163,9 +155,7 @@ pub fn walk(
     } else {
         let mut overrides = OverrideBuilder::new(&cwd);
         for (glob, case_insensitive) in &options.globs {
-            overrides
-                .case_insensitive(*case_insensitive)
-                .map_err(|error| error.to_string())?;
+            overrides.case_insensitive(*case_insensitive).map_err(|error| error.to_string())?;
             overrides.add(glob).map_err(|error| error.to_string())?;
         }
         Some(overrides.build().map_err(|error| error.to_string())?)
@@ -282,20 +272,14 @@ mod tests {
         for file in ["bad.txt", "keep.txt", "bad.log", "keep.log", ".hidden"] {
             fixture(root, file, "fixture").unwrap();
         }
-        let options = WalkOptions {
-            sorted: true,
-            ..WalkOptions::default()
-        };
+        let options = WalkOptions { sorted: true, ..WalkOptions::default() };
         assert_eq!(
             selected(root, &options),
             [PathBuf::from("keep.log"), PathBuf::from("keep.txt")]
         );
         let explicit = root.join("bad.txt");
-        let found = walk(std::slice::from_ref(&explicit), &options)
-            .unwrap()
-            .next()
-            .unwrap()
-            .unwrap();
+        let found =
+            walk(std::slice::from_ref(&explicit), &options).unwrap().next().unwrap().unwrap();
         assert!(found.explicit);
         assert_eq!(found.path, explicit);
     }
@@ -327,10 +311,7 @@ mod tests {
         };
         assert_eq!(
             selected(root, &options),
-            [
-                PathBuf::from("good.kujo"),
-                PathBuf::from("nested/good.kujo")
-            ]
+            [PathBuf::from("good.kujo"), PathBuf::from("nested/good.kujo")]
         );
     }
 
@@ -344,16 +325,10 @@ mod tests {
         assert_eq!(entries.next().unwrap().unwrap().path, roots[1]);
         assert!(entries.next().is_none());
 
-        let opts = WalkOptions {
-            terse_io_errors: true,
-            ..WalkOptions::default()
-        };
+        let opts = WalkOptions { terse_io_errors: true, ..WalkOptions::default() };
         let diagnostic = walk(&roots, &opts).unwrap().next().unwrap().unwrap_err();
         let cause = fs::metadata(&roots[0]).unwrap_err();
-        assert_eq!(
-            diagnostic.message,
-            format!("{}: {cause}", roots[0].display())
-        );
+        assert_eq!(diagnostic.message, format!("{}: {cause}", roots[0].display()));
     }
 
     #[test]
@@ -368,23 +343,14 @@ mod tests {
             fixture(root, &format!("child/{file}"), "fixture").unwrap();
         }
         let child = root.join("child");
-        let options = WalkOptions {
-            sorted: true,
-            ..WalkOptions::default()
-        };
+        let options = WalkOptions { sorted: true, ..WalkOptions::default() };
         assert_eq!(selected(&child, &options), [PathBuf::from("visible.txt")]);
-        let options = WalkOptions {
-            ignore_vcs: false,
-            ..options
-        };
+        let options = WalkOptions { ignore_vcs: false, ..options };
         assert_eq!(
             selected(&child, &options),
             ["local.txt", "tracked.txt", "visible.txt"].map(PathBuf::from)
         );
-        let options = WalkOptions {
-            ignore_parent: false,
-            ..options
-        };
+        let options = WalkOptions { ignore_parent: false, ..options };
         assert_eq!(
             selected(&child, &options),
             ["local.txt", "tool.txt", "tracked.txt", "visible.txt"].map(PathBuf::from)
@@ -401,10 +367,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let name = OsStr::from_bytes(b"invalid-\xff.txt");
         fs::write(temp.path().join(name), "fixture").unwrap();
-        assert_eq!(
-            selected(temp.path(), &WalkOptions::default()),
-            [PathBuf::from(name)]
-        );
+        assert_eq!(selected(temp.path(), &WalkOptions::default()), [PathBuf::from(name)]);
     }
 
     #[cfg(unix)]
@@ -414,24 +377,16 @@ mod tests {
         let root = temp.path();
         fixture(root, "file", "fixture").unwrap();
         std::os::unix::fs::symlink(root, root.join("cycle")).unwrap();
-        assert_eq!(
-            selected(root, &WalkOptions::default()),
-            [PathBuf::from("file")]
-        );
-        let results: Vec<_> = walk(
-            &[root.to_owned()],
-            &WalkOptions {
-                follow: true,
-                ..WalkOptions::default()
-            },
-        )
-        .unwrap()
-        .collect();
-        assert!(results.iter().any(|result| result
-            .as_ref()
-            .is_err_and(|err| err.message.contains("loop"))));
-        assert!(results.iter().any(|result| result
-            .as_ref()
-            .is_ok_and(|file| file.path == root.join("file"))));
+        assert_eq!(selected(root, &WalkOptions::default()), [PathBuf::from("file")]);
+        let results: Vec<_> =
+            walk(&[root.to_owned()], &WalkOptions { follow: true, ..WalkOptions::default() })
+                .unwrap()
+                .collect();
+        assert!(results
+            .iter()
+            .any(|result| result.as_ref().is_err_and(|err| err.message.contains("loop"))));
+        assert!(results
+            .iter()
+            .any(|result| result.as_ref().is_ok_and(|file| file.path == root.join("file"))));
     }
 }
