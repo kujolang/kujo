@@ -1533,7 +1533,7 @@ pub fn handle(
                 path_values.iter().zip(content_values.iter()).enumerate()
             {
                 let path = match path_value {
-                    Value::Str(path) => path.as_ref().clone(),
+                    Value::Str(path) => Arc::clone(path),
                     _ => {
                         return Some(Value::Error(format!(
                             "async_write_files() path at index {} must be a string",
@@ -1543,7 +1543,7 @@ pub fn handle(
                 };
 
                 let content = match content_value {
-                    Value::Str(content) => content.as_ref().clone(),
+                    Value::Str(content) => Arc::clone(content),
                     _ => {
                         return Some(Value::Error(format!(
                             "async_write_files() content at index {} must be a string",
@@ -1557,14 +1557,27 @@ pub fn handle(
 
             let (tx, rx) = tokio::sync::oneshot::channel();
             let count = writes.len();
-            let effective_batch_size = concurrency_limit.min(count.max(1));
+            let effective_batch_size = if concurrency_limit == 1 {
+                1
+            } else {
+                let mut destinations = std::collections::HashSet::with_capacity(count);
+                if writes
+                    .iter()
+                    .all(|(path, _)| destinations.insert(std::path::Path::new(path.as_str())))
+                {
+                    concurrency_limit.min(count)
+                } else {
+                    // Preserve input order whenever a destination is repeated.
+                    1
+                }
+            };
 
             AsyncRuntime::spawn_task(async move {
                 let mut results = vec![Value::Null; count];
                 let mut pending = writes.into_iter().enumerate();
                 let mut in_flight = FuturesUnordered::new();
 
-                let make_write_future = |idx: usize, path: String, content: String| async move {
+                let make_write_future = |idx: usize, path: Arc<String>, content: Arc<String>| async move {
                     let write_result = tokio::fs::write(path.as_str(), content.as_str()).await;
                     (idx, path, write_result)
                 };
@@ -5752,6 +5765,31 @@ mod tests {
                 assert!(result.unwrap_err().contains("Task was cancelled"));
             }
         }
+    }
+
+    #[test]
+    fn async_write_files_orders_repeated_paths_and_keeps_distinct_results() {
+        let root = tempfile::tempdir().unwrap();
+        let repeated = root.path().join("repeated.txt");
+        let same = root.path().join(".").join("repeated.txt");
+        let distinct = root.path().join("distinct.txt");
+        let paths = [&repeated, &distinct, &same]
+            .map(|path| Value::Str(Arc::new(path.to_str().unwrap().to_owned())));
+        let contents = ["x".repeat(1024 * 1024), "separate".to_string(), "last".to_string()]
+            .map(|text| Value::Str(Arc::new(text)));
+        let args = [
+            Value::Array(Arc::new(Vec::from(paths))),
+            Value::Array(Arc::new(Vec::from(contents))),
+            Value::Int(3),
+        ];
+        let promise = handle(&mut Interpreter::new(), "async_write_files", &args).unwrap();
+        let Value::Array(results) = await_promise(promise).unwrap() else {
+            panic!("expected an array of write results");
+        };
+        assert_eq!(results.len(), 3);
+        assert!(results.iter().all(|value| matches!(value, Value::Bool(true))));
+        assert_eq!(std::fs::read(&repeated).unwrap(), b"last");
+        assert_eq!(std::fs::read(&distinct).unwrap(), b"separate");
     }
 
     #[test]

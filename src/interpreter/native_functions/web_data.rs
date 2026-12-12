@@ -250,6 +250,67 @@ fn normalize(input: &str, base: &str, opts: Json) -> Result<Value, String> {
     }
     Ok(Value::Str(Arc::new(u.to_string())))
 }
+fn write_jsonl(path: &Path, rows: &[Value], append: bool, maximum: u64) -> Result<(), String> {
+    use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt, OpenOptionsSyncExt};
+    use std::io::ErrorKind;
+
+    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let mut staged = tempfile::NamedTempFile::new_in(parent).map_err(io)?;
+    {
+        let mut writer = BoundedWriter::new(BufWriter::new(staged.as_file_mut()), maximum);
+        for row in rows {
+            serde_json::to_writer(&mut writer, &kujo_value_to_json(row)?)
+                .map_err(|error| error.to_string())?;
+            writer.write_all(b"\n").map_err(io)?;
+        }
+        writer.flush().map_err(io)?;
+    }
+    let mut staged = match staged.persist_noclobber(path) {
+        Ok(_) => return Ok(()),
+        Err(error) if append && error.error.kind() == ErrorKind::AlreadyExists => error.file,
+        Err(error) => return Err(io(error.error)),
+    };
+
+    let mut options = cap_std::fs::OpenOptions::new();
+    options.read(true).write(true).nonblock(true).follow(FollowSymlinks::No);
+    let mut file =
+        cap_std::fs::File::open_ambient_with(path, &options, cap_std::ambient_authority())
+            .map_err(io)?
+            .into_std();
+    if !file.metadata().map_err(io)?.is_file() {
+        return Err("JSONL destination must be a regular file".into());
+    }
+    fs2::FileExt::lock_exclusive(&file).map_err(io)?;
+    let length = file.metadata().map_err(io)?.len();
+    let added = staged.as_file().metadata().map_err(io)?.len();
+    let mut separator = false;
+    if length > 0 && added > 0 {
+        file.seek(SeekFrom::End(-1)).map_err(io)?;
+        let mut last = [0];
+        file.read_exact(&mut last).map_err(io)?;
+        separator = last[0] != b'\n';
+    }
+    if length.saturating_add(added).saturating_add(u64::from(separator)) > maximum {
+        return Err("output byte limit exceeded".into());
+    }
+
+    staged.as_file_mut().rewind().map_err(io)?;
+    file.seek(SeekFrom::Start(length)).map_err(io)?;
+    let result = (|| {
+        if separator {
+            file.write_all(b"\n")?;
+        }
+        std::io::copy(staged.as_file_mut(), &mut file)?;
+        Ok::<_, std::io::Error>(())
+    })();
+    if let Err(error) = result {
+        file.set_len(length)
+            .map_err(|rollback| format!("{error}; could not roll back JSONL append: {rollback}"))?;
+        return Err(io(error));
+    }
+    Ok(())
+}
+
 fn sort_key(line: &str, fields: &[String]) -> Result<Vec<String>, String> {
     let v = parse_line(line)?;
     Ok(fields
@@ -995,37 +1056,7 @@ pub fn handle(interp: &mut Interpreter, name: &str, args: &[Value]) -> Option<Va
                     _ => return Err("append must be boolean".into()),
                 };
                 let max = size(&args[3], FILE_MAX)?;
-                let mut opts = OpenOptions::new();
-                opts.write(true);
-                if append {
-                    opts.append(true).create(true);
-                } else {
-                    opts.create_new(true);
-                }
-                #[cfg(unix)]
-                {
-                    use std::os::unix::fs::OpenOptionsExt;
-                    opts.mode(0o600).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-                }
-                if path.symlink_metadata().is_ok_and(|m| !m.is_file()) {
-                    return Err("expected regular JSONL destination".into());
-                }
-                let file = opts.open(path).map_err(io)?;
-                let metadata = file.metadata().map_err(io)?;
-                if !metadata.is_file() {
-                    return Err("JSONL destination must be a regular file".into());
-                }
-                let len = metadata.len();
-                if len > max {
-                    return Err("output byte limit exceeded".into());
-                }
-                let mut w = BoundedWriter::new(BufWriter::new(file), max - len);
-                for row in rows.iter() {
-                    serde_json::to_writer(&mut w, &kujo_value_to_json(row)?)
-                        .map_err(|e| e.to_string())?;
-                    w.write_all(b"\n").map_err(io)?
-                }
-                w.flush().map_err(io)?;
+                write_jsonl(path, rows, append, max)?;
                 Ok(Value::Bool(true))
             }
             "jsonl_sort" => {
@@ -1083,6 +1114,47 @@ mod tests {
             v => kujo_value_to_json(&v),
         }
     }
+    #[test]
+    fn jsonl_write_validates_whole_batch_before_publication_or_append() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("data.jsonl");
+        let rows = [Value::Int(1), Value::Int(2)];
+        assert!(write_jsonl(&path, &rows, false, 3).is_err());
+        assert!(!path.exists());
+        assert!(write_jsonl(&path, &[Value::Int(1), Value::bytes(vec![0])], false, 100).is_err());
+        assert!(!path.exists());
+
+        fs::write(&path, b"0").unwrap();
+        assert!(write_jsonl(&path, &rows, true, 5).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"0");
+        write_jsonl(&path, &rows, true, 6).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"0\n1\n2\n");
+        assert!(write_jsonl(&path, &rows, false, 10).is_err());
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn concurrent_jsonl_appends_respect_the_shared_total_limit() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("data.jsonl");
+        fs::write(&path, b"0\n").unwrap();
+        let barrier = std::sync::Barrier::new(2);
+        let outcomes = std::thread::scope(|scope| {
+            let append = |value| {
+                let path = &path;
+                let barrier = &barrier;
+                scope.spawn(move || {
+                    barrier.wait();
+                    write_jsonl(path, &[Value::Int(value)], true, 4).is_ok()
+                })
+            };
+            [append(1), append(2)].map(|thread| thread.join().unwrap())
+        });
+        assert_ne!(outcomes[0], outcomes[1]);
+        let content = fs::read(&path).unwrap();
+        assert!(content == b"0\n1\n" || content == b"0\n2\n");
+    }
+
     #[test]
     fn url_components_reports_tuple_and_opaque_origins() {
         for (url, origin) in [
