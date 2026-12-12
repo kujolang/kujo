@@ -342,3 +342,23 @@ fn interrupts_cancel_active_helper_process_groups() {
         assert!(!directory.join("descendant-finished").exists());
     }
 }
+
+#[test]
+fn parallel_output_preserves_complete_records_after_spool_rollover() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    for name in ["first", "second", "third", "fourth"] {
+        std::fs::write(root.join(name), format!("{name} needle\n").repeat(20_000)).unwrap();
+    }
+    let names = ["first", "second", "third", "fourth"];
+    let run = |threads| {
+        let args: Vec<_> = [threads, "-Fn", "needle"].into_iter().chain(names).collect();
+        let output = search(root, &args, None);
+        assert!(output.status.success(), "{:?}", output.stderr);
+        assert!(output.stderr.is_empty());
+        output.stdout
+    };
+    let serial = run("-j1");
+    assert!(serial.len() > 4 * 128 * 1024);
+    assert_eq!(serial, run("-j4"));
+}
