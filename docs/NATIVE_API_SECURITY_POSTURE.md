@@ -401,8 +401,10 @@ regular-file readers reject symlinks and, on Unix, use O_NOFOLLOW/O_NONBLOCK and
 compare pre-open/open-handle identity. Windows readers reject reparse symlinks at
 preflight but are not an OS sandbox; hostile concurrent directory substitution
 requires external filesystem isolation. Temporary output publishes without replacing
-an existing entry. JSONL appends are intended for caller-owned staging and are not
-transactional. XML disallows DTD/entity declarations and bounds expanded gzip data.
+an existing entry. JSONL validates staged batches before appending and uses an
+exclusive file lock to coordinate Kujo writers. Existing-file appends can expose
+an in-progress batch to unlocked readers and can be interrupted by process exit.
+XML disallows DTD/entity declarations and bounds expanded gzip data.
 
 Explicit DNS-pinned or deny-private HTTP clients disable ambient proxy discovery.
 A proxy could otherwise resolve the hostname independently, bypassing the pinned

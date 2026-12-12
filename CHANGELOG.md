@@ -6,6 +6,10 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Preserve source data when file-copy paths refer to the same file, and order repeated async batch writes by input position.
+- Validate JSONL batches before writing, enforce total limits across concurrent Kujo appends, and separate unterminated records before appending.
+- Stream ZIP inputs with bounded memory and reject directory cycles and attempts to add the output archive as an input.
+
 - Verify fixture exit codes, capture output within limits, run fixtures in filename order, and report snapshot read and write failures.
 - Stage DocGen artifacts before publication and refuse symbolic-link output destinations.
 - Read TLS certificates and keys through bounded file handles, and report the actual static-server listen URL.
