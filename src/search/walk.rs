@@ -252,20 +252,32 @@ pub fn walk(
     Ok(diagnostics.into_iter().map(Err).chain(selected))
 }
 
-pub(super) fn walk_parallel(
+pub(super) fn walk_parallel<V>(
     roots: &[PathBuf],
     options: &WalkOptions,
     threads: usize,
-    visitor: impl Fn(Result<SearchFile, WalkDiagnostic>) -> WalkState + Sync,
-) -> Result<(), String> {
+    should_stop: impl Fn() -> bool + Sync,
+    mut make_visitor: impl FnMut() -> V,
+) -> Result<(), String>
+where
+    V: FnMut(Result<SearchFile, WalkDiagnostic>) -> WalkState + Send,
+{
     let (mut builder, diagnostics) = prepare_walk(roots, options)?;
-    for error in diagnostics {
-        if visitor(Err(error)) == WalkState::Quit {
-            return Ok(());
+    if !diagnostics.is_empty() {
+        let mut visitor = make_visitor();
+        for error in diagnostics {
+            if visitor(Err(error)) == WalkState::Quit {
+                return Ok(());
+            }
         }
     }
     builder.threads(threads).build_parallel().run(|| {
-        Box::new(|result| {
+        let mut visitor = make_visitor();
+        let should_stop = &should_stop;
+        Box::new(move |result| {
+            if should_stop() {
+                return WalkState::Quit;
+            }
             let entry = match result {
                 Ok(entry) => entry,
                 Err(error) => {
