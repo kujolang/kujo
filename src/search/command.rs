@@ -202,6 +202,7 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
         config.search_zip,
         preserve_binary_layout,
         encoding != Some("none"),
+        config.max_bytes,
     )?;
     let color = match config.color.as_deref() {
         Some("always" | "ansi") => true,

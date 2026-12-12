@@ -122,6 +122,8 @@ pub(super) struct SearchInputs {
     pre_globs: Override,
     compressed: bool,
     probe_compression_magic: bool,
+    #[cfg(unix)]
+    native_compression: NativeCompression,
     preserve_binary_layout: bool,
     sniff_bom: bool,
 }
@@ -133,7 +135,10 @@ impl SearchInputs {
         compressed: bool,
         preserve_binary_layout: bool,
         sniff_bom: bool,
+        max_bytes: Option<u64>,
     ) -> io::Result<Self> {
+        #[cfg(not(unix))]
+        let _ = max_bytes;
         let pre_globs = if pre_globs.is_empty() {
             Override::empty()
         } else {
@@ -152,6 +157,8 @@ impl SearchInputs {
             pre_globs,
             compressed,
             probe_compression_magic,
+            #[cfg(unix)]
+            native_compression: NativeCompression::new(compressed && max_bytes.is_none()),
             preserve_binary_layout,
             sniff_bom,
         })
@@ -180,6 +187,12 @@ impl SearchInputs {
                 })
             });
             if let Some(codec) = named {
+                #[cfg(unix)]
+                if let Some(decoded) =
+                    self.native_compression.decode(codec, &mut file, metadata.len())?
+                {
+                    return Ok((SearchInput::Plain(Box::new(io::Cursor::new(decoded))), false));
+                }
                 if let Some(decoded) = codec.open(&file)? {
                     return Ok((SearchInput::Transform(decoded), false));
                 }
@@ -220,6 +233,71 @@ impl SearchInputs {
         };
         Ok((input, preserve_binary_layout))
     }
+}
+
+#[cfg(unix)]
+struct NativeCompression {
+    gzip: bool,
+    zstd: bool,
+}
+
+#[cfg(unix)]
+impl NativeCompression {
+    fn new(enabled: bool) -> Self {
+        Self {
+            gzip: enabled && std::env::var_os("GZIP").is_none() && system_decoder("gzip"),
+            zstd: enabled && system_decoder("zstd"),
+        }
+    }
+
+    fn decode(&self, codec: &Codec, file: &mut File, length: u64) -> io::Result<Option<Vec<u8>>> {
+        const MAX_INPUT: u64 = 256 * 1024;
+        const MAX_OUTPUT: u64 = 1024 * 1024;
+        if length == 0 || length > MAX_INPUT {
+            return Ok(None);
+        }
+        let mut decoded = Vec::new();
+        let mut input = (&mut *file).take(MAX_INPUT + 1);
+        let result = match codec.program {
+            "gzip" if self.gzip => flate2::read::MultiGzDecoder::new(&mut input)
+                .take(MAX_OUTPUT + 1)
+                .read_to_end(&mut decoded),
+            "zstd" if self.zstd => zstd::stream::read::Decoder::new(&mut input)
+                .and_then(|decoder| decoder.take(MAX_OUTPUT + 1).read_to_end(&mut decoded)),
+            _ => return Ok(None),
+        };
+        if result.is_ok()
+            && input.limit() != 0
+            && decoded.len() as u64 <= MAX_OUTPUT
+            && memchr::memchr(0, &decoded).is_none()
+        {
+            return Ok(Some(decoded));
+        }
+        // Let the configured helper reproduce its exit status and diagnostics
+        // for corrupt or unsupported streams. Keep binary input's chunk layout.
+        file.rewind()?;
+        Ok(None)
+    }
+}
+
+#[cfg(unix)]
+fn system_decoder(program: &str) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+
+    let Some(path) = std::env::var_os("PATH") else {
+        return false;
+    };
+    // A caller's custom executable takes precedence over the system codec.
+    for directory in std::env::split_paths(&path) {
+        let candidate = directory.join(program);
+        if candidate
+            .metadata()
+            .is_ok_and(|metadata| metadata.is_file() && metadata.permissions().mode() & 0o111 != 0)
+        {
+            return directory == Path::new("/usr/bin") || directory == Path::new("/bin");
+        }
+    }
+    false
 }
 
 fn starts_with_bom(file: &mut File) -> io::Result<bool> {
@@ -788,7 +866,7 @@ mod tests {
         std::fs::write(&path, bytes).unwrap();
 
         for compressed in [false, true] {
-            let inputs = SearchInputs::new(None, &[], compressed, true, true).unwrap();
+            let inputs = SearchInputs::new(None, &[], compressed, true, true, None).unwrap();
             let (mut input, preserve_layout) = inputs.open(&path, false).unwrap();
             assert_eq!(preserve_layout, !compressed);
             let mut output = Vec::new();
