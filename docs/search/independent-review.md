@@ -119,3 +119,18 @@ searched helper output. These concerns apply to the explicitly selected
 transform path. Release qualification requires bounded diagnostic retention,
 process-tree cleanup, and executable early-close tests that preserve
 diagnostic-bearing helper failures.
+
+
+## Follow-up helper review
+
+The subsequent implementation preserves matching output on a diagnostic-bearing
+early helper exit, retains at most 16 KiB of stderr, and uses an owned Unix
+process group or Windows Job Object. The Unix implementation snapshots
+queued pipe bytes once the leader is reaped. Four independent macOS checks
+with attached or detached children holding one or both pipes completed in
+roughly 0.1 seconds, while the children were set to sleep for 1.7 seconds.
+Unix signal contracts verified SIGINT and SIGTERM cleanup.
+
+A trusted helper can deliberately create a separate Unix session. Those
+descendants remain beyond process-group cleanup. A long-running helper can
+also delay broken-pipe detection until its parallel output batch completes.

@@ -6,6 +6,9 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add search color styles and hyperlinks, generated help and shell completions, debug and trace diagnostics, and the remaining pattern, context and output flag families.
+- Bound external search helper diagnostics and preserve match output on early helper failure. Reduce repeated record scans and writes during plain dense-output searches.
+
 - Preserve binary match bytes in search JSON, honor Unicode byte-order marks ahead of named encodings, and select implicit piped input by handle type.
 
 - Bound native search context and collected metadata. The search CLI adds compressed-file input, explicit preprocessors, timestamp sorting, zero counts, output field separators and Unicode-aware long-line previews. Default regex searches can skip records that lack a required match prefix.

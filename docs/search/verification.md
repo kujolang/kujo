@@ -1,6 +1,7 @@
 # Native search verification
 
-See the [continuation report](continuation.md) for the expanded CLI profile,
+See the [completion pass](completion-pass.md) for the latest flag and
+helper changes. See the [continuation report](continuation.md) for the expanded CLI profile,
 native retention fix and platform qualification. The measurements below
 describe the initial implementation.
 
