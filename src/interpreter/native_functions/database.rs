@@ -90,14 +90,29 @@ macro_rules! lock_connection_or_error {
     };
 }
 
-fn map_sqlite_value(value: rusqlite::types::Value) -> Value {
+fn sqlite_parameter(value: &Value) -> rusqlite::types::ToSqlOutput<'_> {
+    use rusqlite::types::{ToSqlOutput, ValueRef};
+
     match value {
-        rusqlite::types::Value::Integer(number) => Value::Int(number),
-        rusqlite::types::Value::Real(number) => Value::Float(number),
-        rusqlite::types::Value::Text(text) => Value::Str(Arc::new(text)),
-        rusqlite::types::Value::Null => Value::Null,
-        rusqlite::types::Value::Blob(_) => Value::Str(Arc::new("[blob]".to_string())),
+        Value::Str(text) => ToSqlOutput::Borrowed(ValueRef::Text(text.as_bytes())),
+        Value::Int(number) => (*number).into(),
+        Value::Float(number) => (*number).into(),
+        Value::Bool(flag) => (*flag).into(),
+        Value::Null => ToSqlOutput::Borrowed(ValueRef::Null),
+        other => ToSqlOutput::Owned(format!("{other:?}").into()),
     }
+}
+
+fn map_sqlite_value(value: rusqlite::types::ValueRef<'_>) -> Result<Value, std::str::Utf8Error> {
+    use rusqlite::types::ValueRef;
+
+    Ok(match value {
+        ValueRef::Integer(number) => Value::Int(number),
+        ValueRef::Real(number) => Value::Float(number),
+        ValueRef::Text(text) => Value::Str(Arc::new(std::str::from_utf8(text)?.to_owned())),
+        ValueRef::Null => Value::Null,
+        ValueRef::Blob(_) => Value::Str(Arc::new("[blob]".to_string())),
+    })
 }
 
 fn map_mysql_value(value: mysql_async::Value) -> Value {
@@ -107,8 +122,10 @@ fn map_mysql_value(value: mysql_async::Value) -> Value {
             String::from_utf8(bytes).map(|v| Value::Str(Arc::new(v))).unwrap_or(Value::Null)
         }
         mysql_async::Value::Int(number) => Value::Int(number),
-        mysql_async::Value::UInt(number) => Value::Int(number as i64),
-        mysql_async::Value::Float(number) => Value::Int(number as i64),
+        mysql_async::Value::UInt(number) => i64::try_from(number)
+            .map(Value::Int)
+            .unwrap_or_else(|_| Value::Str(Arc::new(number.to_string()))),
+        mysql_async::Value::Float(number) => Value::Float(f64::from(number)),
         mysql_async::Value::Double(number) => Value::Float(number),
         mysql_async::Value::Date(year, month, day, hour, minute, second, micro) => {
             Value::Str(Arc::new(format!(
@@ -328,38 +345,25 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
 
             if let Some(Value::Database { connection, db_type, .. }) = arg_values.first() {
                 if let Some(Value::Str(sql)) = arg_values.get(1) {
-                    let params = arg_values.get(2);
+                    let params = match arg_values.get(2) {
+                        Some(Value::Array(params)) => Some(params.as_slice()),
+                        Some(_) => {
+                            return Some(Value::Error(
+                                "db_execute optional params argument must be an array".to_string(),
+                            ));
+                        }
+                        None => None,
+                    };
                     match (connection, db_type.as_str()) {
                         (DatabaseConnection::Sqlite(connection), "sqlite") => {
                             let connection =
                                 lock_connection_or_error!(connection, "database.connection");
-                            let execute_result = if let Some(Value::Array(param_arr)) = params {
-                                let param_values: Vec<Box<dyn rusqlite::ToSql>> = param_arr
-                                    .iter()
-                                    .map(|value| match value {
-                                        Value::Str(text) => Box::new(text.as_ref().to_string())
-                                            as Box<dyn rusqlite::ToSql>,
-                                        Value::Int(number) => {
-                                            Box::new(*number) as Box<dyn rusqlite::ToSql>
-                                        }
-                                        Value::Float(number) => {
-                                            Box::new(*number) as Box<dyn rusqlite::ToSql>
-                                        }
-                                        Value::Bool(flag) => {
-                                            Box::new(*flag) as Box<dyn rusqlite::ToSql>
-                                        }
-                                        Value::Null => Box::new(rusqlite::types::Null)
-                                            as Box<dyn rusqlite::ToSql>,
-                                        other => Box::new(format!("{:?}", other))
-                                            as Box<dyn rusqlite::ToSql>,
-                                    })
-                                    .collect();
-                                let params_refs: Vec<&dyn rusqlite::ToSql> =
-                                    param_values.iter().map(|value| value.as_ref()).collect();
-                                connection.execute(sql.as_ref(), params_refs.as_slice())
-                            } else {
-                                connection.execute(sql.as_ref(), [])
-                            };
+                            let execute_result = connection.execute(
+                                sql.as_ref(),
+                                rusqlite::params_from_iter(
+                                    params.unwrap_or_default().iter().map(sqlite_parameter),
+                                ),
+                            );
 
                             match execute_result {
                                 Ok(rows_affected) => Value::Int(rows_affected as i64),
@@ -371,7 +375,7 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
                         (DatabaseConnection::Postgres(client), "postgres") => {
                             let client = Arc::clone(client);
                             let sql = Arc::clone(sql);
-                            let postgres_params = if let Some(Value::Array(param_arr)) = params {
+                            let postgres_params = if let Some(param_arr) = params {
                                 postgres_parameters(param_arr)
                             } else {
                                 Vec::new()
@@ -405,7 +409,7 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
                                 lock_connection_or_error!(connection, "database.connection_mut");
                             let connection = &mut *connection;
                             {
-                                let execute_result = if let Some(Value::Array(param_arr)) = params {
+                                let execute_result = if let Some(param_arr) = params {
                                     let mysql_params: Vec<mysql_async::Value> =
                                         param_arr.iter().map(to_mysql_value).collect();
                                     AsyncRuntime::block_on(async {
@@ -450,39 +454,19 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
 
             if let Some(Value::Database { connection, db_type, .. }) = arg_values.first() {
                 if let Some(Value::Str(sql)) = arg_values.get(1) {
-                    let params = arg_values.get(2);
+                    let params = match arg_values.get(2) {
+                        Some(Value::Array(params)) => Some(params.as_slice()),
+                        Some(_) => {
+                            return Some(Value::Error(
+                                "db_query optional params argument must be an array".to_string(),
+                            ));
+                        }
+                        None => None,
+                    };
                     match (connection, db_type.as_str()) {
                         (DatabaseConnection::Sqlite(connection), "sqlite") => {
                             let connection =
                                 lock_connection_or_error!(connection, "database.connection");
-
-                            let param_values: Vec<Box<dyn rusqlite::ToSql>> =
-                                if let Some(Value::Array(param_arr)) = params {
-                                    param_arr
-                                        .iter()
-                                        .map(|value| match value {
-                                            Value::Str(text) => Box::new(text.as_ref().to_string())
-                                                as Box<dyn rusqlite::ToSql>,
-                                            Value::Int(number) => {
-                                                Box::new(*number) as Box<dyn rusqlite::ToSql>
-                                            }
-                                            Value::Float(number) => {
-                                                Box::new(*number) as Box<dyn rusqlite::ToSql>
-                                            }
-                                            Value::Bool(flag) => {
-                                                Box::new(*flag) as Box<dyn rusqlite::ToSql>
-                                            }
-                                            Value::Null => Box::new(rusqlite::types::Null)
-                                                as Box<dyn rusqlite::ToSql>,
-                                            other => Box::new(format!("{:?}", other))
-                                                as Box<dyn rusqlite::ToSql>,
-                                        })
-                                        .collect()
-                                } else {
-                                    Vec::new()
-                                };
-                            let params_refs: Vec<&dyn rusqlite::ToSql> =
-                                param_values.iter().map(|value| value.as_ref()).collect();
 
                             let mut stmt = match connection.prepare(sql.as_ref()) {
                                 Ok(statement) => statement,
@@ -494,14 +478,11 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
                                 }
                             };
 
-                            let column_names: Vec<String> =
-                                stmt.column_names().map(str::to_owned).collect();
-
-                            let query_result = if params_refs.is_empty() {
-                                stmt.query([])
-                            } else {
-                                stmt.query(params_refs.as_slice())
-                            };
+                            let column_names: Vec<Arc<str>> =
+                                stmt.column_names().map(Arc::from).collect();
+                            let query_result = stmt.query(rusqlite::params_from_iter(
+                                params.unwrap_or_default().iter().map(sqlite_parameter),
+                            ));
 
                             let mut rows = match query_result {
                                 Ok(rows) => rows,
@@ -519,11 +500,21 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
                                     Ok(Some(row)) => {
                                         let mut row_dict = DictMap::default();
                                         for (index, col_name) in column_names.iter().enumerate() {
-                                            let value = row
-                                                .get::<_, rusqlite::types::Value>(index)
-                                                .map(map_sqlite_value)
-                                                .unwrap_or(Value::Null);
-                                            row_dict.insert(col_name.clone().into(), value);
+                                            let value = match row.get_ref(index) {
+                                                Ok(value) => map_sqlite_value(value)
+                                                    .map_err(|error| error.to_string()),
+                                                Err(error) => Err(error.to_string()),
+                                            };
+                                            match value {
+                                                Ok(value) => {
+                                                    row_dict.insert(Arc::clone(col_name), value)
+                                                }
+                                                Err(error) => {
+                                                    return Some(Value::Error(format!(
+                                                        "SQLite column '{col_name}': {error}"
+                                                    )))
+                                                }
+                                            };
                                         }
                                         results.push(Value::Dict(Arc::new(row_dict)));
                                     }
@@ -542,7 +533,7 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
                         (DatabaseConnection::Postgres(client), "postgres") => {
                             let client = Arc::clone(client);
                             let sql = Arc::clone(sql);
-                            let postgres_params = if let Some(Value::Array(param_arr)) = params {
+                            let postgres_params = if let Some(param_arr) = params {
                                 postgres_parameters(param_arr)
                             } else {
                                 Vec::new()
@@ -571,10 +562,14 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
                                             let value = if let Ok(v) = row.try_get::<_, i32>(index)
                                             {
                                                 Value::Int(v as i64)
+                                            } else if let Ok(v) = row.try_get::<_, i16>(index) {
+                                                Value::Int(i64::from(v))
                                             } else if let Ok(v) = row.try_get::<_, i64>(index) {
                                                 Value::Int(v)
                                             } else if let Ok(v) = row.try_get::<_, f64>(index) {
                                                 Value::Float(v)
+                                            } else if let Ok(v) = row.try_get::<_, f32>(index) {
+                                                Value::Float(f64::from(v))
                                             } else if let Ok(v) = row.try_get::<_, String>(index) {
                                                 Value::Str(Arc::new(v))
                                             } else if let Ok(v) = row.try_get::<_, bool>(index) {
@@ -601,7 +596,7 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
                                 let query_result: Result<
                                     Vec<mysql_async::Row>,
                                     mysql_async::Error,
-                                > = if let Some(Value::Array(param_arr)) = params {
+                                > = if let Some(param_arr) = params {
                                     let mysql_params: Vec<mysql_async::Value> =
                                         param_arr.iter().map(to_mysql_value).collect();
                                     AsyncRuntime::block_on(async {
@@ -1169,6 +1164,65 @@ mod tests {
     fn bundled_sqlite_includes_the_wal_restart_fix() {
         // RUSTSEC-2026-0459 was fixed in upstream SQLite 3.54.0.
         assert!(rusqlite::version_number() >= 3_054_000, "linked SQLite: {}", rusqlite::version());
+    }
+
+    #[test]
+    fn sqlite_queries_borrow_blob_bytes_and_report_invalid_text() {
+        let db = handle("db_connect", &[str_value("sqlite"), str_value(":memory:")]).unwrap();
+        let values = Value::Array(Arc::new(vec![
+            str_value("example"),
+            Value::Int(8),
+            Value::Float(1.25),
+            Value::Bool(true),
+            Value::Null,
+        ]));
+        let output = handle("db_query", &[db.clone(), str_value(
+            "SELECT ? AS text, ? AS int, ? AS real, ? AS boolean, ? AS nil, zeroblob(3) AS binary"
+        ), values]).unwrap();
+        let Value::Array(rows) = output else {
+            panic!("query failed: {output:?}");
+        };
+        let Value::Dict(row) = &rows[0] else {
+            panic!("expected a row");
+        };
+        assert!(matches!(&row["text"], Value::Str(s) if s.as_str() == "example"));
+        assert!(matches!(row["int"], Value::Int(8)));
+        assert!(matches!(row["real"], Value::Float(1.25)));
+        assert!(matches!(row["boolean"], Value::Int(1)));
+        assert!(matches!(row["nil"], Value::Null));
+        assert!(matches!(&row["binary"], Value::Str(s) if s.as_str() == "[blob]"));
+
+        let invalid =
+            handle("db_query", &[db.clone(), str_value("SELECT CAST(x'80' AS TEXT) AS text")])
+                .unwrap();
+        assert!(
+            matches!(invalid, Value::Error(message) if message.contains("SQLite column 'text'") && message.contains("utf-8"))
+        );
+        let valid = handle("db_query", &[db, str_value("SELECT 1")]).unwrap();
+        assert!(matches!(valid, Value::Array(_)));
+    }
+
+    #[test]
+    fn query_and_execute_reject_non_array_parameters_before_sql() {
+        let db = handle("db_connect", &[str_value("sqlite"), str_value(":memory:")]).unwrap();
+        for name in ["db_execute", "db_query"] {
+            let result =
+                handle(name, &[db.clone(), str_value("CREATE TABLE records(value)"), Value::Null])
+                    .unwrap();
+            assert!(
+                matches!(result, Value::Error(message) if message.contains("must be an array"))
+            );
+        }
+        let result = handle("db_execute", &[db, str_value("CREATE TABLE records(value)")]).unwrap();
+        assert!(matches!(result, Value::Int(_)));
+    }
+
+    #[test]
+    fn mysql_scalar_conversion_preserves_fraction_and_large_unsigned_values() {
+        assert!(matches!(map_mysql_value(mysql_async::Value::Float(1.25)), Value::Float(1.25)));
+        assert!(matches!(map_mysql_value(mysql_async::Value::UInt(7)), Value::Int(7)));
+        assert!(matches!(map_mysql_value(mysql_async::Value::UInt(u64::MAX)),
+            Value::Str(text) if text.as_str() == "18446744073709551615"));
     }
 
     #[test]
