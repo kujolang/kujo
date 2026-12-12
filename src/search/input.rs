@@ -214,7 +214,7 @@ impl SearchInputs {
         {
             // Serve the decoder's initial three-byte read from the same OS
             // read as the payload, while preserving its chunk boundaries.
-            SearchInput::SmallFile(BufReader::with_capacity(SMALL_FILE_READ_AHEAD, file))
+            SearchInput::SmallFile(file)
         } else {
             SearchInput::File(file)
         };
@@ -328,14 +328,65 @@ pub(super) fn resolve_program(program: &OsStr) -> io::Result<std::path::PathBuf>
 pub(super) enum SearchInput<'a> {
     Plain(Box<dyn Read + 'a>),
     File(File),
-    SmallFile(BufReader<File>),
+    SmallFile(File),
+    ReadAhead(BufReader<File>),
     Transform(ProcessInput),
 }
 
 impl SearchInput<'_> {
+    pub(super) fn small_literal_match(
+        &mut self,
+        search: impl FnOnce(&[u8]) -> bool,
+    ) -> io::Result<Option<bool>> {
+        let Self::SmallFile(file) = self else {
+            return Ok(None);
+        };
+        // The extra byte detects growth beyond the read-ahead budget.
+        let mut bytes = [0; SMALL_FILE_READ_AHEAD + 1];
+        let length = loop {
+            match file.read(&mut bytes) {
+                Ok(length) => break length,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(error),
+            }
+        };
+        let bytes = &bytes[..length];
+        let bom = bytes.starts_with(b"\xef\xbb\xbf")
+            || bytes.starts_with(b"\xff\xfe")
+            || bytes.starts_with(b"\xfe\xff");
+        if length > SMALL_FILE_READ_AHEAD || bom {
+            file.rewind()?;
+            return Ok(None);
+        }
+        if length != 0 {
+            let mut extra = [0];
+            loop {
+                match file.read(&mut extra) {
+                    Ok(0) => break,
+                    Ok(_) => {
+                        file.rewind()?;
+                        return Ok(None);
+                    }
+                    Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(error) => return Err(error),
+                }
+            }
+        }
+        Ok(Some(search(bytes)))
+    }
+
+    pub(super) fn with_read_ahead(self) -> Self {
+        match self {
+            Self::SmallFile(file) => {
+                Self::ReadAhead(BufReader::with_capacity(SMALL_FILE_READ_AHEAD, file))
+            }
+            input => input,
+        }
+    }
+
     pub(super) fn finish(&mut self) -> io::Result<()> {
         match self {
-            Self::Plain(_) | Self::File(_) | Self::SmallFile(_) => Ok(()),
+            Self::Plain(_) | Self::File(_) | Self::SmallFile(_) | Self::ReadAhead(_) => Ok(()),
             Self::Transform(process) => process.close(false),
         }
     }
@@ -358,8 +409,8 @@ impl Read for SearchInput<'_> {
         }
         match self {
             Self::Plain(reader) => reader.read(output),
-            Self::File(file) => file.read(output),
-            Self::SmallFile(file) => file.read(output),
+            Self::File(file) | Self::SmallFile(file) => file.read(output),
+            Self::ReadAhead(file) => file.read(output),
             Self::Transform(process) => process.read(output),
         }
     }

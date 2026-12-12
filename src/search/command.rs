@@ -763,6 +763,30 @@ fn search_file(
             && matches!(config.encoding.as_deref(), None | Some("auto"));
         inputs.open(&file.path, allow_read_ahead)?
     };
+    if matches!(config.output, Output::FilesWithMatches | Output::FilesWithoutMatch)
+        && !config.stats
+        && !config.invert
+        && !config.crlf
+        && !config.null_data
+        && !config.binary
+    {
+        if let Some(search) = matcher.plain_literal_matcher() {
+            if let Some(matched) =
+                source.small_literal_match(|bytes| search(bytes, !config.text))?
+            {
+                if input::termination_status().is_some() {
+                    return Ok(Outcome::default());
+                }
+                let found = matched != (config.output == Output::FilesWithoutMatch);
+                let printed = found && !config.quiet;
+                if printed {
+                    write_path(out, file, config, format.color)?;
+                }
+                return Ok(Outcome { found, printed, ..Outcome::default() });
+            }
+        }
+    }
+    let mut source = source.with_read_ahead();
     let failed_transform = |error: io::Error, printed| {
         if !config.no_messages {
             eprintln!("rg: {}: {error}", file.path.display());
