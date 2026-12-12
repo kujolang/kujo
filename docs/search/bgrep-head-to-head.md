@@ -1,5 +1,8 @@
 # Kujo and Blood bgrep head-to-head
 
+The follow-up measures dense output after reducing queue depth.
+[Dense parallel search benchmarks](dense-output-queue.md)
+
 ## Comparison
 
 Blood's published repository comparisons use bgrep 0.1.5 and ripgrep 16
