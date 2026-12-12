@@ -126,24 +126,32 @@ pub fn tokenize_with_file(
     source: &str,
     file: Option<&str>,
 ) -> Result<Vec<Token>, Vec<LexerDiagnostic>> {
-    tokenize_with_diagnostics_and_file(source, file, None).into_result()
+    tokenize_with_diagnostics_and_file(source, file, None, None).into_result()
 }
 
 pub fn tokenize_with_diagnostics(source: &str) -> LexOutput {
-    tokenize_with_diagnostics_and_file(source, None, None)
+    tokenize_with_diagnostics_and_file(source, None, None, None)
 }
 
 pub(crate) fn tokenize_with_string_ends(
     source: &str,
     string_ends: &mut Vec<usize>,
 ) -> Result<Vec<Token>, Vec<LexerDiagnostic>> {
-    tokenize_with_diagnostics_and_file(source, None, Some(string_ends)).into_result()
+    tokenize_with_diagnostics_and_file(source, None, Some(string_ends), None).into_result()
+}
+
+/// Return source spans that formatting must copy verbatim, including comments.
+pub(crate) fn formatting_spans(source: &str) -> Vec<std::ops::Range<usize>> {
+    let mut spans = Vec::new();
+    tokenize_with_diagnostics_and_file(source, None, None, Some(&mut spans));
+    spans
 }
 
 fn tokenize_with_diagnostics_and_file(
     source: &str,
     file: Option<&str>,
     mut string_ends: Option<&mut Vec<usize>>,
+    mut formatting_spans: Option<&mut Vec<std::ops::Range<usize>>>,
 ) -> LexOutput {
     let chars: Vec<char> = source.chars().collect();
     let mut offsets = Vec::with_capacity(chars.len());
@@ -211,6 +219,16 @@ fn tokenize_with_diagnostics_and_file(
         }
     }
 
+    fn skip_line_comment(chars: &[char], idx: &mut usize, line: &mut usize, col: &mut usize) {
+        while let Some(ch) = peek(chars, *idx) {
+            if matches!(ch, '\n' | '\r') {
+                break;
+            }
+            bump(chars, idx);
+            advance_position(ch, line, col);
+        }
+    }
+
     while let Some(c) = peek(&chars, idx) {
         match c {
             ' ' | '\t' => {
@@ -246,15 +264,10 @@ fn tokenize_with_diagnostics_and_file(
                 );
             }
             '#' => {
-                while let Some(ch) = peek(&chars, idx) {
-                    bump(&chars, &mut idx);
-                    advance_position(ch, &mut line, &mut col);
-                    if ch == '\n' || ch == '\r' {
-                        if ch == '\r' && peek(&chars, idx) == Some('\n') {
-                            bump(&chars, &mut idx);
-                        }
-                        break;
-                    }
+                let start = current_offset(&offsets, idx, source.len());
+                skip_line_comment(&chars, &mut idx, &mut line, &mut col);
+                if let Some(spans) = formatting_spans.as_deref_mut() {
+                    spans.push(start..current_offset(&offsets, idx, source.len()));
                 }
             }
             '"' => {
@@ -433,6 +446,9 @@ fn tokenize_with_diagnostics_and_file(
                     }
                 }
 
+                if let Some(spans) = formatting_spans.as_deref_mut() {
+                    spans.push(start_offset..current_offset(&offsets, idx, source.len()));
+                }
                 if !string_error {
                     let kind = if has_interpolation {
                         if !current_text.is_empty() {
@@ -832,18 +848,13 @@ fn tokenize_with_diagnostics_and_file(
                             file,
                         );
                     }
+                    if let Some(spans) = formatting_spans.as_deref_mut() {
+                        spans.push(start_offset..current_offset(&offsets, idx, source.len()));
+                    }
                 } else if peek(&chars, idx) == Some('/') {
-                    bump(&chars, &mut idx);
-                    advance_position('/', &mut line, &mut col);
-                    while let Some(ch) = peek(&chars, idx) {
-                        bump(&chars, &mut idx);
-                        advance_position(ch, &mut line, &mut col);
-                        if ch == '\n' || ch == '\r' {
-                            if ch == '\r' && peek(&chars, idx) == Some('\n') {
-                                bump(&chars, &mut idx);
-                            }
-                            break;
-                        }
+                    skip_line_comment(&chars, &mut idx, &mut line, &mut col);
+                    if let Some(spans) = formatting_spans.as_deref_mut() {
+                        spans.push(start_offset..current_offset(&offsets, idx, source.len()));
                     }
                 } else {
                     push_token(

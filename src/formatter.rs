@@ -1,7 +1,6 @@
 use regex::Regex;
 use std::borrow::Cow;
 use std::fmt::Write;
-use std::ops::Range;
 use std::sync::OnceLock;
 
 #[derive(Debug, Clone)]
@@ -18,11 +17,17 @@ impl Default for FormatterOptions {
 }
 
 pub fn format_source(source: &str, options: &FormatterOptions) -> String {
+    let (masked, fragments) = protect_non_code(source);
+    let source = if masked.contains('\r') {
+        Cow::Owned(masked.replace("\r\n", "\n").replace('\r', "\n"))
+    } else {
+        masked
+    };
     let trailing_newline = source.ends_with('\n');
     let mut lines: Vec<&str> = source.lines().map(str::trim_end).collect();
 
     if options.sort_imports {
-        sort_leading_import_block(&mut lines);
+        sort_leading_import_block(&mut lines, &fragments);
     }
 
     let mut output = String::with_capacity(source.len());
@@ -56,10 +61,10 @@ pub fn format_source(source: &str, options: &FormatterOptions) -> String {
     if trailing_newline {
         output.push('\n');
     }
-    output
+    restore_fragments(Cow::Owned(output), &fragments, ('\u{e000}', '\u{e001}')).into_owned()
 }
 
-fn sort_leading_import_block(lines: &mut [&str]) {
+fn sort_leading_import_block(lines: &mut [&str], fragments: &[&str]) {
     let mut start_index: Option<usize> = None;
     let mut end_index: Option<usize> = None;
 
@@ -83,7 +88,9 @@ fn sort_leading_import_block(lines: &mut [&str]) {
     }
 
     if let (Some(start), Some(end)) = (start_index, end_index) {
-        lines[start..end].sort_unstable();
+        lines[start..end].sort_by_cached_key(|line| {
+            restore_fragments(Cow::Borrowed(line), fragments, ('\u{e000}', '\u{e001}'))
+        });
     }
 }
 
@@ -92,7 +99,7 @@ fn normalize_spacing(line: &str) -> Cow<'_, str> {
         return Cow::Borrowed(line);
     }
 
-    let (mut result, protected_fragments) = protect_non_code(line);
+    let mut result = Cow::Borrowed(line);
 
     static COMMA_REGEX: OnceLock<Regex> = OnceLock::new();
     static SPACED_OPERATOR_REGEX: OnceLock<Regex> = OnceLock::new();
@@ -161,8 +168,7 @@ fn normalize_spacing(line: &str) -> Cow<'_, str> {
         " ",
     );
 
-    let result = restore_fragments(result, &operator_fragments, ('\u{e100}', '\u{e101}'));
-    restore_fragments(result, &protected_fragments, ('\u{e000}', '\u{e001}'))
+    restore_fragments(result, &operator_fragments, ('\u{e100}', '\u{e101}'))
 }
 
 fn replace_regex(line: &mut Cow<'_, str>, regex: &Regex, replacement: &str) {
@@ -171,74 +177,46 @@ fn replace_regex(line: &mut Cow<'_, str>, regex: &Regex, replacement: &str) {
     }
 }
 
-fn protect_non_code(line: &str) -> (Cow<'_, str>, Vec<&str>) {
+fn protect_non_code(source: &str) -> (Cow<'_, str>, Vec<&str>) {
     let mut output = String::new();
     let mut fragments = Vec::new();
     let mut copied_until = 0;
+    let mut syntax = crate::lexer::formatting_spans(source).into_iter().peekable();
+    let mut markers = source.match_indices(['\u{e000}', '\u{e100}']).peekable();
 
-    for range in non_code_ranges(line) {
-        output.push_str(&line[copied_until..range.start]);
+    loop {
+        let range = match (syntax.peek(), markers.peek()) {
+            (Some(span), marker) if marker.is_none_or(|(start, _)| *start >= span.start) => {
+                let span = syntax.next().expect("peeked syntax span");
+                while markers.next_if(|(start, _)| *start < span.end).is_some() {}
+                span
+            }
+            (_, Some(_)) => {
+                let (start, marker) = markers.next().expect("peeked marker");
+                start..start + marker.len()
+            }
+            _ => break,
+        };
+        output.push_str(&source[copied_until..range.start]);
         write!(output, "\u{e000}{}\u{e001}", fragments.len()).expect("writing to a string");
         copied_until = range.end;
-        fragments.push(&line[range]);
+        fragments.push(&source[range]);
     }
 
     if fragments.is_empty() {
-        (Cow::Borrowed(line), fragments)
+        (Cow::Borrowed(source), fragments)
     } else {
-        output.push_str(&line[copied_until..]);
+        output.push_str(&source[copied_until..]);
         (Cow::Owned(output), fragments)
     }
 }
 
-fn non_code_ranges(line: &str) -> impl Iterator<Item = Range<usize>> + '_ {
-    let mut chars = line.char_indices().peekable();
-    let mut done = false;
-    std::iter::from_fn(move || {
-        if done {
-            return None;
-        }
-        while let Some((start, ch)) = chars.next() {
-            // Shield literal opening markers before inserting generated
-            // markers. Restored fragments are copied verbatim.
-            if matches!(ch, '\u{e000}' | '\u{e100}') {
-                return Some(start..start + ch.len_utf8());
-            }
-            if ch == '#' || (ch == '/' && chars.peek().is_some_and(|&(_, ch)| ch == '/')) {
-                done = true;
-                return Some(start..line.len());
-            }
-            if ch == '"' {
-                let end = loop {
-                    match chars.next() {
-                        Some((_, '\\')) => {
-                            chars.next();
-                        }
-                        Some((index, '"')) => break index + 1,
-                        Some(_) => {}
-                        None => break line.len(),
-                    }
-                };
-                return Some(start..end);
-            }
-        }
-        None
-    })
-}
-
 fn count_code_braces(line: &str) -> (usize, usize) {
-    if !line.as_bytes().iter().any(|byte| matches!(byte, b'{' | b'}')) {
-        return (0, 0);
-    }
-    let mut start = 0;
     let mut opens = 0;
     let mut closes = 0;
-    for range in non_code_ranges(line).chain(std::iter::once(line.len()..line.len())) {
-        for byte in &line.as_bytes()[start..range.start] {
-            opens += usize::from(*byte == b'{');
-            closes += usize::from(*byte == b'}');
-        }
-        start = range.end;
+    for byte in line.bytes() {
+        opens += usize::from(byte == b'{');
+        closes += usize::from(byte == b'}');
     }
     (opens, closes)
 }
@@ -315,6 +293,40 @@ mod tests {
         assert_eq!(
             format_source("print(\"\u{e000}1\u{e001}\",\"second\")", &FormatterOptions::default()),
             "print(\"\u{e000}1\u{e001}\", \"second\")"
+        );
+    }
+
+    #[test]
+    fn formatter_preserves_block_comments_and_interpolation_bytes() {
+        let source = concat!(
+            "func run(){\r\n",
+            "/* {  block\r\n  a+b } */\r\n",
+            "let greeting:=\"outer ${\"a+b\"} ${(1+\r\n  2)} end\"\r\n",
+            "print(greeting) /* trailing   */\r\n",
+            "}\r\n",
+        );
+        let expected = concat!(
+            "func run(){\n",
+            "    /* {  block\r\n  a+b } */\n",
+            "    let greeting := \"outer ${\"a+b\"} ${(1+\r\n  2)} end\"\n",
+            "    print(greeting) /* trailing   */\n",
+            "}\n",
+        );
+        let formatted = format_source(source, &FormatterOptions::default());
+        assert_eq!(formatted, expected);
+        let kinds = |source: &str| {
+            lexer::tokenize(source).unwrap().into_iter().map(|t| t.kind).collect::<Vec<_>>()
+        };
+        assert_eq!(kinds(source), kinds(&formatted));
+        assert_eq!(format_source(&formatted, &FormatterOptions::default()), formatted);
+    }
+
+    #[test]
+    fn formatter_sorts_quoted_import_paths_by_their_source_spelling() {
+        let source = "import \"z.kujo\"\rimport \"a.kujo\"\r";
+        assert_eq!(
+            format_source(source, &FormatterOptions::default()),
+            "import \"a.kujo\"\nimport \"z.kujo\"\n"
         );
     }
 
