@@ -8,6 +8,7 @@ This file records user-visible changes to Kujo, following
 
 - Reduce export validation time by parsing identifier-led expressions once and using a single binary-operator precedence loop.
 - Accept collection literal statements after speculative destructuring and keep AST byte spans aligned with UTF-8 identifiers.
+- Apply every compatible unused-binding prefix fix on a shared source line.
 - Keep only export statements during lint validation and build fixes without indexing all source lines.
 - Avoid parser lookahead string allocations and use direct byte offsets for ASCII lexer input.
 - Recognize fallible calls and try-block braces from tokens when linting source.

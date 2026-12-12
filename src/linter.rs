@@ -59,20 +59,56 @@ pub fn lint_source(source: &str) -> Vec<LintIssue> {
 }
 
 pub fn apply_safe_fixes(source: &str, issues: &[LintIssue]) -> String {
-    let mut replacement_by_line = HashMap::new();
+    let mut fixes_by_line = HashMap::<usize, Vec<_>>::new();
     for issue in issues {
         if let Some(fix) = &issue.fix {
-            replacement_by_line.entry(issue.line).or_insert(fix.replacement_line.as_str());
+            fixes_by_line.entry(issue.line).or_default().push((issue, fix));
         }
     }
 
     let mut output = String::with_capacity(source.len());
     for (index, segment) in source.split_inclusive('\n').enumerate() {
         let (line, ending) = split_line_ending(segment);
-        output.push_str(replacement_by_line.get(&(index + 1)).copied().unwrap_or(line));
+        match fixes_by_line.get(&(index + 1)).map(Vec::as_slice) {
+            Some([(_, fix)]) => output.push_str(&fix.replacement_line),
+            Some(fixes @ [(_, first), ..]) => {
+                if let Some(edits) = unused_prefix_offsets(line, fixes) {
+                    let mut start = 0;
+                    for offset in edits {
+                        output.push_str(&line[start..offset]);
+                        output.push('_');
+                        start = offset;
+                    }
+                    output.push_str(&line[start..]);
+                } else {
+                    output.push_str(&first.replacement_line);
+                }
+            }
+            _ => output.push_str(line),
+        }
         output.push_str(ending);
     }
     output
+}
+
+fn unused_prefix_offsets(line: &str, fixes: &[(&LintIssue, &LintFix)]) -> Option<Vec<usize>> {
+    let mut offsets = Vec::with_capacity(fixes.len());
+    for (issue, fix) in fixes {
+        if issue.rule_id != "unused-variable" {
+            return None;
+        }
+        let (offset, _) = line.char_indices().nth(issue.column.checked_sub(1)?)?;
+        let (prefix, tail) = line.split_at(offset);
+        // Compose only verified insertions made against the original line.
+        if fix.replacement_line.strip_prefix(prefix).and_then(|s| s.strip_prefix('_')) != Some(tail)
+        {
+            return None;
+        }
+        offsets.push(offset);
+    }
+    offsets.sort_unstable();
+    offsets.dedup();
+    Some(offsets)
 }
 
 fn split_line_ending(segment: &str) -> (&str, &str) {
@@ -524,6 +560,17 @@ mod tests {
                 "const _extra := 2\n",
                 "let   _final_value := 3",
             )
+        );
+    }
+
+    #[test]
+    fn autofix_combines_several_unused_declarations_on_one_line() {
+        let source = "export let public := 0; let café := 1; mut second := 2\r\n";
+        let issues = lint_source(source);
+        assert_eq!(issues.len(), 2, "{issues:?}");
+        assert_eq!(
+            apply_safe_fixes(source, &issues),
+            "export let public := 0; let _café := 1; mut _second := 2\r\n",
         );
     }
 
