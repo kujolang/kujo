@@ -32,7 +32,7 @@ not establish Kujo-language throughput for the hot path.
 | Matcher | Compiled literal automaton or bounded default regex. Optional PCRE2 supports backtracking-only syntax. | Matcher tests and differential fixtures |
 | Scanner | Byte record framing, byte offsets, streaming via `BufRead`, match limits, binary detection and multiline grouping. | Chunked, empty, multiline, invalid UTF-8 and limit cases |
 | File selection | Standalone `ignore` and `globset` libraries provide nested precedence, repository discovery, globs, symlink-loop handling and types. Kujo owns options, diagnostics and integration. | Walker tests and differential ignore trees |
-| Workers | Rayon pool and bounded file batches. Keep up to 16 MiB of staged output per batch and up to 4 MiB per file before spilling to a temporary file. Drain completed files in batch order while other workers finish scanning. | Thread-count, spool rollover and output equivalence tests |
+| Workers | Rayon pool and bounded file batches. Keep up to 16 MiB of staged output per batch and up to 4 MiB per file before spilling to a temporary file. Drain completed files in batch order while other workers finish scanning. Unsorted single-root file-selection and count searches can run directly in the parallel walker with a bounded output queue. | Thread-count, spool rollover and output equivalence tests |
 | Formatting | CLI context, counts, raw filenames, replacement, ANSI and JSON Lines. | Byte/text equivalence and JSON consumer checks |
 | Native module | Kujo callback, structured records, scoped matcher reuse, limits and task cancellation. | VM/interpreter contract suite |
 
