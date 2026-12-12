@@ -477,3 +477,71 @@ fn cli_run_enforces_the_source_limit_on_streams() {
     assert!(stderr.contains("[KUJOPARSE001]"));
     assert!(stderr.contains("Source size (at least 1048577 bytes) exceeds maximum"));
 }
+
+#[test]
+fn binary_operators_keep_precedence_and_left_associativity() {
+    use kujo::ast::{Expr, Stmt};
+
+    let output = parse_output("let value := a |> b ?? c || d && e == f < g + h * i / j\n");
+    assert!(output.diagnostics.is_empty(), "{:?}", output.diagnostics);
+    let [Stmt::Let { value, .. }] = output.stmts.as_slice() else {
+        panic!("expected a single declaration");
+    };
+
+    let mut expr = value;
+    for expected in ["|>", "??", "||", "&&", "==", "<", "+", "/"] {
+        let Expr::BinaryOp { op, left, right } = expr else {
+            panic!("expected binary operator {expected}");
+        };
+        assert_eq!(op, expected);
+        if expected == "/" {
+            assert!(matches!(left.as_ref(), Expr::BinaryOp { op, .. } if op == "*"));
+        }
+        expr = right;
+    }
+    assert!(matches!(expr, Expr::Identifier(name) if name == "j"));
+}
+
+#[test]
+fn identifier_expression_statement_records_each_span_once() {
+    use kujo::parser::AstNodeSpanKind;
+
+    let output = parse_output("print(value)");
+    assert!(output.diagnostics.is_empty(), "{:?}", output.diagnostics);
+    assert_eq!(
+        output.ast_spans.iter().filter(|span| span.kind == AstNodeSpanKind::Expression).count(),
+        2
+    );
+}
+
+#[test]
+fn speculative_destructuring_does_not_reject_collection_expression_statements() {
+    use kujo::ast::{Expr, Stmt};
+
+    let output = parse_output("[first, 2]\n{\"a\": 1}\n");
+    assert!(output.diagnostics.is_empty(), "{:?}", output.diagnostics);
+    assert!(matches!(
+        output.stmts.as_slice(),
+        [Stmt::ExprStmt(Expr::ArrayLiteral(_)), Stmt::ExprStmt(Expr::DictLiteral(_))]
+    ));
+
+    let malformed = parse_output("[first, 2] := [1, 2]\n");
+    assert!(!malformed.diagnostics.is_empty());
+}
+
+#[test]
+fn ast_span_covers_the_full_utf8_identifier() {
+    use kujo::parser::AstNodeSpanKind;
+
+    let source = "café";
+    let output = parse_output(source);
+    assert!(output.diagnostics.is_empty(), "{:?}", output.diagnostics);
+    let span = &output
+        .ast_spans
+        .iter()
+        .find(|node| node.kind == AstNodeSpanKind::Expression)
+        .expect("identifier expression span")
+        .span;
+    assert_eq!(source.get(span.start_byte..span.end_byte), Some(source));
+    assert_eq!(span.end.column - span.start.column, source.chars().count());
+}

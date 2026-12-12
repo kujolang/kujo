@@ -223,7 +223,13 @@ impl Parser {
             let start = SourceLocation::new(token.line, start_column);
             let end = SourceLocation::new(token.line, start_column.saturating_add(width_chars));
             let start_byte = token.byte_offset;
-            let end_byte = start_byte.saturating_add(width_chars);
+            let width_bytes = match &token.kind {
+                TokenKind::Identifier(value)
+                | TokenKind::Keyword(value)
+                | TokenKind::Operator(value) => value.len(),
+                _ => width_chars,
+            };
+            let end_byte = start_byte.saturating_add(width_bytes);
             SourceSpan::new(start, end, start_byte, end_byte)
         } else if let Some(token) = self.tokens.last() {
             let loc = SourceLocation::new(token.line, token.column);
@@ -624,6 +630,7 @@ impl Parser {
             // Handle destructuring patterns: [a, b] := expr or {x, y} := expr
             TokenKind::Punctuation('[') | TokenKind::Punctuation('{') => {
                 let saved_pos = self.pos;
+                let saved_diagnostics = self.diagnostics.len();
                 // Try to parse as destructuring pattern
                 if let Some(pattern) = self.parse_pattern() {
                     // Check if next token is :=
@@ -638,14 +645,15 @@ impl Parser {
                         });
                     }
                 }
-                // Not a destructuring pattern, restore and parse as expression
+                // Literal expressions share the opening delimiter. Discard
+                // diagnostics from the speculative pattern before parsing one.
                 self.pos = saved_pos;
+                self.diagnostics.truncate(saved_diagnostics);
                 self.parse_expr().map(Stmt::ExprStmt)
             }
             TokenKind::Identifier(_) => {
                 // Check for variable assignment (name := expr or expr[...] := expr)
                 // We need to look ahead and parse an expression to see if it's followed by :=
-                let saved_pos = self.pos;
                 if let Some(expr) = self.parse_expr() {
                     // Check if next token is an assignment operator.
                     if let Some(operator) = self.consume_statement_assignment_operator() {
@@ -679,9 +687,7 @@ impl Parser {
 
                         Some(Stmt::Assign { target, value })
                     } else {
-                        // Not an assignment, restore position and parse as expression statement.
-                        self.pos = saved_pos;
-                        self.parse_expr().map(Stmt::ExprStmt)
+                        Some(Stmt::ExprStmt(expr))
                     }
                 } else {
                     None
@@ -1483,130 +1489,40 @@ impl Parser {
             return Some(Expr::Tag("throw".to_owned(), args));
         }
 
-        self.parse_pipe()
+        self.parse_binary(Self::PIPE_PRECEDENCE)
     }
 
-    fn parse_pipe(&mut self) -> Option<Expr> {
-        let mut left = self.parse_null_coalescing()?;
-
-        while matches!(self.peek(), TokenKind::Operator(op) if op == "|>") {
-            let op = match self.advance() {
-                TokenKind::Operator(o) => o.clone(),
-                _ => break,
-            };
-            let right = self.parse_null_coalescing()?;
-            left = Expr::BinaryOp { left: Box::new(left), op, right: Box::new(right) };
-        }
-
-        Some(left)
-    }
-
-    fn parse_null_coalescing(&mut self) -> Option<Expr> {
-        let mut left = self.parse_or()?;
-
-        while matches!(self.peek(), TokenKind::Operator(op) if op == "??") {
-            let op = match self.advance() {
-                TokenKind::Operator(o) => o.clone(),
-                _ => break,
-            };
-            let right = self.parse_or()?;
-            left = Expr::BinaryOp { left: Box::new(left), op, right: Box::new(right) };
-        }
-
-        Some(left)
-    }
-
-    fn parse_or(&mut self) -> Option<Expr> {
-        let mut left = self.parse_and()?;
-
-        while matches!(self.peek(), TokenKind::Operator(op) if op == "||") {
-            let op = match self.advance() {
-                TokenKind::Operator(o) => o.clone(),
-                _ => break,
-            };
-            let right = self.parse_and()?;
-            left = Expr::BinaryOp { left: Box::new(left), op, right: Box::new(right) };
-        }
-
-        Some(left)
-    }
-
-    fn parse_and(&mut self) -> Option<Expr> {
-        let mut left = self.parse_equality()?;
-
-        while matches!(self.peek(), TokenKind::Operator(op) if op == "&&") {
-            let op = match self.advance() {
-                TokenKind::Operator(o) => o.clone(),
-                _ => break,
-            };
-            let right = self.parse_equality()?;
-            left = Expr::BinaryOp { left: Box::new(left), op, right: Box::new(right) };
-        }
-
-        Some(left)
-    }
+    const PIPE_PRECEDENCE: u8 = 1;
+    const EQUALITY_PRECEDENCE: u8 = 5;
 
     fn parse_equality(&mut self) -> Option<Expr> {
-        let mut left = self.parse_comparison()?;
-
-        while matches!(self.peek(), TokenKind::Operator(op) if matches!(op.as_str(), "==" | "!=")) {
-            let op = match self.advance() {
-                TokenKind::Operator(o) => o.clone(),
-                _ => break,
-            };
-            let right = self.parse_comparison()?;
-            left = Expr::BinaryOp { left: Box::new(left), op, right: Box::new(right) };
-        }
-
-        Some(left)
+        self.parse_binary(Self::EQUALITY_PRECEDENCE)
     }
 
-    fn parse_comparison(&mut self) -> Option<Expr> {
-        let mut left = self.parse_additive()?;
-
-        while matches!(
-            self.peek(),
-            TokenKind::Operator(op) if matches!(op.as_str(), ">" | "<" | ">=" | "<=")
-        ) {
-            let op = match self.advance() {
-                TokenKind::Operator(o) => o.clone(),
-                _ => break,
-            };
-            let right = self.parse_additive()?;
-            left = Expr::BinaryOp { left: Box::new(left), op, right: Box::new(right) };
-        }
-
-        Some(left)
-    }
-
-    fn parse_additive(&mut self) -> Option<Expr> {
-        let mut left = self.parse_multiplicative()?;
-
-        while matches!(self.peek(), TokenKind::Operator(op) if matches!(op.as_str(), "+" | "-")) {
-            let op = match self.advance() {
-                TokenKind::Operator(o) => o.clone(),
-                _ => break,
-            };
-            let right = self.parse_multiplicative()?;
-            left = Expr::BinaryOp { left: Box::new(left), op, right: Box::new(right) };
-        }
-
-        Some(left)
-    }
-
-    fn parse_multiplicative(&mut self) -> Option<Expr> {
+    fn parse_binary(&mut self, min_precedence: u8) -> Option<Expr> {
         let mut left = self.parse_unary()?;
-
-        while matches!(self.peek(), TokenKind::Operator(op) if matches!(op.as_str(), "*" | "/" | "%"))
-        {
-            let op = match self.advance() {
-                TokenKind::Operator(o) => o.clone(),
+        while let TokenKind::Operator(op) = self.peek() {
+            let precedence = match op.as_str() {
+                "|>" => Self::PIPE_PRECEDENCE,
+                "??" => 2,
+                "||" => 3,
+                "&&" => 4,
+                "==" | "!=" => Self::EQUALITY_PRECEDENCE,
+                ">" | "<" | ">=" | "<=" => 6,
+                "+" | "-" => 7,
+                "*" | "/" | "%" => 8,
                 _ => break,
             };
-            let right = self.parse_unary()?;
+            if precedence < min_precedence {
+                break;
+            }
+            let op = op.clone();
+            self.advance();
+            // Only tighter operators can extend the right side. Equal
+            // precedence stays in this loop, preserving left associativity.
+            let right = self.parse_binary(precedence + 1)?;
             left = Expr::BinaryOp { left: Box::new(left), op, right: Box::new(right) };
         }
-
         Some(left)
     }
 
