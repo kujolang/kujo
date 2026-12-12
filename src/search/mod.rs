@@ -3,7 +3,9 @@
 mod args;
 mod command;
 mod context;
+mod generate;
 mod input;
+mod presentation;
 mod scan;
 pub mod walk;
 

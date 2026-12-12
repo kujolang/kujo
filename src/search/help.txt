@@ -15,6 +15,9 @@ Matching
       --multiline-dotall       Match line terminators with a dot
       --crlf                   Recognize CRLF line boundaries
       --no-unicode             Allow byte-oriented regex matching
+      --regex-size-limit SIZE  Set the compiled default regex limit
+      --dfa-size-limit SIZE    Set the lazy DFA cache limit
+      --stop-on-nonmatch       Stop after the first nonmatch following a match
 
 File selection
       --files                  List files that would be searched
@@ -55,6 +58,8 @@ Output and execution
   -A, --after-context N         Show N following lines
   -B, --before-context N        Show N preceding lines
   -C, --context N               Show N lines on either side
+      --passthru               Print both matching and nonmatching lines
+      --trim                   Remove leading ASCII whitespace from printed lines
       --field-match-separator S  Set the delimiter in match records
       --field-context-separator S Set the delimiter in context records
   -M, --max-columns N           Omit long matching or context lines

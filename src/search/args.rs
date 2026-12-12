@@ -1,4 +1,9 @@
-use super::{walk::TypeChange, RegexEngine};
+use super::{
+    generate::Generate,
+    presentation::{Diagnostics, Hyperlink, Palette},
+    walk::TypeChange,
+    RegexEngine,
+};
 use lexopt::{Arg, Parser};
 use std::collections::HashSet;
 use std::ffi::OsString;
@@ -12,6 +17,7 @@ pub(super) enum Action {
     Search,
     Files,
     TypeList,
+    Generate(Generate),
     Help,
     Version,
     PcreVersion,
@@ -60,12 +66,15 @@ pub(super) struct Config {
     pub(super) roots: Vec<PathBuf>,
     pub(super) case: Case,
     pub(super) engine: RegexEngine,
+    pub(super) regex_size_limit: Option<usize>,
+    pub(super) dfa_size_limit: Option<usize>,
     pub(super) fixed: bool,
     pub(super) word: bool,
     pub(super) whole_line: bool,
     pub(super) invert: bool,
     pub(super) multiline: bool,
     pub(super) multiline_dotall: bool,
+    pub(super) stop_on_nonmatch: bool,
     pub(super) no_unicode: bool,
     pub(super) only_matching: bool,
     pub(super) column: bool,
@@ -106,11 +115,17 @@ pub(super) struct Config {
     pub(super) threads: Option<usize>,
     pub(super) before: usize,
     pub(super) after: usize,
+    pub(super) passthru: bool,
+    pub(super) trim: bool,
     pub(super) globs: Vec<(String, bool)>,
     pub(super) type_changes: Vec<TypeChange>,
     pub(super) ignore_files: Vec<PathBuf>,
     pub(super) sort: Option<(SortKey, bool)>,
     pub(super) color: Option<String>,
+    pub(super) palette: Palette,
+    pub(super) hyperlink: Hyperlink,
+    pub(super) hostname_bin: Option<OsString>,
+    pub(super) diagnostics: Diagnostics,
     pub(super) encoding: Option<String>,
     pub(super) context_separator: Option<Vec<u8>>,
     pub(super) no_context_separator: bool,
@@ -229,6 +244,13 @@ impl Arguments {
             "pcre2-version" => self.special = Some(Action::PcreVersion),
             "files" => config.action = Action::Files,
             "type-list" => config.action = Action::TypeList,
+            "generate" => {
+                config.action = Action::Generate(
+                    string()?
+                        .parse()
+                        .map_err(|error| format!("error parsing flag --generate: {error}"))?,
+                );
+            }
             "json" => config.output = Output::Json,
             "no-json" if config.output == Output::Json => config.output = Output::Normal,
             "no-json" => {}
@@ -255,7 +277,16 @@ impl Arguments {
             }
             "fixed-strings" | "no-fixed-strings" => config.fixed = name == "fixed-strings",
             "invert-match" | "no-invert-match" => config.invert = name == "invert-match",
-            "multiline" | "no-multiline" => config.multiline = name == "multiline",
+            "multiline" | "no-multiline" => {
+                config.multiline = name == "multiline";
+                if config.multiline {
+                    config.stop_on_nonmatch = false;
+                }
+            }
+            "stop-on-nonmatch" => {
+                config.stop_on_nonmatch = true;
+                config.multiline = false;
+            }
             "multiline-dotall" | "no-multiline-dotall" => {
                 config.multiline_dotall = name == "multiline-dotall"
             }
@@ -378,6 +409,7 @@ impl Arguments {
                 config.line_number = Some(true);
             }
             "only-matching" => config.only_matching = true,
+            "trim" | "no-trim" => config.trim = name == "trim",
             "vimgrep" => config.vimgrep = true,
             "stats" | "no-stats" => config.stats = name == "stats",
             "line-buffered" => config.buffer = BufferMode::Line,
@@ -385,9 +417,22 @@ impl Arguments {
             "no-line-buffered" | "no-block-buffered" => config.buffer = BufferMode::Auto,
             "include-zero" | "no-include-zero" => config.include_zero = name == "include-zero",
             "no-config" => self.no_config = true,
-            "after-context" => self.after = Some(number(name, &string()?)?),
-            "before-context" => self.before = Some(number(name, &string()?)?),
-            "context" => self.context = Some(number(name, &string()?)?),
+            "after-context" | "before-context" | "context" => {
+                let count = Some(number(name, &string()?)?);
+                config.passthru = false;
+                match name {
+                    "after-context" => self.after = count,
+                    "before-context" => self.before = count,
+                    "context" => self.context = count,
+                    _ => unreachable!(),
+                }
+            }
+            "passthru" | "passthrough" => {
+                config.passthru = true;
+                self.after = None;
+                self.before = None;
+                self.context = None;
+            }
             "context-separator" => {
                 config.no_context_separator = false;
                 config.context_separator = Some(unescape(&string()?));
@@ -424,7 +469,9 @@ impl Arguments {
                 config.max_columns_preview = name == "max-columns-preview";
             }
             "max-depth" | "maxdepth" => config.max_depth = Some(number(name, &string()?)?),
-            "max-filesize" => config.max_filesize = Some(size(&string()?)?),
+            "max-filesize" => config.max_filesize = Some(size(name, &string()?)?),
+            "dfa-size-limit" => config.dfa_size_limit = Some(regex_limit(name, &string()?)?),
+            "regex-size-limit" => config.regex_size_limit = Some(regex_limit(name, &string()?)?),
             "threads" => {
                 let threads = number(name, &string()?)?;
                 config.threads = (threads != 0).then_some(threads);
@@ -436,6 +483,20 @@ impl Arguments {
                 }
                 config.color = Some(color);
             }
+            "colors" => config
+                .palette
+                .apply(&string()?)
+                .map_err(|error| format!("error parsing flag --colors: {error}"))?,
+            "hyperlink-format" => {
+                config.hyperlink = string()?.parse().map_err(|error| {
+                    format!(
+                        "error parsing flag --hyperlink-format: invalid hyperlink format: {error}"
+                    )
+                })?
+            }
+            "hostname-bin" => config.hostname_bin = Some(next()?).filter(|path| !path.is_empty()),
+            "debug" => config.diagnostics = Diagnostics::Debug,
+            "trace" => config.diagnostics = Diagnostics::Trace,
             "encoding" => {
                 let encoding = string()?;
                 match encoding.as_str() {
@@ -600,21 +661,33 @@ fn number(flag: &str, value: &str) -> Result<usize, String> {
     value.parse().map_err(|error| format!("invalid value for --{flag}: {value:?}: {error}"))
 }
 
-fn size(value: &str) -> Result<u64, String> {
+fn size(flag: &str, value: &str) -> Result<u64, String> {
     let digits = value.as_bytes().iter().take_while(|byte| byte.is_ascii_digit()).count();
     let (number, suffix) = value.split_at(digits);
+    let invalid = || {
+        format!("error parsing flag --{flag}: invalid size: invalid format for size '{value}', which should be a non-empty sequence of digits followed by an optional 'K', 'M' or 'G' suffix")
+    };
+    if number.is_empty() {
+        return Err(invalid());
+    }
+    let number = number.parse::<u64>().map_err(|error| {
+        format!("error parsing flag --{flag}: invalid size: invalid integer found in size '{value}': {error}")
+    })?;
     let factor = match suffix {
         "" => 1,
         "K" => 1 << 10,
         "M" => 1 << 20,
         "G" => 1 << 30,
-        _ => return Err(format!("invalid file size: {value:?}")),
+        _ => return Err(invalid()),
     };
-    number
-        .parse::<u64>()
-        .ok()
-        .and_then(|bytes| bytes.checked_mul(factor))
-        .ok_or_else(|| format!("invalid file size: {value:?}"))
+    number.checked_mul(factor).ok_or_else(|| {
+        format!("error parsing flag --{flag}: invalid size: size too big in '{value}'")
+    })
+}
+
+fn regex_limit(flag: &str, value: &str) -> Result<usize, String> {
+    usize::try_from(size(flag, value)?)
+        .map_err(|_| format!("error parsing flag --{flag}: size is too big"))
 }
 
 fn unescape(value: &str) -> Vec<u8> {
@@ -874,6 +947,36 @@ mod tests {
         );
         assert_eq!(parse(&["-c", "--no-json", "foo"]).unwrap().output, Output::Count);
         assert_eq!(parse(&["--json", "--no-json", "foo"]).unwrap().output, Output::Normal);
+    }
+
+    #[test]
+    fn passthru_and_context_options_override_each_other() {
+        let passthru = parse(&["-C2", "--passthrough", "foo"]).unwrap();
+        assert!(passthru.passthru);
+        assert_eq!((passthru.before, passthru.after), (0, 0));
+
+        let limited = parse(&["-C2", "--passthru", "-A4", "foo"]).unwrap();
+        assert!(!limited.passthru);
+        assert_eq!((limited.before, limited.after), (0, 4));
+    }
+
+    #[test]
+    fn stop_on_nonmatch_and_multiline_are_ordered_flags() {
+        let multiline = parse(&["--stop-on-nonmatch", "-U", "foo"]).unwrap();
+        assert!(multiline.multiline);
+        assert!(!multiline.stop_on_nonmatch);
+
+        let stop = parse(&["-U", "--stop-on-nonmatch", "--no-multiline", "foo"]).unwrap();
+        assert!(!stop.multiline);
+        assert!(stop.stop_on_nonmatch);
+    }
+
+    #[test]
+    fn regex_limits_accept_binary_size_suffixes_and_zero() {
+        let limits = parse(&["--regex-size-limit=1M", "--dfa-size-limit", "0K", "foo"]).unwrap();
+        assert_eq!(limits.regex_size_limit, Some(1024 * 1024));
+        assert_eq!(limits.dfa_size_limit, Some(0));
+        assert!(parse(&["--regex-size-limit=18446744073709551615G", "foo"]).is_err());
     }
 
     #[test]

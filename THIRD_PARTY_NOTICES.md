@@ -22,7 +22,9 @@ dependencies and their exact versions.
 
 The pinned versions are in `Cargo.lock`. Native search links the standalone
 `ignore` and `globset` libraries (MIT OR Unlicense), `lexopt` (MIT), `bstr` and `encoding_rs_io` (MIT OR Apache-2.0). It also directly
-uses the existing `regex-syntax`, `regex-automata` (MIT OR Apache-2.0), and `memchr` (MIT OR Unlicense).
+uses the existing `regex-syntax`, `regex-automata` (MIT OR Apache-2.0), `rustix`, `log` (MIT OR Apache-2.0), and `memchr` and `termcolor` (MIT OR Unlicense). Hyperlink alias values use the pinned
+[ripgrep printer contract](https://github.com/BurntSushi/ripgrep/tree/669cb4c755db20b26c3af3d923c042ae224c7496/crates/printer)
+under MIT OR Unlicense.
 The optional `search-pcre2` feature adds the Rust `pcre2` and `pcre2-sys`
 bindings (MIT OR Unlicense) and PCRE2 (BSD-3-Clause). The upstream ripgrep
 executable is a test oracle and is not included in Kujo artifacts.

@@ -3,7 +3,14 @@ use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Seek};
 use std::path::Path;
-use std::process::{Child, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStderr, ChildStdout, Command, ExitStatus, Stdio};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    mpsc::{self, Receiver, RecvTimeoutError, Sender},
+    Arc,
+};
+use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
 use encoding_rs::Encoding;
 use encoding_rs_io::DecodeReaderBytesBuilder;
@@ -149,13 +156,16 @@ impl SearchInputs {
         })
     }
 
-    pub(super) fn open(&self, path: &Path) -> io::Result<(Box<dyn Read>, bool)> {
+    pub(super) fn open(&self, path: &Path) -> io::Result<(SearchInput<'static>, bool)> {
         let (mut file, _) = crate::path_security::open_regular_file(path)?;
         if let Some(program) = &self.preprocessor {
             if !self.pre_globs.matched(path, false).is_ignore() {
                 let mut command = Command::new(resolve_program(program)?);
                 command.arg(path).stdin(file);
-                return Ok((Box::new(ProcessInput::spawn(command, "preprocessor")?), false));
+                return Ok((
+                    SearchInput::Transform(ProcessInput::spawn(command, "preprocessor")?),
+                    false,
+                ));
             }
         }
         if self.compressed {
@@ -166,7 +176,7 @@ impl SearchInputs {
             });
             if let Some(codec) = named {
                 if let Some(decoded) = codec.open(&file)? {
-                    return Ok((Box::new(decoded), false));
+                    return Ok((SearchInput::Transform(decoded), false));
                 }
             }
             if self.probe_compression_magic {
@@ -179,7 +189,7 @@ impl SearchInputs {
                 {
                     if Some(codec.program) != named.map(|codec| codec.program) {
                         if let Some(decoded) = codec.open(&file)? {
-                            return Ok((Box::new(decoded), false));
+                            return Ok((SearchInput::Transform(decoded), false));
                         }
                     }
                 }
@@ -187,12 +197,12 @@ impl SearchInputs {
             if self.probe_compression_magic || named.is_some_and(Codec::registered) {
                 // A decompression reader uses buffered binary handling even
                 // when no helper could start or the file is uncompressed.
-                return Ok((Box::new(file), false));
+                return Ok((SearchInput::Plain(Box::new(file)), false));
             }
         }
         let preserve_binary_layout =
             self.preserve_binary_layout && (!self.sniff_bom || !starts_with_bom(&mut file)?);
-        Ok((Box::new(file), preserve_binary_layout))
+        Ok((SearchInput::Plain(Box::new(file)), preserve_binary_layout))
     }
 }
 
@@ -263,12 +273,12 @@ const CODECS: &[Codec] = &[
 ];
 
 #[cfg(not(windows))]
-fn resolve_program(program: &OsStr) -> io::Result<std::path::PathBuf> {
+pub(super) fn resolve_program(program: &OsStr) -> io::Result<std::path::PathBuf> {
     Ok(program.into())
 }
 
 #[cfg(windows)]
-fn resolve_program(program: &OsStr) -> io::Result<std::path::PathBuf> {
+pub(super) fn resolve_program(program: &OsStr) -> io::Result<std::path::PathBuf> {
     // Use an explicit path to prevent CreateProcess from preferring the
     // current directory over PATH. Batch scripts invoke cmd.exe implicitly.
     let mut name = std::path::PathBuf::from(program);
@@ -298,24 +308,368 @@ fn resolve_program(program: &OsStr) -> io::Result<std::path::PathBuf> {
     ))
 }
 
-/// Stream stdout and reap the direct child on EOF or an abandoned search.
-/// Redirect stderr to a file so stderr volume cannot deadlock the stdout pipe.
-struct ProcessInput {
-    child: Child,
+/// Preserve an explicit completion boundary through decoding and search.
+pub(super) enum SearchInput<'a> {
+    Plain(Box<dyn Read + 'a>),
+    Transform(ProcessInput),
+}
+
+impl SearchInput<'_> {
+    pub(super) fn finish(&mut self) -> io::Result<()> {
+        match self {
+            Self::Plain(_) => Ok(()),
+            Self::Transform(process) => process.close(false),
+        }
+    }
+}
+
+pub(super) fn termination_status() -> Option<u8> {
+    #[cfg(unix)]
+    {
+        crate::interpreter::native_functions::system::process_cancel_signal()
+            .map(|signal| 128 + signal as u8)
+    }
+    #[cfg(not(unix))]
+    None
+}
+
+impl Read for SearchInput<'_> {
+    fn read(&mut self, output: &mut [u8]) -> io::Result<usize> {
+        if termination_status().is_some() {
+            return Err(io::Error::other("search interrupted"));
+        }
+        match self {
+            Self::Plain(reader) => reader.read(output),
+            Self::Transform(process) => process.read(output),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(super) struct TransformError(String);
+
+impl std::fmt::Display for TransformError {
+    fn fmt(&self, format: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(format)
+    }
+}
+
+impl std::error::Error for TransformError {}
+
+const DIAGNOSTIC_BYTES: usize = 16 * 1024;
+const CLOSE_GRACE: Duration = Duration::from_secs(1);
+const PROCESS_POLL: Duration = Duration::from_millis(10);
+
+enum CloseRequest {
+    Finish,
+    Cancel,
+}
+
+#[cfg(unix)]
+fn set_nonblocking(pipe: impl std::os::fd::AsFd) -> io::Result<()> {
+    use rustix::fs::{fcntl_getfl, fcntl_setfl, OFlags};
+    let flags = fcntl_getfl(pipe.as_fd())?;
+    Ok(fcntl_setfl(pipe, flags | OFlags::NONBLOCK)?)
+}
+
+#[cfg(unix)]
+fn read_process_pipe(
+    pipe: &mut (impl Read + std::os::fd::AsFd),
+    output: &mut [u8],
+    queued: &mut Option<u64>,
+    finished: impl Fn() -> bool,
+) -> io::Result<usize> {
+    use rustix::event::{poll, PollFd, PollFlags, Timespec};
+    use rustix::io::{ioctl_fionread, Errno};
+
+    const WAIT: Timespec = Timespec { tv_sec: 0, tv_nsec: 10_000_000 };
+    loop {
+        if queued.is_none() && finished() {
+            // After ownership ends, drain bytes already queued. A descendant
+            // outside the group may keep the pipe open indefinitely.
+            *queued = Some(ioctl_fionread(&*pipe)?);
+        }
+        let limit = queued.and_then(|bytes| usize::try_from(bytes).ok()).unwrap_or(output.len());
+        let limit = limit.min(output.len());
+        if limit == 0 {
+            return Ok(0);
+        }
+        match pipe.read(&mut output[..limit]) {
+            Ok(read) => {
+                if let Some(queued) = queued {
+                    *queued -= read as u64;
+                }
+                return Ok(read);
+            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                match poll(&mut [PollFd::new(&*pipe, PollFlags::IN)], Some(&WAIT)) {
+                    Ok(_) | Err(Errno::INTR) => {}
+                    Err(error) => return Err(error.into()),
+                }
+            }
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+#[cfg(not(unix))]
+fn read_process_pipe(
+    pipe: &mut impl Read,
+    output: &mut [u8],
+    _queued: &mut Option<u64>,
+    _finished: impl Fn() -> bool,
+) -> io::Result<usize> {
+    pipe.read(output)
+}
+
+struct Diagnostic {
+    bytes: Vec<u8>,
+    truncated: bool,
+}
+
+impl Diagnostic {
+    fn drain(mut pipe: ChildStderr, finished: Arc<AtomicBool>) -> io::Result<Self> {
+        let mut diagnostic = Self { bytes: Vec::with_capacity(DIAGNOSTIC_BYTES), truncated: false };
+        let mut chunk = [0; 8192];
+        let mut queued = None;
+        loop {
+            let count = match read_process_pipe(&mut pipe, &mut chunk, &mut queued, || {
+                finished.load(Ordering::Acquire)
+            }) {
+                Ok(0) => return Ok(diagnostic),
+                Ok(count) => count,
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(error),
+            };
+            let retained = count.min(DIAGNOSTIC_BYTES - diagnostic.bytes.len());
+            diagnostic.bytes.extend_from_slice(&chunk[..retained]);
+            diagnostic.truncated |= retained != count;
+        }
+    }
+
+    fn text(&self) -> String {
+        let text = String::from_utf8_lossy(&self.bytes);
+        if self.truncated {
+            format!("{} [stderr truncated]", text.trim_end())
+        } else {
+            text.trim_end().to_owned()
+        }
+    }
+}
+
+struct OwnedProcess {
+    child: Option<Child>,
+    #[cfg(windows)]
+    job: crate::interpreter::native_functions::system::command_job::CommandJob,
+}
+
+impl OwnedProcess {
+    fn spawn(command: &mut Command) -> io::Result<Self> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            command.process_group(0);
+        }
+        #[cfg(windows)]
+        let (child, job) =
+            crate::interpreter::native_functions::system::command_job::CommandJob::spawn(command)?;
+        #[cfg(not(windows))]
+        let child = command.spawn()?;
+        Ok(Self {
+            child: Some(child),
+            #[cfg(windows)]
+            job,
+        })
+    }
+
+    fn has_exited(&mut self) -> io::Result<bool> {
+        let child = self.child.as_mut().expect("process is owned");
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        {
+            use rustix::process::{waitid, Pid, WaitId, WaitIdOptions};
+            let pid = Pid::from_child(child);
+            // Keep the leader waitable until the last process-group signal.
+            // This prevents PID reuse from redirecting cleanup to another group.
+            let options = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+            loop {
+                match waitid(WaitId::Pid(pid), options) {
+                    Ok(status) => return Ok(status.is_some()),
+                    Err(rustix::io::Errno::INTR) => continue,
+                    Err(error) => return Err(error.into()),
+                }
+            }
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        child.try_wait().map(|status| status.is_some())
+    }
+
+    fn reap(&mut self) -> io::Result<ExitStatus> {
+        let mut child = self.child.take().expect("process is owned");
+        #[cfg(windows)]
+        let terminated = self.job.terminate().is_ok();
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        let terminated = {
+            use rustix::process::{kill_process_group, Pid, Signal};
+            kill_process_group(Pid::from_child(&child), Signal::KILL).is_ok()
+        };
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+        let terminated = false;
+        if !terminated {
+            let _ = child.kill();
+        }
+        child.wait()
+    }
+}
+
+impl Drop for OwnedProcess {
+    fn drop(&mut self) {
+        if self.child.is_some() {
+            let _ = self.reap();
+        }
+    }
+}
+
+struct ProcessExit {
+    status: ExitStatus,
+    timed_out: bool,
+}
+
+fn supervise(
+    mut process: OwnedProcess,
+    control: Receiver<CloseRequest>,
+) -> io::Result<ProcessExit> {
+    let mut deadline = None;
+    loop {
+        if termination_status().is_some() {
+            return Ok(ProcessExit { status: process.reap()?, timed_out: false });
+        }
+        if process.has_exited()? {
+            return Ok(ProcessExit { status: process.reap()?, timed_out: false });
+        }
+        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            return Ok(ProcessExit { status: process.reap()?, timed_out: true });
+        }
+        match control.recv_timeout(PROCESS_POLL) {
+            Ok(CloseRequest::Finish) => deadline = Some(Instant::now() + CLOSE_GRACE),
+            Ok(CloseRequest::Cancel) | Err(RecvTimeoutError::Disconnected) => {
+                return Ok(ProcessExit { status: process.reap()?, timed_out: false });
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+        }
+    }
+}
+
+/// Drain diagnostics continually, stream stdout, and own each helper's child tree.
+pub(super) struct ProcessInput {
     stdout: Option<ChildStdout>,
-    stderr: File,
+    queued_stdout: Option<u64>,
+    diagnostic_finished: Arc<AtomicBool>,
+    control: Sender<CloseRequest>,
+    supervisor: Option<JoinHandle<io::Result<ProcessExit>>>,
+    diagnostic: Option<JoinHandle<io::Result<Diagnostic>>>,
     kind: &'static str,
 }
 
 impl ProcessInput {
-    fn spawn(mut command: Command, kind: &'static str) -> io::Result<Self> {
-        let stderr = tempfile::tempfile()?;
-        let mut child =
-            command.stdout(Stdio::piped()).stderr(stderr.try_clone()?).spawn().map_err(
-                |error| io::Error::new(error.kind(), format!("{kind} could not start: {error}")),
-            )?;
-        let stdout = child.stdout.take();
-        Ok(Self { child, stdout, stderr, kind })
+    pub(super) fn spawn(mut command: Command, kind: &'static str) -> io::Result<Self> {
+        #[cfg(unix)]
+        crate::interpreter::native_functions::system::install_process_signal_handler();
+        if termination_status().is_some() {
+            return Err(io::Error::other("search interrupted"));
+        }
+        command.stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut process = OwnedProcess::spawn(&mut command).map_err(|error| {
+            io::Error::new(error.kind(), format!("{kind} could not start: {error}"))
+        })?;
+        let child = process.child.as_mut().expect("just spawned process");
+        let stdout = child.stdout.take().expect("piped stdout");
+        let stderr = child.stderr.take().expect("piped stderr");
+        #[cfg(unix)]
+        {
+            set_nonblocking(&stdout)?;
+            set_nonblocking(&stderr)?;
+        }
+        let diagnostic_finished = Arc::new(AtomicBool::new(false));
+        let finished = Arc::clone(&diagnostic_finished);
+        let diagnostic =
+            thread::Builder::new().spawn(move || Diagnostic::drain(stderr, finished))?;
+
+        // Keep process ownership on the caller until both workers start. If
+        // either thread fails to start, OwnedProcess still reaps on this path.
+        let (owner, handoff) = mpsc::sync_channel(0);
+        let (control, requests) = mpsc::channel();
+        let supervisor = match thread::Builder::new().spawn(move || {
+            let process = handoff.recv().map_err(|_| io::Error::other("process handoff closed"))?;
+            supervise(process, requests)
+        }) {
+            Ok(supervisor) => supervisor,
+            Err(error) => {
+                drop(process);
+                diagnostic_finished.store(true, Ordering::Release);
+                let _ = diagnostic.join();
+                return Err(error);
+            }
+        };
+        if let Err(error) = owner.send(process) {
+            drop(error);
+            let _ = supervisor.join();
+            diagnostic_finished.store(true, Ordering::Release);
+            let _ = diagnostic.join();
+            return Err(io::Error::other("cannot transfer helper process ownership"));
+        }
+        Ok(Self {
+            stdout: Some(stdout),
+            queued_stdout: None,
+            diagnostic_finished,
+            control,
+            supervisor: Some(supervisor),
+            diagnostic: Some(diagnostic),
+            kind,
+        })
+    }
+
+    fn stop(&mut self, request: CloseRequest) -> io::Result<Option<(ProcessExit, Diagnostic)>> {
+        self.stdout = None;
+        let Some(supervisor) = self.supervisor.take() else {
+            return Ok(None);
+        };
+        let _ = self.control.send(request);
+        let exit = supervisor.join().map_err(|_| io::Error::other("process supervisor panicked"));
+        self.diagnostic_finished.store(true, Ordering::Release);
+        let diagnostic = self
+            .diagnostic
+            .take()
+            .expect("diagnostic worker is owned")
+            .join()
+            .map_err(|_| io::Error::other("process diagnostic worker panicked"));
+        Ok(Some((exit??, diagnostic??)))
+    }
+
+    fn close(&mut self, eof: bool) -> io::Result<()> {
+        let result = self.stop(CloseRequest::Finish).map_err(|error| {
+            io::Error::new(
+                error.kind(),
+                TransformError(format!("{} cleanup failed: {error}", self.kind)),
+            )
+        })?;
+        let Some((exit, diagnostic)) = result else {
+            return Ok(());
+        };
+        // A parent that closes stdout early can make an otherwise successful
+        // helper exit on its broken output pipe. Follow the reference and
+        // surface early failures only when the helper produced diagnostics.
+        if exit.status.success() || (!eof && diagnostic.bytes.is_empty()) {
+            return Ok(());
+        }
+        let reason = if exit.timed_out {
+            "did not exit after closing stdout".to_owned()
+        } else {
+            format!("failed ({})", exit.status)
+        };
+        let message = format!("{} {reason}: {}", self.kind, diagnostic.text());
+        let kind = if exit.timed_out { io::ErrorKind::TimedOut } else { io::ErrorKind::Other };
+        Err(io::Error::new(kind, TransformError(message)))
     }
 }
 
@@ -327,20 +681,12 @@ impl Read for ProcessInput {
         if output.is_empty() {
             return Ok(0);
         }
-        let count = stdout.read(output)?;
+        let supervisor = self.supervisor.as_ref().expect("active stdout requires a supervisor");
+        let count = read_process_pipe(stdout, output, &mut self.queued_stdout, || {
+            supervisor.is_finished()
+        })?;
         if count == 0 {
-            self.stdout = None;
-            let status = self.child.wait()?;
-            if !status.success() {
-                self.stderr.rewind()?;
-                let mut diagnostic = Vec::new();
-                (&mut self.stderr).take(16 * 1024).read_to_end(&mut diagnostic)?;
-                return Err(io::Error::other(format!(
-                    "{} failed ({status}): {}",
-                    self.kind,
-                    String::from_utf8_lossy(&diagnostic).trim_end(),
-                )));
-            }
+            self.close(true)?;
         }
         Ok(count)
     }
@@ -348,11 +694,7 @@ impl Read for ProcessInput {
 
 impl Drop for ProcessInput {
     fn drop(&mut self) {
-        self.stdout = None;
-        if !matches!(self.child.try_wait(), Ok(Some(_))) {
-            let _ = self.child.kill();
-            let _ = self.child.wait();
-        }
+        let _ = self.stop(CloseRequest::Cancel);
     }
 }
 

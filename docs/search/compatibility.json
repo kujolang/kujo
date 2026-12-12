@@ -20,10 +20,10 @@
   "counts": {
     "logical_options": 108,
     "distinct_spellings": 194,
-    "implemented": 61,
-    "partial": 36,
-    "unsupported": 11,
-    "with_differential_fixture": 65
+    "implemented": 68,
+    "partial": 40,
+    "unsupported": 0,
+    "with_differential_fixture": 76
   },
   "options": [
     {
@@ -115,7 +115,9 @@
           "context-max-count",
           "context-override",
           "json-max-count-trailing-context",
-          "max-count-match-in-trailing-context"
+          "max-count-match-in-trailing-context",
+          "passthru-overridden",
+          "stop-on-nonmatch"
         ]
       }
     },
@@ -228,6 +230,7 @@
         "platform_limitations": null,
         "known_deviations_or_open_checks": null,
         "differential_fixtures": [
+          "hyperlink-prefix",
           "invalid-utf8",
           "line-offsets-only-matching",
           "multiline-offset",
@@ -292,8 +295,22 @@
         ],
         "restricted_values": null,
         "platform_limitations": "TTY color and Windows console behavior lack verification.",
-        "known_deviations_or_open_checks": "Default ANSI palette only. Windows console and TTY auto-detection require verification.",
-        "differential_fixtures": []
+        "known_deviations_or_open_checks": "ANSI styles are configurable. Automatic Windows console and TTY behavior need direct verification.",
+        "differential_fixtures": [
+          "colored-crlf-mixed-source-endings",
+          "colors-highlight-context",
+          "colors-intense-adjacent",
+          "colors-none",
+          "colors-replacement",
+          "colors-rgb-override",
+          "hyperlink-file-list",
+          "hyperlink-heading",
+          "hyperlink-hostname-command",
+          "hyperlink-no-color",
+          "hyperlink-only-matches",
+          "hyperlink-prefix",
+          "trim-colored-max-columns"
+        ]
       }
     },
     {
@@ -310,12 +327,21 @@
       "hard_conflicts": [],
       "override_behavior": "Repeated occurrences accumulate in argument order.",
       "kujo": {
-        "status": "unsupported",
-        "accepted_spellings": [],
+        "status": "implemented",
+        "accepted_spellings": [
+          "--colors"
+        ],
         "restricted_values": null,
         "platform_limitations": null,
-        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
-        "differential_fixtures": []
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "colors-highlight-context",
+          "colors-intense-adjacent",
+          "colors-invalid-style",
+          "colors-none",
+          "colors-replacement",
+          "colors-rgb-override"
+        ]
       }
     },
     {
@@ -342,7 +368,9 @@
         "platform_limitations": null,
         "known_deviations_or_open_checks": null,
         "differential_fixtures": [
+          "colors-none",
           "columns",
+          "hyperlink-prefix",
           "max-columns-omit-match-count"
         ]
       }
@@ -370,12 +398,14 @@
         "platform_limitations": null,
         "known_deviations_or_open_checks": "Advanced context interactions lack full differential coverage.",
         "differential_fixtures": [
+          "colors-highlight-context",
           "context",
           "context-override",
           "context-separator",
           "context-separator-binary",
           "field-separators-binary",
-          "json"
+          "json",
+          "trim-context"
         ]
       }
     },
@@ -439,7 +469,9 @@
           "count-lines",
           "field-separators-count",
           "include-zero-count-lines",
-          "invert-count"
+          "invert-count",
+          "passthru-count-max-count",
+          "stop-on-nonmatch-count"
         ]
       }
     },
@@ -500,8 +532,12 @@
         "platform_limitations": null,
         "known_deviations_or_open_checks": null,
         "differential_fixtures": [
+          "colored-crlf-mixed-source-endings",
           "crlf",
           "crlf-literal-rejected",
+          "crlf-null-data-only-match",
+          "crlf-unterminated-last-record",
+          "crlf-unterminated-replace",
           "max-columns-crlf-omission"
         ]
       }
@@ -519,11 +555,13 @@
       "hard_conflicts": [],
       "override_behavior": "Last value or opposed switch wins.",
       "kujo": {
-        "status": "unsupported",
-        "accepted_spellings": [],
+        "status": "partial",
+        "accepted_spellings": [
+          "--debug"
+        ],
         "restricted_values": null,
         "platform_limitations": null,
-        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
+        "known_deviations_or_open_checks": "Reports Kujo search and dependency diagnostics. Diagnostic text and source locations differ.",
         "differential_fixtures": []
       }
     },
@@ -541,12 +579,16 @@
       "hard_conflicts": [],
       "override_behavior": "Last value or opposed switch wins.",
       "kujo": {
-        "status": "unsupported",
-        "accepted_spellings": [],
+        "status": "implemented",
+        "accepted_spellings": [
+          "--dfa-size-limit"
+        ],
         "restricted_values": null,
         "platform_limitations": null,
-        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
-        "differential_fixtures": []
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "dfa-cache-zero"
+        ]
       }
     },
     {
@@ -693,6 +735,7 @@
           "explicit-files",
           "glob",
           "hidden-no-ignore",
+          "hyperlink-file-list",
           "iglob",
           "ignore-no-parent",
           "ignore-no-vcs",
@@ -795,7 +838,8 @@
         "known_deviations_or_open_checks": "Advanced multiline, smart-case and empty-pattern interactions require differential verification.",
         "differential_fixtures": [
           "fixed",
-          "fixed-empty"
+          "fixed-empty",
+          "regex-limit-literals"
         ]
       }
     },
@@ -850,12 +894,16 @@
       "hard_conflicts": [],
       "override_behavior": "Last value or opposed switch wins.",
       "kujo": {
-        "status": "unsupported",
-        "accepted_spellings": [],
+        "status": "partial",
+        "accepted_spellings": [
+          "--generate"
+        ],
         "restricted_values": null,
         "platform_limitations": null,
-        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
-        "differential_fixtures": []
+        "known_deviations_or_open_checks": "Outputs a Kujo man page and option completion scripts. Generated text and upstream value completions differ.",
+        "differential_fixtures": [
+          "generate-invalid-kind"
+        ]
       }
     },
     {
@@ -960,7 +1008,9 @@
         "restricted_values": null,
         "platform_limitations": null,
         "known_deviations_or_open_checks": "Terminal layout lacks TTY verification.",
-        "differential_fixtures": []
+        "differential_fixtures": [
+          "hyperlink-heading"
+        ]
       }
     },
     {
@@ -1030,12 +1080,16 @@
       "hard_conflicts": [],
       "override_behavior": "Last value or opposed switch wins.",
       "kujo": {
-        "status": "unsupported",
-        "accepted_spellings": [],
+        "status": "implemented",
+        "accepted_spellings": [
+          "--hostname-bin"
+        ],
         "restricted_values": null,
         "platform_limitations": null,
-        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
-        "differential_fixtures": []
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "hyperlink-hostname-command"
+        ]
       }
     },
     {
@@ -1053,12 +1107,22 @@
       "hard_conflicts": [],
       "override_behavior": "Last value or opposed switch wins.",
       "kujo": {
-        "status": "unsupported",
-        "accepted_spellings": [],
+        "status": "partial",
+        "accepted_spellings": [
+          "--hyperlink-format"
+        ],
         "restricted_values": null,
         "platform_limitations": null,
-        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
-        "differential_fixtures": []
+        "known_deviations_or_open_checks": "OSC 8 output passes forced ANSI cases. Terminal support and platform path edge cases need verification.",
+        "differential_fixtures": [
+          "hyperlink-file-list",
+          "hyperlink-heading",
+          "hyperlink-hostname-command",
+          "hyperlink-invalid-scheme",
+          "hyperlink-no-color",
+          "hyperlink-only-matches",
+          "hyperlink-prefix"
+        ]
       }
     },
     {
@@ -1280,7 +1344,8 @@
         "platform_limitations": null,
         "known_deviations_or_open_checks": null,
         "differential_fixtures": [
-          "invert-count"
+          "invert-count",
+          "stop-on-inverted-nonmatch"
         ]
       }
     },
@@ -1331,7 +1396,9 @@
           "json-utf16-bom-binary",
           "json-utf16-bom-overrides-encoding",
           "max-bytes-decompressed",
-          "max-bytes-stdin"
+          "max-bytes-stdin",
+          "passthru-json-max-count",
+          "passthru-json-nomatch"
         ]
       }
     },
@@ -1389,17 +1456,30 @@
         "known_deviations_or_open_checks": null,
         "differential_fixtures": [
           "case-unicode",
+          "colors-highlight-context",
+          "colors-none",
           "context",
           "context-separator-binary",
           "crlf",
+          "crlf-unterminated-last-record",
           "field-separators-binary",
+          "hyperlink-heading",
+          "hyperlink-no-color",
+          "hyperlink-only-matches",
+          "hyperlink-prefix",
           "line-offsets-only-matching",
           "max-bytes-repeated",
           "max-count-match-in-trailing-context",
           "multiline",
           "null-data",
+          "passthru",
+          "passthru-overridden",
           "short-flags",
-          "stdin"
+          "stdin",
+          "stop-on-inverted-nonmatch",
+          "stop-on-nonmatch",
+          "stop-passthru",
+          "trim-context"
         ]
       }
     },
@@ -1518,7 +1598,8 @@
           "max-columns-omit-match-count",
           "max-columns-preview",
           "max-columns-preview-graphemes",
-          "max-columns-preview-reset"
+          "max-columns-preview-reset",
+          "trim-colored-max-columns"
         ]
       }
     },
@@ -1579,7 +1660,9 @@
           "json-max-count-trailing-context",
           "json-max-count-zero",
           "max-count-match-in-trailing-context",
-          "max-count-zero"
+          "max-count-zero",
+          "passthru-count-max-count",
+          "passthru-json-max-count"
         ]
       }
     },
@@ -1704,7 +1787,8 @@
           "multiline-only-matching-replace-trailing-lf",
           "multiline-only-matching-trailing-lf",
           "multiline-replace-trailing-lf",
-          "multiline-vimgrep-replace-trailing-lf"
+          "multiline-vimgrep-replace-trailing-lf",
+          "stop-overridden-multiline"
         ]
       }
     },
@@ -2105,6 +2189,7 @@
         "platform_limitations": null,
         "known_deviations_or_open_checks": null,
         "differential_fixtures": [
+          "crlf-null-data-only-match",
           "multiline-null-data-anchors",
           "null-data",
           "null-data-dot-newlines",
@@ -2161,7 +2246,9 @@
         "known_deviations_or_open_checks": null,
         "differential_fixtures": [
           "auto-regex-engine",
+          "crlf-null-data-only-match",
           "fixed-empty",
+          "hyperlink-only-matches",
           "line-offsets-only-matching",
           "multiline-only-matching-replace-trailing-lf",
           "multiline-only-matching-trailing-lf",
@@ -2170,7 +2257,8 @@
           "null-data-literal-newlines",
           "pcre2-backreference",
           "pcre2-lookbehind",
-          "regex-line-terminator-class"
+          "regex-line-terminator-class",
+          "trim-capture-replacement"
         ]
       }
     },
@@ -2213,12 +2301,22 @@
       "hard_conflicts": [],
       "override_behavior": "Last value or opposed switch wins.",
       "kujo": {
-        "status": "unsupported",
-        "accepted_spellings": [],
+        "status": "implemented",
+        "accepted_spellings": [
+          "--passthru",
+          "--passthrough"
+        ],
         "restricted_values": null,
         "platform_limitations": null,
-        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
-        "differential_fixtures": []
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "passthru",
+          "passthru-count-max-count",
+          "passthru-json-max-count",
+          "passthru-json-nomatch",
+          "passthru-overridden",
+          "stop-passthru"
+        ]
       }
     },
     {
@@ -2355,7 +2453,7 @@
         ],
         "restricted_values": null,
         "platform_limitations": null,
-        "known_deviations_or_open_checks": "Default ANSI palette only. Interactive consumer and TTY behavior remain unverified.",
+        "known_deviations_or_open_checks": "Interactive consumer and TTY behavior remain unverified.",
         "differential_fixtures": []
       }
     },
@@ -2400,12 +2498,18 @@
       "hard_conflicts": [],
       "override_behavior": "Last value or opposed switch wins.",
       "kujo": {
-        "status": "unsupported",
-        "accepted_spellings": [],
+        "status": "implemented",
+        "accepted_spellings": [
+          "--regex-size-limit"
+        ],
         "restricted_values": null,
         "platform_limitations": null,
-        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
-        "differential_fixtures": []
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "regex-limit-invalid",
+          "regex-limit-literals",
+          "regex-limit-reject"
+        ]
       }
     },
     {
@@ -2431,10 +2535,13 @@
         "platform_limitations": null,
         "known_deviations_or_open_checks": "Raw bytes in replacement arguments are unavailable.",
         "differential_fixtures": [
+          "colors-replacement",
+          "crlf-unterminated-replace",
           "multiline-only-matching-replace-trailing-lf",
           "multiline-replace-trailing-lf",
           "multiline-vimgrep-replace-trailing-lf",
-          "regex-captures-replace"
+          "regex-captures-replace",
+          "trim-capture-replacement"
         ]
       }
     },
@@ -2645,12 +2752,20 @@
       "hard_conflicts": [],
       "override_behavior": "Last value or opposed switch wins.",
       "kujo": {
-        "status": "unsupported",
-        "accepted_spellings": [],
+        "status": "implemented",
+        "accepted_spellings": [
+          "--stop-on-nonmatch"
+        ],
         "restricted_values": null,
         "platform_limitations": null,
-        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
-        "differential_fixtures": []
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "stop-on-inverted-nonmatch",
+          "stop-on-nonmatch",
+          "stop-on-nonmatch-count",
+          "stop-overridden-multiline",
+          "stop-passthru"
+        ]
       }
     },
     {
@@ -2728,11 +2843,13 @@
       "hard_conflicts": [],
       "override_behavior": "Last value or opposed switch wins.",
       "kujo": {
-        "status": "unsupported",
-        "accepted_spellings": [],
+        "status": "partial",
+        "accepted_spellings": [
+          "--trace"
+        ],
         "restricted_values": null,
         "platform_limitations": null,
-        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
+        "known_deviations_or_open_checks": "Reports Kujo search and dependency diagnostics. Diagnostic text and source locations differ.",
         "differential_fixtures": []
       }
     },
@@ -2751,12 +2868,21 @@
       "hard_conflicts": [],
       "override_behavior": "Last value or opposed switch wins.",
       "kujo": {
-        "status": "unsupported",
-        "accepted_spellings": [],
+        "status": "implemented",
+        "accepted_spellings": [
+          "--trim",
+          "--no-trim"
+        ],
         "restricted_values": null,
         "platform_limitations": null,
-        "known_deviations_or_open_checks": "Rejected by the Kujo argument parser.",
-        "differential_fixtures": []
+        "known_deviations_or_open_checks": null,
+        "differential_fixtures": [
+          "colored-crlf-mixed-source-endings",
+          "trim-capture-replacement",
+          "trim-colored-max-columns",
+          "trim-context",
+          "trim-negation"
+        ]
       }
     },
     {
@@ -2982,9 +3108,15 @@
         "known_deviations_or_open_checks": null,
         "differential_fixtures": [
           "byte-filename",
+          "colors-none",
           "explicit-stdin",
           "field-separators-binary",
           "field-separators-count",
+          "hyperlink-heading",
+          "hyperlink-hostname-command",
+          "hyperlink-no-color",
+          "hyperlink-only-matches",
+          "hyperlink-prefix",
           "short-flags"
         ]
       }

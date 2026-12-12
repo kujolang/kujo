@@ -1,6 +1,6 @@
 #[cfg(windows)]
 #[path = "process_job_windows.rs"]
-mod command_job;
+pub(crate) mod command_job;
 
 // File: src/interpreter/native_functions/system.rs
 //
@@ -21,7 +21,7 @@ use std::os::unix::process::CommandExt;
 #[cfg(windows)]
 use std::os::windows::io::{AsRawHandle, FromRawHandle};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::mpsc::{SyncSender, TrySendError};
 use std::sync::{Arc, Once};
 use std::thread;
@@ -82,15 +82,20 @@ pub(crate) struct ProcessExecutionResult {
     pub(crate) cancelled: bool,
 }
 
-static PROCESS_CANCEL_REQUESTED: AtomicBool = AtomicBool::new(false);
+static PROCESS_CANCEL_SIGNAL: AtomicI32 = AtomicI32::new(0);
 static PROCESS_SIGNAL_HANDLER: Once = Once::new();
 
 #[cfg(unix)]
-extern "C" fn process_signal_handler(_signal: libc::c_int) {
-    PROCESS_CANCEL_REQUESTED.store(true, Ordering::SeqCst);
+extern "C" fn process_signal_handler(signal: libc::c_int) {
+    let _ = PROCESS_CANCEL_SIGNAL.compare_exchange(0, signal, Ordering::SeqCst, Ordering::SeqCst);
 }
 
-fn install_process_signal_handler() {
+pub(crate) fn process_cancel_signal() -> Option<i32> {
+    let signal = PROCESS_CANCEL_SIGNAL.load(Ordering::SeqCst);
+    (signal != 0).then_some(signal)
+}
+
+pub(crate) fn install_process_signal_handler() {
     PROCESS_SIGNAL_HANDLER.call_once(|| {
         #[cfg(unix)]
         unsafe {
@@ -885,7 +890,7 @@ fn run_command_with_spawn_error(
                     .cancel_file
                     .as_ref()
                     .is_some_and(|path| std::path::Path::new(path).exists());
-                if PROCESS_CANCEL_REQUESTED.load(Ordering::SeqCst) || cancel_file_requested {
+                if process_cancel_signal().is_some() || cancel_file_requested {
                     cancelled = true;
                     cancel_flag.store(true, Ordering::SeqCst);
                     terminate(&mut child)?;

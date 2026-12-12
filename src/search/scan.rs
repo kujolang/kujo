@@ -52,6 +52,12 @@ pub enum RegexEngine {
     Pcre2,
 }
 
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct RegexLimits {
+    pub(super) compiled: Option<usize>,
+    pub(super) dfa: Option<usize>,
+}
+
 #[derive(Clone, Debug)]
 enum Engine {
     Never,
@@ -85,7 +91,17 @@ impl Matcher {
         engine: RegexEngine,
         terminator: u8,
     ) -> Result<Self, String> {
-        let attempt = || Self::default_engine(patterns, options, terminator);
+        Self::compile_with_limits(patterns, options, engine, terminator, RegexLimits::default())
+    }
+
+    pub(super) fn compile_with_limits(
+        patterns: &[String],
+        options: &PatternOptions,
+        engine: RegexEngine,
+        terminator: u8,
+        limits: RegexLimits,
+    ) -> Result<Self, String> {
+        let attempt = || Self::default_engine(patterns, options, terminator, limits);
         let compiled = match engine {
             RegexEngine::Default => attempt()?,
             RegexEngine::Pcre2 => Self::pcre_engine(patterns, options, terminator)?,
@@ -106,6 +122,7 @@ impl Matcher {
         patterns: &[String],
         options: &PatternOptions,
         terminator: u8,
+        limits: RegexLimits,
     ) -> Result<Engine, String> {
         if patterns.is_empty() {
             return Ok(Engine::Never);
@@ -188,16 +205,21 @@ impl Matcher {
                         .ok()
                 })
         };
+        let mut config = Regex::config()
+            .line_terminator(if options.multiline { b'\n' } else { terminator })
+            .utf8_empty(false)
+            .nfa_size_limit(Some(limits.compiled.unwrap_or(10 * 1024 * 1024)));
+        if let Some(limit) = limits.dfa {
+            config = config.hybrid_cache_capacity(limit);
+        }
         Regex::builder()
-            .configure(
-                Regex::config()
-                    .line_terminator(if options.multiline { b'\n' } else { terminator })
-                    .utf8_empty(false)
-                    .nfa_size_limit(Some(10 * 1024 * 1024)),
-            )
+            .configure(config)
             .build_from_hir(&hir)
             .map(|matcher| Engine::Regex { matcher, prefixes, matches_terminator })
-            .map_err(|error| error.to_string())
+            .map_err(|error| match error.size_limit() {
+                Some(limit) => format!("compiled regex exceeds size limit of {limit}"),
+                None => error.to_string(),
+            })
     }
 
     pub(super) fn may_match_across_records(&self) -> bool {
@@ -616,7 +638,7 @@ pub fn scan(
                 &mut spans,
                 options.max_submatches_per_record,
             )?;
-            if emit(&pending, &spans, line, &mut stats, options, &mut visitor)?.is_break() {
+            if emit::<true>(&pending, &spans, line, &mut stats, options, &mut visitor)?.is_break() {
                 return Ok(stats);
             }
             pending.clear();
@@ -650,7 +672,7 @@ pub fn scan(
                 &mut spans,
                 options.max_submatches_per_record,
             )?;
-            if emit(bytes, &spans, line, &mut stats, options, &mut visitor)?.is_break() {
+            if emit::<true>(bytes, &spans, line, &mut stats, options, &mut visitor)?.is_break() {
                 return Ok(stats);
             }
             line += 1;
@@ -663,7 +685,7 @@ pub fn scan(
                     &mut spans,
                     options.max_submatches_per_record,
                 )?;
-                let _ = emit(&pending, &spans, line, &mut stats, options, &mut visitor)?;
+                let _ = emit::<true>(&pending, &spans, line, &mut stats, options, &mut visitor)?;
             }
             break;
         }
@@ -673,7 +695,7 @@ pub fn scan(
     Ok(stats)
 }
 
-fn emit(
+fn emit<const SINGLE_LINE: bool>(
     bytes: &[u8],
     spans: &[Range<usize>],
     line: u64,
@@ -685,8 +707,12 @@ fn emit(
     let offset = stats.bytes;
     stats.bytes += bytes.len() as u64;
     if selected {
-        let lines = memchr_iter(options.terminator, bytes).count()
-            + usize::from(!bytes.ends_with(&[options.terminator]));
+        let lines = if SINGLE_LINE {
+            1
+        } else {
+            memchr_iter(options.terminator, bytes).count()
+                + usize::from(!bytes.ends_with(&[options.terminator]))
+        };
         stats.matched_lines += lines as u64;
         stats.matches += spans.len() as u64;
     }
@@ -742,7 +768,9 @@ fn scan_multiline(
             relative.push(span.start - from..span.end - from);
             next_match += 1;
         }
-        if emit(&bytes[from..end], &relative, line, &mut stats, options, &mut visitor)?.is_break() {
+        if emit::<false>(&bytes[from..end], &relative, line, &mut stats, options, &mut visitor)?
+            .is_break()
+        {
             break;
         }
         from = end;
