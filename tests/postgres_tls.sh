@@ -168,11 +168,13 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=Wrong Kujo CA' -key
 chmod 600 "${TMP_ROOT}/wrong-ca.pem"
 export KUJO_POSTGRES_TLS_CA_FILE="${TMP_ROOT}/wrong-ca.pem"
 export KUJO_POSTGRES_TLS_URL="host=localhost hostaddr=127.0.0.1 port=${PORT} user=$(id -un) dbname=postgres connect_timeout=3 password=ca-secret"
-if output="$(${KUJO} run "${ROOT}/tests/postgres_tls_probe.kujo" --interpreter --allow-db --allow-fs --allow-env 2>&1)"; then
-    echo "untrusted CA unexpectedly succeeded" >&2
+# The verified connector must use only the explicitly supplied test bundle.
+if output="$(SSL_CERT_FILE="${TMP_ROOT}/ca.pem" "${KUJO}" run "${ROOT}/tests/postgres_tls_probe.kujo" --interpreter --allow-db --allow-fs --allow-env 2>&1)"; then
+    echo "explicit CA isolation check unexpectedly succeeded" >&2
     exit 1
 fi
 [[ "${output}" != *"ca-secret"* ]]
+[[ "${output}" == *"verified PostgreSQL TLS connection failed"* ]]
 
 pg_ctl -D "${DATA_DIR}" -m fast -w stop >/dev/null
 SERVER_RUNNING=0

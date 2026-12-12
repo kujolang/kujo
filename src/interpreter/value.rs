@@ -17,7 +17,7 @@ use nohash_hasher::NoHashHasher;
 #[cfg(feature = "runtime-db")]
 use openssl::ssl::{SslConnector, SslMethod, SslVerifyMode, SslVersion};
 #[cfg(feature = "runtime-db")]
-use openssl::x509::X509;
+use openssl::x509::{store::X509StoreBuilder, X509};
 #[cfg(feature = "runtime-db")]
 use postgres::config::{Host, SslMode};
 #[cfg(feature = "runtime-db")]
@@ -665,6 +665,21 @@ mod tests {
 
     #[cfg(feature = "runtime-db")]
     #[test]
+    fn database_pool_discards_connections_that_miss_the_lease_deadline() {
+        let pool = ConnectionPool::new("sqlite".into(), ":memory:".into(), HashMap::new()).unwrap();
+        let connection = pool.create_connection().unwrap();
+        pool.state.lock().unwrap().total = 1;
+        let now = std::time::Instant::now();
+        assert!(matches!(pool.checkout(connection, now, now), Err(error)
+            if error.contains("acquisition deadline exceeded")));
+        let stats = pool.stats();
+        assert_eq!(stats["total"], 0);
+        assert_eq!(stats["in_use"], 0);
+        assert_eq!(stats["acquire_timeouts"], 1);
+    }
+
+    #[cfg(feature = "runtime-db")]
+    #[test]
     fn database_pool_discards_a_return_completed_after_close() {
         let mut config = HashMap::new();
         config.insert("min_connections".to_string(), Value::Int(0));
@@ -1137,12 +1152,14 @@ impl ConnectionPool {
                     self.evict_connection();
                     continue;
                 }
-                return self.checkout(candidate.connection, candidate.created_at);
+                return self.checkout(candidate.connection, candidate.created_at, deadline);
             }
 
             if reserved {
                 match self.create_connection() {
-                    Ok(connection) => return self.checkout(connection, std::time::Instant::now()),
+                    Ok(connection) => {
+                        return self.checkout(connection, std::time::Instant::now(), deadline);
+                    }
                     Err(error) => {
                         let mut state =
                             self.state.lock().map_err(|_| "database pool lock poisoned")?;
@@ -1160,12 +1177,34 @@ impl ConnectionPool {
         &self,
         connection: DatabaseConnection,
         created_at: std::time::Instant,
+        deadline: std::time::Instant,
     ) -> Result<DatabaseConnection, String> {
         let key = connection_key(&connection);
         let mut state = self.state.lock().map_err(|_| "database pool lock poisoned")?;
         if self.closed.load(Ordering::Acquire) {
-            state.total = state.total.saturating_sub(1);
+            state.total -= 1;
             return Err("database pool is closed".to_string());
+        }
+        if std::time::Instant::now() >= deadline {
+            state.total -= 1;
+            state.metrics.acquire_timeout_count += 1;
+            self.changed.notify_all();
+            return Err("database pool acquisition deadline exceeded".to_string());
+        }
+        let pool_state = Arc::downgrade(&self.state);
+        let changed = Arc::clone(&self.changed);
+        if let Err(error) = connection.observe_lease_drop(move || {
+            if let Some(state) = pool_state.upgrade() {
+                let mut state = state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+                if state.checked_out.remove(&key).is_some() {
+                    state.total -= 1;
+                    changed.notify_all();
+                }
+            }
+        }) {
+            state.total -= 1;
+            self.changed.notify_all();
+            return Err(error);
         }
         state.checked_out.insert(key, created_at);
         Ok(connection)
@@ -1329,7 +1368,30 @@ impl ConnectionPool {
                         .map_err(|_| "database pool could not reset PostgreSQL session".to_string())
                 })
             }
-            _ => Ok(()),
+            DatabaseConnection::Sqlite(connection) => {
+                let connection = connection
+                    .lock()
+                    .map_err(|_| "database pool connection lock poisoned".to_string())?;
+                if !connection.is_autocommit() {
+                    connection.execute_batch("ROLLBACK").map_err(|error| {
+                        format!("database pool could not roll back SQLite transaction: {error}")
+                    })?;
+                }
+                Ok(())
+            }
+            DatabaseConnection::Mysql(connection) => {
+                let mut connection = connection
+                    .lock()
+                    .map_err(|_| "database pool connection lock poisoned".to_string())?;
+                let connection = &mut *connection;
+                AsyncRuntime::block_on(async {
+                    if !connection.reset().await? {
+                        connection.change_user(mysql_async::ChangeUserOpts::default()).await?;
+                    }
+                    Ok::<_, mysql_async::Error>(())
+                })
+                .map_err(|_| "database pool could not reset MySQL session".to_string())
+            }
         }
     }
 
@@ -1388,12 +1450,16 @@ pub(crate) fn connect_postgres_verified_tls(
         .set_min_proto_version(Some(SslVersion::TLS1_2))
         .map_err(|_| "verified PostgreSQL TLS could not enforce TLS 1.2".to_string())?;
     builder.set_verify(SslVerifyMode::PEER);
+    // SslConnector starts with system verification paths. Replace that
+    // store so the supplied bundle is the sole source of trust anchors.
+    let mut store = X509StoreBuilder::new()
+        .map_err(|_| "verified PostgreSQL TLS could not initialize its trust store".to_string())?;
     for certificate in certificates {
-        builder
-            .cert_store_mut()
+        store
             .add_cert(certificate)
             .map_err(|_| "verified PostgreSQL TLS rejected the CA trust bundle".to_string())?;
     }
+    builder.set_cert_store(store.build());
     let mut connector = MakeTlsConnector::new(builder.build());
     connector.set_callback(|configuration, _| {
         configuration.set_verify_hostname(true);

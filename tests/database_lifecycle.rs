@@ -54,6 +54,50 @@ fn returned_alias_cannot_close_or_query_next_pool_lease() {
 }
 
 #[test]
+fn abandoned_lease_reclaims_capacity_only_after_last_alias_drops() {
+    let pool = ConnectionPool::new(
+        "sqlite".into(),
+        ":memory:".into(),
+        HashMap::from([
+            ("min_connections".into(), kujo::interpreter::Value::Int(0)),
+            ("max_connections".into(), kujo::interpreter::Value::Int(1)),
+        ]),
+    )
+    .unwrap();
+    let first = pool.acquire().unwrap();
+    let alias = first.clone();
+    drop(first);
+    assert_eq!(pool.stats()["in_use"], 1);
+    drop(alias);
+    assert_eq!(pool.stats()["total"], 0);
+    assert_eq!(pool.stats()["in_use"], 0);
+    let replacement = pool.acquire().unwrap();
+    pool.release(replacement).unwrap();
+    assert_eq!(pool.stats()["available"], 1);
+}
+
+#[test]
+fn sqlite_pool_rolls_back_transactions_opened_directly_in_sql() {
+    let pool = ConnectionPool::new("sqlite".into(), ":memory:".into(), HashMap::new()).unwrap();
+    let first = pool.acquire().unwrap();
+    let DatabaseConnection::Sqlite(handle) = &first else { unreachable!() };
+    handle
+        .lock()
+        .unwrap()
+        .execute_batch("CREATE TABLE items(value); BEGIN; INSERT INTO items VALUES(1)")
+        .unwrap();
+    pool.release(first).unwrap();
+
+    let second = pool.acquire().unwrap();
+    let DatabaseConnection::Sqlite(handle) = &second else { unreachable!() };
+    let handle = handle.lock().unwrap();
+    assert!(handle.is_autocommit());
+    let count =
+        handle.query_row("SELECT count(*) FROM items", [], |row| row.get::<_, i64>(0)).unwrap();
+    assert_eq!(count, 0);
+}
+
+#[test]
 fn simultaneous_close_and_query_are_serialized() {
     let connection = DatabaseConnection::Sqlite(Arc::new(DatabaseHandle::new(
         rusqlite::Connection::open_in_memory().unwrap(),

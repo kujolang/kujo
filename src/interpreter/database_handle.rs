@@ -2,9 +2,20 @@
 use super::async_runtime::AsyncRuntime;
 use super::DatabaseConnection;
 use std::ops::{Deref, DerefMut};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
-pub struct DatabaseHandle<T>(Mutex<Option<T>>);
+pub struct DatabaseHandle<T>(Mutex<Option<T>>, LeaseDrop);
+
+#[derive(Default)]
+struct LeaseDrop(OnceLock<Box<dyn FnOnce() + Send + Sync>>);
+
+impl Drop for LeaseDrop {
+    fn drop(&mut self) {
+        if let Some(observer) = self.0.take() {
+            observer();
+        }
+    }
+}
 
 #[derive(Debug)]
 pub enum DatabaseHandleError {
@@ -23,7 +34,7 @@ impl DatabaseHandleError {
 pub struct DatabaseGuard<'a, T>(MutexGuard<'a, Option<T>>);
 impl<T> DatabaseHandle<T> {
     pub fn new(value: T) -> Self {
-        Self(Mutex::new(Some(value)))
+        Self(Mutex::new(Some(value)), LeaseDrop::default())
     }
     pub fn lock(&self) -> Result<DatabaseGuard<'_, T>, DatabaseHandleError> {
         let guard = self.0.lock().map_err(|_| DatabaseHandleError::Poisoned)?;
@@ -92,6 +103,19 @@ impl DatabaseConnection {
                 Ok(())
             }
         }
+    }
+    // The handle drops its native connection before notifying the pool.
+    pub(crate) fn observe_lease_drop(
+        &self,
+        observer: impl FnOnce() + Send + Sync + 'static,
+    ) -> Result<(), String> {
+        let slot = match self {
+            Self::Sqlite(c) => &c.1 .0,
+            Self::Postgres(c) => &c.1 .0,
+            Self::Mysql(c) => &c.1 .0,
+        };
+        slot.set(Box::new(observer))
+            .map_err(|_| "database connection already has a lease observer".to_string())
     }
     pub(crate) fn detach(&self) -> Result<Option<Self>, String> {
         match self {
