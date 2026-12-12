@@ -253,18 +253,28 @@ impl NativeCompression {
     fn decode(&self, codec: &Codec, file: &mut File, length: u64) -> io::Result<Option<Vec<u8>>> {
         const MAX_INPUT: u64 = 256 * 1024;
         const MAX_OUTPUT: u64 = 1024 * 1024;
-        if length == 0 || length > MAX_INPUT {
+        const MAX_ZSTD_WINDOW_LOG: u32 = 22; // 4 MiB of history per decoder.
+        let gzip = match codec.program {
+            "gzip" if self.gzip => true,
+            "zstd" if self.zstd => false,
+            _ => return Ok(None),
+        };
+        // Fallback requires a seekable handle. Some special files expose
+        // regular-file metadata without implementing seeks.
+        if length == 0 || length > MAX_INPUT || file.stream_position().is_err() {
             return Ok(None);
         }
         let mut decoded = Vec::new();
         let mut input = (&mut *file).take(MAX_INPUT + 1);
-        let result = match codec.program {
-            "gzip" if self.gzip => flate2::read::MultiGzDecoder::new(&mut input)
+        let result = if gzip {
+            flate2::read::MultiGzDecoder::new(&mut input)
                 .take(MAX_OUTPUT + 1)
-                .read_to_end(&mut decoded),
-            "zstd" if self.zstd => zstd::stream::read::Decoder::new(&mut input)
-                .and_then(|decoder| decoder.take(MAX_OUTPUT + 1).read_to_end(&mut decoded)),
-            _ => return Ok(None),
+                .read_to_end(&mut decoded)
+        } else {
+            zstd::stream::read::Decoder::new(&mut input).and_then(|mut decoder| {
+                decoder.window_log_max(MAX_ZSTD_WINDOW_LOG)?;
+                decoder.take(MAX_OUTPUT + 1).read_to_end(&mut decoded)
+            })
         };
         if result.is_ok()
             && input.limit() != 0
