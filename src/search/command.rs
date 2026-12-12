@@ -232,14 +232,14 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
         && !config.stats
         && !format.line_buffered
         && plain_files
-        && (config.action == Action::Files
-            || matches!(
-                config.output,
-                Output::FilesWithMatches
-                    | Output::FilesWithoutMatch
-                    | Output::Count
-                    | Output::CountMatches
-            ))
+        && config.action == Action::Search
+        && matches!(
+            config.output,
+            Output::FilesWithMatches
+                | Output::FilesWithoutMatch
+                | Output::Count
+                | Output::CountMatches
+        )
     {
         let totals = search_parallel_tree(
             &config,
@@ -399,39 +399,43 @@ fn record_walk_error(config: &Config, error: WalkDiagnostic, totals: &mut Outcom
     totals.error |= !error.ignore;
 }
 
+#[derive(Default)]
+struct TreeOutput {
+    bytes: Vec<u8>,
+    found: bool,
+    error: bool,
+}
+
 enum TreeResult {
-    FoundPaths(Vec<SearchFile>),
-    Searched(SearchFile, io::Result<Outcome>, Vec<u8>),
+    Output(TreeOutput),
+    SearchError(SearchFile, io::Error),
     WalkError(WalkDiagnostic),
 }
 
-struct PathBatch<'a> {
+struct TreePublisher<'a> {
     sender: &'a mpsc::SyncSender<TreeResult>,
-    paths: Vec<SearchFile>,
+    output: TreeOutput,
 }
 
-impl PathBatch<'_> {
-    fn push(&mut self, file: SearchFile) -> WalkState {
-        self.paths.push(file);
-        if self.paths.len() < 32 {
-            WalkState::Continue
-        } else {
-            self.flush()
-        }
-    }
-
-    fn flush(&mut self) -> WalkState {
-        if self.paths.is_empty()
-            || self.sender.send(TreeResult::FoundPaths(std::mem::take(&mut self.paths))).is_ok()
-        {
+impl TreePublisher<'_> {
+    fn emit(&self, event: TreeResult) -> WalkState {
+        if self.sender.send(event).is_ok() {
             WalkState::Continue
         } else {
             WalkState::Quit
         }
     }
+
+    fn flush(&mut self) -> WalkState {
+        if self.output.bytes.is_empty() && !self.output.found && !self.output.error {
+            return WalkState::Continue;
+        }
+        let output = std::mem::take(&mut self.output);
+        self.emit(TreeResult::Output(output))
+    }
 }
 
-impl Drop for PathBatch<'_> {
+impl Drop for TreePublisher<'_> {
     fn drop(&mut self) {
         self.flush();
     }
@@ -459,37 +463,32 @@ fn search_parallel_tree(
                 threads,
                 || stop.load(Ordering::Relaxed) || input::termination_status().is_some(),
                 || {
-                    let sender = &sender;
-                    let mut paths = PathBatch { sender, paths: Vec::new() };
+                    let mut publisher =
+                        TreePublisher { sender: &sender, output: TreeOutput::default() };
                     move |result| {
-                        let result = match result {
-                            Ok(mut file) => {
-                                normalize_implicit_path(&mut file, implicit_root);
-                                if config.action == Action::Files {
-                                    return paths.push(file);
-                                }
-                                let mut output = Vec::new();
-                                let report = search_file(
-                                    &file,
-                                    config,
-                                    inputs,
-                                    format,
-                                    matcher,
-                                    &mut output,
-                                );
-                                if report.as_ref().is_ok_and(|report| {
-                                    !report.found && !report.printed && !report.error
-                                }) {
-                                    return WalkState::Continue;
-                                }
-                                TreeResult::Searched(file, report, output)
-                            }
-                            Err(error) => TreeResult::WalkError(error),
+                        let mut file = match result {
+                            Ok(file) => file,
+                            Err(error) => return publisher.emit(TreeResult::WalkError(error)),
                         };
-                        if sender.send(result).is_err() {
-                            WalkState::Quit
-                        } else {
-                            WalkState::Continue
+                        normalize_implicit_path(&mut file, implicit_root);
+                        let bytes = &mut publisher.output.bytes;
+                        let start = bytes.len();
+                        match search_file(&file, config, inputs, format, matcher, bytes) {
+                            Ok(report) => {
+                                if !report.printed {
+                                    bytes.truncate(start);
+                                }
+                                publisher.output.found |= report.found;
+                                publisher.output.error |= report.error;
+                                if bytes.len() >= 16 * 1024 {
+                                    return publisher.flush();
+                                }
+                                WalkState::Continue
+                            }
+                            Err(error) => {
+                                bytes.truncate(start);
+                                publisher.emit(TreeResult::SearchError(file, error))
+                            }
                         }
                     }
                 },
@@ -502,19 +501,13 @@ fn search_parallel_tree(
                 return Ok(());
             }
             match result {
-                TreeResult::FoundPaths(paths) => {
-                    totals.found = true;
-                    for file in paths {
-                        write_path(out, &file, config, format.color)?;
-                    }
-                    Ok(())
+                TreeResult::Output(output) => {
+                    totals.found |= output.found;
+                    totals.error |= output.error;
+                    out.write_all(&output.bytes)
                 }
-                TreeResult::Searched(file, report, output) => {
-                    if let Some(report) = integrate(&file, config, report, &mut totals)? {
-                        if report.printed {
-                            out.write_all(&output)?;
-                        }
-                    }
+                TreeResult::SearchError(file, error) => {
+                    integrate(&file, config, Err(error), &mut totals)?;
                     Ok(())
                 }
                 TreeResult::WalkError(error) => {
@@ -761,7 +754,7 @@ fn search_file(
     if input::termination_status().is_some() {
         return Ok(Outcome::default());
     }
-    let start = Instant::now();
+    let start = (config.stats || config.output == Output::Json).then(Instant::now);
     let (mut source, mapped_layout) = if file.stdin {
         (input::SearchInput::Plain(Box::new(io::stdin().lock())), false)
     } else {
@@ -960,7 +953,7 @@ fn search_file(
         }
     }
     let stats = Stats {
-        elapsed: start.elapsed(),
+        elapsed: start.map_or(Duration::ZERO, |start| start.elapsed()),
         searches: 1,
         searches_with_match: u64::from(matched_lines > 0),
         bytes_searched,
