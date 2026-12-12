@@ -23,8 +23,8 @@ use crate::lexer::{Token, TokenKind};
 use crate::runtime_limits;
 use std::fs;
 use std::path::Path;
-use std::process::Command;
-use std::time::Instant;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 pub const DEFAULT_MAX_SOURCE_BYTES: usize = runtime_limits::DEFAULT_MAX_SOURCE_BYTES;
 pub const DEFAULT_MAX_EXPRESSION_DEPTH: usize = runtime_limits::DEFAULT_MAX_EXPRESSION_DEPTH;
@@ -146,6 +146,21 @@ pub enum TestRuntimeStrategy {
     Interpreter,
     Vm,
     Dual,
+}
+
+const FIXTURE_TIMEOUT: Duration = Duration::from_secs(120);
+const FIXTURE_STREAM_LIMIT: usize = 1024 * 1024;
+const FIXTURE_SNAPSHOT_LIMIT: usize = 3 * 1024 * 1024;
+
+struct FixtureRun {
+    output: String,
+    exit: i32,
+}
+
+impl FixtureRun {
+    fn matches(&self, output: &str, exit: i32) -> bool {
+        self.exit == exit && self.output == output
+    }
 }
 
 impl TestRuntimeStrategy {
@@ -2271,35 +2286,65 @@ impl Parser {
         current_exe: &Path,
         fixture_path: &Path,
         use_interpreter: bool,
-    ) -> Result<String, String> {
+    ) -> Result<FixtureRun, String> {
         let mut command = Command::new(current_exe);
-        command.arg("run").arg(fixture_path);
+        command.arg("run").arg(fixture_path).stdin(Stdio::null());
         if use_interpreter {
             command.arg("--interpreter");
         }
 
-        match command.output() {
-            Ok(output) => {
-                let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
-                let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-                if !output.status.success() && stdout.is_empty() && stderr.is_empty() {
-                    let exit_code = output.status.code().unwrap_or(-1);
-                    return Err(format!(
-                        "Fixture {} exited with code {} and produced no output",
-                        fixture_path.display(),
-                        exit_code
-                    ));
-                }
+        let result = crate::interpreter::native_functions::system::run_workflow_process(
+            command,
+            Some(FIXTURE_TIMEOUT),
+            FIXTURE_STREAM_LIMIT,
+            &format!("fixture {}", fixture_path.display()),
+        )?;
+        if result.timed_out {
+            return Err(format!("Fixture timed out after {} seconds", FIXTURE_TIMEOUT.as_secs()));
+        }
+        if result.cancelled {
+            return Err("Fixture execution was cancelled".into());
+        }
+        if result.stdout_truncated || result.stderr_truncated {
+            return Err(format!("Fixture output exceeds {FIXTURE_STREAM_LIMIT} bytes per stream"));
+        }
+        let exit = result.exit_code.ok_or("Fixture terminated without an exit code")?;
+        let stdout = String::from_utf8_lossy(&result.stdout);
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        let (stdout, stderr) = (stdout.trim(), stderr.trim());
+        let output = match (stdout.is_empty(), stderr.is_empty()) {
+            (false, false) => format!("{stdout}\n{stderr}"),
+            (false, true) => stdout.to_owned(),
+            (true, false) => stderr.to_owned(),
+            (true, true) => String::new(),
+        };
+        Ok(FixtureRun { output: Self::normalize_fixture_output(&output), exit })
+    }
 
-                match (stdout.is_empty(), stderr.is_empty()) {
-                    (false, false) => Ok(format!("{stdout}\n{stderr}")),
-                    (false, true) => Ok(stdout),
-                    (true, false) => Ok(stderr),
-                    (true, true) => Ok(String::new()),
+    fn read_fixture_text(path: &Path, limit: usize) -> Result<Option<String>, String> {
+        let message =
+            |error: &dyn std::fmt::Display| format!("Cannot read '{}': {error}", path.display());
+        match runtime_limits::read_regular_file_bounded(path, limit) {
+            Ok(Some(bytes)) => String::from_utf8(bytes).map(Some).map_err(|error| message(&error)),
+            Ok(None) => Err(message(&format_args!("exceeds {limit} bytes"))),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                match fs::symlink_metadata(path) {
+                    Err(missing) if missing.kind() == std::io::ErrorKind::NotFound => Ok(None),
+                    _ => Err(message(&error)),
                 }
             }
-            Err(err) => Err(format!("Failed to execute test script: {err}")),
+            Err(error) => Err(message(&error)),
         }
+    }
+
+    fn expected_fixture_exit(path: &Path) -> Result<i32, String> {
+        let path = path.with_extension("exit");
+        let Some(text) = Self::read_fixture_text(&path, 32)? else {
+            return Ok(0);
+        };
+        text.trim().parse::<u8>().map(i32::from).map_err(|_| {
+            format!("Invalid fixture exit code in '{}': expected 0..255", path.display())
+        })
     }
 
     fn normalize_fixture_output(output: &str) -> String {
@@ -2327,258 +2372,218 @@ impl Parser {
         runtime_strategy: TestRuntimeStrategy,
         verbose: bool,
     ) -> i32 {
-        let Ok(entries) = fs::read_dir(test_dir) else {
-            eprintln!("[!] Failed to read test directory: {}", test_dir.display());
-            return 5;
+        let mut paths = match fs::read_dir(test_dir).and_then(|entries| {
+            entries
+                .map(|entry| entry.map(|entry| entry.path()))
+                .collect::<std::io::Result<Vec<_>>>()
+        }) {
+            Ok(paths) => paths,
+            Err(error) => {
+                eprintln!("[!] Failed to read test directory '{}': {error}", test_dir.display());
+                return 5;
+            }
+        };
+        paths.retain(|path| path.extension().is_some_and(|extension| extension == "kujo"));
+        paths.sort();
+        let current_exe = match std::env::current_exe() {
+            Ok(path) => path,
+            Err(error) => {
+                eprintln!("[!] Failed to locate current executable: {error}");
+                return 5;
+            }
         };
 
-        let mut passed: usize = 0;
-        let mut total: usize = 0;
-        let mut vm_primary_passed: usize = 0;
-        let mut interpreter_primary_passed: usize = 0;
-        let mut dual_fallback_passed: usize = 0;
-        let mut skipped_fixtures: usize = 0;
-        let mut had_failures = false;
+        let mut passed = 0usize;
+        let mut total = 0usize;
+        let mut vm_primary_passed = 0usize;
+        let mut interpreter_primary_passed = 0usize;
+        let mut dual_fallback_passed = 0usize;
+        let mut skipped_fixtures = 0usize;
 
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension().map(|e| e == "kujo").unwrap_or(false) {
-                if verbose {
-                    println!("[i] Running fixture: {}", path.display());
-                }
-                let content = fs::read_to_string(&path).unwrap_or_default();
-                if content.lines().take(3).any(|line| {
-                    line.contains("Run with: kujo test-run")
-                        || line.trim_start().starts_with("# Inventory: skip")
-                }) {
-                    skipped_fixtures += 1;
-                    if verbose {
-                        println!("[i] Skipping fixture by header policy: {}", path.display());
-                    }
+        for path in paths {
+            if verbose {
+                println!("[i] Running fixture: {}", path.display());
+            }
+            let report_failure = |message: &str| {
+                println!("[✗] {}\n{message}", path.display());
+            };
+            let content =
+                Self::read_fixture_text(&path, DEFAULT_MAX_SOURCE_BYTES).and_then(|source| {
+                    source.ok_or_else(|| format!("Fixture '{}' disappeared", path.display()))
+                });
+            let content = match content {
+                Ok(content) => content,
+                Err(error) => {
+                    total += 1;
+                    report_failure(&error);
                     continue;
                 }
-                total += 1;
-                let shared_expected_path = path.with_extension("out");
-                let interpreter_expected_path = path.with_extension("interpreter.out");
-                let expected_path = if matches!(runtime_strategy, TestRuntimeStrategy::Interpreter)
-                    && interpreter_expected_path.exists()
-                {
-                    interpreter_expected_path.clone()
-                } else {
-                    shared_expected_path
-                };
+            };
+            if content.lines().take(3).any(|line| {
+                line.contains("Run with: kujo test-run")
+                    || line.trim_start().starts_with("# Inventory: skip")
+            }) {
+                skipped_fixtures += 1;
+                if verbose {
+                    println!("[i] Skipping fixture by header policy: {}", path.display());
+                }
+                continue;
+            }
+            total += 1;
+            let shared_expected_path = path.with_extension("out");
+            let interpreter_expected_path = path.with_extension("interpreter.out");
 
-                let tokens = match crate::lexer::tokenize(&content) {
-                    Ok(tokens) => tokens,
-                    Err(diagnostics) => {
-                        println!("[✗] {}", path.display());
-                        for diagnostic in diagnostics {
-                            println!(
-                                "Lexer error at {}:{}: {}",
-                                diagnostic.line, diagnostic.column, diagnostic.message
-                            );
-                        }
-                        had_failures = true;
-                        continue;
-                    }
-                };
-                let mut parser = crate::parser::Parser::new(tokens);
-                let parse_output = parser.parse_with_diagnostics();
-                if !parse_output.diagnostics.is_empty() {
+            let tokens = match crate::lexer::tokenize(&content) {
+                Ok(tokens) => tokens,
+                Err(diagnostics) => {
                     println!("[✗] {}", path.display());
-                    for diagnostic in parse_output.diagnostics {
+                    for diagnostic in diagnostics {
                         println!(
-                            "Parser error at {}:{}: {}",
+                            "Lexer error at {}:{}: {}",
                             diagnostic.line, diagnostic.column, diagnostic.message
                         );
                     }
-                    had_failures = true;
                     continue;
                 }
-                let start = Instant::now();
-                // Run each fixture in a child process so one runtime crash (for example stack
-                // overflow in a specific script) does not abort the whole `kujo test` run.
-                let current_exe = match std::env::current_exe() {
-                    Ok(path) => path,
-                    Err(err) => {
-                        println!("[✗] {}", path.display());
-                        println!("Failed to locate current executable: {err}");
-                        had_failures = true;
+            };
+            let parsed = Self::new(tokens).parse_without_ast_spans();
+            if !parsed.diagnostics.is_empty() {
+                println!("[✗] {}", path.display());
+                for diagnostic in parsed.diagnostics {
+                    println!(
+                        "Parser error at {}:{}: {}",
+                        diagnostic.line, diagnostic.column, diagnostic.message
+                    );
+                }
+                continue;
+            }
+            let start = Instant::now();
+            let execute = |interpreter| Self::run_test_fixture(&current_exe, &path, interpreter);
+            let expect_interpreter = runtime_strategy == TestRuntimeStrategy::Interpreter;
+            let expected_exit = match Self::expected_fixture_exit(&path) {
+                Ok(exit) => exit,
+                Err(error) => {
+                    report_failure(&error);
+                    continue;
+                }
+            };
+            let expected_path =
+                if expect_interpreter && fs::symlink_metadata(&interpreter_expected_path).is_ok() {
+                    &interpreter_expected_path
+                } else {
+                    &shared_expected_path
+                };
+            let expected = if update_snapshots {
+                None
+            } else {
+                match Self::read_fixture_text(expected_path, FIXTURE_SNAPSHOT_LIMIT) {
+                    Ok(snapshot) => snapshot,
+                    Err(error) => {
+                        report_failure(&error);
+                        continue;
+                    }
+                }
+            };
+
+            let Some(expected) = expected else {
+                // New and updated dual snapshots keep the interpreter's legacy output shape.
+                match execute(runtime_strategy != TestRuntimeStrategy::Vm).and_then(|run| {
+                    if run.exit != expected_exit {
+                        return Err(format!(
+                            "Fixture exited with code {}, expected {expected_exit}\n{}",
+                            run.exit, run.output
+                        ));
+                    }
+                    if run.output.len() > FIXTURE_SNAPSHOT_LIMIT {
+                        return Err(format!(
+                            "Fixture snapshot exceeds {FIXTURE_SNAPSHOT_LIMIT} bytes"
+                        ));
+                    }
+                    crate::path_security::write_generated_file(expected_path, run.output.as_bytes())
+                        .map_err(|error| {
+                            format!("Cannot write '{}': {error}", expected_path.display())
+                        })
+                }) {
+                    Ok(()) => {
+                        passed += 1;
+                        println!("[✓] {} ({:.2?})", path.display(), start.elapsed());
+                        if verbose {
+                            println!("    snapshot: {}", expected_path.display());
+                        }
+                    }
+                    Err(error) => report_failure(&error),
+                }
+                continue;
+            };
+
+            let expected = Self::normalize_fixture_output(&expected);
+            let primary = match execute(expect_interpreter) {
+                Ok(output) => output,
+                Err(error) => {
+                    report_failure(&error);
+                    continue;
+                }
+            };
+            let mut fallback = None;
+            let matched = if primary.matches(&expected, expected_exit) {
+                if expect_interpreter {
+                    interpreter_primary_passed += 1;
+                } else {
+                    vm_primary_passed += 1;
+                }
+                true
+            } else if runtime_strategy == TestRuntimeStrategy::Dual {
+                let interpreter_expected = match Self::read_fixture_text(
+                    &interpreter_expected_path,
+                    FIXTURE_SNAPSHOT_LIMIT,
+                ) {
+                    Ok(Some(snapshot)) => Self::normalize_fixture_output(&snapshot),
+                    Ok(None) => expected.clone(),
+                    Err(error) => {
+                        report_failure(&error);
                         continue;
                     }
                 };
-
-                let expected_exists = expected_path.exists();
-                let expected = if expected_exists && !update_snapshots {
-                    fs::read_to_string(&expected_path).unwrap_or_default().trim().to_string()
-                } else {
-                    String::new()
-                };
-                let expected = Self::normalize_fixture_output(&expected);
-
-                if update_snapshots || !expected_exists {
-                    let snapshot_output = match runtime_strategy {
-                        TestRuntimeStrategy::Interpreter => {
-                            match Self::run_test_fixture(&current_exe, &path, true) {
-                                Ok(output) => output,
-                                Err(err) => {
-                                    println!("[✗] {}", path.display());
-                                    println!("{err}");
-                                    had_failures = true;
-                                    continue;
-                                }
-                            }
+                match execute(true) {
+                    Ok(run) => {
+                        let matched = run.matches(&interpreter_expected, expected_exit);
+                        if matched {
+                            dual_fallback_passed += 1;
                         }
-                        TestRuntimeStrategy::Vm => {
-                            match Self::run_test_fixture(&current_exe, &path, false) {
-                                Ok(output) => output,
-                                Err(err) => {
-                                    println!("[✗] {}", path.display());
-                                    println!("{err}");
-                                    had_failures = true;
-                                    continue;
-                                }
-                            }
-                        }
-                        TestRuntimeStrategy::Dual => {
-                            // In update/new-snapshot mode, preserve legacy interpreter snapshot
-                            // shape until a dedicated snapshot migration is completed.
-                            match Self::run_test_fixture(&current_exe, &path, true) {
-                                Ok(output) => output,
-                                Err(err) => {
-                                    println!("[✗] {}", path.display());
-                                    println!("{err}");
-                                    had_failures = true;
-                                    continue;
-                                }
-                            }
-                        }
-                    };
-                    let snapshot_output = Self::normalize_fixture_output(&snapshot_output);
-                    fs::write(&expected_path, &snapshot_output).ok();
-                    println!("[✓] {} ({:.2?})", path.display(), start.elapsed());
-                    if verbose {
-                        println!("    snapshot: {}", expected_path.display());
+                        fallback = Some(run);
+                        matched
                     }
-                    passed += 1;
-                    continue;
+                    Err(error) => {
+                        report_failure(&error);
+                        continue;
+                    }
                 }
+            } else {
+                false
+            };
 
-                let interpreter_expected = if interpreter_expected_path.exists() {
-                    Self::normalize_fixture_output(
-                        &fs::read_to_string(&interpreter_expected_path).unwrap_or_default(),
-                    )
-                } else {
-                    expected.clone()
-                };
-                let mut actual_for_report: Option<String> = None;
-                let mut fallback_for_report: Option<String> = None;
-                let mut used_interpreter_fallback = false;
-                let matched = match runtime_strategy {
-                    TestRuntimeStrategy::Interpreter => {
-                        let actual = match Self::run_test_fixture(&current_exe, &path, true) {
-                            Ok(output) => output,
-                            Err(err) => {
-                                println!("[✗] {}", path.display());
-                                println!("{err}");
-                                had_failures = true;
-                                continue;
-                            }
-                        };
-                        let actual = Self::normalize_fixture_output(&actual);
-                        let is_match = actual == expected;
-                        if is_match {
-                            interpreter_primary_passed += 1;
-                        } else {
-                            actual_for_report = Some(actual);
-                        }
-                        is_match
-                    }
-                    TestRuntimeStrategy::Vm => {
-                        let actual = match Self::run_test_fixture(&current_exe, &path, false) {
-                            Ok(output) => output,
-                            Err(err) => {
-                                println!("[✗] {}", path.display());
-                                println!("{err}");
-                                had_failures = true;
-                                continue;
-                            }
-                        };
-                        let actual = Self::normalize_fixture_output(&actual);
-                        let is_match = actual == expected;
-                        if is_match {
-                            vm_primary_passed += 1;
-                        } else {
-                            actual_for_report = Some(actual);
-                        }
-                        is_match
-                    }
-                    TestRuntimeStrategy::Dual => {
-                        let vm_actual = match Self::run_test_fixture(&current_exe, &path, false) {
-                            Ok(output) => output,
-                            Err(err) => {
-                                println!("[✗] {}", path.display());
-                                println!("{err}");
-                                had_failures = true;
-                                continue;
-                            }
-                        };
-                        let vm_actual = Self::normalize_fixture_output(&vm_actual);
-                        if vm_actual == expected {
-                            vm_primary_passed += 1;
-                            true
-                        } else {
-                            let interpreter_actual =
-                                match Self::run_test_fixture(&current_exe, &path, true) {
-                                    Ok(output) => output,
-                                    Err(err) => {
-                                        println!("[✗] {}", path.display());
-                                        println!("{err}");
-                                        had_failures = true;
-                                        continue;
-                                    }
-                                };
-                            let interpreter_actual =
-                                Self::normalize_fixture_output(&interpreter_actual);
-                            if interpreter_actual == interpreter_expected {
-                                dual_fallback_passed += 1;
-                                used_interpreter_fallback = true;
-                                true
-                            } else {
-                                actual_for_report = Some(vm_actual);
-                                fallback_for_report = Some(interpreter_actual);
-                                false
-                            }
-                        }
-                    }
-                };
-
-                if matched {
-                    if matches!(runtime_strategy, TestRuntimeStrategy::Dual)
-                        && used_interpreter_fallback
-                    {
-                        println!(
-                            "[✓] {} ({:.2?}) [dual fallback: interpreter]",
-                            path.display(),
-                            start.elapsed()
-                        );
-                    } else {
-                        println!("[✓] {} ({:.2?})", path.display(), start.elapsed());
-                    }
-                    if verbose {
-                        println!("    snapshot: {}", expected_path.display());
-                    }
-                    passed += 1;
-                } else {
-                    println!("[✗] {}", path.display());
-                    println!("Expected:\n{}", expected);
-                    if let Some(actual) = actual_for_report {
-                        println!("Got ({})\n{}\n", runtime_strategy.label(), actual);
-                    }
-                    if let Some(fallback_actual) = fallback_for_report {
-                        println!("Got (interpreter fallback)\n{}\n", fallback_actual);
-                    }
-                    had_failures = true;
+            if matched {
+                let note = if fallback.is_some() { " [dual fallback: interpreter]" } else { "" };
+                println!("[✓] {} ({:.2?}){note}", path.display(), start.elapsed());
+                if verbose {
+                    println!("    snapshot: {}", expected_path.display());
+                }
+                passed += 1;
+            } else {
+                println!("[✗] {}", path.display());
+                println!("Expected:\n{expected}");
+                println!("Expected exit code: {expected_exit}");
+                println!(
+                    "Got ({}) [exit code {}]\n{}\n",
+                    runtime_strategy.label(),
+                    primary.exit,
+                    primary.output
+                );
+                if let Some(fallback) = fallback {
+                    println!(
+                        "Got (interpreter fallback) [exit code {}]\n{}\n",
+                        fallback.exit, fallback.output
+                    );
                 }
             }
         }
@@ -2605,7 +2610,7 @@ impl Parser {
             );
         }
 
-        if had_failures {
+        if failed > 0 {
             3
         } else {
             0

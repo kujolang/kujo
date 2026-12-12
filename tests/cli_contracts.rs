@@ -616,6 +616,77 @@ fn cli_test_reports_fixture_failures_with_verification_exit_code() {
 }
 
 #[test]
+fn fixture_checks_exit_code_even_when_stdout_matches_and_preserves_snapshots() {
+    let workspace = tempfile::tempdir().unwrap();
+    let tests = workspace.path().join("tests");
+    fs::create_dir(&tests).unwrap();
+    write_fixture(&tests.join("status.kujo"), "print(\"identical\")\nexit(7)\n");
+    let snapshot = tests.join("status.out");
+    write_fixture(&snapshot, "identical\n");
+
+    for extra in [None, Some("--update")] {
+        let mut args = vec!["test", "--runtime", "vm"];
+        args.extend(extra);
+        let result = run_kujo_in_dir(&args, workspace.path());
+        assert_eq!(result.status.code(), Some(EXIT_VERIFICATION_ERROR), "{result:?}");
+        assert_eq!(fs::read_to_string(&snapshot).unwrap(), "identical\n");
+    }
+    write_fixture(&tests.join("status.exit"), "7\n");
+    let result = run_kujo_in_dir(&["test", "--runtime", "vm"], workspace.path());
+    assert!(result.status.success(), "{result:?}");
+}
+
+#[test]
+fn fixture_reports_snapshot_publication_failure_and_discovery_order() {
+    let workspace = tempfile::tempdir().unwrap();
+    let tests = workspace.path().join("tests");
+    fs::create_dir(&tests).unwrap();
+    for name in ["z", "a"] {
+        write_fixture(&tests.join(format!("{name}.kujo")), "print(1)\n");
+    }
+    fs::create_dir(tests.join("z.out")).unwrap();
+
+    let result =
+        run_kujo_in_dir(&["test", "--runtime", "vm", "--update", "--verbose"], workspace.path());
+    assert_eq!(result.status.code(), Some(EXIT_VERIFICATION_ERROR), "{result:?}");
+    let stdout = String::from_utf8(result.stdout).unwrap();
+    assert!(stdout.find("a.kujo").unwrap() < stdout.find("z.kujo").unwrap());
+    assert!(stdout.contains("Cannot write"), "{stdout}");
+    assert_eq!(fs::read_to_string(tests.join("a.out")).unwrap(), "1");
+    assert!(tests.join("z.out").is_dir());
+}
+
+#[test]
+fn fixture_rejects_unreadable_snapshots_and_truncated_child_output() {
+    let workspace = tempfile::tempdir().unwrap();
+    let tests = workspace.path().join("tests");
+    fs::create_dir(&tests).unwrap();
+    let source = tests.join("fixture.kujo");
+    let snapshot = tests.join("fixture.out");
+    write_fixture(&source, "let value := 1\n");
+    fs::write(&snapshot, [0xff]).unwrap();
+    let args = ["test", "--runtime", "vm"];
+    let result = run_kujo_in_dir(&args, workspace.path());
+    assert_eq!(result.status.code(), Some(EXIT_VERIFICATION_ERROR), "{result:?}");
+    assert!(String::from_utf8_lossy(&result.stdout).contains("Cannot read"));
+    assert_eq!(fs::read(&snapshot).unwrap(), [0xff]);
+
+    fs::remove_file(&snapshot).unwrap();
+    let block = "x".repeat(4096);
+    write_fixture(
+        &source,
+        &format!("let payload := \"{block}\"\nfor item in range(0, 260) {{ print(payload) }}\n"),
+    );
+    let result = run_kujo_in_dir(&args, workspace.path());
+    assert_eq!(result.status.code(), Some(EXIT_VERIFICATION_ERROR), "{result:?}");
+    assert!(
+        String::from_utf8_lossy(&result.stdout).contains("Fixture output exceeds"),
+        "{result:?}"
+    );
+    assert!(!snapshot.exists());
+}
+
+#[test]
 fn cli_test_reports_nonzero_fixture_exit_codes_as_failures() {
     let workspace = unique_temp_dir("cli_test_nonzero_fixture_exit");
     let tests_dir = workspace.join("tests");

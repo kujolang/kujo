@@ -85,6 +85,26 @@ An edit fails if it detects that the source changed after reading it.
 a failed interpreter or VM result exits with code 4 after printing the report.
 An unavailable or unsupported JIT mode remains diagnostic.
 
+### `kujo test` fixtures
+
+Fixtures run in filename order. A fixture passes when both its normalized
+output and its exit code match. The default exit code is 0. A fixture that
+intentionally exits with a different code can specify a decimal value from
+0 to 255 in a sibling file such as `example.exit` for `example.kujo`.
+This setting applies to every runtime mode.
+
+Each child has a 120-second deadline and a 1 MiB limit per output stream.
+Timeouts, oversized output, unreadable snapshots, and publication failures
+fail verification with exit code 3. Updating or creating a snapshot requires
+a matching exit code and publishes a complete regular file by replacement.
+Snapshot destinations that are symbolic links are refused.
+
+### `kujo serve`
+
+TLS startup reads the certificate and private key from regular files, with a
+4 MiB limit on each. The startup URL shows the bound address and actual port,
+including the port assigned by the OS when `--port 0` is used.
+
 ### `kujo format --json`
 
 The `--check` and `--write` flags are mutually exclusive in both output modes.
