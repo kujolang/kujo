@@ -171,3 +171,174 @@ fn explicit_preprocessor_receives_literal_path_and_open_input() {
     assert_eq!(result.status.code(), Some(1));
     assert!(result.stdout.is_empty());
 }
+
+#[cfg(unix)]
+fn write_search_helper(directory: &std::path::Path, body: &str) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let helper = directory.join("helper");
+    std::fs::write(&helper, format!("#!/bin/sh\n{body}")).unwrap();
+    std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
+    helper
+}
+
+#[cfg(unix)]
+#[test]
+fn preprocessor_failure_preserves_output_and_bounds_diagnostics_on_early_close() {
+    let directory = tempfile::tempdir().unwrap();
+    let directory = directory.path();
+    let helper = write_search_helper(
+        directory,
+        &format!(
+            "printf 'needle\\n'\nprintf 'helper failure\\n' >&2\nprintf '%s' '{}' >&2\nexit 7\n",
+            "x".repeat(64 * 1024),
+        ),
+    );
+    std::fs::write(directory.join("sample"), "input\n").unwrap();
+    std::fs::write(directory.join("another"), "input\n").unwrap();
+    let helper = helper.to_str().unwrap();
+    for (args, expected) in [
+        (vec!["-j1", "needle", "sample"], &b"needle\n"[..]),
+        (vec!["-m1", "needle", "sample"], &b"needle\n"[..]),
+        (vec!["-l", "needle", "sample"], &b"sample\n"[..]),
+        (
+            vec!["-j2", "-m1", "needle", "sample", "another"],
+            &b"sample:needle\nanother:needle\n"[..],
+        ),
+    ] {
+        let arguments: Vec<_> = ["--pre", helper].into_iter().chain(args).collect();
+        let output = search(directory, &arguments, None);
+        assert_eq!(output.status.code(), Some(2));
+        let ordered_lines = |bytes: &[u8]| {
+            let mut lines: Vec<_> =
+                bytes.split(|&byte| byte == b'\n').map(<[u8]>::to_vec).collect();
+            lines.sort();
+            lines
+        };
+        assert_eq!(ordered_lines(&output.stdout), ordered_lines(expected));
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("helper failure"), "{stderr}");
+        assert!(stderr.contains("[stderr truncated]"));
+        assert!(output.stderr.len() <= 34 * 1024);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn leader_exit_closes_inherited_helper_pipes() {
+    let directory = tempfile::tempdir().unwrap();
+    let directory = directory.path();
+    let helper = write_search_helper(
+        directory,
+        "(sleep 1; printf 'needle from descendant\\n') &\nprintf 'needle from leader\\n'\n",
+    );
+    std::fs::write(directory.join("sample"), "input\n").unwrap();
+    let result = search(directory, &["--pre", helper.to_str().unwrap(), "needle", "sample"], None);
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(result.stdout, b"needle from leader\n");
+    assert!(result.stderr.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn preprocessor_cleanup_preserves_broken_stdout_pipe() {
+    let directory = tempfile::tempdir().unwrap();
+    let directory = directory.path();
+    let helper = write_search_helper(
+        directory,
+        "printf 'needle\\n'\nprintf 'helper would fail\\n' >&2\nsleep 1\nexit 7\n",
+    );
+    std::fs::write(directory.join("sample"), "input\n").unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_kujo"))
+        .current_dir(directory)
+        .env_remove("RIPGREP_CONFIG_PATH")
+        .env_remove("RIPGREP_THREADS")
+        .args(["grep", "--pre", helper.to_str().unwrap(), "--line-buffered", "needle", "sample"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    drop(child.stdout.take());
+    let result = child.wait_with_output().unwrap();
+    assert_eq!(result.status.code(), Some(1));
+    assert!(result.stderr.is_empty());
+}
+
+#[test]
+fn search_generates_manual_and_shell_completion_entries() {
+    let directory = tempfile::tempdir().unwrap();
+    for (kind, marker) in [
+        ("man", ".SH SYNOPSIS"),
+        ("complete-bash", "complete -o default"),
+        ("complete-zsh", "#compdef kujo"),
+        ("complete-fish", "complete -c kujo"),
+        ("complete-powershell", "Register-ArgumentCompleter"),
+        ("complete-nushell", "export extern \"kujo grep\""),
+    ] {
+        let output = search(directory.path(), &["--generate", kind], None);
+        assert!(output.status.success(), "{kind}: {output:?}");
+        assert!(output.stderr.is_empty());
+        let text = String::from_utf8(output.stdout).unwrap();
+        assert!(text.contains(marker), "{kind}: missing {marker}");
+        assert!(text.contains("regexp"), "{kind}: missing search options");
+    }
+}
+
+#[test]
+fn search_debug_and_trace_add_stderr_diagnostics_without_changing_matches() {
+    let directory = tempfile::tempdir().unwrap();
+    for (flags, expected) in [
+        (&["--debug"][..], "DEBUG|"),
+        (&["--trace"][..], "TRACE|"),
+        (&["--trace", "--debug"][..], "DEBUG|"),
+    ] {
+        let args: Vec<_> = flags.iter().copied().chain(["TODO", "-"]).collect();
+        let output = search(directory.path(), &args, Some(b"TODO\n"));
+        assert!(output.status.success());
+        assert_eq!(output.stdout, b"TODO\n");
+        let diagnostics = String::from_utf8(output.stderr).unwrap();
+        assert!(diagnostics.contains(expected), "{diagnostics:?}");
+        assert_eq!(diagnostics.contains("TRACE|"), expected == "TRACE|");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn interrupts_cancel_active_helper_process_groups() {
+    use rustix::process::{kill_process, Pid, Signal};
+    use std::time::{Duration, Instant};
+
+    for (signal, status) in [(Signal::INT, 130), (Signal::TERM, 143)] {
+        let directory = tempfile::tempdir().unwrap();
+        let directory = directory.path();
+        let helper = write_search_helper(
+            directory,
+            "(sleep 1; printf complete > descendant-finished) &\nprintf ready > helper-ready\nwait\n",
+        );
+        std::fs::write(directory.join("sample"), "input\n").unwrap();
+        let child = Command::new(env!("CARGO_BIN_EXE_kujo"))
+            .current_dir(directory)
+            .env_remove("RIPGREP_CONFIG_PATH")
+            .env_remove("RIPGREP_THREADS")
+            .args(["grep", "--pre", helper.to_str().unwrap(), "needle", "sample"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !directory.join("helper-ready").exists() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        if !directory.join("helper-ready").exists() {
+            panic!("search helper did not start: {:?}", child.wait_with_output().unwrap());
+        }
+        kill_process(Pid::from_child(&child), signal).unwrap();
+        let result = child.wait_with_output().unwrap();
+        assert_eq!(result.status.code(), Some(status), "{result:?}");
+        assert!(result.stderr.is_empty(), "{result:?}");
+        // The helper's orphan would write this after its natural deadline.
+        std::thread::sleep(Duration::from_millis(1100));
+        assert!(!directory.join("descendant-finished").exists());
+    }
+}

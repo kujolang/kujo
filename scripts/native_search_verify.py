@@ -42,6 +42,9 @@ class Case:
     isolated_path: bool = False
 
 
+PASSTHRU_LINES = b"   nope\n\tfoo x\nfoo y\n  other\nfoo z\n       more\n"
+
+
 def examples():
     return [
         Case("default-roots", ("-j1", "--sort=path", "TODO")),
@@ -80,6 +83,37 @@ def examples():
         Case("max-count-match-in-trailing-context", ("-m1", "-A3", "-n", "^a$", "-"), b"a\nb\na\nb\nc\n"),
         Case("line-offsets-only-matching", ("-nbo", "TODO", "src/main.kujo")),
         Case("columns", ("--column", "TODO", "src/main.kujo")),
+        Case("colors-invalid-style", ("--colors=path:style:strike", "TODO", "-"), b"TODO\n"),
+        Case("hyperlink-invalid-scheme", ("--hyperlink-format={path}", "TODO", "-"), b"TODO\n"),
+        Case("generate-invalid-kind", ("--generate=invalid",)),
+        Case("colors-none", ("--color=always", "-Hn", "--column", "--colors=line:none", "--colors=match:none", "--colors=path:none", "TODO", ".presentation #$%.txt")),
+        Case("colors-highlight-context", ("--color=always", "-nC1", "--colors=highlight:bg:yellow", "TODO", ".presentation #$%.txt")),
+        Case("colors-intense-adjacent", ("--color=always", "--colors=match:style:intense", "--colors=match:fg:blue", "a", ".presentation #$%.txt")),
+        Case("colors-rgb-override", ("--color=always", "--colors=match:style:underline", "--colors=match:fg:42", "--colors=match:fg:0x23,0x61,0xA3", "TODO", ".presentation #$%.txt")),
+        Case("colors-replacement", ("--color=always", "--colors=match:fg:green", "-r", "CHANGED", "TODO", ".presentation #$%.txt")),
+        Case("hyperlink-prefix", ("--color=always", "-Hnb", "--column", "--hyperlink-format=demo:{path}:{line}:{column}", "TODO", ".presentation #$%.txt")),
+        Case("hyperlink-heading", ("--color=always", "-Hn", "--heading", "--hyperlink-format=demo:{path}:{line}:{column}", "TODO", ".presentation #$%.txt")),
+        Case("hyperlink-only-matches", ("--color=always", "-Hno", "--hyperlink-format=demo:{path}:{line}:{column}", "TODO", ".presentation #$%.txt")),
+        Case("hyperlink-file-list", ("--color=always", "--files", "--hyperlink-format=default", ".presentation #$%.txt")),
+        Case("hyperlink-no-color", ("--color=never", "-Hn", "--hyperlink-format=vscode", "TODO", ".presentation #$%.txt")),
+        Case("regex-limit-reject", ("--regex-size-limit=1K", r"\w{500}", "-"), PASSTHRU_LINES),
+        Case("regex-limit-literals", ("--regex-size-limit=0", "-F", "foo", "-"), PASSTHRU_LINES),
+        Case("regex-limit-invalid", ("--regex-size-limit=2k", "foo", "-"), PASSTHRU_LINES),
+        Case("dfa-cache-zero", ("--dfa-size-limit=0", r"[a-z]+", "-"), PASSTHRU_LINES),
+        Case("trim-context", ("--trim", "-nC1", "foo", "-"), PASSTHRU_LINES),
+        Case("trim-capture-replacement", ("--trim", "-o", "-r", "    $0", "foo", "-"), PASSTHRU_LINES),
+        Case("trim-colored-max-columns", ("--trim", "--color=always", "-M4", "foo", "-"), b"   foo\n"),
+        Case("trim-negation", ("--trim", "--no-trim", "foo", "-"), PASSTHRU_LINES),
+        Case("passthru", ("--passthru", "-n", "foo", "-"), PASSTHRU_LINES),
+        Case("passthru-overridden", ("--passthrough", "-A1", "-n", "foo", "-"), PASSTHRU_LINES),
+        Case("passthru-json-nomatch", ("--passthru", "--json", "absent", "-"), PASSTHRU_LINES, json_lines=True),
+        Case("passthru-json-max-count", ("--passthru", "--json", "-m1", "foo", "-"), PASSTHRU_LINES, json_lines=True),
+        Case("passthru-count-max-count", ("--passthru", "-c", "-m1", "foo", "-"), PASSTHRU_LINES),
+        Case("stop-on-nonmatch", ("--stop-on-nonmatch", "-A3", "-n", "foo", "-"), PASSTHRU_LINES),
+        Case("stop-on-nonmatch-count", ("--stop-on-nonmatch", "-c", "foo", "-"), PASSTHRU_LINES),
+        Case("stop-on-inverted-nonmatch", ("--stop-on-nonmatch", "-nv", "foo", "-"), PASSTHRU_LINES),
+        Case("stop-overridden-multiline", ("--stop-on-nonmatch", "-U", "foo", "-"), PASSTHRU_LINES),
+        Case("stop-passthru", ("--stop-on-nonmatch", "--passthru", "-n", "foo", "-"), PASSTHRU_LINES),
         Case("max-columns-omit", ("-M5", "foo", "-"), LONG_LINES),
         Case("max-columns-omit-match-count", ("-M5", "--column", "foo", "-"), LONG_LINES),
         Case("max-columns-preview", ("-M5", "--max-columns-preview", "foo", "-"), LONG_LINES),
@@ -120,6 +154,10 @@ def examples():
         Case("null-data-literal-newlines", ("--null-data", "-o", "^TODO"), b"start\nTODO\0"),
         Case("null-data-dot-newlines", ("--null-data", "-o", "start.TODO"), b"start\nTODO\0"),
         Case("multiline-null-data-anchors", ("-U", "--null-data", "^TODO$", "-"), b"TODO\0a\0"),
+        Case("colored-crlf-mixed-source-endings", ("--crlf", "--color=always", "--trim", "foo", "-"), b" foo\n foo\r\n foo"),
+        Case("crlf-null-data-only-match", ("--crlf", "--null-data", "-o", "foo", "-"), b"foo\0foo"),
+        Case("crlf-unterminated-last-record", ("--crlf", "-n", "match", "-"), b"first\r\nmatch\r\nlast match"),
+        Case("crlf-unterminated-replace", ("--crlf", "-r", "x", "foo", "-"), b"foo\nfoo\r\nfoo"),
         Case("crlf", ("--crlf", "-nx", "TODO", "crlf")),
         Case("crlf-literal-rejected", ("--crlf", r"\r", "crlf")),
         Case("regex-line-terminator-class", ("-o", r"[\r\n]", "crlf")),
@@ -212,6 +250,7 @@ def write_fixture(root):
         "binary-multi": b"TODO\nbinary\0TODO\nend\n",
         "invalid": b"prefix\xffTODO\n",
         ".long-line": b"TODO" + b"x" * 1_000_000,
+        ".presentation #$%.txt": b"one TODO rest TODO\nno\naabac\n",
         ".rgrc": b"# A comment and blank line are ignored.\n\n--ignore-case\n--line-number\n",
     }
     for name, content in files.items():
@@ -284,6 +323,10 @@ def additional_cases(root):
             Case("symlink-cycle", ("--files", "-L", "--sort=path", "src")),
         ])
     if os.name == "posix":
+        host_helper = root / ".external" / "hostname"
+        host_helper.write_bytes(b"#!/bin/sh\nprintf '  kujo-example.invalid \n'\n")
+        host_helper.chmod(0o700)
+        cases.append(Case("hyperlink-hostname-command", ("--color=always", "-H", "--hostname-bin=./.external/hostname", "--hyperlink-format=file", "TODO", ".presentation #$%.txt")))
         cases.append(Case("compression-missing-decoder", ("-z", "TODO", ".external/raw-with-suffix.gz"), isolated_path=True))
         name = b"invalid-\xff-name"
         try:
