@@ -43,7 +43,7 @@ impl Statistics {
     }
 }
 
-fn calculate_mean(samples: &[Duration]) -> Duration {
+pub(super) fn calculate_mean(samples: &[Duration]) -> Duration {
     // Convert only the remainder to nanoseconds after dividing the seconds.
     // The average fits in a Duration even if the sum does not.
     let (seconds, nanos) = samples.iter().fold((0_u128, 0_u128), |(seconds, nanos), sample| {
@@ -57,7 +57,7 @@ fn calculate_mean(samples: &[Duration]) -> Duration {
     )
 }
 
-fn calculate_median(samples: &[Duration]) -> Duration {
+pub(super) fn calculate_median(samples: &[Duration]) -> Duration {
     let mut ordered = samples.to_vec();
     let mid = ordered.len() / 2;
     let even = ordered.len().is_multiple_of(2);

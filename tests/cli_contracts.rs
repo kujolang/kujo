@@ -132,6 +132,32 @@ fn higher_order_calls_reject_extra_args_and_unique_uses_runtime_equality() {
 }
 
 #[test]
+fn bench_rejects_empty_inputs_and_reports_failed_required_modes() {
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().to_str().unwrap();
+    let no_source = run_kujo(&["bench", directory, "--iterations", "1", "--warmup", "0"]);
+    assert_eq!(no_source.status.code(), Some(EXIT_IO_ERROR), "{no_source:?}");
+
+    let fixture = root.path().join("bench.kujo");
+    let file = fixture.to_str().unwrap();
+    write_fixture(&fixture, "let x := 1\n");
+    let zero = run_kujo(&["bench", file, "--iterations", "0"]);
+    assert_eq!(zero.status.code(), Some(EXIT_USAGE_ERROR), "{zero:?}");
+    let success = run_kujo(&["bench", file, "--iterations", "1", "--warmup", "0"]);
+    assert!(success.status.success(), "{success:?}");
+
+    write_fixture(&fixture, "let x := missing_name\n");
+    let error = run_kujo(&["bench", file, "--iterations", "1", "--warmup", "0"]);
+    assert_eq!(error.status.code(), Some(EXIT_RUNTIME_ERROR), "{error:?}");
+    assert!(String::from_utf8_lossy(&error.stdout).contains("missing_name"));
+
+    fs::File::create(&fixture).unwrap().set_len(1_048_577).unwrap();
+    let oversize = run_kujo(&["bench", file, "--iterations", "1", "--warmup", "0"]);
+    assert_eq!(oversize.status.code(), Some(EXIT_RUNTIME_ERROR), "{oversize:?}");
+    assert!(String::from_utf8_lossy(&oversize.stdout).contains("exceeds 1048576 bytes"));
+}
+
+#[test]
 fn cli_help_exits_zero() {
     let output = run_kujo(&["--help"]);
     assert_eq!(output.status.code(), Some(0));

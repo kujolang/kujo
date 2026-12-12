@@ -1961,7 +1961,14 @@ async fn async_main(cli: Option<Cli>) {
         }
 
         Commands::Bench { path, iterations, warmup } => {
-            use benchmarks::{BenchmarkRunner, Reporter};
+            use benchmarks::{BenchmarkRunner, ExecutionMode, Reporter};
+
+            if iterations == 0 {
+                report_cli_error_and_exit(
+                    "Benchmark iterations must be greater than zero",
+                    CliExitCode::UsageError,
+                );
+            }
 
             let runner = BenchmarkRunner::new().with_iterations(iterations).with_warmup(warmup);
 
@@ -2003,6 +2010,16 @@ async fn async_main(cli: Option<Cli>) {
 
             // Print summary
             Reporter::print_summary(&results);
+            if results.is_empty() {
+                report_cli_error_and_exit("No benchmark source files found", CliExitCode::IoError);
+            }
+            if results
+                .iter()
+                .flat_map(|(_, modes)| modes)
+                .any(|result| !matches!(result.mode, ExecutionMode::JIT) && !result.success)
+            {
+                report_cli_error_and_exit("Benchmark failed", CliExitCode::RuntimeError);
+            }
         }
 
         Commands::Format { file, indent, line_length, no_sort_imports, check, write, json } => {

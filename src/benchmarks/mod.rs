@@ -69,27 +69,13 @@ impl BenchmarkResult {
     }
 
     pub fn mean(&self) -> Option<std::time::Duration> {
-        if self.samples.is_empty() {
-            return None;
-        }
-        let total: std::time::Duration = self.samples.iter().sum();
-        Some(total / self.samples.len() as u32)
+        (!self.samples.is_empty()).then(|| stats::calculate_mean(&self.samples))
     }
 
     /// Calculate median duration (for detailed benchmark analysis)
     #[allow(dead_code)]
     pub fn median(&self) -> Option<std::time::Duration> {
-        if self.samples.is_empty() {
-            return None;
-        }
-        let mut sorted = self.samples.clone();
-        sorted.sort();
-        let mid = sorted.len() / 2;
-        if sorted.len() % 2 == 0 {
-            Some((sorted[mid - 1] + sorted[mid]) / 2)
-        } else {
-            Some(sorted[mid])
-        }
+        (!self.samples.is_empty()).then(|| stats::calculate_median(&self.samples))
     }
 
     /// Get minimum duration (for detailed benchmark analysis)
@@ -102,5 +88,23 @@ impl BenchmarkResult {
     #[allow(dead_code)]
     pub fn max(&self) -> Option<std::time::Duration> {
         self.samples.iter().max().copied()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{BenchmarkResult, ExecutionMode};
+    use std::time::Duration;
+
+    #[test]
+    fn result_statistics_accept_full_range_durations() {
+        let mut result = BenchmarkResult::new("duration boundaries".into(), ExecutionMode::VM);
+        assert_eq!(result.mean(), None);
+        assert_eq!(result.median(), None);
+        result.add_sample(Duration::MAX);
+        result.add_sample(Duration::MAX - Duration::from_nanos(1));
+        let expected = Some(Duration::MAX - Duration::from_nanos(1));
+        assert_eq!(result.mean(), expected);
+        assert_eq!(result.median(), expected);
     }
 }

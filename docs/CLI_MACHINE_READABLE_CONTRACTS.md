@@ -65,6 +65,15 @@ Automation recommendation:
 
 The following command families are covered by schema-gating integration tests in `tests/cli_json_contracts.rs`.
 
+### `kujo bench`
+
+The benchmark runner accepts regular UTF-8 Kujo source files up to 1 MiB.
+`--iterations 0` returns usage exit code `2`. An empty benchmark directory
+returns I/O exit code `5`. The command prints the benchmark report and returns
+exit code `4` if a required interpreter or VM run fails, including when a
+listed source file cannot be read. The JIT row is informational, so an
+unsupported or unavailable JIT does not affect the exit status.
+
 ### `kujo format --json`
 
 The `--check` and `--write` flags are mutually exclusive in both output modes.
