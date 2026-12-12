@@ -368,7 +368,13 @@ impl SearchInput<'_> {
                         return Ok(None);
                     }
                     Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-                    Err(error) => return Err(error),
+                    Err(_) => {
+                        // EOF confirmation is only needed by the fast path.
+                        // Let the streaming search decide whether it needs
+                        // this read after processing its first records.
+                        file.rewind()?;
+                        return Ok(None);
+                    }
                 }
             }
         }

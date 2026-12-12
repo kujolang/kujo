@@ -385,7 +385,7 @@ def generated_cases():
 def base_environment(root):
     env = os.environ.copy()
     for key in list(env):
-        if key.startswith(("RIPGREP_", "GIT_CONFIG_")) or key in ("NO_COLOR", "GREP_COLORS"):
+        if key.startswith(("RIPGREP_", "BGREP_", "GIT_CONFIG_")) or key in ("NO_COLOR", "GREP_COLORS"):
             env.pop(key)
     env.update(
         HOME=str(root), USERPROFILE=str(root), XDG_CONFIG_HOME=str(root),
@@ -698,10 +698,15 @@ def benchmark(commands, root, env, repeats, warmups):
             elif name not in ("tree-four-threads", "tree-dense-four-threads", "tree-sparse-four-threads", "tree-sparse-file-list", "kujo-source-tree", "repo-fn-line-count"):
                 grep_args = tuple(arg for arg in args if arg != "-j1")
                 tool_args["rgrep"] = ("-E", *grep_args) if name == "large-regex" else grep_args
-        outputs = {
-            tool: execute(commands[tool], Case(name, arguments, stdin_bytes), REPOSITORY, env)
-            for tool, arguments in tool_args.items()
-        }
+        outputs = {}
+        bgrep_error = None
+        for tool, arguments in tool_args.items():
+            try:
+                outputs[tool] = execute(commands[tool], Case(name, arguments, stdin_bytes), REPOSITORY, env)
+            except (OSError, subprocess.TimeoutExpired) as error:
+                if tool != "bgrep":
+                    raise
+                bgrep_error = str(error)
         oracle = outputs["upstream"]
         # Unsorted recursive selection may order complete file records differently.
         # Validate the exact multiset of records and keep status and stderr strict.
@@ -714,7 +719,11 @@ def benchmark(commands, root, env, repeats, warmups):
         # The pinned ripgrep comparison remains a gate. A competing tool can
         # differ in supported flags or semantics, so report that separately
         # and time it only on workloads with equivalent results.
-        if deviations.get("bgrep"):
+        if bgrep_error is not None:
+            tool_args.pop("bgrep")
+            deviations["bgrep"] = ["execution"]
+            result["bgrep_excluded"] = {"execution_error": bgrep_error}
+        elif deviations.get("bgrep"):
             tool_args.pop("bgrep")
             candidate = outputs["bgrep"]
             result["bgrep_excluded"] = {
