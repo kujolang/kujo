@@ -40,8 +40,8 @@ Unknown keys and invalid types fail closed.
 | --- | ---: | ---: | --- |
 | `min_connections` | 2 | 0–64 | Connections created and verified before construction succeeds. |
 | `max_connections` | 20 | 1–128 | Atomic upper bound across available, connecting, and leased connections. |
-| `acquisition_timeout_ms` | 30000 | 100–300000 | Maximum wait for a lease. |
-| `connect_timeout_ms` | 10000 | 100–300000 | Maximum connection/TLS establishment time. |
+| `acquisition_timeout_ms` | 30000 | 100–300000 | Deadline for accepting a lease, including time already spent on connection and health checks. |
+| `connect_timeout_ms` | 10000 | 100–300000 | PostgreSQL driver connection timeout per socket attempt. |
 | `idle_timeout_seconds` | 300 | 1–86400 | Evict an available connection after this idle age. |
 | `max_lifetime_seconds` | 1800 | 1–86400 | Evict a connection after this total age. |
 | `statement_timeout_ms` | 30000 | 1–300000 | PostgreSQL server-side statement deadline, restored after reset. |
@@ -49,12 +49,18 @@ Unknown keys and invalid types fail closed.
 
 `connection_timeout` remains a deprecated seconds-based compatibility alias
 for the acquisition timeout when `acquisition_timeout_ms` is absent. New code
-should not use it.
+can use the millisecond option instead.
+
+While a driver call is in flight, its transport or statement limits govern
+when control returns. If that call finishes after the acquisition deadline,
+the pool discards the connection and reports an acquisition timeout instead
+of handing it out.
 
 ## Lease and reset contract
 
-Each acquired database value is a single lease and must be released exactly
-once to the same pool. Double release, cross-pool release, acquire after close,
+Each acquired database value is a single lease. Release it once to the same
+pool for reuse. The pool discards an abandoned connection and recovers its slot
+when its last alias is dropped. Double release, cross-pool release, acquire after close,
 and reuse of a released lease are application errors. Before reuse, PostgreSQL
 connections execute `ROLLBACK`, `DISCARD ALL`, and restore `statement_timeout`.
 This removes transaction-local tenant context, session settings, prepared

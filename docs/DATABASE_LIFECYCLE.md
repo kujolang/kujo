@@ -23,11 +23,25 @@ connection can be reset and reused, but a fresh handle represents the next lease
 An old alias cannot query, modify or close another borrower's connection.
 Double release and release to another pool remain errors.
 
-`db_close` on a checked-out connection closes its native resource but does not
-implicitly return its pool reservation. Call `db_pool_release(pool, db)` once to
-release that reservation; the pool creates a replacement when needed. Pool close
-continues to reject new acquisitions while allowing existing borrowers to finish
-and release their leases. PostgreSQL session reset and TLS policy are unchanged.
+`db_close` on a checked-out connection closes its native resource. Call
+`db_pool_release(pool, db)` to return its capacity while an alias is still
+retained. If every alias is dropped without an explicit release, the pool
+discards the connection, reclaims its capacity, and wakes waiting borrowers.
+Pool close rejects new acquisitions and lets existing borrowers finish.
+
+Before recycling a connection, SQLite rolls back an open transaction,
+including one started through explicit SQL. SQLite connection settings and
+temporary tables survive reuse. MySQL resets the session after each release,
+including transactions and session variables. A failed reset discards the
+connection and returns an error. PostgreSQL resets its session as described
+in [the PostgreSQL TLS pool contract](POSTGRES_TLS_POOL.md).
+
+`db_execute` and `db_query` accept an optional parameter array. Omit it or pass
+`[]` for SQL without parameters. SQLite reports invalid UTF-8 in a text column
+as a query error and represents BLOB results as `"[blob]"`. PostgreSQL
+`SMALLINT` maps to a Kujo integer and `REAL` maps to a Kujo float. MySQL
+single-precision values also map to floats. MySQL unsigned integers above
+`i64::MAX` map to decimal strings to retain every digit.
 
 Operations and close serialize on the native resource. Transaction state changes,
 close and pool return also serialize on the shared transaction-state lock. A

@@ -6,6 +6,9 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Reclaim dropped database leases, reject expired checkouts, roll back SQLite leases on return, and reset returned MySQL sessions.
+- Enforce the supplied CA bundle as the sole verified PostgreSQL trust store. Preserve database scalar values and report malformed SQLite text and parameter arguments.
+
 - Preserve source data when file-copy paths refer to the same file, and order repeated async batch writes by input position.
 - Validate JSONL batches before writing, enforce total limits across concurrent Kujo appends, and separate unterminated records before appending.
 - Stream ZIP inputs with bounded memory and reject directory cycles and attempts to add the output archive as an input.
