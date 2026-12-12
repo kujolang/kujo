@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Preserve input order when awaiting a mix of cached and pending promises. Release cancelled task waits and full-channel sends, and reduce shared-store lock and allocation overhead.
+
 - Resolve selective imports from a single module evaluation and bound nested initialization. Improve module cache freshness, propagate resolution errors, and avoid repeated Kennel lockfile discovery.
 
 - Reclaim dropped database leases, reject expired checkouts, roll back SQLite leases on return, and reset returned MySQL sessions.

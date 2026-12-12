@@ -370,6 +370,9 @@ detached spawn now performs its body and can produce effects.
 - `spawn { ... }` executes detached work in both runtimes. It copies referenced transferable values, preserving binding mutability. Referenced channels, callables, promises, generators and host handles reject before submission; unreferenced values are ignored. Use explicit `shared_*` operations for shared state.
 - Detached work has no join and process exit does not wait for it. Detached failures go to stderr (16 messages of at most 512 characters, followed by one suppression notice per process).
 - Task globals are submission snapshots. Aliases of one captured closure retain its mutable state; separate closures retain independent snapshots. Concurrent read-modify-write is not atomic; `shared_add_int` provides the shared integer operation. Captured AST writes to different bindings do not overwrite each other.
+- Task cancellation exits channel backpressure and promise waits. When a task
+  stops awaiting a promise, its producer and other waiters retain independent
+  lifetimes. A send that completed before cancellation stays queued.
 - Channel synchronization makes preceding captured-local writes visible to aliases already executing that closure, without waiting for the writing invocation to return. Independently captured values and generator snapshots remain separate.
 - Tasks inherit the submitting capability policy. Generator resume intersects creation and resumer policies. Neither mechanism grants additional host capabilities.
 - Generator aliases share progress. Yield suspends owned state, return completes without yielding, and a terminal error is cached. Iteration is lazy; `break` does not drain the generator. Struct generator methods use the same continuation contract and snapshot their receiver at invocation. Async generators remain explicitly unsupported.

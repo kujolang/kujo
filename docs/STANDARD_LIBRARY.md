@@ -488,7 +488,7 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `stack_size` | `stack_size(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := stack_size(...)` |
 | `stack_is_empty` | `stack_is_empty(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := stack_is_empty(...)` |
 | `stack_to_array` | `stack_to_array(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := stack_to_array(...)` |
-| `channel` | `channel(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := channel(...)` |
+| `channel` | `channel()` | exact 0 | Channel | Creates a FIFO channel with 256 buffered messages. A full channel blocks senders and an empty channel blocks receivers. Task cancellation releases blocked sends and receives. | `none` | `result := channel()` |
 | `shared_set` | `shared_set(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := shared_set(...)` |
 | `shared_get` | `shared_get(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := shared_get(...)` |
 | `shared_has` | `shared_has(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := shared_has(...)` |
@@ -505,11 +505,11 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `spawn_task` | `spawn_task(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := spawn_task(...)` |
 | `await_task` | `await_task(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := await_task(...)` |
 | `cancel_task` | `cancel_task(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := cancel_task(...)` |
-| `Promise.all` | `Promise.all(promises, concurrency?)` | 1..=2 | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := Promise.all(...)` |
+| `Promise.all` | `Promise.all(promises, concurrency?)` | 1..=2 | Promise | Validates the promise array, then returns results in input order, including cached results and repeated inputs. The optional positive concurrency limit bounds active waits. A rejection fails the aggregate. | `none` | `result := Promise.all(...)` |
 | `promise_all` | `promise_all(promises, concurrency?)` | 1..=2 | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := promise_all(...)` |
-| `await_all` | `await_all(promises, concurrency?)` | 1..=2 | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := await_all(...)` |
+| `await_all` | `await_all(promises, concurrency?)` | 1..=2 | Promise | Alias of `Promise.all`. | `none` | `result := await_all(...)` |
 | `parallel_map` | `parallel_map(items, mapper, concurrency?)` | 2..=3 | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := parallel_map(...)` |
-| `promise_wait` | `promise_wait(promise)` | exact 1 | dynamic (Value) | Resolves to the promise value or Value::Error; capability-denied when gated. | `none` | `result := promise_wait(parallel_map(...))` |
+| `promise_wait` | `promise_wait(promise)` | exact 1 | dynamic (Value) | Returns the promise value or an error. Cancelling the waiting task ends its wait and leaves the producer result available to other waiters. | `none` | `result := promise_wait(parallel_map(...))` |
 | `par_map` | `par_map(items, mapper, concurrency?)` | 2..=3 | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := par_map(...)` |
 | `par_each` | `par_each(items, mapper, concurrency?)` | 2..=3 | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := par_each(...)` |
 | `set_task_pool_size` | `set_task_pool_size(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := set_task_pool_size(...)` |
