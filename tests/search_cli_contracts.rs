@@ -347,12 +347,17 @@ fn interrupts_cancel_active_helper_process_groups() {
 fn parallel_output_preserves_complete_records_after_spool_rollover() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
-    for name in ["first", "second", "third", "fourth"] {
-        let records = format!("{name} needle {}\n", "x".repeat(152)).repeat(28_000);
-        assert!(records.len() > 4 * 1024 * 1024);
+    let names = ["first", "second", "third", "fourth", "fifth", "sixth"];
+    for (index, name) in names.into_iter().enumerate() {
+        let records = if index % 3 == 0 {
+            let records = format!("{name} needle {}\n", "x".repeat(152)).repeat(28_000);
+            assert!(records.len() > 4 * 1024 * 1024);
+            records
+        } else {
+            format!("{name} needle\n")
+        };
         std::fs::write(root.join(name), records).unwrap();
     }
-    let names = ["first", "second", "third", "fourth"];
     let run = |threads| {
         let args: Vec<_> = [threads, "-Fn", "needle"].into_iter().chain(names).collect();
         let output = search(root, &args, None);
@@ -361,5 +366,5 @@ fn parallel_output_preserves_complete_records_after_spool_rollover() {
         output.stdout
     };
     let serial = run("-j1");
-    assert_eq!(serial, run("-j4"));
+    assert_eq!(serial, run("-j2"));
 }

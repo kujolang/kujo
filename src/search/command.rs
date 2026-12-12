@@ -5,11 +5,11 @@ use std::io::{self, BufWriter, IsTerminal, Read, Seek, Write};
 use std::ops::Range;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::sync::mpsc;
 use std::time::{Duration, Instant, SystemTime};
 
 use base64::Engine as _;
 use bstr::ByteSlice;
-use rayon::prelude::*;
 use serde_json::{json, Value};
 
 use super::args::{self, Action, BufferMode, Case, Config, Output, SortKey};
@@ -278,40 +278,59 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
             // Keep a bounded amount of completed output in memory. Large
             // results can still spill without mixing or losing file records.
             let memory_limit = spool_memory_limit(batch.len());
-            let results: Vec<_> = pool.install(|| {
-                batch
-                    .into_par_iter()
-                    .map(|file| {
+            pool.in_place_scope_fifo(|scope| -> io::Result<()> {
+                let mut results = Vec::with_capacity(batch.len());
+                for file in batch {
+                    // Each result has its own one-item channel. Workers can
+                    // finish out of order without waiting on the output writer.
+                    let (sender, receiver) = mpsc::sync_channel(1);
+                    results.push(receiver);
+                    let (config, inputs, matcher) = (&config, &inputs, &matcher);
+                    scope.spawn_fifo(move |_| {
+                        if input::termination_status().is_some() {
+                            return;
+                        }
                         let mut spool = tempfile::spooled_tempfile(memory_limit);
-                        // Once the spool rolls over, coalesce the printer's
-                        // fragments instead of issuing a file write per fragment.
+                        // Coalesce the printer's fragments if the spool rolls
+                        // over, when each write otherwise goes to a file.
                         let mut buffered = BufWriter::with_capacity(16 * 1024, &mut spool);
                         let outcome =
-                            search_file(&file, &config, &inputs, format, &matcher, &mut buffered)
+                            search_file(&file, config, inputs, format, matcher, &mut buffered)
                                 .and_then(|report| {
                                     buffered.flush()?;
                                     Ok(report)
                                 });
                         let _ = buffered.into_parts();
-                        (file, outcome, spool)
-                    })
-                    .collect()
-            });
-            for (file, outcome, spool) in results {
-                if input::termination_status().is_some() {
-                    break;
+                        let _ = sender.send((file, outcome, spool));
+                    });
                 }
-                let was_printed = totals.printed;
-                if let Some(report) = integrate(&file, &config, outcome, &mut totals)? {
-                    if report.printed {
-                        if let Some(separator) = separator.filter(|_| was_printed) {
-                            out.write_all(separator)?;
-                            out.write_all(b"\n")?;
+                for receiver in results {
+                    if input::termination_status().is_some() {
+                        break;
+                    }
+                    let (file, outcome, spool) = match receiver.recv() {
+                        Ok(result) => result,
+                        Err(_) if input::termination_status().is_some() => break,
+                        Err(_) => {
+                            return Err(io::Error::other("search worker did not return a result"))
                         }
-                        write_spool(spool, out)?;
+                    };
+                    if input::termination_status().is_some() {
+                        break;
+                    }
+                    let was_printed = totals.printed;
+                    if let Some(report) = integrate(&file, &config, outcome, &mut totals)? {
+                        if report.printed {
+                            if let Some(separator) = separator.filter(|_| was_printed) {
+                                out.write_all(separator)?;
+                                out.write_all(b"\n")?;
+                            }
+                            write_spool(spool, out)?;
+                        }
                     }
                 }
-            }
+                Ok(())
+            })?;
         }
     } else {
         while input::termination_status().is_none() {
@@ -806,17 +825,17 @@ fn os_bytes(value: &OsStr) -> Cow<'_, [u8]> {
     }
 }
 
-fn path_bytes(file: &SearchFile, config: &Config) -> Vec<u8> {
+fn path_bytes<'a>(file: &'a SearchFile, config: &Config) -> Cow<'a, [u8]> {
     if file.stdin {
-        return b"<stdin>".to_vec();
+        return Cow::Borrowed(b"<stdin>");
     }
     let path = os_bytes(file.path.as_os_str());
     let separator = std::path::MAIN_SEPARATOR as u8;
     match config.path_separator {
-        Some(replacement) => {
-            path.iter().map(|c| if *c == separator { replacement } else { *c }).collect()
-        }
-        None => path.into_owned(),
+        Some(replacement) => Cow::Owned(
+            path.iter().map(|c| if *c == separator { replacement } else { *c }).collect(),
+        ),
+        None => path,
     }
 }
 
