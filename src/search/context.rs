@@ -102,6 +102,13 @@ impl Context {
         record: Record<'_>,
         mut emit: impl FnMut(Record<'_>) -> io::Result<ControlFlow<()>>,
     ) -> io::Result<ControlFlow<()>> {
+        if self.before == 0 && self.after == 0 && self.limit.is_none() {
+            return if record.selected || self.passthru {
+                emit(record)
+            } else {
+                Ok(ControlFlow::Continue(()))
+            };
+        }
         let limited = self.limit.is_some_and(|limit| self.selected >= limit);
         if self.passthru {
             let selected = record.selected && !limited;

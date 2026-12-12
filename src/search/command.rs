@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 use std::ffi::{OsStr, OsString};
-use std::fs::Metadata;
+use std::fs::{File, Metadata};
 use std::io::{self, BufWriter, IsTerminal, Read, Seek, Write};
 use std::ops::Range;
 use std::path::PathBuf;
@@ -290,17 +290,13 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
                         if input::termination_status().is_some() {
                             return;
                         }
-                        let mut spool = tempfile::spooled_tempfile(memory_limit);
-                        // Coalesce the printer's fragments if the spool rolls
-                        // over, when each write otherwise goes to a file.
-                        let mut buffered = BufWriter::with_capacity(16 * 1024, &mut spool);
+                        let mut spool = FileOutput::new(memory_limit);
                         let outcome =
-                            search_file(&file, config, inputs, format, matcher, &mut buffered)
+                            search_file(&file, config, inputs, format, matcher, &mut spool)
                                 .and_then(|report| {
-                                    buffered.flush()?;
+                                    spool.flush()?;
                                     Ok(report)
                                 });
-                        let _ = buffered.into_parts();
                         let _ = sender.send((file, outcome, spool));
                     });
                 }
@@ -325,7 +321,7 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
                                 out.write_all(separator)?;
                                 out.write_all(b"\n")?;
                             }
-                            write_spool(spool, out)?;
+                            spool.drain(out)?;
                         }
                     }
                 }
@@ -384,13 +380,57 @@ fn spool_memory_limit(files: usize) -> usize {
     (PARALLEL_OUTPUT_MEMORY / files).min(MAX_IN_MEMORY_FILE_OUTPUT)
 }
 
-fn write_spool(spool: tempfile::SpooledTempFile, out: &mut impl Write) -> io::Result<()> {
-    match spool.into_inner() {
-        tempfile::SpooledData::InMemory(bytes) => out.write_all(bytes.get_ref()),
-        tempfile::SpooledData::OnDisk(mut file) => {
-            file.rewind()?;
-            io::copy(&mut file, out)?;
-            Ok(())
+enum FileOutput {
+    Memory { bytes: Vec<u8>, limit: usize },
+    Disk(BufWriter<File>),
+}
+
+impl FileOutput {
+    fn new(limit: usize) -> Self {
+        Self::Memory { bytes: Vec::new(), limit }
+    }
+
+    fn drain(self, out: &mut impl Write) -> io::Result<()> {
+        match self {
+            Self::Memory { bytes, .. } => out.write_all(&bytes),
+            Self::Disk(file) => {
+                // The worker flushed its output before returning success.
+                let (mut file, _) = file.into_parts();
+                file.rewind()?;
+                io::copy(&mut file, out)?;
+                Ok(())
+            }
+        }
+    }
+}
+
+impl Write for FileOutput {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.write_all(bytes)?;
+        Ok(bytes.len())
+    }
+
+    fn write_all(&mut self, incoming: &[u8]) -> io::Result<()> {
+        match self {
+            Self::Memory { bytes, limit } if incoming.len() <= *limit - bytes.len() => {
+                bytes.extend_from_slice(incoming);
+                Ok(())
+            }
+            Self::Memory { bytes, .. } => {
+                let mut file = BufWriter::with_capacity(16 * 1024, tempfile::tempfile()?);
+                file.write_all(bytes)?;
+                file.write_all(incoming)?;
+                *self = Self::Disk(file);
+                Ok(())
+            }
+            Self::Disk(file) => file.write_all(incoming),
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        match self {
+            Self::Memory { .. } => Ok(()),
+            Self::Disk(file) => file.flush(),
         }
     }
 }
@@ -587,6 +627,15 @@ fn search_file(
         },
         ..ScanOptions::default()
     };
+    let plain_prefix = if config.output == Output::Normal
+        && format.show_path
+        && !format.heading
+        && !format.color
+    {
+        path_bytes(file, config).into_owned()
+    } else {
+        Vec::new()
+    };
     let mut printer = Printer {
         out: Counter { out, bytes: 0 },
         file,
@@ -594,6 +643,8 @@ fn search_file(
         format,
         matcher,
         options: &options,
+        plain_path_len: plain_prefix.len(),
+        plain_prefix,
         last_line: None,
     };
     let mut context = Context::new(config.before, config.after, config.max_count.map(|n| n as u64))
@@ -649,6 +700,13 @@ fn search_file(
         || config.max_columns.is_some();
     let scanned = if needs_matches {
         scan(reader, matcher, &options, visit)
+    } else if config.output == Output::Count
+        && !config.quiet
+        && !config.passthru
+        && !config.stop_on_nonmatch
+    {
+        // The scanner already counts selected lines and applies the limit.
+        scan_selection(reader, matcher, &options, |_| Ok(std::ops::ControlFlow::Continue(())))
     } else {
         scan_selection(reader, matcher, &options, visit)
     };
@@ -921,6 +979,8 @@ struct Printer<'a, 'w, W> {
     format: Format,
     matcher: &'a Matcher,
     options: &'a ScanOptions,
+    plain_prefix: Vec<u8>,
+    plain_path_len: usize,
     last_line: Option<u64>,
 }
 
@@ -1395,6 +1455,30 @@ impl<W: Write> Printer<'_, '_, W> {
         } else {
             self.config.field_context_separator.as_deref().unwrap_or(b"-")
         };
+        if !self.format.color {
+            let prefix = &mut self.plain_prefix;
+            prefix.truncate(self.plain_path_len);
+            let mut separator = if !path {
+                &b""[..]
+            } else if self.config.null {
+                b"\0"
+            } else {
+                delimiter
+            };
+            let numbers = [
+                self.format.lines.then_some(line),
+                show_column.then_some(column),
+                self.config.byte_offset.then_some(offset),
+            ];
+            let mut digits = itoa::Buffer::new();
+            for number in numbers.into_iter().flatten() {
+                prefix.extend_from_slice(separator);
+                prefix.extend_from_slice(digits.format(number).as_bytes());
+                separator = delimiter;
+            }
+            prefix.extend_from_slice(separator);
+            return self.out.write_all(prefix);
+        }
         let linked = self.config.hyperlink.start(
             &mut self.out,
             self.format.color && self.format.show_path && !self.file.stdin,
@@ -1515,12 +1599,13 @@ mod tests {
     #[test]
     fn ordered_output_preserves_memory_and_spill_bytes() {
         for limit in [3, 32] {
-            let mut spool = tempfile::spooled_tempfile(limit);
+            let mut spool = FileOutput::new(limit);
             spool.write_all(b"one").unwrap();
             spool.write_all(b"two").unwrap();
-            assert_eq!(spool.is_rolled(), limit == 3);
+            assert_eq!(matches!(spool, FileOutput::Disk(_)), limit == 3);
+            spool.flush().unwrap();
             let mut output = Vec::new();
-            write_spool(spool, &mut output).unwrap();
+            spool.drain(&mut output).unwrap();
             assert_eq!(output, b"onetwo");
         }
     }

@@ -3,7 +3,9 @@ use std::ops::{ControlFlow, Range};
 
 use aho_corasick::{AhoCorasick, MatchKind};
 use memchr::{memchr, memchr_iter, memmem};
-use regex_automata::{meta::Regex, Input};
+use regex_automata::{
+    meta::Regex, util::prefilter::Prefilter, Input, MatchKind as PrefilterKind, Span,
+};
 use regex_syntax::ast::{self, Ast, ClassSetItem};
 use regex_syntax::hir::{literal::Extractor, HirKind};
 
@@ -61,7 +63,7 @@ pub(super) struct RegexLimits {
 #[derive(Clone, Debug)]
 enum LiteralFinder {
     Single(memmem::Finder<'static>),
-    Dictionary(AhoCorasick),
+    Dictionary { exact: AhoCorasick, fast: Option<Prefilter> },
 }
 
 impl LiteralFinder {
@@ -70,8 +72,17 @@ impl LiteralFinder {
             Self::Single(finder) => {
                 finder.find(input).map(|start| start..start + finder.needle().len())
             }
-            Self::Dictionary(finder) => finder.find(input).map(|found| found.start()..found.end()),
+            Self::Dictionary { exact, .. } => {
+                exact.find(input).map(|found| found.start()..found.end())
+            }
         }
+    }
+
+    fn candidate_start(&self, input: &[u8]) -> Option<usize> {
+        if let Self::Dictionary { fast: Some(fast), .. } = self {
+            return fast.find(input, Span::from(0..input.len())).map(|span| span.start);
+        }
+        self.first(input).map(|span| span.start)
     }
 }
 
@@ -84,7 +95,7 @@ enum Engine {
     },
     Regex {
         matcher: Regex,
-        prefixes: Option<AhoCorasick>,
+        prefixes: Option<Prefilter>,
         matches_terminator: bool,
     },
     #[cfg(feature = "search-pcre2")]
@@ -174,12 +185,16 @@ impl Matcher {
                 [needle] => {
                     LiteralFinder::Single(memmem::Finder::new(needle.as_bytes()).into_owned())
                 }
-                _ => LiteralFinder::Dictionary(
-                    AhoCorasick::builder()
+                _ => LiteralFinder::Dictionary {
+                    exact: AhoCorasick::builder()
                         .match_kind(MatchKind::LeftmostFirst)
                         .build(patterns)
                         .map_err(|error| error.to_string())?,
-                ),
+                    // A packed prefilter can scan sparse input in wider steps.
+                    // Keep the exact dictionary for spans and line selection.
+                    fast: Prefilter::new(PrefilterKind::LeftmostFirst, patterns)
+                        .filter(Prefilter::is_fast),
+                },
             };
             return Ok(Engine::Literals { matcher, matches_terminator });
         }
@@ -223,10 +238,9 @@ impl Matcher {
                         && literals.iter().all(|literal| literal.as_bytes().len() >= 2)
                 })
                 .and_then(|literals| {
-                    AhoCorasick::builder()
-                        .match_kind(MatchKind::LeftmostFirst)
-                        .build(literals.iter().map(|literal| literal.as_bytes()))
-                        .ok()
+                    let needles: Vec<_> =
+                        literals.iter().map(|literal| literal.as_bytes()).collect();
+                    Prefilter::new(PrefilterKind::LeftmostFirst, &needles)
                 })
         };
         let mut config = Regex::config()
@@ -263,9 +277,9 @@ impl Matcher {
 
     fn candidate_start(&self, input: &[u8]) -> Option<usize> {
         match &self.engine {
-            Engine::Literals { matcher, .. } => matcher.first(input).map(|span| span.start),
+            Engine::Literals { matcher, .. } => matcher.candidate_start(input),
             Engine::Regex { prefixes: Some(prefixes), .. } => {
-                prefixes.find(input).map(|found| found.start())
+                prefixes.find(input, Span::from(0..input.len())).map(|span| span.start)
             }
             _ => None,
         }
@@ -367,10 +381,10 @@ impl Matcher {
                     limit,
                     finder.find_iter(input).map(|start| start..start + finder.needle().len()),
                 ),
-                LiteralFinder::Dictionary(finder) => extend(
+                LiteralFinder::Dictionary { exact, .. } => extend(
                     spans,
                     limit,
-                    finder.find_iter(input).map(|matched| matched.start()..matched.end()),
+                    exact.find_iter(input).map(|matched| matched.start()..matched.end()),
                 ),
             },
             Engine::Regex { matcher, .. } => extend(

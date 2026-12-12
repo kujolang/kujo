@@ -94,13 +94,7 @@ pub(super) fn paint_number(
     spec: &ColorSpec,
     number: u64,
 ) -> io::Result<()> {
-    if !enabled {
-        return write!(out, "{number}");
-    }
-    let mut out = Ansi::new(out);
-    out.set_color(spec)?;
-    write!(out, "{number}")?;
-    out.reset()
+    paint(out, enabled, spec, itoa::Buffer::new().format(number).as_bytes())
 }
 
 pub(super) fn set_color(out: &mut impl Write, spec: &ColorSpec) -> io::Result<()> {
