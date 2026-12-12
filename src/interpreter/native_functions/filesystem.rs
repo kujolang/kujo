@@ -28,6 +28,40 @@ const ZIP_UNIX_FILE_TYPE_MASK: u32 = 0o170000;
 const ZIP_UNIX_SYMLINK_FILE_TYPE: u32 = 0o120000;
 const MAX_FILE_WRITE_BYTES: usize = runtime_limits::MAX_FILE_IO_BYTES;
 
+fn open_regular_output(path: &Path, create: bool) -> std::io::Result<File> {
+    let mut options = CapOpenOptions::new();
+    options.write(true).create(create).nonblock(true);
+    let file =
+        cap_std::fs::File::open_ambient_with(path, &options, ambient_authority())?.into_std();
+    if !file.metadata()?.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "Destination must be a regular file",
+        ));
+    }
+    Ok(file)
+}
+
+fn copy_regular_file(source: &Path, destination: &Path) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind};
+
+    let (source, metadata) = crate::path_security::open_regular_file(source)?;
+    let destination = open_regular_output(destination, true)?;
+    let mut source = same_file::Handle::from_file(source)?;
+    let mut destination = same_file::Handle::from_file(destination)?;
+    if source == destination {
+        return Err(Error::new(
+            ErrorKind::InvalidInput,
+            "Source and destination are the same file",
+        ));
+    }
+
+    let destination = destination.as_file_mut();
+    destination.set_len(0)?;
+    std::io::copy(source.as_file_mut(), destination)?;
+    destination.set_permissions(metadata.permissions())
+}
+
 // Retain only the smallest limit+1 matching names. Enumerating the directory is
 // still O(N); memory and the final sort are bounded independently of N.
 fn directory_page(path: &str, after: &str, limit: i64, suffix: &str) -> Result<Value, String> {
@@ -877,46 +911,90 @@ fn write_stream_beneath_with_hook(
 }
 
 #[cfg(feature = "runtime-archive")]
-fn zip_add_dir_recursive(
-    zip_writer: &mut ZipWriter<File>,
-    directory_path: &Path,
-    zip_prefix: &str,
+fn zip_add_regular_file(
+    writer: &mut ZipWriter<File>,
+    source: &Path,
+    name: &str,
+    archive: &same_file::Handle,
 ) -> Result<(), String> {
-    let entries = std::fs::read_dir(directory_path)
-        .map_err(|error| format!("Failed to read directory: {}", error))?;
-
-    for entry in entries {
-        let entry = entry.map_err(|error| format!("Failed to read entry: {}", error))?;
-        let entry_path = entry.path();
-        let file_name = entry.file_name();
-        let file_name = file_name.to_string_lossy();
-        let zip_path = if zip_prefix.is_empty() {
-            file_name.to_string()
-        } else {
-            format!("{}/{}", zip_prefix, file_name)
-        };
-
-        if entry_path.is_dir() {
-            let options = SimpleFileOptions::default();
-            zip_writer
-                .add_directory(&zip_path, options)
-                .map_err(|error| format!("Failed to add directory '{}': {}", zip_path, error))?;
-            zip_add_dir_recursive(zip_writer, &entry_path, &zip_path)?;
-        } else {
-            let file_contents = std::fs::read(&entry_path)
-                .map_err(|error| format!("Failed to read '{}': {}", entry_path.display(), error))?;
-            let options =
-                SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
-            zip_writer
-                .start_file(&zip_path, options)
-                .map_err(|error| format!("Failed to start file '{}': {}", zip_path, error))?;
-            zip_writer
-                .write_all(&file_contents)
-                .map_err(|error| format!("Failed to write file '{}': {}", zip_path, error))?;
-        }
+    let (source_file, metadata) = crate::path_security::open_regular_file(source)
+        .map_err(|error| format!("Failed to read '{}': {error}", source.display()))?;
+    let mut source_file = same_file::Handle::from_file(source_file)
+        .map_err(|error| format!("Failed to identify '{}': {error}", source.display()))?;
+    if &source_file == archive {
+        return Err("Cannot add the output archive to itself".into());
     }
+    let length = metadata.len();
+    let options = SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated)
+        .large_file(length >= zip::ZIP64_BYTES_THR);
+    writer
+        .start_file(name, options)
+        .map_err(|error| format!("Failed to start zip entry '{name}': {error}"))?;
+    let copied = std::io::copy(&mut source_file.as_file_mut().take(length), writer);
+    let error = match copied {
+        Ok(copied) if copied == length => return Ok(()),
+        Ok(_) => format!("Source '{}' was truncated while archiving", source.display()),
+        Err(error) => format!("Failed to write zip entry '{name}': {error}"),
+    };
+    match writer.abort_file() {
+        Ok(()) => Err(error),
+        Err(abort) => Err(format!("{error}; could not discard the entry: {abort}")),
+    }
+}
 
-    Ok(())
+#[cfg(feature = "runtime-archive")]
+fn zip_add_dir_recursive(
+    writer: &mut ZipWriter<File>,
+    directory: &Path,
+    prefix: &str,
+    archive: &same_file::Handle,
+    ancestors: &mut Vec<PathBuf>,
+) -> Result<(), String> {
+    const MAX_DIRECTORY_DEPTH: usize = 128;
+    if ancestors.len() >= MAX_DIRECTORY_DEPTH {
+        return Err(format!("Zip directory nesting exceeds {MAX_DIRECTORY_DEPTH}"));
+    }
+    let canonical = directory
+        .canonicalize()
+        .map_err(|error| format!("Failed to resolve '{}': {error}", directory.display()))?;
+    if ancestors.contains(&canonical) {
+        return Err(format!("Zip directory cycle at '{}'", directory.display()));
+    }
+    ancestors.push(canonical);
+    let result = (|| {
+        let entries = fs::read_dir(directory)
+            .map_err(|error| format!("Failed to read '{}': {error}", directory.display()))?;
+        for entry in entries {
+            let entry = entry.map_err(|error| format!("Failed to read entry: {error}"))?;
+            let source = entry.path();
+            let file_name = entry.file_name();
+            let file_name = file_name.to_string_lossy();
+            let name = if prefix.is_empty() {
+                file_name.into_owned()
+            } else {
+                format!("{prefix}/{file_name}")
+            };
+            if source.is_dir() {
+                writer
+                    .add_directory(&name, SimpleFileOptions::default())
+                    .map_err(|error| format!("Failed to add directory '{name}': {error}"))?;
+                zip_add_dir_recursive(writer, &source, &name, archive, ancestors)?;
+            } else {
+                zip_add_regular_file(writer, &source, &name, archive)?;
+            }
+        }
+        Ok(())
+    })();
+    ancestors.pop();
+    result
+}
+
+#[cfg(feature = "runtime-archive")]
+fn zip_archive_identity(path: &str) -> Result<same_file::Handle, String> {
+    open_regular_output(Path::new(path), false)
+        .and_then(same_file::Handle::from_file)
+        .map_err(|error| format!("Failed to identify zip archive '{path}': {error}"))
 }
 
 #[cfg(feature = "runtime-archive")]
@@ -1840,7 +1918,10 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
             }
 
             if let Some(Value::Str(path)) = arg_values.first() {
-                match File::create(path.as_ref()) {
+                match open_regular_output(Path::new(path.as_ref()), true).and_then(|file| {
+                    file.set_len(0)?;
+                    Ok(file)
+                }) {
                     Ok(file) => {
                         let writer = ZipWriter::new(file);
                         Value::ZipArchive {
@@ -1873,48 +1954,20 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
             }
 
             match (arg_values.first(), arg_values.get(1)) {
-                (Some(Value::ZipArchive { writer, .. }), Some(Value::Str(source_path))) => {
+                (Some(Value::ZipArchive { writer, path }), Some(Value::Str(source_path))) => {
                     let mut writer_guard = writer.lock().unwrap();
                     if let Some(zip_writer) = writer_guard.as_mut() {
-                        match std::fs::read(source_path.as_ref()) {
-                            Ok(file_contents) => {
-                                let file_name = Path::new(source_path.as_ref())
-                                    .file_name()
-                                    .and_then(|name| name.to_str())
-                                    .unwrap_or(source_path.as_ref());
-                                let options = SimpleFileOptions::default()
-                                    .compression_method(zip::CompressionMethod::Deflated);
-
-                                match zip_writer.start_file(file_name, options) {
-                                    Ok(_) => match zip_writer.write_all(&file_contents) {
-                                        Ok(_) => Value::Bool(true),
-                                        Err(error) => Value::ErrorObject {
-                                            message: format!(
-                                                "Failed to write file to zip: {}",
-                                                error
-                                            ),
-                                            stack: Vec::new(),
-                                            line: None,
-                                            cause: None,
-                                        },
-                                    },
-                                    Err(error) => Value::ErrorObject {
-                                        message: format!(
-                                            "Failed to start zip entry '{}': {}",
-                                            file_name, error
-                                        ),
-                                        stack: Vec::new(),
-                                        line: None,
-                                        cause: None,
-                                    },
-                                }
-                            }
-                            Err(error) => Value::ErrorObject {
-                                message: format!(
-                                    "Failed to read source file '{}': {}",
-                                    source_path.as_ref(),
-                                    error
-                                ),
+                        let source = Path::new(source_path.as_ref());
+                        let name = source
+                            .file_name()
+                            .and_then(|name| name.to_str())
+                            .unwrap_or(source_path.as_ref());
+                        match zip_archive_identity(path).and_then(|archive| {
+                            zip_add_regular_file(zip_writer, source, name, &archive)
+                        }) {
+                            Ok(()) => Value::Bool(true),
+                            Err(message) => Value::ErrorObject {
+                                message,
                                 stack: Vec::new(),
                                 line: None,
                                 cause: None,
@@ -1939,11 +1992,19 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
             }
 
             match (arg_values.first(), arg_values.get(1)) {
-                (Some(Value::ZipArchive { writer, .. }), Some(Value::Str(directory_path))) => {
+                (Some(Value::ZipArchive { writer, path }), Some(Value::Str(directory_path))) => {
                     let mut writer_guard = writer.lock().unwrap();
                     if let Some(zip_writer) = writer_guard.as_mut() {
                         let directory_path = Path::new(directory_path.as_ref());
-                        match zip_add_dir_recursive(zip_writer, directory_path, "") {
+                        match zip_archive_identity(path).and_then(|archive| {
+                            zip_add_dir_recursive(
+                                zip_writer,
+                                directory_path,
+                                "",
+                                &archive,
+                                &mut Vec::new(),
+                            )
+                        }) {
                             Ok(_) => Value::Bool(true),
                             Err(message) => Value::ErrorObject {
                                 message,
@@ -2376,8 +2437,8 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
             if let (Some(Value::Str(source)), Some(Value::Str(dest))) =
                 (arg_values.first(), arg_values.get(1))
             {
-                match std::fs::copy(source.as_ref(), dest.as_ref()) {
-                    Ok(_) => Value::Bool(true),
+                match copy_regular_file(Path::new(source.as_ref()), Path::new(dest.as_ref())) {
+                    Ok(()) => Value::Bool(true),
                     Err(e) => Value::Error(format!(
                         "Cannot copy file '{}' to '{}': {}",
                         source.as_ref(),
@@ -2646,6 +2707,88 @@ mod beneath_tests {
     use super::*;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::thread;
+
+    #[test]
+    fn copy_file_rejects_the_same_open_file_before_truncating() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("original");
+        let alias = root.path().join("alias");
+        let target = root.path().join("target");
+        fs::write(&source, b"original").unwrap();
+        fs::hard_link(&source, &alias).unwrap();
+
+        for path in [&source, &alias] {
+            assert!(copy_regular_file(&source, path).is_err());
+            assert_eq!(fs::read(&source).unwrap(), b"original");
+        }
+        #[cfg(unix)]
+        {
+            let link = root.path().join("symlink");
+            std::os::unix::fs::symlink(&source, &link).unwrap();
+            assert!(copy_regular_file(&source, &link).is_err());
+            assert_eq!(fs::read(&source).unwrap(), b"original");
+        }
+
+        fs::write(&target, b"a longer previous file").unwrap();
+        copy_regular_file(&source, &target).unwrap();
+        assert_eq!(fs::read(&target).unwrap(), b"original");
+        assert!(copy_regular_file(root.path(), &target).is_err());
+    }
+
+    #[cfg(all(unix, feature = "runtime-archive"))]
+    #[test]
+    fn zip_create_rejects_nonregular_output_without_blocking() {
+        let root = tempfile::tempdir().unwrap();
+        let fifo = root.path().join("fifo");
+        use std::os::unix::ffi::OsStrExt;
+        let cpath = std::ffi::CString::new(fifo.as_os_str().as_bytes()).unwrap();
+        assert_eq!(unsafe { libc::mkfifo(cpath.as_ptr(), 0o600) }, 0);
+
+        let mut interp = Interpreter::new();
+        let args = [Value::Str(Arc::new(fifo.to_str().unwrap().to_string()))];
+        assert!(matches!(
+            handle(&mut interp, "zip_create", &args),
+            Some(Value::ErrorObject { .. })
+        ));
+    }
+
+    #[cfg(feature = "runtime-archive")]
+    #[test]
+    fn zip_add_streams_regular_files_and_rejects_output_aliases() {
+        let root = tempfile::tempdir().unwrap();
+        let output = root.path().join("out.zip");
+        let source = root.path().join("payload");
+        let alias = root.path().join("alias");
+        let bytes = vec![b'x'; 1024 * 1024 + 1];
+        fs::write(&source, &bytes).unwrap();
+        let mut writer = ZipWriter::new(File::create(&output).unwrap());
+        let identity = zip_archive_identity(output.to_str().unwrap()).unwrap();
+        fs::hard_link(&output, &alias).unwrap();
+        assert!(zip_add_regular_file(&mut writer, &alias, "alias", &identity).is_err());
+        assert!(zip_add_regular_file(&mut writer, root.path(), "directory", &identity).is_err());
+        zip_add_regular_file(&mut writer, &source, "payload", &identity).unwrap();
+        writer.finish().unwrap();
+        let mut archive = ZipArchive::new(File::open(&output).unwrap()).unwrap();
+        assert_eq!(archive.len(), 1);
+        let mut data = Vec::new();
+        archive.by_name("payload").unwrap().read_to_end(&mut data).unwrap();
+        assert_eq!(data, bytes);
+    }
+
+    #[cfg(all(unix, feature = "runtime-archive"))]
+    #[test]
+    fn zip_add_dir_detects_directory_symlink_cycles() {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("input");
+        fs::create_dir(&source).unwrap();
+        std::os::unix::fs::symlink(&source, source.join("loop")).unwrap();
+        let output = root.path().join("out.zip");
+        let mut writer = ZipWriter::new(File::create(&output).unwrap());
+        let identity = zip_archive_identity(output.to_str().unwrap()).unwrap();
+        let error = zip_add_dir_recursive(&mut writer, &source, "", &identity, &mut Vec::new())
+            .unwrap_err();
+        assert!(error.contains("directory cycle"), "{error}");
+    }
 
     #[test]
     fn whole_file_readers_check_the_regular_file_and_byte_limit() {
