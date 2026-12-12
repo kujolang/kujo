@@ -51,6 +51,7 @@ mod reserved_names;
 mod runtime_limits;
 mod search;
 mod serve_http;
+mod source_input;
 mod type_checker;
 mod upgrade;
 mod vm;
@@ -1176,8 +1177,33 @@ fn lock_package_manifest(path: &Path) -> std::io::Result<(fs::File, fs::File)> {
     Ok((lock, manifest))
 }
 
+fn package_metadata_limit_error() -> std::io::Error {
+    std::io::Error::new(
+        std::io::ErrorKind::InvalidData,
+        format!("package metadata exceeds the {}-byte limit", runtime_limits::MAX_FILE_IO_BYTES),
+    )
+}
+
+fn package_metadata_text(bytes: Option<Vec<u8>>) -> std::io::Result<String> {
+    String::from_utf8(bytes.ok_or_else(package_metadata_limit_error)?)
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
+}
+
+fn read_package_metadata_or_exit(path: &Path) -> String {
+    runtime_limits::read_regular_file_bounded(path, runtime_limits::MAX_FILE_IO_BYTES)
+        .and_then(package_metadata_text)
+        .unwrap_or_else(|error| {
+            eprintln!("Failed to read '{}': {error}", path.display());
+            std::process::exit(CliExitCode::IoError.code());
+        })
+}
+
 fn write_package_lockfile(manifest: &Path, lockfile: &Path, text: &str) -> std::io::Result<()> {
     use std::io::{Error, ErrorKind, Write};
+
+    if text.len() > runtime_limits::MAX_FILE_IO_BYTES {
+        return Err(package_metadata_limit_error());
+    }
 
     let (target, permissions) = match fs::symlink_metadata(lockfile) {
         Ok(_) => {
@@ -1227,48 +1253,23 @@ fn write_package_lockfile(manifest: &Path, lockfile: &Path, text: &str) -> std::
 }
 
 fn read_kujo_source_for_parse(file: &Path) -> String {
-    use std::io::{self, Read};
+    use source_input::SourceReadError;
 
-    let max_source_bytes = parser::DEFAULT_MAX_SOURCE_BYTES;
-    let file_label = file.to_string_lossy().to_string();
-    let report_read_error = |err| -> ! {
-        report_cli_error_and_exit(
-            format!("Failed to read .kujo file '{}': {}", file.display(), err),
+    let limit = parser::DEFAULT_MAX_SOURCE_BYTES;
+    match source_input::read_source(file, limit) {
+        Ok(source) => source,
+        Err(SourceReadError::Io(error)) => report_cli_error_and_exit(
+            format!("Failed to read .kujo file '{}': {error}", file.display()),
             CliExitCode::IoError,
-        )
-    };
-
-    let source_file = fs::File::open(file).unwrap_or_else(|err| report_read_error(err));
-    let known_size = source_file
-        .metadata()
-        .ok()
-        .filter(|metadata| metadata.is_file())
-        .map_or(0, |metadata| usize::try_from(metadata.len()).unwrap_or(usize::MAX));
-    if known_size > max_source_bytes {
-        let diagnostic = parser::source_size_limit_diagnostic(known_size, max_source_bytes);
-        report_parser_diagnostics_and_exit(&file_label, &[diagnostic]);
+        ),
+        Err(SourceReadError::TooLarge { bytes, lower_bound }) => {
+            let mut diagnostic = parser::source_size_limit_diagnostic(bytes, limit);
+            if lower_bound {
+                diagnostic.message = source_input::size_message(bytes, limit, true);
+            }
+            report_parser_diagnostics_and_exit(&file.to_string_lossy(), &[diagnostic]);
+        }
     }
-
-    let mut bytes = Vec::with_capacity(known_size + usize::from(known_size > 0));
-    if let Err(err) = source_file.take(max_source_bytes as u64 + 1).read_to_end(&mut bytes) {
-        report_read_error(err);
-    }
-    if bytes.len() > max_source_bytes {
-        let mut diagnostic = parser::source_size_limit_diagnostic(bytes.len(), max_source_bytes);
-        diagnostic.message = format!(
-            "Source size (at least {} bytes) exceeds maximum allowed {} bytes",
-            bytes.len(),
-            max_source_bytes
-        );
-        report_parser_diagnostics_and_exit(&file_label, &[diagnostic]);
-    }
-
-    String::from_utf8(bytes).unwrap_or_else(|_| {
-        report_read_error(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "stream did not contain valid UTF-8",
-        ))
-    })
 }
 
 fn parse_kujo_program(file: &Path) -> (String, String, Vec<ast::Stmt>) {
@@ -2156,7 +2157,7 @@ async fn async_main(cli: Option<Cli>) {
         }
 
         Commands::PackageAdd { name, version, manifest } => {
-            use std::io::{Read, Write};
+            use std::io::Write;
 
             let manifest_path = manifest.unwrap_or_else(|| PathBuf::from("kujo.toml"));
             let report_read_error = |err| -> ! {
@@ -2169,12 +2170,16 @@ async fn async_main(cli: Option<Cli>) {
             };
             let target =
                 fs::canonicalize(&manifest_path).unwrap_or_else(|err| report_read_error(err));
-            let (lock, mut manifest_file) =
+            let (lock, manifest_file) =
                 lock_package_manifest(&target).unwrap_or_else(|err| report_write_error(err));
-            let mut content = String::new();
-            if let Err(err) = manifest_file.read_to_string(&mut content) {
-                report_read_error(err);
-            }
+            let metadata = manifest_file.metadata().unwrap_or_else(|err| report_read_error(err));
+            let content = runtime_limits::read_file_bounded(
+                &manifest_file,
+                &metadata,
+                runtime_limits::MAX_FILE_IO_BYTES,
+            )
+            .and_then(package_metadata_text)
+            .unwrap_or_else(|err| report_read_error(err));
             let updated = match package_workflow::add_dependency(&content, &name, &version) {
                 Ok(manifest_content) => manifest_content,
                 Err(message) => {
@@ -2185,7 +2190,10 @@ async fn async_main(cli: Option<Cli>) {
 
             if updated != content {
                 let write_result = (|| -> std::io::Result<()> {
-                    let permissions = manifest_file.metadata()?.permissions();
+                    if updated.len() > runtime_limits::MAX_FILE_IO_BYTES {
+                        return Err(package_metadata_limit_error());
+                    }
+                    let permissions = metadata.permissions();
                     drop(manifest_file);
                     let mut staged = tempfile::Builder::new()
                         .prefix(".kujo-package-add-")
@@ -2206,13 +2214,7 @@ async fn async_main(cli: Option<Cli>) {
 
         Commands::PackageInstall { manifest, lockfile, frozen } => {
             let manifest_path = manifest.unwrap_or_else(|| PathBuf::from("kujo.toml"));
-            let content = match fs::read_to_string(&manifest_path) {
-                Ok(content) => content,
-                Err(err) => {
-                    eprintln!("Failed to read '{}': {}", manifest_path.display(), err);
-                    std::process::exit(CliExitCode::IoError.code());
-                }
-            };
+            let content = read_package_metadata_or_exit(&manifest_path);
             let parsed = match package_workflow::parse_manifest(&content) {
                 Ok(manifest_data) => manifest_data,
                 Err(message) => {
@@ -2226,13 +2228,7 @@ async fn async_main(cli: Option<Cli>) {
             let expected_lockfile = package_workflow::lockfile_from_manifest(&parsed);
 
             if frozen {
-                let lockfile_content = match fs::read_to_string(&lockfile_path) {
-                    Ok(content) => content,
-                    Err(err) => {
-                        eprintln!("Failed to read '{}': {}", lockfile_path.display(), err);
-                        std::process::exit(CliExitCode::IoError.code());
-                    }
-                };
+                let lockfile_content = read_package_metadata_or_exit(&lockfile_path);
 
                 let lockfile_data = match package_workflow::parse_lockfile(&lockfile_content) {
                     Ok(lockfile_data) => lockfile_data,
@@ -2280,13 +2276,7 @@ async fn async_main(cli: Option<Cli>) {
 
         Commands::PackagePublish { manifest, publish } => {
             let manifest_path = manifest.unwrap_or_else(|| PathBuf::from("kujo.toml"));
-            let content = match fs::read_to_string(&manifest_path) {
-                Ok(content) => content,
-                Err(err) => {
-                    eprintln!("Failed to read '{}': {}", manifest_path.display(), err);
-                    std::process::exit(CliExitCode::IoError.code());
-                }
-            };
+            let content = read_package_metadata_or_exit(&manifest_path);
             let parsed = match package_workflow::parse_manifest(&content) {
                 Ok(manifest_data) => manifest_data,
                 Err(message) => {

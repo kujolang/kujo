@@ -42,7 +42,8 @@ credential-store adapter; network natives fail with an explicit feature-disabled
 error, while local URL parsing helpers remain available. It accepts only
 `kujo-run [--jit] FILE`; use the full CLI whenever a program needs network or
 credential APIs, capability flags, script arguments, runtime measurements,
-interpreter fallback, process-lifetime controls, or scheduler deadlines.
+interpreter fallback, process-lifetime controls, or scheduler deadlines. The
+lean launcher enforces the same 1,048,576-byte source limit as `kujo run`.
 
 `--jit` is not the default runtime mode. When `--jit` is requested for a program
 that contains an unsupported bytecode surface, Kujo emits deterministic fallback

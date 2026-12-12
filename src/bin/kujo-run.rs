@@ -7,12 +7,14 @@
 
 use kujo::compiler::Compiler;
 use kujo::interpreter::{Environment, Value};
-use kujo::parser::Parser;
+use kujo::parser::{Parser, DEFAULT_MAX_SOURCE_BYTES};
 use kujo::vm::{VmExecutionResult, VM};
 use std::ffi::OsStr;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+
+#[path = "../source_input.rs"]
+mod source_input;
 
 const EXECUTION_STACK_SIZE: usize = 64 * 1024 * 1024;
 const USAGE: &str = "Usage: kujo-run [--jit] FILE";
@@ -67,8 +69,18 @@ fn entry_script_search_paths(entry_file: &Path) -> Vec<PathBuf> {
 }
 
 fn run(args: RunArgs) -> Result<(), String> {
-    let source = fs::read_to_string(&args.file)
-        .map_err(|error| format!("Failed to read '{}': {error}", args.file.display()))?;
+    let source = source_input::read_source(&args.file, DEFAULT_MAX_SOURCE_BYTES).map_err(
+        |error| match error {
+            source_input::SourceReadError::Io(error) => {
+                format!("Failed to read '{}': {error}", args.file.display())
+            }
+            source_input::SourceReadError::TooLarge { bytes, lower_bound } => {
+                let message =
+                    source_input::size_message(bytes, DEFAULT_MAX_SOURCE_BYTES, lower_bound);
+                format!("[{}] {message}", kujo::errors::DIAGNOSTIC_CODE_PARSER)
+            }
+        },
+    )?;
     let filename = args.file.to_string_lossy();
     let tokens = kujo::lexer::tokenize_with_file(&source, Some(&filename))
         .map_err(|diagnostics| format!("Lexing failed: {diagnostics:?}"))?;

@@ -57,6 +57,27 @@ fn format_check_and_write_conflict_before_file_mutation() {
 }
 
 #[test]
+fn lean_launcher_applies_the_source_limit_before_decoding() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("source.kujo");
+    let limit = kujo::parser::DEFAULT_MAX_SOURCE_BYTES;
+    let mut source = vec![b' '; limit];
+    source[0] = b'#';
+    fs::write(&file, &source).unwrap();
+
+    let launch = || Command::new(env!("CARGO_BIN_EXE_kujo-run")).arg(&file).output().unwrap();
+    assert!(launch().status.success());
+
+    source.push(0xff);
+    fs::write(&file, &source).unwrap();
+    let output = launch();
+    assert_eq!(output.status.code(), Some(1));
+    let diagnostic = String::from_utf8_lossy(&output.stderr);
+    assert!(diagnostic.contains("[KUJOPARSE001]"), "{diagnostic}");
+    assert!(diagnostic.contains("1048577 bytes exceeds maximum allowed 1048576"), "{diagnostic}");
+}
+
+#[test]
 fn cli_help_exits_zero() {
     let output = run_kujo(&["--help"]);
     assert_eq!(output.status.code(), Some(0));

@@ -50,9 +50,18 @@ pub(crate) fn read_regular_file_bounded(
     path: &std::path::Path,
     limit: usize,
 ) -> std::io::Result<Option<Vec<u8>>> {
+    let (file, metadata) = crate::path_security::open_regular_file(path)?;
+    read_file_bounded(&file, &metadata, limit)
+}
+
+/// Read at most one byte beyond the limit from an already validated file handle.
+pub(crate) fn read_file_bounded(
+    file: &std::fs::File,
+    metadata: &std::fs::Metadata,
+    limit: usize,
+) -> std::io::Result<Option<Vec<u8>>> {
     use std::io::Read;
 
-    let (file, metadata) = crate::path_security::open_regular_file(path)?;
     if metadata.len() > limit as u64 {
         return Ok(None);
     }

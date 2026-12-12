@@ -71,6 +71,49 @@ fn concurrent_init_creates_complete_files_and_preserves_existing_content() {
 }
 
 #[test]
+fn package_commands_enforce_metadata_limits_without_replacing_files() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path();
+    let manifest = dir.join("kujo.toml");
+    let lockfile = dir.join("kujo.lock");
+    let limit = kujo::runtime_limits::MAX_FILE_IO_BYTES;
+    let initial = kujo::package_workflow::default_manifest("bounded");
+    let mut padded = initial.into_bytes();
+    padded.resize(limit, b' ');
+    fs::write(&manifest, &padded).unwrap();
+
+    assert!(run_kujo(&["package-install"], dir).status.success());
+    let lock = fs::read(&lockfile).unwrap();
+    let add = run_kujo(&["package-add", "new-dependency", "--version", "1.0.0"], dir);
+    assert_eq!(add.status.code(), Some(5), "{:?}", add);
+    assert!(stderr_text(&add).contains("8388608-byte limit"));
+    assert_eq!(fs::read(&manifest).unwrap(), padded);
+
+    padded.push(b' ');
+    fs::write(&manifest, &padded).unwrap();
+    for args in [
+        &["package-add", "new-dependency", "--version", "1.0.0"][..],
+        &["package-install"][..],
+        &["package-publish"][..],
+    ] {
+        let failed = run_kujo(args, dir);
+        assert_eq!(failed.status.code(), Some(5), "{:?}", failed);
+        assert!(stderr_text(&failed).contains("8388608-byte limit"));
+    }
+    assert_eq!(fs::read(&manifest).unwrap(), padded);
+    assert_eq!(fs::read(&lockfile).unwrap(), lock);
+
+    fs::write(&manifest, &padded[..limit]).unwrap();
+    let mut large_lock = lock;
+    large_lock.resize(limit + 1, b' ');
+    fs::write(&lockfile, &large_lock).unwrap();
+    let frozen = run_kujo(&["package-install", "--frozen"], dir);
+    assert_eq!(frozen.status.code(), Some(5), "{:?}", frozen);
+    assert!(stderr_text(&frozen).contains("8388608-byte limit"));
+    assert_eq!(fs::read(&lockfile).unwrap(), large_lock);
+}
+
+#[test]
 fn package_add_preserves_project_metadata_and_dependency_comments() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("kujo.toml");
