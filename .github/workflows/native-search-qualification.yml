@@ -91,16 +91,27 @@ jobs:
             --candidate-profile 'Rust 1.96.0; Kujo locked dev without debuginfo, search-rg and search-pcre2; ripgrep locked release with pcre2' \
             --report target/native-search-differential.json
 
-      - name: Benchmark the optimized standalone on Linux
+      - name: Benchmark both optimized entry points on the same runner
         shell: bash
         if: matrix.platform == 'linux-x64'
         run: |
+          baseline=defa8f92f2f02e230237aec7bb6959510e1d1a14
+          before="$RUNNER_TEMP/kujo-search-before"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/kujo-search-release"
+          git fetch --no-tags --depth 1 origin "$baseline"
+          git worktree add --detach "$before" "$baseline"
+          test "$(git -C "$before" rev-parse HEAD)" = "$baseline"
+          features=runtime-network,search-rg,search-pcre2
+          cargo +1.96.0 build --manifest-path "$before/Cargo.toml" --locked --release \
+            --no-default-features --features "$features" --bin rg
+          cp "$CARGO_TARGET_DIR/release/rg" "$RUNNER_TEMP/kujo-rg-before"
           cargo +1.96.0 build --locked --release --no-default-features \
-            --features search-rg,search-pcre2 --bin rg
+            --features "$features" --bin kujo --bin rg
           python3 scripts/native_search_verify.py benchmark \
             --upstream "$RUNNER_TEMP/ripgrep-oracle/target/release/rg" \
-            --kujo-rg target/release/rg --rgrep "$(command -v grep)" --repeat 5 --warmup 1 \
-            --candidate-profile 'Rust 1.96.0; locked release, search-rg and search-pcre2, default runtime features disabled' \
+            --kujo "$CARGO_TARGET_DIR/release/kujo" --kujo-rg "$CARGO_TARGET_DIR/release/rg" \
+            --before-rg "$RUNNER_TEMP/kujo-rg-before" --rgrep "$(command -v grep)" --repeat 11 --warmup 2 \
+            --candidate-profile "Rust 1.96.0 locked release with $features; standalone baseline $baseline" \
             --report target/native-search-benchmark.json
 
       - name: Preserve differential evidence
