@@ -115,6 +115,44 @@ fn lint_json_contract_is_stable() {
 }
 
 #[test]
+fn format_write_keeps_block_comments_and_interpolation_valid() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("format_input.kujo");
+    write_fixture(&file, "let value:=1/* keep {+}\nkeep this too */+2\nprint(\"${\"x+y\"}\")\n");
+
+    let formatted = run_kujo(&["format", file.to_str().unwrap(), "--write", "--json"]);
+    assert!(formatted.status.success(), "{formatted:?}");
+    assert_eq!(parse_stdout_json(&formatted)["status"], "written");
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        "let value := 1/* keep {+}\nkeep this too */ + 2\nprint(\"${\"x+y\"}\")\n"
+    );
+    let checked = run_kujo(&["check", file.to_str().unwrap()]);
+    assert!(checked.status.success(), "{checked:?}");
+
+    let stamp = UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+    fs::File::options().write(true).open(&file).unwrap().set_modified(stamp).unwrap();
+    let noop = run_kujo(&["format", file.to_str().unwrap(), "--write", "--json"]);
+    assert!(noop.status.success(), "{noop:?}");
+    assert_eq!(parse_stdout_json(&noop)["changed"], false);
+    assert_eq!(fs::metadata(&file).unwrap().modified().unwrap(), stamp);
+}
+
+#[test]
+fn format_output_budget_failure_leaves_the_file_intact() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("format_input.kujo");
+    let source = "if true {\nprint(1)\n}\n";
+    write_fixture(&file, source);
+    let output =
+        run_kujo(&["format", file.to_str().unwrap(), "--write", "--indent", "8388608", "--json"]);
+    assert_eq!(output.status.code(), Some(4));
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Formatted source exceeds"));
+    assert_eq!(fs::read_to_string(&file).unwrap(), source);
+}
+
+#[test]
 fn lint_fix_json_stdout_is_a_single_document_after_edit_and_noop() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("lint_input.kujo");

@@ -71,6 +71,13 @@ The `--check` and `--write` flags are mutually exclusive in both output modes.
 Combining them yields usage exit code `2` before opening or changing the file.
 A formatting mismatch with `--check` returns exit code `4` and reports
 `needs_formatting` in JSON mode.
+Formatting preserves block comments and interpolated string contents. Editor
+range formatting returns an empty edit list when a selection cuts through
+a protected comment or string.
+The CLI accepts regular UTF-8 inputs up to 8 MiB. CLI and editor formatting
+cap formatted output at 8 MiB. The CLI returns exit code `5` for an oversized
+input and `4` for oversized output, with no file mutation. An unchanged
+`--write` leaves the file's modification time intact.
 
 Top-level object fields:
 

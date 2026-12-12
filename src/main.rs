@@ -2006,7 +2006,10 @@ async fn async_main(cli: Option<Cli>) {
         }
 
         Commands::Format { file, indent, line_length, no_sort_imports, check, write, json } => {
-            let source = match fs::read_to_string(&file) {
+            let limit = runtime_limits::MAX_FILE_IO_BYTES;
+            let read = runtime_limits::read_regular_file_bounded(&file, limit)
+                .and_then(|bytes| decode_bounded_text(bytes, limit));
+            let source = match read {
                 Ok(content) => content,
                 Err(err) => {
                     eprintln!("Failed to read .kujo file '{}': {}", file.display(), err);
@@ -2018,10 +2021,16 @@ async fn async_main(cli: Option<Cli>) {
                 line_length,
                 sort_imports: !no_sort_imports,
             };
-            let formatted = formatter::format_source(&source, &options);
+            let formatted = formatter::format_source_with_limit(&source, &options, limit)
+                .unwrap_or_else(|| {
+                    report_cli_error_and_exit(
+                        format!("Formatted source exceeds {limit} bytes"),
+                        CliExitCode::RuntimeError,
+                    );
+                });
             let changed = source != formatted;
 
-            if write {
+            if write && changed {
                 if let Err(err) = fs::write(&file, &formatted) {
                     eprintln!("Failed to write formatted file '{}': {}", file.display(), err);
                     std::process::exit(CliExitCode::IoError.code());
