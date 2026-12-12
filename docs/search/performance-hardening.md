@@ -1,5 +1,8 @@
 # Native search performance hardening
 
+The follow-up benchmark measures both optimized Kujo entry points on the
+same runner. [Dense parallel output benchmark](parallel-output-benchmark.md)
+
 ## Repository and baseline
 
 This pass covers the shared Kujo text search engine and CLI on
