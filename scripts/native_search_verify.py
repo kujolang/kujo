@@ -142,6 +142,7 @@ def examples():
         Case("files-with-match-null", ("-l0", "--sort=path", "TODO", "src")),
         Case("parallel-tree-list", ("-j4", "--files", "src"), unordered_separator=b"\n"),
         Case("parallel-tree-list-null", ("-j4", "--files", "-0", "src"), unordered_separator=b"\0"),
+        Case("parallel-tree-plain-records", ("-j4", "-Fnb", "TODO", "src"), unordered_separator=b"\n"),
         Case("parallel-tree-count", ("-j4", "-c", "--include-zero", "TODO", "src"), unordered_separator=b"\n"),
         Case("parallel-tree-files-with-match", ("-j4", "-Fl0", "TODO", "src"), unordered_separator=b"\0"),
         Case("parallel-tree-files-without-match", ("-j4", "--files-without-match", "missing", "src"), unordered_separator=b"\n"),

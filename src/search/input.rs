@@ -327,9 +327,7 @@ fn is_local_zstd_binary(candidate: &Path) -> bool {
         return false;
     }
     let mut magic = [0; 4];
-    File::open(candidate)
-        .and_then(|mut file| file.read_exact(&mut magic))
-        .is_ok()
+    File::open(candidate).and_then(|mut file| file.read_exact(&mut magic)).is_ok()
         && magic == *b"\x7fELF"
 }
 

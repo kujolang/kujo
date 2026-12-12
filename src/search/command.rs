@@ -31,6 +31,7 @@ use super::{
 const HELP: &str = include_str!("help.txt");
 const PARALLEL_OUTPUT_MEMORY: usize = 16 * 1024 * 1024;
 const MAX_IN_MEMORY_FILE_OUTPUT: usize = 4 * 1024 * 1024;
+const TREE_OUTPUT_BATCH: usize = 16 * 1024;
 
 pub fn cli(args: impl IntoIterator<Item = OsString>, name: &str) -> ExitCode {
     let stdout = io::stdout();
@@ -225,8 +226,13 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
         color,
         line_buffered: line_buffered(&config, terminal),
     };
+    let independent_records = config.output == Output::Normal
+        && !format.heading
+        && config.before == 0
+        && config.after == 0;
     if (2..=12).contains(&threads)
         && config.roots.len() == 1
+        && config.roots[0].as_os_str() != "-"
         && many_inputs
         && config.sort.is_none()
         && !config.quiet
@@ -234,13 +240,14 @@ fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> 
         && !format.line_buffered
         && plain_files
         && config.action == Action::Search
-        && matches!(
-            config.output,
-            Output::FilesWithMatches
-                | Output::FilesWithoutMatch
-                | Output::Count
-                | Output::CountMatches
-        )
+        && (independent_records
+            || matches!(
+                config.output,
+                Output::FilesWithMatches
+                    | Output::FilesWithoutMatch
+                    | Output::Count
+                    | Output::CountMatches
+            ))
     {
         let totals = search_parallel_tree(
             &config,
@@ -409,6 +416,7 @@ struct TreeOutput {
 
 enum TreeResult {
     Output(TreeOutput),
+    FileOutput(FileOutput),
     SearchError(SearchFile, io::Error),
     WalkError(WalkDiagnostic),
 }
@@ -425,6 +433,24 @@ impl TreePublisher<'_> {
         } else {
             WalkState::Quit
         }
+    }
+
+    fn publish_file(&mut self, spool: &mut FileOutput, limit: usize) -> WalkState {
+        if let FileOutput::Memory { bytes, .. } = spool {
+            if bytes.len() < TREE_OUTPUT_BATCH {
+                self.output.bytes.extend_from_slice(bytes);
+                bytes.clear();
+                return if self.output.bytes.len() >= TREE_OUTPUT_BATCH {
+                    self.flush()
+                } else {
+                    WalkState::Continue
+                };
+            }
+        }
+        if self.flush() == WalkState::Quit {
+            return WalkState::Quit;
+        }
+        self.emit(TreeResult::FileOutput(std::mem::replace(spool, FileOutput::new(limit))))
     }
 
     fn flush(&mut self) -> WalkState {
@@ -453,6 +479,8 @@ fn search_parallel_tree(
     implicit_root: bool,
     out: &mut impl Write,
 ) -> io::Result<Outcome> {
+    // Budget logical spool bytes for each worker, queue slot, and the writer.
+    let memory_limit = spool_memory_limit(threads * 2 + 1);
     let (sender, receiver) = mpsc::sync_channel(threads);
     let stop = AtomicBool::new(false);
     std::thread::scope(|scope| {
@@ -466,12 +494,36 @@ fn search_parallel_tree(
                 || {
                     let mut publisher =
                         TreePublisher { sender: &sender, output: TreeOutput::default() };
+                    let mut spool = FileOutput::new(memory_limit);
                     move |result| {
                         let mut file = match result {
                             Ok(file) => file,
                             Err(error) => return publisher.emit(TreeResult::WalkError(error)),
                         };
                         normalize_implicit_path(&mut file, implicit_root);
+                        if config.output == Output::Normal {
+                            let outcome =
+                                search_file(&file, config, inputs, format, matcher, &mut spool)
+                                    .and_then(|report| {
+                                        spool.flush()?;
+                                        Ok(report)
+                                    });
+                            match outcome {
+                                Ok(report) => {
+                                    publisher.output.found |= report.found;
+                                    publisher.output.error |= report.error;
+                                    if report.printed {
+                                        return publisher.publish_file(&mut spool, memory_limit);
+                                    }
+                                }
+                                Err(error) => {
+                                    spool.clear(memory_limit);
+                                    return publisher.emit(TreeResult::SearchError(file, error));
+                                }
+                            }
+                            spool.clear(memory_limit);
+                            return WalkState::Continue;
+                        }
                         let bytes = &mut publisher.output.bytes;
                         let start = bytes.len();
                         match search_file(&file, config, inputs, format, matcher, bytes) {
@@ -481,7 +533,7 @@ fn search_parallel_tree(
                                 }
                                 publisher.output.found |= report.found;
                                 publisher.output.error |= report.error;
-                                if bytes.len() >= 16 * 1024 {
+                                if bytes.len() >= TREE_OUTPUT_BATCH {
                                     return publisher.flush();
                                 }
                                 WalkState::Continue
@@ -507,6 +559,7 @@ fn search_parallel_tree(
                     totals.error |= output.error;
                     out.write_all(&output.bytes)
                 }
+                TreeResult::FileOutput(spool) => spool.drain(out),
                 TreeResult::SearchError(file, error) => {
                     integrate(&file, config, Err(error), &mut totals)?;
                     Ok(())
@@ -566,6 +619,13 @@ enum FileOutput {
 impl FileOutput {
     fn new(limit: usize) -> Self {
         Self::Memory { bytes: Vec::new(), limit }
+    }
+
+    fn clear(&mut self, limit: usize) {
+        match self {
+            Self::Memory { bytes, .. } => bytes.clear(),
+            Self::Disk(_) => *self = Self::new(limit),
+        }
     }
 
     fn drain(self, out: &mut impl Write) -> io::Result<()> {

@@ -367,4 +367,14 @@ fn parallel_output_preserves_complete_records_after_spool_rollover() {
     };
     let serial = run("-j1");
     assert_eq!(serial, run("-j2"));
+
+    let recursive = search(root, &["-j2", "-Fn", "needle"], None);
+    assert!(recursive.status.success(), "{:?}", recursive.stderr);
+    assert!(recursive.stderr.is_empty());
+    let mut records: Vec<_> = recursive.stdout.split_inclusive(|byte| *byte == b'\n').collect();
+    let mut expected: Vec<_> = serial.split_inclusive(|byte| *byte == b'\n').collect();
+    records.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(records.len(), expected.len());
+    assert!(records == expected, "recursive search changed record bytes");
 }
