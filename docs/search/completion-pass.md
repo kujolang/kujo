@@ -32,8 +32,22 @@ The ancillary CLI contracts check generation and logging separately because
 their content identifies the implementation. An isolated printer matrix
 also matched all 96 pinned trim cases, covering LF, CRLF and NUL data.
 The final shared CLI probe passed 197 exact differential cases with one
-APFS skip. The probe replaces the integrated file opener and signal
-module so it provides source-level compatibility evidence.
+APFS skip. Both integrated entry points passed the new five-platform hosted matrix
+against the pinned oracle.
+
+| Platform | Passed | Failed | Skipped |
+| --- | ---: | ---: | ---: |
+| Linux x86-64 | 199 | 0 | 0 |
+| Linux ARM64 | 199 | 0 | 0 |
+| macOS x86-64 | 197 | 0 | 1 |
+| macOS ARM64 | 197 | 0 | 1 |
+| Windows x86-64 | 193 | 0 | 3 |
+
+The APFS and Windows capability skips are the same as in the previous run.
+Both local Intel Mac binaries also passed all 197 cases. The local search
+contract harness passed 14 CLI and 6 native API tests. Kujo's dual-runtime
+fixture runner passed all 150 runnable fixtures and reported 11 inventory
+skips. [Current qualification](https://github.com/kujolang/kujo/actions/runs/48904824058)
 
 ## External helper lifecycle
 
@@ -78,3 +92,13 @@ took 1.27× the oracle time. The previous profile had 561 samples in three
 redundant line-count sites. Those sites disappeared from the after profile.
 The test used 15 warm-cache trials and two warmups. No cold-cache claim is
 made. [Raw A/B data](evidence/dense-output-optimized-ab.json)
+
+
+The current integrated optimized Linux standalone passed output
+equivalence on all ten benchmark workloads. On that runner, the
+dense-output medians were 20.72 ms for Kujo and 13.74 ms for ripgrep
+(1.51×). The same run measured large literal search at 1.33× and large
+regex at 1.42× upstream. These measurements leave throughput targets
+open for those workloads.
+[Raw release measurements](evidence/completion-pass-linux-benchmark.json)
+· [Hosted benchmark](https://github.com/kujolang/kujo/actions/runs/48904824058/artifacts/16586366562)
