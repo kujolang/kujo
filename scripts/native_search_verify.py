@@ -10,6 +10,7 @@ import base64
 import bz2
 import dataclasses
 import gzip
+import hashlib
 import json
 import lzma
 import os
@@ -145,6 +146,8 @@ def examples():
         Case("parallel-tree-files-with-match", ("-j4", "-Fl0", "TODO", "src"), unordered_separator=b"\0"),
         Case("parallel-tree-files-without-match", ("-j4", "--files-without-match", "missing", "src"), unordered_separator=b"\n"),
         Case("small-file-encoding-and-binary", ("-j4", "-Fl", "a", "small"), unordered_separator=b"\n"),
+        Case("small-file-literal-text-override", ("-j1", "-aFl", "a", "small"), unordered_separator=b"\n"),
+        Case("small-file-literal-excluded", ("-j4", "-F", "--files-without-match", "a", "small"), unordered_separator=b"\n"),
         Case("explicit-files", ("--files", "--sort=path", "src")),
         Case("ignore-precedence", ("--files", "--sort=path", ".")),
         Case("ignore-no-vcs", ("--files", "--sort=path", "--no-ignore-vcs", "src")),
@@ -250,6 +253,11 @@ def write_fixture(root):
         "small/utf8": b"\xef\xbb\xbfa\n",
         "small/bom-only": b"\xef\xbb\xbf",
         "small/short": b"a",
+        "small/scoped/binary-at-probe-end": b"a\n\0a\n",
+        "small/scoped/binary-after-probe": b"a\nx\0a\n",
+        "small/scoped/no-terminator": b"loooong a",
+        "small/scoped/literal-boundary": b"123a\n",
+        "small/scoped/short-utf16-bom": b"\xff\xfe",
         "patterns": b"TODO\nFIXME\n",
         "empty": b"",
         "upper": b"ONLY\n",
@@ -661,6 +669,9 @@ def benchmark(commands, root, env, repeats, warmups):
         ("tree-sparse-file-list", ("-j4", "--files", "--no-ignore", str(sparse_tree)), os.devnull, sparse_size, sparse_count),
         ("tree-dense-one-thread", ("-j1", "-Fn", "--no-ignore-parent", "ordinary", str(dense_tree)), os.devnull, dense_files * len(dense_bytes), dense_files),
         ("tree-dense-four-threads", ("-j4", "-Fn", "--no-ignore-parent", "ordinary", str(dense_tree)), os.devnull, dense_files * len(dense_bytes), dense_files),
+        ("repo-fn-output", ("-F", "fn ", str(REPOSITORY / "src")), os.devnull, None, None),
+        ("repo-fn-file-list", ("-Fl", "fn ", str(REPOSITORY / "src")), os.devnull, None, None),
+        ("repo-fn-line-count", ("-Fc", "fn ", str(REPOSITORY / "src")), os.devnull, None, None),
         ("kujo-source-tree", ("-j1", "-Fc", "TODO", "-g*.rs", str(REPOSITORY / "src")), os.devnull, None, None),
     ]
     if "rgrep" in commands:
@@ -694,13 +705,27 @@ def benchmark(commands, root, env, repeats, warmups):
         oracle = outputs["upstream"]
         # Unsorted recursive selection may order complete file records differently.
         # Validate the exact multiset of records and keep status and stderr strict.
-        if name.startswith("tree-") or name in ("kujo-source-tree", "source-tree-file-list"):
+        if name.startswith(("tree-", "repo-fn-")) or name in ("kujo-source-tree", "source-tree-file-list"):
             for output in outputs.values():
                 output.stdout = b"".join(sorted(output.stdout.splitlines(keepends=True)))
         deviations = {tool: compare(case, oracle, output) for tool, output in outputs.items()}
-        result = {"name": name, "args": args, "tool_args": tool_args, "bytes": size, "file_count": file_count, "deviations": deviations}
+        result = {"name": name, "args": args, "tool_args": dict(tool_args), "bytes": size, "file_count": file_count, "deviations": deviations}
         results.append(result)
-        if any(deviations.values()) or oracle.returncode not in (0, 1):
+        # The pinned ripgrep comparison remains a gate. A competing tool can
+        # differ in supported flags or semantics, so report that separately
+        # and time it only on workloads with equivalent results.
+        if deviations.get("bgrep"):
+            tool_args.pop("bgrep")
+            candidate = outputs["bgrep"]
+            result["bgrep_excluded"] = {
+                "exit_status": candidate.returncode,
+                "stderr": candidate.stderr.decode("utf-8", errors="backslashreplace"),
+                "stdout_bytes": len(candidate.stdout),
+                "expected_bytes": len(oracle.stdout),
+                "stdout_sha256": hashlib.sha256(candidate.stdout).hexdigest(),
+                "expected_sha256": hashlib.sha256(oracle.stdout).hexdigest(),
+            }
+        if any(deviations[tool] for tool in tool_args) or oracle.returncode not in (0, 1):
             result["skipped"] = "commands disagree on results or oracle returned an error"
             continue
         result["output_bytes"] = len(oracle.stdout)
@@ -716,9 +741,9 @@ def benchmark(commands, root, env, repeats, warmups):
                 result["skipped"] = "sparse fixture returned an unexpected number of records"
                 continue
             result["files_listed"] = records
-        elif name == "source-tree-file-list":
+        elif name in ("source-tree-file-list", "repo-fn-file-list"):
             result["files_with_matches"] = len(oracle.stdout.splitlines())
-        elif name in ("large-literal", "large-literals", "large-regex", "standard-input", "kujo-source-tree", "common-count-lines"):
+        elif name in ("large-literal", "large-literals", "large-regex", "standard-input", "kujo-source-tree", "common-count-lines", "repo-fn-line-count"):
             result["matched_lines"] = sum(int(line.rsplit(b":", 1)[-1]) for line in oracle.stdout.splitlines())
         else:
             result["matched_lines"] = len(oracle.stdout.splitlines())
@@ -795,6 +820,7 @@ def main():
     parser.add_argument("--kujo", type=Path, help="required for differential mode and for full CLI benchmark coverage")
     parser.add_argument("--kujo-rg", type=Path, required=True)
     parser.add_argument("--rgrep", type=Path, help="GNU grep executable, run with -r for equivalent rgrep workloads")
+    parser.add_argument("--bgrep", type=Path, help="Blood grep executable for output-verified comparisons")
     parser.add_argument("--before-kujo", type=Path, help="unchanged kujo executable for benchmark A/B")
     parser.add_argument("--before-rg", type=Path, help="unchanged Kujo rg executable for benchmark A/B")
     parser.add_argument("--report", type=Path, required=True)
@@ -808,11 +834,12 @@ def main():
         parser.error("differential mode requires --kujo")
     optional_tools = (
         ("rgrep", options.rgrep, ["-r"]),
+        ("bgrep", options.bgrep, []),
         ("before_kujo_grep", options.before_kujo, ["grep"]),
         ("before_kujo_rg", options.before_rg, []),
     )
     if options.mode != "benchmark" and any(path for _, path, _ in optional_tools):
-        parser.error("--rgrep and --before-* require benchmark mode")
+        parser.error("--rgrep, --bgrep and --before-* require benchmark mode")
     for binary in (options.upstream, options.kujo, options.kujo_rg, *(path for _, path, _ in optional_tools)):
         if binary is not None and not binary.is_file():
             parser.error(f"binary does not exist: {binary}")
@@ -826,6 +853,7 @@ def main():
         if path is not None:
             commands[name] = [str(path.absolute()), *arguments]
     rgrep_version = None
+    bgrep = None
     with tempfile.TemporaryDirectory(prefix="kujo-native-search-") as directory:
         root = Path(directory)
         home = root / "home"
@@ -842,6 +870,9 @@ def main():
             rgrep_version = subprocess.check_output([*commands["rgrep"], "--version"], env=env, text=True)
             if "GNU grep" not in rgrep_version.splitlines()[0]:
                 parser.error("--rgrep must identify itself as GNU grep")
+        if options.bgrep is not None:
+            bgrep_version = subprocess.check_output([*commands["bgrep"], "--version"], env=env, text=True)
+            bgrep = {"version": bgrep_version, "sha256": hashlib.sha256(options.bgrep.read_bytes()).hexdigest()}
         if options.mode == "benchmark":
             report = benchmark(commands, fixtures, env, options.repeat, options.warmup)
         else:
@@ -849,7 +880,7 @@ def main():
     metadata = {
         "kujo_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPOSITORY, text=True).strip(),
         "kujo_worktree_clean": not subprocess.check_output(["git", "status", "--porcelain"], cwd=REPOSITORY),
-        "upstream_version": version.decode(), "rgrep_version": rgrep_version,
+        "upstream_version": version.decode(), "rgrep_version": rgrep_version, "bgrep": bgrep,
         "candidate_profile": options.candidate_profile,
         "platform": platform.platform(), "machine": platform.machine(),
         "hardware": host_details(), "commands": commands,
