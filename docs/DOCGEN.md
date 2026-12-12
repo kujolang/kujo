@@ -222,6 +222,11 @@ The output directory includes:
 - `builtins.html` (unless `--no-builtins`)
 - `search-index.json` + `symbol-index.json` (with `--search-index`)
 
+DocGen rejects a symbolic link as the final output directory or as an enabled
+artifact destination. Each artifact is staged beside its destination and
+published by replacement. Existing readers and hard links keep the previous
+file contents. Publication is atomic per file.
+
 ## Gaps and Placeholders
 
 Public symbols are documented even when no inline docs exist.

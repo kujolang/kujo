@@ -530,6 +530,39 @@ pub fn run_with_link_validation_and_options(
         ))
     })?;
 
+    let markdown = matches!(config.format, DocOutputFormat::Markdown | DocOutputFormat::All);
+    for (name, enabled) in [
+        ("index.html", true),
+        ("docgen.md", markdown),
+        ("docgen.json", true),
+        ("docgen-gaps.json", true),
+        ("docgen-capabilities.json", true),
+        ("builtins.html", config.include_builtins),
+        ("docgen-ai-tasks.md", config.emit_ai_tasks),
+        ("search-index.json", config.search_index),
+        ("symbol-index.json", config.search_index),
+    ] {
+        if enabled {
+            let destination = output_dir.join(name);
+            match fs::symlink_metadata(&destination) {
+                Ok(metadata) if !metadata.is_file() => {
+                    return Err(DocgenError::new(format!(
+                        "output '{}' must be a regular file",
+                        destination.display(),
+                    )));
+                }
+                Ok(_) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => {
+                    return Err(DocgenError::new(format!(
+                        "failed to inspect output '{}': {error}",
+                        destination.display(),
+                    )))
+                }
+            }
+        }
+    }
+
     let module_doc_path = output_dir.join("index.html");
     let builtin_doc_path = if config.include_builtins {
         let path = output_dir.join("builtins.html");
@@ -726,79 +759,28 @@ fn write_outputs(
     project: &DocProject,
     out_dir: &Path,
 ) -> Result<(), DocgenError> {
-    let html_path = out_dir.join("index.html");
-    let markdown_path = out_dir.join("docgen.md");
-    let json_path = out_dir.join("docgen.json");
-
-    match config.format {
-        DocOutputFormat::Html => {
-            write_file(
-                &html_path,
-                &render::html::render(
-                    project,
-                    config.source_links,
-                    config.source_link_template.as_deref(),
-                ),
-            )?;
-            write_file(&json_path, &render::json::render(project).map_err(DocgenError::new)?)?;
-        }
-        DocOutputFormat::Markdown => {
-            write_file(
-                &markdown_path,
-                &render::markdown::render(
-                    project,
-                    config.source_links,
-                    config.source_link_template.as_deref(),
-                ),
-            )?;
-            write_file(&json_path, &render::json::render(project).map_err(DocgenError::new)?)?;
-            write_file(
-                &html_path,
-                &render::html::render(
-                    project,
-                    config.source_links,
-                    config.source_link_template.as_deref(),
-                ),
-            )?;
-        }
-        DocOutputFormat::Json => {
-            write_file(&json_path, &render::json::render(project).map_err(DocgenError::new)?)?;
-            write_file(
-                &html_path,
-                &render::html::render(
-                    project,
-                    config.source_links,
-                    config.source_link_template.as_deref(),
-                ),
-            )?;
-        }
-        DocOutputFormat::All => {
-            write_file(
-                &html_path,
-                &render::html::render(
-                    project,
-                    config.source_links,
-                    config.source_link_template.as_deref(),
-                ),
-            )?;
-            write_file(
-                &markdown_path,
-                &render::markdown::render(
-                    project,
-                    config.source_links,
-                    config.source_link_template.as_deref(),
-                ),
-            )?;
-            write_file(&json_path, &render::json::render(project).map_err(DocgenError::new)?)?;
-        }
+    write_file(
+        &out_dir.join("index.html"),
+        &render::html::render(project, config.source_links, config.source_link_template.as_deref()),
+    )?;
+    write_file(
+        &out_dir.join("docgen.json"),
+        &render::json::render(project).map_err(DocgenError::new)?,
+    )?;
+    if matches!(config.format, DocOutputFormat::Markdown | DocOutputFormat::All) {
+        let markdown = render::markdown::render(
+            project,
+            config.source_links,
+            config.source_link_template.as_deref(),
+        );
+        write_file(&out_dir.join("docgen.md"), &markdown)?;
     }
-
     Ok(())
 }
 
 fn write_file(path: &Path, content: &str) -> Result<(), DocgenError> {
-    fs::write(path, content)
-        .map_err(|e| DocgenError::new(format!("failed to write '{}': {}", path.display(), e)))
+    crate::path_security::write_generated_file(path, content.as_bytes())
+        .map_err(|error| DocgenError::new(format!("failed to write '{}': {error}", path.display())))
 }
 
 fn prepare_output_dir(path: &Path) -> Result<PathBuf, DocgenError> {
@@ -832,6 +814,8 @@ fn prepare_output_dir(path: &Path) -> Result<PathBuf, DocgenError> {
             .ok_or_else(|| DocgenError::new("invalid output directory name".to_string()))?,
     );
     ensure_path_within_root(&candidate, &canonical_parent, "docgen output directory")
+        .map_err(DocgenError::new)?;
+    crate::path_security::reject_symlink_target_path(&candidate, "docgen output directory")
         .map_err(DocgenError::new)?;
     Ok(candidate)
 }

@@ -16,6 +16,60 @@ pub(crate) fn open_regular_file(path: &Path) -> io::Result<(File, Metadata)> {
     Ok((file, metadata))
 }
 
+/// Stage a complete generated file without following an existing final symlink.
+pub(crate) fn write_generated_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt};
+    use std::io::{ErrorKind, Write};
+
+    let mut options = cap_std::fs::OpenOptions::new();
+    options.write(true).follow(FollowSymlinks::No).nonblock(true);
+    let existing =
+        match cap_std::fs::File::open_ambient_with(path, &options, cap_std::ambient_authority()) {
+            Ok(file) => {
+                let file = file.into_std();
+                let metadata = file.metadata()?;
+                if !metadata.is_file() {
+                    return Err(io::Error::new(
+                        ErrorKind::InvalidInput,
+                        "output must be a regular file",
+                    ));
+                }
+                Some((same_file::Handle::from_file(file)?, metadata.permissions()))
+            }
+            Err(error) if error.kind() == ErrorKind::NotFound => None,
+            Err(error) => return Err(error),
+        };
+
+    let parent = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(".kujo-output-");
+    #[cfg(unix)]
+    if existing.is_none() {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(std::fs::Permissions::from_mode(0o666));
+    }
+    let mut staged = builder.tempfile_in(parent)?;
+    staged.write_all(bytes)?;
+    if let Some((existing, permissions)) = existing {
+        staged.as_file().set_permissions(permissions)?;
+        staged.as_file().sync_all()?;
+        if !std::fs::symlink_metadata(path)?.is_file()
+            || same_file::Handle::from_path(path)? != existing
+        {
+            return Err(io::Error::other("output changed during publication"));
+        }
+        drop(existing);
+        staged.persist(path).map_err(|error| error.error)?;
+    } else {
+        staged.as_file().sync_all()?;
+        staged.persist_noclobber(path).map_err(|error| error.error)?;
+    }
+    Ok(())
+}
+
 fn unsafe_path_message(context: &str, raw_path: &str, reason: &str) -> String {
     format!("Unsafe {} '{}': {}", context, raw_path, reason)
 }

@@ -1501,6 +1501,53 @@ fn docgen_supports_mixed_language_projects_deterministically() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn docgen_refuses_symlink_outputs_before_publishing_and_replaces_complete_artifacts() {
+    use std::io::Read;
+    use std::os::unix::fs::symlink;
+
+    let temp = tempfile::tempdir().unwrap();
+    let source = temp.path().join("source.kujo");
+    let out = temp.path().join("docs");
+    let outside = temp.path().join("outside.html");
+    write_file(&source, "func example() {}\n");
+    write_file(&outside, "outside");
+    fs::create_dir(&out).unwrap();
+    let index = out.join("index.html");
+    write_file(&index, "old index");
+    let artifact = out.join("docgen-gaps.json");
+    symlink(&outside, &artifact).unwrap();
+
+    let run = |destination: &std::path::Path| {
+        std::process::Command::new(env!("CARGO_BIN_EXE_kujo"))
+            .arg("docgen")
+            .arg(&source)
+            .arg("--out-dir")
+            .arg(destination)
+            .output()
+            .unwrap()
+    };
+    let blocked = run(&out);
+    assert!(!blocked.status.success(), "{blocked:?}");
+    assert_eq!(fs::read_to_string(&outside).unwrap(), "outside");
+    assert_eq!(fs::read_to_string(&index).unwrap(), "old index");
+    assert!(fs::symlink_metadata(&artifact).unwrap().is_symlink());
+
+    let alias = temp.path().join("alias");
+    symlink(&out, &alias).unwrap();
+    assert!(!run(&alias).status.success());
+    fs::remove_file(artifact).unwrap();
+
+    let mut original = fs::File::open(&index).unwrap();
+    let updated = run(&out);
+    assert!(updated.status.success(), "{updated:?}");
+    let mut previous = String::new();
+    original.read_to_string(&mut previous).unwrap();
+    assert_eq!(previous, "old index");
+    assert_ne!(fs::read_to_string(&index).unwrap(), previous);
+}
+
 #[test]
 fn docgen_does_not_follow_symlink_escape() {
     #[cfg(unix)]
