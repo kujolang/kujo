@@ -1,0 +1,24 @@
+export async func load_value() {
+// <- keyword
+//                ^ function
+  let item := await read()
+//    ^ variable
+//            ^ keyword
+//                  ^ function.call
+  return item.ready
+//            ^ property
+}
+
+let value := api.read()
+//               ^ function.method.call
+let flag := true
+//          ^ boolean
+
+loop {
+  break
+//^ keyword
+}
+
+enum Status { Ready }
+//   ^ type
+//            ^ constant

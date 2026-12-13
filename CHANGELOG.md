@@ -6,6 +6,7 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Restore Tree-sitter parser generation and verify Kujo editor syntax and highlighting in CI.
 - Bound Agent Project files and child output, reuse the validated provider configuration, and parse Kennel dependency declarations as TOML.
 - Stop scanning Agent Project context once the Unicode truncation boundary is known.
 - Use lexer-aware REPL continuation, handle UTF-8 completion boundaries, and report incomplete input at EOF.

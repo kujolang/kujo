@@ -105,8 +105,10 @@ while_stmt        = "while" expression block ;
 loop_stmt         = "loop" block ;
 for_stmt          = "for" identifier "in" expression block ;
 
-match_stmt        = "match" expression "{" { case_clause } "}" ;
-case_clause       = "case" pattern [ "if" expression ] block ;
+match_stmt        = "match" expression "{" { case_clause | default_clause } "}" ;
+case_clause       = "case" case_pattern ":" block ;
+case_pattern      = identifier [ "::" identifier ] [ "(" identifier ")" ] ;
+default_clause    = "default" ":" block ;
 
 try_except_stmt   = "try" block "except" [ identifier ] block ;
 

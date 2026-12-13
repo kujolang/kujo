@@ -46,11 +46,15 @@ let current := user.name
 
 (source_file
   (struct_definition
-    (identifier))
+    (identifier)
+    (struct_field (identifier))
+    (struct_field (identifier)))
   (variable_declaration
     (identifier)
     (struct_literal
-      (identifier)))
+      (identifier)
+      (field_initializer (identifier) (string))
+      (field_initializer (identifier) (number))))
   (variable_declaration
     (identifier)
     (field_access
@@ -63,10 +67,12 @@ Match with option patterns
 
 let maybe := Some(1)
 match maybe {
-  case Some(value):
+  case Some(value): {
     print(value)
-  case None:
+  }
+  case None: {
     print("none")
+  }
 }
 
 ---
@@ -79,4 +85,158 @@ match maybe {
       (argument_list
         (number))))
   (match_statement
-    (identifier)))
+    (identifier)
+    (case_clause
+      (case_pattern (identifier) (identifier))
+      (block
+        (expression_statement
+          (call_expression (identifier) (argument_list (identifier))))))
+    (case_clause
+      (case_pattern (identifier))
+      (block
+        (expression_statement
+          (call_expression (identifier) (argument_list (string))))))))
+
+==================
+Return with and without a value
+==================
+
+func values(flag: bool) {
+  if flag { return; }
+  return {result: flag}
+}
+
+---
+
+(source_file
+  (function_definition
+    (identifier)
+    (parameter_list (identifier) (type_annotation (identifier)))
+    (block
+      (if_statement (identifier) (block (return_statement)))
+      (return_statement (dictionary (dictionary_pair (identifier) (identifier)))))))
+
+==================
+Operator precedence and postfix chaining
+==================
+
+let value := 1 + 2 * source.items[0](3) == (7 - 1) && !false
+
+---
+
+(source_file
+  (variable_declaration
+    (identifier)
+    (binary_expression
+      (binary_expression
+        (binary_expression
+          (number)
+          (binary_expression
+            (number)
+            (call_expression
+              (index_expression (field_access (identifier) (identifier)) (number))
+              (argument_list (number)))))
+        (parenthesized_expression (binary_expression (number) (number))))
+      (unary_expression (boolean)))))
+
+==================
+Module imports exported functions and Unicode identifier suffixes
+==================
+
+import tools
+from toolkit.format import render, trim
+export func build(nameé: string,) -> string { return render(trim(nameé),) }
+
+---
+
+(source_file
+  (import_statement (identifier))
+  (import_statement (module_path (identifier) (identifier)) (identifier) (identifier))
+  (function_definition
+    (identifier)
+    (parameter_list (identifier) (type_annotation (identifier)))
+    (type_annotation (identifier))
+    (block
+      (return_statement
+        (call_expression (identifier) (argument_list (call_expression (identifier) (argument_list (identifier)))))))))
+
+==================
+Assignment statements and spread values
+==================
+
+mut items := [0, ...data,]; items[0] += 1
+mut state := {...defaults, value: null,}; state.value = items[0]
+
+---
+
+(source_file
+  (variable_declaration (identifier) (array (number) (spread_element (identifier))))
+  (assignment_statement (index_expression (identifier) (number)) (number))
+  (variable_declaration (identifier) (dictionary (spread_element (identifier)) (dictionary_pair (identifier) (null))))
+  (assignment_statement (field_access (identifier) (identifier)) (index_expression (identifier) (number))))
+
+==================
+Reject a chained assignment
+:error
+==================
+
+a := b := c
+
+---
+
+==================
+Enum variants optional fields and default cases
+==================
+
+enum Status { Success, Failure, }
+let result = Status::Success(record?.value)
+match result {
+    case Status::Success(value): { print(value) }
+    default: { print("unknown") }
+}
+
+---
+
+(source_file
+  (enum_definition (identifier) (identifier) (identifier))
+  (variable_declaration
+    (identifier)
+    (call_expression (enum_variant (identifier) (identifier)) (argument_list (optional_field_access (identifier) (identifier)))))
+  (match_statement
+    (identifier)
+    (case_clause (case_pattern (identifier) (identifier) (identifier))
+      (block (expression_statement (call_expression (identifier) (argument_list (identifier))))))
+    (default_clause
+      (block (expression_statement (call_expression (identifier) (argument_list (string))))))))
+
+==================
+Loop control and exception handler blocks
+==================
+
+loop while ready {
+  try { send() } except error { print(error); break }
+  if retry { continue }
+}
+
+---
+
+(source_file
+  (loop_statement
+    (identifier)
+    (block
+      (try_statement
+        (block (expression_statement (call_expression (identifier))))
+        (identifier)
+        (block
+          (expression_statement (call_expression (identifier) (argument_list (identifier))))
+          (break_statement)))
+      (if_statement (identifier) (block (continue_statement))))))
+
+==================
+Reject optional field assignment
+:error
+==================
+
+record?.value = 1
+
+---

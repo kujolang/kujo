@@ -140,6 +140,7 @@ Baseline adapter descriptors and launch smoke are contract-tested in:
 - `tests/lsp_reliability_track.rs`
 - `tests/lsp_latency_guardrails.rs`
 - `tests/tree_sitter_kujo_assets.rs`
+- `npm --prefix tree-sitter-kujo run check`
 
 Smoke scope:
 

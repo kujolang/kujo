@@ -10,8 +10,9 @@
     "language"
   ],
   "scripts": {
-    "generate": "tree-sitter generate",
-    "test": "tree-sitter test"
+    "generate": "tree-sitter generate --abi 14",
+    "test": "tree-sitter test",
+    "check": "npm run generate && npm test"
   },
   "engines": {
     "node": ">=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1"

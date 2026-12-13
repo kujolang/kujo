@@ -8,15 +8,19 @@ fn root() -> PathBuf {
 #[test]
 fn tree_sitter_kujo_assets_exist_and_have_core_content() {
     let grammar_path = root().join("tree-sitter-kujo/grammar.js");
+    let metadata_path = root().join("tree-sitter-kujo/tree-sitter.json");
     let corpus_path = root().join("tree-sitter-kujo/test/corpus/core.txt");
     let regressions_corpus_path = root().join("tree-sitter-kujo/test/corpus/regressions.txt");
     let highlights_path = root().join("tree-sitter-kujo/queries/highlights.scm");
+    let highlight_fixture_path = root().join("tree-sitter-kujo/test/highlight/editor.kujo");
     let injections_path = root().join("tree-sitter-kujo/queries/injections.scm");
 
     assert!(grammar_path.exists(), "missing grammar file");
+    assert!(metadata_path.exists(), "missing language metadata");
     assert!(corpus_path.exists(), "missing corpus fixture");
     assert!(regressions_corpus_path.exists(), "missing regressions corpus fixture");
     assert!(highlights_path.exists(), "missing highlights query file");
+    assert!(highlight_fixture_path.exists(), "missing highlighting fixture");
     assert!(injections_path.exists(), "missing injections query file");
 
     let grammar = fs::read_to_string(grammar_path).expect("failed to read grammar.js");
