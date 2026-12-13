@@ -71,6 +71,30 @@ impl MatchStrategy {
     }
 }
 
+/// A case-sensitive glob with one ordinary star between literal bytes.
+#[derive(Clone, Debug)]
+pub(crate) struct SingleWildcard {
+    prefix: String,
+    suffix: String,
+    literal_separator: bool,
+    basename: bool,
+}
+
+impl SingleWildcard {
+    pub(crate) fn is_match(&self, candidate: &Candidate<'_>) -> bool {
+        let path = if self.basename {
+            candidate.basename_for_regex()
+        } else {
+            candidate.path.as_ref()
+        };
+        path.strip_prefix(self.prefix.as_bytes())
+            .and_then(|rest| rest.strip_suffix(self.suffix.as_bytes()))
+            .is_some_and(|middle| {
+                !self.literal_separator || !middle.contains(&b'/')
+            })
+    }
+}
+
 /// Glob represents a successfully parsed shell glob pattern.
 ///
 /// It cannot be used directly to match file paths, but it can be converted
@@ -392,6 +416,32 @@ impl Glob {
             }
         }
         if lit.is_empty() { None } else { Some(lit) }
+    }
+
+    pub(crate) fn single_wildcard(&self) -> Option<SingleWildcard> {
+        // Very long patterns still go through the regex compiler so that
+        // its compilation limit and diagnostics continue to apply.
+        if self.opts.case_insensitive || self.glob.len() > 4096 {
+            return None;
+        }
+        let basename = self.basename_tokens();
+        let tokens = basename.unwrap_or(self.tokens.as_slice());
+        let star =
+            tokens.iter().position(|token| *token == Token::ZeroOrMore)?;
+        let literal = |part: &[Token]| {
+            part.iter()
+                .map(|token| match *token {
+                    Token::Literal(character) => Some(character),
+                    _ => None,
+                })
+                .collect::<Option<String>>()
+        };
+        Some(SingleWildcard {
+            prefix: literal(&tokens[..star])?,
+            suffix: literal(&tokens[star + 1..])?,
+            literal_separator: self.opts.literal_separator,
+            basename: basename.is_some(),
+        })
     }
 
     /// This is like `ext`, but returns an extension even if it isn't sufficient

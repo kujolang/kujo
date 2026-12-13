@@ -134,7 +134,7 @@ use {
 };
 
 use crate::{
-    glob::MatchStrategy,
+    glob::{MatchStrategy, SingleWildcard},
     pathutil::{file_name, file_name_ext, normalize_path},
 };
 
@@ -522,7 +522,7 @@ impl GlobSet {
                     suffixes.add(i, suffix);
                 }
                 MatchStrategy::RequiredExtension(ext) => {
-                    required_exts.add(i, ext, p.regex().to_owned());
+                    required_exts.add(i, ext, p);
                 }
                 MatchStrategy::BasenameRegex(re) => {
                     base_regexes.add(i, re);
@@ -933,7 +933,9 @@ impl SuffixStrategy {
 }
 
 #[derive(Clone, Debug)]
-struct RequiredExtensionStrategy(fnv::HashMap<Vec<u8>, Vec<(usize, Regex)>>);
+struct RequiredExtensionStrategy(
+    fnv::HashMap<Vec<u8>, Vec<(usize, ExtensionMatcher)>>,
+);
 
 impl RequiredExtensionStrategy {
     fn is_match(&self, candidate: &Candidate<'_>) -> bool {
@@ -942,9 +944,9 @@ impl RequiredExtensionStrategy {
         }
         match self.0.get(candidate.ext.as_bytes()) {
             None => false,
-            Some(regexes) => {
-                for &(_, ref re) in regexes {
-                    if re.is_match(candidate.path.as_bytes()) {
+            Some(patterns) => {
+                for &(_, ref pattern) in patterns {
+                    if pattern.is_match(candidate) {
                         return true;
                     }
                 }
@@ -957,9 +959,9 @@ impl RequiredExtensionStrategy {
         if self.0.len() != 1 || candidate.ext.is_empty() {
             return false;
         }
-        if let Some(regexes) = self.0.get(candidate.ext.as_bytes()) {
-            for &(_, ref re) in regexes {
-                if !re.is_match(candidate.path.as_bytes()) {
+        if let Some(patterns) = self.0.get(candidate.ext.as_bytes()) {
+            for &(_, ref pattern) in patterns {
+                if !pattern.is_match(candidate) {
                     return false;
                 }
             }
@@ -978,9 +980,9 @@ impl RequiredExtensionStrategy {
         if candidate.ext.is_empty() {
             return;
         }
-        if let Some(regexes) = self.0.get(candidate.ext.as_bytes()) {
-            for &(global_index, ref re) in regexes {
-                if re.is_match(candidate.path.as_bytes()) {
+        if let Some(patterns) = self.0.get(candidate.ext.as_bytes()) {
+            for &(global_index, ref pattern) in patterns {
+                if pattern.is_match(candidate) {
                     matches.push(global_index);
                 }
             }
@@ -1105,8 +1107,29 @@ impl MultiStrategyBuilder {
 }
 
 #[derive(Clone, Debug)]
+enum ExtensionMatcher {
+    Wildcard(SingleWildcard),
+    Regex(Regex),
+}
+
+impl ExtensionMatcher {
+    fn is_match(&self, candidate: &Candidate<'_>) -> bool {
+        match self {
+            Self::Wildcard(wildcard) => wildcard.is_match(candidate),
+            Self::Regex(regex) => regex.is_match(candidate.path.as_bytes()),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+enum ExtensionPattern {
+    Wildcard(SingleWildcard),
+    Regex(String),
+}
+
+#[derive(Clone, Debug)]
 struct RequiredExtensionStrategyBuilder(
-    fnv::HashMap<Vec<u8>, Vec<(usize, String)>>,
+    fnv::HashMap<Vec<u8>, Vec<(usize, ExtensionPattern)>>,
 );
 
 impl RequiredExtensionStrategyBuilder {
@@ -1114,23 +1137,35 @@ impl RequiredExtensionStrategyBuilder {
         RequiredExtensionStrategyBuilder(fnv::HashMap::default())
     }
 
-    fn add(&mut self, global_index: usize, ext: String, regex: String) {
+    fn add(&mut self, global_index: usize, ext: String, glob: &Glob) {
+        let pattern = match glob.single_wildcard() {
+            Some(wildcard) => ExtensionPattern::Wildcard(wildcard),
+            None => ExtensionPattern::Regex(glob.regex().to_owned()),
+        };
         self.0
             .entry(ext.into_bytes())
-            .or_insert(vec![])
-            .push((global_index, regex));
+            .or_default()
+            .push((global_index, pattern));
     }
 
     fn build(self) -> Result<RequiredExtensionStrategy, Error> {
         let mut exts = fnv::HashMap::default();
-        for (ext, regexes) in self.0.into_iter() {
-            exts.insert(ext.clone(), vec![]);
-            for (global_index, regex) in regexes {
-                // An extension already restricts the candidates for this regex.
-                // Avoid building a full DFA for every extension-specific glob.
-                let compiled = new_regex(&regex, false)?;
-                exts.get_mut(&ext).unwrap().push((global_index, compiled));
+        for (ext, patterns) in self.0 {
+            let mut compiled = Vec::with_capacity(patterns.len());
+            for (global_index, pattern) in patterns {
+                let matcher = match pattern {
+                    ExtensionPattern::Wildcard(wildcard) => {
+                        ExtensionMatcher::Wildcard(wildcard)
+                    }
+                    // The extension already restricts the candidates, so a
+                    // lazy DFA suffices for the general glob.
+                    ExtensionPattern::Regex(regex) => {
+                        ExtensionMatcher::Regex(new_regex(&regex, false)?)
+                    }
+                };
+                compiled.push((global_index, matcher));
             }
+            exts.insert(ext, compiled);
         }
         Ok(RequiredExtensionStrategy(exts))
     }
@@ -1184,6 +1219,86 @@ mod tests {
             builder.add(Glob::new(glob).unwrap());
         }
         builder.build().unwrap()
+    }
+
+    #[test]
+    fn extension_wildcards_agree_with_regex() {
+        use super::{Candidate, MatchStrategy, new_regex};
+
+        let patterns = [
+            "**/*.rs.bk",
+            "src/*/config.toml",
+            "artifacts/*.json",
+            "**/.watchdog-*.tmp",
+            "a*aa.txt",
+            "prefix*suffix.txt",
+            "café*.txt",
+            r"quoted\**.txt",
+        ];
+        let paths: &[&[u8]] = &[
+            b"src/config.toml",
+            b"src/v1/config.toml",
+            b"src/v1/deep/config.toml",
+            b".rs.bk",
+            b"test/path/.rs.bk",
+            b"other/watchdog.tmp",
+            b"other/.watchdog-.tmp",
+            b"other/.watchdog-\xff.tmp",
+            b"artifacts/test.json",
+            b"artifacts/nested/test.json",
+            b"prefixsuffix.txt",
+            b"prefix/child/suffix.txt",
+            b"prefix\nsuffix.txt",
+            b"prefixsuffix.txt\n",
+            b"aa.txt",
+            b"aaa.txt",
+            b"quoted*.txt",
+            "café.例.txt".as_bytes(),
+            b"",
+        ];
+
+        for literal_separator in [false, true] {
+            let mut builder = GlobSetBuilder::new();
+            let mut reference = vec![];
+            for pattern in patterns {
+                let glob = GlobBuilder::new(pattern)
+                    .backslash_escape(true)
+                    .literal_separator(literal_separator)
+                    .build()
+                    .unwrap();
+                if !pattern.starts_with("**/") || literal_separator {
+                    assert!(matches!(
+                        MatchStrategy::new(&glob),
+                        MatchStrategy::RequiredExtension(_)
+                    ));
+                    assert!(glob.single_wildcard().is_some());
+                }
+                reference.push(new_regex(glob.regex(), true).unwrap());
+                builder.add(glob);
+            }
+            let set = builder.build().unwrap();
+            for path in paths {
+                let candidate = Candidate::from_bytes(path);
+                let expected: Vec<_> = reference
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, pattern)| pattern.is_match(&candidate.path).then_some(i))
+                    .collect();
+                assert_eq!(
+                    set.matches_candidate(&candidate), expected, "{path:?}"
+                );
+                assert_eq!(
+                    set.is_match_candidate(&candidate),
+                    !expected.is_empty(),
+                    "{path:?}"
+                );
+                assert_eq!(
+                    set.matches_all_candidate(&candidate),
+                    expected.len() == set.len(),
+                    "{path:?}"
+                );
+            }
+        }
     }
 
     #[test]
