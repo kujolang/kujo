@@ -655,10 +655,16 @@ impl Default for GlobSet {
 
 /// GlobSetBuilder builds a group of patterns that can be used to
 /// simultaneously match a file path.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct GlobSetBuilder {
     pats: Vec<Glob>,
     pool_capacity: Option<usize>,
+}
+
+impl std::fmt::Debug for GlobSetBuilder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GlobSetBuilder").field("pats", &self.pats).finish()
+    }
 }
 
 impl GlobSetBuilder {
