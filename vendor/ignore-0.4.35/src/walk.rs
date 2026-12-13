@@ -706,6 +706,7 @@ impl WalkBuilder {
         Walk {
             its,
             it: None,
+            ignore_path: PathBuf::new(),
             scoped,
             ig_root: ig_root.clone(),
             ig: ig_root.clone(),
@@ -1243,6 +1244,7 @@ impl WalkBuilder {
 pub struct Walk {
     its: std::vec::IntoIter<(PathBuf, Option<WalkEventIter>)>,
     it: Option<WalkEventIter>,
+    ignore_path: PathBuf,
     ig_root: Ignore,
     ig: Ignore,
     scoped: bool,
@@ -1285,6 +1287,7 @@ impl Walk {
         Self {
             its: Vec::new().into_iter(),
             it: Some(WalkEventIter::new(walkdir, scoped)),
+            ignore_path: PathBuf::new(),
             ig_root: ignore.clone(),
             ig: ignore,
             scoped,
@@ -1297,7 +1300,7 @@ impl Walk {
         }
     }
 
-    fn skip_entry(&self, ent: &DirEntry) -> Result<bool, Error> {
+    fn skip_entry(&mut self, ent: &DirEntry) -> Result<bool, Error> {
         if ent.depth() == 0 {
             return Ok(false);
         }
@@ -1310,7 +1313,7 @@ impl Walk {
         // when particular filesystem operations occurred. Users of this system
         // who ensured correct file-type filters were being used could still
         // get unnecessary file access resulting in large downloads.
-        if should_skip_entry(&self.ig, ent) {
+        if should_skip_entry(&self.ig, ent, &mut self.ignore_path) {
             return Ok(true);
         }
         if let Some(ref stdout) = self.skip {
@@ -1383,7 +1386,7 @@ impl Iterator for Walk {
                         if let Some(link) = link {
                             let link = DirEntry::new_raw(link, None);
                             if link.path_is_symlink() {
-                                if should_skip_entry(&self.ig, &link) {
+                                if should_skip_entry(&self.ig, &link, &mut self.ignore_path) {
                                     continue;
                                 }
                                 if self.keep_broken_links
@@ -1782,6 +1785,7 @@ impl WalkParallel {
             .map(|stack| Worker {
                 #[cfg(target_os = "linux")]
                 linux_buffers: LinuxDirectoryBuffers::default(),
+                ignore_path: PathBuf::new(),
                 visitor: builder.build(),
                 stack,
                 wake: wake.clone(),
@@ -2078,6 +2082,7 @@ struct LinuxDirectoryBuffers {
 /// ignore matchers, producing new work and invoking the caller's callback.
 /// Note that a worker is *both* a producer and a consumer.
 struct Worker<'s> {
+    ignore_path: PathBuf,
     #[cfg(target_os = "linux")]
     linux_buffers: LinuxDirectoryBuffers,
     /// The caller's callback.
@@ -2600,7 +2605,7 @@ impl<'s> Worker<'s> {
                 Err(err) => {
                     // The link can't be followed, but if the ignore rules
                     // match the link itself, it must not be reported.
-                    if should_skip_entry(ig, &dent) {
+                    if should_skip_entry(ig, &dent, &mut self.ignore_path) {
                         return WalkState::Continue;
                     }
                     return self.visitor.visit(Err(err));
@@ -2614,7 +2619,7 @@ impl<'s> Worker<'s> {
         }
         // N.B. See analogous call in the single-threaded implementation about
         // why it's important for this to come before the checks below.
-        if should_skip_entry(ig, &dent) {
+        if should_skip_entry(ig, &dent, &mut self.ignore_path) {
             if let Some(leaf) = reusable_leaf {
                 *leaf.path = dent.into_path();
             }
@@ -2795,8 +2800,12 @@ fn skip_filesize(
     }
 }
 
-fn should_skip_entry(ig: &Ignore, dent: &DirEntry) -> bool {
-    let m = ig.matched_dir_entry(dent);
+fn should_skip_entry(
+    ig: &Ignore,
+    dent: &DirEntry,
+    ignore_path: &mut PathBuf,
+) -> bool {
+    let m = ig.matched_dir_entry(dent, ignore_path);
     if m.is_ignore() {
         log::debug!("ignoring {}: {:?}", dent.path().display(), m);
         true

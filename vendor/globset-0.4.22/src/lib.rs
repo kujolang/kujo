@@ -280,14 +280,24 @@ impl std::fmt::Display for ErrorKind {
 }
 
 fn new_regex(pat: &str, eager_dfa: bool) -> Result<Regex, Error> {
+    regex_with_pool(pat, eager_dfa, None)
+}
+
+fn regex_with_pool(
+    pat: &str,
+    eager_dfa: bool,
+    pool_capacity: Option<usize>,
+) -> Result<Regex, Error> {
     let syntax = regex_automata::util::syntax::Config::new()
         .utf8(false)
         .dot_matches_new_line(true);
     let config = Regex::config()
         .dfa(eager_dfa)
+        .which_captures(regex_automata::nfa::thompson::WhichCaptures::None)
         .utf8_empty(false)
         .nfa_size_limit(Some(10 * (1 << 20)))
         .hybrid_cache_capacity(10 * (1 << 20));
+    let config = configured_pool(config, pool_capacity);
     Regex::builder().syntax(syntax).configure(config).build(pat).map_err(
         |err| Error {
             glob: Some(pat.to_string()),
@@ -296,18 +306,32 @@ fn new_regex(pat: &str, eager_dfa: bool) -> Result<Regex, Error> {
     )
 }
 
-fn new_regex_set(pats: Vec<String>) -> Result<Regex, Error> {
+fn configured_pool(
+    config: regex_automata::meta::Config,
+    capacity: Option<usize>,
+) -> regex_automata::meta::Config {
+    match capacity {
+        None => config,
+        Some(capacity) => config.pool_capacity(capacity),
+    }
+}
+
+fn new_regex_set(
+    pats: Vec<String>,
+    pool_capacity: Option<usize>,
+) -> Result<Regex, Error> {
     let syntax = regex_automata::util::syntax::Config::new()
         .utf8(false)
         .dot_matches_new_line(true);
     let config = Regex::config()
         .match_kind(regex_automata::MatchKind::All)
+        .which_captures(regex_automata::nfa::thompson::WhichCaptures::None)
         .utf8_empty(false)
         .nfa_size_limit(Some(10 * (1 << 20)))
         .hybrid_cache_capacity(10 * (1 << 20));
     Regex::builder()
         .syntax(syntax)
-        .configure(config)
+        .configure(configured_pool(config, pool_capacity))
         .build_many(&pats)
         .map_err(|err| Error {
             glob: None,
@@ -482,12 +506,13 @@ impl GlobSet {
         I: IntoIterator<Item = G>,
         G: AsRef<Glob>,
     {
-        Self::build(globs, |pattern| pattern.as_ref().clone())
+        Self::build(globs, |pattern| pattern.as_ref().clone(), None)
     }
 
     fn build<I, G>(
         globs: I,
         into_owned: impl Fn(G) -> Glob,
+        pool_capacity: Option<usize>,
     ) -> Result<GlobSet, Error>
     where
         I: IntoIterator<Item = G>,
@@ -579,7 +604,7 @@ impl GlobSet {
         }
         if !required_exts.0.is_empty() {
             strats.push(GlobSetMatchStrategy::RequiredExtension(
-                required_exts.build()?,
+                required_exts.build(pool_capacity)?,
             ));
         }
         let mut wildcards = Vec::new();
@@ -608,7 +633,7 @@ impl GlobSet {
                 }
             }
             if !builder.is_empty() {
-                let mut set = builder.regex_set()?;
+                let mut set = builder.regex_set(pool_capacity)?;
                 set.basename = basename;
                 strats.push(GlobSetMatchStrategy::Regex(set));
             }
@@ -633,6 +658,7 @@ impl Default for GlobSet {
 #[derive(Clone, Debug)]
 pub struct GlobSetBuilder {
     pats: Vec<Glob>,
+    pool_capacity: Option<usize>,
 }
 
 impl GlobSetBuilder {
@@ -640,19 +666,25 @@ impl GlobSetBuilder {
     /// patterns. Once all patterns have been added, `build` should be called
     /// to produce a [`GlobSet`], which can then be used for matching.
     pub fn new() -> GlobSetBuilder {
-        GlobSetBuilder { pats: vec![] }
+        GlobSetBuilder { pats: vec![], pool_capacity: None }
     }
 
     /// Builds a new matcher from all of the glob patterns added so far.
     ///
     /// Once a matcher is built, no new patterns can be added to it.
     pub fn build(&self) -> Result<GlobSet, Error> {
-        GlobSet::new(self.pats.iter())
+        GlobSet::build(self.pats.iter(), Glob::clone, self.pool_capacity)
+    }
+
+    /// Set the number of cache slots for matchers shared by traversal workers.
+    pub fn pool_capacity(&mut self, capacity: usize) -> &mut Self {
+        self.pool_capacity = Some(capacity);
+        self
     }
 
     /// Finish this builder and move its patterns into the new matcher.
     pub fn into_set(self) -> Result<GlobSet, Error> {
-        GlobSet::build(self.pats, |pattern| pattern)
+        GlobSet::build(self.pats, |pattern| pattern, self.pool_capacity)
     }
 
     /// Add a new pattern to this set.
@@ -1141,16 +1173,23 @@ impl MultiStrategyBuilder {
         }
     }
 
-    fn regex_set(self) -> Result<RegexSetStrategy, Error> {
-        let matcher = new_regex_set(self.literals)?;
+    fn regex_set(
+        self,
+        pool_capacity: Option<usize>,
+    ) -> Result<RegexSetStrategy, Error> {
+        let matcher = new_regex_set(self.literals, pool_capacity)?;
         let pattern_len = matcher.pattern_len();
         let create: PatternSetPoolFn =
             Box::new(move || PatternSet::new(pattern_len));
+        let patset = match pool_capacity {
+            Some(capacity) => Pool::with_capacity(capacity, create),
+            None => Pool::new(create),
+        };
         Ok(RegexSetStrategy {
             matcher,
             map: self.map,
             basename: false,
-            patset: Arc::new(Pool::new(create)),
+            patset: Arc::new(patset),
         })
     }
 
@@ -1201,7 +1240,10 @@ impl RequiredExtensionStrategyBuilder {
             .push((global_index, pattern));
     }
 
-    fn build(self) -> Result<RequiredExtensionStrategy, Error> {
+    fn build(
+        self,
+        pool_capacity: Option<usize>,
+    ) -> Result<RequiredExtensionStrategy, Error> {
         let mut exts = fnv::HashMap::default();
         for (ext, patterns) in self.0 {
             let mut compiled = Vec::with_capacity(patterns.len());
@@ -1213,7 +1255,9 @@ impl RequiredExtensionStrategyBuilder {
                     // The extension already restricts the candidates, so a
                     // lazy DFA suffices for the general glob.
                     ExtensionPattern::Regex(regex) => {
-                        ExtensionMatcher::Regex(new_regex(&regex, false)?)
+                        ExtensionMatcher::Regex(regex_with_pool(
+                            &regex, false, pool_capacity,
+                        )?)
                     }
                 };
                 compiled.push((global_index, matcher));

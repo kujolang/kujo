@@ -178,6 +178,10 @@ struct IgnoreInner {
     git_exclude_matcher: Gitignore,
     /// Whether this directory contains a .git sub-directory.
     has_git: bool,
+    /// Whether this matcher or an ancestor has a repository marker.
+    has_git_ancestor: bool,
+    /// Whether any loaded rule can affect a directory or file.
+    has_loaded_rules: bool,
     /// Ignore config.
     opts: IgnoreOptions,
 }
@@ -282,11 +286,17 @@ impl Ignore {
             igtmp.is_absolute_parent = true;
             // `add_child_path` already checked repository markers when needed.
             igtmp.has_git &= self.inner.opts.git_ignore;
-            igtmp.has_absolute_parent_rules |=
-                !igtmp.custom_ignore_matcher.is_empty()
-                    || !igtmp.ignore_matcher.is_empty()
-                    || !igtmp.git_ignore_matcher.is_empty()
-                    || !igtmp.git_exclude_matcher.is_empty();
+            igtmp.has_git_ancestor = igtmp.has_git || ig.inner.has_git_ancestor;
+            let has_rules = !igtmp.custom_ignore_matcher.is_empty()
+                || !igtmp.ignore_matcher.is_empty()
+                || !igtmp.git_ignore_matcher.is_empty()
+                || !igtmp.git_exclude_matcher.is_empty();
+            if skip_inactive && !igtmp.has_git && !has_rules {
+                // This chain is private to the root. With link following
+                // disabled, empty nodes and their directory names are unused.
+                continue;
+            }
+            igtmp.has_absolute_parent_rules |= has_rules;
             let ig_arc = Arc::new(igtmp);
             ig = Ignore {
                 inner: ig_arc.clone(),
@@ -600,6 +610,10 @@ impl Ignore {
                 }
             }
         };
+        let has_loaded_rules = self.inner.has_loaded_rules
+            || [&custom_ig_matcher, &ig_matcher, &gi_matcher, &gi_exclude_matcher]
+                .into_iter()
+                .any(|matcher| !matcher.is_empty());
         let ig = IgnoreInner {
             compiled: self.inner.compiled.clone(),
             dir: dir.to_path_buf(),
@@ -627,6 +641,8 @@ impl Ignore {
             git_ignore_matcher: gi_matcher,
             git_exclude_matcher: gi_exclude_matcher,
             has_git,
+            has_git_ancestor: has_git || self.inner.has_git_ancestor,
+            has_loaded_rules,
             opts: self.inner.opts,
         };
         (ig, errs.into_error_option())
@@ -658,8 +674,9 @@ impl Ignore {
     pub(crate) fn matched_dir_entry<'a>(
         &'a self,
         dent: &DirEntry,
+        absolute: &mut PathBuf,
     ) -> Match<IgnoreMatch<'a>> {
-        if !self.has_any_ignore_rules()
+        if !self.inner.has_loaded_rules
             && self.inner.overrides.is_empty()
             && self.inner.types.is_empty()
         {
@@ -669,7 +686,7 @@ impl Ignore {
                 Match::None
             };
         }
-        let m = self.matched(dent.path(), dent.is_dir());
+        let m = self.matched_with_buffer(dent.path(), dent.is_dir(), absolute);
         if m.is_none() && self.inner.opts.hidden && is_hidden_entry(dent) {
             return Match::Ignore(IgnoreMatch::hidden());
         }
@@ -685,9 +702,17 @@ impl Ignore {
         path: P,
         is_dir: bool,
     ) -> Match<IgnoreMatch<'a>> {
+        self.matched_with_buffer(path.as_ref(), is_dir, &mut PathBuf::new())
+    }
+
+    fn matched_with_buffer<'a>(
+        &'a self,
+        mut path: &Path,
+        is_dir: bool,
+        absolute: &mut PathBuf,
+    ) -> Match<IgnoreMatch<'a>> {
         // We need to be careful with our path. If it has a leading ./, then
         // strip it because it causes nothing but trouble.
-        let mut path = path.as_ref();
         if let Some(p) = strip_prefix("./", path) {
             path = p;
         }
@@ -706,8 +731,8 @@ impl Ignore {
             }
         }
         let mut whitelisted = Match::None;
-        if self.has_any_ignore_rules() {
-            let mat = self.matched_ignore(path, is_dir);
+        if self.inner.has_loaded_rules {
+            let mat = self.matched_ignore(path, is_dir, absolute);
             if mat.is_ignore() {
                 return mat;
             } else if mat.is_whitelist() {
@@ -728,10 +753,11 @@ impl Ignore {
 
     /// Performs matching only on the ignore files for this directory and
     /// all parent directories.
-    pub(crate) fn matched_ignore<'a>(
+    fn matched_ignore<'a>(
         &'a self,
         path: &Path,
         is_dir: bool,
+        absolute: &mut PathBuf,
     ) -> Match<IgnoreMatch<'a>> {
         if !is_dir && !self.inner.has_file_rules {
             return Match::None;
@@ -743,8 +769,7 @@ impl Ignore {
             mut m_gi_exclude,
             mut m_explicit,
         ) = (Match::None, Match::None, Match::None, Match::None, Match::None);
-        let any_git = !self.inner.opts.require_git
-            || self.parents().any(|ig| ig.inner.has_git);
+        let any_git = !self.inner.opts.require_git || self.inner.has_git_ancestor;
         let mut saw_git = false;
         for ig in self.parents().take_while(|ig| !ig.inner.is_absolute_parent)
         {
@@ -787,29 +812,31 @@ impl Ignore {
                 // off of `path`. Overall, this seems a little ham-fisted, but
                 // it does fix a nasty bug. It should do fine until we overhaul
                 // this crate.
-                let path = abs_parent_path.join(
-                    self.parents()
-                        .take_while(|ig| !ig.inner.is_absolute_parent)
-                        .last()
-                        .map_or(path, |ig| {
-                            // This is a weird special case when ripgrep users
-                            // search with just a `.`, as some tools do
-                            // automatically (like consult). In this case, if
-                            // we don't bail out now, the code below will strip
-                            // a leading `.` from `path`, which might mangle
-                            // a hidden file name!
-                            if ig.inner.dir.as_path() == Path::new(".") {
-                                return path;
-                            }
-                            let without_dot_slash = strip_if_is_prefix(
-                                "./",
-                                ig.inner.dir.as_path(),
-                            );
-                            let relative_base =
-                                strip_if_is_prefix(without_dot_slash, path);
-                            strip_if_is_prefix("/", relative_base)
-                        }),
-                );
+                let relative = self.parents()
+                    .take_while(|ig| !ig.inner.is_absolute_parent)
+                    .last()
+                    .map_or(path, |ig| {
+                        // This is a weird special case when ripgrep users
+                        // search with just a `.`, as some tools do
+                        // automatically (like consult). In this case, if
+                        // we don't bail out now, the code below will strip
+                        // a leading `.` from `path`, which might mangle
+                        // a hidden file name!
+                        if ig.inner.dir.as_path() == Path::new(".") {
+                            return path;
+                        }
+                        let without_dot_slash = strip_if_is_prefix(
+                            "./",
+                            ig.inner.dir.as_path(),
+                        );
+                        let relative_base =
+                            strip_if_is_prefix(without_dot_slash, path);
+                        strip_if_is_prefix("/", relative_base)
+                    });
+                absolute.clear();
+                absolute.push(abs_parent_path);
+                absolute.push(relative);
+                let path = absolute.as_path();
 
                 for ig in self
                     .parents()
@@ -1039,6 +1066,8 @@ impl IgnoreBuilder {
                 overrides: self.overrides.clone(),
                 types: self.types.clone(),
                 parent: None,
+                has_loaded_rules: !git_global_matcher.is_empty()
+                    || self.explicit_ignores.iter().any(|matcher| !matcher.is_empty()),
                 has_file_rules: git_global_matcher.has_file_rules()
                     || self.explicit_ignores.iter().any(Gitignore::has_file_rules),
                 is_absolute_parent: true,
@@ -1054,6 +1083,7 @@ impl IgnoreBuilder {
                 git_ignore_matcher: Gitignore::empty(),
                 git_exclude_matcher: Gitignore::empty(),
                 has_git: false,
+                has_git_ancestor: false,
                 opts: self.opts,
             }),
             absolute_base: None,

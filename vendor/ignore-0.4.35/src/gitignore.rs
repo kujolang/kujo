@@ -432,6 +432,9 @@ impl GitignoreBuilder {
 
     pub(crate) fn pool_capacity(&mut self, capacity: Option<usize>) {
         self.pool_capacity = capacity;
+        if let Some(capacity) = capacity {
+            self.builder.pool_capacity(capacity);
+        }
     }
 
     /// Builds a new matcher from the globs added so far.
