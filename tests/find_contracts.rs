@@ -182,6 +182,28 @@ fn generated_tree_has_the_same_matches_in_serial_and_parallel() {
 }
 
 #[test]
+fn extension_byte_matching_preserves_unicode_folds_and_the_stem() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    for name in [".rs", "physical.RS", "folded.rſ", "other.rz"] {
+        fs::write(root.join(name), []).unwrap();
+    }
+    let mut expected = ["physical.RS", "folded.rſ"]
+        .map(|name| Path::new(".").join(name))
+        .map(|path| path.as_os_str().as_encoded_bytes().to_vec());
+    expected.sort_unstable();
+    for threads in ["1", "4"] {
+        let output =
+            invoke(env!("CARGO_BIN_EXE_kujo"), root, &["-j", threads, "-0", "-H", "-e", ".rs"]);
+        assert!(output.status.success(), "{:?}", output.stderr);
+        let mut actual: Vec<_> = output.stdout.split(|byte| *byte == 0).collect();
+        assert_eq!(actual.pop(), Some(&[][..]));
+        actual.sort_unstable();
+        assert_eq!(actual, expected.iter().map(Vec::as_slice).collect::<Vec<_>>());
+    }
+}
+
+#[test]
 fn directory_only_ignore_rules_keep_same_named_files() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();

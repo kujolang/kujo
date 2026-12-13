@@ -422,6 +422,7 @@ fn has_uppercase(source: &str, kind: PatternKind) -> bool {
 struct Filter {
     patterns: Vec<Pattern>,
     extensions: Option<RegexSet>,
+    ascii_extensions: bool,
     options: Options,
     cwd: Option<PathBuf>,
     size_only: bool,
@@ -447,13 +448,17 @@ impl Filter {
                 Pattern::compile(pattern, options.pattern_kind, options.case, matcher_bytes)
             })
             .collect::<Result<_, _>>()?;
+        for extension in &mut options.extensions {
+            let prefix = extension.len() - extension.trim_start_matches('.').len();
+            extension.drain(..prefix);
+        }
+        let ascii_extensions =
+            options.extensions.len() <= 8 && options.extensions.iter().all(|ext| ext.is_ascii());
         let extensions = if options.extensions.is_empty() {
             None
         } else {
-            let patterns = options
-                .extensions
-                .iter()
-                .map(|ext| format!(r"(?-u:.)\.{}\z", regex::escape(ext.trim_start_matches('.'))));
+            let patterns =
+                options.extensions.iter().map(|ext| format!(r"(?-u:.)\.{}\z", regex::escape(ext)));
             Some(
                 RegexSetBuilder::new(patterns)
                     .case_insensitive(true)
@@ -473,7 +478,7 @@ impl Filter {
             && !options.empty
             && options.modified_after.is_none()
             && options.modified_before.is_none();
-        Ok(Self { patterns, extensions, options, cwd, size_only })
+        Ok(Self { patterns, extensions, ascii_extensions, options, cwd, size_only })
     }
 
     fn entry_kind(entry: &DirEntry) -> Option<Kind> {
@@ -498,7 +503,26 @@ impl Filter {
     }
 
     fn accepts_extension(&self, basename: &OsStr) -> bool {
-        self.extensions.as_ref().is_none_or(|ext| ext.is_match(basename.as_encoded_bytes()))
+        let Some(patterns) = &self.extensions else { return true };
+        let bytes = basename.as_encoded_bytes();
+        if self.ascii_extensions {
+            for extension in &self.options.extensions {
+                // The regex contract requires one byte before the dot.
+                if let Some(start) = bytes.len().checked_sub(extension.len() + 1) {
+                    if start > 0
+                        && bytes[start] == b'.'
+                        && bytes[start + 1..].eq_ignore_ascii_case(extension.as_bytes())
+                    {
+                        return true;
+                    }
+                }
+            }
+            if bytes.is_ascii() {
+                return false;
+            }
+        }
+        // Unicode folding can match ASCII literals against non-ASCII names.
+        patterns.is_match(bytes)
     }
 
     fn accepts_pattern(&self, path: &OsStr) -> bool {
