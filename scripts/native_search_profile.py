@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Trace matched repository searches using regular-file stdout on Linux."""
+"""Trace matched repository searches and regular stdin counts on Linux."""
 
 import hashlib
 import json
@@ -9,17 +9,20 @@ import random
 import statistics
 import subprocess
 import sys
+import tempfile
 import time
 
+from native_search_verify import corpus
 
-def run(command, destination, *, trace=None):
+
+def run(command, destination, *, trace=None, stdin_path=os.devnull):
     call = command
     if trace is not None:
         call = ["strace", "-qq", "-f", "-c", "-o", str(trace), "--", *command]
-    with destination.open("wb") as out:
+    with open(stdin_path, "rb") as stdin, destination.open("wb") as out:
         started = time.perf_counter_ns()
         result = subprocess.run(
-            call, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.PIPE,
+            call, stdin=stdin, stdout=out, stderr=subprocess.PIPE,
             timeout=30, check=True,
         )
         elapsed = time.perf_counter_ns() - started
@@ -31,6 +34,12 @@ def run(command, destination, *, trace=None):
 def main():
     kujo, blood, output = map(Path, sys.argv[1:])
     binaries = {"kujo-rg": kujo.resolve(), "bgrep": blood.resolve()}
+    with tempfile.TemporaryDirectory(prefix="kujo-search-profile-") as temp:
+        _, stdin_file = corpus(Path(temp))
+        profile(binaries, output, stdin_file)
+
+
+def profile(binaries, output, stdin_file):
     scenarios = {
         f"{mode}{suffix}": [*limits, option, "fn ", "src"]
         for mode, option in (("filenames", "-Fl"), ("output", "-F"))
@@ -40,6 +49,7 @@ def main():
             ("-no-ignore", ["--no-ignore"]),
         )
     }
+    scenarios["standard-input"] = ["-Fc", "KUJO_SEARCH_NEEDLE", "-"]
     rng = random.Random(431)
     report = {
         "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
@@ -51,12 +61,13 @@ def main():
         "scenarios": {},
     }
     for scenario, args in scenarios.items():
+        stdin_path = stdin_file if scenario == "standard-input" else os.devnull
         samples = {name: [] for name in binaries}
         expected = None
         for name, tool in binaries.items():
             destination = output / f"{scenario}.stdout"
             summary = output / f"{scenario}-{name}.strace.txt"
-            run([tool, *args], destination, trace=summary)
+            run([tool, *args], destination, trace=summary, stdin_path=stdin_path)
             records = sorted(destination.read_bytes().splitlines(keepends=True))
             if expected is not None and records != expected:
                 raise RuntimeError(f"{scenario}: records differ for {name}")
@@ -65,7 +76,7 @@ def main():
             order = list(binaries.items())
             rng.shuffle(order)
             for name, tool in order:
-                elapsed = run([tool, *args], destination)
+                elapsed = run([tool, *args], destination, stdin_path=stdin_path)
                 if trial >= 2:
                     samples[name].append(elapsed)
         destination.unlink()
