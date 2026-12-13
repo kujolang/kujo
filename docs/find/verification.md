@@ -740,3 +740,10 @@ The safe identical-section-folding trial produced a byte-identical
 standalone probe, with 8,754 relative relocations and all 96 fd
 comparisons passing for both configurations. It provided no size or
 startup advantage to measure.
+
+The [lazy-DFA production-tree run](evidence/blood-parity/real-source-lazy-dfa/summary.json)
+won 65 of 72 warm and 48 of 72 cold comparisons. On Linux 6.12, both Kujo
+commands won warm default traversal with eight workers (16.67 and 16.62 ms,
+versus 17.70 ms) and cold default traversal with one worker (501.29 and
+502.06 ms, versus 506.16 ms). Blood still led default Kubernetes discovery
+at both worker counts and cache states. All outputs matched both oracles.
