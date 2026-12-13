@@ -1,0 +1,18 @@
+{
+  "run": "https://github.com/kujolang/kujo/actions/runs/49157850205",
+  "revision": "145ac9f570f45ec247db7ebdd2714327f84b6a13",
+  "gate": {
+    "linux-warm": {
+      "kujo": 4,
+      "kujo_fd": 13
+    },
+    "linux-cold": {
+      "kujo": 1,
+      "kujo_fd": 4
+    },
+    "linux-million-warm": {
+      "kujo": 8,
+      "kujo_fd": 8
+    }
+  }
+}

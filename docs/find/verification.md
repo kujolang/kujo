@@ -367,3 +367,14 @@ For the compact variant also apply
 and check fd parity before timing. The separate Linux launcher smoke
 verified correct output, propagated a child's failure status, and returned
 distinct peak RSS measurements for the comparator executables.
+
+### Shared-streaming Linux qualification
+
+The [standard Linux and Windows qualification](https://github.com/kujolang/kujo/actions/runs/49157850205)
+at `145ac9f5` passed 16 Linux Find, 23 Linux grep, and 11 Windows Find
+runtime tests. Both native binaries beat Blood on all 16 million-entry
+warm comparisons. At eight workers, the full million-entry output took
+102.34 ms with `kujo find`, 101.39 ms with Kujo's `fd`, and 112.56 ms
+with Blood bfd. The smaller corpora yielded 17 of 72 warm wins and 5 of
+72 cold wins, so the strict full gate failed. [Raw qualification reports](evidence/blood-parity/streamed-leaves/summary.json)
+include both wins and losses.
