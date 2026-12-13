@@ -1070,6 +1070,7 @@ fn search_file(
         &mut source,
         config.encoding.as_deref(),
         config.max_bytes,
+        convert_binary,
         |reader| {
             if let Some(finder) = literal_existence {
                 return scan_literal_existence(reader, finder, options.skip_binary);

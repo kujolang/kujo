@@ -60,6 +60,7 @@ pub(super) fn with_cli_reader<T>(
     input: &mut SearchInput<'_>,
     encoding: Option<&str>,
     max_bytes: Option<u64>,
+    preserve_binary_probe: bool,
     scan: impl FnOnce(&mut dyn BufRead) -> io::Result<T>,
 ) -> io::Result<T> {
     #[cfg(unix)]
@@ -71,6 +72,8 @@ pub(super) fn with_cli_reader<T>(
             }
         }
     }
+    #[cfg(not(unix))]
+    let _ = preserve_binary_probe;
     CLI_BUFFERS.with(|buffers| {
         let mut buffers = buffers.borrow_mut();
         let CliBuffers { scan_output, decoder_input } = buffers.get_or_insert_with(|| CliBuffers {
@@ -80,7 +83,9 @@ pub(super) fn with_cli_reader<T>(
         #[cfg(unix)]
         if max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
             if let SearchInput::AutoFile(file) = input {
-                if let Some(mut reader) = AutoFileReader::new(file, scan_output) {
+                if let Some(mut reader) =
+                    AutoFileReader::new(file, scan_output, preserve_binary_probe)
+                {
                     return scan(&mut reader);
                 }
             }
@@ -143,7 +148,7 @@ struct AutoFileReader<'a> {
 
 #[cfg(unix)]
 impl<'a> AutoFileReader<'a> {
-    fn new(file: &'a File, buffer: &'a mut [u8]) -> Option<Self> {
+    fn new(file: &'a File, buffer: &'a mut [u8], preserve_binary_probe: bool) -> Option<Self> {
         // A positional read lets the existing transcoder start from byte zero
         // on a BOM or a short initial read that cannot settle the encoding.
         let count = match Self::read_at(file, buffer, 0) {
@@ -153,9 +158,15 @@ impl<'a> AutoFileReader<'a> {
         if count != 0 && (count < BOM_PROBE || Encoding::for_bom(&buffer[..count]).is_some()) {
             return None;
         }
-        // If a NUL was found, retain the decoder's two chunks so a
-        // complete record in its first three bytes can still be emitted.
-        let end = if memchr::memchr(0, &buffer[..count]).is_some() { BOM_PROBE } else { count };
+        // A binary chunk rejects all of its records. The decoder's short
+        // probe only changes the result if it contains a complete line or
+        // the caller converts NUL bytes into record terminators.
+        let keep_probe = preserve_binary_probe || buffer[..count.min(BOM_PROBE)].contains(&b'\n');
+        let end = if keep_probe && memchr::memchr(0, &buffer[..count]).is_some() {
+            BOM_PROBE
+        } else {
+            count
+        };
         Some(Self { file, buffer, start: 0, end, prefetched: count, offset: count as u64 })
     }
 
@@ -1175,14 +1186,14 @@ mod tests {
         for bytes in [&b""[..], &b"ab"[..], &b"\xef\xbb\xbfdata"[..]] {
             std::fs::write(&path, bytes).unwrap();
             let mut file = File::open(&path).unwrap();
-            let opened = AutoFileReader::new(&file, &mut buffer);
+            let opened = AutoFileReader::new(&file, &mut buffer, true);
             assert_eq!(opened.is_some(), bytes.is_empty());
             assert_eq!(file.stream_position().unwrap(), 0);
         }
 
         std::fs::write(&path, b"x\na\0b\n").unwrap();
         let file = File::open(&path).unwrap();
-        let mut reader = AutoFileReader::new(&file, &mut buffer).unwrap();
+        let mut reader = AutoFileReader::new(&file, &mut buffer, true).unwrap();
         assert_eq!(reader.fill_buf().unwrap(), b"x\na");
         reader.consume(BOM_PROBE);
         assert_eq!(reader.fill_buf().unwrap(), b"\0b\n");
@@ -1192,7 +1203,7 @@ mod tests {
         let first = vec![b'a'; BUFFER_CAPACITY + BOM_PROBE];
         std::fs::write(&path, &first).unwrap();
         let file = File::open(&path).unwrap();
-        let mut reader = AutoFileReader::new(&file, &mut buffer).unwrap();
+        let mut reader = AutoFileReader::new(&file, &mut buffer, true).unwrap();
         let mut append = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
         std::io::Write::write_all(&mut append, b"end\n").unwrap();
         assert_eq!(reader.fill_buf().unwrap(), first);
@@ -1229,8 +1240,14 @@ mod tests {
         ] {
             let expected = chunks(&mut reader(bytes, encoding).unwrap()).unwrap();
             assert_eq!(
-                with_cli_reader(&mut SearchInput::Plain(Box::new(bytes)), encoding, None, chunks)
-                    .unwrap(),
+                with_cli_reader(
+                    &mut SearchInput::Plain(Box::new(bytes)),
+                    encoding,
+                    None,
+                    true,
+                    chunks
+                )
+                .unwrap(),
                 expected
             );
         }
