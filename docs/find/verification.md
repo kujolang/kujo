@@ -43,6 +43,9 @@ execution engines.
 ## Benchmark
 
 Use the same pinned tree for the native, fd, bfd and platform find commands.
+The supplemental Linux bundle job also measures the kernel 6.12 release
+archive and the Kubernetes v1.32.0 Git checkout in warm and cold runs.
+The workflow pins the kernel archive checksum and the Kubernetes commit.
 The harness verifies output before accepting timings, retains mismatches,
 alternates comparator order, and saves wall time, per-process CPU time, peak
 RSS, throughput, output hashes and binary sizes. Use `--baseline-kujo`
@@ -412,3 +415,16 @@ parity after this change. On a small repository search with an explicit
 worker count, `strace` recorded 26 file-opening and metadata syscalls
 after the change versus 52 before it. The probe also removed the startup
 read of `/proc/self/cgroup` for this query.
+
+### Packed launchers on Linux x64
+
+The [packed bundle trial](https://github.com/kujolang/kujo/actions/runs/49161431679)
+at `04c5ca68` passed 192 fd comparisons and the bundled VM, interpreter,
+and native grep smoke checks. It improved the strict gate to 108 of 160
+wins. Both bundles won all eight cold startup comparisons. The remaining
+losses included the packed `kujo` first-match cases, default small-tree
+searches, and both eight-worker million-entry full-listing comparisons.
+The experiment's warm `kujo run --help` median was 14.73 ms compared with
+1.67 ms for monolithic Kujo. The packed layout remains experimental.
+[Raw reports, binary checksums and runtime hashes](evidence/blood-parity/packed-launchers/summary.json)
+accompany the trial.

@@ -138,3 +138,79 @@ jobs:
           name: native-find-bundle-measurements
           path: evidence/
           retention-days: 14
+
+  real-trees:
+    name: Linux kernel and Kubernetes source trees
+    needs: bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-find-bundle-candidates
+          path: candidates
+      - name: Prepare pinned corpora, comparators and cache control
+        shell: bash
+        run: |
+          mkdir -p evidence "$RUNNER_TEMP/native-find-real"/{bin,oracle,trees}
+          tools="$RUNNER_TEMP/native-find-real"
+          git rev-parse HEAD > evidence/revision.txt
+          uname -a > evidence/host.txt
+          lscpu >> evidence/host.txt
+          findmnt -T "$tools" >> evidence/host.txt
+          tar -xzf candidates/native-find-bundle.tar.gz -C "$tools/bin"
+          (cd "$tools/bin" && sha256sum kujo fd monolithic-kujo monolithic-fd) > evidence/candidate-checksums.txt
+          cc -O2 -Wall -Wextra -Werror -static -o "$tools/linux-measure" benchmarks/native-find/linux_measure.c
+
+          curl -fsSL --retry 3 -o "$tools/trees/linux-6.12.tar.xz" https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.tar.xz
+          (
+            cd "$tools/trees"
+            printf '%s\n' 'b1a2562be56e42afb3f8489d4c2a7ac472ac23098f1ef1c1e40da601f54625eb  linux-6.12.tar.xz' | sha256sum -c
+            tar -xJf linux-6.12.tar.xz
+            git clone --quiet --depth 1 --branch v1.32.0 https://github.com/kubernetes/kubernetes.git kubernetes
+            test "$(git -C kubernetes rev-parse HEAD)" = '70d3cc986aa8221cd1dfb1121852688902d3bf53'
+          ) > evidence/corpora.txt
+
+          curl -fsSL --retry 3 -o "$tools/oracle/fd.tar.gz" https://github.com/sharkdp/fd/releases/download/v10.5.2/fd-v10.5.2-x86_64-unknown-linux-gnu.tar.gz
+          curl -fsSL --retry 3 -o "$tools/oracle/bfd.tar.gz" https://blood-lang.org/releases/bfd/v0.1.2/bfd-0.1.2-linux-x86_64-baseline.tar.gz
+          (
+            cd "$tools/oracle"
+            printf '%s\n' \
+              '985e24041e9ef6e9a38e9e088743405dde23d7220aa96740f091862167d9ff28  fd.tar.gz' \
+              '4db5411ac587ff0eb314d0e1d683ceca46796c8e52d0ea0df933fe425297690a  bfd.tar.gz' | sha256sum -c
+            tar -xzf fd.tar.gz --strip-components=1 fd-v10.5.2-x86_64-unknown-linux-gnu/fd
+            tar -xzf bfd.tar.gz bfd
+          ) > evidence/oracles.txt
+          cat > "$tools/reset-cache" <<'SCRIPT'
+          #!/bin/sh
+          set -eu
+          sync
+          printf '3\n' | sudo -n tee /proc/sys/vm/drop_caches >/dev/null
+          SCRIPT
+          chmod +x "$tools/reset-cache"
+      - name: Verify and benchmark production source trees
+        shell: bash
+        run: |
+          tools="$RUNNER_TEMP/native-find-real"
+          common=(--linux-measure "$tools/linux-measure"
+                  --kujo "$tools/bin/kujo" --kujo-fd "$tools/bin/fd"
+                  --baseline-kujo "$tools/bin/monolithic-kujo" --baseline-kujo-fd "$tools/bin/monolithic-fd"
+                  --fd "$tools/oracle/fd" --bfd "$tools/oracle/bfd" --threads 1 8 --rounds 5
+                  --corpus linux-6.12 "$tools/trees/linux-6.12"
+                  --corpus kubernetes-v1.32.0 "$tools/trees/kubernetes")
+          status=0
+          python3 scripts/native_find_benchmark.py "${common[@]}" --output evidence/real-warm.json || status=1
+          python3 scripts/native_find_benchmark.py "${common[@]}" \
+            --cold-cache-command "$tools/reset-cache" --output evidence/real-cold.json || status=1
+          python3 scripts/native_find_performance_gate.py evidence/{real-warm,real-cold}.json \
+            | tee evidence/real-performance-gate.txt || status=1
+          printf '%s\n' "$status" > evidence/real-performance-gate-status.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-find-real-source-measurements
+          path: evidence/
+          retention-days: 14
