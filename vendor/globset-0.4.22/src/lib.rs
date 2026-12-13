@@ -324,6 +324,9 @@ fn new_regex_set(
         .utf8(false)
         .dot_matches_new_line(true);
     let config = Regex::config()
+        // Rule sets are compiled before the first directory can be visited.
+        // Let the hybrid DFA build only the states that candidates use.
+        .dfa(false)
         .match_kind(regex_automata::MatchKind::All)
         .which_captures(regex_automata::nfa::thompson::WhichCaptures::None)
         .utf8_empty(false)
