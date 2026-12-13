@@ -1578,8 +1578,8 @@ impl WalkParallel {
                     }
                 };
                 stack.push(Work {
+                    ignore: dent.is_dir().then(|| self.ig_root.clone()),
                     dent,
-                    ignore: self.ig_root.clone(),
                     root_device,
                 });
             }
@@ -1649,17 +1649,16 @@ impl WalkParallel {
 struct Work {
     /// The directory entry.
     dent: DirEntry,
-    /// Any ignore matchers that have been built for this directory's parents.
-    ignore: Ignore,
+    /// Only a directory needs to keep an inherited matcher.
+    ignore: Option<Ignore>,
     /// The root device number. When present, only files with the same device
     /// number should be considered.
     root_device: Option<u64>,
 }
 
-#[derive(Default)]
-struct ReadDirResult {
-    entries: Vec<fs::DirEntry>,
-    errors: Vec<Error>,
+enum DirectoryEntries {
+    Streaming { directory: PathBuf, entries: fs::ReadDir },
+    Buffered(Vec<Result<DirEntryRaw, Error>>),
 }
 
 impl Work {
@@ -1677,21 +1676,21 @@ impl Work {
     ///
     /// Note that this only applies to entries at depth 0. On all other
     /// entries, this is a no-op.
-    fn add_parents(&mut self) -> Option<Error> {
+    fn add_parents(&self, ignore: &mut Ignore) -> Option<Error> {
         if self.dent.depth() > 0 {
             return None;
         }
         // At depth 0, the path of this entry is a root path, so we can
         // use it directly to add parent ignore rules.
-        let (ig, err) = self.ignore.add_parents(self.dent.path());
-        self.ignore = ig;
+        let (ig, err) = ignore.add_parents(self.dent.path());
+        *ignore = ig;
         err
     }
 
     /// Adds ignore rules for this directory without reading its contents.
-    fn add_ignore(&mut self) {
-        let (ig, err) = self.ignore.add_child(self.dent.path());
-        self.ignore = ig;
+    fn add_ignore(&mut self, ignore: &mut Ignore) {
+        let (ig, err) = ignore.add_child(self.dent.path());
+        *ignore = ig;
         self.dent.err = err;
     }
 
@@ -1702,7 +1701,11 @@ impl Work {
     /// an error is returned. If there was a problem reading the ignore
     /// rules for this directory, then the error is attached to this
     /// work item's directory entry.
-    fn read_dir(&mut self) -> Result<ReadDirResult, Error> {
+    fn read_dir(
+        &mut self,
+        ignore: &mut Ignore,
+        errors: &mut Vec<Error>,
+    ) -> Result<DirectoryEntries, Error> {
         let readdir = match fs::read_dir(self.dent.path()) {
             Ok(readdir) => readdir,
             Err(err) => {
@@ -1712,27 +1715,46 @@ impl Work {
                 return Err(err);
             }
         };
-        // Actually descend into the directory and read its contents
-        let mut result = ReadDirResult::default();
+        if !ignore.needs_directory_rules() {
+            return Ok(DirectoryEntries::Streaming {
+                directory: self.dent.path().to_path_buf(),
+                entries: readdir,
+            });
+        }
+
+        // Use prepared entry paths for rule discovery and traversal.
+        let mut entries = Vec::new();
+        let mut unreadable_names = Vec::new();
+        let depth = self.dent.depth() + 1;
         for entry in readdir {
             match entry {
-                Ok(entry) => result.entries.push(entry),
-                Err(err) => result.errors.push(
+                Ok(entry) => {
+                    let result = DirEntryRaw::from_entry(depth, &entry);
+                    if result.is_err() {
+                        // The name can identify a rule file even if reading
+                        // this entry's type fails.
+                        unreadable_names.push(entry.file_name());
+                    }
+                    entries.push(result);
+                }
+                Err(err) => errors.push(
                     Error::from(err)
                         .with_path(self.dent.path())
                         .with_depth(self.dent.depth() + 1),
                 ),
             }
         }
-        if self.ignore.needs_directory_rules() {
-            let can_reuse = self.dent.depth() != 0 && result.errors.is_empty();
-            let (ig, err) = self.ignore.add_child_with_entries(
-                self.dent.path(), &result.entries, can_reuse,
-            );
-            self.ignore = ig;
-            self.dent.err = err;
-        }
-        Ok(result)
+        let names = entries
+            .iter()
+            .filter_map(|entry| entry.as_ref().ok().map(DirEntryRaw::file_name))
+            .chain(unreadable_names.iter().map(|name| name.as_os_str()));
+        let can_reuse = self.dent.depth() != 0 && errors.is_empty();
+        let (ig, err) = ignore.add_child_with_entry_names(
+            self.dent.path(), names, can_reuse,
+        );
+        *ignore = ig;
+        self.dent.err = err;
+        Ok(DirectoryEntries::Buffered(entries))
     }
 }
 
@@ -1913,7 +1935,8 @@ impl<'s> Worker<'s> {
                 WalkState::Continue
             };
         }
-        if let Some(err) = work.add_parents() {
+        let mut ignore = work.ignore.take().expect("directory has an ignore matcher");
+        if let Some(err) = work.add_parents(&mut ignore) {
             let state = self.visitor.visit(Err(err));
             if state.is_quit() {
                 return state;
@@ -1943,10 +1966,11 @@ impl<'s> Worker<'s> {
         // In that case we still want to provide the closure with a valid
         // entry before passing the error value.
         let depth = work.dent.depth();
+        let mut errors = Vec::new();
         let readdir = if descend && self.max_depth.is_none_or(|m| depth < m) {
-            Some(work.read_dir())
+            Some(work.read_dir(&mut ignore, &mut errors))
         } else {
-            work.add_ignore();
+            work.add_ignore(&mut ignore);
             None
         };
         if should_visit {
@@ -1959,34 +1983,53 @@ impl<'s> Worker<'s> {
             return WalkState::Skip;
         }
 
-        let readdir = match readdir {
-            Some(readdir) => readdir,
+        let entries = match readdir {
+            Some(Ok(entries)) => entries,
+            Some(Err(err)) => return self.visitor.visit(Err(err)),
             None => return WalkState::Skip,
-        };
-        let readdir = match readdir {
-            Ok(readdir) => readdir,
-            Err(err) => {
-                return self.visitor.visit(Err(err));
-            }
         };
 
         let mut published = 0;
-        for result in readdir.entries {
-            let state = self.generate_work(
-                &work.ignore,
+        let mut submit = |entry| {
+            self.generate_work(
+                &ignore,
                 depth + 1,
                 work.root_device,
-                result,
+                entry,
                 &mut published,
-            );
-            if state.is_quit() {
-                return state;
+            )
+            .is_quit()
+        };
+        match entries {
+            DirectoryEntries::Streaming { directory, entries } => {
+                // Publish children while the directory is still being read.
+                for entry in entries {
+                    match entry {
+                        Ok(entry) => {
+                            if submit(DirEntryRaw::from_entry(depth + 1, &entry)) {
+                                return WalkState::Quit;
+                            }
+                        }
+                        Err(err) => errors.push(
+                            Error::from(err)
+                                .with_path(&directory)
+                                .with_depth(depth + 1),
+                        ),
+                    }
+                }
+            }
+            DirectoryEntries::Buffered(entries) => {
+                for entry in entries {
+                    if submit(entry) {
+                        return WalkState::Quit;
+                    }
+                }
             }
         }
         if published > 0 {
             self.notify_work();
         }
-        for err in readdir.errors {
+        for err in errors {
             let state = self.visitor.visit(Err(err));
             if state.is_quit() {
                 return state;
@@ -2006,17 +2049,17 @@ impl<'s> Worker<'s> {
     /// caller's callback.
     ///
     /// `ig` is the `Ignore` matcher for the parent directory. `depth` should
-    /// be the depth of this entry. `result` should be the item yielded by
-    /// a directory iterator.
+    /// be the depth of this entry. `entry` is the prepared directory entry
+    /// or the error encountered while preparing it.
     fn generate_work(
         &mut self,
         ig: &Ignore,
         depth: usize,
         root_device: Option<u64>,
-        fs_dent: fs::DirEntry,
+        entry: Result<DirEntryRaw, Error>,
         published: &mut usize,
     ) -> WalkState {
-        let mut dent = match DirEntryRaw::from_entry(depth, &fs_dent) {
+        let mut dent = match entry {
             Ok(dent) => DirEntry::new_raw(dent, None),
             Err(err) => {
                 return self.visitor.visit(Err(err));
@@ -2074,8 +2117,8 @@ impl<'s> Worker<'s> {
             };
         if !should_skip_filesize && !should_skip_filtered {
             self.stack.push(Work {
+                ignore: dent.is_dir().then(|| ig.clone()),
                 dent,
-                ignore: ig.clone(),
                 root_device,
             });
             // Wake peers before a large directory has been fully queued.
@@ -2383,7 +2426,7 @@ mod tests {
                 if registered && publish {
                     producer.stack.push(Work {
                         dent: DirEntry::new_stdin(),
-                        ignore: IgnoreBuilder::new().build(),
+                        ignore: None,
                         root_device: None,
                     });
                     producer.notify_work();

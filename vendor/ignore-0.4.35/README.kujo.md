@@ -7,6 +7,10 @@ with the final queue check. The last idle worker ends traversal after
 verifying that the queues are empty. Walks without directory rules or
 link following share their matcher across directories. Cancellation,
 visitor panics, and worker launch failures wake every parked worker.
+Parallel walks with no per-directory rules publish entries directly from
+the directory iterator. Walks that need rules reuse the prepared entry
+paths for rule discovery, then publish children after ignore setup.
+Queued files have already passed ignore checks and carry no matcher reference.
 
 The one-shot ignore loader moves parsed rules into its matcher. It reuses
 a line buffer and shares the source path among rules from the same file.
