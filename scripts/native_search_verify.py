@@ -704,6 +704,21 @@ def benchmark(commands, root, env, repeats, warmups):
         ("kujo-source-tree", ("-j1", "-Fc", "TODO", "-g*.rs", str(REPOSITORY / "src")), os.devnull, None, None),
     ]
     scenarios.extend(compressed_scenarios)
+    pattern_sample = root / "pattern-list-input.txt"
+    pattern_sample.write_bytes(
+        b"request id=123 marker_000001_known\nordinary line with no marker\n"
+    )
+    for pattern_count in (1_000, 10_000):
+        pattern_file = root / f"patterns-{pattern_count}.txt"
+        pattern_file.write_bytes(b"".join(
+            f"marker_{index:06}_known\n".encode("ascii")
+            for index in range(1, pattern_count + 1)
+        ))
+        scenarios.append((
+            f"fixed-pattern-file-{pattern_count}",
+            ("-j1", "-F", "-f", str(pattern_file), str(pattern_sample)),
+            os.devnull, pattern_sample.stat().st_size, 1,
+        ))
     if "rgrep" in commands:
         scenarios.append(("source-tree-file-list", ("-j1", "-Fl", "--no-ignore", "--hidden", "-g*.rs", "TODO", str(REPOSITORY / "src")), os.devnull, None, None))
     results = []
