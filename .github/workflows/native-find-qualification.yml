@@ -9,6 +9,7 @@ on:
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'scripts/native_find_*.py'
+      - 'benchmarks/native-find/linux_measure.c'
       - 'src/find/**'
       - 'src/interpreter/native_functions/find.rs'
       - 'tests/find_contracts.rs'
@@ -127,7 +128,9 @@ jobs:
           "$cache_reset"
           candidate="$RUNNER_TEMP/native-find-candidate"
           baseline="$RUNNER_TEMP/native-find-baseline"
-          comparator=(--fd "$tools/fd" --bfd "$tools/bfd" --kujo "$candidate/kujo" --kujo-fd "$candidate/fd"
+          cc -O2 -Wall -Wextra -Werror -static -o "$tools/linux-measure" benchmarks/native-find/linux_measure.c
+          comparator=(--linux-measure "$tools/linux-measure"
+                      --fd "$tools/fd" --bfd "$tools/bfd" --kujo "$candidate/kujo" --kujo-fd "$candidate/fd"
                       --baseline-kujo "$baseline/kujo" --baseline-kujo-fd "$baseline/fd")
           workloads=(--workload default --workload all --workload extension --workload regex --workload metadata
                      --workload sorted --workload traversal-only --workload first --workload startup)
@@ -165,7 +168,8 @@ jobs:
           tools="$RUNNER_TEMP/native-find-tools"
           candidate="$RUNNER_TEMP/native-find-candidate"
           baseline="$RUNNER_TEMP/native-find-baseline"
-          python3 scripts/native_find_benchmark.py --fd "$tools/fd" --bfd "$tools/bfd" \
+          python3 scripts/native_find_benchmark.py --linux-measure "$tools/linux-measure" \
+            --fd "$tools/fd" --bfd "$tools/bfd" \
             --kujo "$candidate/kujo" --kujo-fd "$candidate/fd" \
             --baseline-kujo "$baseline/kujo" --baseline-kujo-fd "$baseline/fd" \
             --generate "$RUNNER_TEMP/native-find-million" --entries 1000000 --threads 1 8 --rounds 3 \

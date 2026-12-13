@@ -4,7 +4,10 @@ on:
   workflow_dispatch:
   push:
     branches: [codex/native-find]
-    paths: ['.github/workflows/native-find-bundle-experiment.yml']
+    paths:
+      - '.github/workflows/native-find-bundle-experiment.yml'
+      - 'benchmarks/native-find/bundled-linux/**'
+      - 'benchmarks/native-find/linux_measure.c'
 
 permissions:
   contents: read
@@ -73,7 +76,9 @@ jobs:
           printf '3\n' | sudo -n tee /proc/sys/vm/drop_caches >/dev/null
           SCRIPT
           chmod +x "$tools/reset-cache"
-          common=(--kujo "$tools/kujo" --kujo-fd "$tools/monolithic-fd"
+          cc -O2 -Wall -Wextra -Werror -static -o "$tools/linux-measure" benchmarks/native-find/linux_measure.c
+          common=(--linux-measure "$tools/linux-measure"
+                  --kujo "$tools/kujo" --kujo-fd "$tools/monolithic-fd"
                   --baseline-kujo "$tools/monolithic-kujo"
                   --fd "$tools/fd" --bfd "$tools/bfd" --threads 1 8 --rounds 5)
           python3 scripts/native_find_benchmark.py "${common[@]}" --corpus kujo-source src \

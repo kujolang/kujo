@@ -74,6 +74,13 @@ over all three qualification reports after the benchmark run.
 python3 scripts/native_find_performance_gate.py qualification/linux-{warm,cold,million-warm}.json
 ```
 
+Linux qualification measures the child with a small static launcher. This
+keeps the Python driver's resident memory out of child peak RSS and starts
+the clock inside the launcher before it spawns the search. Reports identify
+which launcher produced the data. Earlier reports used Python's subprocess
+launcher, so their wall times and RSS should be compared within their own
+runs.
+
 The native Find qualification workflow uploads the full reports even when
 the performance gate fails. The Linux static PIE experiment evaluates the
 same executables built with a statically linked C runtime and packed relative

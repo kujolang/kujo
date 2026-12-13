@@ -39,7 +39,13 @@ def generate(root, entries):
         deep.mkdir()
 
 
-def run(argv, root, output):
+def run(argv, root, output, linux_measure=None):
+    if linux_measure:
+        child = subprocess.run([linux_measure, root, output, *argv], capture_output=True)
+        if child.returncode != 0:
+            error = child.stderr.decode(errors="replace").strip()
+            raise RuntimeError(f"{argv!r} exited {child.returncode}: {error}")
+        return json.loads(child.stdout)
     with output.open("wb") as destination:
         start = time.perf_counter()
         child = subprocess.Popen(argv, cwd=root, stdout=destination)
@@ -123,6 +129,7 @@ def benchmark(args):
         "platform": platform.platform(),
         "cache": "cold-cache command before each trial" if args.cold_cache_command else "warm after verification",
         "cache_command": args.cold_cache_command,
+        "process_launcher": str(args.linux_measure) if args.linux_measure else "Python subprocess",
         "binary_bytes": {name: os.stat(binary[0]).st_size for name, binary in tools.items()},
         "comparators": {name: binary[0] for name, binary in tools.items()},
         "notes": ["Peak RSS for sorted pipelines is OS shell rusage.",
@@ -145,7 +152,7 @@ def benchmark(args):
                     allocations = {}
                     for tool, argv in variants.items():
                         try:
-                            run(argv, location, output)
+                            run(argv, location, output, args.linux_measure)
                             checks[tool] = fingerprint(output, sorted_output) if listing else None
                             if args.macos_allocations and not sorted_output and tool != "find":
                                 env = dict(os.environ, DYLD_INSERT_LIBRARIES=str(args.macos_allocations.resolve()))
@@ -176,7 +183,7 @@ def benchmark(args):
                             if args.cold_cache_command:
                                 subprocess.run(args.cold_cache_command, check=True)
                             try:
-                                samples[tool].append(run(variants[tool], location, output))
+                                samples[tool].append(run(variants[tool], location, output, args.linux_measure))
                             except (OSError, RuntimeError) as error:
                                 failures[tool] = str(error)
                     results = {}
@@ -214,11 +221,16 @@ def main():
         "default", "all", "extension", "regex", "metadata", "sorted", "traversal-only", "first", "startup"
     ], help="Limit this run to selected workloads. Repeat to select more.")
     parser.add_argument("--scratch", type=Path)
+    parser.add_argument("--linux-measure", type=Path, help="Optional static launcher built from benchmarks/native-find/linux_measure.c")
     parser.add_argument("--macos-allocations", type=Path, help="Optional interposer compiled from benchmarks/native-find/macos_allocations.c")
     parser.add_argument("--cold-cache-command", nargs="+", help="Optional operator-controlled cache reset as an argv list")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     args.corpus = [(label, Path(path).resolve()) for label, path in args.corpus]
+    if args.linux_measure is not None:
+        if platform.system() != "Linux":
+            parser.error("--linux-measure requires Linux")
+        args.linux_measure = args.linux_measure.resolve()
     if args.kujo is None and args.kujo_fd is None:
         parser.error("provide --kujo or --kujo-fd")
     if args.entries <= 0 or args.rounds <= 0 or any(not 1 <= thread <= 32 for thread in args.threads):
