@@ -39,7 +39,14 @@ __attribute__((destructor)) static void report_allocations(void) {
     int length = snprintf(line, sizeof(line), "KUJO_FIND_ALLOC %llu %llu\n",
                           __atomic_load_n(&requests, __ATOMIC_RELAXED),
                           __atomic_load_n(&requested_bytes, __ATOMIC_RELAXED));
-    if (length > 0 && (size_t)length < sizeof(line)) {
-        (void)write(STDERR_FILENO, line, (size_t)length);
+    if (length <= 0 || (size_t)length >= sizeof(line)) {
+        return;
+    }
+    for (size_t offset = 0; offset < (size_t)length;) {
+        ssize_t written = write(STDERR_FILENO, line + offset, (size_t)length - offset);
+        if (written <= 0) {
+            return;
+        }
+        offset += (size_t)written;
     }
 }

@@ -78,10 +78,10 @@ jobs:
         shell: bash
         run: |
           mkdir -p qualification
+          git rev-parse HEAD > qualification/revision.txt
           mkdir -p "$RUNNER_TEMP/native-find-tools"
           cc -O2 -Wall -Wextra -Werror -static -o "$RUNNER_TEMP/native-find-tools/linux-measure" benchmarks/native-find/linux_measure.c
           cc -O2 -Wall -Wextra -Werror -fPIC -shared -o "$RUNNER_TEMP/native-find-tools/linux-allocations.so" benchmarks/native-find/linux_allocations.c
-          git rev-parse HEAD > qualification/revision.txt
           uname -a > qualification/linux-host.txt
           lscpu >> qualification/linux-host.txt
           findmnt -T "$RUNNER_TEMP" >> qualification/linux-host.txt
