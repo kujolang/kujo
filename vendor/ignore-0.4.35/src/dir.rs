@@ -84,6 +84,7 @@ struct IgnoreOptions {
     git_exclude: bool,
     /// Whether to ignore files case insensitively
     ignore_case_insensitive: bool,
+    scoped_parent_ignores: bool,
     /// Whether a git repository must be present in order to apply any
     /// git-related ignore rules.
     require_git: bool,
@@ -230,6 +231,7 @@ impl Ignore {
                 return (self.clone(), None);
             }
         };
+        let scope = self.immediate_parent_scope(path.as_ref(), &absolute_base);
         // List of parents, from child to root.
         let mut parents = vec![];
         let mut path = &**absolute_base;
@@ -250,7 +252,11 @@ impl Ignore {
                     continue;
                 }
             }
-            let (mut igtmp, err) = ig.add_child_path(parent);
+            let scope_here = scope
+                .filter(|_| absolute_base.parent() == Some(parent));
+            let (mut igtmp, err) = ig.add_child_path_with_found_ignore_files(
+                parent, None, scope_here,
+            );
             errs.maybe_push(err);
             igtmp.is_absolute_parent = true;
             // `add_child_path` already checked repository markers when needed.
@@ -265,12 +271,38 @@ impl Ignore {
                 inner: ig_arc.clone(),
                 absolute_base: Some(absolute_base.clone()),
             };
-            compiled.insert(
-                parent.as_os_str().to_os_string(),
-                Arc::downgrade(&ig_arc),
-            );
+            // Only the final parent can be scoped, and nothing placed in the
+            // shared ancestor cache may reference it.
+            if scope_here.is_none() {
+                compiled.insert(
+                    parent.as_os_str().to_os_string(),
+                    Arc::downgrade(&ig_arc),
+                );
+            }
         }
         (ig, errs.into_error_option())
+    }
+
+    fn immediate_parent_scope<'a>(
+        &self, lexical: &Path, canonical: &'a Path,
+    ) -> Option<&'a str> {
+        if !cfg!(unix)
+            || !self.inner.opts.scoped_parent_ignores
+            || !self.inner.opts.parents
+            || self.inner.opts.follow_links
+            || self.inner.opts.ignore_case_insensitive
+        {
+            return None;
+        }
+        // Resolved ancestors must agree with the spelling used in traversal.
+        // A symlink, dot component or separator alias takes the unscoped path.
+        let same = if lexical.is_absolute() {
+            lexical.as_os_str() == canonical.as_os_str()
+        } else {
+            let cwd = self.inner.global_gitignores_relative_to.as_ref()?;
+            cwd.join(lexical).as_os_str() == canonical.as_os_str()
+        };
+        if same { canonical.file_name()?.to_str() } else { None }
     }
 
     /// Create a new `Ignore` matcher for the given child directory.
@@ -331,6 +363,7 @@ impl Ignore {
         let (ig, err) = self.add_child_path_with_found_ignore_files(
             dir.as_ref(),
             Some(&files),
+            None,
         );
         (
             Ignore {
@@ -343,7 +376,7 @@ impl Ignore {
 
     /// Like add_child, but takes a full path and returns an IgnoreInner.
     fn add_child_path(&self, dir: &Path) -> (IgnoreInner, Option<Error>) {
-        self.add_child_path_with_found_ignore_files(dir, None)
+        self.add_child_path_with_found_ignore_files(dir, None, None)
     }
 
     fn collect_ignore_files(
@@ -382,6 +415,7 @@ impl Ignore {
         &self,
         dir: &Path,
         ignore_files_list: Option<&IgnoreFilesFound>,
+        scoped_gitignore: Option<&str>,
     ) -> (IgnoreInner, Option<Error>) {
         let check_vcs_dir = self.inner.opts.require_git
             && (self.inner.opts.git_ignore || self.inner.opts.git_exclude);
@@ -448,11 +482,12 @@ impl Ignore {
         {
             Gitignore::empty()
         } else {
-            let (m, err) = create_gitignore(
+            let (m, err) = create_gitignore_with_scope(
                 &dir,
                 &dir,
                 &[".gitignore"],
                 self.inner.opts.ignore_case_insensitive,
+                scoped_gitignore,
             );
             errs.maybe_push(err);
             m
@@ -844,6 +879,7 @@ impl IgnoreBuilder {
                 git_ignore: true,
                 git_exclude: true,
                 ignore_case_insensitive: false,
+                scoped_parent_ignores: false,
                 require_git: true,
                 follow_links: false,
             },
@@ -997,6 +1033,10 @@ impl IgnoreBuilder {
         self
     }
 
+    pub(crate) fn scoped_parent_ignores(&mut self, yes: bool) {
+        self.opts.scoped_parent_ignores = yes;
+    }
+
     /// Tell the matcher whether symbolic links are followed.
     ///
     /// This does not affect matching. See `IgnoreOptions::follow_links`.
@@ -1076,6 +1116,16 @@ pub(crate) fn create_gitignore<T: AsRef<OsStr>>(
     names: &[T],
     case_insensitive: bool,
 ) -> (Gitignore, Option<Error>) {
+    create_gitignore_with_scope(dir, dir_for_ignorefile, names, case_insensitive, None)
+}
+
+fn create_gitignore_with_scope<T: AsRef<OsStr>>(
+    dir: &Path,
+    dir_for_ignorefile: &Path,
+    names: &[T],
+    case_insensitive: bool,
+    scope: Option<&str>,
+) -> (Gitignore, Option<Error>) {
     let mut builder = GitignoreBuilder::new(dir);
     let mut errs = PartialErrorBuilder::default();
     builder.case_insensitive(case_insensitive).unwrap();
@@ -1094,7 +1144,7 @@ pub(crate) fn create_gitignore<T: AsRef<OsStr>>(
         //
         // For more details: https://github.com/BurntSushi/ripgrep/pull/1381
         if cfg!(windows) || gipath.exists() {
-            errs.maybe_push_ignore_io(builder.add(gipath));
+            errs.maybe_push_ignore_io(builder.add_scoped(&gipath, scope));
         }
     }
     let gi = match builder.into_matcher() {

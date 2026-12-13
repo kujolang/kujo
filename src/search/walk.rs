@@ -165,6 +165,9 @@ fn prepare_walk(
         }
     });
     let mut builder = WalkBuilder::from_iter(paths);
+    builder.scoped_parent_ignores(
+        roots.len() == 1 && !options.follow && !log::log_enabled!(log::Level::Debug),
+    );
     builder
         .current_dir(cwd)
         .max_depth(options.max_depth)

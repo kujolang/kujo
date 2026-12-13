@@ -1077,6 +1077,12 @@ impl WalkBuilder {
         self
     }
 
+    /// Enable subtree filtering for proven anchored parent rules.
+    pub fn scoped_parent_ignores(&mut self, yes: bool) -> &mut WalkBuilder {
+        self.ig_builder.scoped_parent_ignores(yes);
+        self
+    }
+
     /// Set the current working directory used for matching global gitignores.
     ///
     /// If this is not set, then this walker will attempt to discover the

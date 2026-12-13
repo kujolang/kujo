@@ -406,3 +406,33 @@ fn parallel_tree_keeps_match_status_when_stdout_closes() {
     assert!(output.status.success(), "{output:?}");
     assert!(output.stderr.is_empty(), "{output:?}");
 }
+
+#[cfg(unix)]
+#[test]
+fn rooted_rules_keep_precedence_in_a_single_subtree() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().canonicalize().unwrap();
+    std::fs::create_dir(root.join(".git")).unwrap();
+    std::fs::create_dir(root.join("scan")).unwrap();
+    std::fs::create_dir(root.join("outside")).unwrap();
+    std::fs::write(
+        root.join(".gitignore"),
+        "/outside/omit.txt\n/scan/skip.txt\n*.tmp\n!/scan/keep.tmp\n",
+    )
+    .unwrap();
+    for name in ["scan/keep.tmp", "scan/keep.txt", "scan/skip.txt", "outside/omit.txt"] {
+        std::fs::write(root.join(name), "needle\n").unwrap();
+    }
+    let relative = search(&root, &["--files", "--sort=path", "scan"], None);
+    assert!(relative.status.success() && relative.stderr.is_empty());
+    assert_eq!(relative.stdout, b"scan/keep.tmp\nscan/keep.txt\n");
+
+    let target = root.join("scan");
+    let output = search(&root, &["-j4", "-Fl", "needle", target.to_str().unwrap()], None);
+    assert!(output.status.success() && output.stderr.is_empty());
+    let mut records: Vec<_> =
+        output.stdout.strip_suffix(b"\n").unwrap().split(|byte| *byte == b'\n').collect();
+    records.sort();
+    let expected = [target.join("keep.tmp"), target.join("keep.txt")];
+    assert_eq!(records, expected.each_ref().map(|path| path.as_os_str().as_encoded_bytes()));
+}

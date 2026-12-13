@@ -356,6 +356,24 @@ fn trim_trailing_unescaped_spaces(line: &str) -> &str {
     &line[..last_space.unwrap_or(line.len())]
 }
 
+// Only discard a rule whose original strategy is a plain anchored
+// literal, which cannot fail regex compilation. Preserve every other rule
+// from the file so parse/build diagnostics and precedence remain the same.
+fn unrelated_anchored_literal(line: &str, scope: &str) -> bool {
+    let literal = line.strip_prefix('!').unwrap_or(line);
+    let rooted = literal.starts_with('/');
+    let literal = literal.strip_prefix('/').unwrap_or(literal);
+    let literal = literal.strip_suffix('/').unwrap_or(literal);
+    let first = match literal.split_once('/') {
+        Some((first, _)) => first,
+        None if rooted => literal,
+        None => return false,
+    };
+    first != scope
+        && literal.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"._-/".contains(&byte))
+        && literal.split('/').all(|part| !matches!(part, "" | "." | ".."))
+}
+
 /// Builds a matcher for a single set of globs from a .gitignore file.
 #[derive(Clone, Debug)]
 pub struct GitignoreBuilder {
@@ -459,7 +477,10 @@ impl GitignoreBuilder {
     /// a problem adding one glob, an error for that will be returned, but
     /// all other valid globs will still be added.
     pub fn add<P: AsRef<Path>>(&mut self, path: P) -> Option<Error> {
-        let path = path.as_ref();
+        self.add_scoped(path.as_ref(), None)
+    }
+
+    pub(crate) fn add_scoped(&mut self, path: &Path, first_component: Option<&str>) -> Option<Error> {
         let file = match File::open(path) {
             Err(err) => return Some(Error::Io(err).with_path(path)),
             Ok(file) => file,
@@ -492,6 +513,11 @@ impl GitignoreBuilder {
             } else {
                 line
             };
+            if let Some(component) = first_component {
+                if !self.case_insensitive && unrelated_anchored_literal(line, component) {
+                    continue;
+                }
+            }
             if let Err(err) = self.add_rule(Some(source.clone()), line) {
                 errs.push(err.tagged(path, lineno));
             }
