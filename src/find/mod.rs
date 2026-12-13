@@ -1,0 +1,956 @@
+//! Native discovery over the same ignore walker as grep.
+
+pub(crate) mod cli;
+pub use cli::cli;
+
+use std::{
+    ffi::OsStr,
+    fs::{self, FileType, Metadata},
+    io,
+    path::{Path, PathBuf},
+    sync::{
+        atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
+        mpsc::{self, Receiver, SyncSender},
+        Arc,
+    },
+    thread::JoinHandle,
+    time::{Duration, Instant, SystemTime},
+};
+
+use globset::{GlobBuilder, GlobMatcher};
+use ignore::{DirEntry, WalkBuilder, WalkState};
+use regex::bytes::{Regex, RegexBuilder, RegexSet, RegexSetBuilder};
+use serde::Serialize;
+
+use crate::search::walk::{prepare_walk_for, WalkOptions};
+
+const MAX_ROOTS: usize = 1024;
+const MAX_PATTERN_BYTES: usize = 1 << 20;
+const PARALLEL_MAX_DEPTH: usize = 256;
+const RESULT_QUEUE: usize = 256;
+pub const DEFAULT_SORT_BYTES: usize = 64 << 20;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PatternKind {
+    #[default]
+    Regex,
+    Glob,
+    Fixed,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Case {
+    #[default]
+    Smart,
+    Sensitive,
+    Insensitive,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Kind {
+    File,
+    Directory,
+    Symlink,
+    Socket,
+    Pipe,
+    BlockDevice,
+    CharDevice,
+    Other,
+}
+
+impl Kind {
+    fn of(kind: FileType) -> Self {
+        if kind.is_file() {
+            return Self::File;
+        }
+        if kind.is_dir() {
+            return Self::Directory;
+        }
+        if kind.is_symlink() {
+            return Self::Symlink;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::FileTypeExt;
+            if kind.is_socket() {
+                return Self::Socket;
+            }
+            if kind.is_fifo() {
+                return Self::Pipe;
+            }
+            if kind.is_block_device() {
+                return Self::BlockDevice;
+            }
+            if kind.is_char_device() {
+                return Self::CharDevice;
+            }
+        }
+        Self::Other
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::File => "file",
+            Self::Directory => "directory",
+            Self::Symlink => "symlink",
+            Self::Socket => "socket",
+            Self::Pipe => "pipe",
+            Self::BlockDevice => "block_device",
+            Self::CharDevice => "char_device",
+            Self::Other => "other",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Size {
+    AtLeast(u64),
+    AtMost(u64),
+    Exact(u64),
+}
+
+impl Size {
+    fn matches(self, bytes: u64) -> bool {
+        match self {
+            Self::AtLeast(limit) => bytes >= limit,
+            Self::AtMost(limit) => bytes <= limit,
+            Self::Exact(limit) => bytes == limit,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Options {
+    pub roots: Vec<PathBuf>,
+    pub patterns: Vec<String>,
+    pub pattern_kind: PatternKind,
+    pub case: Case,
+    pub full_path: bool,
+    pub hidden: bool,
+    pub ignore: bool,
+    pub vcs_ignore: bool,
+    pub require_git: bool,
+    pub follow: bool,
+    pub one_file_system: bool,
+    pub min_depth: usize,
+    pub max_depth: Option<usize>,
+    pub kinds: Vec<Kind>,
+    pub empty: bool,
+    pub executable: bool,
+    pub extensions: Vec<String>,
+    pub exclusions: Vec<String>,
+    pub sizes: Vec<Size>,
+    pub modified_after: Option<SystemTime>,
+    pub modified_before: Option<SystemTime>,
+    pub metadata: bool,
+    pub sorted: bool,
+    pub max_sort_bytes: usize,
+    pub threads: usize,
+    pub max_results: Option<u64>,
+    /// Bounds walker steps, including candidates rejected by ignore and match filters.
+    pub max_visits: Option<u64>,
+    pub timeout: Option<Duration>,
+    pub cancellation: Option<Arc<AtomicBool>>,
+    /// Canonicalize explicit roots against this anchor and disable link following.
+    pub confined_to: Option<PathBuf>,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            roots: vec![PathBuf::from(".")],
+            patterns: Vec::new(),
+            pattern_kind: PatternKind::Regex,
+            case: Case::Smart,
+            full_path: false,
+            hidden: false,
+            ignore: true,
+            vcs_ignore: true,
+            require_git: true,
+            follow: false,
+            one_file_system: false,
+            min_depth: 1,
+            max_depth: None,
+            kinds: Vec::new(),
+            empty: false,
+            executable: false,
+            extensions: Vec::new(),
+            exclusions: Vec::new(),
+            sizes: Vec::new(),
+            modified_after: None,
+            modified_before: None,
+            metadata: false,
+            sorted: false,
+            max_sort_bytes: DEFAULT_SORT_BYTES,
+            threads: 1,
+            max_results: None,
+            max_visits: None,
+            timeout: None,
+            cancellation: None,
+            confined_to: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Entry {
+    pub path: PathBuf,
+    pub depth: usize,
+    pub kind: Kind,
+    pub symlink: bool,
+    pub metadata: Option<Metadata>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ErrorCode {
+    InvalidOptions,
+    OutsideRoot,
+    Io,
+    IgnoreRule,
+    PermissionDenied,
+    SymlinkLoop,
+    Cancelled,
+    Deadline,
+    VisitLimit,
+    SortLimit,
+}
+
+impl ErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidOptions => "invalid_options",
+            Self::OutsideRoot => "outside_root",
+            Self::Io => "io",
+            Self::IgnoreRule => "ignore_rule",
+            Self::PermissionDenied => "permission_denied",
+            Self::SymlinkLoop => "symlink_loop",
+            Self::Cancelled => "cancelled",
+            Self::Deadline => "deadline",
+            Self::VisitLimit => "visit_limit",
+            Self::SortLimit => "sort_limit",
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct Diagnostic {
+    pub code: ErrorCode,
+    pub path: Option<PathBuf>,
+    pub message: String,
+}
+
+impl Diagnostic {
+    fn new(code: ErrorCode, message: impl ToString) -> Self {
+        Self { code, path: None, message: message.to_string() }
+    }
+
+    fn invalid(message: impl ToString) -> Self {
+        Self::new(ErrorCode::InvalidOptions, message)
+    }
+
+    fn at(mut self, path: &Path) -> Self {
+        self.path = Some(path.to_owned());
+        self
+    }
+
+    fn from_walk(error: &ignore::Error, ignore_rule: bool) -> Self {
+        fn details(error: &ignore::Error) -> (Option<&Path>, bool) {
+            match error {
+                ignore::Error::WithPath { path, err } => (Some(path), details(err).1),
+                ignore::Error::WithDepth { err, .. }
+                | ignore::Error::WithLineNumber { err, .. } => details(err),
+                ignore::Error::Loop { child, .. } => (Some(child), true),
+                _ => (None, false),
+            }
+        }
+        let (path, cycle) = details(error);
+        let code = if ignore_rule {
+            ErrorCode::IgnoreRule
+        } else if cycle {
+            ErrorCode::SymlinkLoop
+        } else if error.io_error().is_some_and(|err| err.kind() == io::ErrorKind::PermissionDenied)
+        {
+            ErrorCode::PermissionDenied
+        } else {
+            ErrorCode::Io
+        };
+        Self { code, path: path.map(Path::to_owned), message: error.to_string() }
+    }
+
+    fn from_io(error: io::Error, path: &Path) -> Self {
+        let code = if error.kind() == io::ErrorKind::PermissionDenied {
+            ErrorCode::PermissionDenied
+        } else {
+            ErrorCode::Io
+        };
+        Self::new(code, error).at(path)
+    }
+}
+
+impl std::fmt::Display for Diagnostic {
+    fn fmt(&self, output: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(output, "{}: {}", self.code.as_str(), self.message)
+    }
+}
+
+impl std::error::Error for Diagnostic {}
+
+enum Pattern {
+    Fixed(String),
+    Regex(Regex),
+    Glob(GlobMatcher),
+}
+
+impl Pattern {
+    fn compile(
+        source: &str,
+        kind: PatternKind,
+        case: Case,
+        matcher_bytes: usize,
+    ) -> Result<Self, Diagnostic> {
+        let sensitive = match case {
+            Case::Sensitive => true,
+            Case::Insensitive => false,
+            Case::Smart => has_uppercase(source, kind),
+        };
+        match kind {
+            PatternKind::Glob => GlobBuilder::new(source)
+                .case_insensitive(!sensitive)
+                .literal_separator(true)
+                .build()
+                .map(|glob| Self::Glob(glob.compile_matcher()))
+                .map_err(Diagnostic::invalid),
+            PatternKind::Fixed if sensitive => Ok(Self::Fixed(source.to_owned())),
+            _ => {
+                let escaped;
+                let expression = if kind == PatternKind::Fixed {
+                    escaped = regex::escape(source);
+                    &escaped
+                } else {
+                    source
+                };
+                RegexBuilder::new(expression)
+                    .case_insensitive(!sensitive)
+                    .dot_matches_new_line(true)
+                    .size_limit(matcher_bytes)
+                    .dfa_size_limit(matcher_bytes.min(256 << 10))
+                    .build()
+                    .map(Self::Regex)
+                    .map_err(Diagnostic::invalid)
+            }
+        }
+    }
+
+    fn matches(&self, path: &OsStr) -> bool {
+        match self {
+            Self::Fixed(needle) => {
+                memchr::memmem::find(path.as_encoded_bytes(), needle.as_bytes()).is_some()
+            }
+            Self::Regex(regex) => regex.is_match(path.as_encoded_bytes()),
+            Self::Glob(glob) => glob.is_match(Path::new(path)),
+        }
+    }
+}
+
+fn has_uppercase(source: &str, kind: PatternKind) -> bool {
+    use regex_syntax::ast::{Ast, ClassSet, ClassSetItem};
+    fn upper_item(item: &ClassSetItem) -> bool {
+        match item {
+            ClassSetItem::Literal(item) => item.c.is_uppercase(),
+            ClassSetItem::Range(range) => {
+                range.start.c.is_uppercase() || range.end.c.is_uppercase()
+            }
+            ClassSetItem::Bracketed(class) => upper_class(&class.kind),
+            ClassSetItem::Union(union) => union.items.iter().any(upper_item),
+            _ => false,
+        }
+    }
+    fn upper_class(class: &ClassSet) -> bool {
+        match class {
+            ClassSet::Item(item) => upper_item(item),
+            ClassSet::BinaryOp(op) => upper_class(&op.lhs) || upper_class(&op.rhs),
+        }
+    }
+    fn upper(ast: &Ast) -> bool {
+        match ast {
+            Ast::Literal(literal) => literal.c.is_uppercase(),
+            Ast::ClassBracketed(class) => upper_class(&class.kind),
+            Ast::Repetition(repetition) => upper(&repetition.ast),
+            Ast::Group(group) => upper(&group.ast),
+            Ast::Alternation(parts) => parts.asts.iter().any(upper),
+            Ast::Concat(parts) => parts.asts.iter().any(upper),
+            _ => false,
+        }
+    }
+    if kind == PatternKind::Regex {
+        regex_syntax::ast::parse::Parser::new().parse(source).is_ok_and(|ast| upper(&ast))
+    } else {
+        source.chars().any(char::is_uppercase)
+    }
+}
+
+struct Filter {
+    patterns: Vec<Pattern>,
+    extensions: Option<RegexSet>,
+    options: Options,
+    cwd: Option<PathBuf>,
+}
+
+impl Filter {
+    fn compile(options: Options) -> Result<Self, Diagnostic> {
+        let matcher_bytes = (16 << 20) / options.patterns.len().max(1);
+        let patterns = options
+            .patterns
+            .iter()
+            .filter(|pattern| !pattern.is_empty() || options.pattern_kind == PatternKind::Glob)
+            .map(|pattern| {
+                Pattern::compile(pattern, options.pattern_kind, options.case, matcher_bytes)
+            })
+            .collect::<Result<_, _>>()?;
+        let extensions = if options.extensions.is_empty() {
+            None
+        } else {
+            let patterns = options
+                .extensions
+                .iter()
+                .map(|ext| format!(r"(?-u:.)\.{}\z", regex::escape(ext.trim_start_matches('.'))));
+            Some(
+                RegexSetBuilder::new(patterns)
+                    .case_insensitive(true)
+                    .size_limit(4 << 20)
+                    .dfa_size_limit(256 << 10)
+                    .build()
+                    .map_err(Diagnostic::invalid)?,
+            )
+        };
+        let cwd = options
+            .full_path
+            .then(std::env::current_dir)
+            .transpose()
+            .map_err(Diagnostic::invalid)?;
+        Ok(Self { patterns, extensions, options, cwd })
+    }
+
+    fn select(&self, entry: DirEntry) -> Result<Option<Entry>, Diagnostic> {
+        let options = &self.options;
+        if entry.depth() < options.min_depth || entry.depth() == 0 {
+            return Ok(None);
+        }
+        let path = entry.path();
+        let Some(file_type) = entry.file_type() else { return Ok(None) };
+        let kind = Kind::of(file_type);
+        let symlink = entry.path_is_symlink();
+        if !options.kinds.is_empty() && !options.kinds.contains(&kind) {
+            return Ok(None);
+        }
+        let name = entry.file_name();
+        if self.extensions.as_ref().is_some_and(|ext| !ext.is_match(name.as_encoded_bytes())) {
+            return Ok(None);
+        }
+        if !self.patterns.is_empty() {
+            let joined;
+            let target = match &self.cwd {
+                Some(cwd) if path.is_relative() => {
+                    joined = cwd.join(path.strip_prefix(".").unwrap_or(path));
+                    joined.as_os_str()
+                }
+                Some(_) => path.as_os_str(),
+                None => name,
+            };
+            if !self.patterns.iter().all(|pattern| pattern.matches(target)) {
+                return Ok(None);
+            }
+        }
+        if (options.executable || !options.sizes.is_empty()) && kind != Kind::File {
+            return Ok(None);
+        }
+        let needs_metadata = options.metadata
+            || options.empty && kind == Kind::File
+            || options.executable
+            || !options.sizes.is_empty()
+            || options.modified_after.is_some()
+            || options.modified_before.is_some();
+        let metadata = if needs_metadata {
+            Some(entry.metadata().map_err(|err| Diagnostic::from_walk(&err, false).at(path))?)
+        } else {
+            None
+        };
+        if options.empty {
+            match kind {
+                Kind::File if metadata.as_ref().is_some_and(|metadata| metadata.len() == 0) => {}
+                Kind::Directory => {
+                    let mut children =
+                        fs::read_dir(path).map_err(|err| Diagnostic::from_io(err, path))?;
+                    if children
+                        .next()
+                        .transpose()
+                        .map_err(|err| Diagnostic::from_io(err, path))?
+                        .is_some()
+                    {
+                        return Ok(None);
+                    }
+                }
+                _ => return Ok(None),
+            }
+        }
+        if let Some(meta) = &metadata {
+            if options.executable && !is_executable(meta, path)
+                || !options.sizes.iter().all(|size| size.matches(meta.len()))
+            {
+                return Ok(None);
+            }
+            if options.modified_after.is_some() || options.modified_before.is_some() {
+                let modified = meta.modified().map_err(|err| Diagnostic::from_io(err, path))?;
+                if options.modified_after.is_some_and(|after| modified <= after)
+                    || options.modified_before.is_some_and(|before| modified >= before)
+                {
+                    return Ok(None);
+                }
+            }
+        }
+        Ok(Some(Entry {
+            depth: entry.depth(),
+            path: entry.into_path(),
+            kind,
+            symlink,
+            metadata: if options.metadata { metadata } else { None },
+        }))
+    }
+}
+
+#[cfg(unix)]
+fn is_executable(metadata: &Metadata, _: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    metadata.permissions().mode() & 0o111 != 0
+}
+
+#[cfg(not(unix))]
+fn is_executable(_: &Metadata, path: &Path) -> bool {
+    path.extension().and_then(OsStr::to_str).is_some_and(|ext| {
+        ["exe", "com", "bat", "cmd"].iter().any(|candidate| ext.eq_ignore_ascii_case(candidate))
+    })
+}
+
+struct Budget {
+    closed: AtomicBool,
+    cancellation: Option<Arc<AtomicBool>>,
+    start: Instant,
+    timeout: Option<Duration>,
+    max_visits: Option<u64>,
+    visits: AtomicU64,
+}
+
+impl Budget {
+    fn failure(&self) -> Option<Diagnostic> {
+        if self.cancellation.as_ref().is_some_and(|flag| flag.load(Relaxed)) {
+            return Some(Diagnostic::new(ErrorCode::Cancelled, "discovery cancelled"));
+        }
+        if self.timeout.is_some_and(|limit| self.start.elapsed() >= limit) {
+            return Some(Diagnostic::new(ErrorCode::Deadline, "discovery deadline exceeded"));
+        }
+        if self.max_visits.is_some_and(|max| self.visits.load(Relaxed) > max) {
+            return Some(Diagnostic::new(ErrorCode::VisitLimit, "discovery walk budget exhausted"));
+        }
+        None
+    }
+
+    fn step(&self) -> bool {
+        if self.max_visits.is_some() {
+            self.visits.fetch_add(1, Relaxed);
+        }
+        self.closed.load(Relaxed) || self.failure().is_some()
+    }
+}
+
+type Event = Result<Entry, Diagnostic>;
+
+struct Parallel {
+    receiver: Option<Receiver<Vec<Event>>>,
+    buffered: std::vec::IntoIter<Event>,
+    coordinator: Option<JoinHandle<()>>,
+}
+
+impl Parallel {
+    fn next_event(&mut self) -> Option<Event> {
+        if let Some(event) = self.buffered.next() {
+            return Some(event);
+        }
+        match self.receiver.as_ref()?.recv() {
+            Ok(events) => {
+                self.buffered = events.into_iter();
+                self.buffered.next()
+            }
+            Err(_) => {
+                let coordinator = self.coordinator.take()?;
+                coordinator.join().err().map(|_| {
+                    Err(Diagnostic::new(ErrorCode::Io, "parallel discovery worker failed"))
+                })
+            }
+        }
+    }
+}
+
+impl Drop for Parallel {
+    fn drop(&mut self) {
+        // Disconnect before joining so blocked producers are always released.
+        self.receiver.take();
+        if let Some(coordinator) = self.coordinator.take() {
+            let _ = coordinator.join();
+        }
+    }
+}
+
+enum Source {
+    Serial { walk: Box<ignore::Walk>, filter: Box<Filter>, pending: Option<DirEntry> },
+    Parallel(Parallel),
+    Sorted(std::vec::IntoIter<Event>),
+}
+
+/// A lazy, fallible iterator. Dropping it cancels producers and releases their resources.
+pub struct Discovery {
+    source: Option<Source>,
+    budget: Arc<Budget>,
+    remaining: Option<u64>,
+    sort_bytes: Option<usize>,
+}
+
+impl Discovery {
+    pub fn open(options: Options) -> Result<Self, Diagnostic> {
+        Self::open_with_batch(options, 1)
+    }
+
+    // Buffered CLI output can trade some match latency for fewer wakeups.
+    fn open_with_batch(mut options: Options, batch: usize) -> Result<Self, Diagnostic> {
+        let budget = Arc::new(Budget {
+            closed: AtomicBool::new(false),
+            cancellation: options.cancellation.take(),
+            start: Instant::now(),
+            timeout: options.timeout,
+            max_visits: options.max_visits,
+            visits: AtomicU64::new(0),
+        });
+        let (builder, options) = prepare(options, &budget)?;
+        let remaining = options.max_results;
+        let threads = options.threads;
+        let sort_bytes = options.sorted.then_some(options.max_sort_bytes);
+        let serial = threads == 1 || sort_bytes.is_some();
+        let filter = Filter::compile(options)?;
+        let source = if remaining == Some(0) || budget.failure().is_some() {
+            None
+        } else if serial {
+            Some(Source::Serial {
+                walk: Box::new(builder.build()),
+                filter: Box::new(filter),
+                pending: None,
+            })
+        } else {
+            Some(Source::Parallel(start_parallel(builder, filter, threads, batch)?))
+        };
+        Ok(Self { source, budget, remaining, sort_bytes })
+    }
+
+    fn prepare_sorted(&mut self, limit: usize) -> Result<(), Diagnostic> {
+        let Some(Source::Serial { walk, filter, pending }) = self.source.as_mut() else {
+            return Ok(());
+        };
+        let mut used = 0usize;
+        let mut events = Vec::new();
+        while let Some(event) = serial_event(walk, filter, pending) {
+            let payload = match &event {
+                Ok(entry) => entry.path.as_os_str().as_encoded_bytes().len(),
+                Err(error) => {
+                    error.message.capacity()
+                        + error
+                            .path
+                            .as_ref()
+                            .map_or(0, |path| path.as_os_str().as_encoded_bytes().len())
+                }
+            };
+            // Charge spare vector capacity as well as each owned payload.
+            used = used.saturating_add(2 * std::mem::size_of::<Event>() + payload);
+            if used > limit {
+                return Err(Diagnostic::new(
+                    ErrorCode::SortLimit,
+                    "discovery sort byte budget exhausted",
+                ));
+            }
+            events.push(event);
+        }
+        if let Some(error) = self.budget.failure() {
+            return Err(error);
+        }
+        events.sort_unstable_by(|left, right| event_path(left).cmp(&event_path(right)));
+        self.source = Some(Source::Sorted(events.into_iter()));
+        Ok(())
+    }
+
+    fn close(&mut self) {
+        self.budget.closed.store(true, Relaxed);
+        self.source.take();
+    }
+}
+
+fn event_path(event: &Event) -> Option<&OsStr> {
+    match event {
+        Ok(entry) => Some(entry.path.as_os_str()),
+        Err(error) => error.path.as_deref().map(Path::as_os_str),
+    }
+}
+
+impl Iterator for Discovery {
+    type Item = Event;
+
+    fn next(&mut self) -> Option<Event> {
+        if self.remaining == Some(0) || self.budget.closed.load(Relaxed) {
+            return None;
+        }
+        if let Some(failure) =
+            self.budget.failure().filter(|failure| failure.code != ErrorCode::VisitLimit)
+        {
+            self.close();
+            return Some(Err(failure));
+        }
+        if let Some(limit) = self.sort_bytes.take() {
+            if let Err(error) = self.prepare_sorted(limit) {
+                self.close();
+                return Some(Err(error));
+            }
+        }
+        let event = match self.source.as_mut() {
+            Some(Source::Serial { walk, filter, pending }) => serial_event(walk, filter, pending),
+            Some(Source::Parallel(parallel)) => parallel.next_event(),
+            Some(Source::Sorted(events)) => events.next(),
+            None => None,
+        };
+        // A walk limit stops producers. Deliver previously accepted events
+        // before its final diagnostic. Cancellation and deadlines stop output.
+        if let Some(failure) = self
+            .budget
+            .failure()
+            .filter(|failure| failure.code != ErrorCode::VisitLimit || event.is_none())
+        {
+            self.close();
+            return Some(Err(failure));
+        }
+        if let Some(Ok(_)) = &event {
+            if let Some(remaining) = &mut self.remaining {
+                *remaining -= 1;
+                if *remaining == 0 {
+                    self.close();
+                }
+            }
+        } else if event.is_none() {
+            self.close();
+        }
+        event
+    }
+}
+
+impl Drop for Discovery {
+    fn drop(&mut self) {
+        self.close();
+    }
+}
+
+fn serial_event(
+    walk: &mut ignore::Walk,
+    filter: &Filter,
+    pending: &mut Option<DirEntry>,
+) -> Option<Event> {
+    loop {
+        let entry = if let Some(entry) = pending.take() {
+            entry
+        } else {
+            match walk.next()? {
+                Err(error) => return Some(Err(Diagnostic::from_walk(&error, false))),
+                Ok(entry) => {
+                    if let Some(error) = entry.error() {
+                        let error = Diagnostic::from_walk(error, true);
+                        *pending = Some(entry);
+                        return Some(Err(error));
+                    }
+                    entry
+                }
+            }
+        };
+        match filter.select(entry) {
+            Ok(None) => {}
+            Ok(Some(entry)) => return Some(Ok(entry)),
+            Err(error) => return Some(Err(error)),
+        }
+    }
+}
+
+struct OutputBatch<'a> {
+    sender: &'a SyncSender<Vec<Event>>,
+    events: Vec<Event>,
+    capacity: usize,
+}
+
+impl OutputBatch<'_> {
+    fn push(&mut self, event: Event) -> bool {
+        if self.events.capacity() == 0 {
+            self.events.reserve_exact(self.capacity);
+        }
+        self.events.push(event);
+        self.events.len() < self.capacity || self.flush()
+    }
+
+    fn flush(&mut self) -> bool {
+        self.events.is_empty() || self.sender.send(std::mem::take(&mut self.events)).is_ok()
+    }
+}
+
+impl Drop for OutputBatch<'_> {
+    fn drop(&mut self) {
+        self.flush();
+    }
+}
+
+fn start_parallel(
+    mut builder: WalkBuilder,
+    filter: Filter,
+    threads: usize,
+    batch: usize,
+) -> Result<Parallel, Diagnostic> {
+    let (sender, receiver) = mpsc::sync_channel(RESULT_QUEUE / batch);
+    let coordinator = std::thread::Builder::new()
+        .name("kujo-find".into())
+        .spawn(move || {
+            builder.threads(threads).parallel_streaming(true);
+            builder.build_parallel().run(|| {
+                let mut output =
+                    OutputBatch { sender: &sender, events: Vec::new(), capacity: batch };
+                let filter = &filter;
+                Box::new(move |entry| {
+                    let entry: DirEntry = match entry {
+                        Ok(entry) => entry,
+                        Err(error) => {
+                            return if output.push(Err(Diagnostic::from_walk(&error, false))) {
+                                WalkState::Continue
+                            } else {
+                                WalkState::Quit
+                            };
+                        }
+                    };
+                    if let Some(error) = entry.error() {
+                        if !output.push(Err(Diagnostic::from_walk(error, true))) {
+                            return WalkState::Quit;
+                        }
+                    }
+                    if let Some(event) = filter.select(entry).transpose() {
+                        if !output.push(event) {
+                            return WalkState::Quit;
+                        }
+                    }
+                    WalkState::Continue
+                })
+            });
+        })
+        .map_err(|error| Diagnostic::new(ErrorCode::Io, error))?;
+    Ok(Parallel {
+        receiver: Some(receiver),
+        buffered: Vec::new().into_iter(),
+        coordinator: Some(coordinator),
+    })
+}
+
+fn prepare(
+    mut options: Options,
+    budget: &Arc<Budget>,
+) -> Result<(WalkBuilder, Options), Diagnostic> {
+    if options.roots.is_empty()
+        || options.roots.len() > MAX_ROOTS
+        || options.patterns.len() + options.extensions.len() + options.exclusions.len() > MAX_ROOTS
+        || options
+            .patterns
+            .iter()
+            .chain(&options.extensions)
+            .chain(&options.exclusions)
+            .try_fold(0usize, |sum, part| sum.checked_add(part.len()))
+            .is_none_or(|bytes| bytes > MAX_PATTERN_BYTES)
+        || !(1..=32).contains(&options.threads)
+        || options.max_depth.is_some_and(|depth| options.min_depth > depth.max(1))
+        || options.pattern_kind == PatternKind::Glob
+            && options.patterns.iter().any(|pattern| pattern.len() > 16 << 10)
+    {
+        return Err(Diagnostic::invalid(
+            "invalid root count, filter size, thread count or depth range",
+        ));
+    }
+    let confined = options.confined_to.is_some();
+    if let Some(anchor) = &options.confined_to {
+        if options.follow {
+            return Err(Diagnostic::invalid("confined discovery requires follow=false"));
+        }
+        let anchor = fs::canonicalize(anchor).map_err(|err| Diagnostic::from_io(err, anchor))?;
+        for root in &mut options.roots {
+            let path = if root.is_absolute() { root.clone() } else { anchor.join(&root) };
+            let canonical =
+                fs::canonicalize(&path).map_err(|err| Diagnostic::from_io(err, &path))?;
+            if !canonical.starts_with(&anchor) {
+                return Err(Diagnostic::new(
+                    ErrorCode::OutsideRoot,
+                    "search root leaves confinement",
+                )
+                .at(&path));
+            }
+            *root = canonical;
+        }
+    }
+    if options.threads > 1 && !options.sorted {
+        if options.max_depth.is_some_and(|depth| depth > PARALLEL_MAX_DEPTH) {
+            return Err(Diagnostic::invalid("depth beyond 256 requires threads=1"));
+        }
+        options.max_depth = Some(options.max_depth.unwrap_or(PARALLEL_MAX_DEPTH));
+    }
+    let walk = WalkOptions {
+        hidden: options.hidden,
+        follow: options.follow,
+        ignore: options.ignore && !confined,
+        ignore_vcs: options.vcs_ignore,
+        require_git: options.require_git,
+        one_file_system: options.one_file_system,
+        max_depth: options.max_depth,
+        globs: options.exclusions.iter().map(|glob| (format!("!{glob}"), false)).collect(),
+        ..WalkOptions::default()
+    };
+    let (mut builder, _) = prepare_walk_for(
+        &options.roots,
+        &walk,
+        ".fdignore",
+        options.roots.first().map(PathBuf::as_path),
+    )
+    .map_err(Diagnostic::invalid)?;
+    builder.keep_broken_links(true);
+    let budget = budget.clone();
+    builder.stop_when(move || budget.step());
+    Ok((builder, options))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn matcher_handles_newlines_and_unicode_smart_case() {
+        let pattern =
+            Pattern::compile(r"^été.x$", PatternKind::Regex, Case::Smart, 1 << 20).unwrap();
+        assert!(pattern.matches(OsStr::new("ÉTÉ\nx")));
+        let pattern = Pattern::compile("ÉTÉ", PatternKind::Fixed, Case::Smart, 1 << 20).unwrap();
+        assert!(!pattern.matches(OsStr::new("été")));
+    }
+
+    #[test]
+    fn glob_respects_separators_and_size_bounds_are_inclusive() {
+        let pattern =
+            Pattern::compile("a/*.rs", PatternKind::Glob, Case::Sensitive, 1 << 20).unwrap();
+        assert!(pattern.matches(OsStr::new("a/b.rs")));
+        assert!(!pattern.matches(OsStr::new("a/nested/b.rs")));
+        assert!(Size::AtLeast(4).matches(4));
+        assert!(Size::AtMost(4).matches(4));
+        assert!(!Size::Exact(4).matches(5));
+    }
+}

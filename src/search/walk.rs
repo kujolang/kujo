@@ -145,12 +145,21 @@ fn prepare_walk(
     roots: &[PathBuf],
     options: &WalkOptions,
 ) -> Result<(WalkBuilder, Vec<WalkDiagnostic>), String> {
+    prepare_walk_for(roots, options, ".rgignore", None)
+}
+
+pub(crate) fn prepare_walk_for(
+    roots: &[PathBuf],
+    options: &WalkOptions,
+    custom_ignore: &str,
+    override_base: Option<&Path>,
+) -> Result<(WalkBuilder, Vec<WalkDiagnostic>), String> {
     let cwd = std::env::current_dir()
         .map_err(|error| format!("cannot get current directory: {error}"))?;
     let overrides = if options.globs.is_empty() {
         None
     } else {
-        let mut overrides = OverrideBuilder::new(&cwd);
+        let mut overrides = OverrideBuilder::new(override_base.unwrap_or(&cwd));
         for (glob, case_insensitive) in &options.globs {
             overrides.case_insensitive(*case_insensitive).map_err(|error| error.to_string())?;
             overrides.add(glob).map_err(|error| error.to_string())?;
@@ -190,7 +199,7 @@ fn prepare_walk(
         builder.types(types(options)?);
     }
     if options.ignore && options.ignore_dot {
-        builder.add_custom_ignore_filename(".rgignore");
+        builder.add_custom_ignore_filename(custom_ignore);
     }
     if options.sorted {
         builder.sort_by_file_name(|a, b| a.cmp(b));

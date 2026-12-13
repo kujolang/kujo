@@ -24,6 +24,26 @@ use crate::{
     pathutil::{is_file_name, strip_prefix},
 };
 
+fn open_regular(path: impl AsRef<Path>) -> std::io::Result<File> {
+    let path = path.as_ref();
+    #[cfg(unix)]
+    let file = {
+        use rustix::fs::{Mode, OFlags, open};
+        File::from(open(path, OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC, Mode::empty())?)
+    };
+    #[cfg(not(unix))]
+    let file = {
+        if !std::fs::metadata(path)?.is_file() {
+            return Err(std::io::Error::other("expected a regular ignore file"));
+        }
+        File::open(path)?
+    };
+    if !file.metadata()?.is_file() {
+        return Err(std::io::Error::other("expected a regular ignore file"));
+    }
+    Ok(file)
+}
+
 /// Glob represents a single glob in a gitignore file.
 ///
 /// This is used to report information about the highest precedent glob that
@@ -480,47 +500,77 @@ impl GitignoreBuilder {
         self.add_scoped(path.as_ref(), None)
     }
 
-    pub(crate) fn add_scoped(&mut self, path: &Path, first_component: Option<&str>) -> Option<Error> {
-        let file = match File::open(path) {
+    pub(crate) fn add_scoped(
+        &mut self,
+        path: &Path,
+        first_component: Option<&str>,
+    ) -> Option<Error> {
+        let file = match open_regular(path) {
             Err(err) => return Some(Error::Io(err).with_path(path)),
             Ok(file) => file,
         };
         log::debug!("opened gitignore file: {}", path.display());
-        let mut rdr = BufReader::new(file);
+        const MAX_IGNORE_BYTES: u64 = 8 << 20;
+        const MAX_IGNORE_LINES: u64 = 65_536;
+        let mut rdr = BufReader::new(file.take(MAX_IGNORE_BYTES + 1));
         let source = Arc::<Path>::from(path);
         let mut errs = PartialErrorBuilder::default();
+        let mut suppressed_errors = 0u64;
         let mut buffer = String::new();
         for lineno in 1.. {
             buffer.clear();
-            match rdr.read_line(&mut buffer) {
-                Ok(0) => break,
-                Ok(_) => (),
-                Err(err) => {
-                    let kind = err.kind();
+            let line = rdr.read_line(&mut buffer);
+            if matches!(line, Ok(0)) {
+                break;
+            }
+            if rdr.get_ref().limit() + rdr.buffer().len() as u64 == 0 || lineno > MAX_IGNORE_LINES {
+                errs.push(
+                    Error::Io(std::io::Error::new(
+                        ErrorKind::InvalidData,
+                        "ignore file exceeds the byte or line limit",
+                    ))
+                    .tagged(path, lineno),
+                );
+                break;
+            }
+            if let Err(err) = line {
+                let kind = err.kind();
+                if errs.0.len() < 16 {
                     errs.push(Error::Io(err).tagged(path, lineno));
-                    if kind == ErrorKind::InvalidData {
-                        continue;
-                    }
-                    break;
+                } else {
+                    suppressed_errors += 1;
                 }
+                if kind == ErrorKind::InvalidData {
+                    continue;
+                }
+                break;
             }
             // Match the line terminators stripped by BufRead::lines.
-            let line = buffer.strip_suffix('\n').map_or(buffer.as_str(), |line| {
-                line.strip_suffix('\r').unwrap_or(line)
-            });
-            let line = if lineno == 1 {
-                line.trim_start_matches('\u{feff}')
-            } else {
-                line
-            };
+            let line = buffer
+                .strip_suffix('\n')
+                .map_or(buffer.as_str(), |line| line.strip_suffix('\r').unwrap_or(line));
+            let line = if lineno == 1 { line.trim_start_matches('\u{feff}') } else { line };
             if let Some(component) = first_component {
                 if !self.case_insensitive && unrelated_anchored_literal(line, component) {
                     continue;
                 }
             }
             if let Err(err) = self.add_rule(Some(source.clone()), line) {
-                errs.push(err.tagged(path, lineno));
+                if errs.0.len() < 16 {
+                    errs.push(err.tagged(path, lineno));
+                } else {
+                    suppressed_errors += 1;
+                }
             }
+        }
+        if suppressed_errors > 0 {
+            errs.push(
+                Error::Io(std::io::Error::new(
+                    ErrorKind::InvalidData,
+                    format!("{suppressed_errors} additional invalid ignore rules"),
+                ))
+                .with_path(path),
+            );
         }
         errs.into_error_option()
     }
@@ -707,7 +757,7 @@ fn gitconfig_global_env_contents() -> Option<Vec<u8>> {
     if path.as_os_str().is_empty() {
         return None;
     }
-    let mut file = BufReader::new(File::open(path).ok()?);
+    let mut file = BufReader::new(open_regular(path).ok()?);
     let mut contents = vec![];
     file.read_to_end(&mut contents).ok().map(|_| contents)
 }
@@ -720,7 +770,7 @@ fn gitconfig_system_contents() -> Option<Vec<u8>> {
         .map(PathBuf::from)
         .filter(|x| !x.as_os_str().is_empty())
         .unwrap_or_else(|| PathBuf::from("/etc/gitconfig"));
-    let mut file = BufReader::new(File::open(path).ok()?);
+    let mut file = BufReader::new(open_regular(path).ok()?);
     let mut contents = vec![];
     file.read_to_end(&mut contents).ok().map(|_| contents)
 }
@@ -729,7 +779,7 @@ fn gitconfig_system_contents() -> Option<Vec<u8>> {
 /// the user's home directory.
 fn gitconfig_home_contents() -> Option<Vec<u8>> {
     let home = home_dir()?;
-    let mut file = BufReader::new(File::open(home.join(".gitconfig")).ok()?);
+    let mut file = BufReader::new(open_regular(home.join(".gitconfig")).ok()?);
     let mut contents = vec![];
     file.read_to_end(&mut contents).ok().map(|_| contents)
 }
@@ -742,7 +792,7 @@ fn gitconfig_xdg_contents() -> Option<Vec<u8>> {
         .filter(|x| !x.as_os_str().is_empty())
         .or_else(|| home_dir().map(|p| p.join(".config")))
         .map(|x| x.join("git/config"))?;
-    let mut file = BufReader::new(File::open(path).ok()?);
+    let mut file = BufReader::new(open_regular(path).ok()?);
     let mut contents = vec![];
     file.read_to_end(&mut contents).ok().map(|_| contents)
 }

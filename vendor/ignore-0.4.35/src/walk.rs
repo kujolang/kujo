@@ -519,6 +519,9 @@ pub struct WalkBuilder {
     threads: usize,
     skip: Option<Arc<Handle>>,
     filter: Option<Filter>,
+    stop: Option<Stop>,
+    keep_broken_links: bool,
+    streaming: bool,
     /// The directory that gitignores should be interpreted relative to.
     ///
     /// Usually this is the directory containing the gitignore file. But in
@@ -541,6 +544,8 @@ enum Sorter {
 
 #[derive(Clone)]
 struct Filter(Arc<dyn Fn(&DirEntry) -> bool + Send + Sync + 'static>);
+
+type Stop = Arc<dyn Fn() -> bool + Send + Sync + 'static>;
 
 impl std::fmt::Debug for WalkBuilder {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -592,6 +597,9 @@ impl WalkBuilder {
             threads: 0,
             skip: None,
             filter: None,
+            stop: None,
+            keep_broken_links: false,
+            streaming: false,
             global_gitignores_relative_to: OnceLock::new(),
         }
     }
@@ -662,6 +670,8 @@ impl WalkBuilder {
             max_filesize: self.max_filesize,
             skip: self.skip.clone(),
             filter: self.filter.clone(),
+            stop: self.stop.clone(),
+            keep_broken_links: self.keep_broken_links,
         }
     }
 
@@ -715,6 +725,27 @@ impl WalkBuilder {
             .collect()
     }
 
+    /// Poll during traversal, including when an entry is later ignored.
+    /// The predicate may be called concurrently and must remain true once stopped.
+    pub fn stop_when(&mut self, stop: impl Fn() -> bool + Send + Sync + 'static) -> &mut Self {
+        self.stop = Some(Arc::new(stop));
+        self
+    }
+
+    /// Return dangling symlinks as symlink entries when following links.
+    pub fn keep_broken_links(&mut self, enabled: bool) -> &mut Self {
+        self.keep_broken_links = enabled;
+        self
+    }
+
+    /// Stream parallel entries from readdir and bound each worker's queued work.
+    /// When a queue grows, the worker descends inline up to the configured
+    /// depth limit. Streaming limits the traversal to at most 256 levels.
+    pub fn parallel_streaming(&mut self, streaming: bool) -> &mut Self {
+        self.streaming = streaming;
+        self
+    }
+
     /// Build a new `WalkParallel` iterator.
     ///
     /// Note that this *doesn't* return something that implements `Iterator`.
@@ -725,7 +756,11 @@ impl WalkBuilder {
         WalkParallel {
             paths: self.paths.clone().into_iter(),
             ig_root,
-            max_depth: self.max_depth,
+            max_depth: if self.streaming {
+                Some(self.max_depth.unwrap_or(256).min(256))
+            } else {
+                self.max_depth
+            },
             min_depth: self.min_depth,
             max_filesize: self.max_filesize,
             follow_links: self.follow_links,
@@ -733,6 +768,9 @@ impl WalkBuilder {
             threads: self.threads,
             skip: self.skip.clone(),
             filter: self.filter.clone(),
+            stop: self.stop.clone(),
+            keep_broken_links: self.keep_broken_links,
+            streaming: self.streaming,
         }
     }
 
@@ -1155,6 +1193,8 @@ pub struct Walk {
     max_filesize: Option<u64>,
     skip: Option<Arc<Handle>>,
     filter: Option<Filter>,
+    stop: Option<Stop>,
+    keep_broken_links: bool,
 }
 
 impl Walk {
@@ -1223,6 +1263,11 @@ impl Iterator for Walk {
     #[inline(always)]
     fn next(&mut self) -> Option<Result<DirEntry, Error>> {
         loop {
+            if self.stop.as_ref().is_some_and(|stop| stop()) {
+                self.it = None;
+                self.its = Vec::new().into_iter();
+                return None;
+            }
             let ev = match self.it.as_mut().and_then(|it| it.next()) {
                 Some(ev) => ev,
                 None => {
@@ -1258,10 +1303,21 @@ impl Iterator for Walk {
                         });
                         if let Some(link) = link {
                             let link = DirEntry::new_raw(link, None);
-                            if link.path_is_symlink()
-                                && should_skip_entry(&self.ig, &link)
-                            {
-                                continue;
+                            if link.path_is_symlink() {
+                                if should_skip_entry(&self.ig, &link) {
+                                    continue;
+                                }
+                                if self.keep_broken_links
+                                    && err.io_error().is_some_and(|cause| {
+                                        cause.kind() == std::io::ErrorKind::NotFound
+                                    })
+                                {
+                                    match self.skip_entry(&link) {
+                                        Ok(false) => return Some(Ok(link)),
+                                        Ok(true) => continue,
+                                        Err(err) => return Some(Err(err)),
+                                    }
+                                }
                             }
                         }
                     }
@@ -1469,6 +1525,9 @@ pub struct WalkParallel {
     threads: usize,
     skip: Option<Arc<Handle>>,
     filter: Option<Filter>,
+    stop: Option<Stop>,
+    keep_broken_links: bool,
+    streaming: bool,
 }
 
 impl WalkParallel {
@@ -1527,7 +1586,7 @@ impl WalkParallel {
                             }
                         }
                     };
-                    match DirEntryRaw::from_path(0, path, false) {
+                    match DirEntryRaw::from_path(0, path, self.streaming) {
                         Ok(dent) => {
                             (DirEntry::new_raw(dent, None), root_device)
                         }
@@ -1569,6 +1628,9 @@ impl WalkParallel {
                 follow_links: self.follow_links,
                 skip: self.skip.clone(),
                 filter: self.filter.clone(),
+                stop: self.stop.clone(),
+                keep_broken_links: self.keep_broken_links,
+                streaming: self.streaming,
             })
             .collect();
         std::thread::scope(|scope| {
@@ -1841,6 +1903,9 @@ struct Worker<'s> {
     /// A predicate applied to dir entries. If true, the entry and all
     /// children will be skipped.
     filter: Option<Filter>,
+    stop: Option<Stop>,
+    keep_broken_links: bool,
+    streaming: bool,
 }
 
 impl<'s> Worker<'s> {
@@ -1857,6 +1922,9 @@ impl<'s> Worker<'s> {
     }
 
     fn run_one(&mut self, mut work: Work) -> WalkState {
+        if self.streaming && self.stop.as_ref().is_some_and(|stop| stop()) {
+            return WalkState::Quit;
+        }
         let should_visit = self
             .min_depth
             .map(|min_depth| work.dent.depth() >= min_depth)
@@ -1901,6 +1969,10 @@ impl<'s> Worker<'s> {
         // In that case we still want to provide the closure with a valid
         // entry before passing the error value.
         let depth = work.dent.depth();
+        if self.streaming {
+            let visit_children = descend && self.max_depth.is_none_or(|m| depth < m);
+            return self.run_streaming_directory(work, should_visit, visit_children);
+        }
         let readdir = if descend && self.max_depth.is_none_or(|m| depth < m) {
             Some(work.read_dir())
         } else {
@@ -1948,6 +2020,51 @@ impl<'s> Worker<'s> {
         WalkState::Continue
     }
 
+    fn run_streaming_directory(
+        &mut self,
+        mut work: Work,
+        should_visit: bool,
+        visit_children: bool,
+    ) -> WalkState {
+        let depth = work.dent.depth();
+        let entries = visit_children.then(|| fs::read_dir(work.dent.path()));
+        if entries.as_ref().is_some_and(Result::is_ok) {
+            work.add_ignore();
+        }
+        // Retain a path only when an I/O diagnostic needs the directory name.
+        let directory = work.dent.path().to_path_buf();
+        if should_visit {
+            let state = self.visitor.visit(Ok(work.dent));
+            if !state.is_continue() {
+                return state;
+            }
+        }
+        let Some(entries) = entries else { return WalkState::Continue };
+        let entries = match entries {
+            Ok(entries) => entries,
+            Err(err) => {
+                return self
+                    .visitor
+                    .visit(Err(Error::from(err).with_path(directory).with_depth(depth)));
+            }
+        };
+        for result in entries {
+            if self.wake.is_stopped() || self.stop.as_ref().is_some_and(|stop| stop()) {
+                return WalkState::Quit;
+            }
+            let state = match result {
+                Ok(entry) => self.generate_work(&work.ignore, depth + 1, work.root_device, entry),
+                Err(err) => self
+                    .visitor
+                    .visit(Err(Error::from(err).with_path(&directory).with_depth(depth + 1))),
+            };
+            if state.is_quit() {
+                return state;
+            }
+        }
+        WalkState::Continue
+    }
+
     /// Decides whether to submit the given directory entry as a file to
     /// search.
     ///
@@ -1979,6 +2096,14 @@ impl<'s> Worker<'s> {
             let path = dent.path().to_path_buf();
             dent = match DirEntryRaw::from_path(depth, path, true) {
                 Ok(dent) => DirEntry::new_raw(dent, None),
+                Err(err)
+                    if self.keep_broken_links
+                        && err
+                            .io_error()
+                            .is_some_and(|cause| cause.kind() == std::io::ErrorKind::NotFound) =>
+                {
+                    dent
+                }
                 Err(err) => {
                     // The link can't be followed, but if the ignore rules
                     // match the link itself, it must not be reported.
@@ -2025,11 +2150,18 @@ impl<'s> Worker<'s> {
                 false
             };
         if !should_skip_filesize && !should_skip_filtered {
-            self.send(Work {
-                dent,
-                ignore: ig.clone(),
-                root_device,
-            });
+            if self.streaming && !dent.is_dir() {
+                return if self.min_depth.is_none_or(|min| depth >= min) {
+                    self.visitor.visit(Ok(dent))
+                } else {
+                    WalkState::Continue
+                };
+            }
+            let work = Work { dent, ignore: ig.clone(), root_device };
+            if self.streaming && self.stack.deque.len() >= 64 {
+                return self.run_one(work);
+            }
+            self.send(work);
         }
         WalkState::Continue
     }

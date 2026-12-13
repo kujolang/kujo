@@ -15,6 +15,7 @@ pub mod compiler;
 pub mod doc_generator;
 pub mod docgen;
 pub mod errors;
+pub mod find;
 pub mod formatter;
 pub mod http_request_utils;
 pub mod interpreter;

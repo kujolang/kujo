@@ -103,3 +103,7 @@ version = "0.5.15"
 
 [target."cfg(windows)".dependencies.winapi-util]
 version = "0.1.2"
+
+[target."cfg(unix)".dependencies.rustix]
+version = "1"
+features = ["fs"]

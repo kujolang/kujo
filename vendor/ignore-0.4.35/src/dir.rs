@@ -1144,7 +1144,16 @@ fn create_gitignore_with_scope<T: AsRef<OsStr>>(
         //
         // For more details: https://github.com/BurntSushi/ripgrep/pull/1381
         if cfg!(windows) || gipath.exists() {
-            errs.maybe_push_ignore_io(builder.add_scoped(&gipath, scope));
+            let error = builder.add_scoped(&gipath, scope);
+            if error
+                .as_ref()
+                .and_then(Error::io_error)
+                .is_some_and(|cause| cause.kind() == std::io::ErrorKind::InvalidData)
+            {
+                errs.maybe_push(error);
+            } else {
+                errs.maybe_push_ignore_io(error);
+            }
         }
     }
     let gi = match builder.into_matcher() {

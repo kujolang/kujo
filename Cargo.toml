@@ -30,7 +30,13 @@ name = "rg"
 path = "src/bin/rg.rs"
 required-features = ["search-rg"]
 
+[[bin]]
+name = "fd"
+path = "src/bin/fd.rs"
+required-features = ["find-fd"]
+
 [features]
+find-fd = []
 search-rg = []
 search-pcre2 = ["dep:pcre2"]
 default = ["runtime-db", "runtime-image", "runtime-pdf", "runtime-archive", "runtime-network", "runtime-jit"]
@@ -68,6 +74,7 @@ regex-syntax = "0.8"
 pcre2 = { version = "0.2.11", optional = true }
 aho-corasick = "1.1"
 memchr = "2"
+globset = "=0.4.22"
 ignore = "=0.4.35"
 encoding_rs_io = "0.1.7"
 lexopt = "0.3"

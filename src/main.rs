@@ -17,6 +17,7 @@ mod doc_generator;
 mod docgen;
 mod ecosystem_golden_path;
 mod errors;
+mod find;
 mod formatter;
 mod http_request_utils;
 mod interpreter;
@@ -224,6 +225,8 @@ struct FastRunCli {
 enum Commands {
     /// Search files using the native Kujo search engine
     Grep,
+    /// Discover files and directories using the native Kujo discovery engine
+    Find,
     /// Upgrade the standalone runtime from official stable GitHub releases
     Upgrade {
         #[arg(value_parser = upgrade::parse_version)]
@@ -1310,6 +1313,7 @@ fn is_known_cli_subcommand(name: &str) -> bool {
         name,
         "run"
             | "grep"
+            | "find"
             | "upgrade"
             | "mcp"
             | "check"
@@ -1380,8 +1384,10 @@ fn parse_fast_run_cli() -> Option<Cli> {
 
 fn main() -> std::process::ExitCode {
     let mut args = std::env::args_os().skip(1);
-    if args.next().as_deref() == Some(std::ffi::OsStr::new("grep")) {
-        return search::cli(args, "kujo grep");
+    match args.next().as_deref() {
+        Some(command) if command == "grep" => return search::cli(args, "kujo grep"),
+        Some(command) if command == "find" => return find::cli(args, "kujo find"),
+        _ => {}
     }
 
     let fast_run_cli = parse_fast_run_cli();
@@ -1445,6 +1451,12 @@ async fn async_main(cli: Option<Cli>) {
     let command = cli.command.unwrap();
 
     match command {
+        Commands::Find => {
+            let code = find::cli(std::iter::empty(), "kujo find");
+            if code != std::process::ExitCode::SUCCESS {
+                std::process::exit(2);
+            }
+        }
         Commands::Grep => {
             let code = search::cli(std::iter::empty(), "kujo grep");
             if code != std::process::ExitCode::SUCCESS {
