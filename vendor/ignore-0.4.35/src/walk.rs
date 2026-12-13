@@ -2993,10 +2993,13 @@ mod tests {
         for publish in [true, false] {
             let wake = Arc::new(WorkerWake::new(2));
             let make_worker = |stack| Worker {
+                ignore_path: Default::default(),
+                #[cfg(target_os = "linux")]
+                linux_buffers: Default::default(),
                 visitor: Box::new(FnVisitorImp {
                     visitor: Box::new(|_| WalkState::Continue),
                 }),
-                stack,
+                stack: super::WorkerStack::Parallel(stack),
                 wake: wake.clone(),
                 max_depth: None,
                 min_depth: None,
@@ -3004,10 +3007,19 @@ mod tests {
                 follow_links: false,
                 skip: None,
                 filter: None,
+                stop: None,
+                keep_broken_links: false,
+                #[cfg(target_os = "linux")]
+                serial_frontier: None,
+                #[cfg(target_os = "linux")]
+                leaf_filter: None,
+                #[cfg(target_os = "linux")]
+                leaf_parts: false,
+                streaming: false,
             };
             let mut stacks = Stack::new_for_each_thread(2, vec![]).into_iter();
             let mut parked = make_worker(stacks.next().unwrap());
-            let producer = make_worker(stacks.next().unwrap());
+            let mut producer = make_worker(stacks.next().unwrap());
             thread::scope(|scope| {
                 let (done, result) = mpsc::channel();
                 scope.spawn(move || {
