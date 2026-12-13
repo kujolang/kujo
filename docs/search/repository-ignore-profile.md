@@ -34,6 +34,7 @@ setting to extension-gated ignore globs. A separate serial-feed worker
 prototype improved some repo medians on Intel macOS and raised the dense
 four-thread median. The profiles still show timed idle waits in the
 parallel walker.
+The [worker wakeup follow-up](worker-wake.md) measures the switch to work-triggered wakeups.
 
 [Profile counts and local samples](evidence/repository-profile-intel-macos.json) · [Vendored dependency provenance](../../vendor/globset-0.4.22/README.kujo.md)
 
