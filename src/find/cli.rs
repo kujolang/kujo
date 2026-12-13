@@ -405,14 +405,18 @@ fn run_cli_args<const STREAM_ONLY: bool>(args: Args, name: &'static str, json_er
         return 2;
     }
     let quiet = args.quiet;
-    let stdout = io::stdout();
     let color = !quiet
         && !args.print0
         && (matches!(args.color, Color::Always)
             || matches!(args.color, Color::Auto)
-                && stdout.is_terminal()
+                && io::stdout().is_terminal()
                 && std::env::var_os("NO_COLOR").is_none());
     let capacity = if quiet { 0 } else { 64 * 1024 };
+    let stdout = FindStdout {
+        stdout: None,
+        #[cfg(unix)]
+        raw: args.print0 && !args.json,
+    };
     let mut output = BufWriter::with_capacity(capacity, stdout);
     let result = run::<STREAM_ONLY>(args, &mut output, color).and_then(|status| {
         if !quiet {
@@ -709,6 +713,38 @@ pub(crate) fn unix_millis(time: SystemTime) -> i64 {
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or_else(|err| -(err.duration().as_millis() as i128), |span| span.as_millis() as i128);
     millis.clamp(i64::MIN as i128, i64::MAX as i128) as i64
+}
+
+// NUL-delimited records are binary. On Unix, bypass stdout's line buffer
+// so batches go through a single buffering layer even when paths contain newlines.
+struct FindStdout {
+    stdout: Option<io::Stdout>,
+    #[cfg(unix)]
+    raw: bool,
+}
+
+impl Write for FindStdout {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        #[cfg(unix)]
+        let first_write = self.stdout.is_none();
+        let stdout = self.stdout.get_or_insert_with(io::stdout);
+        #[cfg(unix)]
+        if self.raw {
+            if first_write {
+                stdout.flush()?;
+            }
+            return rustix::io::write(&*stdout, bytes).map_err(Into::into);
+        }
+        stdout.write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        #[cfg(unix)]
+        if self.raw {
+            return Ok(());
+        }
+        self.stdout.as_mut().map_or(Ok(()), Write::flush)
+    }
 }
 
 // Workers render complete records locally and serialize only the bounded writes.
