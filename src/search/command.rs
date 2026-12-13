@@ -19,8 +19,8 @@ use serde_json::{json, Value};
 use super::args::{self, Action, BufferMode, Case, Config, Output, SortKey};
 use super::input;
 use super::scan::{
-    scan, scan_literal_count, scan_literal_runs, scan_selection, MatchCase, Matcher,
-    PatternOptions, Record, RegexLimits, ScanOptions,
+    scan, scan_literal_count, scan_literal_existence, scan_literal_runs, scan_selection, MatchCase,
+    Matcher, PatternOptions, Record, RegexLimits, ScanOptions,
 };
 use super::walk::{type_definitions, walk, walk_parallel, SearchFile, WalkDiagnostic, WalkOptions};
 use super::Context;
@@ -1050,11 +1050,27 @@ fn search_file(
         && !config.trim
         && !format.heading
         && !format.line_buffered;
+    let literal_existence = if existence_only
+        && !needs_matches
+        && !convert_binary
+        && !config.invert
+        && !config.null_data
+        && !config.crlf
+        && !config.stop_on_nonmatch
+        && !config.passthru
+    {
+        matcher.short_literal()
+    } else {
+        None
+    };
     let scanned = input::with_cli_reader(
         &mut source,
         config.encoding.as_deref(),
         config.max_bytes,
         |reader| {
+            if let Some(finder) = literal_existence {
+                return scan_literal_existence(reader, finder, options.skip_binary);
+            }
             let reader = input::BinaryReader::new(reader, binary_records, &binary_offset);
             if plain_output {
                 use std::ops::ControlFlow::{Break, Continue};
@@ -1183,7 +1199,7 @@ fn search_file(
         }
         Err(error) => return Err(error),
     };
-    if counts_only && !existence_only && !config.passthru {
+    if literal_existence.is_some() || counts_only && !existence_only && !config.passthru {
         matched_lines = scanned.matched_lines;
         matches = scanned.matches;
     }

@@ -4,9 +4,9 @@ use std::ops::{ControlFlow, Range};
 
 use aho_corasick::{AhoCorasick, MatchKind};
 use memchr::{memchr, memchr_iter, memmem};
-use regex_automata::{meta::Regex, Input};
+use regex_automata::{Input, meta::Regex};
 use regex_syntax::ast::{self, Ast, ClassSetItem};
-use regex_syntax::hir::{literal::Extractor, translate::TranslatorBuilder, HirKind};
+use regex_syntax::hir::{HirKind, literal::Extractor, translate::TranslatorBuilder};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum MatchCase {
@@ -394,6 +394,15 @@ impl Matcher {
             }
             (matcher.first(bytes).is_some(), false)
         })
+    }
+
+    /// The file-listing printer needs only the existence of a selected record.
+    /// A bounded overlap suffices for one literal that cannot span newlines.
+    pub(super) fn short_literal(&self) -> Option<&memmem::Finder<'static>> {
+        let Engine::Literals { matcher: LiteralFinder::Single(finder), .. } = &self.engine else {
+            return None;
+        };
+        (!self.multiline && finder.needle().len() <= 64).then_some(finder)
     }
 
     fn supports_line_selection(&self) -> bool {
@@ -935,6 +944,60 @@ fn count_fixed_lines(finder: &memmem::Finder<'_>, mut bytes: &[u8]) -> u64 {
     count
 }
 
+/// Stop after one complete matching line. Until a newline or EOF, a
+/// matching tail remains provisional because a later chunk could be binary.
+pub(super) fn scan_literal_existence(
+    mut reader: impl BufRead,
+    finder: &memmem::Finder<'_>,
+    skip_binary: bool,
+) -> io::Result<ScanStats> {
+    let mut stats = ScanStats::default();
+    let mut overlap = [0; 128];
+    let mut trailing = 0;
+    let mut partial_match = false;
+    let keep = finder.needle().len() - 1;
+    loop {
+        let bytes = reader.fill_buf()?;
+        if bytes.is_empty() {
+            stats.matched_lines = u64::from(partial_match);
+            return Ok(stats);
+        }
+        if skip_binary {
+            if let Some(index) = memchr(0, bytes) {
+                stats.binary_offset = Some(stats.bytes + index as u64);
+                return Ok(stats);
+            }
+        }
+        if trailing != 0 {
+            let head = keep.min(bytes.len());
+            overlap[trailing..trailing + head].copy_from_slice(&bytes[..head]);
+            partial_match |= finder.find(&overlap[..trailing + head]).is_some();
+        }
+        let search_from = if partial_match { Some(0) } else { finder.find(bytes) };
+        if let Some(start) = search_from {
+            if let Some(end) = memchr(b'\n', &bytes[start..]) {
+                stats.matched_lines = 1;
+                stats.bytes += (start + end + 1) as u64;
+                return Ok(stats);
+            }
+            partial_match = true;
+            trailing = 0;
+        } else if bytes.len() >= keep {
+            trailing = keep;
+            overlap[..trailing].copy_from_slice(&bytes[bytes.len() - trailing..]);
+        } else {
+            let drop = (trailing + bytes.len()).saturating_sub(keep);
+            overlap.copy_within(drop..trailing, 0);
+            trailing -= drop;
+            overlap[trailing..trailing + bytes.len()].copy_from_slice(bytes);
+            trailing += bytes.len();
+        }
+        stats.bytes += bytes.len() as u64;
+        let length = bytes.len();
+        reader.consume(length);
+    }
+}
+
 fn scan_lines<const COLLECT_SPANS: bool, const TRACK_LINE_NUMBERS: bool, const COALESCE: bool>(
     mut reader: impl BufRead,
     matcher: &Matcher,
@@ -1312,6 +1375,41 @@ mod prefix_tests {
                             "{pattern:?} {:?} {skip_binary}",
                             &bytes[..length]
                         );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn literal_existence_preserves_binary_and_partial_record_boundaries() {
+        for pattern in ["a", "abc", "abcdabcd"] {
+            let matcher = Matcher::compile(&[pattern.into()], &PatternOptions::default()).unwrap();
+            let finder = matcher.short_literal().unwrap();
+            for suffix in ["", "\n", "\0", "\nother\0"] {
+                for body in ["", "a", "abc", "abcdabcd", "ab\ncdabcd"] {
+                    let source = format!("unused\nlong prefix {body}{suffix}");
+                    for capacity in 1..=source.len() {
+                        for skip_binary in [false, true] {
+                            let options = ScanOptions { skip_binary, ..ScanOptions::default() };
+                            let reader = || BufReader::with_capacity(capacity, source.as_bytes());
+                            let expected =
+                                scan_selection(reader(), &matcher, &options, false, |record| {
+                                    Ok(if record.selected {
+                                        ControlFlow::Break(())
+                                    } else {
+                                        ControlFlow::Continue(())
+                                    })
+                                })
+                                .unwrap();
+                            let actual =
+                                scan_literal_existence(reader(), finder, skip_binary).unwrap();
+                            assert_eq!(
+                                (actual.matched_lines, actual.binary_offset),
+                                (expected.matched_lines, expected.binary_offset),
+                                "{pattern:?} {source:?} {capacity} {skip_binary}"
+                            );
+                        }
                     }
                 }
             }
