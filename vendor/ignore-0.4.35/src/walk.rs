@@ -4,7 +4,7 @@ use std::{
     fs::{self, FileType, Metadata},
     io,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicBool, Ordering as AtomicOrdering},
+    sync::atomic::{AtomicBool, AtomicUsize, Ordering as AtomicOrdering},
     sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError},
 };
 
@@ -2075,10 +2075,11 @@ impl WorkerStack {
     }
 }
 
-/// Work publication, batch stealing and the transition to idle share a
-/// lock. Only local work removal runs outside that lock.
+/// Batch stealing and the transition to idle share a lock. A producer
+/// only takes it to wake an idle worker.
 struct WorkerWake {
-    idle: Mutex<usize>,
+    idle_lock: Mutex<()>,
+    idle_count: AtomicUsize,
     available: Condvar,
     threads: usize,
     stopped: AtomicBool,
@@ -2087,15 +2088,16 @@ struct WorkerWake {
 impl WorkerWake {
     fn new(threads: usize) -> WorkerWake {
         WorkerWake {
-            idle: Mutex::new(0),
+            idle_lock: Mutex::new(()),
+            idle_count: AtomicUsize::new(0),
             available: Condvar::new(),
             threads,
             stopped: AtomicBool::new(false),
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, usize> {
-        self.idle.lock().unwrap_or_else(PoisonError::into_inner)
+    fn lock(&self) -> MutexGuard<'_, ()> {
+        self.idle_lock.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     // Caller holds the idle lock.
@@ -2752,7 +2754,7 @@ impl<'s> Worker<'s> {
         }
 
         let mut idle = self.wake.lock();
-        *idle += 1;
+        self.wake.idle_count.fetch_add(1, AtomicOrdering::AcqRel);
         let result = loop {
             if self.wake.is_stopped() {
                 break None;
@@ -2760,7 +2762,7 @@ impl<'s> Worker<'s> {
             if let Some(work) = self.stack.pop_or_steal() {
                 break Some(work);
             }
-            if *idle == self.wake.threads {
+            if self.wake.idle_count.load(AtomicOrdering::Relaxed) == self.wake.threads {
                 self.wake.stop();
                 break None;
             }
@@ -2770,8 +2772,8 @@ impl<'s> Worker<'s> {
                 .wait(idle)
                 .unwrap_or_else(PoisonError::into_inner);
         };
-        *idle -= 1;
-        if result.is_some() && *idle != 0 {
+        let was_idle = self.wake.idle_count.fetch_sub(1, AtomicOrdering::AcqRel);
+        if result.is_some() && was_idle > 1 {
             // A batch steal may have made more work available here.
             self.wake.available.notify_one();
         }
@@ -2784,14 +2786,15 @@ impl<'s> Worker<'s> {
     }
 
     fn send(&mut self, work: Work) {
-        // Publish work before acquiring the idle lock. A worker entering
-        // sleep checks the queues while holding that lock, and workers
-        // already asleep are notified below. Deque growth stays off the
-        // shared lock.
         self.stack.push(work);
-        if self.wake.threads > 1 {
-            let notify = *self.wake.lock() != 0;
-            if notify {
+        // The read-modify-write publishes the push to a worker that marks
+        // itself idle afterward. If a worker is already idle, acquiring the
+        // lock prevents a notification between its queue check and sleep.
+        if self.wake.threads > 1
+            && self.wake.idle_count.fetch_or(0, AtomicOrdering::AcqRel) != 0
+        {
+            let _idle = self.wake.lock();
+            if self.wake.idle_count.load(AtomicOrdering::Relaxed) != 0 {
                 self.wake.available.notify_one();
             }
         }
@@ -3007,7 +3010,10 @@ mod tests {
             time::{Duration, Instant},
         };
 
-        for publish in [true, false] {
+        let transitions = [(true, true), (false, true)]
+            .into_iter()
+            .chain(std::iter::repeat_n((true, false), 16));
+        for (publish, wait_until_idle) in transitions {
             let wake = Arc::new(WorkerWake::new(2));
             let make_worker = |stack| Worker {
                 ignore_path: Default::default(),
@@ -3044,7 +3050,9 @@ mod tests {
                 });
                 let deadline = Instant::now() + Duration::from_secs(5);
                 let registered = loop {
-                    if *wake.lock() == 1 {
+                    if !wait_until_idle
+                        || wake.idle_count.load(super::AtomicOrdering::Acquire) == 1
+                    {
                         break true;
                     }
                     if Instant::now() >= deadline {
