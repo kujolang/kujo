@@ -146,19 +146,16 @@ impl Matcher {
         }
         let literals = options.fixed
             || patterns.iter().all(|pattern| !pattern.contains(regex_syntax::is_meta_character));
-        let mut expression = patterns
-            .iter()
-            .map(|pattern| {
-                let pattern = if options.fixed { regex::escape(pattern) } else { pattern.clone() };
-                format!("(?:{pattern})")
-            })
-            .collect::<Vec<_>>()
-            .join("|");
-        let mut parser = ast::parse::Parser::new();
-        let syntax = parser.parse(&expression).map_err(|error| error.to_string())?;
-        let insensitive = ast::visit(&syntax, LiteralFacts::default())?.ignore_case(options.case);
+        // A plain literal has no regex syntax to parse. Its Unicode case
+        // facts come directly from the pattern instead of a generated AST.
         if literals
-            && !insensitive
+            && match options.case {
+                MatchCase::Sensitive => true,
+                MatchCase::Insensitive => false,
+                MatchCase::Smart => {
+                    patterns.iter().any(|pattern| pattern.chars().any(char::is_uppercase))
+                }
+            }
             && !options.whole_line
             && !options.word
             && patterns.iter().all(|pattern| !pattern.is_empty())
@@ -183,6 +180,17 @@ impl Matcher {
             };
             return Ok(Engine::Literals { matcher, matches_terminator });
         }
+        let mut expression = patterns
+            .iter()
+            .map(|pattern| {
+                let pattern = if options.fixed { regex::escape(pattern) } else { pattern.clone() };
+                format!("(?:{pattern})")
+            })
+            .collect::<Vec<_>>()
+            .join("|");
+        let mut parser = ast::parse::Parser::new();
+        let syntax = parser.parse(&expression).map_err(|error| error.to_string())?;
+        let insensitive = ast::visit(&syntax, LiteralFacts::default())?.ignore_case(options.case);
         if options.whole_line {
             expression = format!("^(?:{expression})$");
         } else if options.word {
@@ -690,7 +698,7 @@ pub fn scan(
     if matcher.multiline {
         return scan_multiline(reader, matcher, options, visitor);
     }
-    scan_lines::<true>(reader, matcher, options, visitor)
+    scan_lines::<true, true>(reader, matcher, options, visitor)
 }
 
 /// An internal CLI path for outputs that need record selection without spans
@@ -699,6 +707,7 @@ pub(super) fn scan_selection(
     reader: impl BufRead,
     matcher: &Matcher,
     options: &ScanOptions,
+    track_line_numbers: bool,
     visitor: impl FnMut(Record<'_>) -> io::Result<ControlFlow<()>>,
 ) -> io::Result<ScanStats> {
     if !matcher.supports_line_selection() || options.max_submatches_per_record.is_some() {
@@ -707,10 +716,14 @@ pub(super) fn scan_selection(
     if options.max_matches == Some(0) {
         return Ok(ScanStats::default());
     }
-    scan_lines::<false>(reader, matcher, options, visitor)
+    if track_line_numbers {
+        scan_lines::<false, true>(reader, matcher, options, visitor)
+    } else {
+        scan_lines::<false, false>(reader, matcher, options, visitor)
+    }
 }
 
-fn scan_lines<const COLLECT_SPANS: bool>(
+fn scan_lines<const COLLECT_SPANS: bool, const TRACK_LINE_NUMBERS: bool>(
     mut reader: impl BufRead,
     matcher: &Matcher,
     options: &ScanOptions,
@@ -725,6 +738,10 @@ fn scan_lines<const COLLECT_SPANS: bool>(
             Ok(matcher.line_matches(bytes))
         }
     };
+    let can_skip = options.skip_unmatched_records && !options.invert && matcher.has_prefilter();
+    let exact_prefilter =
+        !COLLECT_SPANS && can_skip && matches!(matcher.engine, Engine::Literals { .. });
+    let misses_before_prefilter = if exact_prefilter { 4 } else { 8 };
     let mut stats = ScanStats::default();
     let mut pending = Vec::new();
     let mut spans = Vec::new();
@@ -756,14 +773,16 @@ fn scan_lines<const COLLECT_SPANS: bool>(
                 return Ok(stats);
             }
             pending.clear();
-            line += 1;
+            if TRACK_LINE_NUMBERS {
+                line += 1;
+            }
             cursor = end;
         }
-        let can_skip = options.skip_unmatched_records && !options.invert && matcher.has_prefilter();
         // Reuse the chunk prefilter after a run of misses. A match near the
         // beginning of a chunk should not make every later nonmatching line
         // pay for the matcher. Dense matches stay in the ordinary line loop.
         'records: loop {
+            let mut exact_hit = false;
             if can_skip {
                 let remainder = &buffer[cursor..];
                 let candidate = matcher.candidate_start(remainder);
@@ -771,12 +790,17 @@ fn scan_lines<const COLLECT_SPANS: bool>(
                 if let Some(end) = memchr::memrchr(options.terminator, &remainder[..start]) {
                     let skipped = &remainder[..=end];
                     stats.bytes += skipped.len() as u64;
-                    line += memchr_iter(options.terminator, skipped).count() as u64;
+                    if TRACK_LINE_NUMBERS {
+                        line += memchr_iter(options.terminator, skipped).count() as u64;
+                    }
                     cursor += skipped.len();
                 }
                 if candidate.is_none() {
                     break;
                 }
+                // Only a literal prefilter proves the selected record. A
+                // regex prefix remains a candidate until classified.
+                exact_hit = exact_prefilter;
             }
             let start = cursor;
             let mut misses = 0;
@@ -784,19 +808,22 @@ fn scan_lines<const COLLECT_SPANS: bool>(
                 memchr_iter(options.terminator, &buffer[start..]).map(|index| index + start + 1)
             {
                 let bytes = &buffer[cursor..end];
-                let matched = classify(bytes, &mut spans)?;
+                let matched = exact_hit || classify(bytes, &mut spans)?;
+                exact_hit = false;
                 if emit::<true>(bytes, &spans, matched, line, &mut stats, options, &mut visitor)?
                     .is_break()
                 {
                     return Ok(stats);
                 }
-                line += 1;
+                if TRACK_LINE_NUMBERS {
+                    line += 1;
+                }
                 cursor = end;
                 if matched {
                     misses = 0;
                 } else if can_skip {
                     misses += 1;
-                    if misses == 8 {
+                    if misses == misses_before_prefilter {
                         continue 'records;
                     }
                 }
@@ -991,7 +1018,7 @@ mod prefix_tests {
                         ..ScanOptions::default()
                     };
                     let stats = if use_selection {
-                        scan_selection(reader, &matcher, &options, visitor)
+                        scan_selection(reader, &matcher, &options, true, visitor)
                     } else {
                         scan(reader, &matcher, &options, visitor)
                     }

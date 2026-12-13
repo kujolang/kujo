@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Seek};
@@ -21,6 +21,11 @@ const SMALL_FILE_READ_AHEAD: usize = 8 * 1024;
 
 /// Buffer a byte stream with BOM detection or an explicitly selected encoding.
 pub fn reader(input: impl Read, encoding: Option<&str>) -> Result<impl BufRead, String> {
+    let builder = decoder_builder(encoding)?;
+    Ok(BufReader::with_capacity(BUFFER_CAPACITY, builder.build(input)))
+}
+
+fn decoder_builder(encoding: Option<&str>) -> Result<DecodeReaderBytesBuilder, String> {
     let mut builder = DecodeReaderBytesBuilder::new();
     builder.utf8_passthru(true).strip_bom(true).bom_override(true);
     match encoding {
@@ -34,7 +39,68 @@ pub fn reader(input: impl Read, encoding: Option<&str>) -> Result<impl BufRead, 
             builder.encoding(Some(codec));
         }
     }
-    Ok(BufReader::with_capacity(BUFFER_CAPACITY, builder.build(input)))
+    Ok(builder)
+}
+
+thread_local! {
+    static CLI_BUFFERS: RefCell<Option<CliBuffers>> = const { RefCell::new(None) };
+}
+
+struct CliBuffers {
+    scan_output: Vec<u8>,
+    decoder_input: Vec<u8>,
+}
+
+/// Borrow one initialized buffer pair per CLI worker. The scanner keeps
+/// the same decoder and logical chunk size as the general reader.
+pub(super) fn with_cli_reader<T>(
+    input: impl Read,
+    encoding: Option<&str>,
+    scan: impl FnOnce(&mut dyn BufRead) -> io::Result<T>,
+) -> io::Result<T> {
+    let builder = decoder_builder(encoding)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
+    CLI_BUFFERS.with(|buffers| {
+        let mut buffers = buffers.borrow_mut();
+        let CliBuffers { scan_output, decoder_input } = buffers.get_or_insert_with(|| CliBuffers {
+            scan_output: vec![0; BUFFER_CAPACITY],
+            decoder_input: vec![0; 8 * 1024],
+        });
+        let decoder = builder.build_with_buffer(input, decoder_input.as_mut_slice())?;
+        let mut reader = BorrowedReader { input: decoder, buffer: scan_output, start: 0, end: 0 };
+        scan(&mut reader)
+    })
+}
+
+struct BorrowedReader<'a, R> {
+    input: R,
+    buffer: &'a mut [u8],
+    start: usize,
+    end: usize,
+}
+
+impl<R: Read> Read for BorrowedReader<'_, R> {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        let bytes = self.fill_buf()?;
+        let length = bytes.len().min(out.len());
+        out[..length].copy_from_slice(&bytes[..length]);
+        self.consume(length);
+        Ok(length)
+    }
+}
+
+impl<R: Read> BufRead for BorrowedReader<'_, R> {
+    fn fill_buf(&mut self) -> io::Result<&[u8]> {
+        if self.start == self.end {
+            self.end = self.input.read(self.buffer)?;
+            self.start = 0;
+        }
+        Ok(&self.buffer[self.start..self.end])
+    }
+
+    fn consume(&mut self, length: usize) {
+        self.start += length.min(self.end - self.start);
+    }
 }
 
 #[derive(PartialEq, Eq)]
@@ -887,6 +953,36 @@ impl Drop for ProcessInput {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reused_cli_buffers_match_decoder_chunks_across_inputs() {
+        fn chunks(input: &mut dyn BufRead) -> io::Result<Vec<Vec<u8>>> {
+            let mut chunks = Vec::new();
+            loop {
+                let bytes = input.fill_buf()?;
+                if bytes.is_empty() {
+                    return Ok(chunks);
+                }
+                let length = bytes.len();
+                chunks.push(bytes.to_vec());
+                input.consume(length);
+            }
+        }
+
+        let mut utf16 = vec![0xff, 0xfe];
+        utf16.extend("café\n".repeat(26_000).encode_utf16().flat_map(u16::to_le_bytes));
+        let plain = b"ordinary\n".repeat(12_000);
+        for (bytes, encoding) in [
+            (utf16.as_slice(), None),
+            (b"a\0b", None),
+            (plain.as_slice(), Some("none")),
+            (b"caf\xe9", Some("windows-1252")),
+            (b"", None),
+        ] {
+            let expected = chunks(&mut reader(bytes, encoding).unwrap()).unwrap();
+            assert_eq!(with_cli_reader(bytes, encoding, chunks).unwrap(), expected);
+        }
+    }
 
     #[cfg(unix)]
     #[test]

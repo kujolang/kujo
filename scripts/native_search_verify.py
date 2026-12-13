@@ -143,6 +143,7 @@ def examples():
         Case("parallel-tree-list", ("-j4", "--files", "src"), unordered_separator=b"\n"),
         Case("parallel-tree-list-null", ("-j4", "--files", "-0", "src"), unordered_separator=b"\0"),
         Case("parallel-tree-plain-records", ("-j4", "-Fnb", "TODO", "src"), unordered_separator=b"\n"),
+        Case("parallel-tree-offsets-without-line-numbers", ("-j4", "-Fb", "TODO", "src"), unordered_separator=b"\n"),
         Case("parallel-tree-count", ("-j4", "-c", "--include-zero", "TODO", "src"), unordered_separator=b"\n"),
         Case("parallel-tree-files-with-match", ("-j4", "-Fl0", "TODO", "src"), unordered_separator=b"\0"),
         Case("parallel-tree-files-without-match", ("-j4", "--files-without-match", "missing", "src"), unordered_separator=b"\n"),
@@ -693,6 +694,7 @@ def benchmark(commands, root, env, repeats, warmups):
         ("tree-four-threads", ("-j4", "-Fl", "--no-ignore-parent", "KUJO_SEARCH_NEEDLE", str(trees)), os.devnull, source_bytes, len(files)),
         ("tree-sparse-one-thread", ("-j1", "-Fl", "--no-ignore", "KUJO_SEARCH_NEEDLE", str(sparse_tree)), os.devnull, sparse_size, sparse_count),
         ("tree-sparse-four-threads", ("-j4", "-Fl", "--no-ignore", "KUJO_SEARCH_NEEDLE", str(sparse_tree)), os.devnull, sparse_size, sparse_count),
+        ("tree-sparse-line-count", ("-j4", "-Fc", "--no-ignore", "KUJO_SEARCH_NEEDLE", str(sparse_tree)), os.devnull, sparse_size, sparse_count),
         ("tree-sparse-file-list", ("-j4", "--files", "--no-ignore", str(sparse_tree)), os.devnull, sparse_size, sparse_count),
         ("tree-dense-one-thread", ("-j1", "-Fn", "--no-ignore-parent", "ordinary", str(dense_tree)), os.devnull, dense_files * len(dense_bytes), dense_files),
         ("tree-dense-four-threads", ("-j4", "-Fn", "--no-ignore-parent", "ordinary", str(dense_tree)), os.devnull, dense_files * len(dense_bytes), dense_files),
@@ -725,7 +727,7 @@ def benchmark(commands, root, env, repeats, warmups):
                 tool_args["rgrep"] = ("-Fl", "--include=*.rs", "TODO", str(REPOSITORY / "src"))
             elif not name.startswith("tree-compressed-") and name not in (
                 "tree-four-threads", "tree-dense-four-threads", "tree-sparse-four-threads",
-                "tree-sparse-file-list", "kujo-source-tree", "repo-fn-line-count",
+                "tree-sparse-file-list", "tree-sparse-line-count", "kujo-source-tree", "repo-fn-line-count",
             ):
                 grep_args = tuple(arg for arg in args if arg != "-j1")
                 tool_args["rgrep"] = ("-E", *grep_args) if name == "large-regex" else grep_args
@@ -790,7 +792,7 @@ def benchmark(commands, root, env, repeats, warmups):
             result["files_listed"] = records
         elif name in ("source-tree-file-list", "repo-fn-file-list"):
             result["files_with_matches"] = len(oracle.stdout.splitlines())
-        elif name in ("large-literal", "large-literals", "large-regex", "standard-input", "kujo-source-tree", "common-count-lines", "repo-fn-line-count"):
+        elif name in ("large-literal", "large-literals", "large-regex", "standard-input", "kujo-source-tree", "common-count-lines", "repo-fn-line-count", "tree-sparse-line-count"):
             result["matched_lines"] = sum(int(line.rsplit(b":", 1)[-1]) for line in oracle.stdout.splitlines())
         else:
             result["matched_lines"] = len(oracle.stdout.splitlines())

@@ -857,11 +857,6 @@ fn search_file(
         }
         Outcome { error: true, printed, ..Outcome::default() }
     };
-    let reader = input::reader(
-        (&mut source).take(config.max_bytes.unwrap_or(u64::MAX)),
-        config.encoding.as_deref(),
-    )
-    .map_err(diagnostic)?;
     let terminator = if config.null_data { 0 } else { b'\n' };
     let binary = !config.text && !config.null_data;
     let convert_binary = binary && (file.explicit || config.binary);
@@ -957,7 +952,6 @@ fn search_file(
         })?;
         Ok(if stopped { Break(()) } else { flow })
     };
-    let reader = input::BinaryReader::new(reader, binary_records, &binary_offset);
     let needs_matches = matches!(config.output, Output::Json | Output::CountMatches)
         || config.stats
         || format.color
@@ -966,18 +960,30 @@ fn search_file(
         || config.only_matching
         || config.replace.is_some()
         || config.max_columns.is_some();
-    let scanned = if needs_matches {
-        scan(reader, matcher, &options, visit)
-    } else if config.output == Output::Count
-        && !config.quiet
-        && !config.passthru
-        && !config.stop_on_nonmatch
-    {
-        // The scanner already counts selected lines and applies the limit.
-        scan_selection(reader, matcher, &options, |_| Ok(std::ops::ControlFlow::Continue(())))
-    } else {
-        scan_selection(reader, matcher, &options, visit)
-    };
+    let scanned = input::with_cli_reader(
+        (&mut source).take(config.max_bytes.unwrap_or(u64::MAX)),
+        config.encoding.as_deref(),
+        |reader| {
+            let reader = input::BinaryReader::new(reader, binary_records, &binary_offset);
+            if needs_matches {
+                scan(reader, matcher, &options, visit)
+            } else if config.output == Output::Count
+                && !config.quiet
+                && !config.passthru
+                && !config.stop_on_nonmatch
+            {
+                // The scanner already counts selected lines and applies the limit.
+                scan_selection(reader, matcher, &options, false, |_| {
+                    Ok(std::ops::ControlFlow::Continue(()))
+                })
+            } else {
+                // Context uses line gaps even when the printer omits line numbers.
+                let track_line_numbers =
+                    !existence_only && (format.lines || config.before != 0 || config.after != 0);
+                scan_selection(reader, matcher, &options, track_line_numbers, visit)
+            }
+        },
+    );
     if input::termination_status().is_some() {
         return Ok(Outcome::default());
     }
