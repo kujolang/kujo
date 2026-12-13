@@ -514,3 +514,10 @@ with 1,496,469 bytes across 7,741 calls for the same-host prior Kujo.
 Blood bfd requested 289,080 bytes across 42 interposed calls. These are
 glibc request counts. Custom allocator activity can fall outside the probe.
 See the [runtime transcripts and raw measurements](evidence/blood-parity/fortified-runtime/).
+
+The [Find-first real-tree repeat](https://github.com/kujolang/kujo/actions/runs/49166233256)
+won 59 of 72 warm and 56 of 72 cold comparisons, with equivalent output on
+both pinned trees. Warm one-worker default discovery on Linux 6.12 took
+49.91 ms for `kujo find`, 49.99 ms for Kujo's `fd` and 42.54 ms for Blood
+bfd. The [repeat matrices](evidence/blood-parity/real-source-find-first/summary.json)
+retain both binaries' results for all 144 comparisons.
