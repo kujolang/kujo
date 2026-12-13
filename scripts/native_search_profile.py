@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Trace matched repository searches using regular-file stdout on Linux."""
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import random
+import statistics
+import subprocess
+import sys
+import time
+
+
+def run(command, destination, *, trace=None):
+    call = command
+    if trace is not None:
+        call = ["strace", "-f", "-c", "-o", str(trace), "--", *command]
+    with destination.open("wb") as out:
+        started = time.perf_counter_ns()
+        result = subprocess.run(
+            call, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.PIPE,
+            timeout=30, check=True,
+        )
+        elapsed = time.perf_counter_ns() - started
+    if result.stderr:
+        raise RuntimeError(result.stderr.decode(errors="replace"))
+    return elapsed
+
+
+def main():
+    kujo, blood, output = map(Path, sys.argv[1:])
+    binaries = {"kujo-rg": kujo.resolve(), "bgrep": blood.resolve()}
+    scenarios = {
+        f"{mode}{suffix}": [*limits, option, "fn ", "src"]
+        for mode, option in (("filenames", "-Fl"), ("output", "-F"))
+        for suffix, limits in (
+            ("", []),
+            ("-single", ["-j1"]),
+            ("-no-ignore", ["--no-ignore"]),
+        )
+    }
+    rng = random.Random(431)
+    report = {
+        "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+        "cpu_count": len(os.sched_getaffinity(0)),
+        "versions": {
+            name: subprocess.check_output([tool, "--version"], text=True).splitlines()[0]
+            for name, tool in binaries.items()
+        },
+        "scenarios": {},
+    }
+    for scenario, args in scenarios.items():
+        samples = {name: [] for name in binaries}
+        expected = None
+        for name, tool in binaries.items():
+            destination = output / f"{scenario}.stdout"
+            summary = output / f"{scenario}-{name}.strace.txt"
+            run([tool, *args], destination, trace=summary)
+            records = sorted(destination.read_bytes().splitlines(keepends=True))
+            if expected is not None and records != expected:
+                raise RuntimeError(f"{scenario}: records differ for {name}")
+            expected = records
+        for trial in range(13):
+            order = list(binaries.items())
+            rng.shuffle(order)
+            for name, tool in order:
+                elapsed = run([tool, *args], destination)
+                if trial >= 2:
+                    samples[name].append(elapsed)
+        destination.unlink()
+        report["scenarios"][scenario] = {
+            "args": args,
+            "record_count": len(expected),
+            "record_sha256": hashlib.sha256(b"".join(expected)).hexdigest(),
+            "samples_ns": samples,
+            "wall_median_ns": {name: statistics.median(values) for name, values in samples.items()},
+        }
+    (output / "profile.json").write_text(json.dumps(report, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()
