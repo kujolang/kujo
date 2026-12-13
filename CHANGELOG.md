@@ -6,6 +6,7 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Defer regex text for ignore globs and publish parallel search output directly from traversal workers. Preserve match status when a downstream reader closes during parallel search.
 - Match extension-gated ignore globs with a single star using literal byte comparisons.
 - Wake idle native search workers when traversal work is available and remove periodic worker polling.
 - Add search color styles and hyperlinks, generated help and shell completions, debug and trace diagnostics, and the remaining pattern, context and output flag families.

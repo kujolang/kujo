@@ -80,6 +80,8 @@ The change applies to the vendored globset that both interfaces use.
 The compatibility suites cover path selection and output without altering
 public API, configuration, or permission boundaries.
 
+The [search setup and output follow-up](search-setup-output.md) measures lazy ignore setup and direct parallel output.
+
 ## Same-runner benchmarks
 
 The Linux qualification runner exposed 4 logical
