@@ -18,6 +18,7 @@ use ignore::overrides::{Override, OverrideBuilder};
 
 const BUFFER_CAPACITY: usize = 64 * 1024;
 const SMALL_FILE_READ_AHEAD: usize = 8 * 1024;
+const BOM_PROBE: usize = 3;
 #[cfg(unix)]
 const MAX_COMPRESSED_INPUT: usize = 256 * 1024;
 
@@ -75,18 +76,25 @@ pub(super) fn with_cli_reader<T>(
     CLI_BUFFERS.with(|buffers| {
         let mut buffers = buffers.borrow_mut();
         let CliBuffers { scan_output, decoder_input } = buffers.get_or_insert_with(|| CliBuffers {
-            scan_output: vec![0; BUFFER_CAPACITY],
+            scan_output: vec![0; BUFFER_CAPACITY + BOM_PROBE],
             decoder_input: vec![0; 8 * 1024],
         });
         #[cfg(unix)]
         if max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
-            if let Some(length) = input.read_plain_file(scan_output) {
-                return scan(&mut &scan_output[..length]);
+            if let SearchInput::AutoFile(file) = input {
+                if let Some(mut reader) = AutoFileReader::new(file, scan_output) {
+                    return scan(&mut reader);
+                }
             }
         }
         let input = input.take(max_bytes.unwrap_or(u64::MAX));
         let decoder = builder.build_with_buffer(input, decoder_input.as_mut_slice())?;
-        let mut reader = BorrowedReader { input: decoder, buffer: scan_output, start: 0, end: 0 };
+        let mut reader = BorrowedReader {
+            input: decoder,
+            buffer: &mut scan_output[..BUFFER_CAPACITY],
+            start: 0,
+            end: 0,
+        };
         scan(&mut reader)
     })
 }
@@ -113,6 +121,84 @@ impl<R: Read> BufRead for BorrowedReader<'_, R> {
         if self.start == self.end {
             self.end = self.input.read(self.buffer)?;
             self.start = 0;
+        }
+        Ok(&self.buffer[self.start..self.end])
+    }
+
+    fn consume(&mut self, length: usize) {
+        self.start += length.min(self.end - self.start);
+    }
+}
+
+/// Share the first validated file read between BOM detection and scanning.
+#[cfg(unix)]
+struct AutoFileReader<'a> {
+    file: &'a File,
+    buffer: &'a mut [u8],
+    start: usize,
+    end: usize,
+    prefetched: usize,
+    offset: u64,
+}
+
+#[cfg(unix)]
+impl<'a> AutoFileReader<'a> {
+    fn new(file: &'a File, buffer: &'a mut [u8]) -> Option<Self> {
+        // A positional read lets the existing transcoder start from byte zero
+        // on a BOM or a short initial read that cannot settle the encoding.
+        let count = match Self::read_at(file, buffer, 0) {
+            Ok(length) => length,
+            Err(_) => return None,
+        };
+        if count != 0 && (count < BOM_PROBE || Encoding::for_bom(&buffer[..count]).is_some()) {
+            return None;
+        }
+        // If a NUL was found, retain the decoder's two chunks so a
+        // complete record in its first three bytes can still be emitted.
+        let end = if memchr::memchr(0, &buffer[..count]).is_some() { BOM_PROBE } else { count };
+        Some(Self { file, buffer, start: 0, end, prefetched: count, offset: count as u64 })
+    }
+
+    fn read_at(file: &File, buffer: &mut [u8], offset: u64) -> io::Result<usize> {
+        use std::os::unix::fs::FileExt;
+
+        loop {
+            if termination_status().is_some() {
+                return Err(io::Error::other("search interrupted"));
+            }
+            match file.read_at(buffer, offset) {
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                result => return result,
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+impl Read for AutoFileReader<'_> {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        let bytes = self.fill_buf()?;
+        let length = bytes.len().min(out.len());
+        out[..length].copy_from_slice(&bytes[..length]);
+        self.consume(length);
+        Ok(length)
+    }
+}
+
+#[cfg(unix)]
+impl BufRead for AutoFileReader<'_> {
+    fn fill_buf(&mut self) -> io::Result<&[u8]> {
+        if self.start == self.end {
+            if self.end < self.prefetched {
+                // Expose the three probe bytes separately, like the decoder.
+                self.end = self.prefetched;
+            } else if self.offset > 0 && self.end > 0 {
+                self.start = 0;
+                self.end =
+                    Self::read_at(self.file, &mut self.buffer[..BUFFER_CAPACITY], self.offset)?;
+                self.offset += self.end as u64;
+                self.prefetched = 0;
+            }
         }
         Ok(&self.buffer[self.start..self.end])
     }
@@ -308,7 +394,15 @@ impl SearchInputs {
         }
         let preserve_binary_layout =
             self.preserve_binary_layout && (!self.sniff_bom || !starts_with_bom(&mut file)?);
-        let input = if allow_read_ahead
+        let input = if cfg!(unix)
+            && self.sniff_bom
+            && !self.preserve_binary_layout
+            && self.preprocessor.is_none()
+            && !self.compressed
+            && allow_read_ahead
+        {
+            SearchInput::AutoFile(file)
+        } else if allow_read_ahead
             && self.sniff_bom
             && !self.preserve_binary_layout
             && (1..=SMALL_FILE_READ_AHEAD as u64).contains(&metadata.len())
@@ -316,15 +410,6 @@ impl SearchInputs {
             // Serve the decoder's initial three-byte read from the same OS
             // read as the payload, while preserving its chunk boundaries.
             SearchInput::SmallFile(file)
-        } else if cfg!(unix)
-            && allow_read_ahead
-            && self.sniff_bom
-            && !self.preserve_binary_layout
-            && self.preprocessor.is_none()
-            && !self.compressed
-            && (1..=BUFFER_CAPACITY as u64).contains(&metadata.len())
-        {
-            SearchInput::WholeFileCandidate(file)
         } else {
             SearchInput::File(file)
         };
@@ -598,29 +683,12 @@ pub(super) enum SearchInput<'a> {
     Decoded(DecodedFile),
     File(File),
     SmallFile(File),
-    WholeFileCandidate(File),
+    AutoFile(File),
     ReadAhead(BufReader<File>),
     Transform(ProcessInput),
 }
 
 impl SearchInput<'_> {
-    #[cfg(unix)]
-    fn read_plain_file(&self, buffer: &mut [u8]) -> Option<usize> {
-        use std::os::unix::fs::FileExt;
-
-        let Self::WholeFileCandidate(file) = self else {
-            return None;
-        };
-        // Positional reads leave the streaming fallback at offset zero.
-        let length = file.read_at(buffer, 0).ok()?;
-        let bytes = &buffer[..length];
-        if Encoding::for_bom(bytes).is_some() || memchr::memchr(0, bytes).is_some() {
-            return None;
-        }
-        // An incomplete or growing file must restart through the decoder.
-        (file.read_at(&mut [0], length as u64).ok()? == 0).then_some(length)
-    }
-
     pub(super) fn small_literal_match<T>(
         &mut self,
         search: impl FnOnce(&[u8]) -> T,
@@ -682,7 +750,7 @@ impl SearchInput<'_> {
             Self::Plain(_)
             | Self::File(_)
             | Self::SmallFile(_)
-            | Self::WholeFileCandidate(_)
+            | Self::AutoFile(_)
             | Self::ReadAhead(_) => Ok(()),
             #[cfg(unix)]
             Self::Decoded(_) => Ok(()),
@@ -710,9 +778,7 @@ impl Read for SearchInput<'_> {
             Self::Plain(reader) => reader.read(output),
             #[cfg(unix)]
             Self::Decoded(decoded) => decoded.0.read(output),
-            Self::File(file) | Self::SmallFile(file) | Self::WholeFileCandidate(file) => {
-                file.read(output)
-            }
+            Self::File(file) | Self::SmallFile(file) | Self::AutoFile(file) => file.read(output),
             Self::ReadAhead(file) => file.read(output),
             Self::Transform(process) => process.read(output),
         }
@@ -1078,29 +1144,38 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn positioned_plain_file_probe_keeps_fallback_at_start() {
-        let folder = tempfile::tempdir().unwrap();
-        let path = folder.path().join("source");
-        let mut buffer = [0; 32];
-        for bytes in [
-            &b"ordinary text\n"[..],
-            &b"ordinary\0text"[..],
-            &b"\xef\xbb\xbfdata"[..],
-            &[b'a'; 33][..],
-        ] {
+    fn prefetched_file_preserves_probe_and_follows_appends() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("source");
+        let mut buffer = vec![0; BUFFER_CAPACITY + BOM_PROBE];
+        for bytes in [&b""[..], &b"ab"[..], &b"\xef\xbb\xbfdata"[..]] {
             std::fs::write(&path, bytes).unwrap();
-            let mut source = SearchInput::WholeFileCandidate(File::open(&path).unwrap());
-            let plain = source.read_plain_file(&mut buffer);
-            if bytes == b"ordinary text\n" {
-                assert_eq!(plain, Some(bytes.len()));
-                assert_eq!(&buffer[..bytes.len()], bytes);
-            } else {
-                assert_eq!(plain, None);
-            }
-            let mut streamed = Vec::new();
-            source.read_to_end(&mut streamed).unwrap();
-            assert_eq!(streamed, bytes);
+            let mut file = File::open(&path).unwrap();
+            let opened = AutoFileReader::new(&file, &mut buffer);
+            assert_eq!(opened.is_some(), bytes.is_empty());
+            assert_eq!(file.stream_position().unwrap(), 0);
         }
+
+        std::fs::write(&path, b"x\na\0b\n").unwrap();
+        let file = File::open(&path).unwrap();
+        let mut reader = AutoFileReader::new(&file, &mut buffer).unwrap();
+        assert_eq!(reader.fill_buf().unwrap(), b"x\na");
+        reader.consume(BOM_PROBE);
+        assert_eq!(reader.fill_buf().unwrap(), b"\0b\n");
+        reader.consume(3);
+        assert!(reader.fill_buf().unwrap().is_empty());
+
+        let first = vec![b'a'; BUFFER_CAPACITY + BOM_PROBE];
+        std::fs::write(&path, &first).unwrap();
+        let file = File::open(&path).unwrap();
+        let mut reader = AutoFileReader::new(&file, &mut buffer).unwrap();
+        let mut append = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+        std::io::Write::write_all(&mut append, b"end\n").unwrap();
+        assert_eq!(reader.fill_buf().unwrap(), first);
+        reader.consume(first.len());
+        assert_eq!(reader.fill_buf().unwrap(), b"end\n");
+        reader.consume(4);
+        assert!(reader.fill_buf().unwrap().is_empty());
     }
 
     #[test]

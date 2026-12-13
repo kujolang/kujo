@@ -919,7 +919,7 @@ fn search_file(
     let (mut source, mapped_layout) = if file.stdin {
         (input::SearchInput::Plain(Box::new(io::stdin().lock())), false)
     } else {
-        let allow_read_ahead = !file.explicit
+        let allow_read_ahead = (cfg!(unix) || !file.explicit)
             && config.max_bytes.is_none()
             && matches!(config.encoding.as_deref(), None | Some("auto"));
         inputs.open(&file.path, allow_read_ahead)?
