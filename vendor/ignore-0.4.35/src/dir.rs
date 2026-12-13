@@ -375,10 +375,12 @@ impl Ignore {
         &self,
         dir: P,
         entries: &[fs::DirEntry],
+        allow_reuse: bool,
     ) -> (Ignore, Option<Error>) {
         self.add_child_with_entry_names(
             dir.as_ref(),
             entries.iter().map(fs::DirEntry::file_name),
+            allow_reuse,
         )
     }
 
@@ -386,8 +388,21 @@ impl Ignore {
         &self,
         dir: &Path,
         names: impl IntoIterator<Item = N>,
+        allow_reuse: bool,
     ) -> (Ignore, Option<Error>) {
         let files = self.collect_ignore_files(names);
+        if allow_reuse
+            && !self.inner.opts.follow_links
+            && !files.has_ignore
+            && !files.has_git_ignore
+            && !files.has_git_dir
+            && !files.has_jj_dir
+            && !files.custom_ignore_files.iter().any(|found| *found)
+        {
+            // Parallel traversal tracks depth independently. With no files
+            // supplying rules and no VCS boundary, an empty node adds nothing.
+            return (self.clone(), None);
+        }
         let (ig, err) = self.add_child_path_with_found_ignore_files(
             dir,
             Some(&files),

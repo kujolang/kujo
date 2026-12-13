@@ -31,3 +31,7 @@ path when matching ancestor rules. Local and absolute ancestors share one
 iterator. Scoped parent compilation can discard unrelated anchored patterns
 with a single ordinary star and a fixed extension when the extension
 matcher handles them by byte comparison.
+
+Parallel traversal can reuse the parent matcher for a complete child
+listing that contains no rule files or repository markers. It retains the
+walk-root node and the directory chain when following symlinks.

@@ -1300,7 +1300,7 @@ impl Iterator for Walk {
                         // we'll get a WalkEvent::Exit event for this dir.
                         // Its ignore files cannot apply to any visited entry.
                         let (igtmp, _) =
-                            self.ig.add_child_with_entries(ent.path(), &[]);
+                            self.ig.add_child_with_entries(ent.path(), &[], false);
                         self.ig = igtmp;
                         continue;
                     }
@@ -1312,7 +1312,7 @@ impl Iterator for Walk {
                         None
                     };
                     let (igtmp, err) = if self.max_depth == Some(ent.depth()) {
-                        self.ig.add_child_with_entries(ent.path(), &[])
+                        self.ig.add_child_with_entries(ent.path(), &[], false)
                     } else if let Some(entries) = preview.filter(|list| {
                         list.iter().all(Result::is_ok) && self.ig.can_use_entry_names(
                             list.iter().filter_map(|entry| entry.as_ref().ok().map(walkdir::DirEntry::file_name)),
@@ -1324,6 +1324,7 @@ impl Iterator for Walk {
                         self.ig.add_child_with_entry_names(
                             ent.path(),
                             entries.iter().filter_map(|entry| entry.as_ref().ok().map(walkdir::DirEntry::file_name)),
+                            false,
                         )
                     } else {
                         self.ig.add_child(ent.path())
@@ -1724,9 +1725,10 @@ impl Work {
             }
         }
         if self.ignore.needs_directory_rules() {
-            let (ig, err) = self
-                .ignore
-                .add_child_with_entries(self.dent.path(), &result.entries);
+            let can_reuse = self.dent.depth() != 0 && result.errors.is_empty();
+            let (ig, err) = self.ignore.add_child_with_entries(
+                self.dent.path(), &result.entries, can_reuse,
+            );
             self.ignore = ig;
             self.dent.err = err;
         }
