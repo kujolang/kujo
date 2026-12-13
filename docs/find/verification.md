@@ -615,3 +615,9 @@ slower on both eight-worker workloads, so the CLI change was dropped.
 All trial outputs matched upstream fd and both checksum-pinned Linux
 x64 builds of Blood bfd 0.1.2. The optimized x86-64-v3 Blood build also
 remained ahead on the warm default source queries.
+
+The hosted glob-edge trial won 120 of 160 Blood comparisons and passed
+all 192 fd comparisons. It retained 64 warm, 41 cold, and 15 million-entry
+wins. Its [strict gate results](evidence/blood-parity/packed-trial-replications.json)
+include the losses. The same revision passed all
+[14 Windows Find contracts](evidence/blood-parity/glob-edge-runtime/windows-runtime.txt).

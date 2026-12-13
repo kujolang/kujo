@@ -238,5 +238,71 @@
         ]
       }
     }
+  },
+  {
+    "run": "https://github.com/kujolang/kujo/actions/runs/49173171742",
+    "artifact": 16700469387,
+    "revision": "bd9fc320d9c9e674f445e4a577f8814815f4da9b",
+    "fd_differential_cases": 192,
+    "matrices": {
+      "warm": {
+        "wins": 64,
+        "comparisons": 72,
+        "losses": [
+          "kujo-source / default / 1 workers: kujo 1.676 ms, Blood bfd 1.195 ms",
+          "kujo-source / default / 1 workers: kujo_fd 1.701 ms, Blood bfd 1.195 ms",
+          "kujo-source / default / 8 workers: kujo 1.909 ms, Blood bfd 1.410 ms",
+          "kujo-source / default / 8 workers: kujo_fd 1.931 ms, Blood bfd 1.410 ms",
+          "generated-30000 / default / 1 workers: kujo 4.032 ms, Blood bfd 3.916 ms",
+          "generated-30000 / default / 1 workers: kujo_fd 4.029 ms, Blood bfd 3.916 ms",
+          "generated-30000 / default / 8 workers: kujo 2.498 ms, Blood bfd 2.484 ms",
+          "generated-30000 / default / 8 workers: kujo_fd 2.642 ms, Blood bfd 2.484 ms"
+        ]
+      },
+      "cold": {
+        "wins": 41,
+        "comparisons": 72,
+        "losses": [
+          "kujo-source / default / 1 workers: kujo 17.537 ms, Blood bfd 12.941 ms",
+          "kujo-source / default / 1 workers: kujo_fd 16.746 ms, Blood bfd 12.941 ms",
+          "kujo-source / extension / 1 workers: kujo_fd 10.026 ms, Blood bfd 10.016 ms",
+          "kujo-source / regex / 1 workers: kujo_fd 10.587 ms, Blood bfd 10.083 ms",
+          "kujo-source / metadata / 1 workers: kujo 10.023 ms, Blood bfd 9.714 ms",
+          "kujo-source / metadata / 1 workers: kujo_fd 9.778 ms, Blood bfd 9.714 ms",
+          "kujo-source / first / 1 workers: kujo_fd 7.510 ms, Blood bfd 7.456 ms",
+          "kujo-source / default / 8 workers: kujo 15.045 ms, Blood bfd 10.579 ms",
+          "kujo-source / default / 8 workers: kujo_fd 13.808 ms, Blood bfd 10.579 ms",
+          "kujo-source / regex / 8 workers: kujo 8.249 ms, Blood bfd 8.240 ms",
+          "kujo-source / regex / 8 workers: kujo_fd 8.551 ms, Blood bfd 8.240 ms",
+          "kujo-source / sorted / 8 workers: kujo_fd 12.392 ms, Blood bfd 12.362 ms",
+          "kujo-source / traversal-only / 8 workers: kujo 9.121 ms, Blood bfd 8.701 ms",
+          "kujo-source / traversal-only / 8 workers: kujo_fd 8.827 ms, Blood bfd 8.701 ms",
+          "generated-30000 / default / 1 workers: kujo 48.470 ms, Blood bfd 46.391 ms",
+          "generated-30000 / default / 1 workers: kujo_fd 48.339 ms, Blood bfd 46.391 ms",
+          "generated-30000 / all / 1 workers: kujo 100.592 ms, Blood bfd 100.097 ms",
+          "generated-30000 / extension / 1 workers: kujo_fd 102.050 ms, Blood bfd 101.498 ms",
+          "generated-30000 / regex / 1 workers: kujo 102.001 ms, Blood bfd 100.173 ms",
+          "generated-30000 / metadata / 1 workers: kujo_fd 269.716 ms, Blood bfd 269.028 ms",
+          "generated-30000 / traversal-only / 1 workers: kujo 99.500 ms, Blood bfd 98.345 ms",
+          "generated-30000 / first / 1 workers: kujo 7.765 ms, Blood bfd 7.123 ms",
+          "generated-30000 / default / 8 workers: kujo 27.470 ms, Blood bfd 26.065 ms",
+          "generated-30000 / default / 8 workers: kujo_fd 28.803 ms, Blood bfd 26.065 ms",
+          "generated-30000 / extension / 8 workers: kujo 25.345 ms, Blood bfd 24.611 ms",
+          "generated-30000 / extension / 8 workers: kujo_fd 25.167 ms, Blood bfd 24.611 ms",
+          "generated-30000 / regex / 8 workers: kujo 24.886 ms, Blood bfd 24.091 ms",
+          "generated-30000 / regex / 8 workers: kujo_fd 25.223 ms, Blood bfd 24.091 ms",
+          "generated-30000 / sorted / 8 workers: kujo 33.784 ms, Blood bfd 33.528 ms",
+          "generated-30000 / sorted / 8 workers: kujo_fd 34.834 ms, Blood bfd 33.528 ms",
+          "generated-30000 / first / 8 workers: kujo_fd 7.533 ms, Blood bfd 7.009 ms"
+        ]
+      },
+      "million-warm": {
+        "wins": 15,
+        "comparisons": 16,
+        "losses": [
+          "generated-1000000 / all / 1 workers: kujo 559.457 ms, Blood bfd 558.393 ms"
+        ]
+      }
+    }
   }
 ]
