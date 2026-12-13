@@ -572,6 +572,26 @@ pub fn isolated_imports_enabled() -> bool {
     std::env::var("KUJO_ISOLATED_IMPORTS").as_deref() == Ok("1")
 }
 
+/// Return the source directory and, for a source under src/, its project root.
+pub fn entry_script_search_paths(entry_file: &Path) -> Vec<PathBuf> {
+    let mut search_paths = Vec::with_capacity(2);
+
+    if let Some(parent) = entry_file.parent() {
+        let normalized_parent = if parent.as_os_str().is_empty() { Path::new(".") } else { parent };
+        search_paths.push(normalized_parent.to_path_buf());
+
+        if parent.file_name().and_then(|name| name.to_str()) == Some("src") {
+            if let Some(project_root) = parent.parent() {
+                let normalized_root =
+                    if project_root.as_os_str().is_empty() { Path::new(".") } else { project_root };
+                search_paths.push(normalized_root.to_path_buf());
+            }
+        }
+    }
+
+    search_paths
+}
+
 pub fn initial_module_search_paths() -> Vec<PathBuf> {
     let mut paths = if isolated_imports_enabled() {
         Vec::new()

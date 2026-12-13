@@ -5,16 +5,19 @@
 //! async scheduler, and optional regional JIT are the same library components
 //! used by `kujo run`.
 
+use kujo::bytecode::BytecodeChunk;
 use kujo::compiler::Compiler;
+use kujo::errors::Diagnostic;
 use kujo::interpreter::{Environment, Value};
-use kujo::parser::Parser;
+use kujo::parser::{self, Parser, SourceReadError};
 use kujo::vm::{VmExecutionResult, VM};
 use std::ffi::OsStr;
-use std::fs;
+use std::fmt::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 const EXECUTION_STACK_SIZE: usize = 64 * 1024 * 1024;
+const MAX_REPORTED_DIAGNOSTICS: usize = 8;
 const USAGE: &str = "Usage: kujo-run [--jit] FILE";
 
 struct RunArgs {
@@ -32,6 +35,7 @@ fn parse_args() -> Result<Option<RunArgs>, String> {
         println!("{USAGE}");
         println!();
         println!("Run a trusted Kujo program with the low-latency VM launcher.");
+        println!("Use -- to mark the following argument as the file path.");
         return Ok(None);
     }
     if first == OsStr::new("--version") || first == OsStr::new("-V") {
@@ -39,54 +43,67 @@ fn parse_args() -> Result<Option<RunArgs>, String> {
         return Ok(None);
     }
 
-    let (jit, file) = if first == OsStr::new("--jit") {
-        let file = args.next().ok_or_else(|| USAGE.to_string())?;
-        (true, PathBuf::from(file))
-    } else {
-        (false, PathBuf::from(first))
-    };
+    let jit = first == OsStr::new("--jit");
+    let file = if jit { args.next().ok_or_else(|| USAGE.to_string())? } else { first };
+    let file =
+        if file == OsStr::new("--") { args.next().ok_or_else(|| USAGE.to_string())? } else { file };
     if args.next().is_some() {
         return Err(USAGE.to_string());
     }
 
-    Ok(Some(RunArgs { file, jit }))
+    Ok(Some(RunArgs { file: PathBuf::from(file), jit }))
 }
 
-fn entry_script_search_paths(entry_file: &Path) -> Vec<PathBuf> {
-    let mut search_paths = Vec::with_capacity(2);
-    if let Some(parent) = entry_file.parent() {
-        let normalized_parent = if parent.as_os_str().is_empty() { Path::new(".") } else { parent };
-        search_paths.push(normalized_parent.to_path_buf());
-        if parent.file_name().and_then(|name| name.to_str()) == Some("src") {
-            if let Some(project_root) = parent.parent() {
-                search_paths.push(project_root.to_path_buf());
-            }
-        }
+fn render_source_errors(
+    stage: &str,
+    diagnostics: impl ExactSizeIterator<Item = Diagnostic>,
+) -> String {
+    let omitted = diagnostics.len().saturating_sub(MAX_REPORTED_DIAGNOSTICS);
+    let mut message = format!("{stage} failed:");
+    for diagnostic in diagnostics.take(MAX_REPORTED_DIAGNOSTICS) {
+        let _ = write!(message, "\n{}", diagnostic.render_human());
     }
-    search_paths
+    if omitted > 0 {
+        let _ = write!(message, "\n{omitted} additional diagnostics omitted.");
+    }
+    message
+}
+
+fn compile_file(file: &Path) -> Result<BytecodeChunk, String> {
+    let filename = file.to_string_lossy();
+    let source = parser::read_source_file(file).map_err(|error| match error {
+        SourceReadError::Io(error) => format!("Failed to read '{}': {error}", file.display()),
+        SourceReadError::TooLarge(diagnostic) => render_source_errors(
+            "Parsing",
+            std::iter::once(diagnostic.to_diagnostic(Some(&filename))),
+        ),
+    })?;
+    let tokens =
+        kujo::lexer::tokenize_with_file(&source, Some(&filename)).map_err(|diagnostics| {
+            render_source_errors(
+                "Lexing",
+                diagnostics.iter().map(|diagnostic| diagnostic.to_diagnostic()),
+            )
+        })?;
+    drop(source);
+    let parsed = Parser::new(tokens).parse_with_diagnostics();
+    if !parsed.diagnostics.is_empty() {
+        return Err(render_source_errors(
+            "Parsing",
+            parsed.diagnostics.iter().map(|diagnostic| diagnostic.to_diagnostic(Some(&filename))),
+        ));
+    }
+    Compiler::new().compile(&parsed.stmts).map_err(|error| format!("Compilation failed: {error}"))
 }
 
 fn run(args: RunArgs) -> Result<(), String> {
-    let source = fs::read_to_string(&args.file)
-        .map_err(|error| format!("Failed to read '{}': {error}", args.file.display()))?;
-    let filename = args.file.to_string_lossy();
-    let tokens = kujo::lexer::tokenize_with_file(&source, Some(&filename))
-        .map_err(|diagnostics| format!("Lexing failed: {diagnostics:?}"))?;
-    let mut parser = Parser::new(tokens);
-    let parsed = parser.parse_with_diagnostics();
-    if !parsed.diagnostics.is_empty() {
-        return Err(format!("Parsing failed: {:?}", parsed.diagnostics));
-    }
-    let chunk = Compiler::new()
-        .compile(&parsed.stmts)
-        .map_err(|error| format!("Compilation failed: {error}"))?;
-
+    let chunk = compile_file(&args.file)?;
     let runner = std::thread::Builder::new()
         .name("kujo-runtime".to_string())
         .stack_size(EXECUTION_STACK_SIZE)
         .spawn(move || -> Result<(), String> {
             let mut vm = VM::new();
-            for search_path in entry_script_search_paths(&args.file) {
+            for search_path in kujo::module::entry_script_search_paths(&args.file) {
                 vm.add_module_search_path(search_path);
             }
             vm.set_jit_enabled(args.jit && std::env::var("DISABLE_JIT").is_err());

@@ -22,6 +22,7 @@ use crate::errors::{
 use crate::lexer::{Token, TokenKind};
 use crate::runtime_limits;
 use std::fs;
+use std::io::{self, Read};
 use std::path::Path;
 use std::process::Command;
 use std::time::Instant;
@@ -77,6 +78,48 @@ pub fn source_size_limit_diagnostic(
             source_bytes, max_source_bytes
         ),
     }
+}
+
+/// Errors from loading UTF-8 source for a CLI parser.
+#[derive(Debug)]
+pub enum SourceReadError {
+    Io(io::Error),
+    TooLarge(Box<ParseDiagnostic>),
+}
+
+/// Load a script within the parser's source limit, including files with no known length.
+pub fn read_source_file(file: &Path) -> Result<String, SourceReadError> {
+    let limit = DEFAULT_MAX_SOURCE_BYTES;
+    let file = fs::File::open(file).map_err(SourceReadError::Io)?;
+    let known_size = file
+        .metadata()
+        .ok()
+        .filter(|metadata| metadata.is_file())
+        .map_or(0, |metadata| usize::try_from(metadata.len()).unwrap_or(usize::MAX));
+    if known_size > limit {
+        return Err(SourceReadError::TooLarge(Box::new(source_size_limit_diagnostic(
+            known_size, limit,
+        ))));
+    }
+
+    let mut bytes = Vec::with_capacity(known_size + usize::from(known_size > 0));
+    file.take(limit as u64 + 1).read_to_end(&mut bytes).map_err(SourceReadError::Io)?;
+    if bytes.len() > limit {
+        let mut diagnostic = source_size_limit_diagnostic(bytes.len(), limit);
+        diagnostic.message = format!(
+            "Source size (at least {} bytes) exceeds maximum allowed {} bytes",
+            bytes.len(),
+            limit
+        );
+        return Err(SourceReadError::TooLarge(Box::new(diagnostic)));
+    }
+
+    String::from_utf8(bytes).map_err(|_| {
+        SourceReadError::Io(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "stream did not contain valid UTF-8",
+        ))
+    })
 }
 
 #[allow(dead_code)] // Public convenience for callers that already have source text.

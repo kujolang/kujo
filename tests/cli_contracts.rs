@@ -57,6 +57,32 @@ fn format_check_and_write_conflict_before_file_mutation() {
 }
 
 #[test]
+fn full_cli_source_limits_preserve_parse_and_read_error_categories() {
+    const LIMIT: usize = kujo::parser::DEFAULT_MAX_SOURCE_BYTES;
+    let root = tempfile::tempdir().unwrap();
+    let script = root.path().join("input.kujo");
+    let path = script.to_str().unwrap();
+    fs::write(&script, vec![b' '; LIMIT + 1]).unwrap();
+
+    for subcommand in ["check", "run"] {
+        let output = run_kujo(&[subcommand, path]);
+        assert_eq!(output.status.code(), Some(EXIT_LEX_PARSE_ERROR));
+        assert!(output.stdout.is_empty());
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(stderr.contains("[KUJOPARSE001]"));
+        assert!(stderr.contains(&format!(
+            "Source size {} bytes exceeds maximum allowed {LIMIT} bytes",
+            LIMIT + 1
+        )));
+    }
+
+    fs::write(&script, b"\xff").unwrap();
+    let output = run_kujo(&["check", path]);
+    assert_eq!(output.status.code(), Some(EXIT_IO_ERROR));
+    assert!(String::from_utf8(output.stderr).unwrap().contains("valid UTF-8"));
+}
+
+#[test]
 fn higher_order_callbacks_stop_at_the_first_runtime_error_in_both_modes() {
     let root = tempfile::tempdir().unwrap();
     let fixture = root.path().join("callback_failure.kujo");

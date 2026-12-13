@@ -6,6 +6,7 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Apply the shared source size limit to the lean launcher, report concise source diagnostics, resolve project-root imports for relative source paths, and accept an option terminator before the filename.
 - Restore Tree-sitter parser generation and verify Kujo editor syntax and highlighting in CI.
 - Bound Agent Project files and child output, reuse the validated provider configuration, and parse Kennel dependency declarations as TOML.
 - Stop scanning Agent Project context once the Unicode truncation boundary is known.
