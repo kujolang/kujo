@@ -300,6 +300,8 @@ fn run(
         && !format.heading
         && config.before == 0
         && config.after == 0;
+    let parallel_listing =
+        config.action == Action::Files && config.threads.is_some_and(|requested| requested > 1);
     if (2..=12).contains(&threads)
         && config.roots.len() == 1
         && many_inputs
@@ -307,16 +309,17 @@ fn run(
         && !config.quiet
         && !config.stats
         && !format.line_buffered
-        && direct_inputs
-        && config.action == Action::Search
-        && (independent_records
-            || matches!(
-                config.output,
-                Output::FilesWithMatches
-                    | Output::FilesWithoutMatch
-                    | Output::Count
-                    | Output::CountMatches
-            ))
+        && (parallel_listing
+            || (direct_inputs
+                && config.action == Action::Search
+                && (independent_records
+                    || matches!(
+                        config.output,
+                        Output::FilesWithMatches
+                            | Output::FilesWithoutMatch
+                            | Output::Count
+                            | Output::CountMatches
+                    ))))
     {
         let totals = search_parallel_tree(
             &config,
@@ -620,7 +623,7 @@ fn search_parallel_tree(
                     }
                 };
                 normalize_implicit_path(&mut file, implicit_root);
-                if config.output == Output::Normal {
+                if config.action == Action::Search && config.output == Output::Normal {
                     let outcome = search_file(&file, config, inputs, format, matcher, &mut spool)
                         .and_then(|report| {
                             spool.flush()?;
@@ -646,7 +649,16 @@ fn search_parallel_tree(
                 }
                 let bytes = &mut publisher.output.bytes;
                 let start = bytes.len();
-                match search_file(&file, config, inputs, format, matcher, bytes) {
+                let outcome = if config.action == Action::Files {
+                    write_path(bytes, &file, config, format.color).map(|()| Outcome {
+                        found: true,
+                        printed: true,
+                        ..Outcome::default()
+                    })
+                } else {
+                    search_file(&file, config, inputs, format, matcher, bytes)
+                };
+                match outcome {
                     Ok(report) => {
                         if !report.printed {
                             bytes.truncate(start);

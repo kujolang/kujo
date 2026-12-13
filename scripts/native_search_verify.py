@@ -142,6 +142,7 @@ def examples():
         Case("files-with-match-null", ("-l0", "--sort=path", "TODO", "src")),
         Case("parallel-tree-list", ("-j4", "--files", "src"), unordered_separator=b"\n"),
         Case("parallel-tree-list-null", ("-j4", "--files", "-0", "src"), unordered_separator=b"\0"),
+        Case("parallel-tree-list-broken-pipe", ("-j4", "--files", "--no-ignore", ".long-filenames"), broken_pipe=True),
         Case("parallel-tree-plain-records", ("-j4", "-Fnb", "TODO", "src"), unordered_separator=b"\n"),
         Case("parallel-tree-offsets-without-line-numbers", ("-j4", "-Fb", "TODO", "src"), unordered_separator=b"\n"),
         Case("parallel-tree-count", ("-j4", "-c", "--include-zero", "TODO", "src"), unordered_separator=b"\n"),
@@ -305,6 +306,10 @@ def write_fixture(root):
         path = root / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(content)
+    long_filenames = root / ".long-filenames"
+    long_filenames.mkdir()
+    for index in range(640):
+        (long_filenames / f"{index:04d}-{'path' * 29}.txt").touch()
     (root / ".timestamps").mkdir()
     for name, accessed, modified in (("early", 1_700_000_004, 1_700_000_001), ("late", 1_700_000_003, 1_700_000_002)):
         path = root / ".timestamps" / name
