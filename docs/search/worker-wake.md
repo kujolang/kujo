@@ -28,6 +28,8 @@ benefit traversals where workers frequently run out of work.
 
 [macOS profile counts and raw probe samples](evidence/worker-wake-intel-macos.json) · [Vendored source and license](../../vendor/ignore-0.4.35/README.kujo.md)
 
+The [single-star glob follow-up](repository-glob-matching.md) profiles the remaining repository-search gap against bgrep.
+
 ## Same-runner benchmarks
 
 This round compares prior build `422eb3f0b025e5c2af5c9811cd60592704c0527c` with candidate
