@@ -45,7 +45,9 @@ execution engines.
 Use the same pinned tree for the native, fd, bfd and platform find commands.
 The harness verifies output before accepting timings, retains mismatches,
 alternates comparator order, and saves wall time, per-process CPU time, peak
-RSS, throughput, output hashes and binary sizes. Sorted workload timings
+RSS, throughput, output hashes and binary sizes. Use `--baseline-kujo`
+and `--baseline-kujo-fd` to compare a previous revision with the same
+build profile, host, inputs and timing rounds. Sorted workload timings
 include the same external NUL-safe sorting pipeline for all comparators.
 The traversal-only case visits the complete tree and selects no results.
 An optional cold-cache command runs before each timed trial. Run it only
@@ -168,3 +170,19 @@ executables emitted the same set of NUL-delimited paths for that case.
 | Kujo `fd` | 9.14 ms | 24.81 ms |
 | Upstream fd | 10.32 ms | 28.83 ms |
 | Blood bfd | 4.73 ms | 19.09 ms |
+
+## Native Find performance follow-up
+
+Plain parallel output is rendered into bounded chunks per
+worker. The shared writer receives only complete records. Structured output,
+command execution, confined traversal and searches with explicit limits use
+the existing discovery interface. Quiet searches without diagnostic output use
+one worker and stop on the first match within the configured depth.
+
+The Linux streaming walker reads native directory records through rustix and
+uses recorded types when available. An unknown type still requires a metadata
+lookup. The Linux leaf prefilter rejects unmatched basenames before building
+a full path. The plain CLI returns each processed leaf's path storage to
+the walker for reuse. Directories and followed links go through the normal
+traversal. Ignore precedence, path encoding, and descriptor-relative
+confinement keep their existing contracts.

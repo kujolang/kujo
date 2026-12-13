@@ -82,7 +82,8 @@ jobs:
           findmnt -T "$RUNNER_TEMP" >> qualification/linux-host.txt
           rustup toolchain install 1.96.0 --profile minimal
           rustc +1.96.0 -vV > qualification/rustc.txt
-          cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd --test find_contracts 2>&1 | tee qualification/linux-runtime.log
+          cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd,search-rg \
+            --test find_contracts --test search_cli_contracts --test search_native_contracts 2>&1 | tee qualification/linux-runtime.log
           cargo +1.96.0 build --locked --release --no-default-features --features runtime-network,find-fd --bin kujo --bin fd
           mkdir -p "$RUNNER_TEMP/native-find-candidate"
           cp target/release/{kujo,fd} "$RUNNER_TEMP/native-find-candidate/"
@@ -134,6 +135,18 @@ jobs:
           python3 scripts/native_find_benchmark.py "${comparator[@]}" "${workloads[@]}"             --corpus kujo-source src --generate "$corpus" --entries 30000             --threads 1 8 --rounds 3 --output qualification/linux-warm.json || status=1
           python3 scripts/native_find_benchmark.py "${comparator[@]}" "${workloads[@]}"             --corpus kujo-source src --corpus generated-30000 "$corpus"             --threads 1 8 --rounds 3 --cold-cache-command "$cache_reset"             --output qualification/linux-cold.json || status=1
           exit "$status"
+      - name: Verify million-entry throughput under sustained output and matching
+        shell: bash
+        run: |
+          tools="$RUNNER_TEMP/native-find-tools"
+          candidate="$RUNNER_TEMP/native-find-candidate"
+          baseline="$RUNNER_TEMP/native-find-baseline"
+          python3 scripts/native_find_benchmark.py --fd "$tools/fd" --bfd "$tools/bfd" \
+            --kujo "$candidate/kujo" --kujo-fd "$candidate/fd" \
+            --baseline-kujo "$baseline/kujo" --baseline-kujo-fd "$baseline/fd" \
+            --generate "$RUNNER_TEMP/native-find-million" --entries 1000000 --threads 1 8 --rounds 3 \
+            --workload default --workload all --workload extension --workload traversal-only \
+            --output qualification/linux-million-warm.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
