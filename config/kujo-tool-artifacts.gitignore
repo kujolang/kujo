@@ -118,6 +118,10 @@
 /.kujo/agency/auth/
 /.kujo/pi/
 
+# Infrastructure Lab
+/.lab/
+/.lab-private/
+
 # Lens
 /.lens/runs/
 /.lens/baselines/
