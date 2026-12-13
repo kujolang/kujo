@@ -141,6 +141,8 @@ struct IgnoreInner {
     /// If this is the root directory or there are otherwise no more
     /// directories to match, then `parent` is `None`.
     parent: Option<Arc<IgnoreInner>>,
+    /// At least one direct file rule exists in this scope or its ancestors.
+    has_file_rules: bool,
     /// Whether this is an absolute parent matcher, as added by add_parent.
     is_absolute_parent: bool,
     /// Whether any absolute parent has ignore rules. When none do, matching
@@ -549,6 +551,10 @@ impl Ignore {
             overrides: self.inner.overrides.clone(),
             types: self.inner.types.clone(),
             parent: Some(self.inner.clone()),
+            has_file_rules: self.inner.has_file_rules
+                || [&custom_ig_matcher, &ig_matcher, &gi_matcher, &gi_exclude_matcher]
+                    .into_iter()
+                    .any(Gitignore::has_file_rules),
             is_absolute_parent: false,
             has_absolute_parent_rules: self.inner.has_absolute_parent_rules,
             global_gitignores_relative_to: self
@@ -665,6 +671,9 @@ impl Ignore {
         path: &Path,
         is_dir: bool,
     ) -> Match<IgnoreMatch<'a>> {
+        if !is_dir && !self.inner.has_file_rules {
+            return Match::None;
+        }
         let (
             mut m_custom_ignore,
             mut m_ignore,
@@ -965,6 +974,8 @@ impl IgnoreBuilder {
                 overrides: self.overrides.clone(),
                 types: self.types.clone(),
                 parent: None,
+                has_file_rules: git_global_matcher.has_file_rules()
+                    || self.explicit_ignores.iter().any(Gitignore::has_file_rules),
                 is_absolute_parent: true,
                 has_absolute_parent_rules: false,
                 global_gitignores_relative_to,

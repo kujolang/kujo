@@ -195,6 +195,10 @@ impl Gitignore {
         self.set.is_empty()
     }
 
+    pub(crate) fn has_file_rules(&self) -> bool {
+        !self.directories_only
+    }
+
     /// Returns the total number of globs, which should be equivalent to
     /// `num_ignores + num_whitelists`.
     pub fn len(&self) -> usize {
