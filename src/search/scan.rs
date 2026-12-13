@@ -94,6 +94,11 @@ impl PrefixDictionary {
             return None;
         }
         let first = patterns.first()?.as_bytes();
+        // Bound the bytes rechecked at each false candidate. Longer needles
+        // use the automaton's linear scan even when they share a prefix.
+        if first.len() > 64 {
+            return None;
+        }
         let mut prefix_len = first.len();
         for needle in &patterns[1..] {
             if needle.len() != first.len() {
@@ -107,6 +112,11 @@ impl PrefixDictionary {
             if prefix_len < 8 {
                 return None;
             }
+        }
+        // A unique first byte prevents false prefix candidates from
+        // overlapping the next one and forcing a rescan.
+        if first[1..prefix_len].contains(&first[0]) {
+            return None;
         }
         Some(Self {
             prefix: memmem::Finder::new(&first[..prefix_len]).into_owned(),
@@ -128,8 +138,7 @@ impl PrefixDictionary {
             if self.suffixes.contains(&input[start + prefix_len..end]) {
                 return Some(start..end);
             }
-            // Prefixes can overlap. Retest one byte after the last candidate.
-            position = start + 1;
+            position = start + prefix_len;
         }
         None
     }
@@ -866,19 +875,55 @@ pub(super) fn scan_literal_count(
         }
         if let Some(end) = memchr::memrchr(b'\n', bytes).map(|end| end + 1) {
             let complete = &bytes[..end];
-            let mut cursor = 0;
-            while let Some(found) = finder.first(&complete[cursor..]) {
-                let hit = cursor + found.start;
-                let end = memchr(b'\n', &complete[hit..]).expect("complete record ends in newline");
-                stats.matched_lines += 1;
-                cursor = hit + end + 1;
-            }
+            stats.matched_lines += match finder {
+                LiteralFinder::Single(literal) => count_fixed_lines(literal, complete),
+                _ => {
+                    let mut count = 0;
+                    let mut cursor = 0;
+                    while let Some(found) = finder.first(&complete[cursor..]) {
+                        let hit = cursor + found.start;
+                        let end = memchr(b'\n', &complete[hit..])
+                            .expect("complete record ends in newline");
+                        count += 1;
+                        cursor = hit + end + 1;
+                    }
+                    count
+                }
+            };
             stats.bytes += end as u64;
             bytes = &bytes[end..];
         }
         pending.extend_from_slice(bytes);
         reader.consume(length);
     }
+}
+
+// When several adjacent records have a hit near the same column, a
+// direct byte comparison avoids repeating the substring search. A miss
+// immediately returns to the ordinary chunk search.
+fn count_fixed_lines(finder: &memmem::Finder<'_>, mut bytes: &[u8]) -> u64 {
+    let needle = finder.needle();
+    let mut count = 0;
+    while let Some(start) = finder.find(bytes) {
+        let end = memchr(b'\n', &bytes[start..]).expect("complete record ends in newline");
+        let rest = &bytes[start + end + 1..];
+        count += 1;
+        if start <= 64 && memchr(b'\n', &bytes[..start]).is_none() {
+            let needle_end = start + needle.len();
+            bytes = rest;
+            while bytes.get(start..needle_end) == Some(needle) {
+                let end = memchr(b'\n', bytes).expect("complete record ends in newline");
+                if end < needle_end {
+                    break;
+                }
+                count += 1;
+                bytes = &bytes[end + 1..];
+            }
+        } else {
+            bytes = rest;
+        }
+    }
+    count
 }
 
 fn scan_lines<const COLLECT_SPANS: bool, const TRACK_LINE_NUMBERS: bool, const COALESCE: bool>(
@@ -1147,8 +1192,8 @@ fn scan_multiline(
 mod prefix_tests {
 
     #[test]
-    fn shared_prefix_dictionary_preserves_overlapping_candidates_and_match_spans() {
-        let patterns: Vec<String> = (0..64).map(|suffix| format!("aaaaaaaa{suffix:02}")).collect();
+    fn shared_prefix_dictionary_preserves_false_candidates_and_match_spans() {
+        let patterns: Vec<String> = (0..64).map(|suffix| format!("prefix__{suffix:02}")).collect();
         let matcher = Matcher::compile(&patterns, &PatternOptions::default()).unwrap();
         assert!(matches!(
             matcher.engine,
@@ -1157,9 +1202,11 @@ mod prefix_tests {
         let oracle =
             AhoCorasick::builder().match_kind(MatchKind::LeftmostFirst).build(&patterns).unwrap();
         let mut spans = Vec::new();
-        for input in
-            [&b"aaaaaaaaa12aaaaaaaa01\xffaaaaaaaa63"[..], b"aaaaaaaa99aaaaaaaa00", b"aaaaaaaa"]
-        {
+        for input in [
+            &b"prefix__99prefix__12prefix__01\xffprefix__63"[..],
+            b"prefix__99prefix__00",
+            b"prefix__",
+        ] {
             matcher.matches(input, &mut spans, None).unwrap();
             assert_eq!(
                 spans,
@@ -1169,10 +1216,25 @@ mod prefix_tests {
     }
 
     #[test]
+    fn long_or_periodic_patterns_keep_automaton_search() {
+        for prefix in ["abcdefgh".repeat(10), "a".repeat(24)] {
+            let patterns: Vec<String> =
+                (0..64).map(|suffix| format!("{prefix}{suffix:02}")).collect();
+            let matcher = Matcher::compile(&patterns, &PatternOptions::default()).unwrap();
+            assert!(matches!(
+                matcher.engine,
+                Engine::Literals { matcher: LiteralFinder::Dictionary(_), .. }
+            ));
+            assert!(!matcher.line_matches(&vec![b'a'; 4096]));
+        }
+    }
+
+    #[test]
     fn literal_count_matches_streaming_scan_across_record_boundaries() {
         for patterns in [vec!["need".into()], vec!["need".into(), "last".into()]] {
             let matcher = Matcher::compile(&patterns, &PatternOptions::default()).unwrap();
             for source in [
+                &b"near need\nnear need\nx\nthen need\nnear need\n"[..],
                 &b"need need need\nmiss\nneed\nlast need"[..],
                 &b"need\nother\0need\nneed"[..],
                 &b"miss without final newline"[..],
