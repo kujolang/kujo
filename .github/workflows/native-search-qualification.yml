@@ -14,6 +14,7 @@ on:
       - 'src/interpreter/native_functions/search.rs'
       - 'src/main.rs'
       - 'src/search/**'
+      - 'vendor/globset-*/**'
       - 'tests/search_*_contracts.rs'
   pull_request:
     paths:
@@ -26,6 +27,7 @@ on:
       - 'src/interpreter/native_functions/search.rs'
       - 'src/main.rs'
       - 'src/search/**'
+      - 'vendor/globset-*/**'
       - 'tests/search_*_contracts.rs'
 
 permissions:
@@ -95,7 +97,7 @@ jobs:
         shell: bash
         if: matrix.platform == 'linux-x64'
         run: |
-          baseline=adefddc5611dff2c79107d67e5e6ecc0faefb1d6
+          baseline=f89d9ad8d62babfa73e54cd1604da734eb38e84c
           before="$RUNNER_TEMP/kujo-search-before"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/kujo-search-release"
           git fetch --no-tags --depth 1 origin "$baseline"
