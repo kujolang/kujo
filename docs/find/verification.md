@@ -485,3 +485,15 @@ matched upstream fd and Blood bfd. Kujo won 62 of 72 warm and 39 of 72 cold
 comparisons. Default ignore-aware traversal lost on both trees in the
 warm run. Cold first match, metadata and other workload losses are retained
 in the [real-tree matrices](evidence/blood-parity/real-source-trees/summary.json).
+
+### Find-first single-file launcher
+
+The [Find-first packed trial](https://github.com/kujolang/kujo/actions/runs/49166233256)
+at `cca3298b` moved native grep into the embedded Kujo runtime alongside
+the general CLI. It won 131 of 160 comparisons against Blood bfd, including
+64 of 72 warm, 51 of 72 cold and all 16 million-entry comparisons. The
+experiment passed 192 fd differential comparisons and preserved native
+grep output and exit statuses. Warm grep took 11.91 ms with the experimental
+launcher and 2.55 ms with ordinary Kujo. The ordinary release keeps its
+existing packaging. The [raw measurements](evidence/blood-parity/packed-find-first/summary.json)
+include the remaining default and cold metadata losses.
