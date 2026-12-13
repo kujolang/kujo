@@ -2707,17 +2707,16 @@ impl<'s> Worker<'s> {
     }
 
     fn send(&self, work: Work) {
-        if self.wake.threads == 1 {
-            self.stack.push(work);
-            return;
-        }
-        let notify = {
-            let idle = self.wake.lock();
-            self.stack.push(work);
-            *idle != 0
-        };
-        if notify {
-            self.wake.available.notify_one();
+        // Publish work before acquiring the idle lock. A worker entering
+        // sleep checks the queues while holding that lock, and workers
+        // already asleep are notified below. Deque growth stays off the
+        // shared lock.
+        self.stack.push(work);
+        if self.wake.threads > 1 {
+            let notify = *self.wake.lock() != 0;
+            if notify {
+                self.wake.available.notify_one();
+            }
         }
     }
 }

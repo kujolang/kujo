@@ -1,6 +1,6 @@
 {
   "scope": "Isolated Linux x86-64 standalone engine probe on Lima",
-  "source": "145ac9f5 plus the current-directory ignore scope",
+  "source": "scratch copy of the 145ac9f5 Find and shared walker changes, before the debug guard",
   "runs": {
     "separate_text": {
       "parity_cases": 96,

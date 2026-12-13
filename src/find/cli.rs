@@ -229,8 +229,12 @@ fn parse_time(input: &str) -> Result<SystemTime, String> {
 // Ordinary searches use the same lean token reader as native grep.
 // Clap handles help, diagnostics and options outside this subset.
 fn parse_simple(args: &[OsString]) -> Option<Args> {
+    parse_simple_args(args.iter().cloned())
+}
+
+fn parse_simple_args(args: impl IntoIterator<Item = OsString>) -> Option<Args> {
     let mut parsed = Args::default();
-    let mut parser = lexopt::Parser::from_args(args.iter().cloned());
+    let mut parser = lexopt::Parser::from_args(args);
     while let Some(arg) = parser.next().ok()? {
         match arg {
             Arg::Value(value) => {
@@ -345,7 +349,7 @@ pub fn cli_status(args: impl IntoIterator<Item = OsString>, name: &'static str) 
         .map(Ok)
         .unwrap_or_else(|| Args::try_parse_from(std::iter::once(OsString::from(name)).chain(args)));
     match parsed {
-        Ok(parsed) => run_cli_args(parsed, name, json_errors),
+        Ok(parsed) => run_cli_args::<false>(parsed, name, json_errors),
         Err(error) => {
             let status = error.exit_code();
             if json_errors && status != 0 {
@@ -362,24 +366,35 @@ pub fn cli_status(args: impl IntoIterator<Item = OsString>, name: &'static str) 
 }
 
 #[doc(hidden)]
-pub fn try_simple_cli(args: &[OsString], name: &'static str) -> Option<u8> {
-    if let [arg] = args {
-        if is_version(arg) {
-            return Some(print_version(name));
-        }
+pub fn try_simple_cli(args: impl Iterator<Item = OsString>, name: &'static str) -> Option<u8> {
+    let mut args = args.peekable();
+    let first = args.next();
+    if first.as_deref().is_some_and(is_version) && args.peek().is_none() {
+        return Some(print_version(name));
     }
-    parse_simple(args).map(|parsed| run_cli_args(parsed, name, false))
+    let parsed = parse_simple_args(first.into_iter().chain(args))?;
+    // This entry point is used by the Linux bundle. These options always
+    // take the plain streaming path, regardless of worker count. Keeping a
+    // separate monomorphization lets the launcher omit result collection and
+    // execution code while the embedded runtime retains normal CLI behavior.
+    if !cfg!(target_os = "linux") || parsed.sort || parsed.follow {
+        return None;
+    }
+    Some(run_cli_args::<true>(parsed, name, false))
 }
 
 fn is_version(arg: &std::ffi::OsStr) -> bool {
     arg == "--version" || arg == "-V"
 }
 
-fn run_cli_args(args: Args, name: &'static str, json_errors: bool) -> u8 {
+fn run_cli_args<const STREAM_ONLY: bool>(args: Args, name: &'static str, json_errors: bool) -> u8 {
     if args.version {
         return print_version(name);
     }
-    if (!args.exec.is_empty() || !args.exec_batch.is_empty()) && !args.allow_process_exec {
+    if !STREAM_ONLY
+        && (!args.exec.is_empty() || !args.exec_batch.is_empty())
+        && !args.allow_process_exec
+    {
         let _ = report(
             &Diagnostic::new(
                 ErrorCode::PermissionDenied,
@@ -389,13 +404,22 @@ fn run_cli_args(args: Args, name: &'static str, json_errors: bool) -> u8 {
         );
         return 2;
     }
+    let quiet = args.quiet;
     let stdout = io::stdout();
-    let color = matches!(args.color, Color::Always)
-        || matches!(args.color, Color::Auto)
-            && stdout.is_terminal()
-            && std::env::var_os("NO_COLOR").is_none();
-    let mut output = BufWriter::with_capacity(64 * 1024, stdout);
-    match run(args, &mut output, color).and_then(|status| output.flush().map(|()| status)) {
+    let color = !quiet
+        && (matches!(args.color, Color::Always)
+            || matches!(args.color, Color::Auto)
+                && stdout.is_terminal()
+                && std::env::var_os("NO_COLOR").is_none());
+    let capacity = if quiet { 0 } else { 64 * 1024 };
+    let mut output = BufWriter::with_capacity(capacity, stdout);
+    let result = run::<STREAM_ONLY>(args, &mut output, color).and_then(|status| {
+        if !quiet {
+            output.flush()?;
+        }
+        Ok(status)
+    });
+    match result {
         Ok(status) => status,
         Err(error) if error.kind() == io::ErrorKind::BrokenPipe => 0,
         Err(error) => {
@@ -410,7 +434,11 @@ fn print_version(name: &str) -> u8 {
     0
 }
 
-fn run(args: Args, output: &mut (impl Write + Send), color: bool) -> io::Result<u8> {
+fn run<const STREAM_ONLY: bool>(
+    args: Args,
+    output: &mut (impl Write + Send),
+    color: bool,
+) -> io::Result<u8> {
     let mut roots = if args.search_paths.is_empty() { args.roots } else { args.search_paths };
     let explicit_roots = !roots.is_empty();
     if roots.is_empty() {
@@ -511,16 +539,17 @@ fn run(args: Args, output: &mut (impl Write + Send), color: bool) -> io::Result<
     }
     let direct_walk = options.threads > 1
         || cfg!(target_os = "linux") && !options.follow && !options.one_file_system;
-    if direct_walk
-        && !options.sorted
-        && options.confined_to.is_none()
-        && (options.max_results.is_none() || args.quiet && options.threads == 1)
-        && options.timeout.is_none()
-        && options.max_visits.is_none()
-        && !args.json
-        && !args.show_errors
-        && args.exec.is_empty()
-        && args.exec_batch.is_empty()
+    if STREAM_ONLY
+        || direct_walk
+            && !options.sorted
+            && options.confined_to.is_none()
+            && (options.max_results.is_none() || args.quiet && options.threads == 1)
+            && options.timeout.is_none()
+            && options.max_visits.is_none()
+            && !args.json
+            && !args.show_errors
+            && args.exec.is_empty()
+            && args.exec_batch.is_empty()
     {
         let writer = Mutex::new((output, None));
         let found = AtomicBool::new(false);
@@ -840,6 +869,39 @@ mod tests {
         ] {
             let input = input.into_iter().map(OsString::from).collect::<Vec<_>>();
             assert!(parse_simple(&input).is_none(), "{input:?}");
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn lean_streaming_uses_the_same_output_and_status() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("one.rs"), b"x").unwrap();
+        std::fs::write(root.path().join("two.txt"), []).unwrap();
+        std::fs::write(root.path().join(".hidden.rs"), b"xx").unwrap();
+        std::fs::write(root.path().join(".fdignore"), b"two.txt\n").unwrap();
+        for flags in [
+            &["-j1", "-0", ""][..],
+            &["-j4", "-0", "-u", "-t", "f", "-S", "+1b", "-e", "rs", ""][..],
+            &["-j4", "-q", "one"][..],
+            &["-j4", "-q", "missing"][..],
+        ] {
+            let mut args = flags.iter().map(OsString::from).collect::<Vec<_>>();
+            args.push(root.path().as_os_str().into());
+            let mut normal = Vec::new();
+            let mut lean = Vec::new();
+            let normal_status = run::<false>(parse_simple(&args).unwrap(), &mut normal, false);
+            let lean_status = run::<true>(parse_simple(&args).unwrap(), &mut lean, false);
+            assert_eq!(lean_status.unwrap(), normal_status.unwrap(), "{args:?}");
+            let records = |bytes: &[u8]| {
+                let mut records = bytes.split(|&byte| byte == 0).map(Vec::from).collect::<Vec<_>>();
+                records.sort_unstable();
+                records
+            };
+            assert_eq!(records(&lean), records(&normal), "{args:?}");
+        }
+        for flag in ["--sort", "--follow", "--json", "--help"] {
+            assert!(try_simple_cli(std::iter::once(OsString::from(flag)), "fd").is_none());
         }
     }
 

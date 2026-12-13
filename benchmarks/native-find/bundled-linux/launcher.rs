@@ -31,8 +31,7 @@ fn main() -> ExitCode {
 }
 
 fn run_find(args: impl Iterator<Item = std::ffi::OsString>, name: &'static str) -> io::Result<u8> {
-    let args: Vec<_> = args.collect();
-    if let Some(status) = kujo::find::try_simple_cli(&args, name) {
+    if let Some(status) = kujo::find::try_simple_cli(args, name) {
         return Ok(status);
     }
     let entry = runtime_symbol(c"kujo_embedded_find_v1")?;

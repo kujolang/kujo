@@ -67,6 +67,10 @@ pub enum Kind {
 }
 
 impl Kind {
+    fn mask(self) -> u16 {
+        1 << (self as u16)
+    }
+
     fn of(kind: fs::FileType) -> Self {
         if kind.is_file() {
             return Self::File;
@@ -479,6 +483,7 @@ struct Filter {
     extensions: Option<RegexSet>,
     options: Options,
     cwd: Option<PathBuf>,
+    kinds: u16,
     size_only: bool,
 }
 
@@ -534,7 +539,12 @@ impl Filter {
             && !options.empty
             && options.modified_after.is_none()
             && options.modified_before.is_none();
-        Ok(Self { patterns, extensions, options, cwd, size_only })
+        let kinds = if options.kinds.is_empty() {
+            u16::MAX
+        } else {
+            options.kinds.iter().fold(0, |mask, kind| mask | kind.mask())
+        };
+        Ok(Self { patterns, extensions, options, cwd, kinds, size_only })
     }
 
     fn entry_kind(entry: &DirEntry) -> Option<Kind> {
@@ -555,7 +565,7 @@ impl Filter {
     }
 
     fn accepts_kind(&self, kind: Kind) -> bool {
-        self.options.kinds.is_empty() || self.options.kinds.contains(&kind)
+        self.kinds & kind.mask() != 0
     }
 
     fn accepts_extension(&self, basename: &OsStr) -> bool {
