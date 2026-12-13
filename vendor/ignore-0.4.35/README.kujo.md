@@ -21,3 +21,7 @@ that traversal and is excluded from the shared ancestor cache.
 - Upstream source [crates/ignore](https://github.com/BurntSushi/ripgrep/tree/669cb4c755db20b26c3af3d923c042ae224c7496/crates/ignore)
 - Crates.io archive SHA-256 `df0a7d5f105e76bda602bed0a44af048542d3c9af12ec35aaf16f106c6f34270`
 - License and attribution in `COPYING`, `LICENSE-MIT`, and `UNLICENSE`
+
+The opt-in serial CLI preview can discover ignore names from walkdir's
+existing directory stream. It keeps direct probes for incomplete listings
+and possible filesystem case aliases.

@@ -17,6 +17,7 @@ on:
       - 'src/search/**'
       - 'vendor/globset-*/**'
       - 'vendor/ignore-*/**'
+      - 'vendor/walkdir-*/**'
       - 'tests/search_*_contracts.rs'
   pull_request:
     paths:
@@ -32,6 +33,7 @@ on:
       - 'src/search/**'
       - 'vendor/globset-*/**'
       - 'vendor/ignore-*/**'
+      - 'vendor/walkdir-*/**'
       - 'tests/search_*_contracts.rs'
 
 permissions:

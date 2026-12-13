@@ -226,6 +226,14 @@ pub fn walk(
     roots: &[PathBuf],
     options: &WalkOptions,
 ) -> Result<impl Iterator<Item = Result<SearchFile, WalkDiagnostic>>, String> {
+    walk_with_preview(roots, options, false)
+}
+
+pub(super) fn walk_with_preview(
+    roots: &[PathBuf],
+    options: &WalkOptions,
+    preview_ignore_names: bool,
+) -> Result<impl Iterator<Item = Result<SearchFile, WalkDiagnostic>>, String> {
     let (mut pending_file, mut entries, diagnostics) =
         if let Some(file) = single_explicit_entry(roots, options) {
             // Preserve the normal walker diagnostic for a missing cwd.
@@ -233,7 +241,8 @@ pub fn walk(
                 .map_err(|error| format!("cannot get current directory: {error}"))?;
             (Some(file), None, Vec::new())
         } else {
-            let (builder, diagnostics) = prepare_walk(roots, options)?;
+            let (mut builder, diagnostics) = prepare_walk(roots, options)?;
+            builder.preview_directory_ignore_names(preview_ignore_names);
             (None, Some(builder.build()), diagnostics)
         };
     let terse_io_errors = options.terse_io_errors;

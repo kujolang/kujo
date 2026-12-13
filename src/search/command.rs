@@ -22,7 +22,9 @@ use super::scan::{
     scan, scan_literal_count, scan_literal_existence, scan_literal_runs, scan_selection, MatchCase,
     Matcher, PatternOptions, Record, RegexLimits, ScanOptions,
 };
-use super::walk::{type_definitions, walk, walk_parallel, SearchFile, WalkDiagnostic, WalkOptions};
+use super::walk::{
+    type_definitions, walk_parallel, walk_with_preview, SearchFile, WalkDiagnostic, WalkOptions,
+};
 use super::Context;
 use super::{
     generate,
@@ -334,7 +336,8 @@ fn run(
         return finish_run(&config, totals, start, out);
     }
 
-    let paths = walk(&config.roots, &walk_options).map_err(diagnostic)?;
+    let paths =
+        walk_with_preview(&config.roots, &walk_options, !config.quiet).map_err(diagnostic)?;
     let mut result = Outcome::default();
     let paths = paths.filter_map(|file| match file {
         Ok(mut file) => {

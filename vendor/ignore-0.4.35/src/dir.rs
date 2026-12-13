@@ -376,9 +376,20 @@ impl Ignore {
         dir: P,
         entries: &[fs::DirEntry],
     ) -> (Ignore, Option<Error>) {
-        let files = self.collect_ignore_files(entries);
-        let (ig, err) = self.add_child_path_with_found_ignore_files(
+        self.add_child_with_entry_names(
             dir.as_ref(),
+            entries.iter().map(fs::DirEntry::file_name),
+        )
+    }
+
+    pub(crate) fn add_child_with_entry_names<N: AsRef<OsStr>>(
+        &self,
+        dir: &Path,
+        names: impl IntoIterator<Item = N>,
+    ) -> (Ignore, Option<Error>) {
+        let files = self.collect_ignore_files(names);
+        let (ig, err) = self.add_child_path_with_found_ignore_files(
+            dir,
             Some(&files),
             None,
         );
@@ -396,9 +407,9 @@ impl Ignore {
         self.add_child_path_with_found_ignore_files(dir, None, None)
     }
 
-    fn collect_ignore_files(
+    fn collect_ignore_files<N: AsRef<OsStr>>(
         &self,
-        entries: &[fs::DirEntry],
+        names: impl IntoIterator<Item = N>,
     ) -> IgnoreFilesFound {
         let custom_ignore_filenames = &self.inner.custom_ignore_filenames;
         let mut files = IgnoreFilesFound {
@@ -408,8 +419,8 @@ impl Ignore {
             has_jj_dir: false,
             custom_ignore_files: vec![false; custom_ignore_filenames.len()],
         };
-        for entry in entries {
-            let file_name = entry.file_name();
+        for file_name in names {
+            let file_name = file_name.as_ref();
             if file_name == OsStr::new(".ignore") {
                 files.has_ignore = true;
             } else if file_name == OsStr::new(".gitignore") {
@@ -426,6 +437,34 @@ impl Ignore {
             }
         }
         files
+    }
+
+    /// Nested configured names and case-folded filesystem aliases need the
+    /// old direct probes. Non-ASCII names may have filesystem-specific folds.
+    pub(crate) fn can_use_entry_names(
+        &self,
+        names: impl IntoIterator<Item = impl AsRef<OsStr>>,
+    ) -> bool {
+        let custom = &self.inner.custom_ignore_filenames;
+        let standard = [".ignore", ".gitignore", ".git", ".jj"];
+        if custom.iter().any(|name| {
+            let bytes = name.as_encoded_bytes();
+            !bytes.is_ascii() || bytes.contains(&b'/') || matches!(bytes, b"" | b"." | b"..")
+        }) {
+            return false;
+        }
+        let only_dot_names = custom.iter()
+            .all(|name| name.as_encoded_bytes().starts_with(b"."));
+        names.into_iter().all(|name| {
+            let bytes = name.as_ref().as_encoded_bytes();
+            if !bytes.is_ascii() {
+                return false;
+            }
+            bytes.first() != Some(&b'.') && only_dot_names
+                || !standard.iter().map(|n| n.as_bytes())
+                    .chain(custom.iter().map(|n| n.as_encoded_bytes()))
+                    .any(|candidate| bytes != candidate && bytes.eq_ignore_ascii_case(candidate))
+        })
     }
 
     fn add_child_path_with_found_ignore_files(

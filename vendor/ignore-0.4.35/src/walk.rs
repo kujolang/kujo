@@ -516,6 +516,7 @@ pub struct WalkBuilder {
     follow_links: bool,
     same_file_system: bool,
     sorter: Option<Sorter>,
+    preview_ignore_names: bool,
     threads: usize,
     skip: Option<Arc<Handle>>,
     filter: Option<Filter>,
@@ -589,6 +590,7 @@ impl WalkBuilder {
             follow_links: false,
             same_file_system: false,
             sorter: None,
+            preview_ignore_names: false,
             threads: 0,
             skip: None,
             filter: None,
@@ -658,6 +660,12 @@ impl WalkBuilder {
             it: None,
             ig_root: ig_root.clone(),
             ig: ig_root.clone(),
+            preview_ignore_entries: cfg!(unix)
+                && self.preview_ignore_names
+                && ig_root.needs_directory_rules()
+                && !follow_links
+                && self.sorter.is_none()
+                && !log::log_enabled!(log::Level::Debug),
             max_depth: self.max_depth,
             max_filesize: self.max_filesize,
             skip: self.skip.clone(),
@@ -1083,6 +1091,15 @@ impl WalkBuilder {
         self
     }
 
+    /// Reuse a small complete directory listing for serial ignore discovery.
+    ///
+    /// This is disabled by default to preserve time to first item for
+    /// consumers that may stop early.
+    pub fn preview_directory_ignore_names(&mut self, yes: bool) -> &mut WalkBuilder {
+        self.preview_ignore_names = yes;
+        self
+    }
+
     /// Set the current working directory used for matching global gitignores.
     ///
     /// If this is not set, then this walker will attempt to discover the
@@ -1151,6 +1168,7 @@ pub struct Walk {
     it: Option<WalkEventIter>,
     ig_root: Ignore,
     ig: Ignore,
+    preview_ignore_entries: bool,
     max_depth: Option<usize>,
     max_filesize: Option<u64>,
     skip: Option<Arc<Handle>>,
@@ -1286,8 +1304,27 @@ impl Iterator for Walk {
                         self.ig = igtmp;
                         continue;
                     }
+                    let preview = if self.preview_ignore_entries && self.max_depth != Some(ent.depth()) {
+                        self.it.as_mut().and_then(|walker| {
+                            walker.it.preview_directory_entries(ent.depth(), 64)
+                        })
+                    } else {
+                        None
+                    };
                     let (igtmp, err) = if self.max_depth == Some(ent.depth()) {
                         self.ig.add_child_with_entries(ent.path(), &[])
+                    } else if let Some(entries) = preview.filter(|list| {
+                        list.iter().all(Result::is_ok) && self.ig.can_use_entry_names(
+                            list.iter().filter_map(|entry| entry.as_ref().ok().map(walkdir::DirEntry::file_name)),
+                        )
+                    }) {
+                        // Reuse the directory stream. An incomplete or failed
+                        // listing cannot establish absence, so keep probing in
+                        // that case (including unreadable directories).
+                        self.ig.add_child_with_entry_names(
+                            ent.path(),
+                            entries.iter().filter_map(|entry| entry.as_ref().ok().map(walkdir::DirEntry::file_name)),
+                        )
                     } else {
                         self.ig.add_child(ent.path())
                     };
