@@ -381,3 +381,28 @@ fn parallel_output_preserves_complete_records_after_spool_rollover() {
     assert_eq!(records.len(), expected.len());
     assert!(records == expected, "recursive search changed record bytes");
 }
+
+#[cfg(unix)]
+#[test]
+fn parallel_tree_keeps_match_status_when_stdout_closes() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let records = b"hello needle in a matching record\n".repeat(8_000);
+    std::fs::write(root.join("first.txt"), &records).unwrap();
+    std::fs::write(root.join("second.txt"), &records).unwrap();
+
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let output = Command::new(env!("CARGO_BIN_EXE_kujo"))
+        .args(["grep", "-j4", "-F", "needle", "."])
+        .current_dir(root)
+        .env_remove("RIPGREP_CONFIG_PATH")
+        .env_remove("RIPGREP_THREADS")
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(writer))
+        .stderr(Stdio::piped())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert!(output.stderr.is_empty(), "{output:?}");
+}

@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    mpsc,
+    mpsc, Mutex,
 };
 use std::time::{Duration, Instant, SystemTime};
 
@@ -46,7 +46,7 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &str) -> ExitCode {
     };
     config.diagnostics.enable();
     let capacity = if line_buffered(&config, terminal) { 0 } else { 64 * 1024 };
-    let mut out = BufWriter::with_capacity(capacity, stdout.lock());
+    let mut out = BufWriter::with_capacity(capacity, stdout);
     let result = run(config, name, terminal, &mut out);
     if let Some(status) = input::termination_status() {
         return ExitCode::from(status);
@@ -80,7 +80,12 @@ fn line_buffered(config: &Config, terminal: bool) -> bool {
     }
 }
 
-fn run(mut config: Config, name: &str, terminal: bool, out: &mut impl Write) -> io::Result<u8> {
+fn run(
+    mut config: Config,
+    name: &str,
+    terminal: bool,
+    out: &mut (impl Write + Send),
+) -> io::Result<u8> {
     let start = Instant::now();
     match config.action {
         Action::Help => {
@@ -416,25 +421,53 @@ struct TreeOutput {
     error: bool,
 }
 
-enum TreeResult {
-    Output(TreeOutput),
-    FileOutput(FileOutput),
-    SearchError(SearchFile, io::Error),
-    WalkError(WalkDiagnostic),
+// The traversal workers publish complete batches or file spools. Only
+// publication takes the sink lock, and the first write failure stops the walk.
+struct TreeSink<W> {
+    state: Mutex<TreeSinkState<W>>,
+    stopped: AtomicBool,
 }
 
-struct TreePublisher<'a> {
-    sender: &'a mpsc::SyncSender<TreeResult>,
+struct TreeSinkState<W> {
+    out: W,
+    totals: Outcome,
+    write_error: Option<io::Error>,
+}
+
+impl<W: Write> TreeSink<W> {
+    fn is_stopped(&self) -> bool {
+        self.stopped.load(Ordering::Relaxed) || input::termination_status().is_some()
+    }
+
+    fn publish(&self, write: impl FnOnce(&mut TreeSinkState<W>) -> io::Result<()>) -> WalkState {
+        if self.is_stopped() {
+            return WalkState::Quit;
+        }
+        let Ok(mut state) = self.state.lock() else {
+            self.stopped.store(true, Ordering::Relaxed);
+            return WalkState::Quit;
+        };
+        if self.is_stopped() {
+            return WalkState::Quit;
+        }
+        if let Err(error) = write(&mut state) {
+            state.write_error = Some(error);
+            self.stopped.store(true, Ordering::Relaxed);
+            return WalkState::Quit;
+        }
+        WalkState::Continue
+    }
+}
+
+struct TreePublisher<'a, W: Write> {
+    sink: &'a TreeSink<W>,
     output: TreeOutput,
 }
 
-impl TreePublisher<'_> {
-    fn emit(&self, event: TreeResult) -> WalkState {
-        if self.sender.send(event).is_ok() {
-            WalkState::Continue
-        } else {
-            WalkState::Quit
-        }
+impl<W: Write> TreePublisher<'_, W> {
+    fn report(&mut self, report: Outcome) {
+        self.output.found |= report.found;
+        self.output.error |= report.error;
     }
 
     fn publish_file(&mut self, spool: &mut FileOutput, limit: usize) -> WalkState {
@@ -452,21 +485,40 @@ impl TreePublisher<'_> {
         if self.flush() == WalkState::Quit {
             return WalkState::Quit;
         }
-        self.emit(TreeResult::FileOutput(std::mem::replace(spool, FileOutput::new(limit))))
+        match spool {
+            FileOutput::Memory { bytes, .. } => {
+                let state = self.sink.publish(|sink| sink.out.write_all(bytes));
+                bytes.clear();
+                state
+            }
+            FileOutput::Disk(_) => self.sink.publish(|sink| {
+                std::mem::replace(spool, FileOutput::new(limit)).drain(&mut sink.out)
+            }),
+        }
     }
 
     fn flush(&mut self) -> WalkState {
-        if self.output.bytes.is_empty() && !self.output.found && !self.output.error {
+        let output = &mut self.output;
+        if output.bytes.is_empty() && !output.found && !output.error {
             return WalkState::Continue;
         }
-        let output = std::mem::take(&mut self.output);
-        self.emit(TreeResult::Output(output))
+        let state = self.sink.publish(|sink| {
+            sink.totals.found |= output.found;
+            sink.totals.error |= output.error;
+            sink.out.write_all(&output.bytes)
+        });
+        output.bytes.clear();
+        output.found = false;
+        output.error = false;
+        state
     }
 }
 
-impl Drop for TreePublisher<'_> {
+impl<W: Write> Drop for TreePublisher<'_, W> {
     fn drop(&mut self) {
-        self.flush();
+        if !std::thread::panicking() {
+            self.flush();
+        }
     }
 }
 
@@ -479,107 +531,89 @@ fn search_parallel_tree(
     matcher: &Matcher,
     threads: usize,
     implicit_root: bool,
-    out: &mut impl Write,
+    out: &mut (impl Write + Send),
 ) -> io::Result<Outcome> {
-    // Plain output can queue entire files. One slot lets the writer prefetch
-    // a result while leaving more of the spool budget with active workers.
-    let queue_slots = if config.output == Output::Normal { 1 } else { threads };
-    let memory_limit = spool_memory_limit(threads + queue_slots + 1);
-    let (sender, receiver) = mpsc::sync_channel(queue_slots);
-    let stop = AtomicBool::new(false);
-    std::thread::scope(|scope| {
-        let stop = &stop;
-        let producer = scope.spawn(move || {
-            walk_parallel(
-                &config.roots,
-                walk_options,
-                threads,
-                || stop.load(Ordering::Relaxed) || input::termination_status().is_some(),
-                || {
-                    let mut publisher =
-                        TreePublisher { sender: &sender, output: TreeOutput::default() };
-                    let mut spool = FileOutput::new(memory_limit);
-                    move |result| {
-                        let mut file = match result {
-                            Ok(file) => file,
-                            Err(error) => return publisher.emit(TreeResult::WalkError(error)),
-                        };
-                        normalize_implicit_path(&mut file, implicit_root);
-                        if config.output == Output::Normal {
-                            let outcome =
-                                search_file(&file, config, inputs, format, matcher, &mut spool)
-                                    .and_then(|report| {
-                                        spool.flush()?;
-                                        Ok(report)
-                                    });
-                            match outcome {
-                                Ok(report) => {
-                                    publisher.output.found |= report.found;
-                                    publisher.output.error |= report.error;
-                                    if report.printed {
-                                        return publisher.publish_file(&mut spool, memory_limit);
-                                    }
-                                }
-                                Err(error) => {
-                                    spool.clear(memory_limit);
-                                    return publisher.emit(TreeResult::SearchError(file, error));
-                                }
+    let memory_limit = spool_memory_limit(threads + 2);
+    let sink = TreeSink {
+        state: Mutex::new(TreeSinkState { out, totals: Outcome::default(), write_error: None }),
+        stopped: AtomicBool::new(false),
+    };
+    let output = &sink;
+    let walked = walk_parallel(
+        &config.roots,
+        walk_options,
+        threads,
+        || output.is_stopped(),
+        || {
+            let mut publisher = TreePublisher { sink: output, output: TreeOutput::default() };
+            let mut spool = FileOutput::new(memory_limit);
+            move |result| {
+                let mut file = match result {
+                    Ok(file) => file,
+                    Err(error) => {
+                        return output.publish(|shared| {
+                            record_walk_error(config, error, &mut shared.totals);
+                            Ok(())
+                        });
+                    }
+                };
+                normalize_implicit_path(&mut file, implicit_root);
+                if config.output == Output::Normal {
+                    let outcome = search_file(&file, config, inputs, format, matcher, &mut spool)
+                        .and_then(|report| {
+                            spool.flush()?;
+                            Ok(report)
+                        });
+                    match outcome {
+                        Ok(report) => {
+                            let printed = report.printed;
+                            publisher.report(report);
+                            if printed {
+                                return publisher.publish_file(&mut spool, memory_limit);
                             }
-                            spool.clear(memory_limit);
-                            return WalkState::Continue;
                         }
-                        let bytes = &mut publisher.output.bytes;
-                        let start = bytes.len();
-                        match search_file(&file, config, inputs, format, matcher, bytes) {
-                            Ok(report) => {
-                                if !report.printed {
-                                    bytes.truncate(start);
-                                }
-                                publisher.output.found |= report.found;
-                                publisher.output.error |= report.error;
-                                if bytes.len() >= TREE_OUTPUT_BATCH {
-                                    return publisher.flush();
-                                }
-                                WalkState::Continue
-                            }
-                            Err(error) => {
-                                bytes.truncate(start);
-                                publisher.emit(TreeResult::SearchError(file, error))
-                            }
+                        Err(error) => {
+                            spool.clear(memory_limit);
+                            return output.publish(|shared| {
+                                integrate(&file, config, Err(error), &mut shared.totals).map(|_| ())
+                            });
                         }
                     }
-                },
-            )
-            .map_err(diagnostic)
-        });
-        let mut totals = Outcome::default();
-        let drained = receiver.into_iter().try_for_each(|result| -> io::Result<()> {
-            if input::termination_status().is_some() {
-                return Ok(());
+                    spool.clear(memory_limit);
+                    return WalkState::Continue;
+                }
+                let bytes = &mut publisher.output.bytes;
+                let start = bytes.len();
+                match search_file(&file, config, inputs, format, matcher, bytes) {
+                    Ok(report) => {
+                        if !report.printed {
+                            bytes.truncate(start);
+                        }
+                        publisher.report(report);
+                        if publisher.output.bytes.len() >= TREE_OUTPUT_BATCH {
+                            return publisher.flush();
+                        }
+                        WalkState::Continue
+                    }
+                    Err(error) => {
+                        bytes.truncate(start);
+                        output.publish(|shared| {
+                            integrate(&file, config, Err(error), &mut shared.totals).map(|_| ())
+                        })
+                    }
+                }
             }
-            match result {
-                TreeResult::Output(output) => {
-                    totals.found |= output.found;
-                    totals.error |= output.error;
-                    out.write_all(&output.bytes)
-                }
-                TreeResult::FileOutput(spool) => spool.drain(out),
-                TreeResult::SearchError(file, error) => {
-                    integrate(&file, config, Err(error), &mut totals)?;
-                    Ok(())
-                }
-                TreeResult::WalkError(error) => {
-                    record_walk_error(config, error, &mut totals);
-                    Ok(())
-                }
-            }
-        });
-        stop.store(true, Ordering::Relaxed);
-        let walked = producer.join().expect("search traversal worker panicked");
-        drained?;
-        walked?;
-        Ok(totals)
-    })
+        },
+    );
+    let state = sink.state.into_inner().unwrap();
+    if let Some(error) = state.write_error {
+        // Parallel ripgrep keeps the match status when its reader closes.
+        if error.kind() != io::ErrorKind::BrokenPipe {
+            return Err(error);
+        }
+    }
+    walked.map_err(diagnostic)?;
+    Ok(state.totals)
 }
 
 fn finish_run(
