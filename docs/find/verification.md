@@ -120,3 +120,10 @@ unit tests and all four Eval checks passed. Strict Spec validation passed.
 [ShipCheck](evidence/shipcheck.json) returned zero errors and four warnings.
 The full default-feature Cargo suite and other native runtime platforms
 remain outside this verification run.
+
+The repository-built optimized Intel macOS fd candidate passed
+[94 additional differential checks](evidence/release-fd-parity-intel-macos.json)
+and a [four-case benchmark smoke](evidence/release-fd-smoke-intel-macos.json).
+The local archive pairs that executable with the verified debug Kujo runtime
+and includes license notices and SHA-256 hashes. It is available at
+`target/native-find-artifacts/native-find-intel-macos.tar.gz` in the feature worktree.

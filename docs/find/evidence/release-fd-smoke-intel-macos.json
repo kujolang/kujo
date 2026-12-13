@@ -1,0 +1,331 @@
+{
+  "platform": "macOS-26.6.2-x86_64-i386-64bit",
+  "cache": "warm after verification",
+  "cache_command": null,
+  "binary_bytes": {
+    "kujo_fd": 3399484,
+    "fd": 3252896,
+    "find": 170864
+  },
+  "comparators": {
+    "kujo_fd": "/Volumes/NativeFindBuild/release-target/release/fd",
+    "fd": "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+    "find": "/usr/bin/find"
+  },
+  "notes": [
+    "Peak RSS for sorted pipelines is OS shell rusage.",
+    "Quiet first-match approximates traversal and matching without output.",
+    "For allocator profiling, run the recorded exact command under heaptrack, Instruments Allocations, or another platform profiler outside timed runs."
+  ],
+  "reports": [
+    {
+      "corpus": "kujo-source",
+      "path": "/private/tmp/kujo-native-find/src",
+      "threads": 1,
+      "workload": "default",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.018761466999421827,
+            "cpu_user_s": 0.008987,
+            "cpu_sys_s": 0.0058575,
+            "peak_rss_bytes": 2791424.0,
+            "results_per_second": 8688.01997226673
+          },
+          "samples": [
+            {
+              "wall_s": 0.01849272899562493,
+              "cpu_user_s": 0.008942,
+              "cpu_sys_s": 0.005703,
+              "peak_rss_bytes": 2764800
+            },
+            {
+              "wall_s": 0.019030205003218725,
+              "cpu_user_s": 0.009032,
+              "cpu_sys_s": 0.006012,
+              "peak_rss_bytes": 2818048
+            }
+          ],
+          "output": [
+            163,
+            "fd80b8a2fd1b0935c20ccce78440cabf4e3b43ece420065fcbbc52277c4938aa"
+          ],
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.028825518005760387,
+            "cpu_user_s": 0.0170955,
+            "cpu_sys_s": 0.008071499999999999,
+            "peak_rss_bytes": 4519936.0,
+            "results_per_second": 5654.711910725305
+          },
+          "samples": [
+            {
+              "wall_s": 0.02992561001155991,
+              "cpu_user_s": 0.017497,
+              "cpu_sys_s": 0.008893999999999999,
+              "peak_rss_bytes": 4562944
+            },
+            {
+              "wall_s": 0.027725425999960862,
+              "cpu_user_s": 0.016694,
+              "cpu_sys_s": 0.007248999999999999,
+              "peak_rss_bytes": 4476928
+            }
+          ],
+          "output": [
+            163,
+            "fd80b8a2fd1b0935c20ccce78440cabf4e3b43ece420065fcbbc52277c4938aa"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/NativeFindBuild/release-target/release/fd",
+          "-j",
+          "1",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "1",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "kujo-source",
+      "path": "/private/tmp/kujo-native-find/src",
+      "threads": 1,
+      "workload": "startup",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.01221922249533236,
+            "cpu_user_s": 0.004751,
+            "cpu_sys_s": 0.0037275,
+            "peak_rss_bytes": 1314816.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.011579992991755717,
+              "cpu_user_s": 0.0044989999999999995,
+              "cpu_sys_s": 0.0031839999999999998,
+              "peak_rss_bytes": 1314816
+            },
+            {
+              "wall_s": 0.012858451998909004,
+              "cpu_user_s": 0.005003,
+              "cpu_sys_s": 0.004271,
+              "peak_rss_bytes": 1314816
+            }
+          ],
+          "output": null,
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.016253427500487305,
+            "cpu_user_s": 0.007877499999999999,
+            "cpu_sys_s": 0.0044729999999999995,
+            "peak_rss_bytes": 2586624.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.015597777994116768,
+              "cpu_user_s": 0.007594,
+              "cpu_sys_s": 0.004405,
+              "peak_rss_bytes": 2596864
+            },
+            {
+              "wall_s": 0.016909077006857842,
+              "cpu_user_s": 0.008161,
+              "cpu_sys_s": 0.004541,
+              "peak_rss_bytes": 2576384
+            }
+          ],
+          "output": null,
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/NativeFindBuild/release-target/release/fd",
+          "--version"
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "--version"
+        ]
+      }
+    },
+    {
+      "corpus": "kujo-source",
+      "path": "/private/tmp/kujo-native-find/src",
+      "threads": 8,
+      "workload": "default",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.019806764503300656,
+            "cpu_user_s": 0.0115355,
+            "cpu_sys_s": 0.0105855,
+            "peak_rss_bytes": 3424256.0,
+            "results_per_second": 8229.511688940273
+          },
+          "samples": [
+            {
+              "wall_s": 0.02004066700465046,
+              "cpu_user_s": 0.011625,
+              "cpu_sys_s": 0.01062,
+              "peak_rss_bytes": 3403776
+            },
+            {
+              "wall_s": 0.019572862001950853,
+              "cpu_user_s": 0.011446,
+              "cpu_sys_s": 0.010551,
+              "peak_rss_bytes": 3444736
+            }
+          ],
+          "output": [
+            163,
+            "fd80b8a2fd1b0935c20ccce78440cabf4e3b43ece420065fcbbc52277c4938aa"
+          ],
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.03006620049563935,
+            "cpu_user_s": 0.019188499999999997,
+            "cpu_sys_s": 0.0111875,
+            "peak_rss_bytes": 4999168.0,
+            "results_per_second": 5421.370087106307
+          },
+          "samples": [
+            {
+              "wall_s": 0.031594890999258496,
+              "cpu_user_s": 0.019628,
+              "cpu_sys_s": 0.012242,
+              "peak_rss_bytes": 4960256
+            },
+            {
+              "wall_s": 0.028537509992020205,
+              "cpu_user_s": 0.018749,
+              "cpu_sys_s": 0.010133,
+              "peak_rss_bytes": 5038080
+            }
+          ],
+          "output": [
+            163,
+            "fd80b8a2fd1b0935c20ccce78440cabf4e3b43ece420065fcbbc52277c4938aa"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/NativeFindBuild/release-target/release/fd",
+          "-j",
+          "8",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "8",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "kujo-source",
+      "path": "/private/tmp/kujo-native-find/src",
+      "threads": 8,
+      "workload": "startup",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.011739297508029267,
+            "cpu_user_s": 0.0044905,
+            "cpu_sys_s": 0.003237,
+            "peak_rss_bytes": 1329152.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.011508009003591724,
+              "cpu_user_s": 0.004549,
+              "cpu_sys_s": 0.0031019999999999997,
+              "peak_rss_bytes": 1343488
+            },
+            {
+              "wall_s": 0.01197058601246681,
+              "cpu_user_s": 0.004432,
+              "cpu_sys_s": 0.003372,
+              "peak_rss_bytes": 1314816
+            }
+          ],
+          "output": null,
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.018124555004760623,
+            "cpu_user_s": 0.0081735,
+            "cpu_sys_s": 0.004705,
+            "peak_rss_bytes": 2605056.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.015999305003788322,
+              "cpu_user_s": 0.007769,
+              "cpu_sys_s": 0.004195,
+              "peak_rss_bytes": 2613248
+            },
+            {
+              "wall_s": 0.020249805005732924,
+              "cpu_user_s": 0.008577999999999999,
+              "cpu_sys_s": 0.005215,
+              "peak_rss_bytes": 2596864
+            }
+          ],
+          "output": null,
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/NativeFindBuild/release-target/release/fd",
+          "--version"
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "--version"
+        ]
+      }
+    }
+  ],
+  "complete": true
+}
