@@ -308,14 +308,17 @@ pub fn capitalize(s: &str) -> String {
     }
 }
 
+#[allow(dead_code)] // Public library API.
 pub fn trim(s: &str) -> String {
     s.trim().to_string()
 }
 
+#[allow(dead_code)] // Public library API.
 pub fn trim_start(s: &str) -> String {
     s.trim_start().to_string()
 }
 
+#[allow(dead_code)] // Public library API.
 pub fn trim_end(s: &str) -> String {
     s.trim_end().to_string()
 }
@@ -343,6 +346,7 @@ pub fn index_of(s: &str, substr: &str) -> f64 {
     }
 }
 
+#[allow(dead_code)] // Public library API.
 pub fn repeat(s: &str, count: f64) -> String {
     let count = count as usize;
     s.repeat(count)
@@ -374,41 +378,36 @@ pub fn join(arr: &[String], separator: &str) -> String {
     arr.join(separator)
 }
 
-/// Advanced string methods
-/// Pad string on the left with specified character to reach target width
+/// Pad on the left to the requested Unicode-scalar width.
+#[allow(dead_code)] // Public library API.
 pub fn str_pad_left(s: &str, width: i64, pad_char: &str) -> String {
-    let pad_char = pad_char.chars().next().unwrap_or(' ');
-    let current_len = s.chars().count();
-    let target_width = width as usize;
-
-    if current_len >= target_width {
-        return s.to_string();
-    }
-
-    let pad_count = target_width - current_len;
-    format!("{}{}", pad_char.to_string().repeat(pad_count), s)
+    pad_text(s, (width as usize).saturating_sub(s.chars().count()), pad_char, true)
 }
 
-/// Pad string on the right with specified character to reach target width
+/// Pad on the right to the requested Unicode-scalar width.
+#[allow(dead_code)] // Public library API.
 pub fn str_pad_right(s: &str, width: i64, pad_char: &str) -> String {
-    let pad_char = pad_char.chars().next().unwrap_or(' ');
-    let current_len = s.chars().count();
-    let target_width = width as usize;
-
-    if current_len >= target_width {
-        return s.to_string();
-    }
-
-    let pad_count = target_width - current_len;
-    format!("{}{}", s, pad_char.to_string().repeat(pad_count))
+    pad_text(s, (width as usize).saturating_sub(s.chars().count()), pad_char, false)
 }
 
-/// Split string into lines (handles \n, \r\n, and \r)
+pub(crate) fn pad_text(s: &str, count: usize, pad_char: &str, left: bool) -> String {
+    if count == 0 {
+        return s.to_owned();
+    }
+    let padding = pad_char.chars().next().unwrap_or(' ').to_string().repeat(count);
+    if left {
+        format!("{padding}{s}")
+    } else {
+        format!("{s}{padding}")
+    }
+}
+
+/// Split on LF or CRLF, preserving lone carriage returns.
 pub fn str_lines(s: &str) -> Vec<String> {
     s.lines().map(|line| line.to_string()).collect()
 }
 
-/// Split string into words (splits on whitespace)
+/// Split on Unicode whitespace.
 pub fn str_words(s: &str) -> Vec<String> {
     s.split_whitespace().map(|word| word.to_string()).collect()
 }
