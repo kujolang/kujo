@@ -1054,22 +1054,29 @@ fn search_file(
                 }
                 let path_len = prefix.len();
                 let mut digits = itoa::Buffer::new();
+                let mut line_prefix = LinePrefix::default();
                 let visit_plain = |record: Record<'_>| {
                     if record.selected {
                         matched_lines += 1;
                         if binary_offset.get().is_some() {
                             return Ok(Break(()));
                         }
-                        if format.lines || config.byte_offset {
+                        if format.lines && !config.byte_offset {
+                            line_prefix.render(
+                                prefix,
+                                path_len,
+                                record.line,
+                                delimiter,
+                                &mut digits,
+                            );
+                        } else if config.byte_offset {
                             prefix.truncate(path_len);
                             if format.lines {
                                 prefix.extend_from_slice(digits.format(record.line).as_bytes());
                                 prefix.extend_from_slice(delimiter);
                             }
-                            if config.byte_offset {
-                                prefix.extend_from_slice(digits.format(record.offset).as_bytes());
-                                prefix.extend_from_slice(delimiter);
-                            }
+                            prefix.extend_from_slice(digits.format(record.offset).as_bytes());
+                            prefix.extend_from_slice(delimiter);
                         }
                         let end: &[u8] = if record.bytes.ends_with(&[terminator]) {
                             &[]
@@ -1379,6 +1386,51 @@ fn strip_terminal_empty_match(record: Record<'_>, terminator: u8) -> Record<'_> 
 fn record_lines(bytes: &[u8], terminator: u8) -> u64 {
     memchr::memchr_iter(terminator, bytes).count() as u64
         + u64::from(!bytes.ends_with(&[terminator]))
+}
+
+#[derive(Default)]
+struct LinePrefix {
+    previous: Option<u64>,
+    observed: u8,
+    adjacent: u8,
+    sparse: bool,
+}
+
+impl LinePrefix {
+    fn render(
+        &mut self,
+        prefix: &mut Vec<u8>,
+        path_len: usize,
+        line: u64,
+        delimiter: &[u8],
+        digits: &mut itoa::Buffer,
+    ) {
+        if !self.sparse {
+            let adjacent =
+                self.previous.is_some_and(|previous| previous.checked_add(1) == Some(line));
+            self.previous = Some(line);
+            if self.observed < 16 {
+                self.observed += 1;
+                self.adjacent += u8::from(adjacent);
+                self.sparse = self.observed == 16 && self.adjacent < 12;
+            }
+            // Adjacent output lines usually change one decimal digit.
+            // A gap or width change uses ordinary decimal formatting.
+            if adjacent {
+                let end = prefix.len() - delimiter.len();
+                for digit in prefix[path_len..end].iter_mut().rev() {
+                    if *digit != b'9' {
+                        *digit += 1;
+                        return;
+                    }
+                    *digit = b'0';
+                }
+            }
+        }
+        prefix.truncate(path_len);
+        prefix.extend_from_slice(digits.format(line).as_bytes());
+        prefix.extend_from_slice(delimiter);
+    }
 }
 
 // A record's slices can share a write when they fit in the current
@@ -2114,6 +2166,26 @@ fn pcre_version(_: &mut impl Write) -> io::Result<u8> {
 mod tests {
     use super::*;
     use std::fs::{File, FileTimes};
+
+    #[test]
+    fn line_prefix_matches_decimal_formatting_for_dense_and_sparse_selections() {
+        let path = b"path\0";
+        let delimiter = b"\xff:";
+        for step in [1, 29] {
+            let mut renderer = LinePrefix::default();
+            let mut prefix = path.to_vec();
+            let mut digits = itoa::Buffer::new();
+            let lines = (87..1200).step_by(step).chain([u64::MAX - 1, u64::MAX, 0, 1]);
+            for line in lines {
+                renderer.render(&mut prefix, path.len(), line, delimiter, &mut digits);
+                assert_eq!(
+                    prefix,
+                    [path.as_slice(), line.to_string().as_bytes(), delimiter].concat()
+                );
+            }
+            assert_eq!(renderer.sparse, step != 1);
+        }
+    }
 
     #[test]
     fn larger_stdout_buffer_requires_prefixed_regular_file_output() {
