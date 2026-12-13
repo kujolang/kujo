@@ -1,0 +1,35 @@
+{
+  "run": "https://github.com/kujolang/kujo/actions/runs/49170806080",
+  "revision": "96f3501f01a5fc14738622eaef035a5f364d3260",
+  "embedded_grep_bytes": 4210032,
+  "gate": {
+    "warm": {
+      "kujo": 32,
+      "kujo_fd": 32
+    },
+    "cold": {
+      "kujo": 25,
+      "kujo_fd": 22
+    },
+    "million-warm": {
+      "kujo": 7,
+      "kujo_fd": 7
+    }
+  },
+  "binary_bytes": {
+    "kujo": 36886824,
+    "kujo_fd": 6355896,
+    "fd": 4163896,
+    "bfd": 1805328,
+    "find": 204264,
+    "baseline_kujo": 30135424,
+    "baseline_kujo_fd": 3956808
+  },
+  "warm_median_seconds": {
+    "kujo.grep-warm.jsonl": 0.00369624,
+    "monolithic-kujo.grep-warm.jsonl": 0.002522019,
+    "monolithic-kujo.runtime-help-warm.jsonl": 0.001501281,
+    "kujo.runtime-help-warm.jsonl": 0.012416366
+  },
+  "fd_parity_passes": 192
+}

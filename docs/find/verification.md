@@ -535,3 +535,15 @@ The [Windows run at `133ad817`](https://github.com/kujolang/kujo/actions/runs/49
 passed all 14 Find contracts. It verified both directory replacement during
 confined descent and ignore rules at nested repository boundaries.
 See the [Windows runtime transcript](evidence/blood-parity/inactive-git-runtime/windows-runtime.txt).
+
+### Separate embedded grep image
+
+The [separate-image trial](https://github.com/kujolang/kujo/actions/runs/49170806080)
+at `96f3501f` preserved native grep output and exit statuses using a smaller
+embedded library in the single executable. Warm grep took 3.70 ms against
+2.52 ms for ordinary Kujo on that host. The original Find-first trial had
+measured 11.91 ms against 2.55 ms on its host. The separate-image candidate
+won 125 of 160 Blood comparisons and passed 192 fd differential checks.
+General runtime commands still load the full embedded library. The
+[raw measurements](evidence/blood-parity/packed-separate-grep/summary.json)
+include the remaining losses.
