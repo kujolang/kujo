@@ -565,3 +565,16 @@ covered an extension glob, a full-path glob and a mixed wildcard at one
 and eight workers. The output path sets matched both upstream fd and
 Blood bfd. The newer probe was 3–13% faster than the preceding probe
 across those six comparisons. Blood was faster in all six on the guest.
+
+The [separate-image real-tree repeat](evidence/blood-parity/real-source-separate-grep/summary.json)
+won 61 of 72 warm and 52 of 72 cold comparisons. All path verifications
+passed. Blood still led all eight warm default comparisons. On Linux 6.12
+with eight workers, warm default traversal took 20.44 ms and 20.47 ms
+for Kujo's commands, versus 18.33 ms for Blood.
+
+A local Linux x64 trial combined ignore-file name validation with the
+initial directory read. It passed 219 ignore tests and 96 fd comparisons.
+The [warmed trial](evidence/blood-parity/local-dot-prefix-warm.json)
+verified every timed output against upstream fd and Blood bfd. It showed
+mixed results on the source and 100,000-entry workloads, so the change
+was dropped.
