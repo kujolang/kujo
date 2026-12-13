@@ -126,8 +126,13 @@ still receive complete paths.
 
 Add `--macos-allocations /tmp/macos_allocations.dylib` on macOS to capture
 allocator request counts and requested bytes in separate untimed trials.
-On Linux, use a profiler such as heaptrack with the same argv recorded in
-the report. RSS includes allocations outside the interposed functions.
+On glibc Linux, build the untimed allocation probe with
+`cc -O2 -fPIC -shared -o /tmp/linux-allocations.so benchmarks/native-find/linux_allocations.c`
+and pass `--linux-allocations /tmp/linux-allocations.so`. Hosted warm qualification
+runs this probe. It counts calls and bytes requested through the interposed
+`malloc`, `calloc`, and `realloc` symbols, including dependency calls that use them.
+Reports flag allocation probe errors independently of measured runs. RSS also
+includes memory outside these allocator calls.
 
 The published bfd 0.1.2 manifest has macOS arm64, Linux arm64 and x86-64,
 and Windows x86-64 artifacts. Intel macOS has no published executable.

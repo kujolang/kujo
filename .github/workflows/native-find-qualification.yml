@@ -10,6 +10,7 @@ on:
       - 'Cargo.lock'
       - 'scripts/native_find_*.py'
       - 'benchmarks/native-find/linux_measure.c'
+      - 'benchmarks/native-find/linux_allocations.c'
       - 'src/find/**'
       - 'src/interpreter/native_functions/find.rs'
       - 'tests/find_contracts.rs'
@@ -79,6 +80,7 @@ jobs:
           mkdir -p qualification
           mkdir -p "$RUNNER_TEMP/native-find-tools"
           cc -O2 -Wall -Wextra -Werror -static -o "$RUNNER_TEMP/native-find-tools/linux-measure" benchmarks/native-find/linux_measure.c
+          cc -O2 -Wall -Wextra -Werror -fPIC -shared -o "$RUNNER_TEMP/native-find-tools/linux-allocations.so" benchmarks/native-find/linux_allocations.c
           git rev-parse HEAD > qualification/revision.txt
           uname -a > qualification/linux-host.txt
           lscpu >> qualification/linux-host.txt
@@ -136,7 +138,8 @@ jobs:
           workloads=(--workload default --workload all --workload extension --workload regex --workload metadata
                      --workload sorted --workload traversal-only --workload first --workload startup)
           status=0
-          python3 scripts/native_find_benchmark.py "${comparator[@]}" "${workloads[@]}"             --corpus kujo-source src --generate "$corpus" --entries 30000             --threads 1 8 --rounds 3 --output qualification/linux-warm.json || status=1
+          python3 scripts/native_find_benchmark.py "${comparator[@]}" "${workloads[@]}" --linux-allocations "$RUNNER_TEMP/native-find-tools/linux-allocations.so" \
+            --corpus kujo-source src --generate "$corpus" --entries 30000             --threads 1 8 --rounds 3 --output qualification/linux-warm.json || status=1
           python3 scripts/native_find_benchmark.py "${comparator[@]}" "${workloads[@]}"             --corpus kujo-source src --corpus generated-30000 "$corpus"             --threads 1 8 --rounds 3 --cold-cache-command "$cache_reset"             --output qualification/linux-cold.json || status=1
           exit "$status"
       - name: Profile native startup outside measured trials

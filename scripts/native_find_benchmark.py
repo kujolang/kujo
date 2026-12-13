@@ -139,6 +139,13 @@ def benchmark(args):
         "reports": reports,
         "complete": False,
     }
+    probe = None
+    if args.linux_allocations:
+        probe = "LD_PRELOAD", args.linux_allocations.resolve()
+    elif args.macos_allocations:
+        probe = "DYLD_INSERT_LIBRARIES", args.macos_allocations.resolve()
+    if probe is not None:
+        report["allocation_probe_library"] = str(probe[1])
     with tempfile.TemporaryDirectory(dir=args.scratch) as scratch:
         output = Path(scratch) / "output"
         for label, location in corpus.items():
@@ -150,23 +157,35 @@ def benchmark(args):
                     checks = {}
                     failures = {}
                     allocations = {}
+                    allocation_failures = {}
                     for tool, argv in variants.items():
                         try:
                             run(argv, location, output, args.linux_measure)
                             checks[tool] = fingerprint(output, sorted_output) if listing else None
-                            if args.macos_allocations and not sorted_output and tool != "find":
-                                env = dict(os.environ, DYLD_INSERT_LIBRARIES=str(args.macos_allocations.resolve()))
-                                with output.open("wb") as destination:
-                                    probe = subprocess.run(argv, cwd=location, stdout=destination, stderr=subprocess.PIPE, env=env, check=True)
-                                probe_lines = probe.stderr.decode(errors="replace").splitlines()
-                                allocation = next((line for line in probe_lines if line.startswith("KUJO_FIND_ALLOC ")), None)
-                                if allocation is not None:
-                                    if listing and fingerprint(output, sorted_output) != checks[tool]:
-                                        raise ValueError("allocation profiling changed output")
-                                    calls, byte_count = map(int, allocation.split()[1:])
-                                    allocations[tool] = {"requests": calls, "requested_bytes": byte_count}
-                        except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as error:
+                        except (OSError, RuntimeError, ValueError) as error:
                             failures[tool] = str(error)
+                            continue
+                        if probe is not None and not sorted_output and (args.linux_allocations or tool != "find"):
+                            try:
+                                env = dict(os.environ)
+                                env[probe[0]] = str(probe[1])
+                                with output.open("wb") as destination:
+                                    profiled = subprocess.run(
+                                        argv, cwd=location, stdout=destination,
+                                        stderr=subprocess.PIPE, env=env, check=True,
+                                    )
+                                if listing and fingerprint(output, sorted_output) != checks[tool]:
+                                    raise ValueError("allocation profiling changed output")
+                                allocation = next(
+                                    (line for line in profiled.stderr.decode(errors="replace").splitlines()
+                                     if line.startswith("KUJO_FIND_ALLOC ")), None,
+                                )
+                                if allocation is None:
+                                    raise ValueError("allocator probe did not report")
+                                calls, byte_count = map(int, allocation.split()[1:])
+                                allocations[tool] = {"requests": calls, "requested_bytes": byte_count}
+                            except (OSError, ValueError, subprocess.CalledProcessError) as error:
+                                allocation_failures[tool] = str(error)
                     # A quiet result has no output, so verify eligibility with
                     # the separate all-file workload and successful exit.
                     expected = checks.get("fd")
@@ -197,6 +216,7 @@ def benchmark(args):
                                          "allocation_probe": allocations.get(tool)}
                     reports.append({"corpus": label, "path": str(location), "threads": threads,
                                     "workload": workload, "results": results, "failures": failures,
+                                    "allocation_failures": allocation_failures,
                                     "commands": variants})
                     args.output.write_text(json.dumps(report, indent=2) + "\n")
     report["complete"] = True
@@ -222,7 +242,9 @@ def main():
     ], help="Limit this run to selected workloads. Repeat to select more.")
     parser.add_argument("--scratch", type=Path)
     parser.add_argument("--linux-measure", type=Path, help="Optional static launcher built from benchmarks/native-find/linux_measure.c")
-    parser.add_argument("--macos-allocations", type=Path, help="Optional interposer compiled from benchmarks/native-find/macos_allocations.c")
+    allocation_probe = parser.add_mutually_exclusive_group()
+    allocation_probe.add_argument("--macos-allocations", type=Path, help="Optional interposer compiled from benchmarks/native-find/macos_allocations.c")
+    allocation_probe.add_argument("--linux-allocations", type=Path, help="GNU libc preload library for untimed allocation counts")
     parser.add_argument("--cold-cache-command", nargs="+", help="Optional operator-controlled cache reset as an argv list")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
