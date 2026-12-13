@@ -226,15 +226,22 @@ pub fn walk(
     roots: &[PathBuf],
     options: &WalkOptions,
 ) -> Result<impl Iterator<Item = Result<SearchFile, WalkDiagnostic>>, String> {
-    let (builder, diagnostics) = prepare_walk(roots, options)?;
-    let mut pending_file = None;
-    let mut entries = builder.build();
+    let (mut pending_file, mut entries, diagnostics) =
+        if let Some(file) = single_explicit_entry(roots, options) {
+            // Preserve the normal walker diagnostic for a missing cwd.
+            std::env::current_dir()
+                .map_err(|error| format!("cannot get current directory: {error}"))?;
+            (Some(file), None, Vec::new())
+        } else {
+            let (builder, diagnostics) = prepare_walk(roots, options)?;
+            (None, Some(builder.build()), diagnostics)
+        };
     let terse_io_errors = options.terse_io_errors;
     let selected = std::iter::from_fn(move || {
         if let Some(file) = pending_file.take() {
             return Some(Ok(file));
         }
-        for result in entries.by_ref() {
+        for result in entries.as_mut()? {
             let entry = match result {
                 Ok(entry) => entry,
                 Err(error) => {
@@ -253,6 +260,26 @@ pub fn walk(
         None
     });
     Ok(diagnostics.into_iter().map(Err).chain(selected))
+}
+
+// A single explicit file or stdin is exempt from walk filters. Keep the
+// regular walker when application of options can emit diagnostics.
+fn single_explicit_entry(roots: &[PathBuf], options: &WalkOptions) -> Option<SearchFile> {
+    let [path] = roots else { return None };
+    if !options.globs.is_empty()
+        || !options.type_changes.is_empty()
+        || options.ignore_explicit_files && !options.ignore_files.is_empty()
+        || options.follow
+        || options.one_file_system
+        || log::log_enabled!(log::Level::Debug)
+    {
+        return None;
+    }
+    let stdin = path.as_os_str() == "-";
+    if (stdin && options.stdin) || (!stdin && path.is_file()) {
+        return Some(SearchFile { path: path.clone(), explicit: true, stdin });
+    }
+    None
 }
 
 pub(super) fn walk_parallel<V>(

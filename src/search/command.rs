@@ -158,10 +158,13 @@ fn run(
     let first_root = &config.roots[0];
     let many_inputs =
         config.roots.len() > 1 || (first_root.as_os_str() != "-" && first_root.is_dir());
-    let threads = config
-        .threads
-        .filter(|count| *count != 0)
-        .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, usize::from).min(12));
+    let threads = config.threads.filter(|count| *count != 0).unwrap_or_else(|| {
+        if many_inputs || log::log_enabled!(log::Level::Debug) {
+            std::thread::available_parallelism().map_or(1, usize::from).min(12)
+        } else {
+            1
+        }
+    });
     walk_options.terse_io_errors = threads > 1 && config.sort.is_none() && many_inputs;
     let show_path = config.with_filename.unwrap_or(config.vimgrep || many_inputs);
     let lines = config.line_number.unwrap_or(
