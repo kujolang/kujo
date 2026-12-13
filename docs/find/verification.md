@@ -325,3 +325,19 @@ Linux passed 16 Find and 23 grep contracts. Windows passed 11 Find
 contracts. The isolated Linux engine passed 94 fd differential cases
 and 10 unit tests, including the parser comparison over generated argv.
 [Qualification reports, output hashes, and gate results](evidence/blood-parity/qualification)
+
+### Deferred-runtime Linux bundle trial
+
+The [bundle trial](https://github.com/kujolang/kujo/actions/runs/49156171237)
+at `c8497725` exercised the single-file launcher and the unchanged standalone
+fd build. Both native commands passed 188 upstream fd comparisons together.
+The bundled Kujo passed native grep smoke and produced byte-identical Find
+workspace examples in the VM and interpreter. The [raw reports and runtime
+hashes](evidence/blood-parity/bundled-linux/summary.json) accompany the trial.
+
+Both executables together beat Blood in 30 of 72 warm comparisons, 6 of 72
+cold comparisons, and 12 of 16 million-entry comparisons. The bundle improved
+every warm and cold scenario against the monolithic Kujo built on the same
+runner. For one-worker source-tree cold startup, it took 6.75 ms versus
+12.37 ms for monolithic Kujo and 5.83 ms for Blood. The bundle was 35.45 MB,
+compared with 30.11 MB for monolithic Kujo. The strict Blood gate failed.

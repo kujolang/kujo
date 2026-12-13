@@ -1,0 +1,43 @@
+{
+  "run": "https://github.com/kujolang/kujo/actions/runs/49156171237",
+  "sha": "c8497725ace4a840c59879531aaeed3ce95ce8d8",
+  "medians": {
+    "warm": {
+      "scenarios": 36,
+      "wins": {
+        "kujo": 12,
+        "kujo_fd": 18,
+        "kujo_vs_monolithic": 36
+      }
+    },
+    "cold": {
+      "scenarios": 36,
+      "wins": {
+        "kujo": 1,
+        "kujo_fd": 5,
+        "kujo_vs_monolithic": 36
+      }
+    },
+    "million-warm": {
+      "scenarios": 8,
+      "wins": {
+        "kujo": 6,
+        "kujo_fd": 6,
+        "kujo_vs_monolithic": 6
+      }
+    }
+  },
+  "binary_bytes": {
+    "kujo": 35452792,
+    "kujo_fd": 3930824,
+    "fd": 4163896,
+    "bfd": 1805328,
+    "find": 204264,
+    "baseline_kujo": 30109344
+  },
+  "fd_differential_passes": 188,
+  "runtime_smoke_sha256": {
+    "vm": "ae3261b978121cf01150ea435092676622b023a1366d79d3982f58a0cfe4da96",
+    "interpreter": "ae3261b978121cf01150ea435092676622b023a1366d79d3982f58a0cfe4da96"
+  }
+}
