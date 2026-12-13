@@ -1726,6 +1726,11 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
                 _ => return Some(Value::Error("sleep() requires a number argument".to_string())),
             };
 
+            if !millis.is_finite() || millis >= u64::MAX as f64 {
+                return Some(Value::Error(
+                    "sleep() requires finite milliseconds within the supported range".to_string(),
+                ));
+            }
             if millis < 0.0 {
                 return Some(Value::Error(
                     "sleep() requires non-negative milliseconds".to_string(),
@@ -2188,6 +2193,17 @@ mod tests {
             }
             other => panic!("Expected Value::ErrorObject from env_bool(), got {:?}", other),
         }
+    }
+
+    #[test]
+    fn clock_sleep_rejects_non_finite_and_unrepresentable_durations() {
+        for millis in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, u64::MAX as f64] {
+            assert!(matches!(
+                handle("sleep", &[Value::Float(millis)]).unwrap(),
+                Value::Error(message) if message.contains("finite milliseconds within the supported range")
+            ));
+        }
+        assert!(matches!(handle("sleep", &[Value::Int(0)]), Some(Value::Int(0))));
     }
 
     #[test]

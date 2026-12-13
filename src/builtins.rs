@@ -31,7 +31,7 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use time::{Date, OffsetDateTime, UtcDateTime};
@@ -1191,7 +1191,11 @@ fn csv_row_fields(value: &Value) -> Result<std::collections::BTreeMap<&str, &Val
 /// Date/Time functions
 /// Get current Unix timestamp (seconds since epoch)
 pub fn now() -> f64 {
-    jiff::Timestamp::now().as_second() as f64
+    timestamp_seconds(jiff::Timestamp::now())
+}
+
+fn timestamp_seconds(timestamp: jiff::Timestamp) -> f64 {
+    timestamp.as_duration().as_secs_f64()
 }
 
 /// Get current UTC time as an ISO-8601 UTC timestamp.
@@ -1215,57 +1219,36 @@ pub fn current_timestamp() -> i64 {
     safe_duration_since_unix_epoch(SystemTime::now()).as_millis() as i64
 }
 
-/// High-resolution performance timer in milliseconds
-/// Returns elapsed time in milliseconds since an arbitrary point in time
-/// This is ideal for measuring performance and elapsed time between operations
-/// Note: The starting point is arbitrary and consistent within the process lifetime
+fn monotonic_elapsed() -> Duration {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed()
+}
+
+/// High-resolution monotonic time in milliseconds from a common process-local origin.
 pub fn performance_now() -> f64 {
-    // Use a static Instant that's initialized once for consistent measurements
-    // This ensures performance_now() returns milliseconds since program start
-    use std::sync::OnceLock;
-    static START: OnceLock<Instant> = OnceLock::new();
-    let start = START.get_or_init(Instant::now);
-
-    start.elapsed().as_secs_f64() * 1000.0
+    monotonic_elapsed().as_secs_f64() * 1000.0
 }
 
-/// High-resolution timer in microseconds since program start
-/// Returns elapsed time with microsecond precision (1/1,000,000 second)
-/// Ideal for measuring very fast operations and detailed performance analysis
+/// High-resolution monotonic time in whole microseconds from the same origin.
 pub fn time_us() -> f64 {
-    use std::sync::OnceLock;
-    static START: OnceLock<Instant> = OnceLock::new();
-    let start = START.get_or_init(Instant::now);
-
-    start.elapsed().as_micros() as f64
+    monotonic_elapsed().as_micros() as f64
 }
 
-/// High-resolution timer in nanoseconds since program start
-/// Returns elapsed time with nanosecond precision (1/1,000,000,000 second)
-/// Highest precision available - ideal for CPU-level performance analysis
+/// High-resolution monotonic time in whole nanoseconds from the same origin.
 pub fn time_ns() -> f64 {
-    use std::sync::OnceLock;
-    static START: OnceLock<Instant> = OnceLock::new();
-    let start = START.get_or_init(Instant::now);
-
-    start.elapsed().as_nanos() as f64
+    monotonic_elapsed().as_nanos() as f64
 }
 
-/// Format a duration in milliseconds to a human-readable string
-/// Automatically chooses the best unit (s, ms, μs, ns)
-/// Examples: "1.23s", "456.78ms", "123.45μs", "789ns"
+/// Format signed milliseconds as seconds, milliseconds, microseconds, or nanoseconds.
 pub fn format_duration(ms: f64) -> String {
-    if ms >= 1000.0 {
-        // Format as seconds
+    let magnitude = ms.abs();
+    if magnitude >= 1000.0 {
         format!("{:.2}s", ms / 1000.0)
-    } else if ms >= 1.0 {
-        // Format as milliseconds
-        format!("{:.2}ms", ms)
-    } else if ms >= 0.001 {
-        // Format as microseconds
+    } else if magnitude >= 1.0 {
+        format!("{ms:.2}ms")
+    } else if magnitude >= 0.001 {
         format!("{:.2}μs", ms * 1000.0)
     } else {
-        // Format as nanoseconds
         format!("{:.0}ns", ms * 1_000_000.0)
     }
 }
@@ -3273,6 +3256,14 @@ mod tests {
         assert_eq!(items.len(), 2);
         assert_eq!(items[0]["id"], serde_json::Value::Number(1.into()));
         assert_eq!(items[1]["id"], serde_json::Value::Number(2.into()));
+    }
+
+    #[test]
+    fn clock_unix_seconds_keep_fractions_on_both_sides_of_epoch() {
+        for (millis, expected) in [(125, 0.125), (-125, -0.125), (1500, 1.5), (-1500, -1.5)] {
+            let timestamp = jiff::Timestamp::from_millisecond(millis).unwrap();
+            assert_eq!(timestamp_seconds(timestamp), expected);
+        }
     }
 
     #[test]
