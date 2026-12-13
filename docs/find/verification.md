@@ -497,3 +497,20 @@ grep output and exit statuses. Warm grep took 11.91 ms with the experimental
 launcher and 2.55 ms with ordinary Kujo. The ordinary release keeps its
 existing packaging. The [raw measurements](evidence/blood-parity/packed-find-first/summary.json)
 include the remaining default and cold metadata losses.
+
+The [ignore-storage repeat](https://github.com/kujolang/kujo/actions/runs/49167369702)
+won 130 of 160 comparisons. Its 54 of 72 cold wins were the best of these
+trials. It won 14 of 16 million-entry comparisons and lost both eight-worker
+full listings by 3.34–4.89 ms. Native fd passed all 192 differential comparisons.
+See the [repeat report](evidence/blood-parity/packed-ignore-storage/summary.json).
+
+The [ordinary fortified qualification](https://github.com/kujolang/kujo/actions/runs/49167991356)
+passed 18 Linux Find, 23 Linux grep and 13 Windows Find contracts. It ran
+the directory-replacement test on both hosts and the open-anchor rename
+test on Linux. The ordinary build won 37 of 160 Blood comparisons on this
+runner. In its separate one-worker warm source default allocation probe,
+`kujo find` requested 784,735 bytes across 4,376 glibc calls, compared
+with 1,496,469 bytes across 7,741 calls for the same-host prior Kujo.
+Blood bfd requested 289,080 bytes across 42 interposed calls. These are
+glibc request counts. Custom allocator activity can fall outside the probe.
+See the [runtime transcripts and raw measurements](evidence/blood-parity/fortified-runtime/).
