@@ -8,7 +8,7 @@ on:
         type: boolean
         default: true
       defer_grep:
-        description: Resolve native grep from the embedded runtime
+        description: Resolve native grep from a separate embedded image
         type: boolean
         default: true
   push:
@@ -63,6 +63,10 @@ jobs:
           for binary in kujo fd kujo-launcher fd-launcher kujo-runtime.so fd-runtime.so monolithic-kujo monolithic-fd; do
             readelf -hW -lW -dW "$tools/$binary" > "evidence/$binary.elf.txt"
           done
+          if [[ $(cat evidence/defer-grep.txt) == 1 ]]; then
+            readelf -hW -lW -dW "$tools/kujo-grep.so" > evidence/kujo-grep.so.elf.txt
+            stat --printf='%s\n' "$tools/kujo-grep.so" > evidence/kujo-grep-size.txt
+          fi
           "$tools/kujo" --version | tee -a evidence/probe.txt
           "$tools/kujo" run --help > evidence/runtime-help.txt
           "$tools/kujo" find --help > evidence/kujo-find-help.txt

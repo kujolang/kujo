@@ -79,14 +79,6 @@ pub extern "C" fn kujo_embedded_runtime_v1() {
 
 {{FIND_ENTRY}}
 
-#[no_mangle]
-pub extern "C" fn kujo_embedded_grep_v1() -> u8 {
-    let status = search::cli(std::env::args_os().skip(2), "kujo grep");
-    (0..=u8::MAX)
-        .find(|code| std::process::ExitCode::from(*code) == status)
-        .unwrap_or(6)
-}
-
 fn runtime_main() {
 ''' + marker)
 old = '    std::process::ExitCode::SUCCESS\n}\n\nasync fn async_main'
@@ -102,40 +94,72 @@ source.write_text(data.replace(old, '}\n\nasync fn async_main').replace("{{FIND_
 Path("src/fd_bundle_runtime.rs").write_text(
     "mod find;\nmod search { pub(crate) mod walk; }\n" + find_entry
 )
+Path("src/grep_bundle_runtime.rs").write_text(
+    Path("src/lib.rs").read_text() + '''
+#[no_mangle]
+pub extern "C" fn kujo_embedded_grep_v1() -> u8 {
+    let status = search::cli(std::env::args_os().skip(2), "kujo grep");
+    (0..=u8::MAX)
+        .find(|code| std::process::ExitCode::from(*code) == status)
+        .unwrap_or(6)
+}
+'''
+)
 PYTHON
 
 cargo build "${common[@]}" --features runtime-network --lib
 cp target/release/libkujo.so "$output/kujo-runtime.so"
 nm -D "$output/kujo-runtime.so" | grep -w kujo_embedded_runtime_v1
 
-python3 - <<'PYTHON'
+set_library_source() {
+  python3 - "$1" "$2" <<'PYTHON'
 from pathlib import Path
+import sys
 
 manifest = Path("Cargo.toml")
 data = manifest.read_text()
-old = 'path = "src/main.rs"\ncrate-type = ["cdylib"]'
+
+old = f'path = "{sys.argv[1]}"\ncrate-type = ["cdylib"]'
 assert data.count(old) == 1
-manifest.write_text(data.replace(old, 'path = "src/fd_bundle_runtime.rs"\ncrate-type = ["cdylib"]'))
+manifest.write_text(
+    data.replace(old, f'path = "{sys.argv[2]}"\ncrate-type = ["cdylib"]')
+)
 PYTHON
+}
+set_library_source src/main.rs src/fd_bundle_runtime.rs
 cargo build "${common[@]}" --lib
 cp target/release/libkujo.so "$output/fd-runtime.so"
+
+if [[ ${KUJO_FIND_DEFER_GREP:-0} == 1 ]]; then
+  set_library_source src/fd_bundle_runtime.rs src/grep_bundle_runtime.rs
+  cargo build "${common[@]}" --lib
+  cp target/release/libkujo.so "$output/kujo-grep.so"
+  nm -D "$output/kujo-grep.so" | grep -w kujo_embedded_grep_v1
+fi
 
 for name in kujo fd; do
   nm -D "$output/$name-runtime.so" | grep -w kujo_embedded_find_v1
 done
 python3 - "$output" <<'PYTHON'
 from pathlib import Path
+import os
 import shutil
 import struct
 import sys
 
 output = Path(sys.argv[1])
 for name in ("kujo", "fd"):
-    payload = output / f"{name}-runtime.so"
+    runtime = output / f"{name}-runtime.so"
+    parts = [output / f"{name}-launcher", runtime]
+    grep_size = 0
+    if name == "kujo" and os.environ.get("KUJO_FIND_DEFER_GREP") == "1":
+        grep = output / "kujo-grep.so"
+        grep_size = grep.stat().st_size
+        parts.append(grep)
     with (output / name).open("wb") as executable:
-        for part in (output / f"{name}-launcher", payload):
+        for part in parts:
             with part.open("rb") as source:
                 shutil.copyfileobj(source, executable)
-        executable.write(struct.pack("<Q8s", payload.stat().st_size, b"KUJODSO1"))
+        executable.write(struct.pack("<QQ8s", runtime.stat().st_size, grep_size, b"KUJODSO2"))
     (output / name).chmod(0o755)
 PYTHON

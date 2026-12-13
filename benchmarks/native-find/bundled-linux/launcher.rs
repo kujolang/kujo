@@ -8,7 +8,7 @@ use std::{
 
 use rustix::fs::{fcntl_add_seals, memfd_create, MemfdFlags, SealFlags};
 
-const TRAILER: &[u8; 8] = b"KUJODSO1";
+const TRAILER: &[u8; 8] = b"KUJODSO2";
 
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
@@ -34,7 +34,7 @@ fn run_find(args: impl Iterator<Item = std::ffi::OsString>, name: &'static str) 
     if let Some(status) = kujo::find::try_simple_cli(args, name) {
         return Ok(status);
     }
-    let entry = runtime_symbol(c"kujo_embedded_find_v1")?;
+    let entry = runtime_symbol(c"kujo_embedded_find_v1", Payload::Runtime)?;
     // SAFETY: this name is exported by the bundled runtime with this C ABI.
     let entry = unsafe { std::mem::transmute::<*mut c_void, extern "C" fn(u8) -> u8>(entry) };
     Ok(entry(u8::from(FD_MODE)))
@@ -42,30 +42,47 @@ fn run_find(args: impl Iterator<Item = std::ffi::OsString>, name: &'static str) 
 
 #[allow(dead_code)]
 fn run_embedded_grep() -> io::Result<u8> {
-    let entry = runtime_symbol(c"kujo_embedded_grep_v1")?;
+    let entry = runtime_symbol(c"kujo_embedded_grep_v1", Payload::Grep)?;
     // SAFETY: the bundle exports the selected entry with this C ABI.
     let entry = unsafe { std::mem::transmute::<*mut c_void, extern "C" fn() -> u8>(entry) };
     Ok(entry())
 }
 
 fn run_runtime() -> io::Result<u8> {
-    let entry = runtime_symbol(c"kujo_embedded_runtime_v1")?;
+    let entry = runtime_symbol(c"kujo_embedded_runtime_v1", Payload::Runtime)?;
     // SAFETY: this name is exported by the bundled runtime with this C ABI.
     let entry = unsafe { std::mem::transmute::<*mut c_void, extern "C" fn()>(entry) };
     entry();
     Ok(0)
 }
 
-fn runtime_symbol(symbol: &CStr) -> io::Result<*mut c_void> {
+enum Payload {
+    Runtime,
+    Grep,
+}
+
+fn runtime_symbol(symbol: &CStr, kind: Payload) -> io::Result<*mut c_void> {
     let mut executable = File::open("/proc/self/exe")?;
-    let length = executable.seek(SeekFrom::End(-16))?;
-    let mut trailer = [0; 16];
+    let payload_end = executable.seek(SeekFrom::End(-24))?;
+    let mut trailer = [0; 24];
     executable.read_exact(&mut trailer)?;
-    let payload = u64::from_le_bytes(trailer[..8].try_into().unwrap());
-    if &trailer[8..] != TRAILER || payload == 0 || payload >= length {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "invalid runtime trailer"));
+    let runtime_size = u64::from_le_bytes(trailer[..8].try_into().unwrap());
+    let grep_size = u64::from_le_bytes(trailer[8..16].try_into().unwrap());
+    let invalid = || io::Error::new(io::ErrorKind::InvalidData, "invalid runtime trailer");
+    if &trailer[16..] != TRAILER || runtime_size == 0 {
+        return Err(invalid());
     }
-    executable.seek(SeekFrom::Start(length - payload))?;
+    let runtime_end = payload_end.checked_sub(grep_size).ok_or_else(invalid)?;
+    let runtime_start = runtime_end.checked_sub(runtime_size).ok_or_else(invalid)?;
+    if runtime_start == 0 {
+        return Err(invalid());
+    }
+    let (start, payload) = match kind {
+        Payload::Runtime => (runtime_start, runtime_size),
+        Payload::Grep if grep_size != 0 => (runtime_end, grep_size),
+        Payload::Grep => return Err(invalid()),
+    };
+    executable.seek(SeekFrom::Start(start))?;
 
     let flags = MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING;
     let image = match memfd_create("kujo-runtime", flags | MemfdFlags::EXEC) {
