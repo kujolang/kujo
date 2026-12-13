@@ -14,10 +14,7 @@ use std::{
     sync::Arc,
 };
 
-use {
-    globset::{Candidate, GlobBuilder, GlobSet, GlobSetBuilder},
-    regex_automata::util::pool::Pool,
-};
+use globset::{Candidate, GlobBuilder, GlobSet, GlobSetBuilder};
 
 use crate::{
     Error, Match, PartialErrorBuilder,
@@ -100,7 +97,6 @@ pub struct Gitignore {
     num_ignores: u64,
     num_whitelists: u64,
     directories_only: bool,
-    matches: Option<Arc<Pool<Vec<usize>>>>,
 }
 
 impl Gitignore {
@@ -178,7 +174,6 @@ impl Gitignore {
             num_ignores: 0,
             num_whitelists: 0,
             directories_only: true,
-            matches: None,
         }
     }
 
@@ -304,20 +299,18 @@ impl Gitignore {
             return Match::None;
         }
         let path = path.as_ref();
-        let mut matches = self.matches.as_ref().unwrap().get();
         let candidate = Candidate::new(path);
-        self.set.matches_candidate_into(&candidate, &mut *matches);
-        for &i in matches.iter().rev() {
-            let glob = &self.globs[i];
-            if !glob.is_only_dir() || is_dir {
-                return if glob.is_whitelist() {
-                    Match::Whitelist(glob)
-                } else {
-                    Match::Ignore(glob)
-                };
-            }
+        let Some(index) = self.set.last_matching_index(
+            &candidate, |index| is_dir || !self.globs[index].is_only_dir(),
+        ) else {
+            return Match::None;
+        };
+        let glob = &self.globs[index];
+        if glob.is_whitelist() {
+            Match::Whitelist(glob)
+        } else {
+            Match::Ignore(glob)
         }
-        Match::None
     }
 
     /// Strips the given path such that it's suitable for matching with this
@@ -382,10 +375,9 @@ fn trim_trailing_unescaped_spaces(line: &str) -> &str {
     &line[..last_space.unwrap_or(line.len())]
 }
 
-// Only discard a rule whose original strategy is a plain anchored
-// literal, which cannot fail regex compilation. Preserve every other rule
-// from the file so parse/build diagnostics and precedence remain the same.
-fn unrelated_anchored_literal(line: &str, scope: &str) -> bool {
+// Only discard disjoint anchored rules whose normal strategy does not
+// invoke the regex compiler. Other patterns still contribute diagnostics.
+fn unrelated_anchored_rule(line: &str, scope: &str) -> bool {
     let literal = line.strip_prefix('!').unwrap_or(line);
     let rooted = literal.starts_with('/');
     let literal = literal.strip_prefix('/').unwrap_or(literal);
@@ -395,9 +387,29 @@ fn unrelated_anchored_literal(line: &str, scope: &str) -> bool {
         None if rooted => literal,
         None => return false,
     };
-    first != scope
-        && literal.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"._-/".contains(&byte))
-        && literal.split('/').all(|part| !matches!(part, "" | "." | ".."))
+    if first == scope || literal.split('/').any(|part| matches!(part, "" | "." | "..")) {
+        return false;
+    }
+    let plain = |byte: u8| byte.is_ascii_alphanumeric() || b"._-/".contains(&byte);
+    if literal.bytes().all(plain) {
+        return true;
+    }
+    // A short single-star glob ending in a literal extension uses globset's
+    // required-extension byte matcher. It cannot fail regex compilation.
+    if literal.len() > 256
+        || !literal.bytes().all(|byte| plain(byte) || byte == b'*')
+        || literal.bytes().filter(|&byte| byte == b'*').count() != 1
+        || !literal.rsplit_once('.').is_some_and(|(_, ext)| {
+            !ext.is_empty() && !ext.contains(['/', '*'])
+        })
+    {
+        return false;
+    }
+    if let Some((prefix, suffix)) = first.split_once('*') {
+        scope.strip_prefix(prefix).and_then(|rest| rest.strip_suffix(suffix)).is_none()
+    } else {
+        true
+    }
 }
 
 /// Builds a matcher for a single set of globs from a .gitignore file.
@@ -408,7 +420,6 @@ pub struct GitignoreBuilder {
     globs: Vec<Glob>,
     case_insensitive: bool,
     allow_unclosed_class: bool,
-    pool_capacity: Option<usize>,
 }
 
 impl GitignoreBuilder {
@@ -426,12 +437,10 @@ impl GitignoreBuilder {
             globs: vec![],
             case_insensitive: false,
             allow_unclosed_class: true,
-            pool_capacity: None,
         }
     }
 
     pub(crate) fn pool_capacity(&mut self, capacity: Option<usize>) {
-        self.pool_capacity = capacity;
         if let Some(capacity) = capacity {
             self.builder.pool_capacity(capacity);
         }
@@ -444,31 +453,24 @@ impl GitignoreBuilder {
         if self.globs.is_empty() {
             return Ok(Gitignore::empty_with_root(self.root.clone()));
         }
-        Self::finish(
-            self.builder.build(),
-            self.root.clone(),
-            self.globs.clone(),
-            self.pool_capacity,
-        )
+        Self::finish(self.builder.build(), self.root.clone(), self.globs.clone())
     }
 
     pub(crate) fn into_matcher(self) -> Result<Gitignore, Error> {
         if self.globs.is_empty() {
             return Ok(Gitignore::empty_with_root(self.root));
         }
-        Self::finish(self.builder.into_set(), self.root, self.globs, self.pool_capacity)
+        Self::finish(self.builder.into_set(), self.root, self.globs)
     }
 
     fn finish(
         set: Result<GlobSet, globset::Error>,
         root: PathBuf,
         globs: Vec<Glob>,
-        pool_capacity: Option<usize>,
     ) -> Result<Gitignore, Error> {
         let set = set
             .map_err(|err| Error::Glob { glob: None, err: err.to_string() })?;
         let nwhite = globs.iter().filter(|g| g.is_whitelist()).count();
-        let create: fn() -> Vec<usize> = Vec::new;
         Ok(Gitignore {
             set,
             root,
@@ -476,10 +478,6 @@ impl GitignoreBuilder {
             num_whitelists: nwhite as u64,
             directories_only: globs.iter().all(Glob::is_only_dir),
             globs,
-            matches: Some(Arc::new(match pool_capacity {
-                Some(capacity) => Pool::with_capacity(capacity, create),
-                None => Pool::with_available_parallelism_capacity(create),
-            })),
         })
     }
 
@@ -575,7 +573,7 @@ impl GitignoreBuilder {
                 .map_or(buffer.as_str(), |line| line.strip_suffix('\r').unwrap_or(line));
             let line = if lineno == 1 { line.trim_start_matches('\u{feff}') } else { line };
             if let Some(component) = first_component {
-                if !self.case_insensitive && unrelated_anchored_literal(line, component) {
+                if !self.case_insensitive && unrelated_anchored_rule(line, component) {
                     continue;
                 }
             }
@@ -887,6 +885,19 @@ fn home_dir() -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn scoped_ignore_prunes_only_infallible_unrelated_patterns() {
+        for pattern in ["/else/traces.log", "else/*-trace.log", "/pre*.log", "/else*/a.log"] {
+            assert!(super::unrelated_anchored_rule(pattern, "src"), "{pattern}");
+        }
+        for pattern in [
+            "/src/*-trace.log", "s*/a.log", "trace.log", "**/logs/a.log",
+            "/else/{a,b}.log", "/else/**/a.log", "/else/x[.log", "/else/*.",
+        ] {
+            assert!(!super::unrelated_anchored_rule(pattern, "src"), "{pattern}");
+        }
+    }
+
     use std::{io::ErrorKind, path::Path};
 
     use super::{Gitignore, GitignoreBuilder};
