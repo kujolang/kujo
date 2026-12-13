@@ -67,8 +67,9 @@ python3 scripts/native_find_benchmark.py \
 
 The Blood acceptance gate checks each scenario and each Kujo executable.
 It requires equivalent verified output and a strictly lower median wall
-time than the pinned bfd. Ties and missing results fail the gate. Qualification also requires every
-scenario in the warm, cold, and million-entry reports.
+time than the pinned bfd. Ties and missing results fail the gate.
+Qualification also requires every scenario in the warm, cold, and
+million-entry reports.
 
 ```sh
 python3 scripts/native_find_performance_gate.py --require-qualification-matrix \
@@ -80,7 +81,13 @@ keeps the Python driver's resident memory out of child peak RSS and starts
 the clock inside the launcher before it spawns the search. Reports identify
 which launcher produced the data. Earlier reports used Python's subprocess
 launcher, so their wall times and RSS should be compared within their own
-runs.
+runs. To reproduce the Linux launcher, build it and pass its path to
+`native_find_benchmark.py --linux-measure`.
+
+```sh
+cc -O2 -Wall -Wextra -Werror -static \
+  -o /tmp/native-find-linux-measure benchmarks/native-find/linux_measure.c
+```
 
 The native Find qualification workflow uploads the full reports even when
 the performance gate fails. The Linux static PIE experiment evaluates the
@@ -96,8 +103,13 @@ and non-search Kujo commands load a sealed embedded object when needed.
 Standalone fd has its own smaller bundled fallback. The launcher opens its
 running inode via `/proc/self/exe`. The workflow
 builds in a disposable checkout, compares runtime output to the monolithic
-binary, and saves both warm and cold measurements. This layout depends on
+binary, and records the warm cost of loading the runtime for `kujo run
+--help`. It archives both candidate and baseline binaries by checksum
+alongside the warm and cold Find measurements. This layout depends on
 Linux procfs and executable memfds and is an experimental build.
+The packed launcher option also uses the GNU unwind archive and
+`DT_RELR`, which requires a supporting loader such as glibc 2.36 or later.
+The regular deferred launcher remains available for comparison.
 
 For short ASCII extension lists, Find matches suffixes directly, including
 Unicode simple folds and the fd requirement for a Unicode character other

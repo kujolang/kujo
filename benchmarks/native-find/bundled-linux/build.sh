@@ -9,10 +9,6 @@ if [[ -n $(git status --porcelain -- Cargo.toml src/main.rs src/bin) ]]; then
   exit 2
 fi
 common=(--locked --release --no-default-features)
-cargo build "${common[@]}" --features runtime-network,find-fd --bin kujo --bin fd
-cp target/release/kujo "$output/monolithic-kujo"
-cp target/release/fd "$output/monolithic-fd"
-
 python3 - <<'PYTHON'
 from pathlib import Path
 
@@ -22,10 +18,47 @@ for name, fd_mode in (("kujo", "false"), ("fd", "true")):
         f"const FD_MODE: bool = {fd_mode};\n" + launcher
     )
 PYTHON
-cargo build "${common[@]}" --bin kujo-bundle-experiment --bin fd-bundle-experiment
-for name in kujo fd; do
-  cp "target/release/$name-bundle-experiment" "$output/$name-launcher"
-done
+if [[ ${KUJO_FIND_PACKED_LAUNCHERS:-0} == 1 ]]; then
+  # Keep the normal release configuration independent of this link experiment.
+  # GCC's unwind archive replaces the dynamically loaded libgcc_s in the
+  # launchers. The embedded runtimes retain their normal dependencies.
+  gcc_dir=$(dirname "$(cc -print-libgcc-file-name)")
+  test -r "$gcc_dir/libgcc.a"
+  test -r "$gcc_dir/libgcc_eh.a"
+  mkdir -p "$output/launcher-link"
+  printf 'GROUP ( "%s/libgcc_eh.a" "%s/libgcc.a" )\n' "$gcc_dir" "$gcc_dir" \
+    > "$output/launcher-link/libgcc_s.so"
+  cat > "$output/launcher-link/cc" <<'LINKER'
+#!/usr/bin/env bash
+set -eu
+exec cc -L"$KUJO_FIND_LAUNCHER_LINK_DIR" "$@"
+LINKER
+  chmod +x "$output/launcher-link/cc"
+  export KUJO_FIND_LAUNCHER_LINK_DIR="$output/launcher-link"
+  for name in kujo fd; do
+    target="$name-bundle-experiment"
+    cargo rustc "${common[@]}" --bin "$target" -- \
+      -C linker="$output/launcher-link/cc" -C linker-flavor=gcc \
+      -C link-arg=-Wl,-z,pack-relative-relocs
+    built="target/release/$target"
+    dynamic=$(readelf -dW "$built")
+    grep -q '(RELR)' <<< "$dynamic"
+    if grep -q '\[libgcc_s.so.1\]' <<< "$dynamic"; then
+      echo "The packed $name launcher still needs shared libgcc_s" >&2
+      exit 1
+    fi
+    cp "$built" "$output/$name-launcher"
+  done
+else
+  cargo build "${common[@]}" --bin kujo-bundle-experiment --bin fd-bundle-experiment
+  for name in kujo fd; do
+    cp "target/release/$name-bundle-experiment" "$output/$name-launcher"
+  done
+fi
+
+cargo build "${common[@]}" --features runtime-network,find-fd --bin kujo --bin fd
+cp target/release/kujo "$output/monolithic-kujo"
+cp target/release/fd "$output/monolithic-fd"
 
 python3 - <<'PYTHON'
 from pathlib import Path

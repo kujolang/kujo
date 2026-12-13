@@ -2,6 +2,11 @@ name: Native Find single-file bundle experiment
 
 on:
   workflow_dispatch:
+    inputs:
+      packed_launchers:
+        description: Use packed relocations and static GNU unwind code in the launchers
+        type: boolean
+        default: true
   push:
     branches: [codex/native-find]
     paths:
@@ -22,10 +27,14 @@ jobs:
           persist-credentials: false
       - name: Build monolithic and deferred-runtime candidates
         shell: bash
+        env:
+          KUJO_FIND_PACKED_LAUNCHERS: ${{ (github.event_name == 'push' || inputs.packed_launchers) && '1' || '0' }}
         run: |
           mkdir -p evidence "$RUNNER_TEMP/native-find-bundle"
           cc -O2 -Wall -Wextra -Werror -static -o "$RUNNER_TEMP/native-find-bundle/linux-measure" benchmarks/native-find/linux_measure.c
           git rev-parse HEAD > evidence/revision.txt
+          printf '%s\n' "$KUJO_FIND_PACKED_LAUNCHERS" > evidence/packed-launchers.txt
+          cc --version > evidence/c-compiler.txt
           uname -a > evidence/host.txt
           lscpu >> evidence/host.txt
           rustup toolchain install 1.96.0 --profile minimal
@@ -60,6 +69,17 @@ jobs:
           cmp evidence/{kujo,monolithic-kujo}.vm.txt
           cmp evidence/{kujo,monolithic-kujo}.interpreter.txt
           grep -q file_type evidence/kujo.vm.txt
+      - name: Archive the build candidates
+        shell: bash
+        run: |
+          tools="$RUNNER_TEMP/native-find-bundle"
+          (cd "$tools" && sha256sum kujo fd monolithic-kujo monolithic-fd) > evidence/candidate-checksums.txt
+          tar -czf "$RUNNER_TEMP/native-find-bundle.tar.gz" -C "$tools" kujo fd monolithic-kujo monolithic-fd
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-find-bundle-candidates
+          path: ${{ runner.temp }}/native-find-bundle.tar.gz
+          retention-days: 14
       - name: Verify output and measure the native commands
         shell: bash
         run: |
@@ -85,6 +105,15 @@ jobs:
           printf '3\n' | sudo -n tee /proc/sys/vm/drop_caches >/dev/null
           SCRIPT
           chmod +x "$tools/reset-cache"
+          for round in {1..7}; do
+            order=(kujo monolithic-kujo)
+            if (( round % 2 == 0 )); then order=(monolithic-kujo kujo); fi
+            for binary in "${order[@]}"; do
+              "$tools/linux-measure" "$PWD" "$tools/help-output.txt" "$tools/$binary" run --help \
+                >> "evidence/$binary.runtime-help-warm.jsonl"
+              cmp evidence/runtime-help.txt "$tools/help-output.txt"
+            done
+          done
           common=(--linux-measure "$tools/linux-measure"
                   --kujo "$tools/kujo" --kujo-fd "$tools/fd"
                   --baseline-kujo "$tools/monolithic-kujo" --baseline-kujo-fd "$tools/monolithic-fd"

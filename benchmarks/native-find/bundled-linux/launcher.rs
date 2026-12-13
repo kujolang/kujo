@@ -59,8 +59,13 @@ fn runtime_symbol(symbol: &CStr) -> io::Result<*mut c_void> {
     }
     executable.seek(SeekFrom::Start(length - payload))?;
 
-    let mut image =
-        File::from(memfd_create("kujo-runtime", MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING)?);
+    let flags = MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING;
+    let image = match memfd_create("kujo-runtime", flags | MemfdFlags::EXEC) {
+        // Older kernels predate MFD_EXEC and reject the unknown flag.
+        Err(rustix::io::Errno::INVAL) => memfd_create("kujo-runtime", flags),
+        result => result,
+    }?;
+    let mut image = File::from(image);
     if io::copy(&mut executable.take(payload), &mut image)? != payload {
         return Err(io::ErrorKind::UnexpectedEof.into());
     }
