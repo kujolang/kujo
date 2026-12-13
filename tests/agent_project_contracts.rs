@@ -139,6 +139,108 @@ fn assert_generated_shape(project: &Path, profile: &str) {
 }
 
 #[test]
+fn inspection_and_doctor_parse_dependency_tables_and_surface_malformed_toml() {
+    let project = scaffold("basic");
+    let manifest = project.join("kennel.toml");
+    fs::create_dir_all(project.join("kennel_packages/name-with-dash")).unwrap();
+    fs::write(
+        &manifest,
+        r#"
+[dependencies] # ordinary TOML comment
+"name-with-dash" = {source='file:../example', commit='abc123'}
+simple = "1.0"
+[dependencies.nested]
+source = "fixture"
+commit = "def456"
+"#,
+    )
+    .unwrap();
+
+    let inspect = run(&["agent", "inspect", "--json"], &project);
+    assert!(inspect.status.success(), "{inspect:?}");
+    let report: Value = serde_json::from_slice(&inspect.stdout).unwrap();
+    let declared = &report["dependencies"]["declared"];
+    assert_eq!(declared["name-with-dash"]["source"], "file:../example");
+    assert_eq!(declared["name-with-dash"]["commit"], "abc123");
+    assert_eq!(declared["name-with-dash"]["installed"], true);
+    assert_eq!(declared["nested"]["commit"], "def456");
+    assert!(declared["simple"]["source"].is_null());
+
+    fs::write(&manifest, "[dependencies\n").unwrap();
+    let inspect = run(&["agent", "inspect", "--json"], &project);
+    assert_eq!(inspect.status.code(), Some(2), "{inspect:?}");
+    let error: Value = serde_json::from_slice(&inspect.stderr).unwrap();
+    assert!(error["message"].as_str().unwrap().contains("Malformed kennel.toml"));
+
+    let doctor = run(&["doctor", "agent", "--json"], &project);
+    assert!(!doctor.status.success(), "{doctor:?}");
+    let report: Value = serde_json::from_slice(&doctor.stdout).unwrap();
+    assert!(
+        report["checks"].as_array().unwrap().iter().any(|check| {
+            check["id"] == "agent.dependencies.manifest" && check["status"] == "fail"
+        }),
+        "{report}"
+    );
+}
+
+#[test]
+fn agent_bounds_manifest_provider_and_prompt_files() {
+    const LIMIT: usize = 8 * 1024 * 1024;
+    let project = scaffold("basic");
+    let manifest = project.join("agent.project.json");
+    let original = fs::read(&manifest).unwrap();
+    let mut padded = original.clone();
+    padded.resize(LIMIT, b' ');
+    fs::write(&manifest, &padded).unwrap();
+    let exact = run(&["agent", "inspect", "--json"], &project);
+    assert!(exact.status.success(), "{exact:?}");
+
+    padded.push(b' ');
+    fs::write(&manifest, padded).unwrap();
+    let too_large = run(&["agent", "inspect", "--json"], &project);
+    assert_eq!(too_large.status.code(), Some(5), "{too_large:?}");
+    assert!(String::from_utf8_lossy(&too_large.stderr).contains("exceeds 8388608 bytes"));
+    fs::write(manifest, original).unwrap();
+
+    let config = project.join("config/model.json");
+    let original = fs::read(&config).unwrap();
+    fs::OpenOptions::new().write(true).open(&config).unwrap().set_len((LIMIT + 1) as u64).unwrap();
+    let too_large = run(&["agent", "inspect", "--json"], &project);
+    assert_eq!(too_large.status.code(), Some(2), "{too_large:?}");
+    let error: Value = serde_json::from_slice(&too_large.stderr).unwrap();
+    assert!(error["message"].as_str().unwrap().contains("Cannot read provider configuration"));
+    assert!(error["message"].as_str().unwrap().contains("exceeds 8388608 bytes"));
+    fs::write(config, original).unwrap();
+
+    fs::File::create(project.join("prompt.txt")).unwrap().set_len((LIMIT + 1) as u64).unwrap();
+    let too_large = run(&["agent", "run", "--file", "prompt.txt", "--json"], &project);
+    assert_eq!(too_large.status.code(), Some(5), "{too_large:?}");
+    let error: Value = serde_json::from_slice(&too_large.stderr).unwrap();
+    assert!(error["message"].as_str().unwrap().contains("Cannot read prompt file"));
+    assert!(error["message"].as_str().unwrap().contains("exceeds 8388608 bytes"));
+}
+
+#[test]
+fn agent_eval_rejects_oversized_child_output_without_a_partial_receipt() {
+    let project = scaffold("basic");
+    let package = project.join("kennel_packages/eval");
+    fs::create_dir_all(&package).unwrap();
+    fs::write(
+        package.join("main.kujo"),
+        "let line := repeat(\"x\", 65536)\nfor item in range(128) { print(line) }\n",
+    )
+    .unwrap();
+    let output = run(&["agent", "eval", "--json"], &project);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(output.stdout.is_empty());
+    let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+    assert!(error["message"]
+        .as_str()
+        .unwrap()
+        .contains("Agent Project Eval output exceeds 8388608 bytes per stream"));
+}
+
+#[test]
 fn rejects_unsafe_and_conflicting_scaffolds() {
     let root = temp();
     fs::create_dir(root.join("busy")).unwrap();

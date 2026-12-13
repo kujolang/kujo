@@ -291,6 +291,12 @@ Agent Project commands use versioned payload identifiers:
   scope, storage class, and status, but never credential bytes.
 - `kujo-agent-error/v1` on Agent Project JSON-mode failures written to `stderr`.
 
+When `kennel.toml` has malformed dependency metadata, `agent inspect --json`
+exits with code `2` and emits `kujo-agent-error/v1`. `doctor agent --json`
+includes the failed `agent.dependencies.manifest` check in its Doctor report.
+If a child stream exceeds 8 MiB, the Agent Project command exits with code `1`.
+In JSON mode it emits `kujo-agent-error/v1` on stderr and no result on stdout.
+
 Agent credentials must never be accepted as ordinary command arguments because
 arguments may be retained in shell history or visible in process listings.
 

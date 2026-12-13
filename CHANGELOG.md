@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Bound Agent Project files and child output, reuse the validated provider configuration, and parse Kennel dependency declarations as TOML.
+- Stop scanning Agent Project context once the Unicode truncation boundary is known.
 - Use lexer-aware REPL continuation, handle UTF-8 completion boundaries, and report incomplete input at EOF.
 - Isolate REPL runtime errors between submissions, bound their source size, and show user bindings with redacted secrets.
 - Make `unique` use runtime equality and stop collection callbacks at the first runtime error in either execution mode.
