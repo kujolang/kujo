@@ -1,0 +1,6 @@
+# All discovery calls that access the filesystem require fs-read capability.
+export let open := find_open
+export let next := find_next
+export let close := find_close
+export let visit := find_visit
+export let collect := find_collect

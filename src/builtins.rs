@@ -2768,6 +2768,7 @@ pub fn format_debug_value(value: &Value) -> String {
                 state.lock().unwrap_or_else(|p| p.into_inner()).exhausted
             )
         }
+        Value::FindStream(_) => "FindStream".to_string(),
         Value::Iterator { source, .. } => format!("Iterator(source: {:?})", source),
         Value::Promise { cached_result, .. } => {
             let result = cached_result.lock().unwrap_or_else(|poisoned| poisoned.into_inner());

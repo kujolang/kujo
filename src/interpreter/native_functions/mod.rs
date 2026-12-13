@@ -98,6 +98,7 @@ pub mod pdf {
         }
     }
 }
+pub(crate) mod find;
 pub mod schema;
 pub(crate) mod search;
 pub mod strings;
@@ -259,6 +260,9 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
         }
     }
 
+    if let Some(result) = find::handle(interp, canonical_name, arg_values) {
+        return result;
+    }
     if let Some(result) = search::handle(interp, canonical_name, arg_values) {
         return result;
     }

@@ -1,0 +1,310 @@
+use std::{
+    fs,
+    path::Path,
+    process::{Command, Output},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+};
+
+use kujo::find::{Discovery, ErrorCode, Options};
+
+fn fixture(root: &Path) {
+    fs::create_dir_all(root.join("src/nested")).unwrap();
+    fs::create_dir_all(root.join("vendor")).unwrap();
+    fs::write(root.join(".fdignore"), "vendor/\n").unwrap();
+    fs::write(root.join("src/hello.rs"), "data").unwrap();
+    fs::write(root.join("src/nested/été.rs"), "data").unwrap();
+    fs::write(root.join("src/a note.txt"), "notes").unwrap();
+    fs::write(root.join("vendor/excluded.rs"), "never").unwrap();
+    fs::write(root.join(".hidden.rs"), "never").unwrap();
+}
+
+fn invoke(binary: &str, root: &Path, args: &[&str]) -> Output {
+    let mut command = Command::new(binary);
+    if binary == env!("CARGO_BIN_EXE_kujo") {
+        command.arg("find");
+    }
+    command.current_dir(root).args(args).output().unwrap()
+}
+
+#[test]
+fn cli_resolves_filters_and_structured_diagnostics() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fixture(root);
+    let args = ["-0", "--sort", "-e", "rs", "-S", "+4b"];
+    let output = invoke(env!("CARGO_BIN_EXE_kujo"), root, &args);
+    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+    let unicode_name = fs::read_dir(root.join("src/nested"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .file_name()
+        .into_string()
+        .unwrap();
+    let expected = format!("./src/hello.rs\0./src/nested/{unicode_name}\0");
+    let actual = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(actual.replace('\\', "/"), expected);
+    #[cfg(feature = "find-fd")]
+    {
+        let output = invoke(env!("CARGO_BIN_EXE_fd"), root, &args);
+        assert!(output.status.success());
+        assert_eq!(actual.into_bytes(), output.stdout);
+    }
+
+    let invalid = invoke(env!("CARGO_BIN_EXE_kujo"), root, &["--json", "("]);
+    assert_eq!(invalid.status.code(), Some(2));
+    let problem: serde_json::Value = serde_json::from_slice(&invalid.stderr).unwrap();
+    assert_eq!(problem["code"], "invalid_options");
+
+    let denied = invoke(env!("CARGO_BIN_EXE_kujo"), root, &["--json", "-x", "unused-command"]);
+    assert_eq!(denied.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&denied.stderr).contains("permission_denied"));
+}
+
+#[test]
+fn language_cursor_visitor_and_collection_are_capability_gated() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fixture(root);
+    let script = root.join("contract.kujo");
+    fs::write(
+        &script,
+        r#"
+        from std.find import open, next, close, collect, visit
+        let options := {"patterns": ["hello"], "metadata": true}
+        let cursor := open(["src"], options)
+        let first := next(cursor)
+        assert_equal(first["kind"], "entry")
+        assert_equal(first["metadata"]["size"], 4)
+        assert_equal(next(cursor), null)
+        close(cursor)
+        let result := collect(["src"], {"extensions": ["rs"], "sorted": true}, 1)
+        assert_equal(len(result["events"]), 1)
+        assert_equal(result["truncated"], true)
+        mut seen := 0
+        func stop(event) {
+            seen += 1
+            return false
+        }
+        let report := visit(["src"], options, stop)
+        assert_equal(report["stopped"], true)
+        assert_equal(seen, 1)
+        assert_equal(open(["src"], {"max_depth": "bad"})["code"], "invalid_options")
+    "#,
+    )
+    .unwrap();
+    for interpreter in [false, true] {
+        for allow in [false, true] {
+            let mut command = Command::new(env!("CARGO_BIN_EXE_kujo"));
+            command.current_dir(root).arg("run").arg(&script).arg("--untrusted");
+            if allow {
+                command.arg("--allow-fs-read");
+            }
+            if interpreter {
+                command.arg("--interpreter");
+            }
+            let output = command.output().unwrap();
+            let err = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(output.status.success(), allow, "{err}");
+            if !allow {
+                assert!(err.contains("filesystem-read"), "{err}");
+            }
+        }
+    }
+}
+
+#[test]
+fn cancellation_and_budgets_stop_both_execution_modes() {
+    let temp = tempfile::tempdir().unwrap();
+    fixture(temp.path());
+    for threads in [1, 4] {
+        let cancellation = Arc::new(AtomicBool::new(false));
+        let mut stream = Discovery::open(Options {
+            roots: vec![temp.path().into()],
+            cancellation: Some(cancellation.clone()),
+            threads,
+            ..Options::default()
+        })
+        .unwrap();
+        assert!(stream.next().unwrap().is_ok());
+        cancellation.store(true, Ordering::Relaxed);
+        assert_eq!(stream.next().unwrap().unwrap_err().code, ErrorCode::Cancelled);
+        assert!(stream.next().is_none());
+        let mut limited = Discovery::open(Options {
+            roots: vec![temp.path().into()],
+            max_visits: Some(0),
+            threads,
+            ..Options::default()
+        })
+        .unwrap();
+        assert_eq!(limited.next().unwrap().unwrap_err().code, ErrorCode::VisitLimit);
+        assert!(limited.next().is_none());
+    }
+}
+
+#[test]
+fn generated_tree_has_the_same_matches_in_serial_and_parallel() {
+    let temp = tempfile::tempdir().unwrap();
+    // Tiny deterministic property corpus includes deep and wide paths.
+    let mut state = 12345u64;
+    let mut expected = Vec::new();
+    for i in 0..400 {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+        let path = temp.path().join(format!(
+            "dir-{}/n-{i}.{}",
+            state % 67,
+            if state & 1 == 1 { "rs" } else { "txt" }
+        ));
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, []).unwrap();
+        if state & 1 == 1 {
+            expected.push(path);
+        }
+    }
+    expected.sort();
+    for threads in [1, 4] {
+        let mut actual: Vec<_> = Discovery::open(Options {
+            roots: vec![temp.path().into()],
+            extensions: vec!["rs".into()],
+            threads,
+            ..Options::default()
+        })
+        .unwrap()
+        .map(|event| event.unwrap().path)
+        .collect();
+        actual.sort();
+        assert_eq!(actual, expected);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn raw_paths_cycles_confinement_and_permission_failures() {
+    use std::{
+        ffi::OsStr,
+        os::unix::{
+            ffi::OsStrExt,
+            fs::{symlink, PermissionsExt},
+        },
+    };
+    let temp = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let raw = OsStr::from_bytes(b"raw-\xff\nname");
+    if fs::write(root.join(raw), []).is_err() {
+        fs::write(root.join("raw-λ\nname"), []).unwrap();
+    }
+    // Some macOS filesystems normalize or escape bytes when creating a name.
+    // The CLI must preserve the actual bytes returned by directory enumeration.
+    let raw = fs::read_dir(root).unwrap().next().unwrap().unwrap().file_name();
+    let expected_exec = [b"./", raw.as_bytes()].concat();
+    fs::create_dir(root.join("nest")).unwrap();
+    symlink(root, root.join("nest/cycle")).unwrap();
+    symlink(outside.path(), root.join("nest/out")).unwrap();
+    let locked = root.join("locked");
+    fs::create_dir(&locked).unwrap();
+    fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+    let denied = fs::read_dir(&locked).is_err();
+
+    for threads in [1, 4] {
+        let events: Vec<_> = Discovery::open(Options {
+            roots: vec![root.into()],
+            follow: true,
+            threads,
+            ..Options::default()
+        })
+        .unwrap()
+        .collect();
+        assert!(
+            events
+                .iter()
+                .any(|event| matches!(event, Err(error) if error.code == ErrorCode::SymlinkLoop)),
+            "{events:?}"
+        );
+        if denied {
+            assert!(events.iter().any(
+                |event| matches!(event, Err(error) if error.code == ErrorCode::PermissionDenied)
+            ));
+        }
+    }
+    fs::set_permissions(locked, fs::Permissions::from_mode(0o700)).unwrap();
+
+    let result = Discovery::open(Options {
+        roots: vec!["nest/out".into()],
+        confined_to: Some(root.into()),
+        ..Options::default()
+    });
+    assert!(matches!(result, Err(err) if err.code == ErrorCode::OutsideRoot));
+    let output = invoke(env!("CARGO_BIN_EXE_kujo"), root, &["-0", "raw-"]);
+    assert_eq!(output.stdout, [expected_exec.as_slice(), b"\0"].concat());
+
+    let executable = invoke(
+        env!("CARGO_BIN_EXE_kujo"),
+        root,
+        &["--allow-process-exec", "raw-", "-x", "/usr/bin/printf", "%s", "{}"],
+    );
+    assert!(executable.status.success(), "{:?}", executable);
+    assert_eq!(executable.stdout, expected_exec);
+}
+
+#[cfg(unix)]
+#[test]
+fn ignore_fifo_never_blocks_discovery() {
+    let temp = tempfile::tempdir().unwrap();
+    let fifo = temp.path().join(".fdignore");
+    let setup = Command::new("mkfifo").arg(fifo).status().unwrap();
+    assert!(setup.success());
+    fs::write(temp.path().join("keep"), []).unwrap();
+    for threads in [1, 4] {
+        let entries: Vec<_> = Discovery::open(Options {
+            roots: vec![temp.path().into()],
+            threads,
+            ..Options::default()
+        })
+        .unwrap()
+        .filter_map(Result::ok)
+        .collect();
+        assert!(entries.iter().any(|entry| entry.path.ends_with("keep")));
+    }
+}
+
+#[test]
+fn oversized_ignore_file_is_reported_without_unbounded_reading() {
+    let temp = tempfile::tempdir().unwrap();
+    fs::write(temp.path().join(".fdignore"), vec![b'x'; (8 << 20) + 1]).unwrap();
+    for threads in [1, 4] {
+        let errors: Vec<_> = Discovery::open(Options {
+            roots: vec![temp.path().into()],
+            threads,
+            ..Options::default()
+        })
+        .unwrap()
+        .filter_map(Result::err)
+        .collect();
+        assert!(
+            errors
+                .iter()
+                .any(|err| err.code == ErrorCode::IgnoreRule && err.message.contains("limit")),
+            "{errors:?}"
+        );
+    }
+}
+
+#[test]
+fn deterministic_sort_honors_a_hard_collection_budget() {
+    let temp = tempfile::tempdir().unwrap();
+    fixture(temp.path());
+    let mut entries = Discovery::open(Options {
+        roots: vec![temp.path().into()],
+        sorted: true,
+        max_sort_bytes: 1,
+        ..Options::default()
+    })
+    .unwrap();
+    assert_eq!(entries.next().unwrap().unwrap_err().code, ErrorCode::SortLimit);
+    assert!(entries.next().is_none());
+}

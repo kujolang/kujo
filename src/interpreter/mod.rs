@@ -679,6 +679,11 @@ impl Interpreter {
             "search_scan_files",
             "search_scan_stdin",
             "search_walk",
+            "find_open",
+            "find_next",
+            "find_close",
+            "find_visit",
+            "find_collect",
             "regex_count",
             "regex_replace_with",
             "sort_by",
@@ -1595,6 +1600,7 @@ impl Interpreter {
             .iter()
             .chain(native_functions::platform::BUILTINS)
             .chain(native_functions::search::BUILTINS)
+            .chain(native_functions::find::BUILTINS)
         {
             self.env.define(name.to_string(), Value::NativeFunction(name.to_string()));
         }
@@ -4650,6 +4656,7 @@ impl Interpreter {
             .iter()
             .chain(native_functions::platform::BUILTINS)
             .chain(native_functions::search::BUILTINS)
+            .chain(native_functions::find::BUILTINS)
             .find(|(key, _)| *key == name)
         {
             return Some(CallableArity::exact(name, (0..*n).map(|i| format!("arg{i}")).collect()));

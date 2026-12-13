@@ -207,6 +207,20 @@ arbitrary user-created cyclic value graphs.
 - `src/serve_http.rs`: static server path.
 - `src/docgen/*`: universal doc generation pipeline.
 
+### Native filesystem discovery
+
+`src/find` compiles typed filters and consumes entry events from grep's shared
+walker setup in `src/search/walk.rs`. Both commands use the vendored ignore
+implementation for parent rules, filtering, symlink detection, and scheduling.
+Find's parallel streaming mode reads entries incrementally, processes ordinary
+files directly in the worker, and uses bounded per-worker work queues with
+inline descent when a queue fills. Bounded channels carry matched entries
+to the consumer. A Rust iterator and an owned Kujo cursor close the stream
+and disconnect producers on drop. Metadata is collected only for selected
+entries when filters or the caller require it.
+
+See [Native Find](find/README.md) for API contracts and confinement limits.
+
 ## 5. Capability and Security Boundaries
 
 Kujo is not a sandbox.

@@ -9,6 +9,10 @@ and practical application scripting. The runtime is written in Rust. `kujo run`
 uses the bytecode VM by default; a tree-walking interpreter remains available for
 compatibility and debugging.
 
+
+Native filesystem discovery is available in development builds through [`kujo find` and `std.find`](docs/find/README.md). See the
+[workspace discovery example](examples/native_find_workspace.kujo).
+
 ## Install
 
 On macOS or Linux, the Kujo installer sets up the current runtime and the core

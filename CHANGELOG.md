@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add native filesystem discovery through `kujo find`, `std.find`, and the opt-in `fd` build target. Find and grep share ignore traversal.
+
 - Match small wildcard groups directly and skip unrelated anchored parent ignore rules during single-subtree searches.
 - Defer regex text for ignore globs and publish parallel search output directly from traversal workers. Preserve match status when a downstream reader closes during parallel search.
 - Match extension-gated ignore globs with a single star using literal byte comparisons.
