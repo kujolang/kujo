@@ -973,6 +973,7 @@ mod prefix_tests {
                             Cursor::new(probe).chain(Cursor::new(rest)),
                             &matcher,
                             &options,
+                            false,
                             |record| {
                                 matched = record.selected;
                                 Ok(if matched {
