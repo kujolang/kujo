@@ -1,5 +1,8 @@
 # Literal repository search performance
 
+The follow-up measures direct line counting and positional file reads.
+[Dense literal counts and repository search](dense-count-repository.md)
+
 ## What changed
 
 The release comparison uses `fac3554b5b3bbe61ae71f4a78aace1e2df70f122` as the baseline and
