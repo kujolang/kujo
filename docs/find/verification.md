@@ -428,3 +428,27 @@ The experiment's warm `kujo run --help` median was 14.73 ms compared with
 1.67 ms for monolithic Kujo. The packed layout remains experimental.
 [Raw reports, binary checksums and runtime hashes](evidence/blood-parity/packed-launchers/summary.json)
 accompany the trial.
+
+### Parent-rule qualification on hosted Linux and Windows
+
+The [packed parent-rule trial](https://github.com/kujolang/kujo/actions/runs/49162875272)
+at `5c4fe162` won 111 of 160 output-verified comparisons against Blood
+bfd. Both launchers beat bfd in all 16 million-entry comparisons. They won
+59 of 72 warm and 36 of 72 cold comparisons. The packed Kujo warm
+`run --help` median was 13.24 ms, compared with 1.70 ms for ordinary Kujo.
+The [repeat run](https://github.com/kujolang/kujo/actions/runs/49163301661)
+at `d9103db0` won 104 of 160, including all 16 million-entry comparisons,
+62 of 72 warm comparisons and 26 of 72 cold comparisons. Both runs passed
+192 fd differential comparisons and the runtime smoke checks. Compare
+medians within a report because the hosted runners differ. The raw matrices,
+failure rows, and binary checksums are recorded for the
+[first run](evidence/blood-parity/packed-parent-rules/summary.json) and
+[repeat run](evidence/blood-parity/packed-parent-rules-replication/summary.json).
+
+The [ordinary release-profile run](https://github.com/kujolang/kujo/actions/runs/49162847842)
+at `d928c01b` passed 18 Find and 23 grep contracts on Linux and 13 Find
+contracts on Windows. Both hosts passed the directory-replacement test,
+and Linux passed the open-anchor rename test. The ordinary binaries lost
+123 of 160 Blood comparisons. See the [Linux](evidence/blood-parity/parent-rules-runtime/linux-runtime.txt)
+and [Windows](evidence/blood-parity/parent-rules-runtime/windows-runtime.txt)
+test transcripts and the [strict gate](evidence/blood-parity/parent-rules-runtime/unbundled-performance-gate.txt).
