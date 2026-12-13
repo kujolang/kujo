@@ -1073,18 +1073,6 @@ fn search_file(
         config.encoding.as_deref(),
         config.max_bytes,
         convert_binary,
-        (file.stdin
-            || file.explicit && config.roots.len() == 1 && matcher.short_literal().is_some())
-            && config.output == Output::Count
-            && !needs_matches
-            && !config.quiet
-            && !config.invert
-            && !config.multiline
-            && !config.passthru
-            && !config.stop_on_nonmatch
-            && config.max_count.is_none()
-            && config.max_bytes.is_none()
-            && matches!(config.encoding.as_deref(), None | Some("auto")),
         |reader| {
             if let Some(finder) = literal_existence {
                 return scan_literal_existence(reader, finder, options.skip_binary);
