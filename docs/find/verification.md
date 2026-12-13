@@ -647,3 +647,18 @@ used seven rounds with equivalent output and is separate from hosted
 cold-cache qualification. The lone-regex revision separately passed
 [14 Windows Find contracts](evidence/blood-parity/glob-edge-runtime/windows-lone-regex-runtime.txt),
 including directory replacement and nested repository rules.
+
+The mixed-glob build won 67 of 72 warm production-tree comparisons and
+38 of 72 cold comparisons. Its five warm losses were the four Kubernetes
+default comparisons and one startup comparison. Both commands beat Blood
+on warm default discovery on Linux 6.12. The
+[production-tree replication](evidence/blood-parity/real-source-mixed-globs-summary.json)
+records the exact loss rows. All outputs matched both comparators.
+
+The local one-worker source profile recorded 30 directory reads for each
+packed Kujo binary and Blood bfd v3. Kujo used 112 traced syscalls per
+process, compared with 114 for Blood within the same syscall filter. In
+separate `perf stat` runs with output checked on every invocation, mean task
+CPU time was 2.73 ms for `kujo find`, 2.67 ms for Kujo's `fd` and 1.60 ms
+for Blood. These diagnostics use a Linux guest and do not count toward the
+wall-time qualification matrix. See the [profiles](evidence/blood-parity/glob-edge-runtime/).

@@ -1,0 +1,8 @@
+Performance counter stats for 'bin/bfd-v3 -j1 -0 -t f  source-git-matrix/src' (15 runs):
+
+              1.60 msec task-clock                                                              ( +-  1.40% )
+               171      minor-faults                                                            ( +-  0.18% )
+                 0      major-faults
+                 1      context-switches                                                        ( +-  9.76% )
+
+       0.001525865 +- 0.000209861 seconds time elapsed  ( +- 13.75% )
