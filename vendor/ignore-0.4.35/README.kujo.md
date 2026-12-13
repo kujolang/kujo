@@ -25,3 +25,9 @@ that traversal and is excluded from the shared ancestor cache.
 The opt-in serial CLI preview can discover ignore names from walkdir's
 existing directory stream. It keeps direct probes for incomplete listings
 and possible filesystem case aliases.
+
+Absolute candidates below an unchanged walk root can use their existing
+path when matching ancestor rules. Local and absolute ancestors share one
+iterator. Scoped parent compilation can discard unrelated anchored patterns
+with a single ordinary star and a fixed extension when the extension
+matcher handles them by byte comparison.

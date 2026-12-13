@@ -345,10 +345,11 @@ fn trim_trailing_unescaped_spaces(line: &str) -> &str {
     &line[..last_space.unwrap_or(line.len())]
 }
 
-// Only discard a rule whose original strategy is a plain anchored
-// literal, which cannot fail regex compilation. Preserve every other rule
-// from the file so parse/build diagnostics and precedence remain the same.
-fn unrelated_anchored_literal(line: &str, scope: &str) -> bool {
+// Only discard rules whose matching strategies cannot fail regex
+// compilation. Plain anchored literals use a literal table. One short
+// ordinary star followed by a fixed extension uses prefix and suffix byte
+// checks in the extension strategy.
+fn unrelated_anchored_rule(line: &str, scope: &str) -> bool {
     let literal = line.strip_prefix('!').unwrap_or(line);
     let rooted = literal.starts_with('/');
     let literal = literal.strip_prefix('/').unwrap_or(literal);
@@ -358,9 +359,28 @@ fn unrelated_anchored_literal(line: &str, scope: &str) -> bool {
         None if rooted => literal,
         None => return false,
     };
-    first != scope
-        && literal.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"._-/".contains(&byte))
-        && literal.split('/').all(|part| !matches!(part, "" | "." | ".."))
+    if first == scope || !literal.split('/').all(|part| !matches!(part, "" | "." | "..")) {
+        return false;
+    }
+    let mut has_star = false;
+    for byte in literal.bytes() {
+        if byte == b'*' {
+            if has_star {
+                return false;
+            }
+            has_star = true;
+        } else if !byte.is_ascii_alphanumeric() && !b"._-/".contains(&byte) {
+            return false;
+        }
+    }
+    if !has_star {
+        return true;
+    }
+    literal.len() <= 256
+        && !first.contains('*')
+        && literal.rsplit_once('.').is_some_and(|(_, ext)| {
+            !ext.is_empty() && !ext.contains('/') && !ext.contains('*')
+        })
 }
 
 /// Builds a matcher for a single set of globs from a .gitignore file.
@@ -500,7 +520,7 @@ impl GitignoreBuilder {
                 line
             };
             if let Some(component) = first_component {
-                if !self.case_insensitive && unrelated_anchored_literal(line, component) {
+                if !self.case_insensitive && unrelated_anchored_rule(line, component) {
                     continue;
                 }
             }
@@ -799,6 +819,22 @@ fn home_dir() -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn scoped_extension_rules_keep_matches_and_invalid_diagnostics() {
+        use super::unrelated_anchored_rule;
+
+        for rule in ["/data/*.db", "!tests/run*.out", "artifacts/*-info.json/"] {
+            assert!(unrelated_anchored_rule(rule, "src"), "{rule:?}");
+        }
+        for rule in [
+            "/src/*.rs", "*.db", "docs.1/chapter*", "/src-*/test.rs",
+            "docs/**/x.rs", "docs/[ab]*.rs", "docs/{a,b}.rs", "docs/*.",
+            "docs/*.rs/{", "docs//*",
+        ] {
+            assert!(!unrelated_anchored_rule(rule, "src"), "{rule:?}");
+        }
+    }
+
     use std::{io::ErrorKind, path::Path};
 
     use super::{Gitignore, GitignoreBuilder};

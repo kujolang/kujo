@@ -30,3 +30,7 @@ groups, alternation, and case folding under its existing size limits.
 
 Compare repository traversal and ignore behavior with the pinned ripgrep
 oracle before dropping or updating this patch.
+
+Short ASCII globs with literals and isolated wildcards build their tokens
+in a single pre-sized buffer. The token-parity test compares this path
+with the general parser.
