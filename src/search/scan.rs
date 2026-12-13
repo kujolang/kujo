@@ -6,7 +6,7 @@ use aho_corasick::{AhoCorasick, MatchKind};
 use memchr::{memchr, memchr_iter, memmem};
 use regex_automata::{meta::Regex, Input};
 use regex_syntax::ast::{self, Ast, ClassSetItem};
-use regex_syntax::hir::{literal::Extractor, HirKind};
+use regex_syntax::hir::{literal::Extractor, translate::TranslatorBuilder, HirKind};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum MatchCase {
@@ -269,16 +269,25 @@ impl Matcher {
             })
             .collect::<Vec<_>>()
             .join("|");
-        let mut parser = ast::parse::Parser::new();
-        let syntax = parser.parse(&expression).map_err(|error| error.to_string())?;
-        let insensitive = ast::visit(&syntax, LiteralFacts::default())?.ignore_case(options.case);
-        if options.whole_line {
-            expression = format!("^(?:{expression})$");
-        } else if options.word {
-            expression = format!(r"\b{{start-half}}(?:{expression})\b{{end-half}}");
+        let mut syntax =
+            ast::parse::Parser::new().parse(&expression).map_err(|error| error.to_string())?;
+        let insensitive = match options.case {
+            MatchCase::Sensitive => false,
+            MatchCase::Insensitive => true,
+            MatchCase::Smart => {
+                ast::visit(&syntax, LiteralFacts::default())?.ignore_case(options.case)
+            }
+        };
+        if options.whole_line || options.word {
+            expression = if options.whole_line {
+                format!("^(?:{expression})$")
+            } else {
+                format!(r"\b{{start-half}}(?:{expression})\b{{end-half}}")
+            };
+            syntax =
+                ast::parse::Parser::new().parse(&expression).map_err(|error| error.to_string())?;
         }
-        let mut parser = regex_syntax::ParserBuilder::new();
-        let hir = parser
+        let hir = TranslatorBuilder::new()
             .utf8(false)
             .multi_line(true)
             .crlf(options.crlf)
@@ -286,7 +295,7 @@ impl Matcher {
             .dot_matches_new_line(options.multiline && options.dotall)
             .case_insensitive(insensitive)
             .build()
-            .parse(&expression)
+            .translate(&expression, &syntax)
             .map_err(|error| error.to_string())?;
         if !options.multiline {
             let mut nodes = vec![&hir];
