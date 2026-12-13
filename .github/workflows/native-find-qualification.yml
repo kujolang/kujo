@@ -77,6 +77,8 @@ jobs:
         shell: bash
         run: |
           mkdir -p qualification
+          mkdir -p "$RUNNER_TEMP/native-find-tools"
+          cc -O2 -Wall -Wextra -Werror -static -o "$RUNNER_TEMP/native-find-tools/linux-measure" benchmarks/native-find/linux_measure.c
           git rev-parse HEAD > qualification/revision.txt
           uname -a > qualification/linux-host.txt
           lscpu >> qualification/linux-host.txt
@@ -128,7 +130,6 @@ jobs:
           "$cache_reset"
           candidate="$RUNNER_TEMP/native-find-candidate"
           baseline="$RUNNER_TEMP/native-find-baseline"
-          cc -O2 -Wall -Wextra -Werror -static -o "$tools/linux-measure" benchmarks/native-find/linux_measure.c
           comparator=(--linux-measure "$tools/linux-measure"
                       --fd "$tools/fd" --bfd "$tools/bfd" --kujo "$candidate/kujo" --kujo-fd "$candidate/fd"
                       --baseline-kujo "$baseline/kujo" --baseline-kujo-fd "$baseline/fd")
@@ -179,7 +180,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python3 scripts/native_find_performance_gate.py qualification/linux-{warm,cold,million-warm}.json \
+          python3 scripts/native_find_performance_gate.py --require-qualification-matrix qualification/linux-{warm,cold,million-warm}.json \
             | tee qualification/performance-gate.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

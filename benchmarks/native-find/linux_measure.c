@@ -42,7 +42,8 @@ int main(int argc, char **argv)
         if (chdir(argv[1]) == 0 && dup2(output, STDOUT_FILENO) != -1)
             execv(argv[3], argv + 3);
         static const char message[] = "Could not start the benchmark executable\n";
-        (void)write(STDERR_FILENO, message, sizeof(message) - 1);
+        ssize_t written = write(STDERR_FILENO, message, sizeof(message) - 1);
+        (void)written;
         _exit(125);
     }
     close(output);

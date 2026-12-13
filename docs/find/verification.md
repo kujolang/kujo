@@ -67,11 +67,12 @@ python3 scripts/native_find_benchmark.py \
 
 The Blood acceptance gate checks each scenario and each Kujo executable.
 It requires equivalent verified output and a strictly lower median wall
-time than the pinned bfd. Ties and missing results fail the gate. Run it
-over all three qualification reports after the benchmark run.
+time than the pinned bfd. Ties and missing results fail the gate. Qualification also requires every
+scenario in the warm, cold, and million-entry reports.
 
 ```sh
-python3 scripts/native_find_performance_gate.py qualification/linux-{warm,cold,million-warm}.json
+python3 scripts/native_find_performance_gate.py --require-qualification-matrix \
+  qualification/linux-{warm,cold,million-warm}.json
 ```
 
 Linux qualification measures the child with a small static launcher. This

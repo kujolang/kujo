@@ -7,6 +7,34 @@ import math
 from pathlib import Path
 
 
+QUALIFICATION_SEARCHES = {
+    "default", "all", "extension", "regex", "metadata", "sorted",
+    "traversal-only", "first", "startup",
+}
+QUALIFICATION_THROUGHPUT = {"default", "all", "extension", "traversal-only"}
+
+
+def require_qualification_matrix(paths):
+    specs = [
+        ("warm after verification", {"kujo-source", "generated-30000"}, QUALIFICATION_SEARCHES),
+        ("cold-cache command before each trial", {"kujo-source", "generated-30000"}, QUALIFICATION_SEARCHES),
+        ("warm after verification", {"generated-1000000"}, QUALIFICATION_THROUGHPUT),
+    ]
+    if len(paths) != len(specs):
+        raise ValueError("provide the warm, cold, and million-entry qualification reports in order")
+    for path, (cache, corpora, jobs) in zip(paths, specs):
+        report = json.loads(path.read_text())
+        if report["cache"] != cache:
+            raise ValueError(f"{path}: expected {cache!r}, got {report['cache']!r}")
+        expected = {(corpus, job, threads) for corpus in corpora for job in jobs for threads in (1, 8)}
+        rows = [(row["corpus"], row["workload"], row["threads"]) for row in report["reports"]]
+        if len(rows) != len(set(rows)):
+            raise ValueError(f"{path}: duplicate qualification cases")
+        missing, extra = expected - set(rows), set(rows) - expected
+        if missing or extra:
+            raise ValueError(f"{path}: missing cases {sorted(missing)!r}, extra cases {sorted(extra)!r}")
+
+
 def check_report(path):
     report = json.loads(path.read_text())
     rows = report["reports"]
@@ -44,7 +72,14 @@ def check_report(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reports", type=Path, nargs="+")
+    parser.add_argument("--require-qualification-matrix", action="store_true",
+                        help="Require the complete warm, cold, and million-entry CI reports in order")
     args = parser.parse_args()
+    if args.require_qualification_matrix:
+        try:
+            require_qualification_matrix(args.reports)
+        except (OSError, ValueError, TypeError, KeyError) as error:
+            parser.error(str(error))
     failed = False
     for path in args.reports:
         try:

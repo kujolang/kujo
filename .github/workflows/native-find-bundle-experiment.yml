@@ -24,6 +24,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p evidence "$RUNNER_TEMP/native-find-bundle"
+          cc -O2 -Wall -Wextra -Werror -static -o "$RUNNER_TEMP/native-find-bundle/linux-measure" benchmarks/native-find/linux_measure.c
           git rev-parse HEAD > evidence/revision.txt
           uname -a > evidence/host.txt
           lscpu >> evidence/host.txt
@@ -84,7 +85,6 @@ jobs:
           printf '3\n' | sudo -n tee /proc/sys/vm/drop_caches >/dev/null
           SCRIPT
           chmod +x "$tools/reset-cache"
-          cc -O2 -Wall -Wextra -Werror -static -o "$tools/linux-measure" benchmarks/native-find/linux_measure.c
           common=(--linux-measure "$tools/linux-measure"
                   --kujo "$tools/kujo" --kujo-fd "$tools/fd"
                   --baseline-kujo "$tools/monolithic-kujo" --baseline-kujo-fd "$tools/monolithic-fd"
@@ -98,7 +98,7 @@ jobs:
             --entries 1000000 --workload default --workload all --workload extension \
             --workload traversal-only --output evidence/million-warm.json
           status=0
-          python3 scripts/native_find_performance_gate.py evidence/{warm,cold,million-warm}.json \
+          python3 scripts/native_find_performance_gate.py --require-qualification-matrix evidence/{warm,cold,million-warm}.json \
             | tee evidence/performance-gate.txt || status=$?
           printf '%s\n' "$status" > evidence/performance-gate-status.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
