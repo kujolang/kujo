@@ -229,6 +229,7 @@ def examples():
         Case("compress-raw-binary-json-no-decoder", ("--json", "-z", "TODO", "binary"), json_lines=True, isolated_path=True),
         Case("buffered-adjacent-output", ("-F", "TODO", ".adjacent-output")),
         Case("buffered-numbered-byte-offset", ("-FnHb", "--field-match-separator=::", "TODO", ".adjacent-output")),
+        Case("buffered-prefixed-broken-pipe", ("-j1", "-FHn", "TODO", ".adjacent-output"), broken_pipe=True),
         Case("parallel-compressed-records", ("-j4", "-zFn", "TODO", ".external/tree"),
              requires=("gzip",), unordered_separator=b"\n"),
         Case("compress-disabled", ("-z", "--no-search-zip", "TODO", ".external/input.gz")),

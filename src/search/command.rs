@@ -85,7 +85,7 @@ fn run(
     mut config: Config,
     name: &str,
     terminal: bool,
-    out: &mut (impl Write + Send),
+    out: &mut (impl RecordWrite + Send),
 ) -> io::Result<u8> {
     let start = Instant::now();
     match config.action {
@@ -860,7 +860,7 @@ fn search_file(
     inputs: &input::SearchInputs,
     format: Format,
     matcher: &Matcher,
-    out: &mut impl Write,
+    out: &mut impl RecordWrite,
 ) -> io::Result<Outcome> {
     if input::termination_status().is_some() {
         return Ok(Outcome::default());
@@ -1021,17 +1021,18 @@ fn search_file(
                                 prefix.extend_from_slice(delimiter);
                             }
                         }
-                        if !prefix.is_empty() {
-                            printer.out.write_all(prefix)?;
-                        }
-                        printer.out.write_all(record.bytes)?;
-                        if !record.bytes.ends_with(&[terminator]) {
-                            let end: &[u8] = if config.crlf && terminator == b'\n' {
-                                b"\r\n"
-                            } else {
-                                &[terminator]
-                            };
+                        let end: &[u8] = if record.bytes.ends_with(&[terminator]) {
+                            &[]
+                        } else if config.crlf && terminator == b'\n' {
+                            b"\r\n"
+                        } else {
+                            &[terminator]
+                        };
+                        if prefix.is_empty() {
+                            printer.out.write_all(record.bytes)?;
                             printer.out.write_all(end)?;
+                        } else {
+                            printer.out.write_record([prefix, record.bytes, end])?;
                         }
                     }
                     Ok(Continue(()))
@@ -1326,6 +1327,65 @@ fn record_lines(bytes: &[u8], terminator: u8) -> u64 {
         + u64::from(!bytes.ends_with(&[terminator]))
 }
 
+// A record's slices can share a write when they fit in the current
+// buffer. At a flush or spill boundary retain the original write order.
+trait RecordWrite: Write {
+    fn write_record(&mut self, parts: [&[u8]; 3]) -> io::Result<()> {
+        write_record_parts(self, parts, 0)
+    }
+}
+
+fn write_record_parts(
+    out: &mut (impl Write + ?Sized),
+    parts: [&[u8]; 3],
+    mut written: usize,
+) -> io::Result<()> {
+    for part in parts {
+        let skip = written.min(part.len());
+        written -= skip;
+        out.write_all(&part[skip..])?;
+    }
+    Ok(())
+}
+
+impl<W: Write> RecordWrite for BufWriter<W> {
+    fn write_record(&mut self, parts: [&[u8]; 3]) -> io::Result<()> {
+        let length: usize = parts.iter().map(|part| part.len()).sum();
+        if length < self.capacity() && length <= self.capacity() - self.buffer().len() {
+            let written = self.write_vectored(&parts.map(io::IoSlice::new))?;
+            if written == length {
+                return Ok(());
+            }
+            return write_record_parts(self, parts, written);
+        }
+        write_record_parts(self, parts, 0)
+    }
+}
+
+impl RecordWrite for Vec<u8> {
+    fn write_record(&mut self, parts: [&[u8]; 3]) -> io::Result<()> {
+        self.reserve(parts.iter().map(|part| part.len()).sum());
+        for part in parts {
+            self.extend_from_slice(part);
+        }
+        Ok(())
+    }
+}
+
+impl RecordWrite for FileOutput {
+    fn write_record(&mut self, parts: [&[u8]; 3]) -> io::Result<()> {
+        match self {
+            Self::Memory { bytes, limit }
+                if parts.iter().map(|part| part.len()).sum::<usize>() <= *limit - bytes.len() =>
+            {
+                bytes.write_record(parts)
+            }
+            Self::Disk(file) => file.write_record(parts),
+            _ => write_record_parts(self, parts, 0),
+        }
+    }
+}
+
 struct Counter<'a, W> {
     out: &'a mut W,
     bytes: u64,
@@ -1338,6 +1398,14 @@ impl<W: Write> Write for Counter<'_, W> {
     }
     fn flush(&mut self) -> io::Result<()> {
         self.out.flush()
+    }
+}
+
+impl<W: RecordWrite> RecordWrite for Counter<'_, W> {
+    fn write_record(&mut self, parts: [&[u8]; 3]) -> io::Result<()> {
+        self.out.write_record(parts)?;
+        self.bytes += parts.iter().map(|part| part.len() as u64).sum::<u64>();
+        Ok(())
     }
 }
 
@@ -1362,6 +1430,16 @@ impl<W: Write> Write for HeadedWriter<'_, W> {
     }
     fn flush(&mut self) -> io::Result<()> {
         self.out.flush()
+    }
+}
+
+impl<W: RecordWrite> RecordWrite for HeadedWriter<'_, W> {
+    fn write_record(&mut self, parts: [&[u8]; 3]) -> io::Result<()> {
+        if let Some(separator) = self.separator.take() {
+            self.out.write_all(separator)?;
+            self.out.write_all(b"\n")?;
+        }
+        self.out.write_record(parts)
     }
 }
 
@@ -1979,6 +2057,24 @@ fn pcre_version(_: &mut impl Write) -> io::Result<u8> {
 mod tests {
     use super::*;
     use std::fs::{File, FileTimes};
+
+    #[test]
+    fn record_parts_preserve_stdout_flush_boundaries() {
+        let parts = [&b"src:42:"[..], &b"line"[..], &b"\n"[..]];
+        for capacity in 0..24 {
+            for pending in 0..=capacity {
+                let mut original = BufWriter::with_capacity(capacity, Vec::new());
+                let mut candidate = BufWriter::with_capacity(capacity, Vec::new());
+                let earlier = vec![b'x'; pending];
+                original.write_all(&earlier).unwrap();
+                candidate.write_all(&earlier).unwrap();
+                write_record_parts(&mut original, parts, 0).unwrap();
+                candidate.write_record(parts).unwrap();
+                assert_eq!(candidate.buffer(), original.buffer());
+                assert_eq!(candidate.get_ref(), original.get_ref());
+            }
+        }
+    }
 
     #[test]
     fn ordered_output_spools_share_a_bounded_batch_budget() {
