@@ -713,3 +713,9 @@ Both Kujo commands won the generated default rows at one and eight workers.
 The lazy-DFA revision also passed all
 [14 Windows Find contracts](evidence/blood-parity/lazy-dfa-runtime/windows-runtime.txt),
 including directory replacement at descent and nested repository rules.
+
+The [ordinary lazy-DFA qualification](evidence/blood-parity/lazy-dfa-runtime/summary.json)
+passed 19 Find and 23 grep contracts on Linux. Both confinement race tests
+passed. It won 22 of 72 warm, 4 of 72 cold and 14 of 16 million-entry
+comparisons against baseline Blood bfd. All timed output checks passed, and
+the strict gate failed.
