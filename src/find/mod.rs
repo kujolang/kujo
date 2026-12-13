@@ -399,7 +399,16 @@ struct Filter {
 }
 
 impl Filter {
-    fn compile(options: Options) -> Result<Self, Diagnostic> {
+    fn compile(mut options: Options) -> Result<Self, Diagnostic> {
+        if options.executable && !options.kinds.contains(&Kind::File) {
+            options.kinds.push(Kind::File);
+        }
+        if options.empty
+            && !options.kinds.contains(&Kind::File)
+            && !options.kinds.contains(&Kind::Directory)
+        {
+            options.kinds.extend([Kind::File, Kind::Directory]);
+        }
         let matcher_bytes = (16 << 20) / options.patterns.len().max(1);
         let patterns = options
             .patterns
@@ -463,12 +472,13 @@ impl Filter {
                 return Ok(None);
             }
         }
-        if (options.executable || !options.sizes.is_empty()) && kind != Kind::File {
+        if !options.sizes.is_empty() && kind != Kind::File
+            || options.executable && !is_executable(kind, path)
+        {
             return Ok(None);
         }
         let needs_metadata = options.metadata
             || options.empty && kind == Kind::File
-            || options.executable
             || !options.sizes.is_empty()
             || options.modified_after.is_some()
             || options.modified_before.is_some();
@@ -496,9 +506,7 @@ impl Filter {
             }
         }
         if let Some(meta) = &metadata {
-            if options.executable && !is_executable(meta, path)
-                || !options.sizes.iter().all(|size| size.matches(meta.len()))
-            {
+            if !options.sizes.iter().all(|size| size.matches(meta.len())) {
                 return Ok(None);
             }
             if options.modified_after.is_some() || options.modified_before.is_some() {
@@ -521,16 +529,17 @@ impl Filter {
 }
 
 #[cfg(unix)]
-fn is_executable(metadata: &Metadata, _: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    metadata.permissions().mode() & 0o111 != 0
+fn is_executable(_: Kind, path: &Path) -> bool {
+    use rustix::fs::{accessat, Access, AtFlags, CWD};
+    accessat(CWD, path, Access::EXEC_OK, AtFlags::EACCESS).is_ok()
 }
 
 #[cfg(not(unix))]
-fn is_executable(_: &Metadata, path: &Path) -> bool {
-    path.extension().and_then(OsStr::to_str).is_some_and(|ext| {
-        ["exe", "com", "bat", "cmd"].iter().any(|candidate| ext.eq_ignore_ascii_case(candidate))
-    })
+fn is_executable(kind: Kind, path: &Path) -> bool {
+    kind == Kind::Directory
+        || path.extension().and_then(OsStr::to_str).is_some_and(|ext| {
+            ["exe", "com", "bat", "cmd"].iter().any(|candidate| ext.eq_ignore_ascii_case(candidate))
+        })
 }
 
 struct Budget {

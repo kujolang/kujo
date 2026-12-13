@@ -249,6 +249,16 @@ fn raw_paths_cycles_confinement_and_permission_failures() {
     );
     assert!(executable.status.success(), "{:?}", executable);
     assert_eq!(executable.stdout, expected_exec);
+
+    fs::write(root.join("batch-a b"), []).unwrap();
+    fs::write(root.join("batch-$HOME"), []).unwrap();
+    let batch = invoke(
+        env!("CARGO_BIN_EXE_kujo"),
+        root,
+        &["--allow-process-exec", "--sort", "batch-", "-X", "/usr/bin/printf", "%s\\n", "{}"],
+    );
+    assert!(batch.status.success(), "{batch:?}");
+    assert_eq!(batch.stdout, b"./batch-$HOME\n./batch-a b\n");
 }
 
 #[cfg(unix)]
