@@ -1,5 +1,8 @@
 # Dense parallel search output
 
+The next benchmark covers scanner buffers and large fixed-pattern lists.
+[Literal repository search performance](literal-record-search.md)
+
 ## Scope and baseline
 
 This pass covers the recursive CLI output scheduler in `kujolang/kujo`
