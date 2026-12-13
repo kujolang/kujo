@@ -2,6 +2,7 @@
 
 pub(crate) mod cli;
 mod confined;
+mod regex_suffix;
 pub use cli::cli;
 
 use std::{
@@ -17,6 +18,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
+use bstr::ByteSlice;
 use cap_std::fs::Metadata;
 use globset::{GlobBuilder, GlobMatcher};
 use ignore::{
@@ -318,6 +320,7 @@ impl std::error::Error for Diagnostic {}
 enum Pattern {
     Fixed(memchr::memmem::Finder<'static>),
     Exact(String),
+    Suffix(regex_suffix::Suffix),
     Regex(Regex),
     Glob(GlobMatcher),
 }
@@ -340,6 +343,11 @@ impl Pattern {
                 if !literal.chars().any(regex_syntax::is_meta_character) {
                     return Ok(Self::Exact(literal.to_owned()));
                 }
+            }
+        }
+        if kind == PatternKind::Regex {
+            if let Some(suffix) = regex_suffix::Suffix::compile(source, sensitive) {
+                return Ok(Self::Suffix(suffix));
             }
         }
         match kind {
@@ -376,6 +384,7 @@ impl Pattern {
         match self {
             Self::Fixed(needle) => needle.find(path.as_encoded_bytes()).is_some(),
             Self::Exact(literal) => path.as_encoded_bytes() == literal.as_bytes(),
+            Self::Suffix(suffix) => suffix.matches(path.as_encoded_bytes()),
             Self::Regex(regex) => regex.is_match(path.as_encoded_bytes()),
             Self::Glob(glob) => glob.is_match(Path::new(path)),
         }
@@ -413,16 +422,59 @@ fn has_uppercase(source: &str, kind: PatternKind) -> bool {
         }
     }
     if kind == PatternKind::Regex {
+        // Literal uppercase characters and numeric escapes are the only
+        // sources of uppercase literals in the parsed expression.
+        if source.bytes().all(|byte| byte.is_ascii() && !byte.is_ascii_uppercase())
+            && !source.as_bytes().windows(2).any(|pair| matches!(pair, b"\\x" | b"\\u"))
+        {
+            return false;
+        }
         regex_syntax::ast::parse::Parser::new().parse(source).is_ok_and(|ast| upper(&ast))
     } else {
         source.chars().any(char::is_uppercase)
     }
 }
 
+fn ascii_extension(name: &[u8], extension: &str) -> bool {
+    let Some(dot) = name.len().checked_sub(extension.len() + 1) else { return false };
+    if name[dot] == b'.' && name[dot + 1..].eq_ignore_ascii_case(extension.as_bytes()) {
+        return valid_extension_stem(&name[..dot]);
+    }
+    // Kelvin sign and long s are the Unicode simple folds with an ASCII
+    // counterpart. Only these pairs can make the suffix longer in bytes.
+    if !extension.bytes().any(|byte| matches!(byte.to_ascii_lowercase(), b'k' | b's'))
+        || name[dot.saturating_sub(extension.len() * 2)..].is_ascii()
+    {
+        return false;
+    }
+    let mut chars = name.char_indices().rev();
+    for byte in extension.bytes().rev() {
+        let folded = match chars.next() {
+            Some((_, _, 'K')) => b'k',
+            Some((_, _, 'ſ')) => b's',
+            Some((_, _, ch)) if ch.is_ascii() => (ch as u8).to_ascii_lowercase(),
+            _ => return false,
+        };
+        if folded != byte.to_ascii_lowercase() {
+            return false;
+        }
+    }
+    matches!(chars.next(), Some((index, _, '.')) if valid_extension_stem(&name[..index]))
+}
+
+fn valid_extension_stem(stem: &[u8]) -> bool {
+    // The extension expression starts with a Unicode dot, which accepts
+    // a single valid scalar other than LF immediately before the suffix.
+    match stem.last() {
+        Some(&byte) if byte.is_ascii() => byte != b'\n',
+        Some(_) => matches!(bstr::decode_last_utf8(stem), (Some(_), _)),
+        None => false,
+    }
+}
+
 struct Filter {
     patterns: Vec<Pattern>,
     extensions: Option<RegexSet>,
-    ascii_extensions: bool,
     options: Options,
     cwd: Option<PathBuf>,
     size_only: bool,
@@ -452,13 +504,15 @@ impl Filter {
             let prefix = extension.len() - extension.trim_start_matches('.').len();
             extension.drain(..prefix);
         }
-        let ascii_extensions =
-            options.extensions.len() <= 8 && options.extensions.iter().all(|ext| ext.is_ascii());
-        let extensions = if options.extensions.is_empty() {
+        // Small ASCII extension lists need neither a regex compiler nor a
+        // Unicode DFA. Larger and non-ASCII lists use the bounded regex set.
+        let extensions = if options.extensions.len() <= 8
+            && options.extensions.iter().all(|ext| ext.is_ascii() && ext.len() <= 32)
+        {
             None
         } else {
             let patterns =
-                options.extensions.iter().map(|ext| format!(r"(?-u:.)\.{}\z", regex::escape(ext)));
+                options.extensions.iter().map(|ext| format!(r".\.{}\z", regex::escape(ext)));
             Some(
                 RegexSetBuilder::new(patterns)
                     .case_insensitive(true)
@@ -478,7 +532,7 @@ impl Filter {
             && !options.empty
             && options.modified_after.is_none()
             && options.modified_before.is_none();
-        Ok(Self { patterns, extensions, ascii_extensions, options, cwd, size_only })
+        Ok(Self { patterns, extensions, options, cwd, size_only })
     }
 
     fn entry_kind(entry: &DirEntry) -> Option<Kind> {
@@ -503,26 +557,12 @@ impl Filter {
     }
 
     fn accepts_extension(&self, basename: &OsStr) -> bool {
-        let Some(patterns) = &self.extensions else { return true };
         let bytes = basename.as_encoded_bytes();
-        if self.ascii_extensions {
-            for extension in &self.options.extensions {
-                // The regex contract requires one byte before the dot.
-                if let Some(start) = bytes.len().checked_sub(extension.len() + 1) {
-                    if start > 0
-                        && bytes[start] == b'.'
-                        && bytes[start + 1..].eq_ignore_ascii_case(extension.as_bytes())
-                    {
-                        return true;
-                    }
-                }
-            }
-            if bytes.is_ascii() {
-                return false;
-            }
+        if let Some(patterns) = &self.extensions {
+            return patterns.is_match(bytes);
         }
-        // Unicode folding can match ASCII literals against non-ASCII names.
-        patterns.is_match(bytes)
+        self.options.extensions.is_empty()
+            || self.options.extensions.iter().any(|extension| ascii_extension(bytes, extension))
     }
 
     fn accepts_pattern(&self, path: &OsStr) -> bool {
@@ -570,7 +610,7 @@ impl Filter {
         }
         let path = entry.path();
         let basename = || path.file_name().unwrap_or(path.as_os_str());
-        if !linux_leaf && self.extensions.is_some() && !self.accepts_extension(basename()) {
+        if !linux_leaf && !options.extensions.is_empty() && !self.accepts_extension(basename()) {
             return Ok(None);
         }
         if !self.patterns.is_empty() && (!linux_leaf || self.cwd.is_some()) {
@@ -1071,7 +1111,7 @@ impl<V: FnMut(&Path, Kind) -> bool + Send> ParallelVisitor for CliVisitor<'_, V>
         &mut self,
         entry: DirEntry,
         parent: rustix::fd::BorrowedFd<'_>,
-        name: &OsStr,
+        name: &std::ffi::CStr,
     ) -> (WalkState, Option<PathBuf>) {
         let Some(kind) = Filter::entry_kind(&entry) else {
             return (WalkState::Continue, Some(entry.into_path()));
@@ -1109,7 +1149,10 @@ where
     let walk = {
         let mut walk = walk;
         walk.linux_serial_frontier(max_depth);
-        if filter.extensions.is_some() || (filter.cwd.is_none() && !filter.patterns.is_empty()) {
+        if !filter.options.kinds.is_empty()
+            || !filter.options.extensions.is_empty()
+            || (filter.cwd.is_none() && !filter.patterns.is_empty())
+        {
             let filter = Arc::clone(&filter);
             walk.filter_linux_leaves(move |name, kind| {
                 filter.accepts_kind(Kind::of_linux(kind))
@@ -1192,6 +1235,33 @@ mod tests {
         assert!(pattern.matches(OsStr::new("ÉTÉ\nx")));
         let pattern = Pattern::compile("ÉTÉ", PatternKind::Fixed, Case::Smart, 1 << 20).unwrap();
         assert!(!pattern.matches(OsStr::new("été")));
+        let pattern =
+            Pattern::compile(r"\x41.z$", PatternKind::Regex, Case::Smart, 1 << 20).unwrap();
+        assert!(pattern.matches(OsStr::new("A.z")));
+        assert!(!pattern.matches(OsStr::new("a.z")));
+    }
+
+    #[test]
+    fn ascii_extensions_match_the_unicode_regex_contract() {
+        for extension in ["", "rs", "ks", "tar.gz", "7", "\n"] {
+            let matcher = RegexBuilder::new(&format!(r".\.{}\z", regex::escape(extension)))
+                .case_insensitive(true)
+                .build()
+                .unwrap();
+            for stem in [&b""[..], b"x", b"x\n", b"\xff", b"\xffx", "x�".as_bytes(), "é".as_bytes()]
+            {
+                for suffix in ["", "rs", "RS", "rſ", "Kſ", "tar.gz", "7", "\n"] {
+                    let mut name = stem.to_vec();
+                    name.push(b'.');
+                    name.extend_from_slice(suffix.as_bytes());
+                    assert_eq!(
+                        ascii_extension(&name, extension),
+                        matcher.is_match(&name),
+                        "{name:?}, {extension:?}",
+                    );
+                }
+            }
+        }
     }
 
     #[test]

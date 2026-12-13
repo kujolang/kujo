@@ -1,0 +1,115 @@
+//! Bounded backwards matching for fixed-width, end-anchored regexes.
+
+use regex_syntax::{
+    hir::{Class, ClassUnicode, HirKind, Look},
+    ParserBuilder,
+};
+
+pub(super) struct Suffix {
+    reversed: Vec<Atom>,
+    anchored: bool,
+}
+
+enum Atom {
+    Literal(Box<[u8]>),
+    Scalar(ClassUnicode),
+}
+
+impl Suffix {
+    pub(super) fn compile(source: &str, sensitive: bool) -> Option<Self> {
+        // Keep the extra parsing work bounded when an expression falls back
+        // to the general regex engine. Only lower shapes whose matching
+        // cost is linear in the length of the short suffix.
+        if source.len() > 128 || !(source.ends_with('$') || source.ends_with(r"\z")) {
+            return None;
+        }
+        let hir = ParserBuilder::new()
+            .utf8(false)
+            .dot_matches_new_line(true)
+            .case_insensitive(!sensitive)
+            .build()
+            .parse(source)
+            .ok()?;
+        let HirKind::Concat(mut parts) = hir.into_kind() else { return None };
+        if !matches!(parts.pop()?.kind(), HirKind::Look(Look::End)) {
+            return None;
+        }
+        let mut reversed = Vec::with_capacity(parts.len());
+        let mut anchored = false;
+        let mut parts = parts.into_iter().rev().peekable();
+        while let Some(part) = parts.next() {
+            let atom = match part.into_kind() {
+                HirKind::Literal(literal) => Atom::Literal(literal.0),
+                HirKind::Class(Class::Unicode(class)) if class.ranges().len() <= 16 => {
+                    Atom::Scalar(class)
+                }
+                HirKind::Look(Look::Start) if parts.peek().is_none() => {
+                    anchored = true;
+                    break;
+                }
+                _ => return None,
+            };
+            reversed.push(atom);
+        }
+        Some(Self { reversed, anchored })
+    }
+
+    pub(super) fn matches(&self, mut name: &[u8]) -> bool {
+        for atom in &self.reversed {
+            match atom {
+                Atom::Literal(literal) => {
+                    let Some(prefix) = name.strip_suffix(literal.as_ref()) else { return false };
+                    name = prefix;
+                }
+                Atom::Scalar(class) => {
+                    let (Some(scalar), bytes) = bstr::decode_last_utf8(name) else { return false };
+                    if !class
+                        .ranges()
+                        .iter()
+                        .any(|range| range.start() <= scalar && scalar <= range.end())
+                    {
+                        return false;
+                    }
+                    name = &name[..name.len() - bytes];
+                }
+            }
+        }
+        !self.anchored || name.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use regex::bytes::RegexBuilder;
+
+    #[test]
+    fn lowered_suffixes_match_the_general_engine() {
+        for (source, sensitive) in [(r"[05]\.rs$", false), (r"^é.rs\z", true), (r"\.[kś]$", false)]
+        {
+            let suffix = Suffix::compile(source, sensitive).unwrap();
+            let regex = RegexBuilder::new(source)
+                .case_insensitive(!sensitive)
+                .dot_matches_new_line(true)
+                .build()
+                .unwrap();
+            for name in [
+                &b""[..],
+                b"5.rs",
+                b"1.rs",
+                b"x0.RS",
+                b"x\xff0.RS",
+                b"5.rs\n",
+                "0.rſ".as_bytes(),
+                "é\nrs".as_bytes(),
+                "x.K".as_bytes(),
+                "x.Ś".as_bytes(),
+            ] {
+                assert_eq!(suffix.matches(name), regex.is_match(name), "{source} on {name:?}");
+            }
+        }
+        for source in [r"foo.*$", r"(?m)foo$", r"[[:alpha:]]", r"\bfoo$"] {
+            assert!(Suffix::compile(source, true).is_none(), "{source}");
+        }
+    }
+}

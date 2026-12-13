@@ -1572,7 +1572,7 @@ pub trait ParallelVisitor: Send {
         &mut self,
         entry: DirEntry,
         _parent: rustix::fd::BorrowedFd<'_>,
-        _name: &OsStr,
+        _name: &std::ffi::CStr,
     ) -> (WalkState, Option<PathBuf>) {
         self.visit_reusable_leaf(entry)
     }
@@ -2085,7 +2085,7 @@ struct ReusableLeaf<'a> {
     #[cfg(target_os = "linux")]
     parent: rustix::fd::BorrowedFd<'a>,
     #[cfg(target_os = "linux")]
-    name: &'a OsStr,
+    name: &'a std::ffi::CStr,
 }
 
 impl<'s> Worker<'s> {
@@ -2255,7 +2255,7 @@ impl<'s> Worker<'s> {
         buffers: &mut LinuxDirectoryBuffers,
     ) -> WalkState {
         use rustix::fs::{Mode, OFlags, RawDir, open};
-        use std::os::unix::ffi::OsStrExt;
+        use std::{ffi::CStr, os::unix::ffi::OsStrExt};
 
         let depth = work.dent.depth();
         let directory = work.dent.path().to_path_buf();
@@ -2287,12 +2287,12 @@ impl<'s> Worker<'s> {
                     }
                     match entries.next() {
                         Some(Ok(entry)) => {
-                            let name = entry.file_name().to_bytes();
-                            if name == b"." || name == b".." {
+                            let name = entry.file_name();
+                            if name == c"." || name == c".." {
                                 continue;
                             }
                             let start = names.len();
-                            names.extend_from_slice(name);
+                            names.extend_from_slice(name.to_bytes_with_nul());
                             prefix.push((start..names.len(), entry.file_type(), entry.ino()));
                         }
                         Some(Err(rustix::io::Errno::INTR)) => continue,
@@ -2310,13 +2310,13 @@ impl<'s> Worker<'s> {
             // Case-folding filesystems can resolve a differently spelled
             // name, so ambiguous directory entries require ordinary probes.
             if complete && prefix.iter().all(|(index, _, _)| {
-                let name = &names[index.clone()];
+                let name = &names[index.start..index.end - 1];
                 name.is_ascii()
                     && !(name.starts_with(b".") && name.iter().any(u8::is_ascii_uppercase))
             }) {
                 let (ignore, error) = work.ignore.add_child_with_complete_names(
                     &directory,
-                    prefix.iter().map(|(index, _, _)| OsStr::from_bytes(&names[index.clone()])),
+                    prefix.iter().map(|(index, _, _)| OsStr::from_bytes(&names[index.start..index.end - 1])),
                 );
                 work.ignore = ignore;
                 work.dent.err = error;
@@ -2351,7 +2351,7 @@ impl<'s> Worker<'s> {
             }
             let raw;
             let (name, ty, ino) = if let Some((index, ty, ino)) = prefix.next() {
-                (&names[index.clone()], *ty, *ino)
+                (CStr::from_bytes_with_nul(&names[index.clone()]).unwrap(), *ty, *ino)
             } else {
                 if let Some(error) = read_error {
                     return self.visitor.visit(Err(
@@ -2372,8 +2372,8 @@ impl<'s> Worker<'s> {
                         Error::Io(error.into()).with_path(directory).with_depth(depth + 1),
                     )),
                 };
-                let name = raw.file_name().to_bytes();
-                if name == b"." || name == b".." {
+                let name = raw.file_name();
+                if name == c"." || name == c".." {
                     continue;
                 }
                 (name, raw.file_type(), raw.ino())
@@ -2398,14 +2398,14 @@ impl<'s> Worker<'s> {
         root_device: Option<u64>,
         leaf_path: &mut PathBuf,
         parent: rustix::fd::BorrowedFd<'_>,
-        name: &[u8],
+        basename: &std::ffi::CStr,
         ty: rustix::fs::FileType,
         ino: u64,
     ) -> WalkState {
         use rustix::fs::FileType;
         use std::os::unix::ffi::{OsStrExt, OsStringExt};
 
-        let name = OsStr::from_bytes(name);
+        let name = OsStr::from_bytes(basename.to_bytes());
         let reuse = ty != FileType::Directory
             && ty != FileType::Unknown
             && !(self.follow_links && ty == FileType::Symlink);
@@ -2432,7 +2432,7 @@ impl<'s> Worker<'s> {
         } else {
             DirEntryRaw { path, ty: EntryType::Linux(ty), follow_link: false, depth, ino }
         };
-        let leaf = reuse.then_some(ReusableLeaf { path: leaf_path, parent, name });
+        let leaf = reuse.then_some(ReusableLeaf { path: leaf_path, parent, name: basename });
         self.generate_entry(ignore, depth, root_device, dent, leaf)
     }
 

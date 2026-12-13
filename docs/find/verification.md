@@ -81,6 +81,20 @@ relocations. Its Ubuntu 22.04 smoke uses the Linux release floor. Compare
 the experimental results with the default link configuration before
 changing the release build.
 
+The single-file Linux bundle experiment links both native search commands
+into a small launcher and appends the runtime as an ELF shared object.
+The loader copies and seals the embedded object only for other commands.
+The launcher opens its running inode via `/proc/self/exe`. The workflow
+builds in a disposable checkout, compares runtime output to the monolithic
+binary, and saves both warm and cold measurements. This layout depends on
+Linux procfs and executable memfds and is an experimental build.
+
+For short ASCII extension lists, Find matches suffixes directly, including
+Unicode simple folds and the fd requirement for a Unicode character other
+than a newline before the dot. A bounded suffix matcher also lowers simple
+end-anchored regexes. The full regex engine handles other patterns. The
+differential fixture exercises newline and malformed UTF-8 stem boundaries.
+
 Add `--macos-allocations /tmp/macos_allocations.dylib` on macOS to capture
 allocator request counts and requested bytes in separate untimed trials.
 On Linux, use a profiler such as heaptrack with the same argv recorded in

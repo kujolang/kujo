@@ -47,6 +47,7 @@ def cases(root):
         "hidden extension-only path": ["-H", "-e", "rs", ""],
         "one-file-system": ["--one-file-system", ""],
         "extensions": ["-e", "RS", "-e", "txt", ""],
+        "Unicode extensions": ["-e", "bïn", "-e", "ks", ""],
         "max depth": ["-d", "1", ""],
         "min depth": ["--min-depth", "2", ""],
         "exact depth": ["--exact-depth", "2", ""],
@@ -80,6 +81,10 @@ def fixture(root):
         "src/nested/été.RS": b"data",
         "src/nested/li[te]ral.txt": b"",
         "src/nested/new\nline.txt": b"",
+        "src/nested/dot-after-newline\n.rs": b"",
+        "src/nested/dot-after-newline\n.bïn": b"",
+        "src/nested/é.bÏn": b"",
+        "src/nested/é.Kſ": b"",
         "src/nested/unique": b"x",
         "src/ignored/no.txt": b"",
         "src/keep.log": b"",
@@ -97,13 +102,14 @@ def fixture(root):
     os.utime(root / "old", (900000000, 900000000))
     os.symlink("src", root / "linked")
     os.symlink("missing", root / "dangling")
-    raw = os.path.join(os.fsencode(root), b"raw-\xff")
-    try:
-        with open(raw, "wb"):
+    for name in (b"raw-\xff", b"invalid-stem-\xff.rs", b"valid-stem-\xffx.rs"):
+        raw = os.path.join(os.fsencode(root), name)
+        try:
+            with open(raw, "wb"):
+                pass
+        except (UnicodeError, OSError):
+            # Some macOS volumes reject ill-formed UTF-8 at file creation.
             pass
-    except (UnicodeError, OSError):
-        # Some macOS volumes reject ill-formed UTF-8 at file creation.
-        pass
 
 
 def main():
