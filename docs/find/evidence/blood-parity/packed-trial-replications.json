@@ -1,0 +1,186 @@
+[
+  {
+    "run": "https://github.com/kujolang/kujo/actions/runs/49169272260",
+    "artifact": 16699971974,
+    "revision": "93c512d57febab0f1d883f288039ba8bde15315b",
+    "fd_differential_cases": 192,
+    "matrices": {
+      "warm": {
+        "wins": 64,
+        "comparisons": 72,
+        "losses": [
+          "kujo-source / default / 1 workers: kujo 2.177 ms, Blood bfd 1.333 ms",
+          "kujo-source / default / 1 workers: kujo_fd 2.114 ms, Blood bfd 1.333 ms",
+          "kujo-source / default / 8 workers: kujo 2.733 ms, Blood bfd 1.928 ms",
+          "kujo-source / default / 8 workers: kujo_fd 2.699 ms, Blood bfd 1.928 ms",
+          "generated-30000 / default / 1 workers: kujo 3.885 ms, Blood bfd 3.831 ms",
+          "generated-30000 / default / 1 workers: kujo_fd 3.867 ms, Blood bfd 3.831 ms",
+          "generated-30000 / default / 8 workers: kujo 3.276 ms, Blood bfd 3.014 ms",
+          "generated-30000 / default / 8 workers: kujo_fd 3.394 ms, Blood bfd 3.014 ms"
+        ]
+      },
+      "cold": {
+        "wins": 42,
+        "comparisons": 72,
+        "losses": [
+          "kujo-source / default / 1 workers: kujo 25.999 ms, Blood bfd 19.809 ms",
+          "kujo-source / default / 1 workers: kujo_fd 24.325 ms, Blood bfd 19.809 ms",
+          "kujo-source / all / 1 workers: kujo_fd 15.486 ms, Blood bfd 15.404 ms",
+          "kujo-source / regex / 1 workers: kujo 16.292 ms, Blood bfd 15.919 ms",
+          "kujo-source / regex / 1 workers: kujo_fd 16.768 ms, Blood bfd 15.919 ms",
+          "kujo-source / sorted / 1 workers: kujo_fd 24.486 ms, Blood bfd 24.227 ms",
+          "kujo-source / traversal-only / 1 workers: kujo 16.647 ms, Blood bfd 15.811 ms",
+          "kujo-source / traversal-only / 1 workers: kujo_fd 16.974 ms, Blood bfd 15.811 ms",
+          "kujo-source / default / 8 workers: kujo 23.862 ms, Blood bfd 17.621 ms",
+          "kujo-source / default / 8 workers: kujo_fd 23.130 ms, Blood bfd 17.621 ms",
+          "kujo-source / all / 8 workers: kujo_fd 14.244 ms, Blood bfd 14.092 ms",
+          "kujo-source / extension / 8 workers: kujo_fd 14.381 ms, Blood bfd 14.226 ms",
+          "kujo-source / regex / 8 workers: kujo 15.167 ms, Blood bfd 14.042 ms",
+          "kujo-source / regex / 8 workers: kujo_fd 15.775 ms, Blood bfd 14.042 ms",
+          "kujo-source / sorted / 8 workers: kujo 23.504 ms, Blood bfd 23.072 ms",
+          "kujo-source / sorted / 8 workers: kujo_fd 23.119 ms, Blood bfd 23.072 ms",
+          "kujo-source / traversal-only / 8 workers: kujo 15.159 ms, Blood bfd 14.298 ms",
+          "kujo-source / traversal-only / 8 workers: kujo_fd 15.746 ms, Blood bfd 14.298 ms",
+          "kujo-source / first / 8 workers: kujo 12.452 ms, Blood bfd 12.402 ms",
+          "kujo-source / first / 8 workers: kujo_fd 12.670 ms, Blood bfd 12.402 ms",
+          "generated-30000 / default / 1 workers: kujo 76.778 ms, Blood bfd 71.019 ms",
+          "generated-30000 / default / 1 workers: kujo_fd 74.953 ms, Blood bfd 71.019 ms",
+          "generated-30000 / all / 1 workers: kujo 135.256 ms, Blood bfd 135.095 ms",
+          "generated-30000 / all / 1 workers: kujo_fd 135.692 ms, Blood bfd 135.095 ms",
+          "generated-30000 / metadata / 1 workers: kujo 241.300 ms, Blood bfd 238.554 ms",
+          "generated-30000 / metadata / 1 workers: kujo_fd 240.477 ms, Blood bfd 238.554 ms",
+          "generated-30000 / sorted / 1 workers: kujo 148.597 ms, Blood bfd 148.398 ms",
+          "generated-30000 / sorted / 1 workers: kujo_fd 151.419 ms, Blood bfd 148.398 ms",
+          "generated-30000 / default / 8 workers: kujo 64.573 ms, Blood bfd 58.440 ms",
+          "generated-30000 / default / 8 workers: kujo_fd 63.843 ms, Blood bfd 58.440 ms"
+        ]
+      },
+      "million-warm": {
+        "wins": 16,
+        "comparisons": 16,
+        "losses": []
+      }
+    }
+  },
+  {
+    "run": "https://github.com/kujolang/kujo/actions/runs/49170500079",
+    "artifact": 16699894158,
+    "revision": "f2c5fbba13cf9746eac72cfdbe4194b4cad52666",
+    "fd_differential_cases": 192,
+    "matrices": {
+      "warm": {
+        "wins": 64,
+        "comparisons": 72,
+        "losses": [
+          "kujo-source / default / 1 workers: kujo 1.735 ms, Blood bfd 1.206 ms",
+          "kujo-source / default / 1 workers: kujo_fd 1.694 ms, Blood bfd 1.206 ms",
+          "kujo-source / default / 8 workers: kujo 2.056 ms, Blood bfd 1.560 ms",
+          "kujo-source / default / 8 workers: kujo_fd 2.066 ms, Blood bfd 1.560 ms",
+          "generated-30000 / default / 1 workers: kujo 4.114 ms, Blood bfd 4.044 ms",
+          "generated-30000 / default / 1 workers: kujo_fd 4.109 ms, Blood bfd 4.044 ms",
+          "generated-30000 / default / 8 workers: kujo 2.817 ms, Blood bfd 2.513 ms",
+          "generated-30000 / default / 8 workers: kujo_fd 2.646 ms, Blood bfd 2.513 ms"
+        ]
+      },
+      "cold": {
+        "wins": 39,
+        "comparisons": 72,
+        "losses": [
+          "kujo-source / default / 1 workers: kujo 15.631 ms, Blood bfd 13.525 ms",
+          "kujo-source / default / 1 workers: kujo_fd 15.283 ms, Blood bfd 13.525 ms",
+          "kujo-source / regex / 1 workers: kujo 9.613 ms, Blood bfd 9.532 ms",
+          "kujo-source / regex / 1 workers: kujo_fd 10.161 ms, Blood bfd 9.532 ms",
+          "kujo-source / sorted / 1 workers: kujo_fd 14.397 ms, Blood bfd 14.314 ms",
+          "kujo-source / traversal-only / 1 workers: kujo_fd 9.802 ms, Blood bfd 9.518 ms",
+          "kujo-source / first / 1 workers: kujo_fd 7.308 ms, Blood bfd 7.227 ms",
+          "kujo-source / default / 8 workers: kujo 13.975 ms, Blood bfd 11.038 ms",
+          "kujo-source / default / 8 workers: kujo_fd 14.243 ms, Blood bfd 11.038 ms",
+          "kujo-source / all / 8 workers: kujo_fd 8.526 ms, Blood bfd 8.407 ms",
+          "kujo-source / extension / 8 workers: kujo 9.069 ms, Blood bfd 8.337 ms",
+          "kujo-source / extension / 8 workers: kujo_fd 8.532 ms, Blood bfd 8.337 ms",
+          "kujo-source / regex / 8 workers: kujo 8.559 ms, Blood bfd 8.402 ms",
+          "kujo-source / regex / 8 workers: kujo_fd 9.906 ms, Blood bfd 8.402 ms",
+          "kujo-source / metadata / 8 workers: kujo_fd 8.987 ms, Blood bfd 8.566 ms",
+          "kujo-source / sorted / 8 workers: kujo_fd 13.114 ms, Blood bfd 12.695 ms",
+          "kujo-source / traversal-only / 8 workers: kujo_fd 9.242 ms, Blood bfd 8.791 ms",
+          "kujo-source / first / 8 workers: kujo_fd 7.700 ms, Blood bfd 7.509 ms",
+          "generated-30000 / default / 1 workers: kujo 49.593 ms, Blood bfd 45.573 ms",
+          "generated-30000 / default / 1 workers: kujo_fd 49.434 ms, Blood bfd 45.573 ms",
+          "generated-30000 / all / 1 workers: kujo 101.666 ms, Blood bfd 99.942 ms",
+          "generated-30000 / all / 1 workers: kujo_fd 100.139 ms, Blood bfd 99.942 ms",
+          "generated-30000 / extension / 1 workers: kujo 100.997 ms, Blood bfd 100.964 ms",
+          "generated-30000 / first / 1 workers: kujo_fd 7.067 ms, Blood bfd 6.988 ms",
+          "generated-30000 / default / 8 workers: kujo 27.008 ms, Blood bfd 24.313 ms",
+          "generated-30000 / default / 8 workers: kujo_fd 26.557 ms, Blood bfd 24.313 ms",
+          "generated-30000 / all / 8 workers: kujo_fd 24.840 ms, Blood bfd 24.090 ms",
+          "generated-30000 / extension / 8 workers: kujo 23.993 ms, Blood bfd 23.848 ms",
+          "generated-30000 / extension / 8 workers: kujo_fd 25.804 ms, Blood bfd 23.848 ms",
+          "generated-30000 / regex / 8 workers: kujo_fd 24.516 ms, Blood bfd 24.177 ms",
+          "generated-30000 / traversal-only / 8 workers: kujo 25.153 ms, Blood bfd 24.420 ms",
+          "generated-30000 / traversal-only / 8 workers: kujo_fd 25.390 ms, Blood bfd 24.420 ms",
+          "generated-30000 / first / 8 workers: kujo_fd 7.112 ms, Blood bfd 7.073 ms"
+        ]
+      },
+      "million-warm": {
+        "wins": 16,
+        "comparisons": 16,
+        "losses": []
+      }
+    }
+  },
+  {
+    "run": "https://github.com/kujolang/kujo/actions/runs/49170953734",
+    "artifact": 16699914034,
+    "revision": "133ad81748cb19061d3080329c6284af6d8837c6",
+    "fd_differential_cases": 192,
+    "matrices": {
+      "warm": {
+        "wins": 64,
+        "comparisons": 72,
+        "losses": [
+          "kujo-source / default / 1 workers: kujo 2.031 ms, Blood bfd 1.186 ms",
+          "kujo-source / default / 1 workers: kujo_fd 2.010 ms, Blood bfd 1.186 ms",
+          "kujo-source / default / 8 workers: kujo 2.622 ms, Blood bfd 1.613 ms",
+          "kujo-source / default / 8 workers: kujo_fd 2.527 ms, Blood bfd 1.613 ms",
+          "generated-30000 / default / 1 workers: kujo 3.662 ms, Blood bfd 3.407 ms",
+          "generated-30000 / default / 1 workers: kujo_fd 3.664 ms, Blood bfd 3.407 ms",
+          "generated-30000 / default / 8 workers: kujo 2.910 ms, Blood bfd 2.701 ms",
+          "generated-30000 / default / 8 workers: kujo_fd 3.083 ms, Blood bfd 2.701 ms"
+        ]
+      },
+      "cold": {
+        "wins": 50,
+        "comparisons": 72,
+        "losses": [
+          "kujo-source / default / 1 workers: kujo 19.889 ms, Blood bfd 14.673 ms",
+          "kujo-source / default / 1 workers: kujo_fd 18.927 ms, Blood bfd 14.673 ms",
+          "kujo-source / all / 1 workers: kujo 10.693 ms, Blood bfd 10.557 ms",
+          "kujo-source / all / 1 workers: kujo_fd 10.637 ms, Blood bfd 10.557 ms",
+          "kujo-source / regex / 1 workers: kujo_fd 11.687 ms, Blood bfd 11.496 ms",
+          "kujo-source / metadata / 1 workers: kujo 11.531 ms, Blood bfd 11.490 ms",
+          "kujo-source / metadata / 1 workers: kujo_fd 11.815 ms, Blood bfd 11.490 ms",
+          "kujo-source / default / 8 workers: kujo 17.630 ms, Blood bfd 12.675 ms",
+          "kujo-source / default / 8 workers: kujo_fd 17.134 ms, Blood bfd 12.675 ms",
+          "kujo-source / extension / 8 workers: kujo_fd 9.850 ms, Blood bfd 9.847 ms",
+          "kujo-source / regex / 8 workers: kujo_fd 10.383 ms, Blood bfd 10.346 ms",
+          "kujo-source / traversal-only / 8 workers: kujo_fd 9.952 ms, Blood bfd 9.587 ms",
+          "generated-30000 / default / 1 workers: kujo 53.373 ms, Blood bfd 49.801 ms",
+          "generated-30000 / default / 1 workers: kujo_fd 52.906 ms, Blood bfd 49.801 ms",
+          "generated-30000 / all / 1 workers: kujo 116.129 ms, Blood bfd 114.355 ms",
+          "generated-30000 / all / 1 workers: kujo_fd 117.480 ms, Blood bfd 114.355 ms",
+          "generated-30000 / extension / 1 workers: kujo_fd 109.096 ms, Blood bfd 107.976 ms",
+          "generated-30000 / regex / 1 workers: kujo_fd 113.656 ms, Blood bfd 111.713 ms",
+          "generated-30000 / traversal-only / 1 workers: kujo 112.779 ms, Blood bfd 111.182 ms",
+          "generated-30000 / traversal-only / 1 workers: kujo_fd 111.950 ms, Blood bfd 111.182 ms",
+          "generated-30000 / default / 8 workers: kujo 40.208 ms, Blood bfd 35.430 ms",
+          "generated-30000 / default / 8 workers: kujo_fd 40.079 ms, Blood bfd 35.430 ms"
+        ]
+      },
+      "million-warm": {
+        "wins": 16,
+        "comparisons": 16,
+        "losses": []
+      }
+    }
+  }
+]

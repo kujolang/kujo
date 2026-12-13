@@ -547,3 +547,21 @@ won 125 of 160 Blood comparisons and passed 192 fd differential checks.
 General runtime commands still load the full embedded library. The
 [raw measurements](evidence/blood-parity/packed-separate-grep/summary.json)
 include the remaining losses.
+
+### Packed trial replications and glob matching
+
+The matcher-priority, raw-output and inactive-Git builds won 122, 119 and
+130 of 160 comparisons, respectively. Each passed all 192 fd comparisons
+and won all 16 million-entry comparisons. The
+[replication results](evidence/blood-parity/packed-trial-replications.json)
+identify each hosted run and record its remaining losses. The strict
+Blood gate failed in all three trials.
+
+The shared glob engine now compares small groups of literal prefixes and
+suffixes directly. Find also uses its strategy-based matcher for single
+globs. The Linux x64 probe passed 355 glob engine tests, 15 Find and
+traversal tests, and 96 fd comparisons. Six additional warmed comparisons
+covered an extension glob, a full-path glob and a mixed wildcard at one
+and eight workers. The output path sets matched both upstream fd and
+Blood bfd. The newer probe was 3–13% faster than the preceding probe
+across those six comparisons. Blood was faster in all six on the guest.
