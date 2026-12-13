@@ -1,0 +1,112 @@
+name: native-find-qualification
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/native-find]
+    paths:
+      - '.github/workflows/native-find-qualification.yml'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'scripts/native_find_*.py'
+      - 'src/find/**'
+      - 'src/interpreter/native_functions/find.rs'
+      - 'tests/find_contracts.rs'
+      - 'vendor/ignore-*/**'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+
+jobs:
+  windows:
+    name: Windows x64 runtime contracts
+    runs-on: windows-2022
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Test both executables and both runtime modes
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force qualification | Out-Null
+          (Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber, OSArchitecture) |
+            ConvertTo-Json | Set-Content qualification/windows-host.json
+          git rev-parse HEAD | Set-Content qualification/revision.txt
+          rustup toolchain install 1.96.0 --profile minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustc +1.96.0 -vV | Set-Content qualification/rustc.txt
+          cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd --test find_contracts 2>&1 |
+            Tee-Object -FilePath qualification/windows-runtime.log
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-find-windows-x64
+          path: qualification/
+          if-no-files-found: error
+          retention-days: 14
+
+  linux:
+    name: Linux x64 bfd and cold filesystem caches
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Build both native executables
+        shell: bash
+        run: |
+          mkdir -p qualification
+          git rev-parse HEAD > qualification/revision.txt
+          uname -a > qualification/linux-host.txt
+          lscpu >> qualification/linux-host.txt
+          findmnt -T "$RUNNER_TEMP" >> qualification/linux-host.txt
+          rustup toolchain install 1.96.0 --profile minimal
+          rustc +1.96.0 -vV > qualification/rustc.txt
+          cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd --test find_contracts 2>&1 | tee qualification/linux-runtime.log
+          cargo +1.96.0 build --locked --release --no-default-features --features runtime-network,find-fd --bin kujo --bin fd
+      - name: Fetch checksum-pinned fd and Blood bfd executables
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/native-find-tools"
+          cd "$RUNNER_TEMP/native-find-tools"
+          curl --fail --silent --show-error --location --retry 3 --max-time 90             -o fd.tar.gz https://github.com/sharkdp/fd/releases/download/v10.5.2/fd-v10.5.2-x86_64-unknown-linux-gnu.tar.gz
+          curl --fail --silent --show-error --location --retry 3 --max-time 90             -o bfd.tar.gz https://blood-lang.org/releases/bfd/v0.1.2/bfd-0.1.2-linux-x86_64-baseline.tar.gz
+          printf '%s\n'             '985e24041e9ef6e9a38e9e088743405dde23d7220aa96740f091862167d9ff28  fd.tar.gz'             '4db5411ac587ff0eb314d0e1d683ceca46796c8e52d0ea0df933fe425297690a  bfd.tar.gz'             | tee "$GITHUB_WORKSPACE/qualification/oracle-checksums.txt" | sha256sum --check
+          tar -xzf fd.tar.gz --strip-components=1 fd-v10.5.2-x86_64-unknown-linux-gnu/fd
+          tar -xzf bfd.tar.gz bfd
+          { ./fd --version; ./bfd --version; /usr/bin/find --version; } > "$GITHUB_WORKSPACE/qualification/oracle-versions.txt"
+      - name: Verify and measure warm and cold output on the same fixtures
+        shell: bash
+        run: |
+          tools="$RUNNER_TEMP/native-find-tools"
+          corpus="$RUNNER_TEMP/native-find-corpus"
+          cache_reset="$tools/cold-filesystem-cache"
+          cat > "$cache_reset" <<'SCRIPT'
+          #!/bin/sh
+          set -eu
+          sync
+          printf '3\n' | sudo -n tee /proc/sys/vm/drop_caches >/dev/null
+          SCRIPT
+          chmod +x "$cache_reset"
+          cp "$cache_reset" qualification/cold-filesystem-cache.sh
+          "$cache_reset"
+          comparator=(--fd "$tools/fd" --bfd "$tools/bfd" --kujo target/release/kujo --kujo-fd target/release/fd)
+          workloads=(--workload default --workload all --workload extension --workload regex --workload metadata --workload sorted --workload traversal-only --workload first)
+          status=0
+          python3 scripts/native_find_benchmark.py "${comparator[@]}" "${workloads[@]}"             --corpus kujo-source src --generate "$corpus" --entries 30000             --threads 1 8 --rounds 3 --output qualification/linux-warm.json || status=1
+          python3 scripts/native_find_benchmark.py "${comparator[@]}" "${workloads[@]}"             --corpus kujo-source src --corpus generated-30000 "$corpus"             --threads 1 8 --rounds 3 --cold-cache-command "$cache_reset"             --output qualification/linux-cold.json || status=1
+          exit "$status"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-find-linux-x64
+          path: qualification/
+          if-no-files-found: error
+          retention-days: 14
