@@ -269,3 +269,34 @@ The resolver for dynamic packed relative relocations was added in glibc
 2.36. The experiment links its own C runtime. Current Linux release
 qualification includes Ubuntu 22.04.
 [glibc 2.36 release notes](https://sourceware.org/pipermail/glibc-cvs/2022q3/079946.html)
+
+### Strict Blood comparison after the second tuning pass
+
+The [qualification run for 67955d73](https://github.com/kujolang/kujo/actions/runs/49146892508)
+compared both default-link Kujo executables and the same-host baseline
+against Blood bfd 0.1.2. All benchmark outputs passed the fd oracle.
+The new gate rejected the candidate at 24 of 160 strict wins.
+
+| Matrix | Combined Kujo wins against bfd | Total comparisons |
+| --- | ---: | ---: |
+| Warm source and 30,000 files, including startup | 8 | 72 |
+| Cold source and 30,000 files, including startup | 6 | 72 |
+| Warm million-file workloads | 10 | 16 |
+
+At one million entries with eight workers, `kujo find` completed the
+extension workload in 96.11 ms, down from 118.30 ms for the previous
+Kujo revision. Blood bfd took 102.24 ms. The root comparisons keep the
+same output modes, flags, test fixtures, and sandbox boundaries.
+
+The production build uses bounded directory-record staging when it can
+replace separate ignore-file probes, reuses per-worker storage, and reads
+file-size filters relative to the opened parent directory. ASCII extension
+matching preserves Unicode folding through the existing matcher. Ordinary
+argument forms use the same token reader as native grep. The canonical
+parser remains responsible for help, diagnostics, and the wider option
+surface.
+
+Linux passed 16 Find and 23 grep contracts. Windows passed 11 Find
+contracts. The isolated Linux engine passed 94 fd differential cases
+and 10 unit tests, including the parser comparison over generated argv.
+[Qualification reports, output hashes, and gate results](evidence/blood-parity/qualification)
