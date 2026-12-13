@@ -164,7 +164,9 @@ combined read and pread64 calls before, and
 ## Verification
 
 The local Intel macOS standalone binary passed 229 comparisons against
-pinned ripgrep. Shipcheck passed its gate with four repository warnings.
+pinned ripgrep. The vendored globset suite passed 359 tests and five
+doctests. The vendored ignore suite passed 223 tests and seven doctests.
+Shipcheck passed its gate with four repository warnings.
 
 | Runner | Passed | Skipped cases | CI result |
 | --- | ---: | --- | --- |
@@ -173,6 +175,11 @@ pinned ripgrep. Shipcheck passed its gate with four repository warnings.
 | macos-x64 | — | — | queued |
 | macos-arm64 | — | — | queued |
 | windows-x64 | 225 | non-UTF-8 filename, compress-lz4, compress-unix | Pass |
+
+The [benchmark harness](../../scripts/native_search_verify.py) and the
+qualification workflow reproduce the comparison. The previous
+input-probe stage, `beb4b927`, completed the full five-platform matrix
+in [run 49142258792](https://github.com/kujolang/kujo/actions/runs/49142258792).
 
 [Previous round](batch-input-numbering.md) · RunLedger
 `2026-12-13-gpt-6-qualify-native-search-traversal-and-dense-output-against-the-unchanged-26-case-blood-suite-001`.
