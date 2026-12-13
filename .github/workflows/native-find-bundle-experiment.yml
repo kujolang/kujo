@@ -13,6 +13,8 @@ on:
       - '.github/workflows/native-find-bundle-experiment.yml'
       - 'benchmarks/native-find/bundled-linux/**'
       - 'benchmarks/native-find/linux_measure.c'
+      - 'src/find/**'
+      - 'vendor/ignore-*/**'
 
 permissions:
   contents: read
