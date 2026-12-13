@@ -31,7 +31,7 @@ Collection and numeric diagnostic contracts:
 
 JSON conversion contract (`parse_json` / `to_json` / `to_json_pretty`):
 
-- `parse_json` enforces a maximum input size of `8,388,608` bytes, aligned with file I/O, and a maximum nesting depth of `64`.
+- `parse_json` accepts any JSON root value. The maximum input size is `8,388,608` bytes and the maximum nesting depth is `64`, with the root at depth zero. Duplicate object keys keep the last value, and depth applies to the resulting tree.
 - Invalid JSON returns a `Value::Error` message including parse-location details from `serde_json`.
 - `to_json` and `to_json_pretty` reject non-finite floats (`NaN`, `+/-inf`) with a `Value::Error` instead of silently coercing values.
 - `to_json` and `to_json_pretty` accept JSON-compatible scalar/container values, including `secret` values which serialize as `"***"`; runtime structs, functions, bytes, and other unsupported values return `Value::Error`.
@@ -39,7 +39,7 @@ JSON conversion contract (`parse_json` / `to_json` / `to_json_pretty`):
   forms of integer keys and keys from fixed/dense dictionaries. For example,
   `"10"` precedes `"2"`. This matches the existing JSON output; numeric key
   order and declaration order are not preserved by JSON serialization.
-- `to_json_pretty` uses the same ordering and conversion rules as `to_json`, adding only human-readable whitespace. `parse_json` accepts any JSON root value, caps input at `8,388,608` bytes and nesting at `64`, and includes parser-location details in invalid-input errors.
+- `to_json_pretty` uses the same ordering and conversion rules as `to_json`, adding human-readable whitespace.
 
 CSV and TOML conversion contracts:
 

@@ -618,7 +618,7 @@ pub fn parse_json(json_str: &str) -> Result<Value, String> {
 
     match serde_json::from_str::<serde_json::Value>(json_str) {
         Ok(json_value) => {
-            validate_json_nesting_depth(&json_value, MAX_JSON_NESTING_DEPTH)?;
+            validate_json_nesting_depth(&json_value)?;
             Ok(json_to_kujo_value(json_value))
         }
         Err(e) => Err(format!("JSON parse error: {}", e)),
@@ -749,33 +749,38 @@ fn kujo_value_to_json_with_depth(value: &Value, depth: usize) -> Result<serde_js
     }
 }
 
-pub(crate) fn validate_json_nesting_depth(
-    root: &serde_json::Value,
-    max_depth: usize,
-) -> Result<(), String> {
-    let mut stack: Vec<(&serde_json::Value, usize)> = vec![(root, 0)];
+pub(crate) fn validate_json_nesting_depth(root: &serde_json::Value) -> Result<(), String> {
+    if !json_fits_depth(root, MAX_JSON_NESTING_DEPTH) {
+        return Err(format!(
+            "JSON input exceeds maximum nesting depth of {MAX_JSON_NESTING_DEPTH}"
+        ));
+    }
+    Ok(())
+}
 
-    while let Some((value, depth)) = stack.pop() {
-        if depth > max_depth {
-            return Err(format!("JSON input exceeds maximum nesting depth of {}", max_depth));
-        }
+// Keep one frame per level. A wide array of scalars needs no recursive calls
+// or temporary list of pending values.
+fn json_fits_depth(value: &serde_json::Value, remaining: usize) -> bool {
+    use serde_json::Value as Json;
 
-        match value {
-            serde_json::Value::Array(items) => {
-                for item in items {
-                    stack.push((item, depth + 1));
-                }
-            }
-            serde_json::Value::Object(entries) => {
-                for nested in entries.values() {
-                    stack.push((nested, depth + 1));
-                }
-            }
-            _ => {}
+    fn children_fit<'a>(
+        mut children: impl ExactSizeIterator<Item = &'a Json>,
+        remaining: usize,
+    ) -> bool {
+        if remaining == 0 {
+            return children.len() == 0;
         }
+        children.all(|child| match child {
+            Json::Array(_) | Json::Object(_) => json_fits_depth(child, remaining - 1),
+            _ => true,
+        })
     }
 
-    Ok(())
+    match value {
+        Json::Array(items) => children_fit(items.iter(), remaining),
+        Json::Object(entries) => children_fit(entries.values(), remaining),
+        _ => true,
+    }
 }
 
 /// TOML functions

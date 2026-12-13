@@ -6,6 +6,7 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Validate JSON nesting without buffering sibling values and reuse decoded JSONL rows when assembling a chunk.
 - Reuse unchanged string results across common text builtins.
 - Reject negative fractional widths consistently across the string padding builtins.
 - Match runtime float equality during constant folding, preserve failing constant loads, and make optimizer traversal and statistics reliable across nested bytecode.
