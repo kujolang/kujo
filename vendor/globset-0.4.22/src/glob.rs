@@ -96,6 +96,69 @@ impl SingleWildcard {
     }
 }
 
+#[derive(Clone, Debug)]
+pub(crate) enum DirectGlob {
+    Single(SingleWildcard),
+    Short(ShortGlob),
+}
+
+impl DirectGlob {
+    pub(crate) fn is_match(&self, candidate: &Candidate<'_>) -> bool {
+        match self {
+            Self::Single(pattern) => pattern.is_match(candidate),
+            Self::Short(pattern) => pattern.is_match(candidate),
+        }
+    }
+}
+
+/// A bounded byte-oriented NFA. Each bit represents one state, and the
+/// accepting bit immediately follows the last transition.
+#[derive(Clone, Debug)]
+pub(crate) struct ShortGlob {
+    advance: Box<[u64; 256]>,
+    advance_empty: u64,
+    skip_empty: u64,
+    repeat_any: u64,
+    repeat_component: u64,
+    accept: u64,
+    basename: bool,
+}
+
+impl ShortGlob {
+    fn epsilon(&self, mut states: u64) -> u64 {
+        loop {
+            let next =
+                states | ((states & self.advance_empty) << 1) | ((states & self.skip_empty) << 2);
+            if states == next {
+                return states;
+            }
+            states = next;
+        }
+    }
+
+    fn is_match(&self, candidate: &Candidate<'_>) -> bool {
+        let bytes = if self.basename {
+            candidate.basename_for_regex()
+        } else {
+            candidate.path.as_ref()
+        };
+        let mut states = self.epsilon(1);
+        for &byte in bytes {
+            let repeat = if byte == b'/' {
+                self.repeat_any
+            } else {
+                self.repeat_any | self.repeat_component
+            };
+            states = ((states & self.advance[byte as usize]) << 1) | (states & repeat);
+            if states == 0 {
+                return false;
+            }
+            states = self.epsilon(states);
+        }
+        states & self.accept != 0
+    }
+}
+
 /// Glob represents a successfully parsed shell glob pattern.
 ///
 /// It cannot be used directly to match file paths, but it can be converted
@@ -456,6 +519,102 @@ impl Glob {
             literal_separator: self.opts.literal_separator,
             basename: basename.is_some(),
         })
+    }
+
+    pub(crate) fn direct_glob(&self, allow_short: bool) -> Option<DirectGlob> {
+        if let Some(simple) = self.single_wildcard() {
+            return Some(DirectGlob::Single(simple));
+        }
+        if !allow_short || self.opts.case_insensitive || self.glob.len() > 256 {
+            return None;
+        }
+        let basename = self.basename_tokens();
+        let tokens = basename.unwrap_or(self.tokens.as_slice());
+        if matches!(tokens, [Token::RecursivePrefix]) {
+            return None;
+        }
+        let mut advance = [0_u64; 256];
+        let mut advance_empty = 0;
+        let mut skip_empty = 0;
+        let mut repeat_any = 0;
+        let mut repeat_component = 0;
+        let mut index = 0;
+        for token in tokens {
+            if index > 60 {
+                return None;
+            }
+            let bit = 1_u64 << index;
+            match token {
+                Token::Literal(character) if character.is_ascii() => {
+                    advance[*character as usize] |= bit;
+                }
+                Token::Any => {
+                    for (byte, mask) in advance.iter_mut().enumerate() {
+                        if !self.opts.literal_separator || byte != b'/' as usize {
+                            *mask |= bit;
+                        }
+                    }
+                }
+                Token::ZeroOrMore => {
+                    advance_empty |= bit;
+                    if self.opts.literal_separator {
+                        repeat_component |= bit;
+                    } else {
+                        repeat_any |= bit;
+                    }
+                }
+                Token::RecursivePrefix | Token::RecursiveZeroOrMore => {
+                    // A leading epsilon can bypass the recursive segment.
+                    // After consuming bytes, it may only exit on a slash.
+                    let empty = if matches!(token, Token::RecursiveZeroOrMore) {
+                        advance[b'/' as usize] |= bit;
+                        index += 1;
+                        bit << 1
+                    } else {
+                        bit
+                    };
+                    advance_empty |= empty;
+                    skip_empty |= empty;
+                    repeat_any |= empty << 1;
+                    advance[b'/' as usize] |= empty << 1;
+                    index += 1;
+                }
+                Token::RecursiveSuffix => {
+                    advance[b'/' as usize] |= bit;
+                    advance_empty |= bit << 1;
+                    repeat_any |= bit << 1;
+                    index += 1;
+                }
+                Token::Class { negated, ranges }
+                    if ranges.iter().all(|(lo, hi)| lo.is_ascii() && hi.is_ascii()) =>
+                {
+                    for (byte, mask) in advance.iter_mut().enumerate() {
+                        let character = char::from(byte as u8);
+                        if self.opts.literal_separator && character == '/' {
+                            continue;
+                        }
+                        if ranges
+                            .iter()
+                            .any(|(lo, hi)| (*lo..=*hi).contains(&character))
+                            != *negated
+                        {
+                            *mask |= bit;
+                        }
+                    }
+                }
+                _ => return None,
+            }
+            index += 1;
+        }
+        Some(DirectGlob::Short(ShortGlob {
+            advance: Box::new(advance),
+            advance_empty,
+            skip_empty,
+            repeat_any,
+            repeat_component,
+            accept: 1 << index,
+            basename: basename.is_some(),
+        }))
     }
 
     /// This is like `ext`, but returns an extension even if it isn't sufficient

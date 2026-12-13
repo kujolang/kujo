@@ -134,7 +134,7 @@ use {
 };
 
 use crate::{
-    glob::{MatchStrategy, SingleWildcard},
+    glob::{DirectGlob, MatchStrategy},
     pathutil::{file_name, file_name_ext, normalize_path},
 };
 
@@ -575,7 +575,7 @@ impl GlobSet {
             exts.0.len(),
             prefixes.literals.len(),
             suffixes.literals.len(),
-            required_exts.0.len(),
+            required_exts.extensions.len(),
             base_regexes.len(),
             regexes.len()
         );
@@ -596,7 +596,7 @@ impl GlobSet {
         if !prefixes.is_empty() {
             strats.push(GlobSetMatchStrategy::Prefix(prefixes.prefix()));
         }
-        if !required_exts.0.is_empty() {
+        if !required_exts.extensions.is_empty() {
             strats.push(GlobSetMatchStrategy::RequiredExtension(
                 required_exts.build()?,
             ));
@@ -611,7 +611,7 @@ impl GlobSet {
             for i in indices {
                 let pattern = &pats[i];
                 let wildcard = if use_direct {
-                    pattern.single_wildcard()
+                    pattern.direct_glob(true)
                 } else {
                     None
                 };
@@ -761,7 +761,7 @@ enum GlobSetMatchStrategy {
     Suffix(SuffixStrategy),
     RequiredExtension(RequiredExtensionStrategy),
     Regex(RegexSetStrategy),
-    Wildcard(Vec<(usize, SingleWildcard)>),
+    Wildcard(Vec<(usize, DirectGlob)>),
 }
 
 impl GlobSetMatchStrategy {
@@ -1182,7 +1182,7 @@ impl MultiStrategyBuilder {
 
 #[derive(Clone, Debug)]
 enum ExtensionMatcher {
-    Wildcard(SingleWildcard),
+    Wildcard(DirectGlob),
     Regex(Regex),
 }
 
@@ -1197,26 +1197,33 @@ impl ExtensionMatcher {
 
 #[derive(Clone, Debug)]
 enum ExtensionPattern {
-    Wildcard(SingleWildcard),
+    Wildcard(DirectGlob),
     Regex(String),
 }
 
 #[derive(Clone, Debug)]
-struct RequiredExtensionStrategyBuilder(
-    fnv::HashMap<Vec<u8>, Vec<(usize, ExtensionPattern)>>,
-);
+struct RequiredExtensionStrategyBuilder {
+    extensions: fnv::HashMap<Vec<u8>, Vec<(usize, ExtensionPattern)>>,
+    short_glob_budget: usize,
+}
 
 impl RequiredExtensionStrategyBuilder {
     fn new() -> RequiredExtensionStrategyBuilder {
-        RequiredExtensionStrategyBuilder(fnv::HashMap::default())
+        RequiredExtensionStrategyBuilder {
+            extensions: fnv::HashMap::default(),
+            short_glob_budget: 24,
+        }
     }
 
     fn add(&mut self, global_index: usize, ext: String, glob: &Glob) {
-        let pattern = match glob.single_wildcard() {
-            Some(wildcard) => ExtensionPattern::Wildcard(wildcard),
+        let pattern = match glob.direct_glob(self.short_glob_budget != 0) {
+            Some(wildcard) => {
+                self.short_glob_budget -= usize::from(matches!(wildcard, DirectGlob::Short(_)));
+                ExtensionPattern::Wildcard(wildcard)
+            }
             None => ExtensionPattern::Regex(glob.regex().to_owned()),
         };
-        self.0
+        self.extensions
             .entry(ext.into_bytes())
             .or_default()
             .push((global_index, pattern));
@@ -1224,13 +1231,11 @@ impl RequiredExtensionStrategyBuilder {
 
     fn build(self) -> Result<RequiredExtensionStrategy, Error> {
         let mut exts = fnv::HashMap::default();
-        for (ext, patterns) in self.0 {
+        for (ext, patterns) in self.extensions {
             let mut compiled = Vec::with_capacity(patterns.len());
             for (global_index, pattern) in patterns {
                 let matcher = match pattern {
-                    ExtensionPattern::Wildcard(wildcard) => {
-                        ExtensionMatcher::Wildcard(wildcard)
-                    }
+                    ExtensionPattern::Wildcard(wildcard) => ExtensionMatcher::Wildcard(wildcard),
                     // The extension already restricts the candidates, so a
                     // lazy DFA suffices for the general glob.
                     ExtensionPattern::Regex(regex) => {
@@ -1505,6 +1510,60 @@ mod tests {
 
         let set = build_glob_set(&["**/*.rs", "*.rs"]);
         assert!(set.matches_all("foo/a.rs"));
+    }
+
+    #[test]
+    fn bounded_globs_match_regex_with_mixed_strategies() {
+        use super::Candidate;
+
+        let short = vec![
+            "**/a[bc]*.txt".to_owned(),
+            "a/**/[!b]?.txt".to_owned(),
+            "a/**/z*?.txt".to_owned(),
+            "a/**".to_owned(),
+            "{a,b}/*.txt".to_owned(),
+            "b/**/*.md".to_owned(),
+        ];
+        let long = (0..40).map(|i| format!("**/name{i:02}*[ab]?.txt")).collect();
+        for separator in [false, true] {
+            for patterns in [&short, &long] {
+                let mut builder = GlobSetBuilder::new();
+                let mut regexes = Vec::new();
+                for pattern in patterns {
+                    let glob = GlobBuilder::new(pattern)
+                        .literal_separator(separator)
+                        .build()
+                        .unwrap();
+                    regexes.push(glob.compile_matcher());
+                    builder.add(glob);
+                }
+                let set = builder.build().unwrap();
+                let mut found = Vec::new();
+                for path in [
+                    "", ".", "/", "ac.txt", "a/ac.txt", "a/nested/ac.txt",
+                    "a/b7.txt", "a/nested/z7.txt", "b/a.md", "b/deep/a.md",
+                    "name00ab.txt", "src/name23ab.txt", "src/name24ab.txt",
+                    "src/name39ab.txt", "src/name40ab.txt", "a/zé.txt",
+                    "a/z\n.txt",
+                ] {
+                    let candidate = Candidate::new(path);
+                    let expected: Vec<_> = regexes
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(i, regex)| {
+                            regex.is_match_candidate(&candidate).then_some(i)
+                        })
+                        .collect();
+                    set.matches_candidate_into(&candidate, &mut found);
+                    assert_eq!(found, expected, "{path:?}, separator={separator}");
+                    assert_eq!(set.is_match_candidate(&candidate), !expected.is_empty());
+                    assert_eq!(
+                        set.matches_all_candidate(&candidate),
+                        expected.len() == patterns.len(),
+                    );
+                }
+            }
+        }
     }
 
     #[test]

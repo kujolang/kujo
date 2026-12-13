@@ -17,9 +17,11 @@ Glob parsing builds tokens immediately and generates regex text when a
 matcher or diagnostic requests it. Escaping writes into the final buffer.
 The one-shot builder transfers those patterns to the matcher.
 
-Small regex groups also use this direct strategy for a bounded number of
-short case-sensitive one-star globs. Larger groups use the regex compiler
-and its existing size limits.
+Short case-sensitive byte patterns with multiple stars, recursive segments,
+single-byte wildcards, or ASCII classes can use a 64-state automaton.
+Small regex groups and the bounded extension strategy use the automaton
+in addition to the one-star shortcut. The regex compiler handles larger
+groups, alternation, and case folding under its existing size limits.
 
 - Upstream release commit `669cb4c755db20b26c3af3d923c042ae224c7496`
 - Upstream source [crates/globset](https://github.com/BurntSushi/ripgrep/tree/669cb4c755db20b26c3af3d923c042ae224c7496/crates/globset)
