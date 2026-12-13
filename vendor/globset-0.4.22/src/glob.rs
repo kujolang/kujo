@@ -44,7 +44,7 @@ pub(crate) enum MatchStrategy {
     /// required.
     RequiredExtension(String),
     /// A regex that only needs to inspect the final path component.
-    BasenameRegex(String),
+    BasenameRegex,
     /// A regex needs to be used for matching.
     Regex,
 }
@@ -64,8 +64,8 @@ impl MatchStrategy {
             MatchStrategy::Suffix { suffix, component }
         } else if let Some(ext) = pat.required_ext() {
             MatchStrategy::RequiredExtension(ext)
-        } else if let Some(re) = pat.basename_regex() {
-            MatchStrategy::BasenameRegex(re)
+        } else if pat.basename_tokens().is_some() {
+            MatchStrategy::BasenameRegex
         } else {
             MatchStrategy::Regex
         }
@@ -234,7 +234,7 @@ impl GlobStrategic {
                 let ext = ext.as_bytes();
                 &*candidate.ext == ext && self.re.is_match(byte_path)
             }
-            MatchStrategy::BasenameRegex(_) => {
+            MatchStrategy::BasenameRegex => {
                 self.re.is_match(candidate.basename_for_regex())
             }
             MatchStrategy::Regex => self.re.is_match(byte_path),
@@ -340,8 +340,12 @@ impl Glob {
     #[cfg(test)]
     fn compile_strategic_matcher(&self) -> GlobStrategic {
         let strategy = MatchStrategy::new(self);
+        let basename_regex;
         let pattern = match &strategy {
-            MatchStrategy::BasenameRegex(re) => re,
+            MatchStrategy::BasenameRegex => {
+                basename_regex = self.basename_regex();
+                &basename_regex
+            }
             _ => self.regex(),
         };
         let re = new_regex(pattern, true).expect("regex compilation shouldn't fail");
@@ -642,9 +646,8 @@ impl Glob {
     }
 
     /// Returns a regex for the basename when it determines the whole match.
-    fn basename_regex(&self) -> Option<String> {
-        let tokens = self.basename_tokens()?;
-        Some(Tokens::to_regex_with(&self.opts, tokens))
+    pub(crate) fn basename_regex(&self) -> String {
+        Tokens::to_regex_with(&self.opts, self.basename_tokens().unwrap())
     }
 }
 

@@ -506,8 +506,8 @@ impl GlobSet {
         let mut prefixes = MultiStrategyBuilder::new();
         let mut suffixes = MultiStrategyBuilder::new();
         let mut required_exts = RequiredExtensionStrategyBuilder::new();
-        let mut base_regexes = MultiStrategyBuilder::new();
-        let mut regexes = MultiStrategyBuilder::new();
+        let mut base_regexes = vec![];
+        let mut regexes = vec![];
         for (i, pattern) in it.enumerate() {
             len += 1;
             let p = pattern.as_ref();
@@ -533,8 +533,8 @@ impl GlobSet {
                 MatchStrategy::RequiredExtension(ext) => {
                     required_exts.add(i, ext, p);
                 }
-                MatchStrategy::BasenameRegex(re) => {
-                    base_regexes.add(i, re);
+                MatchStrategy::BasenameRegex => {
+                    base_regexes.push(i);
                 }
                 MatchStrategy::Regex => {
                     debug!(
@@ -542,7 +542,7 @@ impl GlobSet {
                         p,
                         p.regex()
                     );
-                    regexes.add(i, p.regex().to_owned());
+                    regexes.push(i);
                 }
             }
             pats.push(into_owned(pattern));
@@ -557,8 +557,8 @@ impl GlobSet {
             prefixes.literals.len(),
             suffixes.literals.len(),
             required_exts.0.len(),
-            base_regexes.literals.len(),
-            regexes.literals.len()
+            base_regexes.len(),
+            regexes.len()
         );
         let mut strats = Vec::with_capacity(8);
         // Only add strategies that are populated
@@ -582,13 +582,39 @@ impl GlobSet {
                 required_exts.build()?,
             ));
         }
-        if !base_regexes.is_empty() {
-            let mut set = base_regexes.regex_set()?;
-            set.basename = true;
-            strats.push(GlobSetMatchStrategy::Regex(set));
+        let mut wildcards = Vec::new();
+        for (indices, basename) in [(base_regexes, true), (regexes, false)] {
+            // Keep the automaton's scaling and compile limits for large sets.
+            // Tiny sets of simple patterns can afford a few byte checks.
+            let use_direct = indices.len() <= 24
+                && indices.iter().all(|&i| pats[i].glob().len() <= 256);
+            let mut builder = MultiStrategyBuilder::new();
+            for i in indices {
+                let pattern = &pats[i];
+                let wildcard = if use_direct {
+                    pattern.single_wildcard()
+                } else {
+                    None
+                };
+                if let Some(wildcard) = wildcard {
+                    wildcards.push((i, wildcard));
+                } else {
+                    let regex = if basename {
+                        pattern.basename_regex()
+                    } else {
+                        pattern.regex().to_owned()
+                    };
+                    builder.add(i, regex);
+                }
+            }
+            if !builder.is_empty() {
+                let mut set = builder.regex_set()?;
+                set.basename = basename;
+                strats.push(GlobSetMatchStrategy::Regex(set));
+            }
         }
-        if !regexes.is_empty() {
-            strats.push(GlobSetMatchStrategy::Regex(regexes.regex_set()?));
+        if !wildcards.is_empty() {
+            strats.push(GlobSetMatchStrategy::Wildcard(wildcards));
         }
 
         Ok(GlobSet { len, strats, pats })
@@ -716,6 +742,7 @@ enum GlobSetMatchStrategy {
     Suffix(SuffixStrategy),
     RequiredExtension(RequiredExtensionStrategy),
     Regex(RegexSetStrategy),
+    Wildcard(Vec<(usize, SingleWildcard)>),
 }
 
 impl GlobSetMatchStrategy {
@@ -732,6 +759,9 @@ impl GlobSetMatchStrategy {
             Suffix(ref s) => s.is_match(candidate),
             RequiredExtension(ref s) => s.is_match(candidate),
             Regex(ref s) => s.is_match(candidate),
+            Wildcard(ref globs) => {
+                globs.iter().any(|(_, glob)| glob.is_match(candidate))
+            }
         }
     }
 
@@ -755,6 +785,11 @@ impl GlobSetMatchStrategy {
             Suffix(ref s) => s.matches_into(candidate, matches),
             RequiredExtension(ref s) => s.matches_into(candidate, matches),
             Regex(ref s) => s.matches_into(candidate, matches),
+            Wildcard(ref globs) => {
+                matches.extend(globs.iter().filter_map(|(i, glob)| {
+                    glob.is_match(candidate).then_some(*i)
+                }));
+            }
         }
     }
 
@@ -771,6 +806,9 @@ impl GlobSetMatchStrategy {
             Suffix(ref s) => s.matches_all(candidate),
             RequiredExtension(ref s) => s.matches_all(candidate),
             Regex(ref s) => s.matches_all(candidate),
+            Wildcard(ref globs) => {
+                globs.iter().all(|(_, glob)| glob.is_match(candidate))
+            }
         }
     }
 }
@@ -1234,6 +1272,66 @@ mod tests {
             builder.add(Glob::new(glob).unwrap());
         }
         builder.build().unwrap()
+    }
+
+    #[test]
+    fn small_wildcard_groups_preserve_pattern_order() {
+        use super::{Candidate, GlobSetMatchStrategy};
+
+        let patterns = [
+            "artifacts/walkthrough*",
+            "**/.output-*",
+            "video-*/snapshots",
+            "**/source-?",
+            "artifacts/walkthrough*",
+        ];
+        let paths = [
+            "artifacts/walkthrough",
+            "artifacts/walkthrough-last",
+            "artifacts/walkthrough/next",
+            "deep/.output-metadata",
+            "video-foo/snapshots",
+            "deep/source-a",
+            "unrelated",
+        ];
+        for literal_separator in [false, true] {
+            let globs: Vec<_> = patterns
+                .iter()
+                .map(|pattern| {
+                    GlobBuilder::new(pattern)
+                        .literal_separator(literal_separator)
+                        .build()
+                        .unwrap()
+                })
+                .collect();
+            let set = GlobSet::new(&globs).unwrap();
+            if literal_separator {
+                assert!(set.strats.iter().any(|strategy| {
+                    matches!(strategy, GlobSetMatchStrategy::Wildcard(_))
+                }));
+            }
+            let oracle: Vec<_> =
+                globs.iter().map(Glob::compile_matcher).collect();
+            for path in paths {
+                let candidate = Candidate::new(path);
+                let expected: Vec<_> = oracle
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, glob)| {
+                        glob.is_match_candidate(&candidate).then_some(i)
+                    })
+                    .collect();
+                assert_eq!(set.matches_candidate(&candidate), expected);
+                assert_eq!(
+                    set.is_match_candidate(&candidate),
+                    !expected.is_empty()
+                );
+                assert_eq!(
+                    set.matches_all_candidate(&candidate),
+                    expected.len() == globs.len()
+                );
+            }
+        }
     }
 
     #[test]
