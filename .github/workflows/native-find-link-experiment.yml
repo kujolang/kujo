@@ -1,0 +1,129 @@
+name: Native Find static PIE experiment
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/native-find]
+    paths: ['.github/workflows/native-find-link-experiment.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  link-experiment:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Build dynamic and experimental static PIE executables
+        shell: bash
+        run: |
+          mkdir -p evidence "$RUNNER_TEMP"/native-find-links/{dynamic,static}
+          git rev-parse HEAD > evidence/revision.txt
+          uname -a > evidence/build-host.txt
+          lscpu >> evidence/build-host.txt
+          rustup toolchain install 1.96.0 --profile minimal
+          rustc +1.96.0 -vV > evidence/rustc.txt
+          common=(--locked --release --no-default-features --features runtime-network,find-fd)
+          cargo +1.96.0 build "${common[@]}" --bin kujo --bin fd
+          cp target/release/{kujo,fd} "$RUNNER_TEMP/native-find-links/dynamic/"
+          for binary in kujo fd; do
+            cargo +1.96.0 rustc "${common[@]}" --bin "$binary" -- \
+              -C target-feature=+crt-static -C link-arg=-Wl,-z,pack-relative-relocs
+            built="target/release/$binary"
+            readelf -hW -lW -dW "$built" > "evidence/static-$binary-elf.txt"
+            grep -q 'Type:.*DYN' "evidence/static-$binary-elf.txt"
+            grep -q '(RELR)' "evidence/static-$binary-elf.txt"
+            if grep -qE '(^[[:space:]]+INTERP|\(NEEDED\))' "evidence/static-$binary-elf.txt"; then
+              echo "Experimental $binary still needs a dynamic interpreter or libraries"
+              exit 1
+            fi
+            cp "$built" "$RUNNER_TEMP/native-find-links/static/"
+          done
+          tar -czf "$RUNNER_TEMP/native-find-static.tar.gz" -C "$RUNNER_TEMP/native-find-links/static" .
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-find-static-pie-candidates
+          path: ${{ runner.temp }}/native-find-static.tar.gz
+          retention-days: 14
+      - name: Verify and compare both link configurations on output-producing searches
+        shell: bash
+        run: |
+          tools="$RUNNER_TEMP/native-find-links"
+          curl -fsSL --retry 3 -o "$tools/fd.tar.gz" https://github.com/sharkdp/fd/releases/download/v10.5.2/fd-v10.5.2-x86_64-unknown-linux-gnu.tar.gz
+          curl -fsSL --retry 3 -o "$tools/bfd.tar.gz" https://blood-lang.org/releases/bfd/v0.1.2/bfd-0.1.2-linux-x86_64-baseline.tar.gz
+          (
+            cd "$tools"
+            printf '%s\n' \
+              '985e24041e9ef6e9a38e9e088743405dde23d7220aa96740f091862167d9ff28  fd.tar.gz' \
+              '4db5411ac587ff0eb314d0e1d683ceca46796c8e52d0ea0df933fe425297690a  bfd.tar.gz' | sha256sum -c
+            tar -xzf fd.tar.gz --strip-components=1 fd-v10.5.2-x86_64-unknown-linux-gnu/fd
+            tar -xzf bfd.tar.gz bfd
+          )
+          python3 scripts/native_find_verify.py --kujo "$tools/static/kujo" \
+            --kujo-fd "$tools/static/fd" --fd "$tools/fd" --output evidence/fd-parity.json
+          cat > "$tools/reset-cache" <<'SCRIPT'
+          #!/bin/sh
+          set -eu
+          sync
+          printf '3\n' | sudo -n tee /proc/sys/vm/drop_caches >/dev/null
+          SCRIPT
+          chmod +x "$tools/reset-cache"
+          common=(--kujo "$tools/static/kujo" --kujo-fd "$tools/static/fd"
+                  --baseline-kujo "$tools/dynamic/kujo" --baseline-kujo-fd "$tools/dynamic/fd"
+                  --fd "$tools/fd" --bfd "$tools/bfd" --threads 1 8 --rounds 5)
+          python3 scripts/native_find_benchmark.py "${common[@]}" --corpus kujo-source src \
+            --generate "$tools/corpus" --entries 30000 --output evidence/warm.json
+          python3 scripts/native_find_benchmark.py "${common[@]}" --corpus kujo-source src \
+            --corpus generated-30000 "$tools/corpus" --cold-cache-command "$tools/reset-cache" \
+            --output evidence/cold.json
+          python3 scripts/native_find_benchmark.py "${common[@]}" --generate "$tools/million" \
+            --entries 1000000 --workload default --workload all --workload extension \
+            --workload traversal-only --output evidence/million-warm.json
+          status=0
+          python3 scripts/native_find_performance_gate.py evidence/{warm,cold,million-warm}.json \
+            | tee evidence/performance-gate.txt || status=$?
+          printf '%s\n' "$status" > evidence/performance-gate-status.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-find-static-pie-measurements
+          path: evidence/
+          retention-days: 14
+
+  run-on-ubuntu-22:
+    needs: link-experiment
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-find-static-pie-candidates
+          path: candidates
+      - name: Exercise the experimental binaries on the Linux release floor
+        shell: bash
+        run: |
+          mkdir -p evidence "$RUNNER_TEMP/native-find-static"
+          uname -a > evidence/runtime-host.txt
+          getconf GNU_LIBC_VERSION >> evidence/runtime-host.txt
+          tar -xzf candidates/native-find-static.tar.gz -C "$RUNNER_TEMP/native-find-static"
+          cd "${GITHUB_WORKSPACE}"
+          bin="$RUNNER_TEMP/native-find-static"
+          {
+            "$bin/kujo" --version
+            "$bin/kujo" find -j1 -t f -e rs . src
+            "$bin/fd" -j1 -t f -e rs . src
+            "$bin/kujo" run --untrusted --allow-fs-read examples/native_find_workspace.kujo
+            "$bin/kujo" run --interpreter --untrusted --allow-fs-read examples/native_find_workspace.kujo
+          } > evidence/runtime-smoke.txt
+          grep -q file_type evidence/runtime-smoke.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-find-static-pie-ubuntu-22
+          path: evidence/
+          retention-days: 14
