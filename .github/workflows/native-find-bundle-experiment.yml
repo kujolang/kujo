@@ -15,10 +15,13 @@ on:
     branches: [codex/native-find]
     paths:
       - '.github/workflows/native-find-bundle-experiment.yml'
+      - 'scripts/native_find_*.py'
       - 'benchmarks/native-find/bundled-linux/**'
       - 'benchmarks/native-find/linux_measure.c'
       - 'benchmarks/native-find/linux_packed_linker.sh'
       - 'src/find/**'
+      - 'src/search/walk.rs'
+      - 'vendor/globset-*/**'
       - 'vendor/ignore-*/**'
 
 permissions:
