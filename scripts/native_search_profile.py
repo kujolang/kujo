@@ -15,7 +15,7 @@ import time
 from native_search_verify import corpus
 
 
-def run(command, destination, *, trace=None, stdin_path=os.devnull):
+def run(command, destination, *, trace=None, stdin_path=os.devnull, status=0):
     call = command
     if trace is not None:
         call = ["strace", "-qq", "-f", "-c", "-o", str(trace), "--", *command]
@@ -23,11 +23,12 @@ def run(command, destination, *, trace=None, stdin_path=os.devnull):
         started = time.perf_counter_ns()
         result = subprocess.run(
             call, stdin=stdin, stdout=out, stderr=subprocess.PIPE,
-            timeout=30, check=True,
+            timeout=30, check=False,
         )
         elapsed = time.perf_counter_ns() - started
-    if result.stderr:
-        raise RuntimeError(result.stderr.decode(errors="replace"))
+    if result.returncode != status or result.stderr:
+        raise RuntimeError(f"{command[0]} exited {result.returncode}: "
+                           f"{result.stderr.decode(errors='replace')}")
     return elapsed
 
 
@@ -35,11 +36,12 @@ def main():
     kujo, blood, output = map(Path, sys.argv[1:])
     binaries = {"kujo-rg": kujo.resolve(), "bgrep": blood.resolve()}
     with tempfile.TemporaryDirectory(prefix="kujo-search-profile-") as temp:
-        _, stdin_file = corpus(Path(temp))
-        profile(binaries, output, stdin_file)
+        tree, stdin_file = corpus(Path(temp))
+        startup_file = sorted(tree.glob("scope-*/*.txt"))[0]
+        profile(binaries, output, startup_file, stdin_file)
 
 
-def profile(binaries, output, stdin_file):
+def profile(binaries, output, startup_file, stdin_file):
     scenarios = {
         f"{mode}{suffix}": [*limits, option, "fn ", "src"]
         for mode, option in (("filenames", "-Fl"), ("output", "-F"))
@@ -49,6 +51,7 @@ def profile(binaries, output, stdin_file):
             ("-no-ignore", ["--no-ignore"]),
         )
     }
+    scenarios["startup"] = ["-F", "absent", str(startup_file)]
     scenarios["standard-input"] = ["-Fc", "KUJO_SEARCH_NEEDLE", "-"]
     rng = random.Random(431)
     report = {
@@ -62,12 +65,13 @@ def profile(binaries, output, stdin_file):
     }
     for scenario, args in scenarios.items():
         stdin_path = stdin_file if scenario == "standard-input" else os.devnull
+        status = 1 if scenario == "startup" else 0
         samples = {name: [] for name in binaries}
         expected = None
         for name, tool in binaries.items():
             destination = output / f"{scenario}.stdout"
             summary = output / f"{scenario}-{name}.strace.txt"
-            run([tool, *args], destination, trace=summary, stdin_path=stdin_path)
+            run([tool, *args], destination, trace=summary, stdin_path=stdin_path, status=status)
             records = sorted(destination.read_bytes().splitlines(keepends=True))
             if expected is not None and records != expected:
                 raise RuntimeError(f"{scenario}: records differ for {name}")
@@ -76,7 +80,7 @@ def profile(binaries, output, stdin_file):
             order = list(binaries.items())
             rng.shuffle(order)
             for name, tool in order:
-                elapsed = run([tool, *args], destination, stdin_path=stdin_path)
+                elapsed = run([tool, *args], destination, stdin_path=stdin_path, status=status)
                 if trial >= 2:
                     samples[name].append(elapsed)
         destination.unlink()
