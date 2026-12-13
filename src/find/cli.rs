@@ -2,6 +2,7 @@ use super::{
     visit_cli, Case, Diagnostic, Discovery, Entry, ErrorCode, Kind, Options, PatternKind, Size,
 };
 use clap::{Parser, ValueEnum};
+use lexopt::Arg;
 use serde_json::json;
 use std::{
     ffi::OsString,
@@ -15,21 +16,23 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-#[derive(Clone, Copy, Debug, ValueEnum)]
+#[derive(Clone, Copy, Debug, Default, ValueEnum)]
 enum Prefix {
+    #[default]
     Auto,
     Always,
     Never,
 }
 
-#[derive(Clone, Copy, Debug, ValueEnum)]
+#[derive(Clone, Copy, Debug, Default, ValueEnum)]
 enum Color {
+    #[default]
     Auto,
     Always,
     Never,
 }
 
-#[derive(Debug, Parser)]
+#[derive(Debug, Default, Parser)]
 #[command(disable_version_flag = true, about = "Discover files and directories")]
 struct Args {
     /// Search expression. An empty expression matches all names.
@@ -222,6 +225,107 @@ fn parse_time(input: &str) -> Result<SystemTime, String> {
         .map_err(|err| err.to_string())
 }
 
+// Ordinary searches use the same lean token reader as native grep.
+// Clap handles help, diagnostics and options outside this subset.
+fn parse_simple(args: &[OsString]) -> Option<Args> {
+    let mut parsed = Args::default();
+    let mut parser = lexopt::Parser::from_args(args.iter().cloned());
+    while let Some(arg) = parser.next().ok()? {
+        match arg {
+            Arg::Value(value) => {
+                if parsed.pattern.is_none() {
+                    parsed.pattern = Some(value.into_string().ok()?);
+                } else if value.is_empty() {
+                    return None;
+                } else {
+                    parsed.roots.push(value.into());
+                }
+            }
+            Arg::Short(short) => apply_simple(short_flag(short)?, &mut parser, &mut parsed)?,
+            Arg::Long(name) => {
+                let name = name.to_owned();
+                apply_simple(&name, &mut parser, &mut parsed)?;
+            }
+        }
+    }
+    let modes = u8::from(parsed.glob) + u8::from(parsed.fixed_strings) + u8::from(parsed.regex);
+    (modes <= 1
+        && !(parsed.case_sensitive && parsed.ignore_case)
+        && !(parsed.quiet && parsed.print0))
+        .then_some(parsed)
+}
+
+fn short_flag(flag: char) -> Option<&'static str> {
+    Some(match flag {
+        'g' => "glob",
+        'F' => "fixed-strings",
+        's' => "case-sensitive",
+        'i' => "ignore-case",
+        'H' => "hidden",
+        'I' => "no-ignore",
+        'u' => "unrestricted",
+        'L' => "follow",
+        'p' => "full-path",
+        'a' => "absolute-path",
+        'E' => "exclude",
+        'e' => "extension",
+        't' => "type",
+        'S' => "size",
+        'd' => "max-depth",
+        'j' => "threads",
+        '0' => "print0",
+        'q' => "quiet",
+        _ => return None,
+    })
+}
+
+fn apply_simple(name: &str, parser: &mut lexopt::Parser, args: &mut Args) -> Option<()> {
+    let mut value = || {
+        let value = parser.value().ok()?.into_string().ok()?;
+        (name == "size" || !value.starts_with('-')).then_some(value)
+    };
+    let flag = match name {
+        "glob" => &mut args.glob,
+        "regex" => &mut args.regex,
+        "fixed-strings" => &mut args.fixed_strings,
+        "case-sensitive" => &mut args.case_sensitive,
+        "ignore-case" => &mut args.ignore_case,
+        "hidden" => &mut args.hidden,
+        "no-ignore" => &mut args.no_ignore,
+        "no-ignore-vcs" => &mut args.no_ignore_vcs,
+        "no-require-git" => &mut args.no_require_git,
+        "unrestricted" => &mut args.unrestricted,
+        "follow" => &mut args.follow,
+        "full-path" => &mut args.full_path,
+        "absolute-path" => &mut args.absolute_path,
+        "print0" => &mut args.print0,
+        "quiet" | "has-results" => &mut args.quiet,
+        "sort" => &mut args.sort,
+        _ => {
+            match name {
+                "and" => args.and.push(value()?),
+                "exclude" => args.exclude.push(value()?),
+                "extension" => args.extension.push(value()?),
+                "type" => args.kinds.push(parse_type(&value()?).ok()?),
+                "size" => args.size.push(parse_size(&value()?).ok()?),
+                "max-depth" if args.max_depth.is_none() => {
+                    args.max_depth = Some(value()?.parse().ok()?);
+                }
+                "threads" if args.threads.is_none() => {
+                    let threads = value()?.parse().ok()?;
+                    if !(1..=32).contains(&threads) {
+                        return None;
+                    }
+                    args.threads = Some(threads);
+                }
+                _ => return None,
+            }
+            return Some(());
+        }
+    };
+    (!std::mem::replace(flag, true)).then_some(())
+}
+
 pub fn cli(args: impl IntoIterator<Item = OsString>, name: &'static str) -> ExitCode {
     let mut args = args.into_iter();
     let first = args.next();
@@ -231,7 +335,9 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &'static str) -> Exit
     }
     let args: Vec<_> = first.into_iter().chain(second).chain(args).collect();
     let json_errors = args.iter().take_while(|arg| *arg != "--").any(|arg| arg == "--json");
-    let parsed = Args::try_parse_from(std::iter::once(OsString::from(name)).chain(args));
+    let parsed = parse_simple(&args)
+        .map(Ok)
+        .unwrap_or_else(|| Args::try_parse_from(std::iter::once(OsString::from(name)).chain(args)));
     let args = match parsed {
         Ok(parsed) => parsed,
         Err(error) => {
@@ -668,5 +774,96 @@ fn execution_path(path: &Path) -> OsString {
         Path::new(".").join(path).into_os_string()
     } else {
         path.as_os_str().to_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn simple_search_parser_matches_clap_and_defers_conflicts() {
+        for input in [
+            vec![],
+            vec!["-j1", "-u", "-t", "f", "-S", "+1b", "-e", "rs", "", "-0", "."],
+            vec!["--threads=4", "-Hip", "--extension=.rs", "--and", "mod", ".", "src"],
+            vec!["-F", "-0", "--", "-dash", "dir with spaces"],
+            vec!["--has-results", "--no-ignore-vcs", "ready", "."],
+        ] {
+            let input = input.into_iter().map(OsString::from).collect::<Vec<_>>();
+            let fast = parse_simple(&input).unwrap();
+            let canonical =
+                Args::try_parse_from(std::iter::once(OsString::from("fd")).chain(input)).unwrap();
+            assert_eq!(format!("{fast:?}"), format!("{canonical:?}"));
+        }
+        for input in [
+            vec!["-q", "-0"],
+            vec!["--help"],
+            vec!["--json"],
+            vec!["--max-results", "5"],
+            vec!["-F", "-g"],
+            vec!["-j0"],
+            vec!["-H", "-H"],
+            vec!["--sort=true"],
+        ] {
+            let input = input.into_iter().map(OsString::from).collect::<Vec<_>>();
+            assert!(parse_simple(&input).is_none(), "{input:?}");
+        }
+    }
+
+    #[test]
+    fn every_accepted_shortcut_matches_the_canonical_parser() {
+        let tokens = [
+            "-H",
+            "--hidden",
+            "--sort=",
+            "--quiet",
+            "-u",
+            "-0",
+            "-j2",
+            "-j",
+            "8",
+            "--threads=1",
+            "-d3",
+            "--max-depth",
+            "-S",
+            "-1b",
+            "+1b",
+            "-t=f",
+            "--type",
+            "f",
+            "-e",
+            ".rs",
+            "--extension=rs",
+            "-g",
+            "-F",
+            "-i",
+            "-s",
+            "--and",
+            "--",
+            "-",
+            "foo",
+            "src",
+            "",
+            "--json",
+            "--help",
+            "--size=-2k",
+        ];
+        let mut state = 51u64;
+        for round in 0..3000 {
+            let input = (0..1 + round % 8)
+                .map(|_| {
+                    state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+                    OsString::from(tokens[(state >> 32) as usize % tokens.len()])
+                })
+                .collect::<Vec<_>>();
+            if let Some(fast) = parse_simple(&input) {
+                let canonical = Args::try_parse_from(
+                    std::iter::once(OsString::from("fd")).chain(input.iter().cloned()),
+                )
+                .unwrap_or_else(|error| panic!("shortcut accepted {input:?}: {error}"));
+                assert_eq!(format!("{fast:?}"), format!("{canonical:?}"), "{input:?}");
+            }
+        }
     }
 }
