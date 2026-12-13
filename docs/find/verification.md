@@ -689,3 +689,9 @@ loss against its prior revision on the flat ignore-filter case. The
 candidate passed 356 glob matcher tests and 96 fd differential checks.
 The [local report](evidence/blood-parity/local-lazy-dfa-warm.json) includes
 all output checks and samples.
+
+In the [follow-up symbolized profile](evidence/blood-parity/glob-edge-runtime/local-symbolized-lazy-dfa-profile.txt),
+the determinization routines each fell below the 0.5% reporting threshold.
+The dynamic loader and page faults accounted for the largest individual
+sample groups. All 49,500 output records matched the reference across
+300 invocations.

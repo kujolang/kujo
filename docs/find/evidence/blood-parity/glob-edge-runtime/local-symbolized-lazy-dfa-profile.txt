@@ -1,0 +1,44 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+# comm: fd-symbols-lazy
+#
+# Total Lost Samples: 0
+#
+# Samples: 4K of event 'task-clock'
+# Event count (approx.): 1219500000
+#
+# Overhead  Shared Object  Symbol  IPC  [IPC Coverage]
+# ........  ....................  ...................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................  ....................
+#
+  4.78%  ld-linux-x86-64.so.2  [.] 0x000000000001a921  -  -
+  3.85%  [kernel.kallsyms]  [k] do_user_addr_fault  -  -
+  2.87%  [kernel.kallsyms]  [k] next_uptodate_folio  -  -
+  2.62%  ld-linux-x86-64.so.2  [.] 0x000000000001aa6c  -  -
+  2.44%  libgcc_s.so.1  [.] __cpu_indicator_init  -  -
+  2.40%  ld-linux-x86-64.so.2  [.] 0x000000000001a8d1  -  -
+  1.89%  [kernel.kallsyms]  [k] _raw_spin_unlock_irqrestore  -  -
+  1.78%  fd-symbols-lazy  [.] std_detect::detect::cache::detect_and_initialize  -  -
+  1.64%  fd-symbols-lazy  [.] ignore::gitignore::GitignoreBuilder::add_open_file  -  -
+  1.52%  [kernel.kallsyms]  [k] kernel_init_pages  -  -
+  1.25%  fd-symbols-lazy  [.] ignore::walk::Worker::run_one  -  -
+  1.11%  [kernel.kallsyms]  [k] do_syscall_64  -  -
+  0.94%  ld-linux-x86-64.so.2  [.] 0x0000000000010e81  -  -
+  0.86%  [kernel.kallsyms]  [k] __rmqueue_pcplist  -  -
+  0.80%  [kernel.kallsyms]  [k] copy_mc_enhanced_fast_string  -  -
+  0.78%  ld-linux-x86-64.so.2  [.] 0x000000000001a44b  -  -
+  0.76%  libc.so.6  [.] cfree  -  -
+  0.70%  fd-symbols-lazy  [.] <core::str::pattern::CharSearcher as core::str::pattern::Searcher>::next_match  -  -
+  0.68%  [kernel.kallsyms]  [k] _raw_spin_lock  -  -
+  0.64%  ld-linux-x86-64.so.2  [.] 0x0000000000010e63  -  -
+  0.59%  fd-symbols-lazy  [.] regex_automata::hybrid::search::find_overlapping_fwd  -  -
+  0.59%  libc.so.6  [.] malloc  -  -
+  0.57%  [kernel.kallsyms]  [k] mas_walk  -  -
+  0.55%  fd-symbols-lazy  [.] ignore::walk::should_skip_entry  -  -
+  0.53%  [kernel.kallsyms]  [k] kmem_cache_alloc_noprof  -  -
+  0.51%  [kernel.kallsyms]  [k] __d_lookup_rcu  -  -
+  0.51%  [kernel.kallsyms]  [k] offset_readdir  -  -
+
+
+#
+# (Cannot load tips.txt file, please install perf!)
+#
