@@ -58,6 +58,8 @@ in the file-opening path.
 
 [Linux controls, raw traces, and isolated experiments](evidence/search-setup-output-profile.json)
 
+The [scoped ignore follow-up](scoped-ignore.md) measures filters for a single explicit subtree.
+
 ## Same-runner benchmarks
 
 The runner exposed 4 logical CPUs on an
