@@ -1,0 +1,12 @@
+# Kujo-maintained ignore patch
+
+Parallel traversal parks idle workers on a condition variable. Work
+publication and batch steals share the idle lock with the final queue check.
+A worker can remove its own work without that lock. The last idle worker
+ends traversal after verifying that the queues are empty. Cancellation,
+visitor panics, and worker launch failures wake every parked worker.
+
+- Upstream release commit `669cb4c755db20b26c3af3d923c042ae224c7496`
+- Upstream source [crates/ignore](https://github.com/BurntSushi/ripgrep/tree/669cb4c755db20b26c3af3d923c042ae224c7496/crates/ignore)
+- Crates.io archive SHA-256 `df0a7d5f105e76bda602bed0a44af048542d3c9af12ec35aaf16f106c6f34270`
+- License and attribution in `COPYING`, `LICENSE-MIT`, and `UNLICENSE`
