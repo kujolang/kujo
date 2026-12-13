@@ -701,3 +701,15 @@ removed the shared `libgcc_s` dependency without requiring packed
 relocations. It passed 96 fd comparisons and won only six of 16 warmed
 comparisons against the existing lazy-DFA build. Both source-default rows
 regressed, so this linker change was dropped.
+
+The [lone-regex production-tree run](evidence/blood-parity/real-source-lone-regex-summary.json)
+won 58 of 72 warm and 36 of 72 cold comparisons. All search outputs matched.
+
+The packed lazy-DFA candidate won 52 of 72 in the separate
+[local v3 repeat](evidence/blood-parity/lazy-dfa-runtime/local-packed-v3-warm.json).
+It improved each of the four source-default medians against the earlier
+packed Kujo built at `bd9fc320` on the same guest. Blood led those four rows.
+Both Kujo commands won the generated default rows at one and eight workers.
+The lazy-DFA revision also passed all
+[14 Windows Find contracts](evidence/blood-parity/lazy-dfa-runtime/windows-runtime.txt),
+including directory replacement at descent and nested repository rules.
