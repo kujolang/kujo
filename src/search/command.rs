@@ -1204,7 +1204,12 @@ fn search_file(
                 } else {
                     matched_lines
                 };
-                writeln!(out, "{count}")?;
+                let mut digits = itoa::Buffer::new();
+                out.write_record([
+                    digits.format(count).as_bytes(),
+                    summary_terminator(config),
+                    &[],
+                ])?;
             }
             Output::FilesWithMatches | Output::FilesWithoutMatch if found => {
                 write_path(out, file, config, format.color)?
@@ -1348,13 +1353,29 @@ fn path_bytes<'a>(file: &'a SearchFile, config: &Config) -> Cow<'a, [u8]> {
     }
 }
 
+fn summary_terminator(config: &Config) -> &'static [u8] {
+    if config.null_data {
+        b"\0"
+    } else if config.crlf {
+        b"\r\n"
+    } else {
+        b"\n"
+    }
+}
+
 fn write_path(
     out: &mut impl RecordWrite,
     file: &SearchFile,
     config: &Config,
     color: bool,
 ) -> io::Result<()> {
-    let terminator: &[u8] = if config.null { b"\0" } else { b"\n" };
+    let terminator: &[u8] = if config.null {
+        b"\0"
+    } else if config.action == Action::Search {
+        summary_terminator(config)
+    } else {
+        b"\n"
+    };
     if !color {
         return out.write_record([&path_bytes(file, config), terminator, &[]]);
     }
