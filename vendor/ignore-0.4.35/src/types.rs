@@ -84,12 +84,9 @@ assert!(matcher.matched("y.cpp", false).is_whitelist());
 ```
 */
 
-use std::{collections::HashMap, path::Path, sync::Arc};
+use std::{collections::HashMap, path::Path};
 
-use {
-    globset::{GlobBuilder, GlobSet, GlobSetBuilder},
-    regex_automata::util::pool::Pool,
-};
+use globset::{Candidate, GlobBuilder, GlobSet, GlobSetBuilder};
 
 use crate::{Error, Match, default_types::DEFAULT_TYPES, pathutil::file_name};
 
@@ -176,8 +173,6 @@ pub struct Types {
     glob_to_selection: Vec<(usize, usize)>,
     /// The set of all glob selections, used for actual matching.
     set: GlobSet,
-    /// Temporary storage for globs that match.
-    matches: Arc<Pool<Vec<usize>>>,
 }
 
 /// Indicates the type of a selection for a particular file type.
@@ -231,9 +226,6 @@ impl Types {
             has_selected: false,
             glob_to_selection: vec![],
             set: GlobSetBuilder::new().build().unwrap(),
-            matches: Arc::new(Pool::with_available_parallelism_capacity(
-                || vec![],
-            )),
         }
     }
 
@@ -281,10 +273,8 @@ impl Types {
                 return Match::None;
             }
         };
-        let mut matches = self.matches.get();
-        self.set.matches_into(name, &mut *matches);
-        // The highest precedent match is the last one.
-        if let Some(&i) = matches.last() {
+        let candidate = Candidate::new(&name);
+        if let Some(i) = self.set.last_candidate_match(&candidate, |_| true) {
             let (isel, _) = self.glob_to_selection[i];
             let sel = &self.selections[isel];
             let glob = Glob(GlobInner::Matched { def: sel.inner() });
@@ -359,9 +349,6 @@ impl TypesBuilder {
             has_selected,
             glob_to_selection,
             set,
-            matches: Arc::new(Pool::with_available_parallelism_capacity(
-                || vec![],
-            )),
         })
     }
 
