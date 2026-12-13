@@ -726,3 +726,10 @@ wins. It passed 192 fd differential checks and the VM, interpreter and
 native grep smoke checks. Warm `kujo run --help` took 17.93 ms, compared
 with 1.93 ms for ordinary Kujo on the same host. The ordinary release
 continues to use its existing layout.
+
+In the local loader diagnostic, glibc recorded 71,633 unpacked relative
+relocations for ordinary `kujo`, 11,370 for ordinary Kujo `fd`, and 1,205
+for Blood bfd v3. The comparison used the exact hosted binaries with
+`LD_DEBUG=statistics` across five invocations per executable. These
+[loader statistics](evidence/blood-parity/lazy-dfa-runtime/)
+are diagnostic and do not count toward the timing gate.
