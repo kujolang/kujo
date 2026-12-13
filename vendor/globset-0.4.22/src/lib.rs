@@ -464,14 +464,33 @@ impl GlobSet {
         into: &mut Vec<usize>,
     ) {
         into.clear();
-        if self.is_empty() {
-            return;
-        }
-        for strat in &self.strats {
-            strat.matches_into(path, into);
-        }
+        self.visit_candidate_matches(path, |index| into.push(index));
         into.sort();
         into.dedup();
+    }
+
+    /// Finds the highest matching pattern index accepted by the predicate.
+    ///
+    /// Use this when later patterns take precedence and the complete list
+    /// of matching patterns is not needed.
+    pub fn last_candidate_match(
+        &self,
+        path: &Candidate<'_>,
+        mut accept: impl FnMut(usize) -> bool,
+    ) -> Option<usize> {
+        let mut found = None;
+        self.visit_candidate_matches(path, |index| {
+            if found.is_none_or(|prior| index > prior) && accept(index) {
+                found = Some(index);
+            }
+        });
+        found
+    }
+
+    fn visit_candidate_matches(&self, path: &Candidate<'_>, mut visit: impl FnMut(usize)) {
+        for strategy in &self.strats {
+            strategy.visit_matches(path, &mut visit);
+        }
     }
 
     /// Builds a new matcher from a collection of Glob patterns.
@@ -765,30 +784,32 @@ impl GlobSetMatchStrategy {
         }
     }
 
-    fn matches_into(
+    fn visit_matches(
         &self,
         candidate: &Candidate<'_>,
-        matches: &mut Vec<usize>,
+        visit: &mut impl FnMut(usize),
     ) {
         use self::GlobSetMatchStrategy::*;
         match *self {
             Literal(ref s) => {
-                s.matches_into(candidate.path.as_bytes(), matches)
+                s.visit_matches(candidate.path.as_bytes(), visit)
             }
             BasenameLiteral(ref s) => {
                 if !candidate.basename.is_empty() {
-                    s.matches_into(candidate.basename.as_bytes(), matches);
+                    s.visit_matches(candidate.basename.as_bytes(), visit);
                 }
             }
-            Extension(ref s) => s.matches_into(candidate, matches),
-            Prefix(ref s) => s.matches_into(candidate, matches),
-            Suffix(ref s) => s.matches_into(candidate, matches),
-            RequiredExtension(ref s) => s.matches_into(candidate, matches),
-            Regex(ref s) => s.matches_into(candidate, matches),
+            Extension(ref s) => s.visit_matches(candidate, visit),
+            Prefix(ref s) => s.visit_matches(candidate, visit),
+            Suffix(ref s) => s.visit_matches(candidate, visit),
+            RequiredExtension(ref s) => s.visit_matches(candidate, visit),
+            Regex(ref s) => s.visit_matches(candidate, visit),
             Wildcard(ref globs) => {
-                matches.extend(globs.iter().filter_map(|(i, glob)| {
-                    glob.is_match(candidate).then_some(*i)
-                }));
+                for (index, glob) in globs {
+                    if glob.is_match(candidate) {
+                        visit(*index);
+                    }
+                }
             }
         }
     }
@@ -842,12 +863,12 @@ impl LiteralStrategy {
     }
 
     #[inline(never)]
-    fn matches_into(&self, path: &[u8], matches: &mut Vec<usize>) {
+    fn visit_matches(&self, path: &[u8], visit: &mut impl FnMut(usize)) {
         if !self.may_match_length(path.len()) {
             return;
         }
         if let Some(hits) = self.literals.get(path) {
-            matches.extend(hits);
+            hits.iter().copied().for_each(visit);
         }
     }
 
@@ -881,16 +902,16 @@ impl ExtensionStrategy {
     }
 
     #[inline(never)]
-    fn matches_into(
+    fn visit_matches(
         &self,
         candidate: &Candidate<'_>,
-        matches: &mut Vec<usize>,
+        visit: &mut impl FnMut(usize),
     ) {
         if candidate.ext.is_empty() {
             return;
         }
         if let Some(hits) = self.0.get(candidate.ext.as_bytes()) {
-            matches.extend(hits);
+            hits.iter().copied().for_each(visit);
         }
     }
 }
@@ -926,15 +947,15 @@ impl PrefixStrategy {
         count == self.map.len()
     }
 
-    fn matches_into(
+    fn visit_matches(
         &self,
         candidate: &Candidate<'_>,
-        matches: &mut Vec<usize>,
+        visit: &mut impl FnMut(usize),
     ) {
         let path = candidate.path_prefix(self.longest);
         for m in self.matcher.find_overlapping_iter(path) {
             if m.start() == 0 {
-                matches.push(self.map[m.pattern()]);
+                visit(self.map[m.pattern()]);
             }
         }
     }
@@ -971,15 +992,15 @@ impl SuffixStrategy {
         count == self.map.len()
     }
 
-    fn matches_into(
+    fn visit_matches(
         &self,
         candidate: &Candidate<'_>,
-        matches: &mut Vec<usize>,
+        visit: &mut impl FnMut(usize),
     ) {
         let path = candidate.path_suffix(self.longest);
         for m in self.matcher.find_overlapping_iter(path) {
             if m.end() == path.len() {
-                matches.push(self.map[m.pattern()]);
+                visit(self.map[m.pattern()]);
             }
         }
     }
@@ -1025,10 +1046,10 @@ impl RequiredExtensionStrategy {
     }
 
     #[inline(never)]
-    fn matches_into(
+    fn visit_matches(
         &self,
         candidate: &Candidate<'_>,
-        matches: &mut Vec<usize>,
+        visit: &mut impl FnMut(usize),
     ) {
         if candidate.ext.is_empty() {
             return;
@@ -1036,7 +1057,7 @@ impl RequiredExtensionStrategy {
         if let Some(patterns) = self.0.get(candidate.ext.as_bytes()) {
             for &(global_index, ref pattern) in patterns {
                 if pattern.is_match(candidate) {
-                    matches.push(global_index);
+                    visit(global_index);
                 }
             }
         }
@@ -1092,14 +1113,14 @@ impl RegexSetStrategy {
         patset.is_full()
     }
 
-    fn matches_into(
+    fn visit_matches(
         &self,
         candidate: &Candidate<'_>,
-        matches: &mut Vec<usize>,
+        visit: &mut impl FnMut(usize),
     ) {
         let patset = self.find_matches(candidate);
         for i in patset.iter() {
-            matches.push(self.map[i]);
+            visit(self.map[i]);
         }
         PoolGuard::put(patset);
     }

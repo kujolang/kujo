@@ -14,10 +14,7 @@ use std::{
     sync::Arc,
 };
 
-use {
-    globset::{Candidate, GlobBuilder, GlobSet, GlobSetBuilder},
-    regex_automata::util::pool::Pool,
-};
+use globset::{Candidate, GlobBuilder, GlobSet, GlobSetBuilder};
 
 use crate::{
     Error, Match, PartialErrorBuilder,
@@ -79,7 +76,6 @@ pub struct Gitignore {
     globs: Vec<Glob>,
     num_ignores: u64,
     num_whitelists: u64,
-    matches: Option<Arc<Pool<Vec<usize>>>>,
 }
 
 impl Gitignore {
@@ -156,7 +152,6 @@ impl Gitignore {
             globs: vec![],
             num_ignores: 0,
             num_whitelists: 0,
-            matches: None,
         }
     }
 
@@ -277,21 +272,15 @@ impl Gitignore {
         if self.is_empty() {
             return Match::None;
         }
-        let path = path.as_ref();
-        let mut matches = self.matches.as_ref().unwrap().get();
-        let candidate = Candidate::new(path);
-        self.set.matches_candidate_into(&candidate, &mut *matches);
-        for &i in matches.iter().rev() {
-            let glob = &self.globs[i];
-            if !glob.is_only_dir() || is_dir {
-                return if glob.is_whitelist() {
-                    Match::Whitelist(glob)
-                } else {
-                    Match::Ignore(glob)
-                };
-            }
-        }
-        Match::None
+        let candidate = Candidate::new(path.as_ref());
+        let Some(index) = self
+            .set
+            .last_candidate_match(&candidate, |index| is_dir || !self.globs[index].is_only_dir())
+        else {
+            return Match::None;
+        };
+        let glob = &self.globs[index];
+        if glob.is_whitelist() { Match::Whitelist(glob) } else { Match::Ignore(glob) }
     }
 
     /// Strips the given path such that it's suitable for matching with this
@@ -433,9 +422,6 @@ impl GitignoreBuilder {
             num_ignores: (globs.len() - nwhite) as u64,
             num_whitelists: nwhite as u64,
             globs,
-            matches: Some(Arc::new(
-                Pool::with_available_parallelism_capacity(|| vec![]),
-            )),
         })
     }
 
@@ -822,6 +808,20 @@ mod tests {
         let mut builder = GitignoreBuilder::new(root);
         builder.add_str(None, s).unwrap();
         builder.build().unwrap()
+    }
+
+    #[test]
+    fn last_applicable_rule_wins_across_match_strategies() {
+        let gi = gi_from_str(
+            ".",
+            "*.rs\n!keep.rs\n/keep.rs/\n**/keep.r?\n!keep.rs/\n",
+        );
+        assert!(gi.matched("keep.rs", false).is_ignore());
+        assert!(gi.matched("keep.rs", true).is_whitelist());
+
+        let gi = gi_from_str(".", "*.rs\n!keep.rs\n/keep.rs/\n");
+        assert!(gi.matched("keep.rs", false).is_whitelist());
+        assert!(gi.matched("keep.rs", true).is_ignore());
     }
 
     #[test]
