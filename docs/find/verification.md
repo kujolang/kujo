@@ -457,3 +457,31 @@ and Linux passed the open-anchor rename test. The ordinary binaries lost
 123 of 160 Blood comparisons. See the [Linux](evidence/blood-parity/parent-rules-runtime/linux-runtime.txt)
 and [Windows](evidence/blood-parity/parent-rules-runtime/windows-runtime.txt)
 test transcripts and the [strict gate](evidence/blood-parity/parent-rules-runtime/unbundled-performance-gate.txt).
+
+### Matcher pools and monolithic packing
+
+The [explicit matcher-pool trial](https://github.com/kujolang/kujo/actions/runs/49165097229)
+at `a6a20a79` raised the best bundled result to 116 of 160 output-verified
+wins against Blood bfd. Both binaries won every million-entry comparison.
+The small matrices recorded 65 of 72 warm and 35 of 72 cold wins. Default
+ignore-aware searches remained the largest warm loss. The
+[report](evidence/blood-parity/packed-regex-pools/summary.json) includes
+all rows and 192 passing fd comparisons.
+
+The [packed monolithic trial](https://github.com/kujolang/kujo/actions/runs/49165433402)
+at `702ae2a1` kept the entire runtime linked into each executable.
+It won 62 of 160 comparisons against Blood bfd, including 16 of 16
+million-entry comparisons. Monolithic packing kept warm `kujo run --help`
+within 0.01 ms of the ordinary build and reduced `kujo` from 30.10 MB to
+28.44 MB. The [raw reports](evidence/blood-parity/packed-monolithic/summary.json)
+include the losses and 192 passing fd comparisons.
+
+### Linux kernel and Kubernetes source trees
+
+The [real-tree job](https://github.com/kujolang/kujo/actions/runs/49163301661)
+at `d9103db0` tested the same packed binaries on Linux 6.12 and
+Kubernetes v1.32.0 on a separate Linux x64 host. All search outputs
+matched upstream fd and Blood bfd. Kujo won 62 of 72 warm and 39 of 72 cold
+comparisons. Default ignore-aware traversal lost on both trees in the
+warm run. Cold first match, metadata and other workload losses are retained
+in the [real-tree matrices](evidence/blood-parity/real-source-trees/summary.json).
