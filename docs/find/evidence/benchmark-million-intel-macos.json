@@ -1,0 +1,100 @@
+{
+  "platform": "macOS-26.6.2-x86_64-i386-64bit",
+  "cache": "warm after verification",
+  "cache_command": null,
+  "binary_bytes": {
+    "kujo_fd": 4415608,
+    "fd": 3252896,
+    "find": 170864
+  },
+  "comparators": {
+    "kujo_fd": "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+    "fd": "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+    "find": "/usr/bin/find"
+  },
+  "notes": [
+    "Peak RSS for sorted pipelines is OS shell rusage.",
+    "Quiet first-match approximates traversal and matching without output.",
+    "For allocator profiling, run the recorded exact command under heaptrack, Instruments Allocations, or another platform profiler outside timed runs."
+  ],
+  "reports": [
+    {
+      "corpus": "synthetic-million",
+      "path": "/Volumes/SourceFollowup/native-find-corpus/million",
+      "threads": 8,
+      "workload": "all",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 4.067531749999034,
+            "cpu_user_s": 3.25814,
+            "cpu_sys_s": 7.782526,
+            "peak_rss_bytes": 3641344,
+            "results_per_second": 245850.32433987453
+          },
+          "samples": [
+            {
+              "wall_s": 4.067531749999034,
+              "cpu_user_s": 3.25814,
+              "cpu_sys_s": 7.782526,
+              "peak_rss_bytes": 3641344
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 5.280539381987182,
+            "cpu_user_s": 3.611329,
+            "cpu_sys_s": 7.817132,
+            "peak_rss_bytes": 8511488,
+            "results_per_second": 189375.3512020351
+          },
+          "samples": [
+            {
+              "wall_s": 5.280539381987182,
+              "cpu_user_s": 3.611329,
+              "cpu_sys_s": 7.817132,
+              "peak_rss_bytes": 8511488
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    }
+  ],
+  "complete": true
+}
