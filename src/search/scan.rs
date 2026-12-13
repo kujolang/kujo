@@ -926,11 +926,11 @@ pub(super) fn scan_count(
                     let mut count = 0;
                     let mut cursor = match &matcher.engine {
                         Engine::Regex { prefixes: Some(LiteralFinder::Single(prefix)), .. }
-                            if complete.len() >= 4096 =>
+                            if complete.len() >= 4096 && stats.matched_lines != 0 =>
                         {
-                            // This regex has no assertions and every match
-                            // starts with this literal. Skip large unmatched
-                            // regions before borrowing the regex cache.
+                            // A file with no verified matches stays on the
+                            // regex engine's own prefilter. Once it hits,
+                            // skip later blocks missing the required prefix.
                             prefix.find(complete).unwrap_or(complete.len())
                         }
                         _ => 0,
