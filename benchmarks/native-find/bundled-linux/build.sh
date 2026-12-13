@@ -22,19 +22,7 @@ if [[ ${KUJO_FIND_PACKED_LAUNCHERS:-0} == 1 ]]; then
   # Keep the normal release configuration independent of this link experiment.
   # GCC's unwind archive replaces the dynamically loaded libgcc_s in the
   # launchers. The embedded runtimes retain their normal dependencies.
-  gcc_dir=$(dirname "$(cc -print-libgcc-file-name)")
-  test -r "$gcc_dir/libgcc.a"
-  test -r "$gcc_dir/libgcc_eh.a"
-  mkdir -p "$output/launcher-link"
-  printf 'GROUP ( "%s/libgcc_eh.a" "%s/libgcc.a" )\n' "$gcc_dir" "$gcc_dir" \
-    > "$output/launcher-link/libgcc_s.so"
-  cat > "$output/launcher-link/cc" <<'LINKER'
-#!/usr/bin/env bash
-set -eu
-exec cc -L"$KUJO_FIND_LAUNCHER_LINK_DIR" "$@"
-LINKER
-  chmod +x "$output/launcher-link/cc"
-  export KUJO_FIND_LAUNCHER_LINK_DIR="$output/launcher-link"
+  bash benchmarks/native-find/linux_packed_linker.sh "$output/launcher-link"
   for name in kujo fd; do
     target="$name-bundle-experiment"
     cargo rustc "${common[@]}" --bin "$target" -- \
