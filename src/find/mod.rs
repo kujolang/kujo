@@ -19,7 +19,7 @@ use std::{
 
 use cap_std::fs::Metadata;
 use globset::{GlobBuilder, GlobMatcher};
-use ignore::{DirEntry, WalkBuilder, WalkState};
+use ignore::{DirEntry, WalkBuilder, WalkParallel, WalkState};
 use regex::bytes::{Regex, RegexBuilder, RegexSet, RegexSetBuilder};
 use serde::Serialize;
 
@@ -61,7 +61,6 @@ pub enum Kind {
 }
 
 impl Kind {
-    #[cfg(not(target_os = "linux"))]
     fn of(kind: fs::FileType) -> Self {
         if kind.is_file() {
             return Self::File;
@@ -89,6 +88,21 @@ impl Kind {
             }
         }
         Self::Other
+    }
+
+    #[cfg(target_os = "linux")]
+    fn of_linux(kind: rustix::fs::FileType) -> Self {
+        use rustix::fs::FileType;
+        match kind {
+            FileType::RegularFile => Self::File,
+            FileType::Directory => Self::Directory,
+            FileType::Symlink => Self::Symlink,
+            FileType::Socket => Self::Socket,
+            FileType::Fifo => Self::Pipe,
+            FileType::BlockDevice => Self::BlockDevice,
+            FileType::CharacterDevice => Self::CharDevice,
+            _ => Self::Other,
+        }
     }
 
     pub fn as_str(self) -> &'static str {
@@ -456,25 +470,26 @@ impl Filter {
 
     fn select(&self, entry: DirEntry) -> Result<Option<Entry>, Diagnostic> {
         #[cfg(target_os = "linux")]
-        let kind = entry.linux_file_type().map(|kind| {
-            use rustix::fs::FileType;
-            match kind {
-                FileType::RegularFile => Kind::File,
-                FileType::Directory => Kind::Directory,
-                FileType::Symlink => Kind::Symlink,
-                FileType::Socket => Kind::Socket,
-                FileType::Fifo => Kind::Pipe,
-                FileType::BlockDevice => Kind::BlockDevice,
-                FileType::CharacterDevice => Kind::CharDevice,
-                _ => Kind::Other,
-            }
-        });
+        let kind =
+            entry.linux_file_type().map(Kind::of_linux).or_else(|| entry.file_type().map(Kind::of));
         #[cfg(not(target_os = "linux"))]
         let kind = entry.file_type().map(Kind::of);
         let Some(kind) = kind else { return Ok(None) };
         let depth = entry.depth();
         let symlink = entry.path_is_symlink();
         self.select_candidate(entry, depth, kind, symlink)
+    }
+
+    fn accepts_kind(&self, kind: Kind) -> bool {
+        self.options.kinds.is_empty() || self.options.kinds.contains(&kind)
+    }
+
+    fn accepts_extension(&self, basename: &OsStr) -> bool {
+        self.extensions.as_ref().is_none_or(|ext| ext.is_match(basename.as_encoded_bytes()))
+    }
+
+    fn accepts_pattern(&self, path: &OsStr) -> bool {
+        self.patterns.iter().all(|pattern| pattern.matches(path))
     }
 
     fn select_candidate(
@@ -488,13 +503,12 @@ impl Filter {
         if depth < options.min_depth || depth == 0 {
             return Ok(None);
         }
-        if !options.kinds.is_empty() && !options.kinds.contains(&kind) {
+        if !self.accepts_kind(kind) {
             return Ok(None);
         }
         let path = entry.path();
         let basename = || path.file_name().unwrap_or(path.as_os_str());
-        if self.extensions.as_ref().is_some_and(|ext| !ext.is_match(basename().as_encoded_bytes()))
-        {
+        if self.extensions.is_some() && !self.accepts_extension(basename()) {
             return Ok(None);
         }
         if !self.patterns.is_empty() {
@@ -507,7 +521,7 @@ impl Filter {
                 Some(_) => path.as_os_str(),
                 None => basename(),
             };
-            if !self.patterns.iter().all(|pattern| pattern.matches(target)) {
+            if !self.accepts_pattern(target) {
                 return Ok(None);
             }
         }
@@ -903,7 +917,7 @@ fn start_parallel(
         .name("kujo-find".into())
         .spawn(move || {
             builder.threads(threads).parallel_streaming(true);
-            visit_parallel(builder, &filter, || {
+            visit_parallel(builder.build_parallel(), &filter, || {
                 let mut output =
                     OutputBatch { sender: &sender, events: Vec::new(), capacity: batch };
                 move |event| output.push(event)
@@ -919,11 +933,11 @@ fn start_parallel(
 
 // Both the lazy API and the plain CLI use this same selection pipeline. The
 // caller chooses how to hand off accepted entries and diagnostics.
-fn visit_parallel<'a, V>(builder: WalkBuilder, filter: &'a Filter, mut sink: impl FnMut() -> V)
+fn visit_parallel<'a, V>(walk: WalkParallel, filter: &'a Filter, mut sink: impl FnMut() -> V)
 where
     V: FnMut(Event) -> bool + Send + 'a,
 {
-    builder.build_parallel().run(|| {
+    walk.run(|| {
         let mut output = sink();
         Box::new(move |result| {
             let entry = match result {
@@ -958,9 +972,22 @@ where
     validate(&options)?;
     let threads = options.threads;
     let (mut builder, options) = prepare_ambient(options, None)?;
-    let filter = Filter::compile(options)?;
-    builder.threads(threads).parallel_streaming(true);
-    visit_parallel(builder, &filter, sink);
+    let filter = Arc::new(Filter::compile(options)?);
+    let walk = builder.threads(threads).parallel_streaming(true).build_parallel();
+    #[cfg(target_os = "linux")]
+    let walk = {
+        let mut walk = walk;
+        if filter.extensions.is_some() || (filter.cwd.is_none() && !filter.patterns.is_empty()) {
+            let filter = Arc::clone(&filter);
+            walk.filter_linux_leaves(move |name, kind| {
+                filter.accepts_kind(Kind::of_linux(kind))
+                    && filter.accepts_extension(name)
+                    && (filter.cwd.is_some() || filter.accepts_pattern(name))
+            });
+        }
+        walk
+    };
+    visit_parallel(walk, &filter, sink);
     Ok(())
 }
 

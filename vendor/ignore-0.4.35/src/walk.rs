@@ -69,35 +69,13 @@ impl DirEntry {
         self.dent.file_type()
     }
 
-    /// Return the directory-entry type without fetching metadata on Linux.
+    /// Return the Linux type supplied by the directory record, when available.
     #[cfg(target_os = "linux")]
     pub fn linux_file_type(&self) -> Option<rustix::fs::FileType> {
-        use std::os::unix::fs::FileTypeExt;
-        use rustix::fs::FileType as Kind;
-
-        if let DirEntryInner::Raw(ref entry) = self.dent {
-            if let EntryType::Linux(kind) = entry.ty {
-                return Some(kind);
-            }
+        match &self.dent {
+            DirEntryInner::Raw(DirEntryRaw { ty: EntryType::Linux(kind), .. }) => Some(*kind),
+            _ => None,
         }
-        let kind = self.file_type()?;
-        Some(if kind.is_file() {
-            Kind::RegularFile
-        } else if kind.is_dir() {
-            Kind::Directory
-        } else if kind.is_symlink() {
-            Kind::Symlink
-        } else if kind.is_fifo() {
-            Kind::Fifo
-        } else if kind.is_socket() {
-            Kind::Socket
-        } else if kind.is_block_device() {
-            Kind::BlockDevice
-        } else if kind.is_char_device() {
-            Kind::CharacterDevice
-        } else {
-            Kind::Unknown
-        })
     }
 
     /// Return the file name of this entry.
@@ -835,6 +813,8 @@ impl WalkBuilder {
             filter: self.filter.clone(),
             stop: self.stop.clone(),
             keep_broken_links: self.keep_broken_links,
+            #[cfg(target_os = "linux")]
+            leaf_filter: None,
             streaming: self.streaming,
         }
     }
@@ -1604,10 +1584,26 @@ pub struct WalkParallel {
     filter: Option<Filter>,
     stop: Option<Stop>,
     keep_broken_links: bool,
+    #[cfg(target_os = "linux")]
+    leaf_filter: Option<LinuxLeafFilter>,
     streaming: bool,
 }
 
+#[cfg(target_os = "linux")]
+type LinuxLeafFilter = Arc<dyn Fn(&OsStr, rustix::fs::FileType) -> bool + Send + Sync>;
+
 impl WalkParallel {
+    /// Reject known Linux leaves before constructing an owned path. Directories,
+    /// links being followed, and entries of unknown type always reach normal
+    /// traversal and its diagnostics.
+    #[cfg(target_os = "linux")]
+    pub fn filter_linux_leaves(
+        &mut self,
+        filter: impl Fn(&OsStr, rustix::fs::FileType) -> bool + Send + Sync + 'static,
+    ) {
+        self.leaf_filter = Some(Arc::new(filter));
+    }
+
     /// Execute the parallel recursive directory iterator. `mkf` is called
     /// for each thread used for iteration. The function produced by `mkf`
     /// is then in turn called for each visited file path.
@@ -1707,6 +1703,8 @@ impl WalkParallel {
                 filter: self.filter.clone(),
                 stop: self.stop.clone(),
                 keep_broken_links: self.keep_broken_links,
+                #[cfg(target_os = "linux")]
+                leaf_filter: self.leaf_filter.clone(),
                 streaming: self.streaming,
             })
             .collect();
@@ -2000,6 +1998,8 @@ struct Worker<'s> {
     filter: Option<Filter>,
     stop: Option<Stop>,
     keep_broken_links: bool,
+    #[cfg(target_os = "linux")]
+    leaf_filter: Option<LinuxLeafFilter>,
     streaming: bool,
 }
 
@@ -2167,10 +2167,18 @@ impl<'s> Worker<'s> {
             if name == b"." || name == b".." {
                 continue;
             }
+            let name = OsStr::from_bytes(name);
+            let ty = entry.file_type();
+            if ty != FileType::Directory
+                && ty != FileType::Unknown
+                && !(self.follow_links && ty == FileType::Symlink)
+                && self.leaf_filter.as_ref().is_some_and(|matches| !matches(name, ty))
+            {
+                continue;
+            }
             let mut path = PathBuf::with_capacity(directory.as_os_str().len() + 1 + name.len());
             path.push(&directory);
-            path.push(OsStr::from_bytes(name));
-            let ty = entry.file_type();
+            path.push(name);
             let dent = if ty == FileType::Unknown {
                 match DirEntryRaw::from_symlink(depth + 1, &path) {
                     Ok(dent) => dent,
