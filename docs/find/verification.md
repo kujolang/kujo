@@ -65,6 +65,22 @@ python3 scripts/native_find_benchmark.py \
   --threads 1 8 --rounds 7 --output /tmp/native-find-benchmark.json
 ```
 
+The Blood acceptance gate checks each scenario and each Kujo executable.
+It requires equivalent verified output and a strictly lower median wall
+time than the pinned bfd. Ties and missing results fail the gate. Run it
+over all three qualification reports after the benchmark run.
+
+```sh
+python3 scripts/native_find_performance_gate.py qualification/linux-{warm,cold,million-warm}.json
+```
+
+The native Find qualification workflow uploads the full reports even when
+the performance gate fails. The Linux static PIE experiment evaluates the
+same executables built with a statically linked C runtime and packed relative
+relocations. Its Ubuntu 22.04 smoke uses the Linux release floor. Compare
+the experimental results with the default link configuration before
+changing the release build.
+
 Add `--macos-allocations /tmp/macos_allocations.dylib` on macOS to capture
 allocator request counts and requested bytes in separate untimed trials.
 On Linux, use a profiler such as heaptrack with the same argv recorded in
