@@ -11,11 +11,17 @@ fi
 common=(--locked --release --no-default-features)
 python3 - <<'PYTHON'
 from pathlib import Path
+import os
 
 launcher = Path("benchmarks/native-find/bundled-linux/launcher.rs").read_text()
 for name, fd_mode in (("kujo", "false"), ("fd", "true")):
+    source = launcher
+    if name == "kujo" and os.environ.get("KUJO_FIND_DEFER_GREP") == "1":
+        direct = 'return kujo::search::cli(args, "kujo grep")'
+        assert source.count(direct) == 1
+        source = source.replace(direct, "run_embedded_grep()")
     Path(f"src/bin/{name}-bundle-experiment.rs").write_text(
-        f"const FD_MODE: bool = {fd_mode};\n" + launcher
+        f"const FD_MODE: bool = {fd_mode};\n" + source
     )
 PYTHON
 if [[ ${KUJO_FIND_PACKED_LAUNCHERS:-0} == 1 ]]; then
@@ -72,6 +78,14 @@ pub extern "C" fn kujo_embedded_runtime_v1() {
 }
 
 {{FIND_ENTRY}}
+
+#[no_mangle]
+pub extern "C" fn kujo_embedded_grep_v1() -> u8 {
+    let status = search::cli(std::env::args_os().skip(2), "kujo grep");
+    (0..=u8::MAX)
+        .find(|code| std::process::ExitCode::from(*code) == status)
+        .unwrap_or(6)
+}
 
 fn runtime_main() {
 ''' + marker)

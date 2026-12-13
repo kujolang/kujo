@@ -40,6 +40,14 @@ fn run_find(args: impl Iterator<Item = std::ffi::OsString>, name: &'static str) 
     Ok(entry(u8::from(FD_MODE)))
 }
 
+#[allow(dead_code)]
+fn run_embedded_grep() -> io::Result<u8> {
+    let entry = runtime_symbol(c"kujo_embedded_grep_v1")?;
+    // SAFETY: the bundle exports the selected entry with this C ABI.
+    let entry = unsafe { std::mem::transmute::<*mut c_void, extern "C" fn() -> u8>(entry) };
+    Ok(entry())
+}
+
 fn run_runtime() -> io::Result<u8> {
     let entry = runtime_symbol(c"kujo_embedded_runtime_v1")?;
     // SAFETY: this name is exported by the bundled runtime with this C ABI.

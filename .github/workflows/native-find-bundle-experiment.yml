@@ -7,6 +7,10 @@ on:
         description: Use packed relocations and static GNU unwind code in the launchers
         type: boolean
         default: true
+      defer_grep:
+        description: Resolve native grep from the embedded runtime
+        type: boolean
+        default: true
   push:
     branches: [codex/native-find]
     paths:
@@ -32,11 +36,13 @@ jobs:
         shell: bash
         env:
           KUJO_FIND_PACKED_LAUNCHERS: ${{ (github.event_name == 'push' || inputs.packed_launchers) && '1' || '0' }}
+          KUJO_FIND_DEFER_GREP: ${{ (github.event_name == 'push' || inputs.defer_grep) && '1' || '0' }}
         run: |
           mkdir -p evidence "$RUNNER_TEMP/native-find-bundle"
           cc -O2 -Wall -Wextra -Werror -static -o "$RUNNER_TEMP/native-find-bundle/linux-measure" benchmarks/native-find/linux_measure.c
           git rev-parse HEAD > evidence/revision.txt
           printf '%s\n' "$KUJO_FIND_PACKED_LAUNCHERS" > evidence/packed-launchers.txt
+          printf '%s\n' "$KUJO_FIND_DEFER_GREP" > evidence/defer-grep.txt
           cc --version > evidence/c-compiler.txt
           uname -a > evidence/host.txt
           lscpu >> evidence/host.txt
@@ -62,7 +68,17 @@ jobs:
           "$tools/monolithic-fd" --help > "$tools/monolithic-fd-help.txt"
           cmp evidence/kujo-find-help.txt "$tools/monolithic-find-help.txt"
           cmp evidence/fd-help.txt "$tools/monolithic-fd-help.txt"
-          "$tools/kujo" grep -l 'pub fn' src/find/ -g '*.rs' > evidence/grep.txt
+          for binary in kujo monolithic-kujo; do
+            "$tools/$binary" grep -j1 -l 'pub fn' src/find/ -g '*.rs' | LC_ALL=C sort > "evidence/$binary.grep.txt"
+            for pattern in '^__KUJO_NO_MATCH__$' '('; do
+              status=0
+              "$tools/$binary" grep -j1 -q "$pattern" src/find/ 2>"$tools/$binary.grep-status.txt" || status=$?
+              expected=1
+              if [[ "$pattern" == '(' ]]; then expected=2; fi
+              test "$status" -eq "$expected"
+            done
+          done
+          cmp evidence/{kujo,monolithic-kujo}.grep.txt
           for binary in kujo monolithic-kujo; do
             "$tools/$binary" run --untrusted --allow-fs-read examples/native_find_workspace.kujo \
               > "evidence/$binary.vm.txt"
@@ -115,6 +131,9 @@ jobs:
               "$tools/linux-measure" "$PWD" "$tools/help-output.txt" "$tools/$binary" run --help \
                 >> "evidence/$binary.runtime-help-warm.jsonl"
               cmp evidence/runtime-help.txt "$tools/help-output.txt"
+              "$tools/linux-measure" "$PWD" "$tools/grep-output.txt" "$tools/$binary" grep \
+                -j1 -l 'pub fn' src/find/ -g '*.rs' >> "evidence/$binary.grep-warm.jsonl"
+              LC_ALL=C sort "$tools/grep-output.txt" | cmp "evidence/$binary.grep.txt" -
             done
           done
           common=(--linux-measure "$tools/linux-measure"
