@@ -1193,12 +1193,19 @@ mod tests {
 
         std::fs::write(&path, b"x\na\0b\n").unwrap();
         let file = File::open(&path).unwrap();
-        let mut reader = AutoFileReader::new(&file, &mut buffer, true).unwrap();
+        let mut reader = AutoFileReader::new(&file, &mut buffer, false).unwrap();
         assert_eq!(reader.fill_buf().unwrap(), b"x\na");
         reader.consume(BOM_PROBE);
         assert_eq!(reader.fill_buf().unwrap(), b"\0b\n");
         reader.consume(3);
         assert!(reader.fill_buf().unwrap().is_empty());
+
+        std::fs::write(&path, b"abc\0b\n").unwrap();
+        let file = File::open(&path).unwrap();
+        let mut implicit = AutoFileReader::new(&file, &mut buffer, false).unwrap();
+        assert_eq!(implicit.fill_buf().unwrap(), b"abc\0b\n");
+        let mut converting = AutoFileReader::new(&file, &mut buffer, true).unwrap();
+        assert_eq!(converting.fill_buf().unwrap(), b"abc");
 
         let first = vec![b'a'; BUFFER_CAPACITY + BOM_PROBE];
         std::fs::write(&path, &first).unwrap();

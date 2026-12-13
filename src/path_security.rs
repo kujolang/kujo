@@ -278,6 +278,39 @@ mod tests {
     use super::*;
 
     #[test]
+    fn validated_regular_input_returns_descriptor_and_length() {
+        use std::io::Read;
+
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("input");
+        std::fs::File::create(&path).unwrap();
+        assert_eq!(open_regular_file_with_len(&path).unwrap().1, 0);
+        std::fs::write(&path, b"search input").unwrap();
+        #[cfg(unix)]
+        let path = {
+            let link = directory.path().join("link");
+            std::os::unix::fs::symlink(&path, &link).unwrap();
+            link
+        };
+        let (mut opened, length) = open_regular_file_with_len(&path).unwrap();
+        let mut input = Vec::new();
+        opened.read_to_end(&mut input).unwrap();
+        assert_eq!(input, b"search input");
+        assert_eq!(length, input.len() as u64);
+        assert_eq!(
+            open_regular_file_with_len(directory.path().join("missing").as_path())
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::NotFound
+        );
+        #[cfg(unix)]
+        assert_eq!(
+            open_regular_file_with_len(directory.path()).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+    }
+
+    #[test]
     fn sanitize_relative_path_rejects_parent_traversal() {
         let err = sanitize_relative_path("../escape.txt", "archive entry")
             .expect_err("expected parent traversal path to be rejected");
