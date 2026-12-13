@@ -630,3 +630,20 @@ slightly slower in the four wider diagnostic comparisons. Each timed sample
 wrote its full output to a file, and every output hash matched fd and both
 Blood builds. See the [ignore-rule probe](evidence/blood-parity/local-lone-regex-filter-warm.json)
 and the [broader comparisons](evidence/blood-parity/local-lone-regex-warm.json).
+
+The [ordinary glob-edge qualification](evidence/blood-parity/glob-edge-runtime/summary.json)
+passed 19 Find and 23 grep contracts on Linux, including directory
+replacement and open-anchor rename. Both ordinary executables beat Blood
+on all 16 million-entry comparisons. They won 21 of 72 warm comparisons
+and 6 of 72 cold comparisons on the smaller corpora. All output checks
+passed, and the strict gate failed.
+
+The same packed binaries won 57 of 72 warm comparisons against the
+checksum-pinned x86-64-v3 Blood release on a Linux guest. Both binaries beat
+it on the generated 100,000-entry default searches with one and eight
+workers. Both lost the source-tree default searches. The
+[v3 diagnostic](evidence/blood-parity/glob-edge-runtime/local-packed-v3-warm.json)
+used seven rounds with equivalent output and is separate from hosted
+cold-cache qualification. The lone-regex revision separately passed
+[14 Windows Find contracts](evidence/blood-parity/glob-edge-runtime/windows-lone-regex-runtime.txt),
+including directory replacement and nested repository rules.
