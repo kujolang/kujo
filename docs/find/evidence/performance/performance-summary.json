@@ -1,0 +1,176 @@
+{
+  "linux-warm.json": {
+    "search_scenarios": 32,
+    "startup_scenarios": 4,
+    "search_against_bfd": {
+      "kujo": {
+        "wins": 1,
+        "ties": 0,
+        "losses": 31,
+        "median_ratio": 1.7092959456938965
+      },
+      "kujo_fd": {
+        "wins": 5,
+        "ties": 0,
+        "losses": 27,
+        "median_ratio": 1.1504845092131109
+      }
+    },
+    "search_against_previous": {
+      "kujo": {
+        "wins": 28,
+        "ties": 0,
+        "losses": 4,
+        "median_ratio": 0.861480380665327
+      },
+      "kujo_fd": {
+        "wins": 30,
+        "ties": 0,
+        "losses": 2,
+        "median_ratio": 0.848247452833508
+      }
+    },
+    "startup_kujo_source": {
+      "kujo": 0.0016329800000676187,
+      "kujo_fd": 0.0008615319998170889,
+      "bfd": 0.0007072729999890726,
+      "baseline_kujo": 0.0016382690000682487
+    }
+  },
+  "linux-cold.json": {
+    "search_scenarios": 32,
+    "startup_scenarios": 4,
+    "search_against_bfd": {
+      "kujo": {
+        "wins": 0,
+        "ties": 0,
+        "losses": 32,
+        "median_ratio": 2.2362594303949406
+      },
+      "kujo_fd": {
+        "wins": 0,
+        "ties": 0,
+        "losses": 32,
+        "median_ratio": 1.1603836173811035
+      }
+    },
+    "search_against_previous": {
+      "kujo": {
+        "wins": 29,
+        "ties": 0,
+        "losses": 3,
+        "median_ratio": 0.9601037295145955
+      },
+      "kujo_fd": {
+        "wins": 29,
+        "ties": 0,
+        "losses": 3,
+        "median_ratio": 0.9513995711705632
+      }
+    },
+    "startup_kujo_source": {
+      "kujo": 0.02220740500001739,
+      "kujo_fd": 0.009946760000048016,
+      "bfd": 0.0077792059998955665,
+      "baseline_kujo": 0.02307929099993089
+    }
+  },
+  "linux-million-warm.json": {
+    "search_scenarios": 8,
+    "startup_scenarios": 0,
+    "search_against_bfd": {
+      "kujo": {
+        "wins": 3,
+        "ties": 0,
+        "losses": 5,
+        "median_ratio": 1.044286868790456
+      },
+      "kujo_fd": {
+        "wins": 3,
+        "ties": 0,
+        "losses": 5,
+        "median_ratio": 1.0296990737763205
+      }
+    },
+    "search_against_previous": {
+      "kujo": {
+        "wins": 7,
+        "ties": 0,
+        "losses": 1,
+        "median_ratio": 0.6152927574785303
+      },
+      "kujo_fd": {
+        "wins": 7,
+        "ties": 0,
+        "losses": 1,
+        "median_ratio": 0.6150938374961006
+      }
+    },
+    "million_rows": [
+      {
+        "threads": 1,
+        "workload": "default",
+        "kujo": 0.18051229700017757,
+        "kujo_fd": 0.2446860539998852,
+        "bfd": 0.08240178899995954,
+        "baseline_kujo": 0.15761999900018964
+      },
+      {
+        "threads": 1,
+        "workload": "all",
+        "kujo": 0.37584271700006866,
+        "kujo_fd": 0.36765578099993945,
+        "bfd": 0.364540487000113,
+        "baseline_kujo": 0.5388636610000503
+      },
+      {
+        "threads": 1,
+        "workload": "extension",
+        "kujo": 0.3561866219999956,
+        "kujo_fd": 0.35392423500002224,
+        "bfd": 0.3367973050001183,
+        "baseline_kujo": 0.5067092479998792
+      },
+      {
+        "threads": 1,
+        "workload": "traversal-only",
+        "kujo": 0.30269924100002754,
+        "kujo_fd": 0.30375565800000004,
+        "bfd": 0.34912598400001116,
+        "baseline_kujo": 0.47424864100003106
+      },
+      {
+        "threads": 8,
+        "workload": "default",
+        "kujo": 0.04077352199988127,
+        "kujo_fd": 0.0388103789998695,
+        "bfd": 0.03556815599995389,
+        "baseline_kujo": 0.10106872599999406
+      },
+      {
+        "threads": 8,
+        "workload": "all",
+        "kujo": 0.1490270879999116,
+        "kujo_fd": 0.14335983000000851,
+        "bfd": 0.15057761600019148,
+        "baseline_kujo": 0.34530072600000494
+      },
+      {
+        "threads": 8,
+        "workload": "extension",
+        "kujo": 0.15673019999985627,
+        "kujo_fd": 0.15564847399991777,
+        "bfd": 0.13753980599994975,
+        "baseline_kujo": 0.2646823029999723
+      },
+      {
+        "threads": 8,
+        "workload": "traversal-only",
+        "kujo": 0.11826395899993258,
+        "kujo_fd": 0.1184071899999708,
+        "bfd": 0.1398193429999992,
+        "baseline_kujo": 0.19966418600006364
+      }
+    ]
+  }
+}

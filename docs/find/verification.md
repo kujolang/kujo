@@ -173,8 +173,7 @@ executables emitted the same set of NUL-delimited paths for that case.
 
 ## Native Find performance follow-up
 
-Plain parallel output is rendered into bounded chunks per
-worker. The shared writer receives only complete records. Structured output,
+Plain output from streaming traversal is rendered into bounded chunks per worker. The shared writer receives only complete records. Structured output,
 command execution, confined traversal and searches with explicit limits use
 the existing discovery interface. Quiet searches without diagnostic output use
 one worker and stop on the first match within the configured depth.
@@ -184,5 +183,47 @@ uses recorded types when available. An unknown type still requires a metadata
 lookup. The Linux leaf prefilter rejects unmatched basenames before building
 a full path. The plain CLI returns each processed leaf's path storage to
 the walker for reuse. Directories and followed links go through the normal
-traversal. Ignore precedence, path encoding, and descriptor-relative
-confinement keep their existing contracts.
+traversal. Linux serial searches with ordinary traversal options stream
+through the same walker. At the streaming depth boundary, they continue
+through the existing serial iterator with inherited ignore rules and full
+depth. A dedicated CLI test checks ignored entries and depth filters across
+this boundary. Descriptor-relative confinement keeps its existing contract.
+
+[Hosted qualification run 49138770844](https://github.com/kujolang/kujo/actions/runs/49138770844)
+built both executables from `1c47c94e` and the previous qualification
+revision `7d1dcf87` on the same Ubuntu 24.04 x64 runner with Rust 1.96.0
+and the same release profile. Each result is the median of three timed
+trials. All listing outputs matched fd 10.5.2 before timing. Blood bfd
+0.1.2 and GNU find used equivalent options where supported. Cold trials
+used the [recorded cache reset](evidence/performance/cold-filesystem-cache.sh)
+before each measured command.
+
+| Search matrix | `kujo find` faster than previous Kujo | `kujo find` faster than Blood bfd |
+| --- | ---: | ---: |
+| [Warm source and 30,000-file tree](evidence/performance/linux-warm.json) | 28 of 32 | 1 of 32 |
+| [Cold source and 30,000-file tree](evidence/performance/linux-cold.json) | 29 of 32 | 0 of 32 |
+| [Warm million-file tree](evidence/performance/linux-million-warm.json) | 7 of 8 | 3 of 8 |
+
+| Million-file workload | Workers | Previous Kujo | `kujo find` | Blood bfd |
+| --- | ---: | ---: | ---: | ---: |
+| Complete listing | 8 | 345.30 ms | 149.03 ms | 150.58 ms |
+| Traversal and matching without results | 8 | 199.66 ms | 118.26 ms | 139.82 ms |
+| Traversal and matching without results | 1 | 474.25 ms | 302.70 ms | 349.13 ms |
+
+Blood still leads most smaller workloads and the cold search matrix.
+On the source corpus, `kujo find --version` took 22.21 ms from
+cold caches and `bfd --version` took 7.78 ms. Startup trials are reported separately
+from the search totals. The [machine-readable summary](evidence/performance/performance-summary.json)
+and full reports retain all losses, command lines, output hashes, wall and
+CPU samples, peak RSS and binary sizes.
+
+Linux passed 14 Find contracts and 23 grep contracts. Windows passed
+10 Find contracts. These runs preserved descriptor-relative directory
+replacement handling. An isolated Linux build of the final engine passed
+94 fd differential cases. The local macOS tests and Eval report capture
+additional checks run during the tuning pass.
+[Linux contracts](evidence/performance/linux-runtime.txt) ·
+[Windows contracts](evidence/performance/windows-runtime.txt) ·
+[Linux fd differential](evidence/performance/linux-isolated-fd-parity.json) ·
+[macOS contracts](evidence/performance/macos-contracts.txt) ·
+[Eval](evidence/performance/eval.txt)
