@@ -154,6 +154,9 @@ def examples():
         Case("explicit-files", ("--files", "--sort=path", "src")),
         Case("ignore-precedence", ("--files", "--sort=path", ".")),
         Case("ignore-required-extension", ("--files", "--sort=path", ".extension-ignores")),
+        Case("serial-ignore-small", ("-j1", "--files", ".serial-ignores/small"), unordered_separator=b"\n"),
+        Case("serial-ignore-wide", ("-j1", "--files", ".serial-ignores/wide"), unordered_separator=b"\n"),
+        Case("serial-ignore-case-alias", ("-j1", "-Fl", "TODO", ".serial-ignores/case-alias"), unordered_separator=b"\n"),
         Case("ignore-no-vcs", ("--files", "--sort=path", "--no-ignore-vcs", "src")),
         Case("ignore-no-parent", ("--files", "--sort=path", "--no-ignore-parent", "src")),
         Case("ignore-overrides", ("--files", "--sort=path", "--no-ignore", "--ignore-dot", "src")),
@@ -310,6 +313,13 @@ def write_fixture(root):
     long_filenames.mkdir()
     for index in range(640):
         (long_filenames / f"{index:04d}-{'path' * 29}.txt").touch()
+    for scope, total in (("small", 4), ("wide", 70), ("case-alias", 4)):
+        directory = root / ".serial-ignores" / scope
+        directory.mkdir(parents=True)
+        rule = ".IGNORE" if scope == "case-alias" else ".ignore"
+        (directory / rule).write_text("entry-003.kujo\n", encoding="utf-8")
+        for index in range(total):
+            (directory / f"entry-{index:03}.kujo").write_bytes(b"TODO\n")
     (root / ".timestamps").mkdir()
     for name, accessed, modified in (("early", 1_700_000_004, 1_700_000_001), ("late", 1_700_000_003, 1_700_000_002)):
         path = root / ".timestamps" / name
