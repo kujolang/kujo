@@ -664,7 +664,8 @@ impl<'a> GlobBuilder<'a> {
         let mut p = Parser {
             glob: &self.glob,
             alternates_stack: Vec::new(),
-            branches: vec![Tokens::default()],
+            root: Tokens(Vec::with_capacity(self.glob.len().min(64))),
+            branches: Vec::new(),
             chars: self.glob.chars().peekable(),
             prev: None,
             cur: None,
@@ -672,23 +673,17 @@ impl<'a> GlobBuilder<'a> {
             opts: &self.opts,
         };
         p.parse()?;
-        if p.branches.is_empty() {
-            // OK because of how the branches/alternate_stack are managed.
-            // If we end up here, then there *must* be a bug in the parser
-            // somewhere.
-            unreachable!()
-        } else if p.branches.len() > 1 {
+        if !p.branches.is_empty() {
             Err(Error {
                 glob: Some(self.glob.to_string()),
                 kind: ErrorKind::UnclosedAlternates,
             })
         } else {
-            let tokens = p.branches.pop().unwrap();
             Ok(Glob {
                 glob: self.glob.to_string(),
                 re: OnceLock::new(),
                 opts: self.opts,
-                tokens,
+                tokens: p.root,
             })
         }
     }
@@ -894,8 +889,9 @@ struct Parser<'a> {
     glob: &'a str,
     /// Marks the index in `stack` where the alternation started.
     alternates_stack: Vec<usize>,
-    /// The set of active alternation branches being parsed.
-    /// Tokens are added to the end of the last one.
+    /// Tokens outside alternations never need a branch allocation.
+    root: Tokens,
+    /// Active alternation branches. Tokens are added to the last one.
     branches: Vec<Tokens>,
     /// A character iterator over the glob pattern to parse.
     chars: std::iter::Peekable<std::str::Chars<'a>>,
@@ -924,14 +920,14 @@ impl<'a> Parser<'a> {
     fn parse(&mut self) -> Result<(), Error> {
         while let Some(c) = self.bump() {
             match c {
-                '?' => self.push_token(Token::Any)?,
-                '*' => self.parse_star()?,
+                '?' => self.push_token(Token::Any),
+                '*' => self.parse_star(),
                 '[' if !self.found_unclosed_class => self.parse_class()?,
                 '{' => self.push_alternate()?,
                 '}' => self.pop_alternate()?,
-                ',' => self.parse_comma()?,
+                ',' => self.parse_comma(),
                 '\\' => self.parse_backslash()?,
-                c => self.push_token(Token::Literal(c))?,
+                c => self.push_token(Token::Literal(c)),
             }
         }
         Ok(())
@@ -956,81 +952,63 @@ impl<'a> Parser<'a> {
         };
         assert!(start <= self.branches.len());
         let alts = Token::Alternates(self.branches.drain(start..).collect());
-        self.push_token(alts)?;
+        self.push_token(alts);
         Ok(())
     }
 
-    fn push_token(&mut self, tok: Token) -> Result<(), Error> {
-        if let Some(ref mut pat) = self.branches.last_mut() {
-            return Ok(pat.push(tok));
-        }
-        Err(self.error(ErrorKind::UnopenedAlternates))
+    fn tokens(&mut self) -> &mut Tokens {
+        self.branches.last_mut().unwrap_or(&mut self.root)
     }
 
-    fn pop_token(&mut self) -> Result<Token, Error> {
-        if let Some(ref mut pat) = self.branches.last_mut() {
-            return Ok(pat.pop().unwrap());
-        }
-        Err(self.error(ErrorKind::UnopenedAlternates))
+    fn push_token(&mut self, token: Token) {
+        self.tokens().push(token);
     }
 
-    fn have_tokens(&self) -> Result<bool, Error> {
-        match self.branches.last() {
-            None => Err(self.error(ErrorKind::UnopenedAlternates)),
-            Some(ref pat) => Ok(!pat.is_empty()),
-        }
-    }
-
-    fn parse_comma(&mut self) -> Result<(), Error> {
-        // If we aren't inside a group alternation, then don't
-        // treat commas specially. Otherwise, we need to start
-        // a new alternate branch.
+    fn parse_comma(&mut self) {
         if self.alternates_stack.is_empty() {
-            self.push_token(Token::Literal(','))
+            self.push_token(Token::Literal(','));
         } else {
-            Ok(self.branches.push(Tokens::default()))
+            self.branches.push(Tokens::default());
         }
     }
 
     fn parse_backslash(&mut self) -> Result<(), Error> {
-        if self.opts.backslash_escape {
-            match self.bump() {
-                None => Err(self.error(ErrorKind::DanglingEscape)),
-                Some(c) => self.push_token(Token::Literal(c)),
-            }
+        let literal = if self.opts.backslash_escape {
+            self.bump().ok_or_else(|| self.error(ErrorKind::DanglingEscape))?
         } else if is_separator('\\') {
-            // Normalize all patterns to use / as a separator.
-            self.push_token(Token::Literal('/'))
+            '/'
         } else {
-            self.push_token(Token::Literal('\\'))
-        }
+            '\\'
+        };
+        self.push_token(Token::Literal(literal));
+        Ok(())
     }
 
-    fn parse_star(&mut self) -> Result<(), Error> {
+    fn parse_star(&mut self) {
         let prev = self.prev;
         if self.peek() != Some('*') {
-            self.push_token(Token::ZeroOrMore)?;
-            return Ok(());
+            self.push_token(Token::ZeroOrMore);
+            return;
         }
         assert!(self.bump() == Some('*'));
-        if !self.have_tokens()? {
+        if self.tokens().is_empty() {
             if !self.peek().map_or(true, is_separator) {
-                self.push_token(Token::ZeroOrMore)?;
-                self.push_token(Token::ZeroOrMore)?;
+                self.push_token(Token::ZeroOrMore);
+                self.push_token(Token::ZeroOrMore);
             } else {
-                self.push_token(Token::RecursivePrefix)?;
+                self.push_token(Token::RecursivePrefix);
                 assert!(self.bump().map_or(true, is_separator));
             }
-            return Ok(());
+            return;
         }
 
         if !prev.map(is_separator).unwrap_or(false) {
-            if self.branches.len() <= 1
+            if self.branches.is_empty()
                 || (prev != Some(',') && prev != Some('{'))
             {
-                self.push_token(Token::ZeroOrMore)?;
-                self.push_token(Token::ZeroOrMore)?;
-                return Ok(());
+                self.push_token(Token::ZeroOrMore);
+                self.push_token(Token::ZeroOrMore);
+                return;
             }
         }
         let is_suffix = match self.peek() {
@@ -1038,33 +1016,32 @@ impl<'a> Parser<'a> {
                 assert!(self.bump().is_none());
                 true
             }
-            Some(',') | Some('}') if self.branches.len() >= 2 => true,
+            Some(',') | Some('}') if !self.branches.is_empty() => true,
             Some(c) if is_separator(c) => {
                 assert!(self.bump().map(is_separator).unwrap_or(false));
                 false
             }
             _ => {
-                self.push_token(Token::ZeroOrMore)?;
-                self.push_token(Token::ZeroOrMore)?;
-                return Ok(());
+                self.push_token(Token::ZeroOrMore);
+                self.push_token(Token::ZeroOrMore);
+                return;
             }
         };
-        match self.pop_token()? {
+        match self.tokens().pop().unwrap() {
             Token::RecursivePrefix => {
-                self.push_token(Token::RecursivePrefix)?;
+                self.push_token(Token::RecursivePrefix);
             }
             Token::RecursiveSuffix => {
-                self.push_token(Token::RecursiveSuffix)?;
+                self.push_token(Token::RecursiveSuffix);
             }
             _ => {
                 if is_suffix {
-                    self.push_token(Token::RecursiveSuffix)?;
+                    self.push_token(Token::RecursiveSuffix);
                 } else {
-                    self.push_token(Token::RecursiveZeroOrMore)?;
+                    self.push_token(Token::RecursiveZeroOrMore);
                 }
             }
         }
-        Ok(())
     }
 
     fn parse_class(&mut self) -> Result<(), Error> {
@@ -1107,7 +1084,8 @@ impl<'a> Parser<'a> {
                     self.prev = saved_prev;
                     self.found_unclosed_class = true;
 
-                    self.push_token(Token::Literal('['))
+                    self.push_token(Token::Literal('['));
+                    Ok(())
                 } else {
                     Err(self.error(ErrorKind::UnclosedClass))
                 };
@@ -1169,7 +1147,8 @@ impl<'a> Parser<'a> {
             // it as a literal.
             ranges.push(('-', '-'));
         }
-        self.push_token(Token::Class { negated, ranges })
+        self.push_token(Token::Class { negated, ranges });
+        Ok(())
     }
 
     /// Try to parse a POSIX character class like `[:space:]` inside a
