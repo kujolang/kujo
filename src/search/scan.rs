@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::io::{self, BufRead};
 use std::ops::{ControlFlow, Range};
 
@@ -62,6 +63,7 @@ pub(super) struct RegexLimits {
 enum LiteralFinder {
     Single(memmem::Finder<'static>),
     Dictionary(AhoCorasick),
+    EqualWidth(PrefixDictionary),
 }
 
 impl LiteralFinder {
@@ -71,7 +73,74 @@ impl LiteralFinder {
                 finder.find(input).map(|start| start..start + finder.needle().len())
             }
             Self::Dictionary(finder) => finder.find(input).map(|found| found.start()..found.end()),
+            Self::EqualWidth(finder) => finder.find(input, 0),
         }
+    }
+}
+
+/// Equal-width literals with a long shared byte prefix need only one
+/// prefix scan. Each candidate has a single possible end, so both span
+/// and leftmost-first precedence are the same as the general dictionary.
+#[derive(Clone, Debug)]
+struct PrefixDictionary {
+    prefix: memmem::Finder<'static>,
+    width: usize,
+    suffixes: HashSet<Box<[u8]>>,
+}
+
+impl PrefixDictionary {
+    fn new(patterns: &[String]) -> Option<Self> {
+        if patterns.len() < 32 {
+            return None;
+        }
+        let first = patterns.first()?.as_bytes();
+        let mut prefix_len = first.len();
+        for needle in &patterns[1..] {
+            if needle.len() != first.len() {
+                return None;
+            }
+            prefix_len = first[..prefix_len]
+                .iter()
+                .zip(needle.as_bytes())
+                .take_while(|(a, b)| a == b)
+                .count();
+            if prefix_len < 8 {
+                return None;
+            }
+        }
+        Some(Self {
+            prefix: memmem::Finder::new(&first[..prefix_len]).into_owned(),
+            width: first.len(),
+            suffixes: patterns
+                .iter()
+                .map(|needle| Box::from(&needle.as_bytes()[prefix_len..]))
+                .collect(),
+        })
+    }
+
+    fn find(&self, input: &[u8], mut position: usize) -> Option<Range<usize>> {
+        let last = input.len().checked_sub(self.width)?;
+        let prefix_len = self.prefix.needle().len();
+        while position <= last {
+            let end_of_prefixes = last + prefix_len;
+            let start = position + self.prefix.find(&input[position..end_of_prefixes])?;
+            let end = start + self.width;
+            if self.suffixes.contains(&input[start + prefix_len..end]) {
+                return Some(start..end);
+            }
+            // Prefixes can overlap. Retest one byte after the last candidate.
+            position = start + 1;
+        }
+        None
+    }
+
+    fn find_iter<'a>(&'a self, input: &'a [u8]) -> impl Iterator<Item = Range<usize>> + 'a {
+        let mut position = 0;
+        std::iter::from_fn(move || {
+            let found = self.find(input, position)?;
+            position = found.end;
+            Some(found)
+        })
     }
 }
 
@@ -171,12 +240,15 @@ impl Matcher {
                 [needle] => {
                     LiteralFinder::Single(memmem::Finder::new(needle.as_bytes()).into_owned())
                 }
-                _ => LiteralFinder::Dictionary(
-                    AhoCorasick::builder()
-                        .match_kind(MatchKind::LeftmostFirst)
-                        .build(patterns)
-                        .map_err(|error| error.to_string())?,
-                ),
+                _ => match PrefixDictionary::new(patterns) {
+                    Some(dictionary) => LiteralFinder::EqualWidth(dictionary),
+                    None => LiteralFinder::Dictionary(
+                        AhoCorasick::builder()
+                            .match_kind(MatchKind::LeftmostFirst)
+                            .build(patterns)
+                            .map_err(|error| error.to_string())?,
+                    ),
+                },
             };
             return Ok(Engine::Literals { matcher, matches_terminator });
         }
@@ -407,6 +479,7 @@ impl Matcher {
                     limit,
                     finder.find_iter(input).map(|matched| matched.start()..matched.end()),
                 ),
+                LiteralFinder::EqualWidth(finder) => extend(spans, limit, finder.find_iter(input)),
             },
             Engine::Regex { matcher, .. } => extend(
                 spans,
@@ -698,7 +771,7 @@ pub fn scan(
     if matcher.multiline {
         return scan_multiline(reader, matcher, options, visitor);
     }
-    scan_lines::<true, true>(reader, matcher, options, visitor)
+    scan_lines::<true, true, false>(reader, matcher, options, visitor, 0)
 }
 
 /// An internal CLI path for outputs that need record selection without spans
@@ -717,10 +790,31 @@ pub(super) fn scan_selection(
         return Ok(ScanStats::default());
     }
     if track_line_numbers {
-        scan_lines::<false, true>(reader, matcher, options, visitor)
+        scan_lines::<false, true, false>(reader, matcher, options, visitor, 0)
     } else {
-        scan_lines::<false, false>(reader, matcher, options, visitor)
+        scan_lines::<false, false, false>(reader, matcher, options, visitor, 0)
     }
+}
+
+/// Visit stretches of adjacent selected lines without copying their bytes.
+/// A multi-line stretch fits in the caller's output buffer. An individual
+/// long line still reaches the visitor intact.
+pub(super) fn scan_literal_runs(
+    reader: impl BufRead,
+    matcher: &Matcher,
+    options: &ScanOptions,
+    max_run_len: usize,
+    visitor: impl FnMut(Record<'_>) -> io::Result<ControlFlow<()>>,
+) -> io::Result<ScanStats> {
+    if !matches!(matcher.engine, Engine::Literals { .. })
+        || matcher.multiline
+        || options.invert
+        || options.max_matches.is_some()
+        || options.max_submatches_per_record.is_some()
+    {
+        return scan_selection(reader, matcher, options, false, visitor);
+    }
+    scan_lines::<false, false, true>(reader, matcher, options, visitor, max_run_len)
 }
 
 /// Count complete matched records without constructing a Record per line.
@@ -729,7 +823,7 @@ pub(super) fn scan_literal_count(
     matcher: &Matcher,
     options: &ScanOptions,
 ) -> io::Result<ScanStats> {
-    let Engine::Literals { matcher: LiteralFinder::Single(finder), .. } = &matcher.engine else {
+    let Engine::Literals { matcher: finder, .. } = &matcher.engine else {
         return scan_selection(reader, matcher, options, false, |_| Ok(ControlFlow::Continue(())));
     };
     if matcher.multiline
@@ -748,7 +842,7 @@ pub(super) fn scan_literal_count(
         let mut bytes = reader.fill_buf()?;
         let length = bytes.len();
         if length == 0 {
-            stats.matched_lines += u64::from(finder.find(&pending).is_some());
+            stats.matched_lines += u64::from(finder.first(&pending).is_some());
             stats.bytes += pending.len() as u64;
             return Ok(stats);
         }
@@ -765,7 +859,7 @@ pub(super) fn scan_literal_count(
                 continue;
             };
             pending.extend_from_slice(&bytes[..end]);
-            stats.matched_lines += u64::from(finder.find(&pending).is_some());
+            stats.matched_lines += u64::from(finder.first(&pending).is_some());
             stats.bytes += pending.len() as u64;
             pending.clear();
             bytes = &bytes[end..];
@@ -773,8 +867,8 @@ pub(super) fn scan_literal_count(
         if let Some(end) = memchr::memrchr(b'\n', bytes).map(|end| end + 1) {
             let complete = &bytes[..end];
             let mut cursor = 0;
-            while let Some(start) = finder.find(&complete[cursor..]) {
-                let hit = cursor + start;
+            while let Some(found) = finder.first(&complete[cursor..]) {
+                let hit = cursor + found.start;
                 let end = memchr(b'\n', &complete[hit..]).expect("complete record ends in newline");
                 stats.matched_lines += 1;
                 cursor = hit + end + 1;
@@ -787,11 +881,12 @@ pub(super) fn scan_literal_count(
     }
 }
 
-fn scan_lines<const COLLECT_SPANS: bool, const TRACK_LINE_NUMBERS: bool>(
+fn scan_lines<const COLLECT_SPANS: bool, const TRACK_LINE_NUMBERS: bool, const COALESCE: bool>(
     mut reader: impl BufRead,
     matcher: &Matcher,
     options: &ScanOptions,
     mut visitor: impl FnMut(Record<'_>) -> io::Result<ControlFlow<()>>,
+    max_run_len: usize,
 ) -> io::Result<ScanStats> {
     let classify = |bytes: &[u8], spans: &mut Vec<_>| -> io::Result<bool> {
         let bytes = content(bytes, options);
@@ -868,14 +963,38 @@ fn scan_lines<const COLLECT_SPANS: bool, const TRACK_LINE_NUMBERS: bool>(
             }
             let start = cursor;
             let mut misses = 0;
+            let mut run_start = None;
             for end in
                 memchr_iter(options.terminator, &buffer[start..]).map(|index| index + start + 1)
             {
                 let bytes = &buffer[cursor..end];
                 let matched = exact_hit || classify(bytes, &mut spans)?;
                 exact_hit = false;
-                if emit::<true>(bytes, &spans, matched, line, &mut stats, options, &mut visitor)?
-                    .is_break()
+                if COALESCE {
+                    if let Some(first) = run_start {
+                        if !matched || end - first > max_run_len {
+                            let offset = stats.bytes - (cursor - first) as u64;
+                            if emit_run(&buffer[first..cursor], offset, &mut visitor)?.is_break() {
+                                return Ok(stats);
+                            }
+                            run_start = None;
+                        }
+                    }
+                    if matched {
+                        run_start.get_or_insert(cursor);
+                        stats.matched_lines += 1;
+                    }
+                    stats.bytes += bytes.len() as u64;
+                } else if emit::<true>(
+                    bytes,
+                    &spans,
+                    matched,
+                    line,
+                    &mut stats,
+                    options,
+                    &mut visitor,
+                )?
+                .is_break()
                 {
                     return Ok(stats);
                 }
@@ -889,6 +1008,14 @@ fn scan_lines<const COLLECT_SPANS: bool, const TRACK_LINE_NUMBERS: bool>(
                     misses += 1;
                     if misses == misses_before_prefilter {
                         continue 'records;
+                    }
+                }
+            }
+            if COALESCE {
+                if let Some(first) = run_start {
+                    let offset = stats.bytes - (cursor - first) as u64;
+                    if emit_run(&buffer[first..cursor], offset, &mut visitor)?.is_break() {
+                        return Ok(stats);
                     }
                 }
             }
@@ -913,6 +1040,14 @@ fn scan_lines<const COLLECT_SPANS: bool, const TRACK_LINE_NUMBERS: bool>(
         reader.consume(length);
     }
     Ok(stats)
+}
+
+fn emit_run(
+    bytes: &[u8],
+    offset: u64,
+    visitor: &mut impl FnMut(Record<'_>) -> io::Result<ControlFlow<()>>,
+) -> io::Result<ControlFlow<()>> {
+    visitor(Record { line: 1, offset, bytes, matches: &[], selected: true })
 }
 
 fn emit<const SINGLE_LINE: bool>(
@@ -1012,31 +1147,56 @@ fn scan_multiline(
 mod prefix_tests {
 
     #[test]
+    fn shared_prefix_dictionary_preserves_overlapping_candidates_and_match_spans() {
+        let patterns: Vec<String> = (0..64).map(|suffix| format!("aaaaaaaa{suffix:02}")).collect();
+        let matcher = Matcher::compile(&patterns, &PatternOptions::default()).unwrap();
+        assert!(matches!(
+            matcher.engine,
+            Engine::Literals { matcher: LiteralFinder::EqualWidth(_), .. }
+        ));
+        let oracle =
+            AhoCorasick::builder().match_kind(MatchKind::LeftmostFirst).build(&patterns).unwrap();
+        let mut spans = Vec::new();
+        for input in
+            [&b"aaaaaaaaa12aaaaaaaa01\xffaaaaaaaa63"[..], b"aaaaaaaa99aaaaaaaa00", b"aaaaaaaa"]
+        {
+            matcher.matches(input, &mut spans, None).unwrap();
+            assert_eq!(
+                spans,
+                oracle.find_iter(input).map(|hit| hit.start()..hit.end()).collect::<Vec<_>>()
+            );
+        }
+    }
+
+    #[test]
     fn literal_count_matches_streaming_scan_across_record_boundaries() {
-        let matcher = Matcher::compile(&["need".into()], &PatternOptions::default()).unwrap();
-        for source in [
-            &b"need need need\nmiss\nneed\nlast need"[..],
-            &b"need\nother\0need\nneed"[..],
-            &b"miss without final newline"[..],
-        ] {
-            for capacity in 1..=source.len() {
-                for skip_binary in [false, true] {
-                    let options = ScanOptions {
-                        skip_binary,
-                        skip_unmatched_records: true,
-                        ..ScanOptions::default()
-                    };
-                    let reader = || std::io::BufReader::with_capacity(capacity, source);
-                    let expected = scan_selection(reader(), &matcher, &options, false, |_| {
-                        Ok(ControlFlow::Continue(()))
-                    })
-                    .unwrap();
-                    let actual = scan_literal_count(reader(), &matcher, &options).unwrap();
-                    assert_eq!(actual, expected, "capacity {capacity}, binary {skip_binary}");
+        for patterns in [vec!["need".into()], vec!["need".into(), "last".into()]] {
+            let matcher = Matcher::compile(&patterns, &PatternOptions::default()).unwrap();
+            for source in [
+                &b"need need need\nmiss\nneed\nlast need"[..],
+                &b"need\nother\0need\nneed"[..],
+                &b"miss without final newline"[..],
+            ] {
+                for capacity in 1..=source.len() {
+                    for skip_binary in [false, true] {
+                        let options = ScanOptions {
+                            skip_binary,
+                            skip_unmatched_records: true,
+                            ..ScanOptions::default()
+                        };
+                        let reader = || std::io::BufReader::with_capacity(capacity, source);
+                        let expected = scan_selection(reader(), &matcher, &options, false, |_| {
+                            Ok(ControlFlow::Continue(()))
+                        })
+                        .unwrap();
+                        let actual = scan_literal_count(reader(), &matcher, &options).unwrap();
+                        assert_eq!(actual, expected, "capacity {capacity}, binary {skip_binary}");
+                    }
                 }
             }
         }
     }
+
     use super::*;
     use std::io::BufReader;
 

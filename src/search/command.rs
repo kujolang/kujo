@@ -19,8 +19,8 @@ use serde_json::{json, Value};
 use super::args::{self, Action, BufferMode, Case, Config, Output, SortKey};
 use super::input;
 use super::scan::{
-    scan, scan_literal_count, scan_selection, MatchCase, Matcher, PatternOptions, Record,
-    RegexLimits, ScanOptions,
+    scan, scan_literal_count, scan_literal_runs, scan_selection, MatchCase, Matcher,
+    PatternOptions, Record, RegexLimits, ScanOptions,
 };
 use super::walk::{type_definitions, walk, walk_parallel, SearchFile, WalkDiagnostic, WalkOptions};
 use super::Context;
@@ -29,6 +29,7 @@ use super::{
     presentation::{self, Hyperlink},
 };
 
+const OUTPUT_BUFFER_CAPACITY: usize = 64 * 1024;
 const HELP: &str = include_str!("help.txt");
 const PARALLEL_OUTPUT_MEMORY: usize = 16 * 1024 * 1024;
 const MAX_IN_MEMORY_FILE_OUTPUT: usize = 4 * 1024 * 1024;
@@ -45,7 +46,7 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &str) -> ExitCode {
         }
     };
     config.diagnostics.enable();
-    let capacity = if line_buffered(&config, terminal) { 0 } else { 64 * 1024 };
+    let capacity = if line_buffered(&config, terminal) { 0 } else { OUTPUT_BUFFER_CAPACITY };
     let mut out = BufWriter::with_capacity(capacity, stdout);
     let result = run(config, name, terminal, &mut out);
     if let Some(status) = input::termination_status() {
@@ -956,40 +957,6 @@ fn search_file(
     let mut matched_records = 0;
     let mut last_match_end = 0;
     let mut seen_selected = false;
-    let visit = |record: Record<'_>| {
-        use std::ops::ControlFlow::{Break, Continue};
-        let record = strip_terminal_empty_match(record, terminator);
-        let stopped = config.stop_on_nonmatch && seen_selected && !record.selected;
-        seen_selected |= record.selected;
-        let binary_summary = config.output == Output::Normal && binary_offset.get().is_some();
-        if (existence_only || binary_summary) && record.selected {
-            matched_lines = 1;
-            matches = record.matches.len() as u64;
-            return Ok(Break(()));
-        }
-        if existence_only || binary_summary || counts_only && !config.passthru {
-            return Ok(if stopped { Break(()) } else { Continue(()) });
-        }
-        let flow = context.push(record, |filtered| {
-            if preserve_binary_layout && binary_offset.get().is_none() {
-                if let Some(position) = memchr::memchr(0, filtered.bytes) {
-                    binary_offset.set(Some(filtered.offset + position as u64));
-                }
-            }
-            if filtered.selected {
-                matched_lines +=
-                    if config.multiline { record_lines(filtered.bytes, terminator) } else { 1 };
-                matches += filtered.matches.len() as u64;
-                matched_records += 1;
-                last_match_end = filtered.offset + filtered.bytes.len() as u64;
-            }
-            if !config.quiet && !counts_only {
-                printer.record(filtered)?;
-            }
-            Ok(Continue(()))
-        })?;
-        Ok(if stopped { Break(()) } else { flow })
-    };
     let needs_matches = matches!(config.output, Output::Json | Output::CountMatches)
         || config.stats
         || format.color
@@ -998,12 +965,120 @@ fn search_file(
         || config.only_matching
         || config.replace.is_some()
         || config.max_columns.is_some();
+    // This output only needs the selected record, not its match spans or
+    // context. Keep the generic visitor for modes that report either.
+    let plain_output = config.output == Output::Normal
+        && !needs_matches
+        && !config.quiet
+        && !config.multiline
+        && !matcher.may_match_across_records()
+        && !config.passthru
+        && !config.stop_on_nonmatch
+        && config.max_count.is_none()
+        && config.before == 0
+        && config.after == 0
+        && !config.trim
+        && !format.heading
+        && !format.line_buffered;
     let scanned = input::with_cli_reader(
         &mut source,
         config.encoding.as_deref(),
         config.max_bytes,
         |reader| {
             let reader = input::BinaryReader::new(reader, binary_records, &binary_offset);
+            if plain_output {
+                use std::ops::ControlFlow::{Break, Continue};
+
+                let delimiter = config.field_match_separator.as_deref().unwrap_or(b":");
+                let prefix = &mut printer.plain_prefix;
+                if format.show_path {
+                    prefix.extend_from_slice(if config.null { b"\0" } else { delimiter });
+                }
+                let path_len = prefix.len();
+                let mut digits = itoa::Buffer::new();
+                let visit_plain = |record: Record<'_>| {
+                    if record.selected {
+                        matched_lines += 1;
+                        if binary_offset.get().is_some() {
+                            return Ok(Break(()));
+                        }
+                        if format.lines || config.byte_offset {
+                            prefix.truncate(path_len);
+                            if format.lines {
+                                prefix.extend_from_slice(digits.format(record.line).as_bytes());
+                                prefix.extend_from_slice(delimiter);
+                            }
+                            if config.byte_offset {
+                                prefix.extend_from_slice(digits.format(record.offset).as_bytes());
+                                prefix.extend_from_slice(delimiter);
+                            }
+                        }
+                        if !prefix.is_empty() {
+                            printer.out.write_all(prefix)?;
+                        }
+                        printer.out.write_all(record.bytes)?;
+                        if !record.bytes.ends_with(&[terminator]) {
+                            let end: &[u8] = if config.crlf && terminator == b'\n' {
+                                b"\r\n"
+                            } else {
+                                &[terminator]
+                            };
+                            printer.out.write_all(end)?;
+                        }
+                    }
+                    Ok(Continue(()))
+                };
+                if !format.show_path && !format.lines && !config.byte_offset {
+                    // A multi-record run of capacity bytes would bypass the
+                    // buffer and move a broken pipe from final flush to scan.
+                    return scan_literal_runs(
+                        reader,
+                        matcher,
+                        &options,
+                        OUTPUT_BUFFER_CAPACITY - 1,
+                        visit_plain,
+                    );
+                }
+                return scan_selection(reader, matcher, &options, format.lines, visit_plain);
+            }
+            let visit = |record: Record<'_>| {
+                use std::ops::ControlFlow::{Break, Continue};
+                let record = strip_terminal_empty_match(record, terminator);
+                let stopped = config.stop_on_nonmatch && seen_selected && !record.selected;
+                seen_selected |= record.selected;
+                let binary_summary =
+                    config.output == Output::Normal && binary_offset.get().is_some();
+                if (existence_only || binary_summary) && record.selected {
+                    matched_lines = 1;
+                    matches = record.matches.len() as u64;
+                    return Ok(Break(()));
+                }
+                if existence_only || binary_summary || counts_only && !config.passthru {
+                    return Ok(if stopped { Break(()) } else { Continue(()) });
+                }
+                let flow = context.push(record, |filtered| {
+                    if preserve_binary_layout && binary_offset.get().is_none() {
+                        if let Some(position) = memchr::memchr(0, filtered.bytes) {
+                            binary_offset.set(Some(filtered.offset + position as u64));
+                        }
+                    }
+                    if filtered.selected {
+                        matched_lines += if config.multiline {
+                            record_lines(filtered.bytes, terminator)
+                        } else {
+                            1
+                        };
+                        matches += filtered.matches.len() as u64;
+                        matched_records += 1;
+                        last_match_end = filtered.offset + filtered.bytes.len() as u64;
+                    }
+                    if !config.quiet && !counts_only {
+                        printer.record(filtered)?;
+                    }
+                    Ok(Continue(()))
+                })?;
+                Ok(if stopped { Break(()) } else { flow })
+            };
             if needs_matches {
                 scan(reader, matcher, &options, visit)
             } else if config.output == Output::Count
