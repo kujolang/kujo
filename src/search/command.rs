@@ -47,7 +47,7 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &str) -> ExitCode {
     };
     config.diagnostics.enable();
     let capacity = if line_buffered(&config, terminal) { 0 } else { OUTPUT_BUFFER_CAPACITY };
-    let mut out = BufWriter::with_capacity(capacity, stdout);
+    let mut out = BufWriter::with_capacity(capacity, SearchStdout(stdout));
     let result = run(config, name, terminal, &mut out);
     if let Some(status) = input::termination_status() {
         return ExitCode::from(status);
@@ -66,6 +66,24 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &str) -> ExitCode {
             eprintln!("rg: {error}");
             ExitCode::from(2)
         }
+    }
+}
+
+// The bulk buffer can join short records without asking Stdout about
+// vectored writes. Stdout locks even when asked about its capabilities.
+struct SearchStdout(io::Stdout);
+
+impl Write for SearchStdout {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.write(bytes)
+    }
+
+    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.0.write_all(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.flush()
     }
 }
 
@@ -1292,13 +1310,17 @@ fn path_bytes<'a>(file: &'a SearchFile, config: &Config) -> Cow<'a, [u8]> {
 }
 
 fn write_path(
-    out: &mut impl Write,
+    out: &mut impl RecordWrite,
     file: &SearchFile,
     config: &Config,
     color: bool,
 ) -> io::Result<()> {
+    let terminator: &[u8] = if config.null { b"\0" } else { b"\n" };
+    if !color {
+        return out.write_record([&path_bytes(file, config), terminator, &[]]);
+    }
     write_painted_path(out, file, config, color)?;
-    out.write_all(if config.null { b"\0" } else { b"\n" })
+    out.write_all(terminator)
 }
 
 fn write_painted_path(
@@ -1435,6 +1457,9 @@ impl<W: Write> Write for HeadedWriter<'_, W> {
 
 impl<W: RecordWrite> RecordWrite for HeadedWriter<'_, W> {
     fn write_record(&mut self, parts: [&[u8]; 3]) -> io::Result<()> {
+        if parts.iter().all(|part| part.is_empty()) {
+            return Ok(());
+        }
         if let Some(separator) = self.separator.take() {
             self.out.write_all(separator)?;
             self.out.write_all(b"\n")?;
