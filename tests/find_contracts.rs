@@ -277,6 +277,43 @@ fn parent_git_rules_stop_at_the_nearest_repository() {
     }
 }
 
+#[test]
+fn nested_repositories_activate_only_their_own_git_rules() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let nested = root.join("nested");
+    fs::create_dir_all(nested.join(".git")).unwrap();
+    fs::write(root.join(".gitignore"), "outside.rs\n").unwrap();
+    fs::write(nested.join(".gitignore"), "inside.rs\n").unwrap();
+    fs::write(root.join(".ignore"), "ordinary.rs\n").unwrap();
+    for dir in [root, &nested] {
+        for name in ["outside.rs", "inside.rs", "ordinary.rs"] {
+            fs::write(dir.join(name), []).unwrap();
+        }
+    }
+
+    for threads in ["1", "4"] {
+        let bin = env!("CARGO_BIN_EXE_kujo");
+        let fast = invoke(bin, root, &["-0", "-j", threads, "-e", "rs"]);
+        let full = invoke(bin, root, &["-0", "-j", threads, "-e", "rs", "--show-errors"]);
+        assert!(fast.status.success() && full.status.success());
+        let records = |output: Vec<u8>| {
+            let mut paths: Vec<_> = output.split(|byte| *byte == 0).map(Vec::from).collect();
+            assert_eq!(paths.pop(), Some(vec![]));
+            paths.sort_unstable();
+            paths
+        };
+        let mut expected = ["outside.rs", "inside.rs", "nested/outside.rs"].map(|path| {
+            let native = Path::new(".").join(path.replace('/', std::path::MAIN_SEPARATOR_STR));
+            native.into_os_string().into_encoded_bytes()
+        });
+        expected.sort_unstable();
+        let fast = records(fast.stdout);
+        assert_eq!(fast, expected);
+        assert_eq!(fast, records(full.stdout));
+    }
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn streamed_ignore_loading_preserves_late_rules_in_wide_directories() {

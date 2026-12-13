@@ -85,7 +85,7 @@ struct IgnoreOptions {
     /// Whether to ignore files case insensitively
     ignore_case_insensitive: bool,
     scoped_parent_ignores: bool,
-    skip_inactive_parent_git_rules: bool,
+    skip_inactive_git_rules: bool,
     pool_capacity: Option<usize>,
     /// Whether a git repository must be present in order to apply any
     /// git-related ignore rules.
@@ -247,7 +247,7 @@ impl Ignore {
             parents.push(parent);
             path = parent;
         }
-        let skip_inactive = self.inner.opts.skip_inactive_parent_git_rules
+        let skip_inactive = self.inner.opts.skip_inactive_git_rules
             && self.inner.opts.require_git
             && self.inner.opts.git_ignore
             && !self.inner.opts.follow_links;
@@ -521,6 +521,14 @@ impl Ignore {
                 || ignore_files_list.is_none_or(|i| i.has_jj_dir)
                     && dir.join(".jj").exists());
 
+        // A nested repository starts a new Git-rule scope, so a rule
+        // above its marker cannot become active later during descent.
+        let load_git = read_git
+            && (!self.inner.opts.skip_inactive_git_rules
+                || !self.inner.opts.require_git
+                || self.inner.opts.follow_links
+                || has_git
+                || self.inner.has_git_ancestor);
         let mut errs = PartialErrorBuilder::default();
         let custom_ig_matcher = if self
             .inner
@@ -569,7 +577,7 @@ impl Ignore {
             errs.maybe_push(err);
             m
         };
-        let gi_matcher = if !read_git || !self.inner.opts.git_ignore
+        let gi_matcher = if !load_git || !self.inner.opts.git_ignore
             || !ignore_files_list.is_none_or(|i| i.has_git_ignore)
         {
             Gitignore::empty()
@@ -586,7 +594,7 @@ impl Ignore {
             m
         };
 
-        let gi_exclude_matcher = if !read_git || !self.inner.opts.git_exclude
+        let gi_exclude_matcher = if !load_git || !self.inner.opts.git_exclude
             || git_absent
             || !ignore_files_list.is_none_or(|i| i.has_git_dir)
         {
@@ -1016,7 +1024,7 @@ impl IgnoreBuilder {
                 git_exclude: true,
                 ignore_case_insensitive: false,
                 scoped_parent_ignores: false,
-                skip_inactive_parent_git_rules: false,
+                skip_inactive_git_rules: false,
                 pool_capacity: None,
                 require_git: true,
                 follow_links: false,
@@ -1185,8 +1193,8 @@ impl IgnoreBuilder {
         self.opts.pool_capacity = (threads > 0).then_some(threads);
     }
 
-    pub(crate) fn skip_inactive_parent_git_rules(&mut self) {
-        self.opts.skip_inactive_parent_git_rules = true;
+    pub(crate) fn skip_inactive_git_rules(&mut self) {
+        self.opts.skip_inactive_git_rules = true;
     }
 
     /// Tell the matcher whether symbolic links are followed.

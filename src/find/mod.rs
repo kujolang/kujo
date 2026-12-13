@@ -1253,7 +1253,7 @@ where
     let threads = options.threads;
     let (mut builder, options) = prepare_ambient(options, None)?;
     if options.roots.len() == 1 {
-        builder.skip_inactive_parent_git_rules();
+        builder.skip_inactive_git_rules();
     }
     #[cfg(target_os = "linux")]
     let max_depth = options.max_depth;

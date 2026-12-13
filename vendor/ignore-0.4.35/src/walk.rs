@@ -1172,10 +1172,10 @@ impl WalkBuilder {
         self
     }
 
-    /// Skip Git rules in parents outside the nearest repository.
+    /// Skip Git rules that cannot match outside an active repository.
     /// Use when inactive Git rule diagnostics are not requested.
-    pub fn skip_inactive_parent_git_rules(&mut self) {
-        self.ig_builder.skip_inactive_parent_git_rules();
+    pub fn skip_inactive_git_rules(&mut self) {
+        self.ig_builder.skip_inactive_git_rules();
     }
 
     /// Set the current working directory used for matching global gitignores.
@@ -2120,6 +2120,7 @@ struct LinuxDirectoryBuffers {
     names: Vec<u8>,
     prefix: Vec<(std::ops::Range<usize>, rustix::fs::FileType, u64)>,
     leaf_path: PathBuf,
+    directory_prefix: Vec<u8>,
 }
 
 /// A worker is responsible for descending into directories, updating the
@@ -2346,9 +2347,8 @@ impl<'s> Worker<'s> {
         use std::{ffi::CStr, os::unix::ffi::OsStrExt};
 
         let depth = work.dent.depth();
-        let directory = work.dent.path().to_path_buf();
         let fd = visit_children.then(|| {
-            open(&directory, OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC, Mode::empty())
+            open(work.dent.path(), OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC, Mode::empty())
         });
         let (fd, open_error) = match fd {
             Some(Ok(fd)) => (Some(fd), None),
@@ -2358,7 +2358,7 @@ impl<'s> Worker<'s> {
 
         // Stage a bounded prefix only when a complete listing can replace
         // individual probes for ignore files. Large dirs keep using probes.
-        let LinuxDirectoryBuffers { page, names, prefix, leaf_path } = buffers;
+        let LinuxDirectoryBuffers { page, names, prefix, leaf_path, directory_prefix } = buffers;
         names.clear();
         prefix.clear();
         let mut entries = fd.as_ref().map(|fd| {
@@ -2403,7 +2403,7 @@ impl<'s> Worker<'s> {
                     && !(name.starts_with(b".") && name.iter().any(u8::is_ascii_uppercase))
             }) {
                 let (ignore, error) = work.ignore.add_child_with_complete_names(
-                    &directory,
+                    work.dent.path(),
                     prefix.iter().map(|(index, _, _)| {
                         OsStr::from_bytes(&names[index.start..index.end - 1])
                     }),
@@ -2414,6 +2414,18 @@ impl<'s> Worker<'s> {
                 work.add_streaming_ignore(self.follow_links);
             }
         }
+        // The visitor owns the directory entry. Retain its bytes in the same
+        // buffer used to form child paths and preserve the original spelling
+        // for diagnostics independently of the appended separator.
+        directory_prefix.clear();
+        if fd.is_some() || open_error.is_some() {
+            directory_prefix.extend_from_slice(work.dent.path().as_os_str().as_bytes());
+        }
+        let directory_len = directory_prefix.len();
+        fn directory_path(prefix: &[u8], length: usize) -> &Path {
+            Path::new(OsStr::from_bytes(&prefix[..length]))
+        }
+
         if should_visit {
             let state = self.visitor.visit(Ok(work.dent));
             if !state.is_continue() {
@@ -2422,14 +2434,15 @@ impl<'s> Worker<'s> {
         }
         if let Some(error) = open_error {
             return self.visitor.visit(Err(
-                Error::Io(error.into()).with_path(directory).with_depth(depth),
+                Error::Io(error.into())
+                    .with_path(directory_path(directory_prefix, directory_len))
+                    .with_depth(depth),
             ));
         }
         let (Some(mut entries), Some(fd)) = (entries, fd.as_ref()) else {
             return WalkState::Continue;
         };
         let parent = rustix::fd::AsFd::as_fd(fd);
-        let mut directory_prefix = directory.as_os_str().as_bytes().to_vec();
         if !directory_prefix.is_empty() && !directory_prefix.ends_with(b"/") {
             directory_prefix.push(b'/');
         }
@@ -2456,7 +2469,9 @@ impl<'s> Worker<'s> {
             } else {
                 if let Some(error) = read_error {
                     return self.visitor.visit(Err(
-                        Error::Io(error.into()).with_path(directory).with_depth(depth + 1),
+                        Error::Io(error.into())
+                            .with_path(directory_path(directory_prefix, directory_len))
+                            .with_depth(depth + 1),
                     ));
                 }
                 if complete {
@@ -2470,7 +2485,9 @@ impl<'s> Worker<'s> {
                     Ok(entry) => entry,
                     Err(rustix::io::Errno::INTR) => continue,
                     Err(error) => return self.visitor.visit(Err(
-                        Error::Io(error.into()).with_path(directory).with_depth(depth + 1),
+                        Error::Io(error.into())
+                            .with_path(directory_path(directory_prefix, directory_len))
+                            .with_depth(depth + 1),
                     )),
                 };
                 let name = raw.file_name();
@@ -2480,7 +2497,7 @@ impl<'s> Worker<'s> {
                 (name, raw.file_type(), raw.ino())
             };
             let state = self.visit_linux_record(
-                &work.ignore, &directory_prefix, depth + 1, work.root_device, leaf_path,
+                &work.ignore, directory_prefix, depth + 1, work.root_device, leaf_path,
                 parent, name, ty, ino, hidden,
             );
             if state.is_quit() {
