@@ -390,3 +390,16 @@ warm comparisons. At eight workers, the full million-entry output took
 with Blood bfd. The smaller corpora yielded 17 of 72 warm wins and 5 of
 72 cold wins, so the strict full gate failed. [Raw qualification reports](evidence/blood-parity/streamed-leaves/summary.json)
 include both wins and losses.
+
+### Deferred argument parsing qualification
+
+The [second bundle trial](https://github.com/kujolang/kujo/actions/runs/49160066939)
+at `036a4703` checked both single-file bundles with the static Linux
+measurement launcher. It passed all 192 fd differential comparisons,
+matched both monolithic help screens, and produced identical VM and
+interpreter workspace results. Together the bundles won 52 of 72 warm
+rows, 18 of 72 cold rows, and all 16 million-entry rows against Blood.
+The full gate failed. Small source-tree default searches and cold
+first-match searches were among the remaining losses. [Raw reports and
+verification hashes](evidence/blood-parity/deferred-cli/summary.json)
+include the timed samples and output fingerprints.
