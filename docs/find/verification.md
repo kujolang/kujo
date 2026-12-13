@@ -589,6 +589,10 @@ passed 19 Find and 23 grep contracts on Linux, and 14 Find contracts on
 Windows. Directory replacement passed on both hosts and the open-anchor
 rename passed on Linux. The normal release profile won 42 of 160 verified
 Blood comparisons, including 17 warm, 11 cold and 14 million-entry wins.
+The same revision's packed trial won 130 of 160 comparisons and passed all
+192 fd comparisons. It lost both warm source-default rows at one and eight
+workers. The [replication results](evidence/blood-parity/packed-trial-replications.json)
+include the remaining losses.
 
 The [32 KiB raw-directory buffer trial](evidence/blood-parity/local-wide-page-warm.json)
 passed 219 ignore tests and 96 fd comparisons. The original buffer was
