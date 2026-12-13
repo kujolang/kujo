@@ -1,5 +1,8 @@
 # Dense literal counts and repository search
 
+The follow-up profiles real repository searches and reduces ignore-rule compilation.
+[Repository search and ignore-rule profiling](repository-ignore-profile.md)
+
 ## What changed
 
 The release comparison uses `adefddc5611dff2c79107d67e5e6ecc0faefb1d6` as the baseline and
