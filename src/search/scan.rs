@@ -1380,6 +1380,34 @@ mod prefix_tests {
         }
     }
 
+    #[test]
+    fn single_regex_prefix_skips_large_count_blocks_without_skipping_matches() {
+        let matcher =
+            Matcher::compile(&["needle[A-Z]+".to_owned()], &PatternOptions::default()).unwrap();
+        assert!(matches!(
+            &matcher.engine,
+            Engine::Regex {
+                prefixes: Some(LiteralFinder::Single(_)),
+                record_local_count: true,
+                ..
+            }
+        ));
+        let mut source = b"haystack\n".repeat(12_000);
+        source.extend_from_slice(b"needle?\nneedleA needleB\n");
+        source.extend(b"haystack\n".repeat(12_000));
+        source.extend_from_slice(b"needleC");
+        let options = ScanOptions::default();
+        for capacity in [4096, 8192, 65536] {
+            let reader = || BufReader::with_capacity(capacity, source.as_slice());
+            let expected = scan_selection(reader(), &matcher, &options, false, |_| {
+                Ok(ControlFlow::Continue(()))
+            })
+            .unwrap();
+            assert_eq!(expected.matched_lines, 2);
+            assert_eq!(scan_count(reader(), &matcher, &options).unwrap(), expected);
+        }
+    }
+
     use super::*;
     use std::io::BufReader;
 
