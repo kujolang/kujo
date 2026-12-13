@@ -162,7 +162,7 @@ enum Engine {
     },
     Regex {
         matcher: Regex,
-        prefixes: Option<AhoCorasick>,
+        prefixes: Option<LiteralFinder>,
         record_local_count: bool,
         matches_terminator: bool,
     },
@@ -322,10 +322,16 @@ impl Matcher {
                         && literals.iter().all(|literal| literal.as_bytes().len() >= 2)
                 })
                 .and_then(|literals| {
+                    if let [literal] = literals {
+                        return Some(LiteralFinder::Single(
+                            memmem::Finder::new(literal.as_bytes()).into_owned(),
+                        ));
+                    }
                     AhoCorasick::builder()
                         .match_kind(MatchKind::LeftmostFirst)
                         .build(literals.iter().map(|literal| literal.as_bytes()))
                         .ok()
+                        .map(LiteralFinder::Dictionary)
                 })
         };
         let record_local_count = prefixes.is_some()
@@ -373,7 +379,7 @@ impl Matcher {
         match &self.engine {
             Engine::Literals { matcher, .. } => matcher.first(input).map(|span| span.start),
             Engine::Regex { prefixes: Some(prefixes), .. } => {
-                prefixes.find(input).map(|found| found.start())
+                prefixes.first(input).map(|span| span.start)
             }
             _ => None,
         }
@@ -918,8 +924,19 @@ pub(super) fn scan_count(
                 }
                 _ => {
                     let mut count = 0;
-                    let mut cursor = 0;
-                    while let Some(found_end) = first_end(&complete[cursor..]) {
+                    let mut cursor = match &matcher.engine {
+                        Engine::Regex { prefixes: Some(LiteralFinder::Single(prefix)), .. }
+                            if complete.len() >= 4096 =>
+                        {
+                            // This regex has no assertions and every match
+                            // starts with this literal. Skip large unmatched
+                            // regions before borrowing the regex cache.
+                            prefix.find(complete).unwrap_or(complete.len())
+                        }
+                        _ => 0,
+                    };
+                    while cursor < complete.len() {
+                        let Some(found_end) = first_end(&complete[cursor..]) else { break };
                         let hit = cursor + found_end;
                         let end = memchr(b'\n', &complete[hit..])
                             .expect("complete record ends in newline");
