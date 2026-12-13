@@ -208,7 +208,15 @@ fn run(
         && matches!(encoding, None | Some("auto" | "none"))
         && config.roots.len() <= 10
         && config.roots.iter().all(|path| path.is_file());
-    let plain_files = config.preprocessor.is_none() && !config.search_zip;
+    // Full record output from compressed inputs can use the same workers
+    // as ordinary files. Search modes that stop consuming helpers early
+    // retain their existing execution path.
+    let direct_inputs = config.preprocessor.is_none()
+        && (!config.search_zip
+            || config.output == Output::Normal
+                && config.max_count.is_none()
+                && !config.stop_on_nonmatch
+                && !config.binary);
     let inputs = input::SearchInputs::new(
         config.preprocessor.take(),
         &config.pre_globs,
@@ -249,7 +257,7 @@ fn run(
         && !config.quiet
         && !config.stats
         && !format.line_buffered
-        && plain_files
+        && direct_inputs
         && config.action == Action::Search
         && (independent_records
             || matches!(

@@ -229,6 +229,8 @@ def examples():
         Case("compress-raw-binary-json-no-decoder", ("--json", "-z", "TODO", "binary"), json_lines=True, isolated_path=True),
         Case("buffered-adjacent-output", ("-F", "TODO", ".adjacent-output")),
         Case("buffered-numbered-byte-offset", ("-FnHb", "--field-match-separator=::", "TODO", ".adjacent-output")),
+        Case("parallel-compressed-records", ("-j4", "-zFn", "TODO", ".external/tree"),
+             requires=("gzip",), unordered_separator=b"\n"),
         Case("compress-disabled", ("-z", "--no-search-zip", "TODO", ".external/input.gz")),
         Case("preprocessor-explicit", ("--pre", sys.executable, "^PREPROCESSED$", ".external/with space.py")),
         Case("preprocessor-glob", ("--pre", sys.executable, "--pre-glob=*.py", "--sort=path", "^PREPROCESSED$", ".external/with space.py", ".external/raw")),
@@ -344,6 +346,12 @@ def write_external_fixtures(root):
     }
     for name, content in files.items():
         (external / name).write_bytes(content)
+    tree = external / "tree"
+    tree.mkdir()
+    (tree / "plain.txt").write_bytes(b"plain\nTODO ordinary\n")
+    (tree / "input.gz").write_bytes(compressed_gzip)
+    (tree / "members.gz").write_bytes(compressed_gzip * 2)
+    (tree / "bom.gz").write_bytes(gzip.compress(b"\xef\xbb\xbfTODO UTF-8\n", mtime=0))
     (external / "empty-path").mkdir()
 
 
