@@ -72,9 +72,9 @@ The measurement ranges overlapped. On the source tree, Blood's
 
 ## Verification
 
-The qualification workflow completed 630 differential checks
-with 3 capability skips and zero failures on Linux x64, Linux ARM64 and Windows x64. The two macOS jobs
-were waiting for hosted runners when this report was recorded.
+The qualification workflow completed 1,050 differential checks with
+five capability skips and zero failures across Linux x64, Linux ARM64,
+macOS x64, macOS ARM64 and Windows x64.
 It ran the search CLI and API contract suites, compared both search
 entry points to pinned ripgrep, and ran the release benchmark.
 [Qualification run](https://github.com/kujolang/kujo/actions/runs/49031509463)
