@@ -469,9 +469,7 @@ impl NativeCompression {
                     .take((MAX_OUTPUT + 1) as u64)
                     .read_to_end(&mut decoded)
                     .is_ok()
-            } else {
-                // The destination is also the history in one-shot mode,
-                // so a frame header cannot grow a separate window buffer.
+            } else if bounded_zstd_windows(compressed) {
                 if scratch.zstd.is_none() {
                     scratch.zstd = zstd::zstd_safe::DCtx::try_create();
                 }
@@ -482,6 +480,8 @@ impl NativeCompression {
                     decoded.try_reserve_exact(MAX_OUTPUT).is_ok()
                         && context.decompress(&mut decoded, compressed).is_ok()
                 })
+            } else {
+                false
             };
             if result && decoded.len() <= MAX_OUTPUT && memchr::memchr(0, &decoded).is_none() {
                 return Some(decoded);
@@ -496,6 +496,32 @@ impl NativeCompression {
         }
         Ok(decoded)
     }
+}
+
+/// The streaming decoder enforced a 4 MiB window ceiling. One-shot
+/// decompression can accept a larger declared window, which may bypass the
+/// helper's own limit. Check every frame, including concatenated streams.
+#[cfg(unix)]
+fn bounded_zstd_windows(mut frames: &[u8]) -> bool {
+    use zstd::zstd_safe::{find_frame_compressed_size, get_frame_content_size};
+
+    while let [0x28, 0xb5, 0x2f, 0xfd, descriptor, window, ..] = frames {
+        let bounded = if descriptor & 0x20 == 0 {
+            // Exponent 12 with mantissa zero declares 4 MiB.
+            *window <= 0x60
+        } else {
+            // A single-segment frame uses its content size as its window.
+            matches!(get_frame_content_size(frames), Ok(Some(size)) if size <= 4 * 1024 * 1024)
+        };
+        if !bounded {
+            return false;
+        }
+        let Ok(size) = find_frame_compressed_size(frames) else {
+            return false;
+        };
+        frames = &frames[size..];
+    }
+    frames.is_empty()
 }
 
 #[cfg(unix)]
@@ -1258,12 +1284,20 @@ mod tests {
         let binary = zstd::stream::encode_all(&b"binary\0text"[..], 1).unwrap();
         let oversized = zstd::stream::encode_all(&vec![b'a'; 1024 * 1024 + 1][..], 1).unwrap();
         let parts = [first.as_slice(), second.as_slice()].concat();
+        // A tiny non-single-segment frame that declares a 256 MiB window.
+        let wide = [
+            0x28, 0xb5, 0x2f, 0xfd, 0x00, 0x90, 0x31, 0x00, 0x00, b'T', b'O', b'K', b'E', b'N',
+            b'\n',
+        ];
+        let trailing_wide = [first.as_slice(), wide.as_slice()].concat();
 
         for (encoded, expected) in [
             (parts.as_slice(), Some(&b"first\nsecond\n"[..])),
             (&parts[..parts.len() - 1], None),
             (binary.as_slice(), None),
             (oversized.as_slice(), None),
+            (wide.as_slice(), None),
+            (trailing_wide.as_slice(), None),
             (second.as_slice(), Some(&b"second\n"[..])),
         ] {
             std::fs::write(&path, encoded).unwrap();
