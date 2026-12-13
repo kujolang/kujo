@@ -1775,7 +1775,15 @@ impl WalkParallel {
         }
         // Create the workers and then wait for them to finish.
         let wake = Arc::new(WorkerWake::new(threads));
-        let stacks = Stack::new_for_each_thread(threads, stack);
+        let stacks = if threads == 1 {
+            stack.reverse();
+            vec![WorkerStack::Serial(stack)]
+        } else {
+            Stack::new_for_each_thread(threads, stack)
+                .into_iter()
+                .map(WorkerStack::Parallel)
+                .collect()
+        };
         // Collect all of the workers first. In the case that
         // `builder.build()` panics, we want that to happen and
         // propagate before we actually start to run any of the
@@ -2031,6 +2039,42 @@ impl Stack {
     }
 }
 
+/// Serial traversal keeps pending work in the same vector used for roots.
+enum WorkerStack {
+    Serial(Vec<Work>),
+    Parallel(Stack),
+}
+
+impl WorkerStack {
+    fn len(&self) -> usize {
+        match self {
+            Self::Serial(stack) => stack.len(),
+            Self::Parallel(stack) => stack.deque.len(),
+        }
+    }
+
+    fn push(&mut self, work: Work) {
+        match self {
+            Self::Serial(stack) => stack.push(work),
+            Self::Parallel(stack) => stack.push(work),
+        }
+    }
+
+    fn pop_local(&mut self) -> Option<Work> {
+        match self {
+            Self::Serial(stack) => stack.pop(),
+            Self::Parallel(stack) => stack.deque.pop(),
+        }
+    }
+
+    fn pop_or_steal(&mut self) -> Option<Work> {
+        match self {
+            Self::Serial(stack) => stack.pop(),
+            Self::Parallel(stack) => stack.pop(),
+        }
+    }
+}
+
 /// Work publication, batch stealing and the transition to idle share a
 /// lock. Only local work removal runs outside that lock.
 struct WorkerWake {
@@ -2093,7 +2137,7 @@ struct Worker<'s> {
     /// directories in depth first order. This can substantially reduce peak
     /// memory usage by keeping both the number of file paths and gitignore
     /// matchers in memory lower.
-    stack: Stack,
+    stack: WorkerStack,
     /// Coordinates sleeping workers and traversal completion.
     wake: Arc<WorkerWake>,
     /// The maximum depth of directories to descend. A value of `0` means no
@@ -2669,7 +2713,7 @@ impl<'s> Worker<'s> {
                 return self.visitor.visit(Ok(dent));
             }
             let work = Work { dent, ignore: ig.clone(), root_device };
-            if self.streaming && self.stack.deque.len() >= 64 {
+            if self.streaming && self.stack.len() >= 64 {
                 return self.run_one(work);
             }
             self.send(work);
@@ -2682,7 +2726,7 @@ impl<'s> Worker<'s> {
     /// If all work has been exhausted, then this returns None. The worker
     /// should then subsequently quit.
     fn get_work(&mut self) -> Option<Work> {
-        let next = self.stack.deque.pop();
+        let next = self.stack.pop_local();
         if self.wake.is_stopped() {
             return None;
         }
@@ -2696,7 +2740,7 @@ impl<'s> Worker<'s> {
             if self.wake.is_stopped() {
                 break None;
             }
-            if let Some(work) = self.stack.pop() {
+            if let Some(work) = self.stack.pop_or_steal() {
                 break Some(work);
             }
             if *idle == self.wake.threads {
@@ -2722,7 +2766,7 @@ impl<'s> Worker<'s> {
         self.wake.stop();
     }
 
-    fn send(&self, work: Work) {
+    fn send(&mut self, work: Work) {
         // Publish work before acquiring the idle lock. A worker entering
         // sleep checks the queues while holding that lock, and workers
         // already asleep are notified below. Deque growth stays off the
