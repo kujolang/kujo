@@ -424,6 +424,7 @@ struct Filter {
     extensions: Option<RegexSet>,
     options: Options,
     cwd: Option<PathBuf>,
+    size_only: bool,
 }
 
 impl Filter {
@@ -467,7 +468,12 @@ impl Filter {
             .then(std::env::current_dir)
             .transpose()
             .map_err(Diagnostic::invalid)?;
-        Ok(Self { patterns, extensions, options, cwd })
+        let size_only = !options.sizes.is_empty()
+            && !options.metadata
+            && !options.empty
+            && options.modified_after.is_none()
+            && options.modified_before.is_none();
+        Ok(Self { patterns, extensions, options, cwd, size_only })
     }
 
     fn entry_kind(entry: &DirEntry) -> Option<Kind> {
@@ -518,6 +524,18 @@ impl Filter {
         depth: usize,
         kind: Kind,
     ) -> Result<Option<Option<Metadata>>, Diagnostic> {
+        self.matches_candidate_with_size(entry, depth, kind, || {
+            entry.metadata().map(|metadata| metadata.len())
+        })
+    }
+
+    fn matches_candidate_with_size(
+        &self,
+        entry: &impl Candidate,
+        depth: usize,
+        kind: Kind,
+        size: impl FnOnce() -> Result<u64, Diagnostic>,
+    ) -> Result<Option<Option<Metadata>>, Diagnostic> {
         let options = &self.options;
         if depth < options.min_depth || depth == 0 {
             return Ok(None);
@@ -548,6 +566,10 @@ impl Filter {
             || options.executable && !entry.is_executable(kind)
         {
             return Ok(None);
+        }
+        if self.size_only {
+            let size = size()?;
+            return Ok(options.sizes.iter().all(|filter| filter.matches(size)).then_some(None));
         }
         let needs_metadata = options.metadata
             || options.empty && kind == Kind::File
@@ -1017,6 +1039,31 @@ impl<V: FnMut(&Path, Kind) -> bool + Send> ParallelVisitor for CliVisitor<'_, V>
 
     fn visit_reusable_leaf(&mut self, entry: DirEntry) -> (WalkState, Option<PathBuf>) {
         (self.write(&entry), Some(entry.into_path()))
+    }
+
+    #[cfg(target_os = "linux")]
+    fn visit_linux_leaf(
+        &mut self,
+        entry: DirEntry,
+        parent: rustix::fd::BorrowedFd<'_>,
+        name: &OsStr,
+    ) -> (WalkState, Option<PathBuf>) {
+        if !self.filter.size_only || Filter::entry_kind(&entry) != Some(Kind::File) {
+            return self.visit_reusable_leaf(entry);
+        }
+        let result =
+            self.filter.matches_candidate_with_size(&entry, entry.depth(), Kind::File, || {
+                use rustix::fs::{statat, AtFlags};
+                statat(parent, name, AtFlags::SYMLINK_NOFOLLOW)
+                    .map(|metadata| metadata.st_size as u64)
+                    .map_err(|error| Diagnostic::from_io(error.into(), entry.path()))
+            });
+        let state = if matches!(result, Ok(Some(_))) && !(self.write)(entry.path(), Kind::File) {
+            WalkState::Quit
+        } else {
+            WalkState::Continue
+        };
+        (state, Some(entry.into_path()))
     }
 }
 

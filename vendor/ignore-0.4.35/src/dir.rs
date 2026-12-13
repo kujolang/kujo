@@ -334,7 +334,35 @@ impl Ignore {
         &self,
         dir: &Path,
     ) -> (Ignore, Option<Error>) {
-        let (ig, err) = self.add_child_path(dir);
+        self.add_child_reusing(dir, None)
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn add_child_with_complete_names(
+        &self,
+        dir: &Path,
+        names: impl Iterator<Item = impl AsRef<OsStr>>,
+    ) -> (Ignore, Option<Error>) {
+        if self.inner.custom_ignore_filenames.iter().any(|name| {
+            let bytes = name.as_encoded_bytes();
+            !bytes.starts_with(b".")
+                || !bytes.is_ascii()
+                || bytes.contains(&b'/')
+                || bytes.iter().any(u8::is_ascii_uppercase)
+        }) {
+            return self.add_child_with_possible_reuse(dir);
+        }
+        let files = self.collect_ignore_files(names);
+        self.add_child_reusing(dir, Some(&files))
+    }
+
+    fn add_child_reusing(
+        &self,
+        dir: &Path,
+        files: Option<&IgnoreFilesFound>,
+    ) -> (Ignore, Option<Error>) {
+        let (ig, err) =
+            self.add_child_path_with_found_ignore_files(dir, files, None);
         if !ig.has_git
             && ig.custom_ignore_matcher.is_empty()
             && ig.ignore_matcher.is_empty()
@@ -359,7 +387,7 @@ impl Ignore {
         dir: P,
         entries: &[fs::DirEntry],
     ) -> (Ignore, Option<Error>) {
-        let files = self.collect_ignore_files(entries);
+        let files = self.collect_ignore_files(entries.iter().map(fs::DirEntry::file_name));
         let (ig, err) = self.add_child_path_with_found_ignore_files(
             dir.as_ref(),
             Some(&files),
@@ -381,7 +409,7 @@ impl Ignore {
 
     fn collect_ignore_files(
         &self,
-        entries: &[fs::DirEntry],
+        names: impl Iterator<Item = impl AsRef<OsStr>>,
     ) -> IgnoreFilesFound {
         let custom_ignore_filenames = &self.inner.custom_ignore_filenames;
         let mut files = IgnoreFilesFound {
@@ -391,8 +419,8 @@ impl Ignore {
             has_jj_dir: false,
             custom_ignore_files: vec![false; custom_ignore_filenames.len()],
         };
-        for entry in entries {
-            let file_name = entry.file_name();
+        for name in names {
+            let file_name = name.as_ref();
             if file_name == OsStr::new(".ignore") {
                 files.has_ignore = true;
             } else if file_name == OsStr::new(".gitignore") {

@@ -8,7 +8,10 @@ use std::{
     io::{self, BufWriter, IsTerminal, Write},
     path::{Path, PathBuf},
     process::{Command, ExitCode},
-    sync::Mutex,
+    sync::{
+        atomic::{AtomicBool, Ordering::Relaxed},
+        Mutex,
+    },
     time::{Duration, SystemTime},
 };
 
@@ -220,7 +223,13 @@ fn parse_time(input: &str) -> Result<SystemTime, String> {
 }
 
 pub fn cli(args: impl IntoIterator<Item = OsString>, name: &'static str) -> ExitCode {
-    let args: Vec<_> = args.into_iter().collect();
+    let mut args = args.into_iter();
+    let first = args.next();
+    let second = args.next();
+    if second.is_none() && first.as_deref().is_some_and(|arg| arg == "--version" || arg == "-V") {
+        return print_version(name);
+    }
+    let args: Vec<_> = first.into_iter().chain(second).chain(args).collect();
     let json_errors = args.iter().take_while(|arg| *arg != "--").any(|arg| arg == "--json");
     let parsed = Args::try_parse_from(std::iter::once(OsString::from(name)).chain(args));
     let args = match parsed {
@@ -239,8 +248,7 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &'static str) -> Exit
         }
     };
     if args.version {
-        println!("{name} (Kujo {})", env!("CARGO_PKG_VERSION"));
-        return ExitCode::SUCCESS;
+        return print_version(name);
     }
     if (!args.exec.is_empty() || !args.exec_batch.is_empty()) && !args.allow_process_exec {
         let _ = report(
@@ -266,6 +274,11 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &'static str) -> Exit
             ExitCode::from(5)
         }
     }
+}
+
+fn print_version(name: &str) -> ExitCode {
+    println!("{name} (Kujo {})", env!("CARGO_PKG_VERSION"));
+    ExitCode::SUCCESS
 }
 
 fn run(args: Args, output: &mut (impl Write + Send), color: bool) -> io::Result<u8> {
@@ -372,7 +385,7 @@ fn run(args: Args, output: &mut (impl Write + Send), color: bool) -> io::Result<
     if direct_walk
         && !options.sorted
         && options.confined_to.is_none()
-        && options.max_results.is_none()
+        && (options.max_results.is_none() || args.quiet && options.threads == 1)
         && options.timeout.is_none()
         && options.max_visits.is_none()
         && !args.json
@@ -381,9 +394,15 @@ fn run(args: Args, output: &mut (impl Write + Send), color: bool) -> io::Result<
         && args.exec_batch.is_empty()
     {
         let writer = Mutex::new((output, None));
+        let found = AtomicBool::new(false);
         let result = visit_cli(options, || {
             let mut chunk = PathOutput { writer: &writer, bytes: Vec::new() };
+            let found = &found;
             move |path: &Path, kind| {
+                if args.quiet {
+                    found.store(true, Relaxed);
+                    return false;
+                }
                 // Vec writes cannot fail.
                 write_entry(&mut chunk.bytes, path, kind, args.print0, color, strip_prefix)
                     .expect("writing to a Vec is infallible");
@@ -397,7 +416,7 @@ fn run(args: Args, output: &mut (impl Write + Send), color: bool) -> io::Result<
         if let Some(error) = writer.into_inner().unwrap().1 {
             return Err(error);
         }
-        return Ok(0);
+        return Ok(u8::from(args.quiet && !found.load(Relaxed)));
     }
     let batch_size = if options.max_results.is_some()
         || options.timeout.is_some()

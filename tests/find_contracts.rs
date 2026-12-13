@@ -198,6 +198,32 @@ fn directory_only_ignore_rules_keep_same_named_files() {
     }
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn streamed_ignore_loading_preserves_late_rules_in_wide_directories() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::create_dir(root.join("wide")).unwrap();
+    fs::create_dir(root.join("small")).unwrap();
+    // Force the wide directory past the bounded directory-record buffer.
+    for index in 0..200 {
+        fs::write(root.join(format!("wide/{index}.skip")), []).unwrap();
+    }
+    for directory in ["wide", "small"] {
+        fs::write(root.join(directory).join("extra.skip"), []).unwrap();
+        fs::write(root.join(directory).join("keep.rs"), []).unwrap();
+        fs::write(root.join(directory).join(".fdignore"), "*.skip\n").unwrap();
+    }
+    for threads in ["1", "4"] {
+        let output = invoke(env!("CARGO_BIN_EXE_kujo"), root, &["-j", threads, "-0", "-t", "f"]);
+        assert!(output.status.success(), "{:?}", output.stderr);
+        let mut paths: Vec<_> = output.stdout.split(|byte| *byte == 0).collect();
+        assert_eq!(paths.pop(), Some(&[][..]));
+        paths.sort_unstable();
+        assert_eq!(paths, [b"./small/keep.rs".as_slice(), b"./wide/keep.rs".as_slice()]);
+    }
+}
+
 #[test]
 fn parallel_cli_chunks_preserve_complete_nul_delimited_records() {
     let temp = tempfile::tempdir().unwrap();

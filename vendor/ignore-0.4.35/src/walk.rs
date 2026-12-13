@@ -1565,6 +1565,17 @@ pub trait ParallelVisitor: Send {
     fn visit_reusable_leaf(&mut self, entry: DirEntry) -> (WalkState, Option<PathBuf>) {
         (self.visit(Ok(entry)), None)
     }
+
+    /// Receive a Linux leaf with its open parent and native basename.
+    #[cfg(target_os = "linux")]
+    fn visit_linux_leaf(
+        &mut self,
+        entry: DirEntry,
+        _parent: rustix::fd::BorrowedFd<'_>,
+        _name: &OsStr,
+    ) -> (WalkState, Option<PathBuf>) {
+        self.visit_reusable_leaf(entry)
+    }
 }
 
 struct FnBuilder<F> {
@@ -2053,6 +2064,14 @@ struct Worker<'s> {
     streaming: bool,
 }
 
+struct ReusableLeaf<'a> {
+    path: &'a mut PathBuf,
+    #[cfg(target_os = "linux")]
+    parent: rustix::fd::BorrowedFd<'a>,
+    #[cfg(target_os = "linux")]
+    name: &'a OsStr,
+}
+
 impl<'s> Worker<'s> {
     /// Runs this worker until there is no more work left to do.
     ///
@@ -2201,7 +2220,7 @@ impl<'s> Worker<'s> {
         should_visit: bool,
         visit_children: bool,
     ) -> WalkState {
-        use rustix::fs::{FileType, Mode, OFlags, RawDir, open};
+        use rustix::fs::{Mode, OFlags, RawDir, open};
         use std::os::unix::ffi::OsStrExt;
 
         let depth = work.dent.depth();
@@ -2209,8 +2228,66 @@ impl<'s> Worker<'s> {
         let fd = visit_children.then(|| {
             open(&directory, OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC, Mode::empty())
         });
-        if fd.as_ref().is_some_and(Result::is_ok) {
-            work.add_streaming_ignore(self.follow_links);
+        let (fd, open_error) = match fd {
+            Some(Ok(fd)) => (Some(fd), None),
+            Some(Err(error)) => (None, Some(error)),
+            None => (None, None),
+        };
+
+        // Stage a bounded prefix only when a complete listing can replace
+        // individual probes for ignore files. Large dirs keep using probes.
+        let mut page = Vec::<u8>::with_capacity(if fd.is_some() { 8192 } else { 0 });
+        let mut entries =
+            fd.as_ref().map(|fd| RawDir::new(fd, page.spare_capacity_mut()));
+        let mut names = Vec::new();
+        let mut prefix = Vec::new();
+        let mut complete = false;
+        let mut read_error = None;
+        if let Some(entries) = entries.as_mut() {
+            if !self.follow_links && self.stop.is_none() && work.ignore.has_any_ignore_rules() {
+                while prefix.len() < 128 && names.len() < 8192 {
+                    if self.wake.is_stopped() {
+                        return WalkState::Quit;
+                    }
+                    match entries.next() {
+                        Some(Ok(entry)) => {
+                            let name = entry.file_name().to_bytes();
+                            if name == b"." || name == b".." {
+                                continue;
+                            }
+                            let start = names.len();
+                            names.extend_from_slice(name);
+                            prefix.push((start..names.len(), entry.file_type(), entry.ino()));
+                        }
+                        Some(Err(rustix::io::Errno::INTR)) => continue,
+                        Some(Err(error)) => {
+                            read_error = Some(error);
+                            break;
+                        }
+                        None => {
+                            complete = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            // Case-folding filesystems can resolve a differently spelled
+            // name, so ambiguous directory entries require ordinary probes.
+            let exact_names = prefix.iter().all(|(index, _, _)| {
+                let name = &names[index.clone()];
+                name.is_ascii()
+                    && !(name.starts_with(b".") && name.iter().any(u8::is_ascii_uppercase))
+            });
+            if complete && exact_names {
+                let (ignore, error) = work.ignore.add_child_with_complete_names(
+                    &directory,
+                    prefix.iter().map(|(index, _, _)| OsStr::from_bytes(&names[index.clone()])),
+                );
+                work.ignore = ignore;
+                work.dent.err = error;
+            } else {
+                work.add_streaming_ignore(self.follow_links);
+            }
         }
         if should_visit {
             let state = self.visitor.visit(Ok(work.dent));
@@ -2218,75 +2295,99 @@ impl<'s> Worker<'s> {
                 return state;
             }
         }
-        let fd = match fd {
-            Some(Ok(fd)) => fd,
-            Some(Err(err)) => {
-                return self.visitor.visit(Err(Error::Io(err.into()).with_path(directory).with_depth(depth)));
-            }
-            None => return WalkState::Continue,
-        };
+        if let Some(error) = open_error {
+            return self.visitor.visit(Err(
+                Error::Io(error.into()).with_path(directory).with_depth(depth),
+            ));
+        }
+        let Some(mut entries) = entries else { return WalkState::Continue };
+        let parent = rustix::fd::AsFd::as_fd(fd.as_ref().unwrap());
 
-        // Keep the directory page on the heap so the bounded depth-first
-        // fallback for wide queues doesn't put a page on each stack frame.
-        let mut buffer = Vec::<u8>::with_capacity(8192);
-        let mut entries = RawDir::new(fd, buffer.spare_capacity_mut());
+        let mut prefix = prefix.into_iter();
         let mut leaf_path = PathBuf::new();
-        while let Some(result) = entries.next() {
-            if self.wake.is_stopped() || self.stop.as_ref().is_some_and(|stop| stop()) {
+        loop {
+            if self.wake.is_stopped() {
                 return WalkState::Quit;
             }
-            let entry = match result {
-                Ok(entry) => entry,
-                Err(rustix::io::Errno::INTR) => continue,
-                Err(err) => return self.visitor.visit(Err(Error::Io(err.into()).with_path(directory).with_depth(depth + 1))),
-            };
-            let name = entry.file_name().to_bytes();
-            if name == b"." || name == b".." {
-                continue;
-            }
-            let name = OsStr::from_bytes(name);
-            let ty = entry.file_type();
-            if ty != FileType::Directory
-                && ty != FileType::Unknown
-                && !(self.follow_links && ty == FileType::Symlink)
-                && self.leaf_filter.as_ref().is_some_and(|matches| !matches(name, ty))
-            {
-                continue;
-            }
-            let capacity = directory.as_os_str().len() + 1 + name.len();
-            let reuse = ty != FileType::Directory
-                && ty != FileType::Unknown
-                && !(self.follow_links && ty == FileType::Symlink);
-            let mut path = if reuse {
-                std::mem::take(&mut leaf_path)
+            let raw;
+            let (name, ty, ino) = if let Some((index, ty, ino)) = prefix.next() {
+                (&names[index], ty, ino)
             } else {
-                PathBuf::new()
-            };
-            path.clear();
-            path.reserve(capacity);
-            path.push(&directory);
-            path.push(name);
-            let dent = if ty == FileType::Unknown {
-                match DirEntryRaw::from_symlink(depth + 1, &path) {
-                    Ok(dent) => dent,
-                    Err(err) => {
-                        if self.visitor.visit(Err(err)).is_quit() {
-                            return WalkState::Quit;
-                        }
-                        continue;
-                    }
+                if let Some(error) = read_error {
+                    return self.visitor.visit(Err(
+                        Error::Io(error.into()).with_path(directory).with_depth(depth + 1),
+                    ));
                 }
-            } else {
-                DirEntryRaw { path, ty: EntryType::Linux(ty), follow_link: false, depth: depth + 1, ino: entry.ino() }
+                if complete {
+                    break;
+                }
+                let Some(result) = entries.next() else { break };
+                if self.stop.as_ref().is_some_and(|stop| stop()) {
+                    return WalkState::Quit;
+                }
+                raw = match result {
+                    Ok(entry) => entry,
+                    Err(rustix::io::Errno::INTR) => continue,
+                    Err(error) => return self.visitor.visit(Err(
+                        Error::Io(error.into()).with_path(directory).with_depth(depth + 1),
+                    )),
+                };
+                let name = raw.file_name().to_bytes();
+                if name == b"." || name == b".." {
+                    continue;
+                }
+                (name, raw.file_type(), raw.ino())
             };
-            let state = self.generate_entry(
-                &work.ignore, depth + 1, work.root_device, dent, reuse.then_some(&mut leaf_path),
+            let state = self.visit_linux_record(
+                &work.ignore, &directory, depth + 1, work.root_device, &mut leaf_path,
+                parent, name, ty, ino,
             );
             if state.is_quit() {
                 return state;
             }
         }
         WalkState::Continue
+    }
+
+    #[cfg(target_os = "linux")]
+    fn visit_linux_record(
+        &mut self,
+        ignore: &Ignore,
+        directory: &Path,
+        depth: usize,
+        root_device: Option<u64>,
+        leaf_path: &mut PathBuf,
+        parent: rustix::fd::BorrowedFd<'_>,
+        name: &[u8],
+        ty: rustix::fs::FileType,
+        ino: u64,
+    ) -> WalkState {
+        use rustix::fs::FileType;
+        use std::os::unix::ffi::OsStrExt;
+
+        let name = OsStr::from_bytes(name);
+        let reuse = ty != FileType::Directory
+            && ty != FileType::Unknown
+            && !(self.follow_links && ty == FileType::Symlink);
+        if reuse && self.leaf_filter.as_ref().is_some_and(|matches| !matches(name, ty)) {
+            return WalkState::Continue;
+        }
+        let capacity = directory.as_os_str().len() + 1 + name.len();
+        let mut path = if reuse { std::mem::take(leaf_path) } else { PathBuf::new() };
+        path.clear();
+        path.reserve(capacity);
+        path.push(directory);
+        path.push(name);
+        let dent = if ty == FileType::Unknown {
+            match DirEntryRaw::from_symlink(depth, &path) {
+                Ok(dent) => dent,
+                Err(err) => return self.visitor.visit(Err(err)),
+            }
+        } else {
+            DirEntryRaw { path, ty: EntryType::Linux(ty), follow_link: false, depth, ino }
+        };
+        let leaf = reuse.then_some(ReusableLeaf { path: leaf_path, parent, name });
+        self.generate_entry(ignore, depth, root_device, dent, leaf)
     }
 
     #[cfg(not(target_os = "linux"))]
@@ -2367,7 +2468,7 @@ impl<'s> Worker<'s> {
         depth: usize,
         root_device: Option<u64>,
         raw: DirEntryRaw,
-        reusable_path: Option<&mut PathBuf>,
+        reusable_leaf: Option<ReusableLeaf<'_>>,
     ) -> WalkState {
         let is_symlink = raw.ty.is_symlink();
         let mut dent = DirEntry::new_raw(raw, None);
@@ -2401,8 +2502,8 @@ impl<'s> Worker<'s> {
         // N.B. See analogous call in the single-threaded implementation about
         // why it's important for this to come before the checks below.
         if should_skip_entry(ig, &dent) {
-            if let Some(buffer) = reusable_path {
-                *buffer = dent.into_path();
+            if let Some(leaf) = reusable_leaf {
+                *leaf.path = dent.into_path();
             }
             return WalkState::Continue;
         }
@@ -2436,10 +2537,14 @@ impl<'s> Worker<'s> {
                 if !self.min_depth.is_none_or(|min| depth >= min) {
                     return WalkState::Continue;
                 }
-                if let Some(buffer) = reusable_path {
+                if let Some(leaf) = reusable_leaf {
+                    #[cfg(target_os = "linux")]
+                    let (state, path) =
+                        self.visitor.visit_linux_leaf(dent, leaf.parent, leaf.name);
+                    #[cfg(not(target_os = "linux"))]
                     let (state, path) = self.visitor.visit_reusable_leaf(dent);
                     if let Some(path) = path {
-                        *buffer = path;
+                        *leaf.path = path;
                     }
                     return state;
                 }
