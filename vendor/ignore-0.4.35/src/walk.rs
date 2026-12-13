@@ -1796,6 +1796,10 @@ impl WalkParallel {
             })
             .collect();
         let current = workers.pop().unwrap();
+        if workers.is_empty() {
+            current.run();
+            return;
+        }
         std::thread::scope(|scope| {
             let mut handles = Vec::with_capacity(workers.len());
             for worker in workers {
@@ -2670,7 +2674,7 @@ impl<'s> Worker<'s> {
         if self.wake.is_stopped() {
             return None;
         }
-        if next.is_some() {
+        if self.wake.threads == 1 || next.is_some() {
             return next;
         }
 

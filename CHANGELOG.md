@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Reduce Native Find filter startup work for short extension lists and end-anchored regexes. Match fd's extension behavior at newline and malformed UTF-8 boundaries.
+
 - Stream Native Find's plain CLI output in bounded, complete-record chunks. On Linux the shared walker reads native directory records and reuses leaf paths for serial and parallel output. Deep serial searches continue through the existing iterator. Unrestricted scans skip ignore scopes, and exact anchored patterns use a byte comparison.
 
 - Anchor confined Native Find traversal in directory descriptors and reject symlink and junction descent during directory replacement. Confined CLI searches reject command execution.

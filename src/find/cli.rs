@@ -407,6 +407,7 @@ fn run_cli_args<const STREAM_ONLY: bool>(args: Args, name: &'static str, json_er
     let quiet = args.quiet;
     let stdout = io::stdout();
     let color = !quiet
+        && !args.print0
         && (matches!(args.color, Color::Always)
             || matches!(args.color, Color::Auto)
                 && stdout.is_terminal()
@@ -553,7 +554,7 @@ fn run<const STREAM_ONLY: bool>(
     {
         let writer = Mutex::new((output, None));
         let found = AtomicBool::new(false);
-        let result = visit_cli(options, !strip_prefix && (!color || args.print0), || {
+        let result = visit_cli(options, !strip_prefix && !color, || {
             let mut chunk = PathOutput { writer: &writer, bytes: Vec::new() };
             let found = &found;
             move |path, kind| {
