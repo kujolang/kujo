@@ -4,9 +4,9 @@ use std::ops::{ControlFlow, Range};
 
 use aho_corasick::{AhoCorasick, MatchKind};
 use memchr::{memchr, memchr_iter, memmem};
-use regex_automata::{Input, meta::Regex};
+use regex_automata::{meta::Regex, Input};
 use regex_syntax::ast::{self, Ast, ClassSetItem};
-use regex_syntax::hir::{HirKind, literal::Extractor, translate::TranslatorBuilder};
+use regex_syntax::hir::{literal::Extractor, translate::TranslatorBuilder, HirKind};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum MatchCase {
@@ -163,6 +163,7 @@ enum Engine {
     Regex {
         matcher: Regex,
         prefixes: Option<AhoCorasick>,
+        record_local_count: bool,
         matches_terminator: bool,
     },
     #[cfg(feature = "search-pcre2")]
@@ -327,6 +328,10 @@ impl Matcher {
                         .ok()
                 })
         };
+        let record_local_count = prefixes.is_some()
+            && hir.properties().look_set().is_empty()
+            && hir.properties().minimum_len().is_some_and(|length| length != 0)
+            && !hir_may_match_byte(&hir, terminator);
         let mut config = Regex::config()
             .line_terminator(if options.multiline { b'\n' } else { terminator })
             .utf8_empty(false)
@@ -337,7 +342,12 @@ impl Matcher {
         Regex::builder()
             .configure(config)
             .build_from_hir(&hir)
-            .map(|matcher| Engine::Regex { matcher, prefixes, matches_terminator })
+            .map(|matcher| Engine::Regex {
+                matcher,
+                prefixes,
+                matches_terminator,
+                record_local_count,
+            })
             .map_err(|error| match error.size_limit() {
                 Some(limit) => format!("compiled regex exceeds size limit of {limit}"),
                 None => error.to_string(),
@@ -845,13 +855,18 @@ pub(super) fn scan_literal_runs(
 }
 
 /// Count complete matched records without constructing a Record per line.
-pub(super) fn scan_literal_count(
+pub(super) fn scan_count(
     mut reader: impl BufRead,
     matcher: &Matcher,
     options: &ScanOptions,
 ) -> io::Result<ScanStats> {
-    let Engine::Literals { matcher: finder, .. } = &matcher.engine else {
-        return scan_selection(reader, matcher, options, false, |_| Ok(ControlFlow::Continue(())));
+    // A consuming match without assertions cannot observe adjacent records.
+    let first_end = |bytes: &[u8]| match &matcher.engine {
+        Engine::Literals { matcher, .. } => matcher.first(bytes).map(|range| range.end),
+        Engine::Regex { matcher, .. } => {
+            matcher.search_half(&Input::new(bytes)).map(|hit| hit.offset())
+        }
+        _ => unreachable!("chunk count matcher"),
     };
     if matcher.multiline
         || options.invert
@@ -860,6 +875,10 @@ pub(super) fn scan_literal_count(
         || options.max_matches.is_some()
         || options.max_submatches_per_record.is_some()
         || options.terminator != b'\n'
+        || !matches!(
+            matcher.engine,
+            Engine::Literals { .. } | Engine::Regex { record_local_count: true, .. }
+        )
     {
         return scan_selection(reader, matcher, options, false, |_| Ok(ControlFlow::Continue(())));
     }
@@ -869,7 +888,7 @@ pub(super) fn scan_literal_count(
         let mut bytes = reader.fill_buf()?;
         let length = bytes.len();
         if length == 0 {
-            stats.matched_lines += u64::from(finder.first(&pending).is_some());
+            stats.matched_lines += u64::from(first_end(&pending).is_some());
             stats.bytes += pending.len() as u64;
             return Ok(stats);
         }
@@ -886,20 +905,22 @@ pub(super) fn scan_literal_count(
                 continue;
             };
             pending.extend_from_slice(&bytes[..end]);
-            stats.matched_lines += u64::from(finder.first(&pending).is_some());
+            stats.matched_lines += u64::from(first_end(&pending).is_some());
             stats.bytes += pending.len() as u64;
             pending.clear();
             bytes = &bytes[end..];
         }
         if let Some(end) = memchr::memrchr(b'\n', bytes).map(|end| end + 1) {
             let complete = &bytes[..end];
-            stats.matched_lines += match finder {
-                LiteralFinder::Single(literal) => count_fixed_lines(literal, complete),
+            stats.matched_lines += match &matcher.engine {
+                Engine::Literals { matcher: LiteralFinder::Single(literal), .. } => {
+                    count_fixed_lines(literal, complete)
+                }
                 _ => {
                     let mut count = 0;
                     let mut cursor = 0;
-                    while let Some(found) = finder.first(&complete[cursor..]) {
-                        let hit = cursor + found.start;
+                    while let Some(found_end) = first_end(&complete[cursor..]) {
+                        let hit = cursor + found_end;
                         let end = memchr(b'\n', &complete[hit..])
                             .expect("complete record ends in newline");
                         count += 1;
@@ -1302,8 +1323,16 @@ mod prefix_tests {
     }
 
     #[test]
-    fn literal_count_matches_streaming_scan_across_record_boundaries() {
-        for patterns in [vec!["need".into()], vec!["need".into(), "last".into()]] {
+    fn block_count_matches_streaming_count_across_record_boundaries() {
+        for patterns in [
+            vec!["need".into()],
+            vec!["need".into(), "last".into()],
+            vec!["nee[dD]+".into()],
+            vec!["near n[eE]+d|last nee[dD]+".into()],
+            vec!["(?:need)?".into()],
+            vec!["(?m)^need".into()],
+            vec!["need(?s:.)".into()],
+        ] {
             let matcher = Matcher::compile(&patterns, &PatternOptions::default()).unwrap();
             for source in [
                 &b"near need\nnear need\nx\nthen need\nnear need\n"[..],
@@ -1323,8 +1352,11 @@ mod prefix_tests {
                             Ok(ControlFlow::Continue(()))
                         })
                         .unwrap();
-                        let actual = scan_literal_count(reader(), &matcher, &options).unwrap();
-                        assert_eq!(actual, expected, "capacity {capacity}, binary {skip_binary}");
+                        let actual = scan_count(reader(), &matcher, &options).unwrap();
+                        assert_eq!(
+                            actual, expected,
+                            "{patterns:?}, capacity {capacity}, binary {skip_binary}"
+                        );
                     }
                 }
             }

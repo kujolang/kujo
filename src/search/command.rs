@@ -19,7 +19,7 @@ use serde_json::{json, Value};
 use super::args::{self, Action, BufferMode, Case, Config, Output, SortKey};
 use super::input;
 use super::scan::{
-    scan, scan_literal_count, scan_literal_existence, scan_literal_runs, scan_selection, MatchCase,
+    scan, scan_count, scan_literal_existence, scan_literal_runs, scan_selection, MatchCase,
     Matcher, PatternOptions, Record, RegexLimits, ScanOptions,
 };
 use super::walk::{
@@ -1186,7 +1186,7 @@ fn search_file(
                 && !config.passthru
                 && !config.stop_on_nonmatch
             {
-                scan_literal_count(reader, matcher, &options)
+                scan_count(reader, matcher, &options)
             } else {
                 // Context uses line gaps even when the printer omits line numbers.
                 let track_line_numbers =
