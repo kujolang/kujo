@@ -578,3 +578,20 @@ The [warmed trial](evidence/blood-parity/local-dot-prefix-warm.json)
 verified every timed output against upstream fd and Blood bfd. It showed
 mixed results on the source and 100,000-entry workloads, so the change
 was dropped.
+
+The [lazy ignore-file candidate on production trees](https://github.com/kujolang/kujo/actions/runs/49169761891)
+won 62 of 72 warm and 33 of 72 cold comparisons. Both commands' outputs
+were equivalent to fd and Blood across the matrix. Its synthetic-matrix
+lead did not carry over to cold runs on the two larger source trees.
+
+The [ordinary mixed-glob qualification](evidence/blood-parity/mixed-glob-runtime/summary.json)
+passed 19 Find and 23 grep contracts on Linux, and 14 Find contracts on
+Windows. Directory replacement passed on both hosts and the open-anchor
+rename passed on Linux. The normal release profile won 42 of 160 verified
+Blood comparisons, including 17 warm, 11 cold and 14 million-entry wins.
+
+The [32 KiB raw-directory buffer trial](evidence/blood-parity/local-wide-page-warm.json)
+passed 219 ignore tests and 96 fd comparisons. The original buffer was
+faster on five of six warmed comparisons, including both runs on a flat
+directory of 50,000 files, so the existing buffer size was retained. All
+timed outputs matched both comparators.
