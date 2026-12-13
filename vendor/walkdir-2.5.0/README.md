@@ -1,5 +1,5 @@
-walkdir
-=======
+# walkdir
+
 A cross platform Rust library for efficiently walking a directory recursively.
 Comes with support for following symbolic links, controlling the number of
 open file descriptors and efficient mechanisms for pruning the entries in the
