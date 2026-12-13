@@ -1168,6 +1168,9 @@ impl RegexSetStrategy {
     }
 
     fn matches_all(&self, candidate: &Candidate<'_>) -> bool {
+        if self.map.len() == 1 {
+            return self.is_match(candidate);
+        }
         let patset = self.find_matches(candidate);
         patset.is_full()
     }
@@ -1177,6 +1180,12 @@ impl RegexSetStrategy {
         candidate: &Candidate<'_>,
         visit: &mut impl FnMut(usize),
     ) {
+        if let &[global_index] = self.map.as_slice() {
+            if self.is_match(candidate) {
+                visit(global_index);
+            }
+            return;
+        }
         let patset = self.find_matches(candidate);
         for i in patset.iter() {
             visit(self.map[i]);
@@ -1404,6 +1413,23 @@ mod tests {
         }));
         assert_eq!(set.matches("deep/entry-003-suffix"), vec![3, 30]);
         assert_eq!(set.matches("deep/entry-025-suffix"), vec![25, 30]);
+    }
+
+    #[test]
+    fn a_lone_regex_retains_its_index_in_a_mixed_set() {
+        let mut builder = GlobSetBuilder::new();
+        builder.add(Glob::new("logs/run-a").unwrap());
+        builder.add(Glob::new("logs/run-[ab]").unwrap());
+        let set = builder.into_set().unwrap();
+        assert!(set.strats.iter().any(|strategy| matches!(
+            strategy,
+            super::GlobSetMatchStrategy::Regex(regex) if regex.map == [1]
+        )));
+        let candidate = super::Candidate::new("logs/run-a");
+        assert_eq!(set.matches_candidate(&candidate), [0, 1]);
+        assert!(set.matches_all_candidate(&candidate));
+        assert_eq!(set.last_matching_index(&candidate, |i| i != 1), Some(0));
+        assert!(set.matches("logs/run-c").is_empty());
     }
 
     #[test]
