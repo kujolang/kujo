@@ -118,7 +118,7 @@ impl DirEntry {
     }
 
     fn new_walkdir(dent: walkdir::DirEntry, err: Option<Error>) -> DirEntry {
-        DirEntry { dent: DirEntryInner::Walkdir(dent), err }
+        DirEntry { dent: DirEntryInner::Walkdir(dent, 0), err }
     }
 
     fn new_raw(dent: DirEntryRaw, err: Option<Error>) -> DirEntry {
@@ -139,7 +139,7 @@ impl DirEntry {
 #[derive(Clone, Debug)]
 enum DirEntryInner {
     Stdin,
-    Walkdir(walkdir::DirEntry),
+    Walkdir(walkdir::DirEntry, usize),
     Raw(DirEntryRaw),
 }
 
@@ -148,7 +148,7 @@ impl DirEntryInner {
         use self::DirEntryInner::*;
         match *self {
             Stdin => Path::new("<stdin>"),
-            Walkdir(ref x) => x.path(),
+            Walkdir(ref x, _) => x.path(),
             Raw(ref x) => x.path(),
         }
     }
@@ -157,7 +157,7 @@ impl DirEntryInner {
         use self::DirEntryInner::*;
         match self {
             Stdin => PathBuf::from("<stdin>"),
-            Walkdir(x) => x.into_path(),
+            Walkdir(x, _) => x.into_path(),
             Raw(x) => x.into_path(),
         }
     }
@@ -166,7 +166,7 @@ impl DirEntryInner {
         use self::DirEntryInner::*;
         match *self {
             Stdin => false,
-            Walkdir(ref x) => x.path_is_symlink(),
+            Walkdir(ref x, _) => x.path_is_symlink(),
             Raw(ref x) => x.path_is_symlink(),
         }
     }
@@ -188,9 +188,9 @@ impl DirEntryInner {
                 ));
                 Err(err.with_path("<stdin>"))
             }
-            Walkdir(ref x) => x.metadata().map_err(|err| {
+            Walkdir(ref x, offset) => x.metadata().map_err(|err| {
                 Error::Io(io::Error::from(err))
-                    .with_depth(x.depth())
+                    .with_depth(x.depth() + offset)
                     .with_path(x.path())
             }),
             Raw(ref x) => x.metadata(),
@@ -201,7 +201,7 @@ impl DirEntryInner {
         use self::DirEntryInner::*;
         match *self {
             Stdin => None,
-            Walkdir(ref x) => Some(x.file_type()),
+            Walkdir(ref x, _) => Some(x.file_type()),
             Raw(ref x) => x.file_type(),
         }
     }
@@ -210,7 +210,7 @@ impl DirEntryInner {
         use self::DirEntryInner::*;
         match *self {
             Stdin => OsStr::new("<stdin>"),
-            Walkdir(ref x) => x.file_name(),
+            Walkdir(ref x, _) => x.file_name(),
             Raw(ref x) => x.file_name(),
         }
     }
@@ -219,7 +219,7 @@ impl DirEntryInner {
         use self::DirEntryInner::*;
         match *self {
             Stdin => 0,
-            Walkdir(ref x) => x.depth(),
+            Walkdir(ref x, offset) => x.depth() + offset,
             Raw(ref x) => x.depth(),
         }
     }
@@ -230,7 +230,7 @@ impl DirEntryInner {
         use walkdir::DirEntryExt;
         match *self {
             Stdin => None,
-            Walkdir(ref x) => Some(x.ino()),
+            Walkdir(ref x, _) => Some(x.ino()),
             Raw(ref x) => Some(x.ino()),
         }
     }
@@ -814,6 +814,8 @@ impl WalkBuilder {
             stop: self.stop.clone(),
             keep_broken_links: self.keep_broken_links,
             #[cfg(target_os = "linux")]
+            serial_frontier: None,
+            #[cfg(target_os = "linux")]
             leaf_filter: None,
             streaming: self.streaming,
         }
@@ -1264,6 +1266,28 @@ impl Walk {
         WalkBuilder::from_iter(paths).build()
     }
 
+    #[cfg(target_os = "linux")]
+    fn from_frontier(path: &Path, ignore: Ignore, max_depth: Option<usize>) -> Self {
+        let scoped = ignore.has_any_ignore_rules();
+        let mut walkdir = WalkDir::new(path);
+        if let Some(limit) = max_depth {
+            walkdir = walkdir.max_depth(limit);
+        }
+        Self {
+            its: Vec::new().into_iter(),
+            it: Some(WalkEventIter::new(walkdir, scoped)),
+            ig_root: ignore.clone(),
+            ig: ignore,
+            scoped,
+            max_depth,
+            max_filesize: None,
+            skip: None,
+            filter: None,
+            stop: None,
+            keep_broken_links: false,
+        }
+    }
+
     fn skip_entry(&self, ent: &DirEntry) -> Result<bool, Error> {
         if ent.depth() == 0 {
             return Ok(false);
@@ -1591,6 +1615,8 @@ pub struct WalkParallel {
     stop: Option<Stop>,
     keep_broken_links: bool,
     #[cfg(target_os = "linux")]
+    serial_frontier: Option<Option<usize>>,
+    #[cfg(target_os = "linux")]
     leaf_filter: Option<LinuxLeafFilter>,
     streaming: bool,
 }
@@ -1599,6 +1625,20 @@ pub struct WalkParallel {
 type LinuxLeafFilter = Arc<dyn Fn(&OsStr, rustix::fs::FileType) -> bool + Send + Sync>;
 
 impl WalkParallel {
+    /// Use the streaming walker for a plain serial search, falling back to the
+    /// lazy serial walker before the streaming depth limit would omit entries.
+    #[cfg(target_os = "linux")]
+    pub fn linux_serial_frontier(&mut self, max_depth: Option<usize>) {
+        // Followed links and mount boundaries depend on traversal state that
+        // cannot be reconstructed from a single directory at the frontier.
+        if self.threads == 1 && self.streaming && !self.follow_links && !self.same_file_system
+            && self.max_filesize.is_none() && self.skip.is_none() && self.filter.is_none()
+            && self.stop.is_none()
+        {
+            self.serial_frontier = Some(max_depth);
+        }
+    }
+
     /// Reject known Linux leaves before constructing an owned path. Directories,
     /// links being followed, and entries of unknown type always reach normal
     /// traversal and its diagnostics.
@@ -1709,6 +1749,8 @@ impl WalkParallel {
                 filter: self.filter.clone(),
                 stop: self.stop.clone(),
                 keep_broken_links: self.keep_broken_links,
+                #[cfg(target_os = "linux")]
+                serial_frontier: self.serial_frontier,
                 #[cfg(target_os = "linux")]
                 leaf_filter: self.leaf_filter.clone(),
                 streaming: self.streaming,
@@ -2005,6 +2047,8 @@ struct Worker<'s> {
     stop: Option<Stop>,
     keep_broken_links: bool,
     #[cfg(target_os = "linux")]
+    serial_frontier: Option<Option<usize>>,
+    #[cfg(target_os = "linux")]
     leaf_filter: Option<LinuxLeafFilter>,
     streaming: bool,
 }
@@ -2071,6 +2115,12 @@ impl<'s> Worker<'s> {
         // entry before passing the error value.
         let depth = work.dent.depth();
         if self.streaming {
+            #[cfg(target_os = "linux")]
+            if let Some(limit) = self.serial_frontier {
+                if self.max_depth == Some(depth) && limit.is_none_or(|max| max > depth) {
+                    return self.run_serial_frontier(&work, limit.map(|max| max - depth));
+                }
+            }
             let visit_children = descend && self.max_depth.is_none_or(|m| depth < m);
             #[cfg(target_os = "linux")]
             return self.run_linux_directory(work, should_visit, visit_children);
@@ -2119,6 +2169,26 @@ impl<'s> Worker<'s> {
             let state = self.visitor.visit(Err(err));
             if state.is_quit() {
                 return state;
+            }
+        }
+        WalkState::Continue
+    }
+
+    #[cfg(target_os = "linux")]
+    fn run_serial_frontier(&mut self, work: &Work, remaining: Option<usize>) -> WalkState {
+        let depth = work.dent.depth();
+        let walk = Walk::from_frontier(work.dent.path(), work.ignore.clone(), remaining);
+        for result in walk {
+            let result = result.map(|mut entry| {
+                if let DirEntryInner::Walkdir(_, offset) = &mut entry.dent {
+                    *offset = depth;
+                }
+                entry
+            });
+            if !result.as_ref().is_ok_and(|entry| self.min_depth.is_some_and(|min| entry.depth() < min))
+                && self.visitor.visit(result).is_quit()
+            {
+                return WalkState::Quit;
             }
         }
         WalkState::Continue

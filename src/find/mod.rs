@@ -1027,11 +1027,14 @@ where
     validate(&options)?;
     let threads = options.threads;
     let (mut builder, options) = prepare_ambient(options, None)?;
+    #[cfg(target_os = "linux")]
+    let max_depth = options.max_depth;
     let filter = Arc::new(Filter::compile(options)?);
     let walk = builder.threads(threads).parallel_streaming(true).build_parallel();
     #[cfg(target_os = "linux")]
     let walk = {
         let mut walk = walk;
+        walk.linux_serial_frontier(max_depth);
         if filter.extensions.is_some() || (filter.cwd.is_none() && !filter.patterns.is_empty()) {
             let filter = Arc::clone(&filter);
             walk.filter_linux_leaves(move |name, kind| {

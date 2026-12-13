@@ -211,6 +211,51 @@ fn parallel_cli_chunks_preserve_complete_nul_delimited_records() {
     assert_eq!(actual, expected.iter().map(Vec::as_slice).collect::<Vec<_>>());
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn serial_cli_preserves_depth_and_ignores_past_the_streaming_frontier() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut directory = temp.path().to_path_buf();
+    let mut visible = None;
+    for depth in 1..=271 {
+        directory.push("d");
+        fs::create_dir(&directory).unwrap();
+        if depth == 255 {
+            fs::write(directory.join(".fdignore"), "ignored.rs\n").unwrap();
+        }
+        if depth == 269 {
+            fs::write(directory.join("visible.rs"), []).unwrap();
+            fs::write(directory.join("ignored.rs"), []).unwrap();
+            visible = Some(directory.join("visible.rs"));
+        }
+    }
+    fs::write(directory.join("deep.rs"), []).unwrap();
+
+    let listing = |args: &[&str]| {
+        let output = invoke(env!("CARGO_BIN_EXE_kujo"), temp.path(), args);
+        assert!(output.status.success(), "{:?}", output.stderr);
+        let mut paths: Vec<Vec<u8>> =
+            output.stdout.split(|byte| *byte == 0).map(<[u8]>::to_vec).collect();
+        assert_eq!(paths.pop(), Some(Vec::new()));
+        paths.sort_unstable();
+        paths
+    };
+    let visible = visible.unwrap();
+    let mut expected = [visible, directory.join("deep.rs")].map(|path| {
+        Path::new(".")
+            .join(path.strip_prefix(temp.path()).unwrap())
+            .as_os_str()
+            .as_encoded_bytes()
+            .to_vec()
+    });
+    assert_eq!(
+        listing(&["-j1", "-0", "-t", "f", "-e", "rs", "--min-depth", "270", "--max-depth", "270"]),
+        expected[..1],
+    );
+    expected.sort_unstable();
+    assert_eq!(listing(&["-j1", "-0", "-t", "f", "-e", "rs", "--min-depth", "270"]), expected,);
+}
+
 #[cfg(unix)]
 #[test]
 fn raw_paths_cycles_confinement_and_permission_failures() {

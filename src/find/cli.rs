@@ -367,7 +367,9 @@ fn run(args: Args, output: &mut (impl Write + Send), color: bool) -> io::Result<
         options.threads = 1;
         options.max_depth = options.max_depth.or(Some(super::PARALLEL_MAX_DEPTH));
     }
-    if options.threads > 1
+    let direct_walk = options.threads > 1
+        || cfg!(target_os = "linux") && !options.follow && !options.one_file_system;
+    if direct_walk
         && !options.sorted
         && options.confined_to.is_none()
         && options.max_results.is_none()
