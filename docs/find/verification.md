@@ -521,3 +521,17 @@ both pinned trees. Warm one-worker default discovery on Linux 6.12 took
 49.91 ms for `kujo find`, 49.99 ms for Kujo's `fd` and 42.54 ms for Blood
 bfd. The [repeat matrices](evidence/blood-parity/real-source-find-first/summary.json)
 retain both binaries' results for all 144 comparisons.
+
+### Lazy ignore-file setup
+
+The [packed trial at `a75aeff1`](https://github.com/kujolang/kujo/actions/runs/49169761891)
+won 133 of 160 output-verified comparisons against Blood bfd, including 67 of
+72 warm, 50 of 72 cold, and all 16 million-entry comparisons. Repository
+default search remained behind bfd. The binaries passed 192 fd comparisons.
+The [raw reports](evidence/blood-parity/packed-ignore-open/summary.json) include
+all timing samples and losses.
+
+The [Windows run at `133ad817`](https://github.com/kujolang/kujo/actions/runs/49170953803)
+passed all 14 Find contracts. It verified both directory replacement during
+confined descent and ignore rules at nested repository boundaries.
+See the [Windows runtime transcript](evidence/blood-parity/inactive-git-runtime/windows-runtime.txt).

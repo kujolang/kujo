@@ -1,0 +1,18 @@
+    Finished `test` profile [unoptimized] target(s) in 10m 29s
+     Running tests\find_contracts.rs (target\debug\deps\find_contracts-cc00f6811f950bb4.exe)
+running 14 tests
+test confined_walk_applies_file_filters_and_exclusions ... ok
+test cancellation_and_budgets_stop_both_execution_modes ... ok
+test confined_walk_checks_directory_replacement_at_descent ... ok
+test deterministic_sort_honors_a_hard_collection_budget ... ok
+test default_root_keeps_anchored_ignore_rules_from_its_parent ... ok
+test directory_only_ignore_rules_keep_same_named_files ... ok
+test extension_byte_matching_preserves_unicode_folds_and_the_stem ... ok
+test cli_resolves_filters_and_structured_diagnostics ... ok
+test oversized_ignore_file_is_reported_without_unbounded_reading ... ok
+test nested_repositories_activate_only_their_own_git_rules ... ok
+test language_cursor_visitor_and_collection_are_capability_gated ... ok
+test parent_git_rules_stop_at_the_nearest_repository ... ok
+test generated_tree_has_the_same_matches_in_serial_and_parallel ... ok
+test parallel_cli_chunks_preserve_complete_nul_delimited_records ... ok
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.29s
