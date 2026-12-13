@@ -182,6 +182,23 @@ fn generated_tree_has_the_same_matches_in_serial_and_parallel() {
 }
 
 #[test]
+fn directory_only_ignore_rules_keep_same_named_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::write(root.join(".fdignore"), "ignored/\n").unwrap();
+    fs::create_dir(root.join("ignored")).unwrap();
+    fs::write(root.join("ignored/hidden.rs"), []).unwrap();
+    fs::create_dir(root.join("included")).unwrap();
+    fs::write(root.join("included/ignored"), []).unwrap();
+    for threads in ["1", "4"] {
+        let output = invoke(env!("CARGO_BIN_EXE_kujo"), root, &["-j", threads, "-0", "-t", "f"]);
+        assert!(output.status.success(), "{:?}", output.stderr);
+        let path = Path::new(".").join("included").join("ignored");
+        assert_eq!(output.stdout, [path.as_os_str().as_encoded_bytes(), b"\0"].concat());
+    }
+}
+
+#[test]
 fn parallel_cli_chunks_preserve_complete_nul_delimited_records() {
     let temp = tempfile::tempdir().unwrap();
     let mut expected = Vec::new();

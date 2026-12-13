@@ -99,6 +99,7 @@ pub struct Gitignore {
     globs: Vec<Glob>,
     num_ignores: u64,
     num_whitelists: u64,
+    directories_only: bool,
     matches: Option<Arc<Pool<Vec<usize>>>>,
 }
 
@@ -176,6 +177,7 @@ impl Gitignore {
             globs: vec![],
             num_ignores: 0,
             num_whitelists: 0,
+            directories_only: true,
             matches: None,
         }
     }
@@ -225,7 +227,7 @@ impl Gitignore {
         path: P,
         is_dir: bool,
     ) -> Match<&Glob> {
-        if self.is_empty() {
+        if self.is_empty() || (!is_dir && self.directories_only) {
             return Match::None;
         }
         let path = path.as_ref();
@@ -294,7 +296,7 @@ impl Gitignore {
         path: P,
         is_dir: bool,
     ) -> Match<&Glob> {
-        if self.is_empty() {
+        if self.is_empty() || (!is_dir && self.directories_only) {
             return Match::None;
         }
         let path = path.as_ref();
@@ -452,6 +454,7 @@ impl GitignoreBuilder {
             root,
             num_ignores: (globs.len() - nwhite) as u64,
             num_whitelists: nwhite as u64,
+            directories_only: globs.iter().all(Glob::is_only_dir),
             globs,
             matches: Some(Arc::new(
                 Pool::with_available_parallelism_capacity(|| vec![]),
