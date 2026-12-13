@@ -620,10 +620,10 @@ impl GlobSet {
             strats.push(GlobSetMatchStrategy::Literal(lits));
         }
         if !suffixes.is_empty() {
-            strats.push(GlobSetMatchStrategy::Suffix(suffixes.suffix()));
+            strats.push(GlobSetMatchStrategy::Suffix(suffixes.edge(Edge::Suffix)));
         }
         if !prefixes.is_empty() {
-            strats.push(GlobSetMatchStrategy::Prefix(prefixes.prefix()));
+            strats.push(GlobSetMatchStrategy::Prefix(prefixes.edge(Edge::Prefix)));
         }
         if !required_exts.0.is_empty() {
             strats.push(GlobSetMatchStrategy::RequiredExtension(
@@ -800,8 +800,8 @@ enum GlobSetMatchStrategy {
     Literal(LiteralStrategy),
     BasenameLiteral(LiteralStrategy),
     Extension(ExtensionStrategy),
-    Prefix(PrefixStrategy),
-    Suffix(SuffixStrategy),
+    Prefix(EdgeStrategy),
+    Suffix(EdgeStrategy),
     RequiredExtension(RequiredExtensionStrategy),
     Regex(RegexSetStrategy),
     Wildcard(Vec<(usize, SingleWildcard)>),
@@ -979,34 +979,64 @@ impl ExtensionStrategy {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+enum Edge {
+    Prefix,
+    Suffix,
+}
+
+impl Edge {
+    fn haystack<'a>(self, candidate: &'a Candidate<'_>, length: usize) -> &'a [u8] {
+        match self {
+            Self::Prefix => candidate.path_prefix(length),
+            Self::Suffix => candidate.path_suffix(length),
+        }
+    }
+
+    fn matches(self, haystack: &[u8], literal: &[u8]) -> bool {
+        match self {
+            Self::Prefix => haystack.starts_with(literal),
+            Self::Suffix => haystack.ends_with(literal),
+        }
+    }
+
+    fn accepts(self, matched: aho_corasick::Match, length: usize) -> bool {
+        match self {
+            Self::Prefix => matched.start() == 0,
+            Self::Suffix => matched.end() == length,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
-struct PrefixStrategy {
-    matcher: AhoCorasick,
+enum EdgeMatcher {
+    Direct(Vec<String>),
+    Automaton(AhoCorasick),
+}
+
+#[derive(Clone, Debug)]
+struct EdgeStrategy {
+    edge: Edge,
+    matcher: EdgeMatcher,
     map: Vec<usize>,
     longest: usize,
 }
 
-impl PrefixStrategy {
+impl EdgeStrategy {
     fn is_match(&self, candidate: &Candidate<'_>) -> bool {
-        let path = candidate.path_prefix(self.longest);
-        for m in self.matcher.find_overlapping_iter(path) {
-            if m.start() == 0 {
-                return true;
-            }
+        let path = self.edge.haystack(candidate, self.longest);
+        match &self.matcher {
+            EdgeMatcher::Direct(literals) => literals.iter().any(|literal| {
+                self.edge.matches(path, literal.as_bytes())
+            }),
+            EdgeMatcher::Automaton(matcher) => matcher.find_overlapping_iter(path)
+                .any(|matched| self.edge.accepts(matched, path.len())),
         }
-        false
     }
 
     fn matches_all(&self, candidate: &Candidate<'_>) -> bool {
-        let path = candidate.path_prefix(self.longest);
         let mut count = 0;
-        // If all the prefixes match, we should get exactly one match for each
-        // prefix at the beginning.
-        for m in self.matcher.find_overlapping_iter(path) {
-            if m.start() == 0 {
-                count += 1;
-            }
-        }
+        self.visit_matches(candidate, &mut |_| count += 1);
         count == self.map.len()
     }
 
@@ -1015,55 +1045,21 @@ impl PrefixStrategy {
         candidate: &Candidate<'_>,
         visit: &mut impl FnMut(usize),
     ) {
-        let path = candidate.path_prefix(self.longest);
-        for m in self.matcher.find_overlapping_iter(path) {
-            if m.start() == 0 {
-                visit(self.map[m.pattern()]);
+        let path = self.edge.haystack(candidate, self.longest);
+        match &self.matcher {
+            EdgeMatcher::Direct(literals) => {
+                for (index, literal) in literals.iter().enumerate() {
+                    if self.edge.matches(path, literal.as_bytes()) {
+                        visit(self.map[index]);
+                    }
+                }
             }
-        }
-    }
-}
-
-#[derive(Clone, Debug)]
-struct SuffixStrategy {
-    matcher: AhoCorasick,
-    map: Vec<usize>,
-    longest: usize,
-}
-
-impl SuffixStrategy {
-    fn is_match(&self, candidate: &Candidate<'_>) -> bool {
-        let path = candidate.path_suffix(self.longest);
-        for m in self.matcher.find_overlapping_iter(path) {
-            if m.end() == path.len() {
-                return true;
-            }
-        }
-        false
-    }
-
-    fn matches_all(&self, candidate: &Candidate<'_>) -> bool {
-        let path = candidate.path_suffix(self.longest);
-        let mut count = 0;
-        // If all the suffixes match, we should get exactly one match
-        // for each suffix at the end.
-        for m in self.matcher.find_overlapping_iter(path) {
-            if m.end() == path.len() {
-                count += 1;
-            }
-        }
-        count == self.map.len()
-    }
-
-    fn visit_matches(
-        &self,
-        candidate: &Candidate<'_>,
-        visit: &mut impl FnMut(usize),
-    ) {
-        let path = candidate.path_suffix(self.longest);
-        for m in self.matcher.find_overlapping_iter(path) {
-            if m.end() == path.len() {
-                visit(self.map[m.pattern()]);
+            EdgeMatcher::Automaton(matcher) => {
+                for matched in matcher.find_overlapping_iter(path) {
+                    if self.edge.accepts(matched, path.len()) {
+                        visit(self.map[matched.pattern()]);
+                    }
+                }
             }
         }
     }
@@ -1209,20 +1205,13 @@ impl MultiStrategyBuilder {
         self.literals.push(literal);
     }
 
-    fn prefix(self) -> PrefixStrategy {
-        PrefixStrategy {
-            matcher: AhoCorasick::new(&self.literals).unwrap(),
-            map: self.map,
-            longest: self.longest,
-        }
-    }
-
-    fn suffix(self) -> SuffixStrategy {
-        SuffixStrategy {
-            matcher: AhoCorasick::new(&self.literals).unwrap(),
-            map: self.map,
-            longest: self.longest,
-        }
+    fn edge(self, edge: Edge) -> EdgeStrategy {
+        let matcher = if self.literals.len() <= 4 {
+            EdgeMatcher::Direct(self.literals)
+        } else {
+            EdgeMatcher::Automaton(AhoCorasick::new(&self.literals).unwrap())
+        };
+        EdgeStrategy { edge, matcher, map: self.map, longest: self.longest }
     }
 
     fn regex_set(
@@ -1368,6 +1357,26 @@ mod tests {
             builder.add(Glob::new(glob).unwrap());
         }
         builder.build().unwrap()
+    }
+
+    #[test]
+    fn literal_edge_strategies_match_with_and_without_an_automaton() {
+        use super::{EdgeMatcher, GlobSetMatchStrategy};
+
+        for count in [4, 5] {
+            let patterns = (0..count).map(|index| format!("prefix-{index}*"))
+                .chain((0..count).map(|index| format!("*suffix-{index}")));
+            let set = GlobSet::new(patterns.map(|pattern| Glob::new(&pattern).unwrap())).unwrap();
+            let edges: Vec<_> = set.strats.iter().filter_map(|strategy| match strategy {
+                GlobSetMatchStrategy::Prefix(edge) | GlobSetMatchStrategy::Suffix(edge) => Some(edge),
+                _ => None,
+            }).collect();
+            assert_eq!(edges.len(), 2);
+            for edge in edges {
+                assert_eq!(matches!(edge.matcher, EdgeMatcher::Direct(_)), count == 4);
+            }
+            assert_eq!(set.matches("prefix-3/middle/suffix-3"), vec![3, count + 3]);
+        }
     }
 
     #[test]
