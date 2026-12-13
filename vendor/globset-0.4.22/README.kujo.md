@@ -13,6 +13,10 @@ checks the intervening bytes for a slash. The existing parser, extension
 index and basename classifier determine where this is valid. Case-insensitive,
 oversized and more complex patterns still use the regex compiler.
 
+Glob parsing builds tokens immediately and generates regex text when a
+matcher or diagnostic requests it. Escaping writes into the final buffer.
+The one-shot builder transfers those patterns to the matcher.
+
 - Upstream release commit `669cb4c755db20b26c3af3d923c042ae224c7496`
 - Upstream source [crates/globset](https://github.com/BurntSushi/ripgrep/tree/669cb4c755db20b26c3af3d923c042ae224c7496/crates/globset)
 - Crates.io archive SHA-256 `71217a07f20b48b4938c14203b77b610f8a7fa6762c3f75394a10c5f31e5aee0`

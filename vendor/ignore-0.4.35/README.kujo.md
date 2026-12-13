@@ -6,6 +6,10 @@ A worker can remove its own work without that lock. The last idle worker
 ends traversal after verifying that the queues are empty. Cancellation,
 visitor panics, and worker launch failures wake every parked worker.
 
+The one-shot ignore loader moves parsed rules into its matcher. It reuses
+a line buffer and shares the source path among rules from the same file.
+Callers can still build a matcher from a borrowed builder.
+
 - Upstream release commit `669cb4c755db20b26c3af3d923c042ae224c7496`
 - Upstream source [crates/ignore](https://github.com/BurntSushi/ripgrep/tree/669cb4c755db20b26c3af3d923c042ae224c7496/crates/ignore)
 - Crates.io archive SHA-256 `df0a7d5f105e76bda602bed0a44af048542d3c9af12ec35aaf16f106c6f34270`

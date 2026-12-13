@@ -1,5 +1,6 @@
 use std::fmt::Write;
 use std::path::{Path, is_separator};
+use std::sync::OnceLock;
 
 use regex_automata::meta::Regex;
 
@@ -103,9 +104,18 @@ impl SingleWildcard {
 #[cfg_attr(feature = "arbitrary", derive(arbitrary::Arbitrary))]
 pub struct Glob {
     glob: String,
-    re: String,
+    #[cfg_attr(feature = "arbitrary", arbitrary(with = arbitrary_regex_text))]
+    re: OnceLock<String>,
     opts: GlobOptions,
     tokens: Tokens,
+}
+
+// Fuzz builds continue to consume a generated regex string for this field.
+#[cfg(feature = "arbitrary")]
+fn arbitrary_regex_text(
+    input: &mut arbitrary::Unstructured<'_>,
+) -> arbitrary::Result<OnceLock<String>> {
+    Ok(OnceLock::from(input.arbitrary::<String>()?))
 }
 
 impl AsRef<Glob> for Glob {
@@ -132,7 +142,7 @@ impl std::fmt::Debug for Glob {
         if f.alternate() {
             f.debug_struct("Glob")
                 .field("glob", &self.glob)
-                .field("re", &self.re)
+                .field("re", &self.regex())
                 .field("opts", &self.opts)
                 .field("tokens", &self.tokens)
                 .finish()
@@ -318,7 +328,7 @@ impl Glob {
     /// Returns a matcher for this pattern.
     pub fn compile_matcher(&self) -> GlobMatcher {
         let re =
-            new_regex(&self.re, true).expect("regex compilation shouldn't fail");
+            new_regex(self.regex(), true).expect("regex compilation shouldn't fail");
         GlobMatcher { pat: self.clone(), re }
     }
 
@@ -332,7 +342,7 @@ impl Glob {
         let strategy = MatchStrategy::new(self);
         let pattern = match &strategy {
             MatchStrategy::BasenameRegex(re) => re,
-            _ => &self.re,
+            _ => self.regex(),
         };
         let re = new_regex(pattern, true).expect("regex compilation shouldn't fail");
         GlobStrategic { strategy, re }
@@ -358,7 +368,7 @@ impl Glob {
     /// [`bytes::Regex`](https://docs.rs/regex/*/regex/bytes/struct.Regex.html)
     /// API is suitable for this.
     pub fn regex(&self) -> &str {
-        &self.re
+        self.re.get_or_init(|| Tokens::to_regex_with(&self.opts, &self.tokens))
     }
 
     /// Returns the pattern as a literal if and only if the pattern must match
@@ -673,7 +683,7 @@ impl<'a> GlobBuilder<'a> {
             let tokens = p.branches.pop().unwrap();
             Ok(Glob {
                 glob: self.glob.to_string(),
-                re: Tokens::to_regex_with(&self.opts, &tokens),
+                re: OnceLock::new(),
                 opts: self.opts,
                 tokens,
             })
@@ -768,7 +778,7 @@ impl Tokens {
         for tok in tokens.iter() {
             match *tok {
                 Token::Literal(c) => {
-                    re.push_str(&char_to_escaped_literal(c));
+                    push_escaped_literal(re, c);
                 }
                 Token::Any => {
                     if options.literal_separator {
@@ -831,11 +841,11 @@ impl Tokens {
                         for r in ranges_to_use {
                             if r.0 == r.1 {
                                 // Not strictly necessary, but nicer to look at.
-                                re.push_str(&char_to_escaped_literal(r.0));
+                                push_escaped_literal(re, r.0);
                             } else {
-                                re.push_str(&char_to_escaped_literal(r.0));
+                                push_escaped_literal(re, r.0);
                                 re.push('-');
-                                re.push_str(&char_to_escaped_literal(r.1));
+                                push_escaped_literal(re, r.1);
                             }
                         }
                         re.push(']');
@@ -864,29 +874,16 @@ impl Tokens {
     }
 }
 
-/// Convert a Unicode scalar value to an escaped string suitable for use as
-/// a literal in a non-Unicode regex.
-fn char_to_escaped_literal(c: char) -> String {
-    let mut buf = [0; 4];
-    let bytes = c.encode_utf8(&mut buf).as_bytes();
-    bytes_to_escaped_literal(bytes)
-}
-
-/// Converts an arbitrary sequence of bytes to a UTF-8 string. All non-ASCII
-/// code units are converted to their escaped form.
-fn bytes_to_escaped_literal(bs: &[u8]) -> String {
-    let mut s = String::with_capacity(bs.len());
-    for &b in bs {
-        if b <= 0x7F {
-            regex_syntax::escape_into(
-                char::from(b).encode_utf8(&mut [0; 4]),
-                &mut s,
-            );
-        } else {
-            write!(&mut s, "\\x{:02x}", b).unwrap();
-        }
+/// Append UTF-8 bytes as literals in a non-Unicode regex.
+fn push_escaped_literal(out: &mut String, character: char) {
+    if character.is_ascii() {
+        regex_syntax::escape_into(character.encode_utf8(&mut [0; 4]), out);
+        return;
     }
-    s
+    let mut buffer = [0; 4];
+    for byte in character.encode_utf8(&mut buffer).bytes() {
+        write!(out, "\\x{byte:02x}").unwrap();
+    }
 }
 
 struct Parser<'a> {

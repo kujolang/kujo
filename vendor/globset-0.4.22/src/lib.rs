@@ -482,6 +482,17 @@ impl GlobSet {
         I: IntoIterator<Item = G>,
         G: AsRef<Glob>,
     {
+        Self::build(globs, |pattern| pattern.as_ref().clone())
+    }
+
+    fn build<I, G>(
+        globs: I,
+        into_owned: impl Fn(G) -> Glob,
+    ) -> Result<GlobSet, Error>
+    where
+        I: IntoIterator<Item = G>,
+        G: AsRef<Glob>,
+    {
         let mut it = globs.into_iter().peekable();
         if it.peek().is_none() {
             return Ok(GlobSet::empty());
@@ -497,11 +508,9 @@ impl GlobSet {
         let mut required_exts = RequiredExtensionStrategyBuilder::new();
         let mut base_regexes = MultiStrategyBuilder::new();
         let mut regexes = MultiStrategyBuilder::new();
-        for (i, p) in it.enumerate() {
+        for (i, pattern) in it.enumerate() {
             len += 1;
-
-            let p = p.as_ref();
-            pats.push(p.clone());
+            let p = pattern.as_ref();
             match MatchStrategy::new(p) {
                 MatchStrategy::Literal(lit) => {
                     lits.add(i, lit);
@@ -536,6 +545,7 @@ impl GlobSet {
                     regexes.add(i, p.regex().to_owned());
                 }
             }
+            pats.push(into_owned(pattern));
         }
         debug!(
             "built glob set; {} literals, {} basenames, {} extensions, \
@@ -612,6 +622,11 @@ impl GlobSetBuilder {
     /// Once a matcher is built, no new patterns can be added to it.
     pub fn build(&self) -> Result<GlobSet, Error> {
         GlobSet::new(self.pats.iter())
+    }
+
+    /// Finish this builder and move its patterns into the new matcher.
+    pub fn into_set(self) -> Result<GlobSet, Error> {
+        GlobSet::build(self.pats, |pattern| pattern)
     }
 
     /// Add a new pattern to this set.

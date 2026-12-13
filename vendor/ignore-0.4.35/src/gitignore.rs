@@ -31,7 +31,7 @@ use crate::{
 #[derive(Clone, Debug)]
 pub struct Glob {
     /// The file path that this glob was extracted from.
-    from: Option<PathBuf>,
+    from: Option<Arc<Path>>,
     /// The original glob string.
     original: String,
     /// The actual glob string used to convert to a regex.
@@ -45,7 +45,7 @@ pub struct Glob {
 impl Glob {
     /// Returns the file path that defined this glob.
     pub fn from(&self) -> Option<&Path> {
-        self.from.as_ref().map(|p| &**p)
+        self.from.as_deref()
     }
 
     /// The original glob as it was defined in a gitignore file.
@@ -67,11 +67,6 @@ impl Glob {
     /// Whether this glob must match a directory or not.
     pub fn is_only_dir(&self) -> bool {
         self.is_only_dir
-    }
-
-    /// Returns true if and only if this glob has a `**/` prefix.
-    fn has_doublestar_prefix(&self) -> bool {
-        self.actual.starts_with("**/") || self.actual == "**"
     }
 }
 
@@ -108,7 +103,7 @@ impl Gitignore {
         let mut builder = GitignoreBuilder::new(parent);
         let mut errs = PartialErrorBuilder::default();
         errs.maybe_push_ignore_io(builder.add(path));
-        match builder.build() {
+        match builder.into_matcher() {
             Ok(gi) => (gi, errs.into_error_option()),
             Err(err) => {
                 errs.push(err);
@@ -396,18 +391,30 @@ impl GitignoreBuilder {
         if self.globs.is_empty() {
             return Ok(Gitignore::empty_with_root(self.root.clone()));
         }
-        let nignore = self.globs.iter().filter(|g| !g.is_whitelist()).count();
-        let nwhite = self.globs.iter().filter(|g| g.is_whitelist()).count();
-        let set = self
-            .builder
-            .build()
+        Self::finish(self.builder.build(), self.root.clone(), self.globs.clone())
+    }
+
+    pub(crate) fn into_matcher(self) -> Result<Gitignore, Error> {
+        if self.globs.is_empty() {
+            return Ok(Gitignore::empty_with_root(self.root));
+        }
+        Self::finish(self.builder.into_set(), self.root, self.globs)
+    }
+
+    fn finish(
+        set: Result<GlobSet, globset::Error>,
+        root: PathBuf,
+        globs: Vec<Glob>,
+    ) -> Result<Gitignore, Error> {
+        let set = set
             .map_err(|err| Error::Glob { glob: None, err: err.to_string() })?;
+        let nwhite = globs.iter().filter(|g| g.is_whitelist()).count();
         Ok(Gitignore {
             set,
-            root: self.root.clone(),
-            globs: self.globs.clone(),
-            num_ignores: nignore as u64,
+            root,
+            num_ignores: (globs.len() - nwhite) as u64,
             num_whitelists: nwhite as u64,
+            globs,
             matches: Some(Arc::new(
                 Pool::with_available_parallelism_capacity(|| vec![]),
             )),
@@ -432,7 +439,7 @@ impl GitignoreBuilder {
                 } else {
                     let mut errs = PartialErrorBuilder::default();
                     errs.maybe_push_ignore_io(self.add(path));
-                    match self.build() {
+                    match self.into_matcher() {
                         Ok(gi) => (gi, errs.into_error_option()),
                         Err(err) => {
                             errs.push(err);
@@ -458,12 +465,15 @@ impl GitignoreBuilder {
             Ok(file) => file,
         };
         log::debug!("opened gitignore file: {}", path.display());
-        let rdr = BufReader::new(file);
+        let mut rdr = BufReader::new(file);
+        let source = Arc::<Path>::from(path);
         let mut errs = PartialErrorBuilder::default();
-        for (i, line) in rdr.lines().enumerate() {
-            let lineno = (i + 1) as u64;
-            let line = match line {
-                Ok(line) => line,
+        let mut buffer = String::new();
+        for lineno in 1.. {
+            buffer.clear();
+            match rdr.read_line(&mut buffer) {
+                Ok(0) => break,
+                Ok(_) => (),
                 Err(err) => {
                     let kind = err.kind();
                     errs.push(Error::Io(err).tagged(path, lineno));
@@ -472,14 +482,17 @@ impl GitignoreBuilder {
                     }
                     break;
                 }
+            }
+            // Match the line terminators stripped by BufRead::lines.
+            let line = buffer.strip_suffix('\n').map_or(buffer.as_str(), |line| {
+                line.strip_suffix('\r').unwrap_or(line)
+            });
+            let line = if lineno == 1 {
+                line.trim_start_matches('\u{feff}')
+            } else {
+                line
             };
-
-            // Match Git's handling of .gitignore files that begin with the Unicode BOM
-            const UTF8_BOM: &str = "\u{feff}";
-            let line =
-                if i == 0 { line.trim_start_matches(UTF8_BOM) } else { &line };
-
-            if let Err(err) = self.add_line(Some(path.to_path_buf()), &line) {
+            if let Err(err) = self.add_rule(Some(source.clone()), line) {
                 errs.push(err.tagged(path, lineno));
             }
         }
@@ -513,6 +526,14 @@ impl GitignoreBuilder {
     pub fn add_line(
         &mut self,
         from: Option<PathBuf>,
+        line: &str,
+    ) -> Result<&mut GitignoreBuilder, Error> {
+        self.add_rule(from.map(Arc::<Path>::from), line)
+    }
+
+    fn add_rule(
+        &mut self,
+        from: Option<Arc<Path>>,
         mut line: &str,
     ) -> Result<&mut GitignoreBuilder, Error> {
         if line.starts_with("#") {
@@ -565,22 +586,18 @@ impl GitignoreBuilder {
                 line = &line[..line.len() - 1];
             }
         }
-        glob.actual = line.to_string();
-        // If there is a literal slash, then this is a glob that must match the
-        // entire path name. Otherwise, we should let it match anywhere, so use
-        // a **/ prefix.
-        if !is_absolute && !line.chars().any(|c| c == '/') {
-            // ... but only if we don't already have a **/ prefix.
-            if !glob.has_doublestar_prefix() {
-                glob.actual = format!("**/{}", glob.actual);
-            }
-        }
-        // If the glob ends with `/**`, then we should only match everything
-        // inside a directory, but not the directory itself. Standard globs
-        // will match the directory. So we add `/*` to force the issue.
-        if glob.actual.ends_with("/**") {
-            glob.actual = format!("{}/*", glob.actual);
-        }
+        // Rules without a slash apply to the basename at any depth.
+        let prefix = if !is_absolute && !line.as_bytes().contains(&b'/') && line != "**" {
+            "**/"
+        } else {
+            ""
+        };
+        // A trailing /** matches the contents of a directory.
+        let suffix = if line.ends_with("/**") { "/*" } else { "" };
+        glob.actual = String::with_capacity(prefix.len() + line.len() + suffix.len());
+        glob.actual.push_str(prefix);
+        glob.actual.push_str(line);
+        glob.actual.push_str(suffix);
         let parsed = GlobBuilder::new(&glob.actual)
             .literal_separator(true)
             .case_insensitive(self.case_insensitive)
@@ -794,9 +811,11 @@ mod tests {
         let err = builder.add(&path).unwrap();
         assert!(err.to_string().contains("line 2"));
         assert_eq!(err.io_error().unwrap().kind(), ErrorKind::InvalidData);
-        let gi = builder.build().unwrap();
+        let gi = builder.into_matcher().unwrap();
         assert!(gi.matched("before", false).is_ignore());
-        assert!(gi.matched("after", false).is_ignore());
+        let after = gi.matched("after", false);
+        assert!(after.is_ignore());
+        assert_eq!(after.inner().unwrap().from(), Some(path.as_path()));
         assert!(gi.matched("space ", false).is_ignore());
         assert!(gi.matched("last", false).is_ignore());
     }

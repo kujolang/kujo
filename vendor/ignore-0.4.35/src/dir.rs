@@ -1097,7 +1097,7 @@ pub(crate) fn create_gitignore<T: AsRef<OsStr>>(
             errs.maybe_push_ignore_io(builder.add(gipath));
         }
     }
-    let gi = match builder.build() {
+    let gi = match builder.into_matcher() {
         Ok(gi) => gi,
         Err(err) => {
             errs.push(err);
