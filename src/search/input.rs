@@ -18,6 +18,8 @@ use ignore::overrides::{Override, OverrideBuilder};
 
 const BUFFER_CAPACITY: usize = 64 * 1024;
 const SMALL_FILE_READ_AHEAD: usize = 8 * 1024;
+#[cfg(unix)]
+const MAX_COMPRESSED_INPUT: usize = 256 * 1024;
 
 /// Buffer a byte stream with BOM detection or an explicitly selected encoding.
 pub fn reader(input: impl Read, encoding: Option<&str>) -> Result<impl BufRead, String> {
@@ -59,6 +61,15 @@ pub(super) fn with_cli_reader<T>(
     max_bytes: Option<u64>,
     scan: impl FnOnce(&mut dyn BufRead) -> io::Result<T>,
 ) -> io::Result<T> {
+    #[cfg(unix)]
+    if max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
+        if let SearchInput::Decoded(decoded) = input {
+            let bytes = decoded.0.get_ref();
+            if Encoding::for_bom(bytes).is_none() {
+                return scan(&mut bytes.as_slice());
+            }
+        }
+    }
     let builder = decoder_builder(encoding)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
     CLI_BUFFERS.with(|buffers| {
@@ -263,9 +274,12 @@ impl SearchInputs {
             if let Some(codec) = named {
                 #[cfg(unix)]
                 if let Some(decoded) =
-                    self.native_compression.decode(codec, &mut file, metadata.len())?
+                    self.native_compression.decode(codec, &file, metadata.len())?
                 {
-                    return Ok((SearchInput::Plain(Box::new(io::Cursor::new(decoded))), false));
+                    return Ok((
+                        SearchInput::Decoded(DecodedFile(io::Cursor::new(decoded))),
+                        false,
+                    ));
                 }
                 if let Some(decoded) = codec.open(&file)? {
                     return Ok((SearchInput::Transform(decoded), false));
@@ -333,8 +347,9 @@ impl NativeCompression {
         }
     }
 
-    fn decode(&self, codec: &Codec, file: &mut File, length: u64) -> io::Result<Option<Vec<u8>>> {
-        const MAX_INPUT: u64 = 256 * 1024;
+    fn decode(&self, codec: &Codec, file: &File, length: u64) -> io::Result<Option<Vec<u8>>> {
+        use std::os::unix::fs::FileExt;
+
         const MAX_OUTPUT: u64 = 1024 * 1024;
         const MAX_ZSTD_WINDOW_LOG: u32 = 22; // 4 MiB of history per decoder.
         let gzip = match codec.program {
@@ -342,34 +357,102 @@ impl NativeCompression {
             "zstd" if self.zstd => false,
             _ => return Ok(None),
         };
-        // Fallback requires a seekable handle. Some special files expose
-        // regular-file metadata without implementing seeks.
-        if length == 0 || length > MAX_INPUT || file.stream_position().is_err() {
+        if length == 0 || length > MAX_COMPRESSED_INPUT as u64 {
             return Ok(None);
         }
-        let mut decoded = Vec::new();
-        let mut input = (&mut *file).take(MAX_INPUT + 1);
-        let result = if gzip {
-            flate2::read::MultiGzDecoder::new(&mut input)
-                .take(MAX_OUTPUT + 1)
-                .read_to_end(&mut decoded)
-        } else {
-            zstd::stream::read::Decoder::new(&mut input).and_then(|mut decoder| {
-                decoder.window_log_max(MAX_ZSTD_WINDOW_LOG)?;
-                decoder.take(MAX_OUTPUT + 1).read_to_end(&mut decoded)
-            })
-        };
-        if result.is_ok()
-            && input.limit() != 0
-            && decoded.len() as u64 <= MAX_OUTPUT
-            && memchr::memchr(0, &decoded).is_none()
-        {
-            return Ok(Some(decoded));
+        let decoded = COMPRESSED_INPUT.with(|scratch| {
+            let mut scratch = scratch.borrow_mut();
+            let scratch = scratch.get_or_insert_with(CompressionBuffers::new);
+            let mut used = 0;
+            loop {
+                if termination_status().is_some() {
+                    return None;
+                }
+                match file.read_at(&mut scratch.input[used..], used as u64) {
+                    Ok(0) => break,
+                    Ok(count) => used += count,
+                    Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(_) => return None,
+                }
+                if used == scratch.input.len() {
+                    return None;
+                }
+            }
+            let compressed = &scratch.input[..used];
+            let mut decoded = DECOMPRESSED_OUTPUT.with(Cell::take);
+            let result = if gzip {
+                flate2::bufread::MultiGzDecoder::new(compressed)
+                    .take(MAX_OUTPUT + 1)
+                    .read_to_end(&mut decoded)
+            } else {
+                if scratch.zstd.is_none() {
+                    scratch.zstd = zstd::zstd_safe::DCtx::try_create().and_then(|mut context| {
+                        context
+                            .set_parameter(zstd::zstd_safe::DParameter::WindowLogMax(
+                                MAX_ZSTD_WINDOW_LOG,
+                            ))
+                            .ok()?;
+                        Some(context)
+                    });
+                }
+                if let Some(context) = &mut scratch.zstd {
+                    zstd::stream::read::Decoder::with_context(compressed, context)
+                        .take(MAX_OUTPUT + 1)
+                        .read_to_end(&mut decoded)
+                } else {
+                    Err(io::Error::other("could not initialize zstd decoder"))
+                }
+            };
+            if result.is_ok()
+                && decoded.len() as u64 <= MAX_OUTPUT
+                && memchr::memchr(0, &decoded).is_none()
+            {
+                return Some(decoded);
+            }
+            release_decompressed(decoded);
+            None
+        });
+        // Positional reads leave the validated descriptor at offset zero
+        // for helper diagnostics on corrupt, unsupported or binary streams.
+        if termination_status().is_some() {
+            return Err(io::Error::other("search interrupted"));
         }
-        // Let the configured helper reproduce its exit status and diagnostics
-        // for corrupt or unsupported streams. Keep binary input's chunk layout.
-        file.rewind()?;
-        Ok(None)
+        Ok(decoded)
+    }
+}
+
+#[cfg(unix)]
+struct CompressionBuffers {
+    input: Vec<u8>,
+    zstd: Option<zstd::zstd_safe::DCtx<'static>>,
+}
+
+#[cfg(unix)]
+impl CompressionBuffers {
+    fn new() -> Self {
+        Self { input: vec![0; MAX_COMPRESSED_INPUT + 1], zstd: None }
+    }
+}
+
+#[cfg(unix)]
+thread_local! {
+    static COMPRESSED_INPUT: RefCell<Option<CompressionBuffers>> = const { RefCell::new(None) };
+    static DECOMPRESSED_OUTPUT: Cell<Vec<u8>> = const { Cell::new(Vec::new()) };
+}
+
+#[cfg(unix)]
+pub(super) struct DecodedFile(io::Cursor<Vec<u8>>);
+
+#[cfg(unix)]
+fn release_decompressed(mut bytes: Vec<u8>) {
+    bytes.clear();
+    let _ = DECOMPRESSED_OUTPUT.try_with(|scratch| scratch.set(bytes));
+}
+
+#[cfg(unix)]
+impl Drop for DecodedFile {
+    fn drop(&mut self) {
+        release_decompressed(std::mem::take(self.0.get_mut()));
     }
 }
 
@@ -519,6 +602,8 @@ pub(super) fn resolve_program(program: &OsStr) -> io::Result<std::path::PathBuf>
 /// Preserve an explicit completion boundary through decoding and search.
 pub(super) enum SearchInput<'a> {
     Plain(Box<dyn Read + 'a>),
+    #[cfg(unix)]
+    Decoded(DecodedFile),
     File(File),
     SmallFile(File),
     WholeFileCandidate(File),
@@ -607,6 +692,8 @@ impl SearchInput<'_> {
             | Self::SmallFile(_)
             | Self::WholeFileCandidate(_)
             | Self::ReadAhead(_) => Ok(()),
+            #[cfg(unix)]
+            Self::Decoded(_) => Ok(()),
             Self::Transform(process) => process.close(false),
         }
     }
@@ -629,6 +716,8 @@ impl Read for SearchInput<'_> {
         }
         match self {
             Self::Plain(reader) => reader.read(output),
+            #[cfg(unix)]
+            Self::Decoded(decoded) => decoded.0.read(output),
             Self::File(file) | Self::SmallFile(file) | Self::WholeFileCandidate(file) => {
                 file.read(output)
             }
@@ -1072,9 +1161,9 @@ mod tests {
         let mut parts = encode(b"first\n");
         parts.extend_from_slice(&encode(b"second\n"));
         std::fs::write(&path, &parts).unwrap();
-        let mut file = File::open(&path).unwrap();
+        let file = File::open(&path).unwrap();
         assert_eq!(
-            compression.decode(&CODECS[0], &mut file, parts.len() as u64).unwrap(),
+            compression.decode(&CODECS[0], &file, parts.len() as u64).unwrap(),
             Some(b"first\nsecond\n".to_vec())
         );
 
@@ -1085,11 +1174,39 @@ mod tests {
         ] {
             std::fs::write(&path, &encoded).unwrap();
             let mut file = File::open(&path).unwrap();
-            assert!(compression
-                .decode(&CODECS[0], &mut file, encoded.len() as u64)
-                .unwrap()
-                .is_none());
+            assert!(compression.decode(&CODECS[0], &file, encoded.len() as u64).unwrap().is_none());
             assert_eq!(file.stream_position().unwrap(), 0);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn reusable_native_zstd_resets_after_invalid_and_concatenated_frames() {
+        let compression = NativeCompression { gzip: false, zstd: true };
+        let codec = CODECS.iter().find(|codec| codec.program == "zstd").unwrap();
+        let fixture = tempfile::tempdir().unwrap();
+        let path = fixture.path().join("source.zst");
+        let first = zstd::stream::encode_all(&b"first\n"[..], 1).unwrap();
+        let second = zstd::stream::encode_all(&b"second\n"[..], 1).unwrap();
+        let binary = zstd::stream::encode_all(&b"binary\0text"[..], 1).unwrap();
+        let oversized = zstd::stream::encode_all(&vec![b'a'; 1024 * 1024 + 1][..], 1).unwrap();
+        let parts = [first.as_slice(), second.as_slice()].concat();
+
+        for (encoded, expected) in [
+            (parts.as_slice(), Some(&b"first\nsecond\n"[..])),
+            (&parts[..parts.len() - 1], None),
+            (binary.as_slice(), None),
+            (oversized.as_slice(), None),
+            (second.as_slice(), Some(&b"second\n"[..])),
+        ] {
+            std::fs::write(&path, encoded).unwrap();
+            let mut file = File::open(&path).unwrap();
+            let decoded = compression.decode(codec, &file, encoded.len() as u64).unwrap();
+            assert_eq!(decoded.as_deref(), expected);
+            assert_eq!(file.stream_position().unwrap(), 0);
+            if let Some(decoded) = decoded {
+                release_decompressed(decoded);
+            }
         }
     }
 
