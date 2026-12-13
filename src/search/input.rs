@@ -61,7 +61,7 @@ pub(super) fn with_cli_reader<T>(
     encoding: Option<&str>,
     max_bytes: Option<u64>,
     preserve_binary_probe: bool,
-    buffered_stdin_count: bool,
+    buffered_count: bool,
     scan: impl FnOnce(&mut dyn BufRead) -> io::Result<T>,
 ) -> io::Result<T> {
     #[cfg(unix)]
@@ -75,6 +75,13 @@ pub(super) fn with_cli_reader<T>(
     }
     #[cfg(not(unix))]
     let _ = preserve_binary_probe;
+    const COUNT_READ_AHEAD: usize = 256 * 1024;
+    let read_ahead = buffered_count
+        && match input {
+            SearchInput::AutoFile(_, length) => *length >= COUNT_READ_AHEAD as u64,
+            SearchInput::Plain(_) => large_regular_stdin(COUNT_READ_AHEAD),
+            _ => false,
+        };
     CLI_BUFFERS.with(|buffers| {
         let mut buffers = buffers.borrow_mut();
         let CliBuffers { scan_output, decoder_input } = buffers.get_or_insert_with(|| CliBuffers {
@@ -82,8 +89,8 @@ pub(super) fn with_cli_reader<T>(
             decoder_input: vec![0; 8 * 1024],
         });
         #[cfg(unix)]
-        if max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
-            if let SearchInput::AutoFile(file) = input {
+        if !read_ahead && max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
+            if let SearchInput::AutoFile(file, _) = input {
                 if let Some(mut reader) = AutoFileReader::new(
                     file,
                     &mut scan_output[..BUFFER_CAPACITY + BOM_PROBE],
@@ -97,10 +104,9 @@ pub(super) fn with_cli_reader<T>(
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
         let input = input.take(max_bytes.unwrap_or(u64::MAX));
         let decoder = builder.build_with_buffer(input, decoder_input.as_mut_slice())?;
-        const STDIN_READ_AHEAD: usize = 256 * 1024;
-        let capacity = if buffered_stdin_count && large_regular_stdin(STDIN_READ_AHEAD) {
-            scan_output.resize(STDIN_READ_AHEAD, 0);
-            STDIN_READ_AHEAD
+        let capacity = if read_ahead {
+            scan_output.resize(COUNT_READ_AHEAD, 0);
+            COUNT_READ_AHEAD
         } else {
             BUFFER_CAPACITY
         };
@@ -466,7 +472,7 @@ impl SearchInputs {
             && !self.compressed
             && allow_read_ahead
         {
-            SearchInput::AutoFile(file)
+            SearchInput::AutoFile(file, length)
         } else if allow_read_ahead
             && self.sniff_bom
             && !self.preserve_binary_layout
@@ -774,7 +780,7 @@ pub(super) enum SearchInput<'a> {
     Decoded(DecodedFile),
     File(File),
     SmallFile(File),
-    AutoFile(File),
+    AutoFile(File, u64),
     ReadAhead(BufReader<File>),
     Transform(ProcessInput),
 }
@@ -841,7 +847,7 @@ impl SearchInput<'_> {
             Self::Plain(_)
             | Self::File(_)
             | Self::SmallFile(_)
-            | Self::AutoFile(_)
+            | Self::AutoFile(..)
             | Self::ReadAhead(_) => Ok(()),
             #[cfg(unix)]
             Self::Decoded(_) => Ok(()),
@@ -869,7 +875,7 @@ impl Read for SearchInput<'_> {
             Self::Plain(reader) => reader.read(output),
             #[cfg(unix)]
             Self::Decoded(decoded) => decoded.0.read(output),
-            Self::File(file) | Self::SmallFile(file) | Self::AutoFile(file) => file.read(output),
+            Self::File(file) | Self::SmallFile(file) | Self::AutoFile(file, _) => file.read(output),
             Self::ReadAhead(file) => file.read(output),
             Self::Transform(process) => process.read(output),
         }

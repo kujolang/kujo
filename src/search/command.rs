@@ -1073,7 +1073,8 @@ fn search_file(
         config.encoding.as_deref(),
         config.max_bytes,
         convert_binary,
-        file.stdin
+        (file.stdin
+            || file.explicit && config.roots.len() == 1 && matcher.short_literal().is_some())
             && config.output == Output::Count
             && !needs_matches
             && !config.quiet
