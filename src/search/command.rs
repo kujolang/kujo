@@ -46,7 +46,7 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &str) -> ExitCode {
         }
     };
     config.diagnostics.enable();
-    let capacity = if line_buffered(&config, terminal) { 0 } else { OUTPUT_BUFFER_CAPACITY };
+    let capacity = output_capacity(&config, terminal, || stdout_is_regular(&stdout));
     let mut out = BufWriter::with_capacity(capacity, SearchStdout(stdout));
     let result = run(config, name, terminal, &mut out);
     if let Some(status) = input::termination_status() {
@@ -66,6 +66,38 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &str) -> ExitCode {
             eprintln!("rg: {error}");
             ExitCode::from(2)
         }
+    }
+}
+
+fn output_capacity(config: &Config, terminal: bool, is_regular: impl FnOnce() -> bool) -> usize {
+    const PREFIXED_FILE_BUFFER_CAPACITY: usize = 256 * 1024;
+
+    if line_buffered(config, terminal) {
+        0
+    } else if config.output == Output::Normal
+        && (config.line_number == Some(true) || config.byte_offset)
+        && is_regular()
+    {
+        // Redirected numbered output can amortize filesystem writes.
+        // Pipes retain their usual flush and broken-pipe boundaries.
+        PREFIXED_FILE_BUFFER_CAPACITY
+    } else {
+        OUTPUT_BUFFER_CAPACITY
+    }
+}
+
+fn stdout_is_regular(stdout: &io::Stdout) -> bool {
+    #[cfg(unix)]
+    {
+        use rustix::fs::{fstat, FileType};
+
+        fstat(stdout)
+            .is_ok_and(|stat| FileType::from_raw_mode(stat.st_mode) == FileType::RegularFile)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = stdout;
+        false
     }
 }
 
@@ -2082,6 +2114,16 @@ fn pcre_version(_: &mut impl Write) -> io::Result<u8> {
 mod tests {
     use super::*;
     use std::fs::{File, FileTimes};
+
+    #[test]
+    fn larger_stdout_buffer_requires_prefixed_regular_file_output() {
+        let config = Config { line_number: Some(true), ..Config::default() };
+        assert_eq!(output_capacity(&config, false, || true), 256 * 1024);
+        assert_eq!(output_capacity(&config, false, || false), OUTPUT_BUFFER_CAPACITY);
+        assert_eq!(output_capacity(&config, true, || panic!("line-buffered")), 0);
+        let plain = Config::default();
+        assert_eq!(output_capacity(&plain, false, || panic!("unprefixed")), OUTPUT_BUFFER_CAPACITY);
+    }
 
     #[test]
     fn record_parts_preserve_stdout_flush_boundaries() {
