@@ -15,7 +15,7 @@ import time
 def run(command, destination, *, trace=None):
     call = command
     if trace is not None:
-        call = ["strace", "-f", "-c", "-o", str(trace), "--", *command]
+        call = ["strace", "-qq", "-f", "-c", "-o", str(trace), "--", *command]
     with destination.open("wb") as out:
         started = time.perf_counter_ns()
         result = subprocess.run(

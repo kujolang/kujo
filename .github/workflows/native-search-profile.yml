@@ -6,6 +6,7 @@ on:
     branches: [codex/native-search]
     paths:
       - '.github/workflows/native-search-profile.yml'
+      - 'scripts/native_search_profile.py'
 
 permissions:
   contents: read
@@ -29,7 +30,10 @@ jobs:
       - name: Profile equivalent repository searches
         shell: bash
         run: |
-          command -v strace >/dev/null || sudo apt-get install -y strace
+          if ! command -v strace >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y strace
+          fi
           export LC_ALL=C
           unset RIPGREP_CONFIG_PATH
           work="$RUNNER_TEMP/search-profile"
