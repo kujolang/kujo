@@ -69,6 +69,37 @@ impl DirEntry {
         self.dent.file_type()
     }
 
+    /// Return the directory-entry type without fetching metadata on Linux.
+    #[cfg(target_os = "linux")]
+    pub fn linux_file_type(&self) -> Option<rustix::fs::FileType> {
+        use std::os::unix::fs::FileTypeExt;
+        use rustix::fs::FileType as Kind;
+
+        if let DirEntryInner::Raw(ref entry) = self.dent {
+            if let EntryType::Linux(kind) = entry.ty {
+                return Some(kind);
+            }
+        }
+        let kind = self.file_type()?;
+        Some(if kind.is_file() {
+            Kind::RegularFile
+        } else if kind.is_dir() {
+            Kind::Directory
+        } else if kind.is_symlink() {
+            Kind::Symlink
+        } else if kind.is_fifo() {
+            Kind::Fifo
+        } else if kind.is_socket() {
+            Kind::Socket
+        } else if kind.is_block_device() {
+            Kind::BlockDevice
+        } else if kind.is_char_device() {
+            Kind::CharacterDevice
+        } else {
+            Kind::Unknown
+        })
+    }
+
     /// Return the file name of this entry.
     ///
     /// If this entry has no file name (e.g., `/`), then the full path is
@@ -193,7 +224,7 @@ impl DirEntryInner {
         match *self {
             Stdin => None,
             Walkdir(ref x) => Some(x.file_type()),
-            Raw(ref x) => Some(x.file_type()),
+            Raw(ref x) => x.file_type(),
         }
     }
 
@@ -228,7 +259,35 @@ impl DirEntryInner {
 
     /// Returns true if and only if this entry points to a directory.
     fn is_dir(&self) -> bool {
-        self.file_type().map(|ft| ft.is_dir()).unwrap_or(false)
+        match self {
+            Self::Raw(entry) => entry.ty.is_dir(),
+            _ => self.file_type().is_some_and(|kind| kind.is_dir()),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum EntryType {
+    Std(FileType),
+    #[cfg(target_os = "linux")]
+    Linux(rustix::fs::FileType),
+}
+
+impl EntryType {
+    fn is_dir(self) -> bool {
+        match self {
+            Self::Std(kind) => kind.is_dir(),
+            #[cfg(target_os = "linux")]
+            Self::Linux(kind) => kind == rustix::fs::FileType::Directory,
+        }
+    }
+
+    fn is_symlink(self) -> bool {
+        match self {
+            Self::Std(kind) => kind.is_symlink(),
+            #[cfg(target_os = "linux")]
+            Self::Linux(kind) => kind == rustix::fs::FileType::Symlink,
+        }
     }
 }
 
@@ -240,7 +299,7 @@ struct DirEntryRaw {
     /// symbolic link).
     path: PathBuf,
     /// The file type. Necessary for recursive iteration, so store it.
-    ty: FileType,
+    ty: EntryType,
     /// Is set when this entry was created from a symbolic link and the user
     /// expects the iterator to follow symbolic links.
     follow_link: bool,
@@ -307,8 +366,12 @@ impl DirEntryRaw {
         })
     }
 
-    fn file_type(&self) -> FileType {
-        self.ty
+    fn file_type(&self) -> Option<FileType> {
+        match self.ty {
+            EntryType::Std(kind) => Some(kind),
+            #[cfg(target_os = "linux")]
+            EntryType::Linux(_) => self.metadata_internal().ok().map(|meta| meta.file_type()),
+        }
     }
 
     fn file_name(&self) -> &OsStr {
@@ -347,7 +410,7 @@ impl DirEntryRaw {
         })?;
         Ok(DirEntryRaw {
             path: ent.path(),
-            ty,
+            ty: EntryType::Std(ty),
             follow_link: false,
             depth,
             metadata: md,
@@ -364,7 +427,7 @@ impl DirEntryRaw {
 
         Ok(DirEntryRaw {
             path: ent.path(),
-            ty,
+            ty: EntryType::Std(ty),
             follow_link: false,
             depth,
             ino: ent.ino(),
@@ -395,7 +458,7 @@ impl DirEntryRaw {
             .map_err(|err| Error::Io(err).with_depth(depth).with_path(&pb))?;
         Ok(DirEntryRaw {
             path: pb,
-            ty: md.file_type(),
+            ty: EntryType::Std(md.file_type()),
             follow_link: link,
             depth,
             metadata: md,
@@ -414,7 +477,7 @@ impl DirEntryRaw {
             .map_err(|err| Error::Io(err).with_depth(depth).with_path(&pb))?;
         Ok(DirEntryRaw {
             path: pb,
-            ty: md.file_type(),
+            ty: EntryType::Std(md.file_type()),
             follow_link: link,
             depth,
             ino: md.ino(),
@@ -433,7 +496,7 @@ impl DirEntryRaw {
             .map_err(|err| Error::Io(err).with_depth(depth).with_path(path))?;
         Ok(DirEntryRaw {
             path: path.to_path_buf(),
-            ty: md.file_type(),
+            ty: EntryType::Std(md.file_type()),
             follow_link: false,
             depth,
             #[cfg(unix)]
@@ -625,6 +688,8 @@ impl WalkBuilder {
         let max_depth = self.max_depth;
         let min_depth = self.min_depth;
         let sorter = self.sorter.clone();
+        let ig_root = self.build_ignore();
+        let scoped = ig_root.has_any_ignore_rules();
         let its = self
             .paths
             .iter()
@@ -655,15 +720,15 @@ impl WalkBuilder {
                             }
                         }
                     }
-                    (p.to_path_buf(), Some(WalkEventIter::from(wd)))
+                    (p.to_path_buf(), Some(WalkEventIter::new(wd, scoped)))
                 }
             })
             .collect::<Vec<_>>()
             .into_iter();
-        let ig_root = self.build_ignore();
         Walk {
             its,
             it: None,
+            scoped,
             ig_root: ig_root.clone(),
             ig: ig_root.clone(),
             max_depth: self.max_depth,
@@ -1189,6 +1254,7 @@ pub struct Walk {
     it: Option<WalkEventIter>,
     ig_root: Ignore,
     ig: Ignore,
+    scoped: bool,
     max_depth: Option<usize>,
     max_filesize: Option<u64>,
     skip: Option<Arc<Handle>>,
@@ -1278,7 +1344,7 @@ impl Iterator for Walk {
                         }
                         Some((path, Some(it))) => {
                             self.it = Some(it);
-                            if path.is_dir() {
+                            if self.scoped && path.is_dir() {
                                 let (ig, err) = self.ig_root.add_parents(path);
                                 self.ig = ig;
                                 if let Some(err) = err {
@@ -1324,7 +1390,9 @@ impl Iterator for Walk {
                     return Some(Err(Error::from_walkdir(err)));
                 }
                 Ok(WalkEvent::Exit) => {
-                    self.ig = self.ig.parent().unwrap();
+                    if self.scoped {
+                        self.ig = self.ig.parent().unwrap();
+                    }
                 }
                 Ok(WalkEvent::Dir(ent)) => {
                     let mut ent = DirEntry::new_walkdir(ent, None);
@@ -1337,18 +1405,21 @@ impl Iterator for Walk {
                         // Still need to push this on the stack because
                         // we'll get a WalkEvent::Exit event for this dir.
                         // Its ignore files cannot apply to any visited entry.
-                        let (igtmp, _) =
-                            self.ig.add_child_with_entries(ent.path(), &[]);
-                        self.ig = igtmp;
+                        if self.scoped {
+                            let (igtmp, _) = self.ig.add_child_with_entries(ent.path(), &[]);
+                            self.ig = igtmp;
+                        }
                         continue;
                     }
-                    let (igtmp, err) = if self.max_depth == Some(ent.depth()) {
-                        self.ig.add_child_with_entries(ent.path(), &[])
-                    } else {
-                        self.ig.add_child(ent.path())
-                    };
-                    self.ig = igtmp;
-                    ent.err = err;
+                    if self.scoped {
+                        let (igtmp, err) = if self.max_depth == Some(ent.depth()) {
+                            self.ig.add_child_with_entries(ent.path(), &[])
+                        } else {
+                            self.ig.add_child(ent.path())
+                        };
+                        self.ig = igtmp;
+                        ent.err = err;
+                    }
                     return Some(Ok(ent));
                 }
                 Ok(WalkEvent::File(ent)) => {
@@ -1374,6 +1445,7 @@ impl std::iter::FusedIterator for Walk {}
 /// one of three types: directory, file or "exit." An "exit" event means that
 /// the entire contents of a directory have been enumerated.
 struct WalkEventIter {
+    scoped: bool,
     depth: usize,
     it: walkdir::IntoIter,
     next: Option<Result<walkdir::DirEntry, walkdir::Error>>,
@@ -1386,9 +1458,9 @@ enum WalkEvent {
     Exit,
 }
 
-impl From<WalkDir> for WalkEventIter {
-    fn from(it: WalkDir) -> WalkEventIter {
-        WalkEventIter { depth: 0, it: it.into_iter(), next: None }
+impl WalkEventIter {
+    fn new(it: WalkDir, scoped: bool) -> WalkEventIter {
+        WalkEventIter { scoped, depth: 0, it: it.into_iter(), next: None }
     }
 }
 
@@ -1397,6 +1469,11 @@ impl Iterator for WalkEventIter {
 
     #[inline(always)]
     fn next(&mut self) -> Option<walkdir::Result<WalkEvent>> {
+        if !self.scoped {
+            return self.it.next().map(|result| result.map(|entry| {
+                if walkdir_is_dir(&entry) { WalkEvent::Dir(entry) } else { WalkEvent::File(entry) }
+            }));
+        }
         let dent = self.next.take().or_else(|| self.it.next());
         let depth = match dent {
             None => 0,
@@ -1616,7 +1693,7 @@ impl WalkParallel {
         // `builder.build()` panics, we want that to happen and
         // propagate before we actually start to run any of the
         // workers.
-        let workers: Vec<_> = stacks
+        let mut workers: Vec<_> = stacks
             .into_iter()
             .map(|stack| Worker {
                 visitor: builder.build(),
@@ -1633,8 +1710,9 @@ impl WalkParallel {
                 streaming: self.streaming,
             })
             .collect();
+        let current = workers.pop().unwrap();
         std::thread::scope(|scope| {
-            let mut handles = Vec::with_capacity(threads);
+            let mut handles = Vec::with_capacity(workers.len());
             for worker in workers {
                 match std::thread::Builder::new()
                     .spawn_scoped(scope, move || worker.run())
@@ -1649,6 +1727,7 @@ impl WalkParallel {
                     }
                 }
             }
+            current.run();
             for handle in handles {
                 handle.join().unwrap();
             }
@@ -1694,7 +1773,10 @@ impl Work {
 
     /// Returns true if and only if this work item is a symlink.
     fn is_symlink(&self) -> bool {
-        self.dent.file_type().map_or(false, |ft| ft.is_symlink())
+        match &self.dent.dent {
+            DirEntryInner::Raw(entry) => entry.ty.is_symlink(),
+            _ => self.dent.file_type().is_some_and(|kind| kind.is_symlink()),
+        }
     }
 
     /// Adds ignore rules for parent directories.
@@ -1713,6 +1795,19 @@ impl Work {
     }
 
     /// Adds ignore rules for this directory without reading its contents.
+    fn add_streaming_ignore(&mut self, follow_links: bool) {
+        let (ig, err) = if follow_links {
+            // The loop detector needs all ancestors even when rules are disabled.
+            self.ignore.add_child(self.dent.path())
+        } else if self.ignore.has_any_ignore_rules() {
+            self.ignore.add_child_with_possible_reuse(self.dent.path())
+        } else {
+            return;
+        };
+        self.ignore = ig;
+        self.dent.err = err;
+    }
+
     fn add_ignore(&mut self) {
         let (ig, err) = self.ignore.add_child(self.dent.path());
         self.ignore = ig;
@@ -1971,6 +2066,9 @@ impl<'s> Worker<'s> {
         let depth = work.dent.depth();
         if self.streaming {
             let visit_children = descend && self.max_depth.is_none_or(|m| depth < m);
+            #[cfg(target_os = "linux")]
+            return self.run_linux_directory(work, should_visit, visit_children);
+            #[cfg(not(target_os = "linux"))]
             return self.run_streaming_directory(work, should_visit, visit_children);
         }
         let readdir = if descend && self.max_depth.is_none_or(|m| depth < m) {
@@ -2020,6 +2118,81 @@ impl<'s> Worker<'s> {
         WalkState::Continue
     }
 
+    #[cfg(target_os = "linux")]
+    fn run_linux_directory(
+        &mut self,
+        mut work: Work,
+        should_visit: bool,
+        visit_children: bool,
+    ) -> WalkState {
+        use rustix::fs::{FileType, Mode, OFlags, RawDir, open};
+        use std::os::unix::ffi::OsStrExt;
+
+        let depth = work.dent.depth();
+        let directory = work.dent.path().to_path_buf();
+        let fd = visit_children.then(|| {
+            open(&directory, OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC, Mode::empty())
+        });
+        if fd.as_ref().is_some_and(Result::is_ok) {
+            work.add_streaming_ignore(self.follow_links);
+        }
+        if should_visit {
+            let state = self.visitor.visit(Ok(work.dent));
+            if !state.is_continue() {
+                return state;
+            }
+        }
+        let fd = match fd {
+            Some(Ok(fd)) => fd,
+            Some(Err(err)) => {
+                return self.visitor.visit(Err(Error::Io(err.into()).with_path(directory).with_depth(depth)));
+            }
+            None => return WalkState::Continue,
+        };
+
+        // Keep the directory page on the heap so the bounded depth-first
+        // fallback for wide queues doesn't put a page on each stack frame.
+        let mut buffer = Vec::<u8>::with_capacity(8192);
+        let mut entries = RawDir::new(fd, buffer.spare_capacity_mut());
+        while let Some(result) = entries.next() {
+            if self.wake.is_stopped() || self.stop.as_ref().is_some_and(|stop| stop()) {
+                return WalkState::Quit;
+            }
+            let entry = match result {
+                Ok(entry) => entry,
+                Err(rustix::io::Errno::INTR) => continue,
+                Err(err) => return self.visitor.visit(Err(Error::Io(err.into()).with_path(directory).with_depth(depth + 1))),
+            };
+            let name = entry.file_name().to_bytes();
+            if name == b"." || name == b".." {
+                continue;
+            }
+            let mut path = PathBuf::with_capacity(directory.as_os_str().len() + 1 + name.len());
+            path.push(&directory);
+            path.push(OsStr::from_bytes(name));
+            let ty = entry.file_type();
+            let dent = if ty == FileType::Unknown {
+                match DirEntryRaw::from_symlink(depth + 1, &path) {
+                    Ok(dent) => dent,
+                    Err(err) => {
+                        if self.visitor.visit(Err(err)).is_quit() {
+                            return WalkState::Quit;
+                        }
+                        continue;
+                    }
+                }
+            } else {
+                DirEntryRaw { path, ty: EntryType::Linux(ty), follow_link: false, depth: depth + 1, ino: entry.ino() }
+            };
+            let state = self.generate_entry(&work.ignore, depth + 1, work.root_device, dent);
+            if state.is_quit() {
+                return state;
+            }
+        }
+        WalkState::Continue
+    }
+
+    #[cfg(not(target_os = "linux"))]
     fn run_streaming_directory(
         &mut self,
         mut work: Work,
@@ -2029,7 +2202,7 @@ impl<'s> Worker<'s> {
         let depth = work.dent.depth();
         let entries = visit_children.then(|| fs::read_dir(work.dent.path()));
         if entries.as_ref().is_some_and(Result::is_ok) {
-            work.add_ignore();
+            work.add_streaming_ignore(self.follow_links);
         }
         // Retain a path only when an I/O diagnostic needs the directory name.
         let directory = work.dent.path().to_path_buf();
@@ -2085,13 +2258,21 @@ impl<'s> Worker<'s> {
         root_device: Option<u64>,
         fs_dent: fs::DirEntry,
     ) -> WalkState {
-        let mut dent = match DirEntryRaw::from_entry(depth, &fs_dent) {
-            Ok(dent) => DirEntry::new_raw(dent, None),
-            Err(err) => {
-                return self.visitor.visit(Err(err));
-            }
-        };
-        let is_symlink = dent.file_type().map_or(false, |ft| ft.is_symlink());
+        match DirEntryRaw::from_entry(depth, &fs_dent) {
+            Ok(dent) => self.generate_entry(ig, depth, root_device, dent),
+            Err(err) => self.visitor.visit(Err(err)),
+        }
+    }
+
+    fn generate_entry(
+        &mut self,
+        ig: &Ignore,
+        depth: usize,
+        root_device: Option<u64>,
+        raw: DirEntryRaw,
+    ) -> WalkState {
+        let is_symlink = raw.ty.is_symlink();
+        let mut dent = DirEntry::new_raw(raw, None);
         if self.follow_links && is_symlink {
             let path = dent.path().to_path_buf();
             dent = match DirEntryRaw::from_path(depth, path, true) {

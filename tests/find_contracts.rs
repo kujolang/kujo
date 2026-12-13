@@ -181,6 +181,36 @@ fn generated_tree_has_the_same_matches_in_serial_and_parallel() {
     }
 }
 
+#[test]
+fn parallel_cli_chunks_preserve_complete_nul_delimited_records() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut expected = Vec::new();
+    for branch in 0..12 {
+        let directory = temp.path().join(format!("branch {branch:02}"));
+        fs::create_dir(&directory).unwrap();
+        for index in 0..220 {
+            let name = format!("λ {index:03} {}.rs", "long name ".repeat(9));
+            fs::write(directory.join(&name), []).unwrap();
+            expected.push(
+                Path::new(".")
+                    .join(format!("branch {branch:02}"))
+                    .join(name)
+                    .as_os_str()
+                    .as_encoded_bytes()
+                    .to_vec(),
+            );
+        }
+    }
+    expected.sort_unstable();
+    let output =
+        invoke(env!("CARGO_BIN_EXE_kujo"), temp.path(), &["-j", "4", "-u", "-0", "-t", "f"]);
+    assert!(output.status.success(), "{:?}", output.stderr);
+    let mut actual: Vec<_> = output.stdout.split(|byte| *byte == 0).collect();
+    assert_eq!(actual.pop(), Some(&[][..]));
+    actual.sort_unstable();
+    assert_eq!(actual, expected.iter().map(Vec::as_slice).collect::<Vec<_>>());
+}
+
 #[cfg(unix)]
 #[test]
 fn raw_paths_cycles_confinement_and_permission_failures() {

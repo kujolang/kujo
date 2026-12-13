@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Stream Native Find's plain parallel CLI output in bounded, complete-record chunks. On Linux the shared walker reads native directory records without allocating an OS entry for each file. Unrestricted scans skip ignore scopes, and exact anchored patterns use a byte comparison.
+
 - Anchor confined Native Find traversal in directory descriptors and reject symlink and junction descent during directory replacement. Confined CLI searches reject command execution.
 
 - Add native filesystem discovery through `kujo find`, `std.find`, and the opt-in `fd` build target. Find and grep share ignore traversal.

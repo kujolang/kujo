@@ -544,7 +544,7 @@ impl Ignore {
     }
 
     /// Returns true if at least one type of ignore rule should be matched.
-    fn has_any_ignore_rules(&self) -> bool {
+    pub(crate) fn has_any_ignore_rules(&self) -> bool {
         let opts = self.inner.opts;
         let has_custom_ignore_files =
             !self.inner.custom_ignore_filenames.is_empty();
@@ -563,6 +563,16 @@ impl Ignore {
         &'a self,
         dent: &DirEntry,
     ) -> Match<IgnoreMatch<'a>> {
+        if !self.has_any_ignore_rules()
+            && self.inner.overrides.is_empty()
+            && self.inner.types.is_empty()
+        {
+            return if self.inner.opts.hidden && is_hidden_entry(dent) {
+                Match::Ignore(IgnoreMatch::hidden())
+            } else {
+                Match::None
+            };
+        }
         let m = self.matched(dent.path(), dent.is_dir());
         if m.is_none() && self.inner.opts.hidden && is_hidden_entry(dent) {
             return Match::Ignore(IgnoreMatch::hidden());

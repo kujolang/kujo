@@ -6,8 +6,7 @@ pub use cli::cli;
 
 use std::{
     ffi::OsStr,
-    fs::{self, FileType},
-    io,
+    fs, io,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
@@ -62,7 +61,8 @@ pub enum Kind {
 }
 
 impl Kind {
-    fn of(kind: FileType) -> Self {
+    #[cfg(not(target_os = "linux"))]
+    fn of(kind: fs::FileType) -> Self {
         if kind.is_file() {
             return Self::File;
         }
@@ -300,7 +300,8 @@ impl std::fmt::Display for Diagnostic {
 impl std::error::Error for Diagnostic {}
 
 enum Pattern {
-    Fixed(String),
+    Fixed(memchr::memmem::Finder<'static>),
+    Exact(String),
     Regex(Regex),
     Glob(GlobMatcher),
 }
@@ -317,6 +318,14 @@ impl Pattern {
             Case::Insensitive => false,
             Case::Smart => has_uppercase(source, kind),
         };
+        if kind == PatternKind::Regex && sensitive {
+            if let Some(literal) = source.strip_prefix('^').and_then(|body| body.strip_suffix('$'))
+            {
+                if !literal.chars().any(regex_syntax::is_meta_character) {
+                    return Ok(Self::Exact(literal.to_owned()));
+                }
+            }
+        }
         match kind {
             PatternKind::Glob => GlobBuilder::new(source)
                 .case_insensitive(!sensitive)
@@ -324,7 +333,9 @@ impl Pattern {
                 .build()
                 .map(|glob| Self::Glob(glob.compile_matcher()))
                 .map_err(Diagnostic::invalid),
-            PatternKind::Fixed if sensitive => Ok(Self::Fixed(source.to_owned())),
+            PatternKind::Fixed if sensitive => {
+                Ok(Self::Fixed(memchr::memmem::Finder::new(source.as_bytes()).into_owned()))
+            }
             _ => {
                 let escaped;
                 let expression = if kind == PatternKind::Fixed {
@@ -347,9 +358,8 @@ impl Pattern {
 
     fn matches(&self, path: &OsStr) -> bool {
         match self {
-            Self::Fixed(needle) => {
-                memchr::memmem::find(path.as_encoded_bytes(), needle.as_bytes()).is_some()
-            }
+            Self::Fixed(needle) => needle.find(path.as_encoded_bytes()).is_some(),
+            Self::Exact(literal) => path.as_encoded_bytes() == literal.as_bytes(),
             Self::Regex(regex) => regex.is_match(path.as_encoded_bytes()),
             Self::Glob(glob) => glob.is_match(Path::new(path)),
         }
@@ -445,10 +455,26 @@ impl Filter {
     }
 
     fn select(&self, entry: DirEntry) -> Result<Option<Entry>, Diagnostic> {
-        let Some(file_type) = entry.file_type() else { return Ok(None) };
+        #[cfg(target_os = "linux")]
+        let kind = entry.linux_file_type().map(|kind| {
+            use rustix::fs::FileType;
+            match kind {
+                FileType::RegularFile => Kind::File,
+                FileType::Directory => Kind::Directory,
+                FileType::Symlink => Kind::Symlink,
+                FileType::Socket => Kind::Socket,
+                FileType::Fifo => Kind::Pipe,
+                FileType::BlockDevice => Kind::BlockDevice,
+                FileType::CharacterDevice => Kind::CharDevice,
+                _ => Kind::Other,
+            }
+        });
+        #[cfg(not(target_os = "linux"))]
+        let kind = entry.file_type().map(Kind::of);
+        let Some(kind) = kind else { return Ok(None) };
         let depth = entry.depth();
         let symlink = entry.path_is_symlink();
-        self.select_candidate(entry, depth, Kind::of(file_type), symlink)
+        self.select_candidate(entry, depth, kind, symlink)
     }
 
     fn select_candidate(
@@ -466,8 +492,9 @@ impl Filter {
             return Ok(None);
         }
         let path = entry.path();
-        let name = path.file_name().unwrap_or(path.as_os_str());
-        if self.extensions.as_ref().is_some_and(|ext| !ext.is_match(name.as_encoded_bytes())) {
+        let basename = || path.file_name().unwrap_or(path.as_os_str());
+        if self.extensions.as_ref().is_some_and(|ext| !ext.is_match(basename().as_encoded_bytes()))
+        {
             return Ok(None);
         }
         if !self.patterns.is_empty() {
@@ -478,7 +505,7 @@ impl Filter {
                     joined.as_os_str()
                 }
                 Some(_) => path.as_os_str(),
-                None => name,
+                None => basename(),
             };
             if !self.patterns.iter().all(|pattern| pattern.matches(target)) {
                 return Ok(None);
@@ -696,7 +723,7 @@ impl Discovery {
             let walk = confined::Walker::new(options, budget.clone())?;
             Some(Source::Confined(Box::new(walk)))
         } else {
-            let (builder, options) = prepare_ambient(options, &budget)?;
+            let (builder, options) = prepare_ambient(options, Some(&budget))?;
             let threads = options.threads;
             let filter = Filter::compile(options)?;
             if remaining == Some(0) || budget.failure().is_some() {
@@ -876,33 +903,10 @@ fn start_parallel(
         .name("kujo-find".into())
         .spawn(move || {
             builder.threads(threads).parallel_streaming(true);
-            builder.build_parallel().run(|| {
+            visit_parallel(builder, &filter, || {
                 let mut output =
                     OutputBatch { sender: &sender, events: Vec::new(), capacity: batch };
-                let filter = &filter;
-                Box::new(move |entry| {
-                    let entry: DirEntry = match entry {
-                        Ok(entry) => entry,
-                        Err(error) => {
-                            return if output.push(Err(Diagnostic::from_walk(&error, false))) {
-                                WalkState::Continue
-                            } else {
-                                WalkState::Quit
-                            };
-                        }
-                    };
-                    if let Some(error) = entry.error() {
-                        if !output.push(Err(Diagnostic::from_walk(error, true))) {
-                            return WalkState::Quit;
-                        }
-                    }
-                    if let Some(event) = filter.select(entry).transpose() {
-                        if !output.push(event) {
-                            return WalkState::Quit;
-                        }
-                    }
-                    WalkState::Continue
-                })
+                move |event| output.push(event)
             });
         })
         .map_err(|error| Diagnostic::new(ErrorCode::Io, error))?;
@@ -911,6 +915,53 @@ fn start_parallel(
         buffered: Vec::new().into_iter(),
         coordinator: Some(coordinator),
     })
+}
+
+// Both the lazy API and the plain CLI use this same selection pipeline. The
+// caller chooses how to hand off accepted entries and diagnostics.
+fn visit_parallel<'a, V>(builder: WalkBuilder, filter: &'a Filter, mut sink: impl FnMut() -> V)
+where
+    V: FnMut(Event) -> bool + Send + 'a,
+{
+    builder.build_parallel().run(|| {
+        let mut output = sink();
+        Box::new(move |result| {
+            let entry = match result {
+                Ok(entry) => entry,
+                Err(error) => {
+                    return if output(Err(Diagnostic::from_walk(&error, false))) {
+                        WalkState::Continue
+                    } else {
+                        WalkState::Quit
+                    };
+                }
+            };
+            if let Some(error) = entry.error() {
+                if !output(Err(Diagnostic::from_walk(error, true))) {
+                    return WalkState::Quit;
+                }
+            }
+            if let Some(event) = filter.select(entry).transpose() {
+                if !output(event) {
+                    return WalkState::Quit;
+                }
+            }
+            WalkState::Continue
+        })
+    });
+}
+
+fn visit_cli<V>(options: Options, sink: impl FnMut() -> V) -> Result<(), Diagnostic>
+where
+    V: FnMut(Event) -> bool + Send,
+{
+    validate(&options)?;
+    let threads = options.threads;
+    let (mut builder, options) = prepare_ambient(options, None)?;
+    let filter = Filter::compile(options)?;
+    builder.threads(threads).parallel_streaming(true);
+    visit_parallel(builder, &filter, sink);
+    Ok(())
 }
 
 fn validate(options: &Options) -> Result<(), Diagnostic> {
@@ -938,7 +989,7 @@ fn validate(options: &Options) -> Result<(), Diagnostic> {
 
 fn prepare_ambient(
     mut options: Options,
-    budget: &Arc<Budget>,
+    budget: Option<&Arc<Budget>>,
 ) -> Result<(WalkBuilder, Options), Diagnostic> {
     if options.threads > 1 && !options.sorted {
         if options.max_depth.is_some_and(|depth| depth > PARALLEL_MAX_DEPTH) {
@@ -965,8 +1016,9 @@ fn prepare_ambient(
     )
     .map_err(Diagnostic::invalid)?;
     builder.keep_broken_links(true);
-    let budget = budget.clone();
-    builder.stop_when(move || budget.step());
+    if let Some(budget) = budget.cloned() {
+        builder.stop_when(move || budget.step());
+    }
     Ok((builder, options))
 }
 

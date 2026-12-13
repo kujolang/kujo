@@ -1,4 +1,6 @@
-use super::{Case, Diagnostic, Discovery, Entry, ErrorCode, Kind, Options, PatternKind, Size};
+use super::{
+    visit_cli, Case, Diagnostic, Discovery, Entry, ErrorCode, Kind, Options, PatternKind, Size,
+};
 use clap::{Parser, ValueEnum};
 use serde_json::json;
 use std::{
@@ -6,6 +8,7 @@ use std::{
     io::{self, BufWriter, IsTerminal, Write},
     path::{Path, PathBuf},
     process::{Command, ExitCode},
+    sync::Mutex,
     time::{Duration, SystemTime},
 };
 
@@ -254,7 +257,7 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &'static str) -> Exit
         || matches!(args.color, Color::Auto)
             && stdout.is_terminal()
             && std::env::var_os("NO_COLOR").is_none();
-    let mut output = BufWriter::with_capacity(64 * 1024, stdout.lock());
+    let mut output = BufWriter::with_capacity(64 * 1024, stdout);
     match run(args, &mut output, color).and_then(|status| output.flush().map(|()| status)) {
         Ok(status) => ExitCode::from(status),
         Err(error) if error.kind() == io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
@@ -265,7 +268,7 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &'static str) -> Exit
     }
 }
 
-fn run(args: Args, output: &mut impl Write, color: bool) -> io::Result<u8> {
+fn run(args: Args, output: &mut (impl Write + Send), color: bool) -> io::Result<u8> {
     let mut roots = if args.search_paths.is_empty() { args.roots } else { args.search_paths };
     let explicit_roots = !roots.is_empty();
     if roots.is_empty() {
@@ -292,7 +295,7 @@ fn run(args: Args, output: &mut impl Write, color: bool) -> io::Result<u8> {
         Prefix::Never => false,
         Prefix::Auto => !args.print0 && !explicit_roots,
     };
-    let options = Options {
+    let mut options = Options {
         roots,
         patterns: args.pattern.into_iter().chain(args.and).collect(),
         pattern_kind: if args.glob {
@@ -350,6 +353,51 @@ fn run(args: Args, output: &mut impl Write, color: bool) -> io::Result<u8> {
         confined_to: args.confined_to,
         cancellation: None,
     };
+    if args.quiet
+        && options.threads > 1
+        && !options.sorted
+        && !args.show_errors
+        && !args.json
+        && options.max_visits.is_none()
+        && options.timeout.is_none()
+        && options.max_depth.is_none_or(|depth| depth <= super::PARALLEL_MAX_DEPTH)
+    {
+        // A single matching path suffices for quiet mode. Avoid launching a
+        // worker pool just to cancel it as soon as it starts.
+        options.threads = 1;
+        options.max_depth = options.max_depth.or(Some(super::PARALLEL_MAX_DEPTH));
+    }
+    if options.threads > 1
+        && !options.sorted
+        && options.confined_to.is_none()
+        && options.max_results.is_none()
+        && options.timeout.is_none()
+        && options.max_visits.is_none()
+        && !args.json
+        && !args.show_errors
+        && args.exec.is_empty()
+        && args.exec_batch.is_empty()
+    {
+        let writer = Mutex::new((output, None));
+        let result = visit_cli(options, || {
+            let mut chunk = PathOutput { writer: &writer, bytes: Vec::new() };
+            move |event| {
+                let Ok(entry) = event else { return true };
+                // Vec writes cannot fail.
+                write_entry(&mut chunk.bytes, &entry, args.print0, color, strip_prefix)
+                    .expect("writing to a Vec is infallible");
+                chunk.bytes.len() < 64 * 1024 || chunk.flush()
+            }
+        });
+        if let Err(error) = result {
+            report(&error, false)?;
+            return Ok(if error.code == ErrorCode::InvalidOptions { 2 } else { 1 });
+        }
+        if let Some(error) = writer.into_inner().unwrap().1 {
+            return Err(error);
+        }
+        return Ok(0);
+    }
     let batch_size = if options.max_results.is_some()
         || options.timeout.is_some()
         || !args.exec.is_empty()
@@ -473,6 +521,33 @@ pub(crate) fn unix_millis(time: SystemTime) -> i64 {
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_or_else(|err| -(err.duration().as_millis() as i128), |span| span.as_millis() as i128);
     millis.clamp(i64::MIN as i128, i64::MAX as i128) as i64
+}
+
+// Workers render complete records locally and serialize only the bounded writes.
+struct PathOutput<'a, 'out, W: Write> {
+    writer: &'a Mutex<(&'out mut W, Option<io::Error>)>,
+    bytes: Vec<u8>,
+}
+
+impl<W: Write> PathOutput<'_, '_, W> {
+    fn flush(&mut self) -> bool {
+        if self.bytes.is_empty() {
+            return true;
+        }
+        let mut shared = self.writer.lock().unwrap();
+        let (output, error) = &mut *shared;
+        if error.is_none() {
+            *error = output.write_all(&self.bytes).err();
+        }
+        self.bytes.clear();
+        error.is_none()
+    }
+}
+
+impl<W: Write> Drop for PathOutput<'_, '_, W> {
+    fn drop(&mut self) {
+        self.flush();
+    }
 }
 
 fn write_entry(
