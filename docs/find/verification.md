@@ -243,3 +243,29 @@ additional checks run during the tuning pass.
 [Linux fd differential](evidence/performance/linux-isolated-fd-parity.json) ·
 [macOS contracts](evidence/performance/macos-contracts.txt) ·
 [Eval](evidence/performance/eval.txt)
+
+### Linux startup profiling
+
+The [normal Linux profile](https://github.com/kujolang/kujo/actions/runs/49143164655)
+reported 71,626 relative relocations for the full `kujo` executable,
+11,341 for Kujo's standalone `fd`, and 1,205 for Blood bfd 0.1.2. The
+recorded cold version trial incurred 29, 13, and 17 major page faults,
+respectively. These are diagnostic probes outside the timed benchmark.
+[Loader and page-fault logs](evidence/blood-parity/dynamic-startup)
+
+In the [static PIE experiment](https://github.com/kujolang/kujo/actions/runs/49144311211),
+the full runtime retained position-independent loading and its packed
+relative relocation table occupied 22,288 bytes. On the source corpus,
+cold `kujo find --version` fell from 24.55 ms to 19.08 ms in the same
+runner job. Blood bfd took 9.93 ms. Cold first-match search took 31.46 ms
+for the static full CLI and 11.46 ms for bfd. The two static executables
+won 28 of 72 warm comparisons, 2 of 72 cold comparisons, and 7 of 16
+million-file comparisons against bfd. All 188 fd differential cases passed.
+Ubuntu 22.04 ran both commands and the confined workspace example through
+the VM and interpreter. The experiment did not meet the complete speed gate.
+[Static PIE reports and Ubuntu 22.04 smoke](evidence/blood-parity/static-pie)
+
+The resolver for dynamic packed relative relocations was added in glibc
+2.36. The experiment links its own C runtime. Current Linux release
+qualification includes Ubuntu 22.04.
+[glibc 2.36 release notes](https://sourceware.org/pipermail/glibc-cvs/2022q3/079946.html)
