@@ -68,8 +68,10 @@ pub(super) fn with_cli_reader<T>(
             decoder_input: vec![0; 8 * 1024],
         });
         #[cfg(unix)]
-        if let Some(length) = input.read_plain_file(scan_output) {
-            return scan(&mut &scan_output[..length]);
+        if max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
+            if let Some(length) = input.read_plain_file(scan_output) {
+                return scan(&mut &scan_output[..length]);
+            }
         }
         let input = input.take(max_bytes.unwrap_or(u64::MAX));
         let decoder = builder.build_with_buffer(input, decoder_input.as_mut_slice())?;
