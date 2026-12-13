@@ -1280,37 +1280,44 @@ fn create_gitignore_with_scope<T: AsRef<OsStr>>(
     pool_capacity: Option<usize>,
     scope: Option<&str>,
 ) -> (Gitignore, Option<Error>) {
-    let mut builder = GitignoreBuilder::new(dir);
-    builder.pool_capacity(pool_capacity);
+    let mut builder = None;
     let mut errs = PartialErrorBuilder::default();
-    builder.case_insensitive(case_insensitive).unwrap();
     for name in names {
         let gipath = dir_for_ignorefile.join(name.as_ref());
-        // This check is not necessary, but is added for performance. Namely,
-        // a simple stat call checking for existence can often be just a bit
-        // quicker than actually trying to open a file. Since the number of
-        // directories without ignore files likely greatly exceeds the number
-        // with ignore files, this check generally makes sense.
-        //
-        // However, until demonstrated otherwise, we speculatively do not do
-        // this on Windows since Windows is notorious for having slow file
-        // system operations. Namely, it's not clear whether this analysis
-        // makes sense on Windows.
-        //
-        // For more details: https://github.com/BurntSushi/ripgrep/pull/1381
-        if cfg!(windows) || gipath.exists() {
-            let error = builder.add_scoped(&gipath, scope);
-            if error
-                .as_ref()
-                .and_then(Error::io_error)
-                .is_some_and(|cause| cause.kind() == std::io::ErrorKind::InvalidData)
-            {
-                errs.maybe_push(error);
-            } else {
-                errs.maybe_push_ignore_io(error);
+        // Linux can open and validate a candidate directly. Keep the cheap
+        // existence probe on other Unix targets with mostly missing files.
+        if !cfg!(any(target_os = "linux", windows)) && !gipath.exists() {
+            continue;
+        }
+        let file = match crate::gitignore::open_regular(&gipath) {
+            Ok(file) => file,
+            Err(error) => {
+                if error.kind() == std::io::ErrorKind::InvalidData {
+                    errs.push(Error::Io(error).with_path(gipath));
+                }
+                continue;
             }
+        };
+        let builder = builder.get_or_insert_with(|| {
+            let mut builder = GitignoreBuilder::new(dir);
+            builder.pool_capacity(pool_capacity);
+            builder.case_insensitive(case_insensitive).unwrap();
+            builder
+        });
+        let error = builder.add_open_file(file, &gipath, scope);
+        if error
+            .as_ref()
+            .and_then(Error::io_error)
+            .is_some_and(|cause| cause.kind() == std::io::ErrorKind::InvalidData)
+        {
+            errs.maybe_push(error);
+        } else {
+            errs.maybe_push_ignore_io(error);
         }
     }
+    let Some(builder) = builder else {
+        return (Gitignore::empty(), errs.into_error_option());
+    };
     let gi = match builder.into_matcher() {
         Ok(gi) => gi,
         Err(err) => {

@@ -21,7 +21,7 @@ use crate::{
     pathutil::{is_file_name, strip_prefix},
 };
 
-fn open_regular(path: impl AsRef<Path>) -> std::io::Result<File> {
+pub(crate) fn open_regular(path: impl AsRef<Path>) -> std::io::Result<File> {
     let path = path.as_ref();
     #[cfg(unix)]
     let file = {
@@ -519,18 +519,19 @@ impl GitignoreBuilder {
     /// a problem adding one glob, an error for that will be returned, but
     /// all other valid globs will still be added.
     pub fn add<P: AsRef<Path>>(&mut self, path: P) -> Option<Error> {
-        self.add_scoped(path.as_ref(), None)
+        let path = path.as_ref();
+        match open_regular(path) {
+            Ok(file) => self.add_open_file(file, path, None),
+            Err(error) => Some(Error::Io(error).with_path(path)),
+        }
     }
 
-    pub(crate) fn add_scoped(
+    pub(crate) fn add_open_file(
         &mut self,
+        file: File,
         path: &Path,
         first_component: Option<&str>,
     ) -> Option<Error> {
-        let file = match open_regular(path) {
-            Err(err) => return Some(Error::Io(err).with_path(path)),
-            Ok(file) => file,
-        };
         log::debug!("opened gitignore file: {}", path.display());
         const MAX_IGNORE_BYTES: u64 = 8 << 20;
         const MAX_IGNORE_LINES: u64 = 65_536;
