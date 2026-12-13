@@ -524,7 +524,7 @@ impl Filter {
         depth: usize,
         kind: Kind,
     ) -> Result<Option<Option<Metadata>>, Diagnostic> {
-        self.matches_candidate_with_size(entry, depth, kind, || {
+        self.matches_candidate_with_size(entry, depth, kind, false, || {
             entry.metadata().map(|metadata| metadata.len())
         })
     }
@@ -534,6 +534,7 @@ impl Filter {
         entry: &impl Candidate,
         depth: usize,
         kind: Kind,
+        linux_leaf: bool,
         size: impl FnOnce() -> Result<u64, Diagnostic>,
     ) -> Result<Option<Option<Metadata>>, Diagnostic> {
         let options = &self.options;
@@ -545,10 +546,10 @@ impl Filter {
         }
         let path = entry.path();
         let basename = || path.file_name().unwrap_or(path.as_os_str());
-        if self.extensions.is_some() && !self.accepts_extension(basename()) {
+        if !linux_leaf && self.extensions.is_some() && !self.accepts_extension(basename()) {
             return Ok(None);
         }
-        if !self.patterns.is_empty() {
+        if !self.patterns.is_empty() && (!linux_leaf || self.cwd.is_some()) {
             let joined;
             let target = match &self.cwd {
                 Some(cwd) if path.is_relative() => {
@@ -1048,17 +1049,19 @@ impl<V: FnMut(&Path, Kind) -> bool + Send> ParallelVisitor for CliVisitor<'_, V>
         parent: rustix::fd::BorrowedFd<'_>,
         name: &OsStr,
     ) -> (WalkState, Option<PathBuf>) {
-        if !self.filter.size_only || Filter::entry_kind(&entry) != Some(Kind::File) {
-            return self.visit_reusable_leaf(entry);
-        }
+        let Some(kind) = Filter::entry_kind(&entry) else {
+            return (WalkState::Continue, Some(entry.into_path()));
+        };
+        // This hook runs only for known leaves after the walk's basename
+        // predicate. Full-path patterns and metadata still run here.
         let result =
-            self.filter.matches_candidate_with_size(&entry, entry.depth(), Kind::File, || {
+            self.filter.matches_candidate_with_size(&entry, entry.depth(), kind, true, || {
                 use rustix::fs::{statat, AtFlags};
                 statat(parent, name, AtFlags::SYMLINK_NOFOLLOW)
                     .map(|metadata| metadata.st_size as u64)
                     .map_err(|error| Diagnostic::from_io(error.into(), entry.path()))
             });
-        let state = if matches!(result, Ok(Some(_))) && !(self.write)(entry.path(), Kind::File) {
+        let state = if matches!(result, Ok(Some(_))) && !(self.write)(entry.path(), kind) {
             WalkState::Quit
         } else {
             WalkState::Continue

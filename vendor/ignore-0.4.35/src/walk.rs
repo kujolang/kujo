@@ -1749,6 +1749,8 @@ impl WalkParallel {
         let mut workers: Vec<_> = stacks
             .into_iter()
             .map(|stack| Worker {
+                #[cfg(target_os = "linux")]
+                linux_buffers: LinuxDirectoryBuffers::default(),
                 visitor: builder.build(),
                 stack,
                 wake: wake.clone(),
@@ -2026,7 +2028,21 @@ impl WorkerWake {
 /// ignore matchers, producing new work and invoking the caller's callback.
 ///
 /// Note that a worker is *both* a producer and a consumer.
+#[cfg(target_os = "linux")]
+#[derive(Default)]
+struct LinuxDirectoryBuffers {
+    page: Vec<u8>,
+    names: Vec<u8>,
+    prefix: Vec<(std::ops::Range<usize>, rustix::fs::FileType, u64)>,
+    leaf_path: PathBuf,
+}
+
+/// A worker is responsible for descending into directories, updating the
+/// ignore matchers, producing new work and invoking the caller's callback.
+/// Note that a worker is *both* a producer and a consumer.
 struct Worker<'s> {
+    #[cfg(target_os = "linux")]
+    linux_buffers: LinuxDirectoryBuffers,
     /// The caller's callback.
     visitor: Box<dyn ParallelVisitor + 's>,
     /// A work-stealing stack of work to do.
@@ -2216,9 +2232,27 @@ impl<'s> Worker<'s> {
     #[cfg(target_os = "linux")]
     fn run_linux_directory(
         &mut self,
+        work: Work,
+        should_visit: bool,
+        visit_children: bool,
+    ) -> WalkState {
+        // An inline descent may need its own page. Reuse the page across
+        // siblings when the worker is back at the same recursion level.
+        let mut buffers = std::mem::take(&mut self.linux_buffers);
+        let state = self.run_linux_directory_buffered(
+            work, should_visit, visit_children, &mut buffers,
+        );
+        self.linux_buffers = buffers;
+        state
+    }
+
+    #[cfg(target_os = "linux")]
+    fn run_linux_directory_buffered(
+        &mut self,
         mut work: Work,
         should_visit: bool,
         visit_children: bool,
+        buffers: &mut LinuxDirectoryBuffers,
     ) -> WalkState {
         use rustix::fs::{Mode, OFlags, RawDir, open};
         use std::os::unix::ffi::OsStrExt;
@@ -2236,11 +2270,13 @@ impl<'s> Worker<'s> {
 
         // Stage a bounded prefix only when a complete listing can replace
         // individual probes for ignore files. Large dirs keep using probes.
-        let mut page = Vec::<u8>::with_capacity(if fd.is_some() { 8192 } else { 0 });
-        let mut entries =
-            fd.as_ref().map(|fd| RawDir::new(fd, page.spare_capacity_mut()));
-        let mut names = Vec::new();
-        let mut prefix = Vec::new();
+        let LinuxDirectoryBuffers { page, names, prefix, leaf_path } = buffers;
+        names.clear();
+        prefix.clear();
+        let mut entries = fd.as_ref().map(|fd| {
+            page.reserve(8192);
+            RawDir::new(fd, page.spare_capacity_mut())
+        });
         let mut complete = false;
         let mut read_error = None;
         if let Some(entries) = entries.as_mut() {
@@ -2273,12 +2309,11 @@ impl<'s> Worker<'s> {
             }
             // Case-folding filesystems can resolve a differently spelled
             // name, so ambiguous directory entries require ordinary probes.
-            let exact_names = prefix.iter().all(|(index, _, _)| {
+            if complete && prefix.iter().all(|(index, _, _)| {
                 let name = &names[index.clone()];
                 name.is_ascii()
                     && !(name.starts_with(b".") && name.iter().any(u8::is_ascii_uppercase))
-            });
-            if complete && exact_names {
+            }) {
                 let (ignore, error) = work.ignore.add_child_with_complete_names(
                     &directory,
                     prefix.iter().map(|(index, _, _)| OsStr::from_bytes(&names[index.clone()])),
@@ -2300,18 +2335,23 @@ impl<'s> Worker<'s> {
                 Error::Io(error.into()).with_path(directory).with_depth(depth),
             ));
         }
-        let Some(mut entries) = entries else { return WalkState::Continue };
-        let parent = rustix::fd::AsFd::as_fd(fd.as_ref().unwrap());
+        let (Some(mut entries), Some(fd)) = (entries, fd.as_ref()) else {
+            return WalkState::Continue;
+        };
+        let parent = rustix::fd::AsFd::as_fd(fd);
+        let mut directory_prefix = directory.as_os_str().as_bytes().to_vec();
+        if !directory_prefix.is_empty() && !directory_prefix.ends_with(b"/") {
+            directory_prefix.push(b'/');
+        }
 
-        let mut prefix = prefix.into_iter();
-        let mut leaf_path = PathBuf::new();
+        let mut prefix = prefix.iter();
         loop {
             if self.wake.is_stopped() {
                 return WalkState::Quit;
             }
             let raw;
             let (name, ty, ino) = if let Some((index, ty, ino)) = prefix.next() {
-                (&names[index], ty, ino)
+                (&names[index.clone()], *ty, *ino)
             } else {
                 if let Some(error) = read_error {
                     return self.visitor.visit(Err(
@@ -2339,7 +2379,7 @@ impl<'s> Worker<'s> {
                 (name, raw.file_type(), raw.ino())
             };
             let state = self.visit_linux_record(
-                &work.ignore, &directory, depth + 1, work.root_device, &mut leaf_path,
+                &work.ignore, &directory_prefix, depth + 1, work.root_device, leaf_path,
                 parent, name, ty, ino,
             );
             if state.is_quit() {
@@ -2353,7 +2393,7 @@ impl<'s> Worker<'s> {
     fn visit_linux_record(
         &mut self,
         ignore: &Ignore,
-        directory: &Path,
+        directory_prefix: &[u8],
         depth: usize,
         root_device: Option<u64>,
         leaf_path: &mut PathBuf,
@@ -2363,7 +2403,7 @@ impl<'s> Worker<'s> {
         ino: u64,
     ) -> WalkState {
         use rustix::fs::FileType;
-        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::ffi::{OsStrExt, OsStringExt};
 
         let name = OsStr::from_bytes(name);
         let reuse = ty != FileType::Directory
@@ -2372,12 +2412,18 @@ impl<'s> Worker<'s> {
         if reuse && self.leaf_filter.as_ref().is_some_and(|matches| !matches(name, ty)) {
             return WalkState::Continue;
         }
-        let capacity = directory.as_os_str().len() + 1 + name.len();
-        let mut path = if reuse { std::mem::take(leaf_path) } else { PathBuf::new() };
+        // Directory entries contain a single basename. Appending bytes to
+        // the prepared prefix avoids parsing the same parent for each leaf.
+        let mut path = if reuse {
+            std::mem::take(leaf_path).into_os_string().into_vec()
+        } else {
+            Vec::new()
+        };
         path.clear();
-        path.reserve(capacity);
-        path.push(directory);
-        path.push(name);
+        path.reserve(directory_prefix.len() + name.len());
+        path.extend_from_slice(directory_prefix);
+        path.extend_from_slice(name.as_bytes());
+        let path = PathBuf::from(std::ffi::OsString::from_vec(path));
         let dent = if ty == FileType::Unknown {
             match DirEntryRaw::from_symlink(depth, &path) {
                 Ok(dent) => dent,
