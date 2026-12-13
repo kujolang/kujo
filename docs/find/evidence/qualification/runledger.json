@@ -1,0 +1,86 @@
+{
+  "changed_files": [
+    "docs/find/evidence/qualification/cold-filesystem-cache.sh",
+    "docs/find/evidence/qualification/hosted-run.json",
+    "docs/find/evidence/qualification/linux-cold.json",
+    "docs/find/evidence/qualification/linux-host.txt",
+    "docs/find/evidence/qualification/linux-runtime.txt",
+    "docs/find/evidence/qualification/linux-warm.json",
+    "docs/find/evidence/qualification/nasm.txt",
+    "docs/find/evidence/qualification/oracle-checksums.txt",
+    "docs/find/evidence/qualification/oracle-versions.txt",
+    "docs/find/evidence/qualification/shipcheck.json",
+    "docs/find/evidence/qualification/windows-host.json",
+    "docs/find/evidence/qualification/windows-runtime.txt",
+    "docs/find/verification.md"
+  ],
+  "commands": [],
+  "correlation": {
+    "dispatch_run_id": null,
+    "eval_run_id": null,
+    "relay_run_id": null,
+    "watchdog_run_id": null,
+    "watchdog_trace_id": null
+  },
+  "cost": {
+    "cache_cost": null,
+    "currency": "USD",
+    "input_cost": null,
+    "output_cost": null,
+    "total_cost": null
+  },
+  "created_at": "2026-12-13T16:15:29Z",
+  "end_commit": "4ed79e9b51934cc7df5e4d54b380352f8f1d1cd2",
+  "followups": [],
+  "git_dirty_end": false,
+  "git_dirty_start": false,
+  "id": "2026-12-13-codex-native-find-qualification-evidence-recovery-001",
+  "model": "codex",
+  "notes": [],
+  "prompt_file": "/private/tmp/native-find-qualification-recovered/recovery.md",
+  "provider": "openai",
+  "repo_path": ".",
+  "start_commit": "d0bd076c5253973abae300f9e2d30d9f9f516053",
+  "status": "pass",
+  "task_name": "Native Find qualification evidence recovery",
+  "tests": [
+    {
+      "at": "2026-12-13T16:16:14Z",
+      "details": "8 passed, including the junction replacement regression, GitHub run 49130662034, job 151132724780.",
+      "name": "Windows Server 2022 x64 native runtime",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-13T16:16:14Z",
+      "details": "11 passed, including pinned-anchor rename and child replacement regressions, job 151132725075.",
+      "name": "Ubuntu 24.04 x64 native runtime",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-13T16:16:14Z",
+      "details": "32 warm and 32 cold output-verified scenarios, with bfd 0.1.2 actually executed. Guest caches reset before every cold sample.",
+      "name": "Hosted bfd and cold-cache benchmarks",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-13T16:16:14Z",
+      "details": "34 contracts, 188 fd comparisons, and four Eval cases passed. Temporary Mac transcripts were lost on host restart.",
+      "name": "Intel macOS verification observed before restart",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-13T16:16:14Z",
+      "details": "Exit 0, 4 warnings.",
+      "name": "ShipCheck gate",
+      "status": "pass"
+    }
+  ],
+  "updated_at": "2026-12-13T16:15:29Z",
+  "usage": {
+    "cache_read_tokens": null,
+    "cache_write_tokens": null,
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "verdict": "Descriptor-relative confinement and race contracts passed on the documented platforms. Windows runtime and 64 Linux warm/cold benchmark cases have hosted evidence."
+}
