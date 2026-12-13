@@ -733,3 +733,10 @@ for Blood bfd v3. The comparison used the exact hosted binaries with
 `LD_DEBUG=statistics` across five invocations per executable. These
 [loader statistics](evidence/blood-parity/lazy-dfa-runtime/)
 are diagnostic and do not count toward the timing gate.
+
+The [ELF section counts](evidence/blood-parity/lazy-dfa-runtime/local-relative-relocation-targets.json)
+place 67,003 of ordinary Kujo's relative relocations in `.data.rel.ro`.
+The safe identical-section-folding trial produced a byte-identical
+standalone probe, with 8,754 relative relocations and all 96 fd
+comparisons passing for both configurations. It provided no size or
+startup advantage to measure.
