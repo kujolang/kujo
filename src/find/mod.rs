@@ -22,7 +22,7 @@ use std::{
 
 use bstr::ByteSlice;
 use cap_std::fs::Metadata;
-use globset::{GlobBuilder, GlobMatcher};
+use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 use ignore::{
     DirEntry, ParallelVisitor, ParallelVisitorBuilder, WalkBuilder, WalkParallel, WalkState,
 };
@@ -330,7 +330,7 @@ enum Pattern {
     Exact(String),
     Suffix(regex_suffix::Suffix),
     Regex(meta::Regex),
-    Glob(GlobMatcher),
+    Glob(GlobSet),
 }
 
 impl Pattern {
@@ -367,12 +367,16 @@ impl Pattern {
             }
         }
         match kind {
-            PatternKind::Glob => GlobBuilder::new(source)
-                .case_insensitive(!sensitive)
-                .literal_separator(true)
-                .build()
-                .map(|glob| Self::Glob(glob.compile_matcher()))
-                .map_err(Diagnostic::invalid),
+            PatternKind::Glob => {
+                let glob = GlobBuilder::new(source)
+                    .case_insensitive(!sensitive)
+                    .literal_separator(true)
+                    .build()
+                    .map_err(Diagnostic::invalid)?;
+                let mut builder = GlobSetBuilder::new();
+                builder.pool_capacity(threads).add(glob);
+                builder.into_set().map(Self::Glob).map_err(Diagnostic::invalid)
+            }
             PatternKind::Fixed if sensitive => {
                 Ok(Self::Fixed(memchr::memmem::Finder::new(source.as_bytes()).into_owned()))
             }
