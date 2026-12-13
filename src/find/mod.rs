@@ -26,7 +26,7 @@ use globset::{GlobBuilder, GlobMatcher};
 use ignore::{
     DirEntry, ParallelVisitor, ParallelVisitorBuilder, WalkBuilder, WalkParallel, WalkState,
 };
-use regex::bytes::{Regex, RegexBuilder, RegexSet, RegexSetBuilder};
+use regex_automata::{meta, nfa::thompson::WhichCaptures, util::syntax, MatchKind};
 use serde::Serialize;
 
 use crate::search::walk::{prepare_walk_for, WalkOptions};
@@ -329,7 +329,7 @@ enum Pattern {
     Fixed(memchr::memmem::Finder<'static>),
     Exact(String),
     Suffix(regex_suffix::Suffix),
-    Regex(Regex),
+    Regex(meta::Regex),
     Glob(GlobMatcher),
 }
 
@@ -339,6 +339,7 @@ impl Pattern {
         kind: PatternKind,
         case: Case,
         matcher_bytes: usize,
+        threads: usize,
     ) -> Result<Self, Diagnostic> {
         if kind == PatternKind::Regex {
             match source {
@@ -383,14 +384,22 @@ impl Pattern {
                 } else {
                     source
                 };
-                RegexBuilder::new(expression)
+                let config = meta::Regex::config()
+                    .match_kind(MatchKind::LeftmostFirst)
+                    .utf8_empty(false)
+                    .pool_capacity(threads)
+                    .nfa_size_limit(Some(matcher_bytes))
+                    .hybrid_cache_capacity(matcher_bytes.min(256 << 10));
+                let syntax = syntax::Config::new()
+                    .utf8(false)
                     .case_insensitive(!sensitive)
-                    .dot_matches_new_line(true)
-                    .size_limit(matcher_bytes)
-                    .dfa_size_limit(matcher_bytes.min(256 << 10))
-                    .build()
+                    .dot_matches_new_line(true);
+                meta::Regex::builder()
+                    .configure(config)
+                    .syntax(syntax)
+                    .build(expression)
                     .map(Self::Regex)
-                    .map_err(Diagnostic::invalid)
+                    .map_err(regex_diagnostic)
             }
         }
     }
@@ -416,6 +425,17 @@ impl Pattern {
             Self::Glob(glob) => glob.is_match(Path::new(path)),
         }
     }
+}
+
+fn regex_diagnostic(error: meta::BuildError) -> Diagnostic {
+    let error = if let Some(limit) = error.size_limit() {
+        regex::Error::CompiledTooBig(limit)
+    } else {
+        regex::Error::Syntax(
+            error.syntax_error().map_or_else(|| error.to_string(), ToString::to_string),
+        )
+    };
+    Diagnostic::invalid(error)
 }
 
 fn has_uppercase(source: &str, kind: PatternKind) -> bool {
@@ -501,7 +521,7 @@ fn valid_extension_stem(stem: &[u8]) -> bool {
 
 struct Filter {
     patterns: Vec<Pattern>,
-    extensions: Option<RegexSet>,
+    extensions: Option<meta::Regex>,
     options: Options,
     cwd: Option<PathBuf>,
     kinds: u16,
@@ -525,7 +545,13 @@ impl Filter {
             .iter()
             .filter(|pattern| !pattern.is_empty() || options.pattern_kind == PatternKind::Glob)
             .map(|pattern| {
-                Pattern::compile(pattern, options.pattern_kind, options.case, matcher_bytes)
+                Pattern::compile(
+                    pattern,
+                    options.pattern_kind,
+                    options.case,
+                    matcher_bytes,
+                    options.threads,
+                )
             })
             .collect::<Result<_, _>>()?;
         for extension in &mut options.extensions {
@@ -542,12 +568,19 @@ impl Filter {
             let patterns =
                 options.extensions.iter().map(|ext| format!(r".\.{}\z", regex::escape(ext)));
             Some(
-                RegexSetBuilder::new(patterns)
-                    .case_insensitive(true)
-                    .size_limit(4 << 20)
-                    .dfa_size_limit(256 << 10)
-                    .build()
-                    .map_err(Diagnostic::invalid)?,
+                meta::Regex::builder()
+                    .configure(
+                        meta::Regex::config()
+                            .match_kind(MatchKind::All)
+                            .utf8_empty(false)
+                            .which_captures(WhichCaptures::None)
+                            .pool_capacity(options.threads)
+                            .nfa_size_limit(Some(4 << 20))
+                            .hybrid_cache_capacity(256 << 10),
+                    )
+                    .syntax(syntax::Config::new().utf8(false).case_insensitive(true))
+                    .build_many(&patterns.collect::<Vec<_>>())
+                    .map_err(regex_diagnostic)?,
             )
         };
         let cwd = options
@@ -1318,16 +1351,17 @@ fn prepare_ambient(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use regex::bytes::RegexBuilder;
 
     #[test]
     fn matcher_handles_newlines_and_unicode_smart_case() {
         let pattern =
-            Pattern::compile(r"^été.x$", PatternKind::Regex, Case::Smart, 1 << 20).unwrap();
+            Pattern::compile(r"^été.x$", PatternKind::Regex, Case::Smart, 1 << 20, 1).unwrap();
         assert!(pattern.matches(OsStr::new("ÉTÉ\nx")));
-        let pattern = Pattern::compile("ÉTÉ", PatternKind::Fixed, Case::Smart, 1 << 20).unwrap();
+        let pattern = Pattern::compile("ÉTÉ", PatternKind::Fixed, Case::Smart, 1 << 20, 1).unwrap();
         assert!(!pattern.matches(OsStr::new("été")));
         let pattern =
-            Pattern::compile(r"\x41.z$", PatternKind::Regex, Case::Smart, 1 << 20).unwrap();
+            Pattern::compile(r"\x41.z$", PatternKind::Regex, Case::Smart, 1 << 20, 1).unwrap();
         assert!(pattern.matches(OsStr::new("A.z")));
         assert!(!pattern.matches(OsStr::new("a.z")));
     }
@@ -1338,11 +1372,28 @@ mod tests {
         use std::os::unix::ffi::OsStrExt;
         for source in [".", ".*"] {
             let optimized =
-                Pattern::compile(source, PatternKind::Regex, Case::Smart, 1 << 20).unwrap();
+                Pattern::compile(source, PatternKind::Regex, Case::Smart, 1 << 20, 1).unwrap();
             let canonical = RegexBuilder::new(source).dot_matches_new_line(true).build().unwrap();
             for bytes in [&b""[..], b"\xff", b"\xffa", b"\n", "é".as_bytes()] {
                 assert_eq!(optimized.matches(OsStr::from_bytes(bytes)), canonical.is_match(bytes));
             }
+        }
+    }
+
+    #[test]
+    fn regex_errors_retain_the_existing_user_facing_details() {
+        let budget = 128;
+        for source in ["(", r"\p{Letter}{200}"] {
+            let error = Pattern::compile(source, PatternKind::Regex, Case::Sensitive, budget, 1)
+                .err()
+                .unwrap();
+            let reference = RegexBuilder::new(source)
+                .dot_matches_new_line(true)
+                .size_limit(budget)
+                .dfa_size_limit(budget)
+                .build()
+                .unwrap_err();
+            assert_eq!(error.message, reference.to_string());
         }
     }
 
@@ -1372,7 +1423,7 @@ mod tests {
     #[test]
     fn glob_respects_separators_and_size_bounds_are_inclusive() {
         let pattern =
-            Pattern::compile("a/*.rs", PatternKind::Glob, Case::Sensitive, 1 << 20).unwrap();
+            Pattern::compile("a/*.rs", PatternKind::Glob, Case::Sensitive, 1 << 20, 1).unwrap();
         assert!(pattern.matches(OsStr::new("a/b.rs")));
         assert!(!pattern.matches(OsStr::new("a/nested/b.rs")));
         assert!(Size::AtLeast(4).matches(4));
