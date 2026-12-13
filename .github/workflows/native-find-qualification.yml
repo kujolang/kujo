@@ -30,6 +30,17 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
+      - name: Install checksum-pinned NASM for AWS-LC
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP "nasm-2.16.03-win64.zip"
+          Invoke-WebRequest https://www.nasm.us/pub/nasm/releasebuilds/2.16.03/win64/nasm-2.16.03-win64.zip -OutFile $archive
+          $sha = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($sha -ne '3ee4782247bcb874378d02f7eab4e294a84d3d15f3f6ee2de2f47a46aa7226e6') {
+            throw "Unexpected NASM archive checksum"
+          }
+          Expand-Archive -Path $archive -DestinationPath $env:RUNNER_TEMP
+          Add-Content $env:GITHUB_PATH (Join-Path $env:RUNNER_TEMP "nasm-2.16.03")
       - name: Test both executables and both runtime modes
         shell: pwsh
         run: |
@@ -40,6 +51,8 @@ jobs:
           rustup toolchain install 1.96.0 --profile minimal
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           rustc +1.96.0 -vV | Set-Content qualification/rustc.txt
+          nasm -v | Set-Content qualification/nasm.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd --test find_contracts 2>&1 |
             Tee-Object -FilePath qualification/windows-runtime.log
           exit $LASTEXITCODE
