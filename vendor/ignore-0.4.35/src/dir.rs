@@ -174,6 +174,10 @@ struct IgnoreInner {
     git_exclude_matcher: Gitignore,
     /// Whether this directory contains a .git sub-directory.
     has_git: bool,
+    /// Whether this matcher or an ancestor sits at a repository boundary.
+    has_git_ancestor: bool,
+    /// Whether any matcher in this chain has rules.
+    has_rules: bool,
     /// Ignore config.
     opts: IgnoreOptions,
 }
@@ -206,11 +210,12 @@ impl Ignore {
         &self,
         path: P,
     ) -> (Ignore, Option<Error>) {
-        if !self.inner.opts.parents
-            && !self.inner.opts.git_ignore
-            && !self.inner.opts.git_exclude
-            && !self.inner.opts.git_global
-            && !self.inner.opts.follow_links
+        if !self.needs_directory_rules()
+            || (!self.inner.opts.parents
+                && !self.inner.opts.git_ignore
+                && !self.inner.opts.git_exclude
+                && !self.inner.opts.git_global
+                && !self.inner.opts.follow_links)
         {
             // If we never need info from parent directories, then don't do
             // anything. Note that safely following symlinks needs this chain
@@ -261,6 +266,7 @@ impl Ignore {
             igtmp.is_absolute_parent = true;
             // `add_child_path` already checked repository markers when needed.
             igtmp.has_git &= self.inner.opts.git_ignore;
+            igtmp.has_git_ancestor = igtmp.has_git || ig.inner.has_git_ancestor;
             igtmp.has_absolute_parent_rules |=
                 !igtmp.custom_ignore_matcher.is_empty()
                     || !igtmp.ignore_matcher.is_empty()
@@ -350,6 +356,17 @@ impl Ignore {
             },
             err,
         )
+    }
+
+    /// Whether traversal needs a per-directory ignore or symlink state.
+    pub(crate) fn needs_directory_rules(&self) -> bool {
+        let opts = self.inner.opts;
+        opts.follow_links
+            || opts.ignore
+            || opts.git_ignore
+            || opts.git_exclude
+            || opts.git_global
+            || !self.inner.custom_ignore_filenames.is_empty()
     }
 
     /// Like add_child, but uses successful read_dir entries to reduce
@@ -515,6 +532,11 @@ impl Ignore {
                 }
             }
         };
+        let has_rules = self.inner.has_rules
+            || !custom_ig_matcher.is_empty()
+            || !ig_matcher.is_empty()
+            || !gi_matcher.is_empty()
+            || !gi_exclude_matcher.is_empty();
         let ig = IgnoreInner {
             compiled: self.inner.compiled.clone(),
             dir: dir.to_path_buf(),
@@ -538,24 +560,11 @@ impl Ignore {
             git_ignore_matcher: gi_matcher,
             git_exclude_matcher: gi_exclude_matcher,
             has_git,
+            has_git_ancestor: has_git || self.inner.has_git_ancestor,
+            has_rules,
             opts: self.inner.opts,
         };
         (ig, errs.into_error_option())
-    }
-
-    /// Returns true if at least one type of ignore rule should be matched.
-    fn has_any_ignore_rules(&self) -> bool {
-        let opts = self.inner.opts;
-        let has_custom_ignore_files =
-            !self.inner.custom_ignore_filenames.is_empty();
-        let has_explicit_ignores = !self.inner.explicit_ignores.is_empty();
-
-        opts.ignore
-            || opts.git_global
-            || opts.git_ignore
-            || opts.git_exclude
-            || has_custom_ignore_files
-            || has_explicit_ignores
     }
 
     /// Like `matched`, but works with a directory entry instead.
@@ -600,7 +609,7 @@ impl Ignore {
             }
         }
         let mut whitelisted = Match::None;
-        if self.has_any_ignore_rules() {
+        if self.inner.has_rules {
             let mat = self.matched_ignore(path, is_dir);
             if mat.is_ignore() {
                 return mat;
@@ -635,7 +644,7 @@ impl Ignore {
             mut m_explicit,
         ) = (Match::None, Match::None, Match::None, Match::None, Match::None);
         let any_git = !self.inner.opts.require_git
-            || self.parents().any(|ig| ig.inner.has_git);
+            || self.inner.has_git_ancestor;
         let mut saw_git = false;
         for ig in self.parents().take_while(|ig| !ig.inner.is_absolute_parent)
         {
@@ -936,10 +945,13 @@ impl IgnoreBuilder {
                 ),
                 custom_ignore_matcher: Gitignore::empty(),
                 ignore_matcher: Gitignore::empty(),
+                has_rules: !git_global_matcher.is_empty()
+                    || !self.explicit_ignores.is_empty(),
                 git_global_matcher: Arc::new(git_global_matcher),
                 git_ignore_matcher: Gitignore::empty(),
                 git_exclude_matcher: Gitignore::empty(),
                 has_git: false,
+                has_git_ancestor: false,
                 opts: self.opts,
             }),
             absolute_base: None,

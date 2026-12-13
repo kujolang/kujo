@@ -1686,11 +1686,13 @@ impl Work {
                 ),
             }
         }
-        let (ig, err) = self
-            .ignore
-            .add_child_with_entries(self.dent.path(), &result.entries);
-        self.ignore = ig;
-        self.dent.err = err;
+        if self.ignore.needs_directory_rules() {
+            let (ig, err) = self
+                .ignore
+                .add_child_with_entries(self.dent.path(), &result.entries);
+            self.ignore = ig;
+            self.dent.err = err;
+        }
         Ok(result)
     }
 }
@@ -1774,8 +1776,9 @@ impl Stack {
     }
 }
 
-/// Work publication, batch stealing and the transition to idle share a
-/// lock. Only local work removal runs outside that lock.
+/// Idle transitions and notifications share a lock. The deques can
+/// publish work independently. A producer checks for waiters under the lock
+/// after publishing, so a waiter either sees the new work or gets notified.
 struct WorkerWake {
     idle: Mutex<usize>,
     available: Condvar,
@@ -1928,16 +1931,21 @@ impl<'s> Worker<'s> {
             }
         };
 
+        let mut published = 0;
         for result in readdir.entries {
             let state = self.generate_work(
                 &work.ignore,
                 depth + 1,
                 work.root_device,
                 result,
+                &mut published,
             );
             if state.is_quit() {
                 return state;
             }
+        }
+        if published > 0 {
+            self.notify_work();
         }
         for err in readdir.errors {
             let state = self.visitor.visit(Err(err));
@@ -1967,6 +1975,7 @@ impl<'s> Worker<'s> {
         depth: usize,
         root_device: Option<u64>,
         fs_dent: fs::DirEntry,
+        published: &mut usize,
     ) -> WalkState {
         let mut dent = match DirEntryRaw::from_entry(depth, &fs_dent) {
             Ok(dent) => DirEntry::new_raw(dent, None),
@@ -2025,11 +2034,19 @@ impl<'s> Worker<'s> {
                 false
             };
         if !should_skip_filesize && !should_skip_filtered {
-            self.send(Work {
+            self.stack.push(Work {
                 dent,
                 ignore: ig.clone(),
                 root_device,
             });
+            // Wake peers before a large directory has been fully queued.
+            // The last partial batch is notified by the caller.
+            const WAKE_BATCH: usize = 8;
+            *published += 1;
+            if *published == WAKE_BATCH {
+                self.notify_work();
+                *published = 0;
+            }
         }
         WalkState::Continue
     }
@@ -2079,17 +2096,8 @@ impl<'s> Worker<'s> {
         self.wake.stop();
     }
 
-    fn send(&self, work: Work) {
-        if self.wake.threads == 1 {
-            self.stack.push(work);
-            return;
-        }
-        let notify = {
-            let idle = self.wake.lock();
-            self.stack.push(work);
-            *idle != 0
-        };
-        if notify {
+    fn notify_work(&self) {
+        if self.wake.threads > 1 && *self.wake.lock() != 0 {
             self.wake.available.notify_one();
         }
     }
@@ -2334,11 +2342,12 @@ mod tests {
                     thread::yield_now();
                 };
                 if registered && publish {
-                    producer.send(Work {
+                    producer.stack.push(Work {
                         dent: DirEntry::new_stdin(),
                         ignore: IgnoreBuilder::new().build(),
                         root_device: None,
                     });
+                    producer.notify_work();
                 } else {
                     producer.quit_now();
                 }
