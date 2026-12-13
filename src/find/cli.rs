@@ -381,10 +381,9 @@ fn run(args: Args, output: &mut (impl Write + Send), color: bool) -> io::Result<
         let writer = Mutex::new((output, None));
         let result = visit_cli(options, || {
             let mut chunk = PathOutput { writer: &writer, bytes: Vec::new() };
-            move |event| {
-                let Ok(entry) = event else { return true };
+            move |path: &Path, kind| {
                 // Vec writes cannot fail.
-                write_entry(&mut chunk.bytes, &entry, args.print0, color, strip_prefix)
+                write_entry(&mut chunk.bytes, path, kind, args.print0, color, strip_prefix)
                     .expect("writing to a Vec is infallible");
                 chunk.bytes.len() < 64 * 1024 || chunk.flush()
             }
@@ -456,7 +455,7 @@ fn run(args: Args, output: &mut (impl Write + Send), color: bool) -> io::Result<
         } else if args.json {
             write_json(output, &entry)?;
         } else {
-            write_entry(output, &entry, args.print0, color, strip_prefix)?;
+            write_entry(output, &entry.path, entry.kind, args.print0, color, strip_prefix)?;
         }
     }
     if !batch.is_empty() {
@@ -552,17 +551,14 @@ impl<W: Write> Drop for PathOutput<'_, '_, W> {
 
 fn write_entry(
     output: &mut impl Write,
-    entry: &Entry,
+    path: &Path,
+    kind: Kind,
     nul: bool,
     color: bool,
     strip_prefix: bool,
 ) -> io::Result<()> {
-    let path = if strip_prefix {
-        entry.path.strip_prefix(".").unwrap_or(&entry.path)
-    } else {
-        &entry.path
-    };
-    let code: &[u8] = match entry.kind {
+    let path = if strip_prefix { path.strip_prefix(".").unwrap_or(path) } else { path };
+    let code: &[u8] = match kind {
         Kind::Directory => b"\x1b[34m",
         Kind::Symlink => b"\x1b[36m",
         _ => b"\x1b[0m",
@@ -571,7 +567,7 @@ fn write_entry(
         output.write_all(code)?;
     }
     output.write_all(path.as_os_str().as_encoded_bytes())?;
-    if entry.kind == Kind::Directory {
+    if kind == Kind::Directory {
         output.write_all(std::path::MAIN_SEPARATOR_STR.as_bytes())?;
     }
     if color && !nul {

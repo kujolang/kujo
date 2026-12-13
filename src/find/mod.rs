@@ -19,7 +19,9 @@ use std::{
 
 use cap_std::fs::Metadata;
 use globset::{GlobBuilder, GlobMatcher};
-use ignore::{DirEntry, WalkBuilder, WalkParallel, WalkState};
+use ignore::{
+    DirEntry, ParallelVisitor, ParallelVisitorBuilder, WalkBuilder, WalkParallel, WalkState,
+};
 use regex::bytes::{Regex, RegexBuilder, RegexSet, RegexSetBuilder};
 use serde::Serialize;
 
@@ -468,12 +470,17 @@ impl Filter {
         Ok(Self { patterns, extensions, options, cwd })
     }
 
-    fn select(&self, entry: DirEntry) -> Result<Option<Entry>, Diagnostic> {
+    fn entry_kind(entry: &DirEntry) -> Option<Kind> {
         #[cfg(target_os = "linux")]
         let kind =
             entry.linux_file_type().map(Kind::of_linux).or_else(|| entry.file_type().map(Kind::of));
         #[cfg(not(target_os = "linux"))]
         let kind = entry.file_type().map(Kind::of);
+        kind
+    }
+
+    fn select(&self, entry: DirEntry) -> Result<Option<Entry>, Diagnostic> {
+        let kind = Self::entry_kind(&entry);
         let Some(kind) = kind else { return Ok(None) };
         let depth = entry.depth();
         let symlink = entry.path_is_symlink();
@@ -499,6 +506,18 @@ impl Filter {
         kind: Kind,
         symlink: bool,
     ) -> Result<Option<Entry>, Diagnostic> {
+        let Some(metadata) = self.matches_candidate(&entry, depth, kind)? else {
+            return Ok(None);
+        };
+        Ok(Some(Entry { depth, path: entry.into_path(), kind, symlink, metadata }))
+    }
+
+    fn matches_candidate(
+        &self,
+        entry: &impl Candidate,
+        depth: usize,
+        kind: Kind,
+    ) -> Result<Option<Option<Metadata>>, Diagnostic> {
         let options = &self.options;
         if depth < options.min_depth || depth == 0 {
             return Ok(None);
@@ -560,13 +579,7 @@ impl Filter {
                 }
             }
         }
-        Ok(Some(Entry {
-            depth,
-            path: entry.into_path(),
-            kind,
-            symlink,
-            metadata: if options.metadata { metadata } else { None },
-        }))
+        Ok(Some(if options.metadata { metadata } else { None }))
     }
 }
 
@@ -931,8 +944,7 @@ fn start_parallel(
     })
 }
 
-// Both the lazy API and the plain CLI use this same selection pipeline. The
-// caller chooses how to hand off accepted entries and diagnostics.
+// Deliver owned entries and diagnostics to the lazy API.
 fn visit_parallel<'a, V>(walk: WalkParallel, filter: &'a Filter, mut sink: impl FnMut() -> V)
 where
     V: FnMut(Event) -> bool + Send + 'a,
@@ -965,9 +977,52 @@ where
     });
 }
 
-fn visit_cli<V>(options: Options, sink: impl FnMut() -> V) -> Result<(), Diagnostic>
+struct CliVisitorBuilder<'a, F> {
+    filter: &'a Filter,
+    make_writer: F,
+}
+
+impl<'a, F, V> ParallelVisitorBuilder<'a> for CliVisitorBuilder<'a, F>
 where
-    V: FnMut(Event) -> bool + Send,
+    F: FnMut() -> V,
+    V: FnMut(&Path, Kind) -> bool + Send + 'a,
+{
+    fn build(&mut self) -> Box<dyn ParallelVisitor + 'a> {
+        Box::new(CliVisitor { filter: self.filter, write: (self.make_writer)() })
+    }
+}
+
+struct CliVisitor<'a, V> {
+    filter: &'a Filter,
+    write: V,
+}
+
+impl<V: FnMut(&Path, Kind) -> bool + Send> CliVisitor<'_, V> {
+    fn write(&mut self, entry: &DirEntry) -> WalkState {
+        if let Some(kind) = Filter::entry_kind(entry) {
+            if matches!(self.filter.matches_candidate(entry, entry.depth(), kind), Ok(Some(_)))
+                && !(self.write)(entry.path(), kind)
+            {
+                return WalkState::Quit;
+            }
+        }
+        WalkState::Continue
+    }
+}
+
+impl<V: FnMut(&Path, Kind) -> bool + Send> ParallelVisitor for CliVisitor<'_, V> {
+    fn visit(&mut self, entry: Result<DirEntry, ignore::Error>) -> WalkState {
+        entry.as_ref().map_or(WalkState::Continue, |entry| self.write(entry))
+    }
+
+    fn visit_reusable_leaf(&mut self, entry: DirEntry) -> (WalkState, Option<PathBuf>) {
+        (self.write(&entry), Some(entry.into_path()))
+    }
+}
+
+fn visit_cli<V>(options: Options, make_writer: impl FnMut() -> V) -> Result<(), Diagnostic>
+where
+    V: FnMut(&Path, Kind) -> bool + Send,
 {
     validate(&options)?;
     let threads = options.threads;
@@ -987,7 +1042,7 @@ where
         }
         walk
     };
-    visit_parallel(walk, &filter, sink);
+    walk.visit(&mut CliVisitorBuilder { filter: &filter, make_writer });
     Ok(())
 }
 

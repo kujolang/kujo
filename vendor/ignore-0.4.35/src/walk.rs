@@ -1535,6 +1535,12 @@ pub trait ParallelVisitor: Send {
     /// Receives files and directories for the current thread. This is called
     /// once for every directory entry visited by traversal.
     fn visit(&mut self, entry: Result<DirEntry, Error>) -> WalkState;
+
+    /// Receive a streaming leaf and release its path storage for the next
+    /// record when the caller can process it without retaining the entry.
+    fn visit_reusable_leaf(&mut self, entry: DirEntry) -> (WalkState, Option<PathBuf>) {
+        (self.visit(Ok(entry)), None)
+    }
 }
 
 struct FnBuilder<F> {
@@ -2154,6 +2160,7 @@ impl<'s> Worker<'s> {
         // fallback for wide queues doesn't put a page on each stack frame.
         let mut buffer = Vec::<u8>::with_capacity(8192);
         let mut entries = RawDir::new(fd, buffer.spare_capacity_mut());
+        let mut leaf_path = PathBuf::new();
         while let Some(result) = entries.next() {
             if self.wake.is_stopped() || self.stop.as_ref().is_some_and(|stop| stop()) {
                 return WalkState::Quit;
@@ -2176,7 +2183,17 @@ impl<'s> Worker<'s> {
             {
                 continue;
             }
-            let mut path = PathBuf::with_capacity(directory.as_os_str().len() + 1 + name.len());
+            let capacity = directory.as_os_str().len() + 1 + name.len();
+            let reuse = ty != FileType::Directory
+                && ty != FileType::Unknown
+                && !(self.follow_links && ty == FileType::Symlink);
+            let mut path = if reuse {
+                std::mem::take(&mut leaf_path)
+            } else {
+                PathBuf::new()
+            };
+            path.clear();
+            path.reserve(capacity);
             path.push(&directory);
             path.push(name);
             let dent = if ty == FileType::Unknown {
@@ -2192,7 +2209,9 @@ impl<'s> Worker<'s> {
             } else {
                 DirEntryRaw { path, ty: EntryType::Linux(ty), follow_link: false, depth: depth + 1, ino: entry.ino() }
             };
-            let state = self.generate_entry(&work.ignore, depth + 1, work.root_device, dent);
+            let state = self.generate_entry(
+                &work.ignore, depth + 1, work.root_device, dent, reuse.then_some(&mut leaf_path),
+            );
             if state.is_quit() {
                 return state;
             }
@@ -2267,7 +2286,7 @@ impl<'s> Worker<'s> {
         fs_dent: fs::DirEntry,
     ) -> WalkState {
         match DirEntryRaw::from_entry(depth, &fs_dent) {
-            Ok(dent) => self.generate_entry(ig, depth, root_device, dent),
+            Ok(dent) => self.generate_entry(ig, depth, root_device, dent, None),
             Err(err) => self.visitor.visit(Err(err)),
         }
     }
@@ -2278,6 +2297,7 @@ impl<'s> Worker<'s> {
         depth: usize,
         root_device: Option<u64>,
         raw: DirEntryRaw,
+        reusable_path: Option<&mut PathBuf>,
     ) -> WalkState {
         let is_symlink = raw.ty.is_symlink();
         let mut dent = DirEntry::new_raw(raw, None);
@@ -2311,6 +2331,9 @@ impl<'s> Worker<'s> {
         // N.B. See analogous call in the single-threaded implementation about
         // why it's important for this to come before the checks below.
         if should_skip_entry(ig, &dent) {
+            if let Some(buffer) = reusable_path {
+                *buffer = dent.into_path();
+            }
             return WalkState::Continue;
         }
         if let Some(ref stdout) = self.skip {
@@ -2340,11 +2363,17 @@ impl<'s> Worker<'s> {
             };
         if !should_skip_filesize && !should_skip_filtered {
             if self.streaming && !dent.is_dir() {
-                return if self.min_depth.is_none_or(|min| depth >= min) {
-                    self.visitor.visit(Ok(dent))
-                } else {
-                    WalkState::Continue
-                };
+                if !self.min_depth.is_none_or(|min| depth >= min) {
+                    return WalkState::Continue;
+                }
+                if let Some(buffer) = reusable_path {
+                    let (state, path) = self.visitor.visit_reusable_leaf(dent);
+                    if let Some(path) = path {
+                        *buffer = path;
+                    }
+                    return state;
+                }
+                return self.visitor.visit(Ok(dent));
             }
             let work = Work { dent, ignore: ig.clone(), root_device };
             if self.streaming && self.stack.deque.len() >= 64 {
