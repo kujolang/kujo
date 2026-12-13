@@ -162,6 +162,8 @@ apple-native-keyring-store = { version = "1.0.1", features = ["keychain"], optio
 dbus-secret-service-keyring-store = { version = "1.0.1", features = ["crypto-rust", "vendored"], optional = true }
 
 [patch.crates-io]
+# Avoid building eager DFAs for extension-gated ignore expressions.
+globset = { path = "vendor/globset-0.4.22" }
 # Preserve the current image/EXR feature surface while replacing the
 # unmaintained paste proc macro in these transitive packages. The vendored
 # implementation sources are unchanged; see their README.kujo.md files.
