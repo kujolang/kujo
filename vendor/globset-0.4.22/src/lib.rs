@@ -632,20 +632,21 @@ impl GlobSet {
         }
         let mut wildcards = Vec::new();
         for (indices, basename) in [(base_regexes, true), (regexes, false)] {
-            // Keep the automaton's scaling and compile limits for large sets.
-            // Tiny sets of simple patterns can afford a few byte checks.
-            let use_direct = indices.len() <= 24
-                && indices.iter().all(|&i| pats[i].glob().len() <= 256);
+            // Keep byte checks bounded on mixed sets. Very large sets still
+            // use the automaton for the whole group.
+            let limit = if indices.len() <= 128 { 24 } else { 0 };
+            let mut direct = 0;
             let mut builder = MultiStrategyBuilder::new();
             for i in indices {
                 let pattern = &pats[i];
-                let wildcard = if use_direct {
+                let wildcard = if direct < limit && pattern.glob().len() <= 256 {
                     pattern.single_wildcard()
                 } else {
                     None
                 };
                 if let Some(wildcard) = wildcard {
                     wildcards.push((i, wildcard));
+                    direct += 1;
                 } else {
                     let regex = if basename {
                         pattern.basename_regex()
@@ -1367,6 +1368,33 @@ mod tests {
             builder.add(Glob::new(glob).unwrap());
         }
         builder.build().unwrap()
+    }
+
+    #[test]
+    fn mixed_wildcard_groups_keep_the_byte_checks_bounded() {
+        use super::GlobSetMatchStrategy;
+
+        let mut builder = GlobSetBuilder::new();
+        for index in 0..30 {
+            builder.add(
+                GlobBuilder::new(&format!("**/entry-{index:03}*"))
+                    .literal_separator(true)
+                    .build()
+                    .unwrap(),
+            );
+        }
+        builder.add(
+            GlobBuilder::new("**/entry-[0-9][0-9][0-9]*")
+                .literal_separator(true)
+                .build()
+                .unwrap(),
+        );
+        let set = builder.into_set().unwrap();
+        assert!(set.strats.iter().any(|strategy| {
+            matches!(strategy, GlobSetMatchStrategy::Wildcard(globs) if globs.len() == 24)
+        }));
+        assert_eq!(set.matches("deep/entry-003-suffix"), vec![3, 30]);
+        assert_eq!(set.matches("deep/entry-025-suffix"), vec![25, 30]);
     }
 
     #[test]
