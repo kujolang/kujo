@@ -680,3 +680,12 @@ records 19 Find and 23 grep passes, including both confinement race tests.
 The corresponding packed run won 121 of 160 and passed all 192 fd
 differential checks. The [packed replication report](evidence/blood-parity/packed-trial-replications.json)
 includes its 64 warm, 43 cold and 14 million-entry wins and the loss rows.
+
+Letting glob-set DFA states compile on demand cut the local warm default
+source median from 8.11 to 6.34 ms with one worker and from 11.13 to 9.35 ms
+with eight workers. Blood remained faster on this source tree. Kujo beat
+both Blood builds on the two generated workloads, with a small one-worker
+loss against its prior revision on the flat ignore-filter case. The
+candidate passed 356 glob matcher tests and 96 fd differential checks.
+The [local report](evidence/blood-parity/local-lazy-dfa-warm.json) includes
+all output checks and samples.
