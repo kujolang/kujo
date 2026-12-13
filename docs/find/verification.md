@@ -599,3 +599,19 @@ passed 219 ignore tests and 96 fd comparisons. The original buffer was
 faster on five of six warmed comparisons, including both runs on a flat
 directory of 50,000 files, so the existing buffer size was retained. All
 timed outputs matched both comparators.
+
+The [inactive-Git production-tree run](evidence/blood-parity/real-source-inactive-git-summary.json)
+won 64 of 72 warm and 42 of 72 cold comparisons. Both commands beat Blood
+on warm default discovery in Linux 6.12 at one and eight workers. At eight
+workers they took 31.79 ms and 31.83 ms, versus Blood's 35.01 ms. Both still
+lost the equivalent warm Kubernetes comparisons. All path verifications passed.
+
+The shared glob matcher skips overlapping-match collection when a regex
+group contains only one pattern. Its 356-test suite checked that the match
+keeps the correct global index alongside literal matches. A combined
+[local trial](evidence/blood-parity/local-plain-leaf-warm.json) also tried
+writing matched leaves directly from the CLI visitor. That candidate was
+slower on both eight-worker workloads, so the CLI change was dropped.
+All trial outputs matched upstream fd and both checksum-pinned Linux
+x64 builds of Blood bfd 0.1.2. The optimized x86-64-v3 Blood build also
+remained ahead on the warm default source queries.
