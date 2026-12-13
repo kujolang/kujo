@@ -877,8 +877,25 @@ impl GlobSetMatchStrategy {
 }
 
 #[derive(Clone, Debug)]
+struct PatternIndices {
+    first: usize,
+    duplicates: Vec<usize>,
+}
+
+impl PatternIndices {
+    fn new(first: usize) -> Self {
+        Self { first, duplicates: Vec::new() }
+    }
+
+    fn visit(&self, visit: &mut impl FnMut(usize)) {
+        visit(self.first);
+        self.duplicates.iter().copied().for_each(visit);
+    }
+}
+
+#[derive(Clone, Debug)]
 struct LiteralStrategy {
-    literals: fnv::HashMap<Vec<u8>, Vec<usize>>,
+    literals: fnv::HashMap<Vec<u8>, PatternIndices>,
     // Literal byte lengths modulo 64, checked before hashing the path.
     lengths: u64,
 }
@@ -892,8 +909,8 @@ impl LiteralStrategy {
         self.lengths |= 1 << (lit.len() % 64);
         self.literals
             .entry(lit.into_bytes())
-            .or_insert(vec![])
-            .push(global_index);
+            .and_modify(|indices| indices.duplicates.push(global_index))
+            .or_insert_with(|| PatternIndices::new(global_index));
     }
 
     fn is_match(&self, path: &[u8]) -> bool {
@@ -910,7 +927,7 @@ impl LiteralStrategy {
             return;
         }
         if let Some(hits) = self.literals.get(path) {
-            hits.iter().copied().for_each(visit);
+            hits.visit(visit);
         }
     }
 
@@ -921,7 +938,7 @@ impl LiteralStrategy {
 }
 
 #[derive(Clone, Debug)]
-struct ExtensionStrategy(fnv::HashMap<Vec<u8>, Vec<usize>>);
+struct ExtensionStrategy(fnv::HashMap<Vec<u8>, PatternIndices>);
 
 impl ExtensionStrategy {
     fn new() -> ExtensionStrategy {
@@ -929,7 +946,10 @@ impl ExtensionStrategy {
     }
 
     fn add(&mut self, global_index: usize, ext: String) {
-        self.0.entry(ext.into_bytes()).or_insert(vec![]).push(global_index);
+        self.0
+            .entry(ext.into_bytes())
+            .and_modify(|indices| indices.duplicates.push(global_index))
+            .or_insert_with(|| PatternIndices::new(global_index));
     }
 
     fn is_match(&self, candidate: &Candidate<'_>) -> bool {
@@ -953,7 +973,7 @@ impl ExtensionStrategy {
             return;
         }
         if let Some(hits) = self.0.get(candidate.ext.as_bytes()) {
-            hits.iter().copied().for_each(visit);
+            hits.visit(visit);
         }
     }
 }
