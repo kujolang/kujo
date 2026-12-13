@@ -1,0 +1,11 @@
+running 8 tests
+test confined_walk_applies_file_filters_and_exclusions ... ok
+test cancellation_and_budgets_stop_both_execution_modes ... ok
+test confined_walk_checks_directory_replacement_at_descent ... ok
+test deterministic_sort_honors_a_hard_collection_budget ... ok
+test oversized_ignore_file_is_reported_without_unbounded_reading ... ok
+test cli_resolves_filters_and_structured_diagnostics ... ok
+test language_cursor_visitor_and_collection_are_capability_gated ... ok
+test generated_tree_has_the_same_matches_in_serial_and_parallel ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s

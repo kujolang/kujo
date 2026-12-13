@@ -104,7 +104,7 @@ used eight workers and one measured trial after output verification.
 Both tools emitted 1,000,004 records with identical sorted hashes.
 Kujo took 4.07 s with 3.47 MiB peak RSS. fd took 5.28 s with 8.12 MiB peak RSS.
 The synthetic generator also creates ignore-rule files and a 65-level
-directory chain. Cold-cache timing remains unmeasured.
+directory chain. The Intel macOS sample used warm caches.
 
 During the initial Intel macOS run, the local Linux guest failed to start a benchmark container because its
 container store returned an I/O error. The Intel macOS host cannot run any
@@ -127,3 +127,44 @@ and a [four-case benchmark smoke](evidence/release-fd-smoke-intel-macos.json).
 The local archive pairs that executable with the verified debug Kujo runtime
 and includes license notices and SHA-256 hashes. It is available at
 `target/native-find-artifacts/native-find-intel-macos.tar.gz` in the feature worktree.
+
+## Descriptor-relative and hosted qualification
+
+Confined traversal holds the caller's directory capability across iteration.
+The race contracts replace a child after discovery reports it and before
+descent, using a symbolic link on Unix and a junction on Windows. They
+check that traversal skips the replacement target. The Unix anchor test
+renames the held directory, installs a replacement at its former path,
+and verifies that results and metadata come from the held directory.
+A third contract exercises confined exclusions, extensions, size, and metadata.
+
+[GitHub Actions run 49130662034](https://github.com/kujolang/kujo/actions/runs/49130662034)
+passed 8 runtime contracts on Windows Server 2022 x64 and 11 on Ubuntu
+24.04 x64. The Windows run exercised the CLI and embedded API in both
+execution modes, including the junction replacement race. The first
+Windows attempt stopped during AWS-LC compilation because the runner lacked
+NASM. The successful run installed checksum-pinned NASM 2.16.03.
+[Windows test output](evidence/qualification/windows-runtime.txt) ·
+[Linux test output](evidence/qualification/linux-runtime.txt) ·
+[Run provenance](evidence/qualification/hosted-run.json)
+
+The hosted Ubuntu run built both Kujo executables in the locked release
+profile and compared them with fd 10.5.2, Blood bfd 0.1.2 for baseline Linux
+x86-64, and GNU find 4.9.0 on equivalent workloads. The [warm](evidence/qualification/linux-warm.json)
+and [cold](evidence/qualification/linux-cold.json) reports each contain 32
+verified scenarios and three timed samples per comparator across Kujo
+source and a synthetic 30,000-file tree. The cold run flushed writes and
+dropped the guest's page, dentry, and inode caches before each timed trial.
+[Linux kernel cache documentation](https://docs.kernel.org/admin-guide/sysctl/vm.html#drop-caches)
+
+Blood bfd had lower median wall time than `kujo find` in all 64 scenarios
+and lower median wall time than Kujo's standalone fd in 62. The table
+shows the full synthetic file listing at eight workers. All four
+executables emitted the same set of NUL-delimited paths for that case.
+
+| Executable | Warm median | Cold median |
+| --- | ---: | ---: |
+| `kujo find` | 10.38 ms | 31.84 ms |
+| Kujo `fd` | 9.14 ms | 24.81 ms |
+| Upstream fd | 10.32 ms | 28.83 ms |
+| Blood bfd | 4.73 ms | 19.09 ms |
