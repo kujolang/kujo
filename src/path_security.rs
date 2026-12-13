@@ -20,9 +20,10 @@ pub(crate) fn open_regular_file(path: &Path) -> io::Result<(File, Metadata)> {
 pub(crate) fn open_regular_file_with_len(path: &Path) -> io::Result<(File, u64)> {
     #[cfg(target_os = "linux")]
     {
-        use rustix::fs::{fstat, open, FileType, Mode, OFlags};
+        use rustix::fs::{fstat, openat, FileType, Mode, OFlags, CWD};
 
-        let fd = open(
+        let fd = openat(
+            CWD,
             path,
             OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOCTTY,
             Mode::empty(),
