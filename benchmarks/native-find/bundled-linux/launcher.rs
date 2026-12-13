@@ -12,13 +12,17 @@ const TRAILER: &[u8; 8] = b"KUJODSO1";
 
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
-    match args.next().as_deref() {
-        Some(command) if command == "find" => return kujo::find::cli(args, "kujo find"),
-        Some(command) if command == "grep" => return kujo::search::cli(args, "kujo grep"),
-        _ => {}
-    }
-    match run_embedded() {
-        Ok(()) => ExitCode::SUCCESS,
+    let result = if FD_MODE {
+        run_find(args, "fd")
+    } else {
+        match args.next().as_deref() {
+            Some(command) if command == "find" => run_find(args, "kujo find"),
+            Some(command) if command == "grep" => return kujo::search::cli(args, "kujo grep"),
+            _ => run_runtime(),
+        }
+    };
+    match result {
+        Ok(status) => ExitCode::from(status),
         Err(error) => {
             eprintln!("Error loading Kujo runtime: {error}");
             ExitCode::from(6)
@@ -26,7 +30,26 @@ fn main() -> ExitCode {
     }
 }
 
-fn run_embedded() -> io::Result<()> {
+fn run_find(args: impl Iterator<Item = std::ffi::OsString>, name: &'static str) -> io::Result<u8> {
+    let args: Vec<_> = args.collect();
+    if let Some(status) = kujo::find::try_simple_cli(&args, name) {
+        return Ok(status);
+    }
+    let entry = runtime_symbol(c"kujo_embedded_find_v1")?;
+    // SAFETY: this name is exported by the bundled runtime with this C ABI.
+    let entry = unsafe { std::mem::transmute::<*mut c_void, extern "C" fn(u8) -> u8>(entry) };
+    Ok(entry(u8::from(FD_MODE)))
+}
+
+fn run_runtime() -> io::Result<u8> {
+    let entry = runtime_symbol(c"kujo_embedded_runtime_v1")?;
+    // SAFETY: this name is exported by the bundled runtime with this C ABI.
+    let entry = unsafe { std::mem::transmute::<*mut c_void, extern "C" fn()>(entry) };
+    entry();
+    Ok(0)
+}
+
+fn runtime_symbol(symbol: &CStr) -> io::Result<*mut c_void> {
     let mut executable = File::open("/proc/self/exe")?;
     let length = executable.seek(SeekFrom::End(-16))?;
     let mut trailer = [0; 16];
@@ -58,14 +81,12 @@ fn run_embedded() -> io::Result<()> {
         if handle.is_null() {
             return Err(loader_error(libc::dlerror()));
         }
-        let entry = libc::dlsym(handle, c"kujo_embedded_runtime_v1".as_ptr());
+        let entry = libc::dlsym(handle, symbol.as_ptr());
         if entry.is_null() {
             return Err(loader_error(libc::dlerror()));
         }
-        let entry = std::mem::transmute::<*mut c_void, extern "C" fn()>(entry);
-        entry();
+        Ok(entry)
     }
-    Ok(())
 }
 
 fn loader_error(message: *const c_char) -> io::Error {

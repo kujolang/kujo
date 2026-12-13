@@ -90,8 +90,10 @@ changing the release build.
 
 The single-file Linux bundle experiment links both native search commands
 into a small launcher and appends the runtime as an ELF shared object.
-The loader copies and seals the embedded object only for other commands.
-The launcher opens its running inode via `/proc/self/exe`. The workflow
+The launcher runs ordinary Find arguments directly. Full argument parsing
+and non-search Kujo commands load a sealed embedded object when needed.
+Standalone fd has its own smaller bundled fallback. The launcher opens its
+running inode via `/proc/self/exe`. The workflow
 builds in a disposable checkout, compares runtime output to the monolithic
 binary, and saves both warm and cold measurements. This layout depends on
 Linux procfs and executable memfds and is an experimental build.

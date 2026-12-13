@@ -328,10 +328,15 @@ fn apply_simple(name: &str, parser: &mut lexopt::Parser, args: &mut Args) -> Opt
 }
 
 pub fn cli(args: impl IntoIterator<Item = OsString>, name: &'static str) -> ExitCode {
+    ExitCode::from(cli_status(args, name))
+}
+
+#[doc(hidden)]
+pub fn cli_status(args: impl IntoIterator<Item = OsString>, name: &'static str) -> u8 {
     let mut args = args.into_iter();
     let first = args.next();
     let second = args.next();
-    if second.is_none() && first.as_deref().is_some_and(|arg| arg == "--version" || arg == "-V") {
+    if second.is_none() && first.as_deref().is_some_and(is_version) {
         return print_version(name);
     }
     let args: Vec<_> = first.into_iter().chain(second).chain(args).collect();
@@ -339,8 +344,8 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &'static str) -> Exit
     let parsed = parse_simple(&args)
         .map(Ok)
         .unwrap_or_else(|| Args::try_parse_from(std::iter::once(OsString::from(name)).chain(args)));
-    let args = match parsed {
-        Ok(parsed) => parsed,
+    match parsed {
+        Ok(parsed) => run_cli_args(parsed, name, json_errors),
         Err(error) => {
             let status = error.exit_code();
             if json_errors && status != 0 {
@@ -351,9 +356,26 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &'static str) -> Exit
             } else {
                 let _ = error.print();
             }
-            return ExitCode::from(status as u8);
+            status as u8
         }
-    };
+    }
+}
+
+#[doc(hidden)]
+pub fn try_simple_cli(args: &[OsString], name: &'static str) -> Option<u8> {
+    if let [arg] = args {
+        if is_version(arg) {
+            return Some(print_version(name));
+        }
+    }
+    parse_simple(args).map(|parsed| run_cli_args(parsed, name, false))
+}
+
+fn is_version(arg: &std::ffi::OsStr) -> bool {
+    arg == "--version" || arg == "-V"
+}
+
+fn run_cli_args(args: Args, name: &'static str, json_errors: bool) -> u8 {
     if args.version {
         return print_version(name);
     }
@@ -365,7 +387,7 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &'static str) -> Exit
             ),
             args.json,
         );
-        return ExitCode::from(2);
+        return 2;
     }
     let stdout = io::stdout();
     let color = matches!(args.color, Color::Always)
@@ -374,18 +396,18 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &'static str) -> Exit
             && std::env::var_os("NO_COLOR").is_none();
     let mut output = BufWriter::with_capacity(64 * 1024, stdout);
     match run(args, &mut output, color).and_then(|status| output.flush().map(|()| status)) {
-        Ok(status) => ExitCode::from(status),
-        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
+        Ok(status) => status,
+        Err(error) if error.kind() == io::ErrorKind::BrokenPipe => 0,
         Err(error) => {
             let _ = report(&Diagnostic::new(ErrorCode::Io, error), json_errors);
-            ExitCode::from(5)
+            5
         }
     }
 }
 
-fn print_version(name: &str) -> ExitCode {
+fn print_version(name: &str) -> u8 {
     println!("{name} (Kujo {})", env!("CARGO_PKG_VERSION"));
-    ExitCode::SUCCESS
+    0
 }
 
 fn run(args: Args, output: &mut (impl Write + Send), color: bool) -> io::Result<u8> {

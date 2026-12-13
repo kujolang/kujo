@@ -13,9 +13,19 @@ cargo build "${common[@]}" --features runtime-network,find-fd --bin kujo --bin f
 cp target/release/kujo "$output/monolithic-kujo"
 cp target/release/fd "$output/monolithic-fd"
 
-cp benchmarks/native-find/bundled-linux/launcher.rs src/bin/kujo-bundle-experiment.rs
-cargo build "${common[@]}" --bin kujo-bundle-experiment
-cp target/release/kujo-bundle-experiment "$output/launcher"
+python3 - <<'PYTHON'
+from pathlib import Path
+
+launcher = Path("benchmarks/native-find/bundled-linux/launcher.rs").read_text()
+for name, fd_mode in (("kujo", "false"), ("fd", "true")):
+    Path(f"src/bin/{name}-bundle-experiment.rs").write_text(
+        f"const FD_MODE: bool = {fd_mode};\n" + launcher
+    )
+PYTHON
+cargo build "${common[@]}" --bin kujo-bundle-experiment --bin fd-bundle-experiment
+for name in kujo fd; do
+  cp "target/release/$name-bundle-experiment" "$output/$name-launcher"
+done
 
 python3 - <<'PYTHON'
 from pathlib import Path
@@ -40,16 +50,44 @@ pub extern "C" fn kujo_embedded_runtime_v1() {
     runtime_main();
 }
 
+{{FIND_ENTRY}}
+
 fn runtime_main() {
 ''' + marker)
 old = '    std::process::ExitCode::SUCCESS\n}\n\nasync fn async_main'
 assert data.count(old) == 1
-source.write_text(data.replace(old, '}\n\nasync fn async_main'))
+find_entry = '''
+#[no_mangle]
+pub extern "C" fn kujo_embedded_find_v1(fd_mode: u8) -> u8 {
+    let (skip, name) = if fd_mode == 0 { (2, "kujo find") } else { (1, "fd") };
+    find::cli_status(std::env::args_os().skip(skip), name)
+}
+'''
+source.write_text(data.replace(old, '}\n\nasync fn async_main').replace("{{FIND_ENTRY}}", find_entry))
+Path("src/fd_bundle_runtime.rs").write_text(
+    "mod find;\nmod search { pub(crate) mod walk; }\n" + find_entry
+)
 PYTHON
 
 cargo build "${common[@]}" --features runtime-network --lib
-cp target/release/libkujo.so "$output/runtime.so"
-nm -D "$output/runtime.so" | grep -w kujo_embedded_runtime_v1
+cp target/release/libkujo.so "$output/kujo-runtime.so"
+nm -D "$output/kujo-runtime.so" | grep -w kujo_embedded_runtime_v1
+
+python3 - <<'PYTHON'
+from pathlib import Path
+
+manifest = Path("Cargo.toml")
+data = manifest.read_text()
+old = 'path = "src/main.rs"\ncrate-type = ["cdylib"]'
+assert data.count(old) == 1
+manifest.write_text(data.replace(old, 'path = "src/fd_bundle_runtime.rs"\ncrate-type = ["cdylib"]'))
+PYTHON
+cargo build "${common[@]}" --lib
+cp target/release/libkujo.so "$output/fd-runtime.so"
+
+for name in kujo fd; do
+  nm -D "$output/$name-runtime.so" | grep -w kujo_embedded_find_v1
+done
 python3 - "$output" <<'PYTHON'
 from pathlib import Path
 import shutil
@@ -57,10 +95,12 @@ import struct
 import sys
 
 output = Path(sys.argv[1])
-with (output / "kujo").open("wb") as executable:
-    for name in ("launcher", "runtime.so"):
-        with (output / name).open("rb") as source:
-            shutil.copyfileobj(source, executable)
-    executable.write(struct.pack("<Q8s", (output / "runtime.so").stat().st_size, b"KUJODSO1"))
-(output / "kujo").chmod(0o755)
+for name in ("kujo", "fd"):
+    payload = output / f"{name}-runtime.so"
+    with (output / name).open("wb") as executable:
+        for part in (output / f"{name}-launcher", payload):
+            with part.open("rb") as source:
+                shutil.copyfileobj(source, executable)
+        executable.write(struct.pack("<Q8s", payload.stat().st_size, b"KUJODSO1"))
+    (output / name).chmod(0o755)
 PYTHON
