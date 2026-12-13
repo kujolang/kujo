@@ -297,12 +297,17 @@ impl Ignore {
             return None;
         }
         // Resolved ancestors must agree with the spelling used in traversal.
-        // A symlink, dot component or separator alias takes the unscoped path.
+        // The current directory itself needs no extra component. Other
+        // lexical aliases use the full matcher.
         let same = if lexical.is_absolute() {
             lexical.as_os_str() == canonical.as_os_str()
         } else {
             let cwd = self.inner.global_gitignores_relative_to.as_ref()?;
-            cwd.join(lexical).as_os_str() == canonical.as_os_str()
+            if lexical == Path::new(".") {
+                cwd.as_os_str() == canonical.as_os_str()
+            } else {
+                cwd.join(lexical).as_os_str() == canonical.as_os_str()
+            }
         };
         if same { canonical.file_name()?.to_str() } else { None }
     }

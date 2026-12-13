@@ -220,6 +220,26 @@ fn directory_only_ignore_rules_keep_same_named_files() {
     }
 }
 
+#[test]
+fn default_root_keeps_anchored_ignore_rules_from_its_parent() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let scope = root.join("scope");
+    fs::create_dir(&scope).unwrap();
+    fs::create_dir(root.join(".git")).unwrap();
+    fs::write(root.join(".git/HEAD"), "ref: refs/heads/main\n").unwrap();
+    fs::write(root.join(".gitignore"), "/scope/hidden.rs\n!/other/hidden.rs\n").unwrap();
+    fs::write(scope.join("hidden.rs"), []).unwrap();
+    fs::write(scope.join("visible.rs"), []).unwrap();
+
+    for threads in ["1", "4"] {
+        let output = invoke(env!("CARGO_BIN_EXE_kujo"), &scope, &["-j", threads, "-0", "-e", "rs"]);
+        assert!(output.status.success(), "{:?}", output.stderr);
+        let path = Path::new(".").join("visible.rs");
+        assert_eq!(output.stdout, [path.as_os_str().as_encoded_bytes(), b"\0"].concat());
+    }
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn streamed_ignore_loading_preserves_late_rules_in_wide_directories() {
