@@ -16,6 +16,29 @@ pub(crate) fn open_regular_file(path: &Path) -> io::Result<(File, Metadata)> {
     Ok((file, metadata))
 }
 
+/// Open and validate a regular input, returning only the size needed by readers.
+pub(crate) fn open_regular_file_with_len(path: &Path) -> io::Result<(File, u64)> {
+    #[cfg(target_os = "linux")]
+    {
+        use rustix::fs::{fstat, open, FileType, Mode, OFlags};
+
+        let fd = open(
+            path,
+            OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOCTTY,
+            Mode::empty(),
+        )?;
+        let stat = fstat(&fd)?;
+        if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "Input must be a regular file"));
+        }
+        Ok((File::from(fd), u64::try_from(stat.st_size).unwrap_or(0)))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        open_regular_file(path).map(|(file, metadata)| (file, metadata.len()))
+    }
+}
+
 fn unsafe_path_message(context: &str, raw_path: &str, reason: &str) -> String {
     format!("Unsafe {} '{}': {}", context, raw_path, reason)
 }

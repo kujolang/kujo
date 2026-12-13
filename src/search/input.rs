@@ -71,8 +71,6 @@ pub(super) fn with_cli_reader<T>(
             }
         }
     }
-    let builder = decoder_builder(encoding)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
     CLI_BUFFERS.with(|buffers| {
         let mut buffers = buffers.borrow_mut();
         let CliBuffers { scan_output, decoder_input } = buffers.get_or_insert_with(|| CliBuffers {
@@ -87,6 +85,8 @@ pub(super) fn with_cli_reader<T>(
                 }
             }
         }
+        let builder = decoder_builder(encoding)
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
         let input = input.take(max_bytes.unwrap_or(u64::MAX));
         let decoder = builder.build_with_buffer(input, decoder_input.as_mut_slice())?;
         let mut reader = BorrowedReader {
@@ -340,7 +340,7 @@ impl SearchInputs {
         path: &Path,
         allow_read_ahead: bool,
     ) -> io::Result<(SearchInput<'static>, bool)> {
-        let (mut file, metadata) = crate::path_security::open_regular_file(path)?;
+        let (mut file, length) = crate::path_security::open_regular_file_with_len(path)?;
         if let Some(program) = &self.preprocessor {
             if !self.pre_globs.matched(path, false).is_ignore() {
                 let mut command = Command::new(resolve_program(program)?);
@@ -359,9 +359,7 @@ impl SearchInputs {
             });
             if let Some(codec) = named {
                 #[cfg(unix)]
-                if let Some(decoded) =
-                    self.native_compression.decode(codec, &file, metadata.len())?
-                {
+                if let Some(decoded) = self.native_compression.decode(codec, &file, length)? {
                     return Ok((
                         SearchInput::Decoded(DecodedFile(io::Cursor::new(decoded))),
                         false,
@@ -405,7 +403,7 @@ impl SearchInputs {
         } else if allow_read_ahead
             && self.sniff_bom
             && !self.preserve_binary_layout
-            && (1..=SMALL_FILE_READ_AHEAD as u64).contains(&metadata.len())
+            && (1..=SMALL_FILE_READ_AHEAD as u64).contains(&length)
         {
             // Serve the decoder's initial three-byte read from the same OS
             // read as the payload, while preserving its chunk boundaries.
