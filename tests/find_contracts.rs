@@ -240,6 +240,43 @@ fn default_root_keeps_anchored_ignore_rules_from_its_parent() {
     }
 }
 
+#[test]
+fn parent_git_rules_stop_at_the_nearest_repository() {
+    let temp = tempfile::tempdir().unwrap();
+    let outer = temp.path();
+    let inner = outer.join("nested");
+    let cwd = inner.join("src");
+    fs::create_dir_all(&cwd).unwrap();
+    fs::create_dir(outer.join(".git")).unwrap();
+    fs::create_dir(inner.join(".git")).unwrap();
+    fs::write(outer.join(".gitignore"), "outer.rs\n").unwrap();
+    fs::write(outer.join(".ignore"), "ordinary.rs\n").unwrap();
+    fs::write(inner.join(".gitignore"), "inner.rs\n").unwrap();
+    for name in ["outer.rs", "ordinary.rs", "inner.rs", "visible.rs"] {
+        fs::write(cwd.join(name), []).unwrap();
+    }
+
+    for threads in ["1", "4"] {
+        let bin = env!("CARGO_BIN_EXE_kujo");
+        let fast = invoke(bin, &cwd, &["-0", "-j", threads, "-e", "rs"]);
+        let full = invoke(bin, &cwd, &["-0", "-j", threads, "-e", "rs", "--show-errors"]);
+        let records = |bytes: &[u8]| {
+            let mut names = bytes.split(|&byte| byte == 0).map(Vec::from).collect::<Vec<_>>();
+            names.sort_unstable();
+            names
+        };
+        assert!(fast.status.success() && full.status.success());
+        let mut expected = [
+            vec![],
+            Path::new(".").join("outer.rs").as_os_str().as_encoded_bytes().to_vec(),
+            Path::new(".").join("visible.rs").as_os_str().as_encoded_bytes().to_vec(),
+        ];
+        expected.sort_unstable();
+        assert_eq!(records(&fast.stdout), expected);
+        assert_eq!(records(&fast.stdout), records(&full.stdout));
+    }
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn streamed_ignore_loading_preserves_late_rules_in_wide_directories() {

@@ -885,6 +885,7 @@ impl WalkBuilder {
     /// automatically using heuristics.
     pub fn threads(&mut self, n: usize) -> &mut WalkBuilder {
         self.threads = n;
+        self.ig_builder.pool_capacity(n);
         self
     }
 
@@ -1168,6 +1169,12 @@ impl WalkBuilder {
     pub fn scoped_parent_ignores(&mut self, yes: bool) -> &mut WalkBuilder {
         self.ig_builder.scoped_parent_ignores(yes);
         self
+    }
+
+    /// Skip Git rules in parents outside the nearest repository.
+    /// Use when inactive Git rule diagnostics are not requested.
+    pub fn skip_inactive_parent_git_rules(&mut self) {
+        self.ig_builder.skip_inactive_parent_git_rules();
     }
 
     /// Set the current working directory used for matching global gitignores.

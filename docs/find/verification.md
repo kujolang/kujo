@@ -403,3 +403,12 @@ The full gate failed. Small source-tree default searches and cold
 first-match searches were among the remaining losses. [Raw reports and
 verification hashes](evidence/blood-parity/deferred-cli/summary.json)
 include the timed samples and output fingerprints.
+
+Single-root CLI scans skip parent Git rules outside the nearest repository.
+Ordinary parent ignore files continue to apply. When the caller requests
+ignore diagnostics, the full parent loading path remains available.
+An isolated Linux probe passed 96 fd comparisons and nested-repository
+parity after this change. On a small repository search with an explicit
+worker count, `strace` recorded 26 file-opening and metadata syscalls
+after the change versus 52 before it. The probe also removed the startup
+read of `/proc/self/cgroup` for this query.

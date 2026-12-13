@@ -324,6 +324,8 @@ impl std::fmt::Display for Diagnostic {
 impl std::error::Error for Diagnostic {}
 
 enum Pattern {
+    AnyScalar,
+    All,
     Fixed(memchr::memmem::Finder<'static>),
     Exact(String),
     Suffix(regex_suffix::Suffix),
@@ -338,6 +340,13 @@ impl Pattern {
         case: Case,
         matcher_bytes: usize,
     ) -> Result<Self, Diagnostic> {
+        if kind == PatternKind::Regex {
+            match source {
+                "." => return Ok(Self::AnyScalar),
+                ".*" => return Ok(Self::All),
+                _ => {}
+            }
+        }
         let sensitive = match case {
             Case::Sensitive => true,
             Case::Insensitive => false,
@@ -388,6 +397,18 @@ impl Pattern {
 
     fn matches(&self, path: &OsStr) -> bool {
         match self {
+            Self::AnyScalar => {
+                let mut bytes = path.as_encoded_bytes();
+                while !bytes.is_empty() {
+                    let (scalar, width) = bstr::decode_utf8(bytes);
+                    if scalar.is_some() {
+                        return true;
+                    }
+                    bytes = &bytes[width..];
+                }
+                false
+            }
+            Self::All => true,
             Self::Fixed(needle) => needle.find(path.as_encoded_bytes()).is_some(),
             Self::Exact(literal) => path.as_encoded_bytes() == literal.as_bytes(),
             Self::Suffix(suffix) => suffix.matches(path.as_encoded_bytes()),
@@ -1198,6 +1219,9 @@ where
     validate(&options)?;
     let threads = options.threads;
     let (mut builder, options) = prepare_ambient(options, None)?;
+    if options.roots.len() == 1 {
+        builder.skip_inactive_parent_git_rules();
+    }
     #[cfg(target_os = "linux")]
     let max_depth = options.max_depth;
     let filter = Arc::new(Filter::compile(options)?);
@@ -1306,6 +1330,20 @@ mod tests {
             Pattern::compile(r"\x41.z$", PatternKind::Regex, Case::Smart, 1 << 20).unwrap();
         assert!(pattern.matches(OsStr::new("A.z")));
         assert!(!pattern.matches(OsStr::new("a.z")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn general_dot_patterns_preserve_native_name_semantics() {
+        use std::os::unix::ffi::OsStrExt;
+        for source in [".", ".*"] {
+            let optimized =
+                Pattern::compile(source, PatternKind::Regex, Case::Smart, 1 << 20).unwrap();
+            let canonical = RegexBuilder::new(source).dot_matches_new_line(true).build().unwrap();
+            for bytes in [&b""[..], b"\xff", b"\xffa", b"\n", "é".as_bytes()] {
+                assert_eq!(optimized.matches(OsStr::from_bytes(bytes)), canonical.is_match(bytes));
+            }
+        }
     }
 
     #[test]

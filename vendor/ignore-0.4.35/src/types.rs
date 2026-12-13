@@ -177,7 +177,7 @@ pub struct Types {
     /// The set of all glob selections, used for actual matching.
     set: GlobSet,
     /// Temporary storage for globs that match.
-    matches: Arc<Pool<Vec<usize>>>,
+    matches: Option<Arc<Pool<Vec<usize>>>>,
 }
 
 /// Indicates the type of a selection for a particular file type.
@@ -230,10 +230,8 @@ impl Types {
             selections: vec![],
             has_selected: false,
             glob_to_selection: vec![],
-            set: GlobSetBuilder::new().build().unwrap(),
-            matches: Arc::new(Pool::with_available_parallelism_capacity(
-                || vec![],
-            )),
+            set: GlobSet::empty(),
+            matches: None,
         }
     }
 
@@ -267,9 +265,10 @@ impl Types {
     ) -> Match<Glob<'a>> {
         // File types don't apply to directories, and we can't do anything
         // if our glob set is empty.
-        if is_dir || self.set.is_empty() {
+        if is_dir {
             return Match::None;
         }
+        let Some(pool) = &self.matches else { return Match::None };
         // We only want to match against the file name, so extract it.
         // If one doesn't exist, then we can't match it.
         let name = match file_name(path.as_ref()) {
@@ -281,7 +280,7 @@ impl Types {
                 return Match::None;
             }
         };
-        let mut matches = self.matches.get();
+        let mut matches = pool.get();
         self.set.matches_into(name, &mut *matches);
         // The highest precedent match is the last one.
         if let Some(&i) = matches.last() {
@@ -353,15 +352,16 @@ impl TypesBuilder {
         let set = build_set
             .build()
             .map_err(|err| Error::Glob { glob: None, err: err.to_string() })?;
+        let create: fn() -> Vec<usize> = Vec::new;
+        let matches = (!set.is_empty())
+            .then(|| Arc::new(Pool::with_available_parallelism_capacity(create)));
         Ok(Types {
             defs,
             selections,
             has_selected,
             glob_to_selection,
             set,
-            matches: Arc::new(Pool::with_available_parallelism_capacity(
-                || vec![],
-            )),
+            matches,
         })
     }
 

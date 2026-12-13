@@ -408,6 +408,7 @@ pub struct GitignoreBuilder {
     globs: Vec<Glob>,
     case_insensitive: bool,
     allow_unclosed_class: bool,
+    pool_capacity: Option<usize>,
 }
 
 impl GitignoreBuilder {
@@ -425,7 +426,12 @@ impl GitignoreBuilder {
             globs: vec![],
             case_insensitive: false,
             allow_unclosed_class: true,
+            pool_capacity: None,
         }
+    }
+
+    pub(crate) fn pool_capacity(&mut self, capacity: Option<usize>) {
+        self.pool_capacity = capacity;
     }
 
     /// Builds a new matcher from the globs added so far.
@@ -435,24 +441,31 @@ impl GitignoreBuilder {
         if self.globs.is_empty() {
             return Ok(Gitignore::empty_with_root(self.root.clone()));
         }
-        Self::finish(self.builder.build(), self.root.clone(), self.globs.clone())
+        Self::finish(
+            self.builder.build(),
+            self.root.clone(),
+            self.globs.clone(),
+            self.pool_capacity,
+        )
     }
 
     pub(crate) fn into_matcher(self) -> Result<Gitignore, Error> {
         if self.globs.is_empty() {
             return Ok(Gitignore::empty_with_root(self.root));
         }
-        Self::finish(self.builder.into_set(), self.root, self.globs)
+        Self::finish(self.builder.into_set(), self.root, self.globs, self.pool_capacity)
     }
 
     fn finish(
         set: Result<GlobSet, globset::Error>,
         root: PathBuf,
         globs: Vec<Glob>,
+        pool_capacity: Option<usize>,
     ) -> Result<Gitignore, Error> {
         let set = set
             .map_err(|err| Error::Glob { glob: None, err: err.to_string() })?;
         let nwhite = globs.iter().filter(|g| g.is_whitelist()).count();
+        let create: fn() -> Vec<usize> = Vec::new;
         Ok(Gitignore {
             set,
             root,
@@ -460,9 +473,10 @@ impl GitignoreBuilder {
             num_whitelists: nwhite as u64,
             directories_only: globs.iter().all(Glob::is_only_dir),
             globs,
-            matches: Some(Arc::new(
-                Pool::with_available_parallelism_capacity(|| vec![]),
-            )),
+            matches: Some(Arc::new(match pool_capacity {
+                Some(capacity) => Pool::with_capacity(capacity, create),
+                None => Pool::with_available_parallelism_capacity(create),
+            })),
         })
     }
 
