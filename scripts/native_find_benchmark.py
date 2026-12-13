@@ -106,9 +106,11 @@ def benchmark(args):
     tools = {name: [str(path.resolve())] for name, path in (
         ("kujo", args.kujo), ("kujo_fd", args.kujo_fd), ("fd", args.fd),
         ("bfd", args.bfd), ("find", args.platform_find),
+        ("baseline_kujo", args.baseline_kujo), ("baseline_kujo_fd", args.baseline_kujo_fd),
     ) if path is not None}
-    if "kujo" in tools:
-        tools["kujo"].append("find")
+    for name in ("kujo", "baseline_kujo"):
+        if name in tools:
+            tools[name].append("find")
     corpus = dict(args.corpus)
     if args.generate is not None:
         name = f"generated-{args.entries}"
@@ -198,6 +200,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kujo", type=Path)
     parser.add_argument("--kujo-fd", type=Path)
+    parser.add_argument("--baseline-kujo", type=Path, help="Previous kujo executable with Native Find")
+    parser.add_argument("--baseline-kujo-fd", type=Path, help="Previous Kujo fd executable")
     parser.add_argument("--fd", type=Path, required=True)
     parser.add_argument("--bfd", type=Path)
     parser.add_argument("--platform-find", type=Path, default=Path(shutil.which("find") or "/usr/bin/find"))

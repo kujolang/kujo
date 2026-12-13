@@ -84,6 +84,20 @@ jobs:
           rustc +1.96.0 -vV > qualification/rustc.txt
           cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd --test find_contracts 2>&1 | tee qualification/linux-runtime.log
           cargo +1.96.0 build --locked --release --no-default-features --features runtime-network,find-fd --bin kujo --bin fd
+          mkdir -p "$RUNNER_TEMP/native-find-candidate"
+          cp target/release/{kujo,fd} "$RUNNER_TEMP/native-find-candidate/"
+      - name: Build the previous Native Find revision with the same profile
+        shell: bash
+        run: |
+          baseline=7d1dcf87fa172102f17bacbf3c0c246e00ccaace
+          tree="$RUNNER_TEMP/native-find-baseline-source"
+          git fetch --no-tags --depth=1 origin "$baseline"
+          git worktree add --detach "$tree" "$baseline"
+          git -C "$tree" rev-parse HEAD > qualification/baseline-revision.txt
+          CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo +1.96.0 build --manifest-path "$tree/Cargo.toml" \
+            --locked --release --no-default-features --features runtime-network,find-fd --bin kujo --bin fd
+          mkdir -p "$RUNNER_TEMP/native-find-baseline"
+          cp target/release/{kujo,fd} "$RUNNER_TEMP/native-find-baseline/"
       - name: Fetch checksum-pinned fd and Blood bfd executables
         shell: bash
         run: |
@@ -110,8 +124,12 @@ jobs:
           chmod +x "$cache_reset"
           cp "$cache_reset" qualification/cold-filesystem-cache.sh
           "$cache_reset"
-          comparator=(--fd "$tools/fd" --bfd "$tools/bfd" --kujo target/release/kujo --kujo-fd target/release/fd)
-          workloads=(--workload default --workload all --workload extension --workload regex --workload metadata --workload sorted --workload traversal-only --workload first)
+          candidate="$RUNNER_TEMP/native-find-candidate"
+          baseline="$RUNNER_TEMP/native-find-baseline"
+          comparator=(--fd "$tools/fd" --bfd "$tools/bfd" --kujo "$candidate/kujo" --kujo-fd "$candidate/fd"
+                      --baseline-kujo "$baseline/kujo" --baseline-kujo-fd "$baseline/fd")
+          workloads=(--workload default --workload all --workload extension --workload regex --workload metadata
+                     --workload sorted --workload traversal-only --workload first --workload startup)
           status=0
           python3 scripts/native_find_benchmark.py "${comparator[@]}" "${workloads[@]}"             --corpus kujo-source src --generate "$corpus" --entries 30000             --threads 1 8 --rounds 3 --output qualification/linux-warm.json || status=1
           python3 scripts/native_find_benchmark.py "${comparator[@]}" "${workloads[@]}"             --corpus kujo-source src --corpus generated-30000 "$corpus"             --threads 1 8 --rounds 3 --cold-cache-command "$cache_reset"             --output qualification/linux-cold.json || status=1
