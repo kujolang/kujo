@@ -1116,6 +1116,8 @@ fn search_file(
                         if prefix.is_empty() {
                             printer.out.write_all(record.bytes)?;
                             printer.out.write_all(end)?;
+                        } else if end.is_empty() {
+                            printer.out.write_record([prefix, record.bytes])?;
                         } else {
                             printer.out.write_record([prefix, record.bytes, end])?;
                         }
@@ -1485,14 +1487,23 @@ impl LinePrefix {
 // A record's slices can share a write when they fit in the current
 // buffer. At a flush or spill boundary retain the original write order.
 trait RecordWrite: Write {
-    fn write_record(&mut self, parts: [&[u8]; 3]) -> io::Result<()> {
+    fn write_record<const N: usize>(&mut self, parts: [&[u8]; N]) -> io::Result<()> {
+        let length = parts.iter().map(|part| part.len()).sum();
+        self.write_record_sized(parts, length)
+    }
+
+    fn write_record_sized<const N: usize>(
+        &mut self,
+        parts: [&[u8]; N],
+        _length: usize,
+    ) -> io::Result<()> {
         write_record_parts(self, parts, 0)
     }
 }
 
-fn write_record_parts(
+fn write_record_parts<const N: usize>(
     out: &mut (impl Write + ?Sized),
-    parts: [&[u8]; 3],
+    parts: [&[u8]; N],
     mut written: usize,
 ) -> io::Result<()> {
     for part in parts {
@@ -1504,8 +1515,11 @@ fn write_record_parts(
 }
 
 impl<W: Write> RecordWrite for BufWriter<W> {
-    fn write_record(&mut self, parts: [&[u8]; 3]) -> io::Result<()> {
-        let length: usize = parts.iter().map(|part| part.len()).sum();
+    fn write_record_sized<const N: usize>(
+        &mut self,
+        parts: [&[u8]; N],
+        length: usize,
+    ) -> io::Result<()> {
         if length < self.capacity() && length <= self.capacity() - self.buffer().len() {
             let written = self.write_vectored(&parts.map(io::IoSlice::new))?;
             if written == length {
@@ -1518,8 +1532,12 @@ impl<W: Write> RecordWrite for BufWriter<W> {
 }
 
 impl RecordWrite for Vec<u8> {
-    fn write_record(&mut self, parts: [&[u8]; 3]) -> io::Result<()> {
-        self.reserve(parts.iter().map(|part| part.len()).sum());
+    fn write_record_sized<const N: usize>(
+        &mut self,
+        parts: [&[u8]; N],
+        length: usize,
+    ) -> io::Result<()> {
+        self.reserve(length);
         for part in parts {
             self.extend_from_slice(part);
         }
@@ -1528,14 +1546,16 @@ impl RecordWrite for Vec<u8> {
 }
 
 impl RecordWrite for FileOutput {
-    fn write_record(&mut self, parts: [&[u8]; 3]) -> io::Result<()> {
+    fn write_record_sized<const N: usize>(
+        &mut self,
+        parts: [&[u8]; N],
+        length: usize,
+    ) -> io::Result<()> {
         match self {
-            Self::Memory { bytes, limit }
-                if parts.iter().map(|part| part.len()).sum::<usize>() <= *limit - bytes.len() =>
-            {
-                bytes.write_record(parts)
+            Self::Memory { bytes, limit } if length <= *limit - bytes.len() => {
+                bytes.write_record_sized(parts, length)
             }
-            Self::Disk(file) => file.write_record(parts),
+            Self::Disk(file) => file.write_record_sized(parts, length),
             _ => write_record_parts(self, parts, 0),
         }
     }
@@ -1557,9 +1577,13 @@ impl<W: Write> Write for Counter<'_, W> {
 }
 
 impl<W: RecordWrite> RecordWrite for Counter<'_, W> {
-    fn write_record(&mut self, parts: [&[u8]; 3]) -> io::Result<()> {
-        self.out.write_record(parts)?;
-        self.bytes += parts.iter().map(|part| part.len() as u64).sum::<u64>();
+    fn write_record_sized<const N: usize>(
+        &mut self,
+        parts: [&[u8]; N],
+        length: usize,
+    ) -> io::Result<()> {
+        self.out.write_record_sized(parts, length)?;
+        self.bytes += length as u64;
         Ok(())
     }
 }
@@ -1589,15 +1613,19 @@ impl<W: Write> Write for HeadedWriter<'_, W> {
 }
 
 impl<W: RecordWrite> RecordWrite for HeadedWriter<'_, W> {
-    fn write_record(&mut self, parts: [&[u8]; 3]) -> io::Result<()> {
-        if parts.iter().all(|part| part.is_empty()) {
+    fn write_record_sized<const N: usize>(
+        &mut self,
+        parts: [&[u8]; N],
+        length: usize,
+    ) -> io::Result<()> {
+        if length == 0 {
             return Ok(());
         }
         if let Some(separator) = self.separator.take() {
             self.out.write_all(separator)?;
             self.out.write_all(b"\n")?;
         }
-        self.out.write_record(parts)
+        self.out.write_record_sized(parts, length)
     }
 }
 
