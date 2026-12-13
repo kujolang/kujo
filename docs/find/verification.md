@@ -695,3 +695,9 @@ the determinization routines each fell below the 0.5% reporting threshold.
 The dynamic loader and page faults accounted for the largest individual
 sample groups. All 49,500 output records matched the reference across
 300 invocations.
+
+The [static GNU unwind-only probe](evidence/blood-parity/local-static-unwind-only-warm.json)
+removed the shared `libgcc_s` dependency without requiring packed
+relocations. It passed 96 fd comparisons and won only six of 16 warmed
+comparisons against the existing lazy-DFA build. Both source-default rows
+regressed, so this linker change was dropped.
