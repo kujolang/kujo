@@ -621,3 +621,12 @@ all 192 fd comparisons. It retained 64 warm, 41 cold, and 15 million-entry
 wins. Its [strict gate results](evidence/blood-parity/packed-trial-replications.json)
 include the losses. The same revision passed all
 [14 Windows Find contracts](evidence/blood-parity/glob-edge-runtime/windows-runtime.txt).
+
+The lone-regex change by itself passed 96 fd differential checks. In a local
+flat-directory probe with 50,000 files and a bracket-expression ignore rule,
+the new matcher reduced the one- and eight-worker medians by about 4% and 5%.
+Both versions beat both Blood builds on that workload. The new version was
+slightly slower in the four wider diagnostic comparisons. Each timed sample
+wrote its full output to a file, and every output hash matched fd and both
+Blood builds. See the [ignore-rule probe](evidence/blood-parity/local-lone-regex-filter-warm.json)
+and the [broader comparisons](evidence/blood-parity/local-lone-regex-warm.json).
