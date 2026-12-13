@@ -350,8 +350,7 @@ impl NativeCompression {
     fn decode(&self, codec: &Codec, file: &File, length: u64) -> io::Result<Option<Vec<u8>>> {
         use std::os::unix::fs::FileExt;
 
-        const MAX_OUTPUT: u64 = 1024 * 1024;
-        const MAX_ZSTD_WINDOW_LOG: u32 = 22; // 4 MiB of history per decoder.
+        const MAX_OUTPUT: usize = 1024 * 1024;
         let gzip = match codec.program {
             "gzip" if self.gzip => true,
             "zstd" if self.zstd => false,
@@ -382,31 +381,24 @@ impl NativeCompression {
             let mut decoded = DECOMPRESSED_OUTPUT.with(Cell::take);
             let result = if gzip {
                 flate2::bufread::MultiGzDecoder::new(compressed)
-                    .take(MAX_OUTPUT + 1)
+                    .take((MAX_OUTPUT + 1) as u64)
                     .read_to_end(&mut decoded)
+                    .is_ok()
             } else {
+                // The destination is also the history in one-shot mode,
+                // so a frame header cannot grow a separate window buffer.
                 if scratch.zstd.is_none() {
-                    scratch.zstd = zstd::zstd_safe::DCtx::try_create().and_then(|mut context| {
-                        context
-                            .set_parameter(zstd::zstd_safe::DParameter::WindowLogMax(
-                                MAX_ZSTD_WINDOW_LOG,
-                            ))
-                            .ok()?;
-                        Some(context)
-                    });
+                    scratch.zstd = zstd::zstd_safe::DCtx::try_create();
                 }
-                if let Some(context) = &mut scratch.zstd {
-                    zstd::stream::read::Decoder::with_context(compressed, context)
-                        .take(MAX_OUTPUT + 1)
-                        .read_to_end(&mut decoded)
-                } else {
-                    Err(io::Error::other("could not initialize zstd decoder"))
+                if decoded.capacity() > MAX_OUTPUT {
+                    decoded = Vec::new();
                 }
+                scratch.zstd.as_mut().is_some_and(|context| {
+                    decoded.try_reserve_exact(MAX_OUTPUT).is_ok()
+                        && context.decompress(&mut decoded, compressed).is_ok()
+                })
             };
-            if result.is_ok()
-                && decoded.len() as u64 <= MAX_OUTPUT
-                && memchr::memchr(0, &decoded).is_none()
-            {
+            if result && decoded.len() <= MAX_OUTPUT && memchr::memchr(0, &decoded).is_none() {
                 return Some(decoded);
             }
             release_decompressed(decoded);
