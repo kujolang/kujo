@@ -747,3 +747,8 @@ commands won warm default traversal with eight workers (16.67 and 16.62 ms,
 versus 17.70 ms) and cold default traversal with one worker (501.29 and
 502.06 ms, versus 506.16 ms). Blood still led default Kubernetes discovery
 at both worker counts and cache states. All outputs matched both oracles.
+
+The [128 KiB output-buffer trial](evidence/blood-parity/local-output-128k-warm.json)
+passed 96 fd comparisons. It won four of 12 warmed comparisons against
+the existing 64 KiB buffer and used more peak memory, particularly with
+eight workers on 100,000 entries. The existing buffer was retained.
