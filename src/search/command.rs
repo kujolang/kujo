@@ -208,9 +208,11 @@ fn run(
         let stdin = config.action != Action::Files && !config.stdin_consumed && stdin_input();
         config.roots.push(PathBuf::from(if stdin { "-" } else { "." }));
     }
-    let first_root = &config.roots[0];
-    let many_inputs =
-        config.roots.len() > 1 || (first_root.as_os_str() != "-" && first_root.is_dir());
+    let single_root_type = match config.roots.as_slice() {
+        [path] if path.as_os_str() != "-" => path.metadata().ok().map(|meta| meta.file_type()),
+        _ => None,
+    };
+    let many_inputs = config.roots.len() > 1 || single_root_type.is_some_and(|kind| kind.is_dir());
     let threads = config.threads.filter(|count| *count != 0).unwrap_or_else(|| {
         if many_inputs || log::log_enabled!(log::Level::Debug) {
             std::thread::available_parallelism().map_or(1, usize::from).min(12)
@@ -336,8 +338,8 @@ fn run(
         return finish_run(&config, totals, start, out);
     }
 
-    let paths =
-        walk_with_preview(&config.roots, &walk_options, !config.quiet).map_err(diagnostic)?;
+    let paths = walk_with_preview(&config.roots, &walk_options, !config.quiet, single_root_type)
+        .map_err(diagnostic)?;
     let mut result = Outcome::default();
     let paths = paths.filter_map(|file| match file {
         Ok(mut file) => {
@@ -1071,6 +1073,17 @@ fn search_file(
         config.encoding.as_deref(),
         config.max_bytes,
         convert_binary,
+        file.stdin
+            && config.output == Output::Count
+            && !needs_matches
+            && !config.quiet
+            && !config.invert
+            && !config.multiline
+            && !config.passthru
+            && !config.stop_on_nonmatch
+            && config.max_count.is_none()
+            && config.max_bytes.is_none()
+            && matches!(config.encoding.as_deref(), None | Some("auto")),
         |reader| {
             if let Some(finder) = literal_existence {
                 return scan_literal_existence(reader, finder, options.skip_binary);

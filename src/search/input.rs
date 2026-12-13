@@ -61,6 +61,7 @@ pub(super) fn with_cli_reader<T>(
     encoding: Option<&str>,
     max_bytes: Option<u64>,
     preserve_binary_probe: bool,
+    buffered_stdin_count: bool,
     scan: impl FnOnce(&mut dyn BufRead) -> io::Result<T>,
 ) -> io::Result<T> {
     #[cfg(unix)]
@@ -83,9 +84,11 @@ pub(super) fn with_cli_reader<T>(
         #[cfg(unix)]
         if max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
             if let SearchInput::AutoFile(file) = input {
-                if let Some(mut reader) =
-                    AutoFileReader::new(file, scan_output, preserve_binary_probe)
-                {
+                if let Some(mut reader) = AutoFileReader::new(
+                    file,
+                    &mut scan_output[..BUFFER_CAPACITY + BOM_PROBE],
+                    preserve_binary_probe,
+                ) {
                     return scan(&mut reader);
                 }
             }
@@ -94,14 +97,39 @@ pub(super) fn with_cli_reader<T>(
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
         let input = input.take(max_bytes.unwrap_or(u64::MAX));
         let decoder = builder.build_with_buffer(input, decoder_input.as_mut_slice())?;
+        const STDIN_READ_AHEAD: usize = 256 * 1024;
+        let capacity = if buffered_stdin_count && large_regular_stdin(STDIN_READ_AHEAD) {
+            scan_output.resize(STDIN_READ_AHEAD, 0);
+            STDIN_READ_AHEAD
+        } else {
+            BUFFER_CAPACITY
+        };
         let mut reader = BorrowedReader {
             input: decoder,
-            buffer: &mut scan_output[..BUFFER_CAPACITY],
+            buffer: &mut scan_output[..capacity],
             start: 0,
             end: 0,
         };
         scan(&mut reader)
     })
+}
+
+// Only a regular input can benefit from read-ahead while preserving the
+// blocking behavior of terminals and pipes.
+fn large_regular_stdin(minimum: usize) -> bool {
+    #[cfg(unix)]
+    {
+        use rustix::fs::{fstat, FileType};
+        fstat(io::stdin()).is_ok_and(|stat| {
+            FileType::from_raw_mode(stat.st_mode) == FileType::RegularFile
+                && stat.st_size >= minimum as _
+        })
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = minimum;
+        false
+    }
 }
 
 struct BorrowedReader<'a, R> {
@@ -127,11 +155,12 @@ impl<R: Read> BufRead for BorrowedReader<'_, R> {
             self.end = self.input.read(self.buffer)?;
             self.start = 0;
         }
-        Ok(&self.buffer[self.start..self.end])
+        let end = self.end.min(self.start + BUFFER_CAPACITY);
+        Ok(&self.buffer[self.start..end])
     }
 
     fn consume(&mut self, length: usize) {
-        self.start += length.min(self.end - self.start);
+        self.start += length.min((self.end - self.start).min(BUFFER_CAPACITY));
     }
 }
 
@@ -255,36 +284,63 @@ impl<R: BufRead> Read for BinaryReader<'_, R> {
     }
 }
 
-impl<R: BufRead> BufRead for BinaryReader<'_, R> {
-    fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+impl<R: BufRead> BinaryReader<'_, R> {
+    pub(super) fn fill_count_buf(&mut self, required: Option<u8>) -> io::Result<(&[u8], bool)> {
+        let required = required.filter(|_| self.records == BinaryRecords::SplitAtNul);
+        self.fill_buf_with(|bytes| {
+            if let Some(required) = required.filter(|_| bytes.len() >= 16 * 1024) {
+                match memchr::memchr2(0, required, bytes) {
+                    None => return (None, false),
+                    Some(index) if bytes[index] == 0 => return (Some(index), true),
+                    Some(index) => {
+                        let rest = index + 1;
+                        return (memchr::memchr(0, &bytes[rest..]).map(|i| i + rest), true);
+                    }
+                }
+            }
+            (memchr::memchr(0, bytes), true)
+        })
+    }
+
+    fn fill_buf_with(
+        &mut self,
+        inspect: impl FnOnce(&[u8]) -> (Option<usize>, bool),
+    ) -> io::Result<(&[u8], bool)> {
         if self.records == BinaryRecords::AsText {
-            return self.inner.fill_buf();
+            return Ok((self.inner.fill_buf()?, true));
         }
         if self.consumed < self.buffer.len() {
-            return Ok(&self.buffer[self.consumed..]);
+            return Ok((&self.buffer[self.consumed..], true));
         }
         self.buffer.clear();
         self.consumed = 0;
         let slice = self.inner.fill_buf()?;
         if self.records == BinaryRecords::PreserveNul && self.offset >= BUFFER_CAPACITY as u64 {
-            return Ok(slice);
+            return Ok((slice, true));
         }
         let inspected = if self.records == BinaryRecords::PreserveNul {
             &slice[..slice.len().min(BUFFER_CAPACITY - self.offset as usize)]
         } else {
             slice
         };
-        let Some(index) = memchr::memchr(0, inspected) else {
-            return Ok(slice);
+        let (index, may_match) = inspect(inspected);
+        let Some(index) = index else {
+            return Ok((slice, may_match));
         };
         if self.binary_offset.get().is_none() {
             self.binary_offset.set(Some(self.offset + index as u64));
         }
         if self.records == BinaryRecords::PreserveNul {
-            return Ok(slice);
+            return Ok((slice, true));
         }
         self.buffer.extend(slice.iter().map(|byte| if *byte == 0 { b'\n' } else { *byte }));
-        Ok(&self.buffer)
+        Ok((&self.buffer, true))
+    }
+}
+
+impl<R: BufRead> BufRead for BinaryReader<'_, R> {
+    fn fill_buf(&mut self) -> io::Result<&[u8]> {
+        self.fill_buf_with(|bytes| (memchr::memchr(0, bytes), true)).map(|(bytes, _)| bytes)
     }
 
     fn consume(&mut self, amount: usize) {
@@ -1252,6 +1308,7 @@ mod tests {
                     encoding,
                     None,
                     true,
+                    false,
                     chunks
                 )
                 .unwrap(),

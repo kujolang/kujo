@@ -226,16 +226,17 @@ pub fn walk(
     roots: &[PathBuf],
     options: &WalkOptions,
 ) -> Result<impl Iterator<Item = Result<SearchFile, WalkDiagnostic>>, String> {
-    walk_with_preview(roots, options, false)
+    walk_with_preview(roots, options, false, None)
 }
 
 pub(super) fn walk_with_preview(
     roots: &[PathBuf],
     options: &WalkOptions,
     preview_ignore_names: bool,
+    single_root_type: Option<std::fs::FileType>,
 ) -> Result<impl Iterator<Item = Result<SearchFile, WalkDiagnostic>>, String> {
     let (mut pending_file, mut entries, diagnostics) =
-        if let Some(file) = single_explicit_entry(roots, options) {
+        if let Some(file) = single_explicit_entry(roots, options, single_root_type) {
             // Preserve the normal walker diagnostic for a missing cwd.
             std::env::current_dir()
                 .map_err(|error| format!("cannot get current directory: {error}"))?;
@@ -273,7 +274,11 @@ pub(super) fn walk_with_preview(
 
 // A single explicit file or stdin is exempt from walk filters. Keep the
 // regular walker when application of options can emit diagnostics.
-fn single_explicit_entry(roots: &[PathBuf], options: &WalkOptions) -> Option<SearchFile> {
+fn single_explicit_entry(
+    roots: &[PathBuf],
+    options: &WalkOptions,
+    root_type: Option<std::fs::FileType>,
+) -> Option<SearchFile> {
     let [path] = roots else { return None };
     if !options.globs.is_empty()
         || !options.type_changes.is_empty()
@@ -285,7 +290,9 @@ fn single_explicit_entry(roots: &[PathBuf], options: &WalkOptions) -> Option<Sea
         return None;
     }
     let stdin = path.as_os_str() == "-";
-    if (stdin && options.stdin) || (!stdin && path.is_file()) {
+    if (stdin && options.stdin)
+        || (!stdin && root_type.map_or_else(|| path.is_file(), |kind| kind.is_file()))
+    {
         return Some(SearchFile { path: path.clone(), explicit: true, stdin });
     }
     None
