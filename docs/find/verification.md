@@ -343,3 +343,26 @@ every warm and cold scenario against the monolithic Kujo built on the same
 runner. For one-worker source-tree cold startup, it took 6.75 ms versus
 12.37 ms for monolithic Kujo and 5.83 ms for Blood. The bundle was 35.45 MB,
 compared with 30.11 MB for monolithic Kujo. The strict Blood gate failed.
+
+### Local post-link layout trial
+
+A standalone Linux x64 probe passed 96 fd comparisons after LLVM BOLT
+reordered its hot blocks and functions. Both layouts won 11 of 18 warm
+rows against the same native baseline. Separate and compact text layouts
+won 6 and 5 rows against Blood, respectively. Separate text grew the
+binary from 3.63 MB to 8.69 MB. Reusing the original text reduced that to
+4.00 MB. Both layouts took longer than Blood on both startup rows. Neither
+layout was selected for the release candidate. The [local report](evidence/blood-parity/local-layout-summary.json)
+includes matched output, timings and peak RSS. This local guest was used
+for warm trials.
+
+To repeat, retain symbols and link the probe with `--emit-relocs` and
+`--no-relax`. The trial used LLVM BOLT 21 instrumentation on the probe's
+`src` and `vendor` trees with ordinary listing, extension, regex, size,
+quiet, and version commands. Merge the per-process profiles and apply
+`-reorder-blocks=ext-tsp -reorder-functions=cdsort -split-functions`.
+For the compact variant also apply
+`-use-old-text -no-huge-pages -align-text=64`. Strip the final executables
+and check fd parity before timing. The separate Linux launcher smoke
+verified correct output, propagated a child's failure status, and returned
+distinct peak RSS measurements for the comparator executables.
