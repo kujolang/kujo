@@ -820,6 +820,20 @@ impl<'a> GlobBuilder<'a> {
 
     /// Parses and builds the pattern.
     pub fn build(&self) -> Result<Glob, Error> {
+        let tokens = if let Some(tokens) = simple_ascii_tokens(self.glob) {
+            tokens
+        } else {
+            self.parse_tokens()?
+        };
+        Ok(Glob {
+            glob: self.glob.to_string(),
+            re: OnceLock::new(),
+            opts: self.opts,
+            tokens,
+        })
+    }
+
+    fn parse_tokens(&self) -> Result<Tokens, Error> {
         let mut p = Parser {
             glob: &self.glob,
             alternates_stack: Vec::new(),
@@ -842,13 +856,7 @@ impl<'a> GlobBuilder<'a> {
                 kind: ErrorKind::UnclosedAlternates,
             })
         } else {
-            let tokens = p.branches.pop().unwrap();
-            Ok(Glob {
-                glob: self.glob.to_string(),
-                re: OnceLock::new(),
-                opts: self.opts,
-                tokens,
-            })
+            Ok(p.branches.pop().unwrap())
         }
     }
 
@@ -907,6 +915,33 @@ impl<'a> GlobBuilder<'a> {
         self.opts.allow_unclosed_class = yes;
         self
     }
+}
+
+/// Plain ASCII path rules and isolated wildcards need only one token buffer.
+/// Restrict this path to syntax whose tokens are independent of parser options.
+fn simple_ascii_tokens(glob: &str) -> Option<Tokens> {
+    if glob.len() > 256 {
+        return None;
+    }
+    let (prefix, body) = match glob.strip_prefix("**/") {
+        Some(body) => (Some(Token::RecursivePrefix), body),
+        None => (None, glob),
+    };
+    let bytes = body.as_bytes();
+    if !body.is_ascii()
+        || bytes.iter().any(|&byte| matches!(byte, b'[' | b'{' | b'}' | b'\\'))
+        || bytes.windows(2).any(|pair| pair == b"**")
+    {
+        return None;
+    }
+    let mut tokens = Vec::with_capacity(bytes.len() + usize::from(prefix.is_some()));
+    tokens.extend(prefix);
+    tokens.extend(bytes.iter().map(|&byte| match byte {
+        b'*' => Token::ZeroOrMore,
+        b'?' => Token::Any,
+        byte => Token::Literal(char::from(byte)),
+    }));
+    Some(Tokens(tokens))
 }
 
 impl Tokens {
@@ -1418,8 +1453,32 @@ fn ends_with(needle: &[u8], haystack: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::Token::*;
-    use super::{Glob, GlobBuilder, Token};
+    use super::{Glob, GlobBuilder, Token, simple_ascii_tokens};
     use crate::{ErrorKind, GlobSetBuilder};
+
+    #[test]
+    fn simple_ascii_tokens_agree_with_the_general_parser() {
+        for stem in [
+            "", "name", "src/path", "/a,b/x", "x]", "*.rs", "source-?",
+            "a/*/b*?", "a,?", "a\n?",
+        ] {
+            for prefix in ["", "**/"] {
+                let pattern = format!("{prefix}{stem}");
+                let tokens = simple_ascii_tokens(&pattern).unwrap();
+                for literal_separator in [false, true] {
+                    let expected = GlobBuilder::new(&pattern)
+                        .literal_separator(literal_separator)
+                        .parse_tokens()
+                        .unwrap();
+                    assert_eq!(tokens, expected, "{pattern:?}");
+                }
+            }
+        }
+        for pattern in ["**", "a/**/b", "a**", "a[bc]", "x[", "{a,b}", r"a\*", "é"] {
+            assert!(simple_ascii_tokens(pattern).is_none(), "{pattern:?}");
+        }
+        assert!(simple_ascii_tokens(&"a".repeat(257)).is_none());
+    }
 
     #[derive(Clone, Copy, Debug, Default)]
     struct Options {

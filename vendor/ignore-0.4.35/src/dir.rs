@@ -685,8 +685,14 @@ impl Ignore {
         let any_git = !self.inner.opts.require_git
             || self.inner.has_git_ancestor;
         let mut saw_git = false;
-        for ig in self.parents().take_while(|ig| !ig.inner.is_absolute_parent)
-        {
+        let mut parents = self.parents();
+        let mut root = None;
+        let first_absolute = loop {
+            let Some(ig) = parents.next() else { break None };
+            if ig.inner.is_absolute_parent {
+                break Some(ig);
+            }
+            root = Some(ig.inner.dir.as_path());
             if m_custom_ignore.is_none() {
                 m_custom_ignore = ig
                     .inner
@@ -716,44 +722,35 @@ impl Ignore {
                     .map(IgnoreMatch::gitignore);
             }
             saw_git = saw_git || ig.inner.has_git;
-        }
+        };
         if self.inner.opts.parents && self.inner.has_absolute_parent_rules {
-            if let Some(abs_parent_path) = self.absolute_base() {
-                // What we want to do here is take the absolute base path of
-                // this directory and join it with the path we're searching.
-                // The main issue we want to avoid is accidentally duplicating
-                // directory components, so we try to strip any common prefix
-                // off of `path`. Overall, this seems a little ham-fisted, but
-                // it does fix a nasty bug. It should do fine until we overhaul
-                // this crate.
-                let path = abs_parent_path.join(
-                    self.parents()
-                        .take_while(|ig| !ig.inner.is_absolute_parent)
-                        .last()
-                        .map_or(path, |ig| {
-                            // This is a weird special case when ripgrep users
-                            // search with just a `.`, as some tools do
-                            // automatically (like consult). In this case, if
-                            // we don't bail out now, the code below will strip
-                            // a leading `.` from `path`, which might mangle
-                            // a hidden file name!
-                            if ig.inner.dir.as_path() == Path::new(".") {
-                                return path;
-                            }
-                            let without_dot_slash = strip_if_is_prefix(
-                                "./",
-                                ig.inner.dir.as_path(),
-                            );
-                            let relative_base =
-                                strip_if_is_prefix(without_dot_slash, path);
-                            strip_if_is_prefix("/", relative_base)
-                        }),
-                );
+            if let (Some(first), Some(base)) = (first_absolute, self.absolute_base()) {
+                // An absolute entry below an unchanged root already has the
+                // spelling produced by stripping and joining that root.
+                let unchanged = cfg!(unix)
+                    && root.is_some_and(|root| root.as_os_str() == base.as_os_str())
+                    && strip_prefix(base, path).is_some_and(|tail| {
+                        let bytes = tail.as_os_str().as_encoded_bytes();
+                        matches!(bytes, [b'/', next, ..] if *next != b'/')
+                    });
+                let joined;
+                let path = if unchanged {
+                    path
+                } else {
+                    let relative = match root {
+                        None => path,
+                        Some(root) if root == Path::new(".") => path,
+                        Some(root) => {
+                            let root = strip_if_is_prefix("./", root);
+                            let relative = strip_if_is_prefix(root, path);
+                            strip_if_is_prefix("/", relative)
+                        }
+                    };
+                    joined = base.join(relative);
+                    &joined
+                };
 
-                for ig in self
-                    .parents()
-                    .skip_while(|ig| !ig.inner.is_absolute_parent)
-                {
+                for ig in std::iter::once(first).chain(parents) {
                     if m_custom_ignore.is_none() {
                         m_custom_ignore = ig
                             .inner
