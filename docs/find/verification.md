@@ -719,3 +719,10 @@ passed 19 Find and 23 grep contracts on Linux. Both confinement race tests
 passed. It won 22 of 72 warm, 4 of 72 cold and 14 of 16 million-entry
 comparisons against baseline Blood bfd. All timed output checks passed, and
 the strict gate failed.
+
+The [packed lazy-DFA qualification](evidence/blood-parity/packed-lazy-dfa/summary.json)
+won 116 of 160 comparisons, with 66 warm, 34 cold and all 16 million-entry
+wins. It passed 192 fd differential checks and the VM, interpreter and
+native grep smoke checks. Warm `kujo run --help` took 17.93 ms, compared
+with 1.93 ms for ordinary Kujo on the same host. The ordinary release
+continues to use its existing layout.
