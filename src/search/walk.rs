@@ -317,7 +317,7 @@ where
             }
         }
     }
-    builder.threads(threads).build_parallel().run(|| {
+    builder.threads(threads).build_parallel().run_with_caller(|| {
         let mut visitor = make_visitor();
         let should_stop = &should_stop;
         Box::new(move |result| {

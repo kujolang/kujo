@@ -1520,6 +1520,14 @@ impl WalkParallel {
         self.visit(&mut FnBuilder { builder: mkf })
     }
 
+    /// Run one of the configured traversal workers on the caller's thread.
+    pub fn run_with_caller<'s, F>(self, mkf: F)
+    where
+        F: FnMut() -> FnVisitor<'s>,
+    {
+        self.visit_workers(&mut FnBuilder { builder: mkf }, true)
+    }
+
     /// Execute the parallel recursive directory iterator using a custom
     /// visitor.
     ///
@@ -1537,7 +1545,15 @@ impl WalkParallel {
     /// visitor runs on only one thread, this build-up can be done without
     /// synchronization. Then, once traversal is complete, all of the results
     /// can be merged together into a single data structure.
-    pub fn visit(mut self, builder: &mut dyn ParallelVisitorBuilder<'_>) {
+    pub fn visit(self, builder: &mut dyn ParallelVisitorBuilder<'_>) {
+        self.visit_workers(builder, false);
+    }
+
+    fn visit_workers(
+        mut self,
+        builder: &mut dyn ParallelVisitorBuilder<'_>,
+        caller_participates: bool,
+    ) {
         let threads = self.threads();
         let mut stack = vec![];
         {
@@ -1609,8 +1625,12 @@ impl WalkParallel {
                 filter: self.filter.clone(),
             })
             .collect();
+        let mut workers = workers.into_iter();
+        let caller = caller_participates.then(|| {
+            workers.next().expect("traversal has at least one worker")
+        });
         std::thread::scope(|scope| {
-            let mut handles = Vec::with_capacity(threads);
+            let mut handles = Vec::with_capacity(workers.len());
             for worker in workers {
                 match std::thread::Builder::new()
                     .spawn_scoped(scope, move || worker.run())
@@ -1624,6 +1644,9 @@ impl WalkParallel {
                         panic!("failed to spawn traversal worker: {error}");
                     }
                 }
+            }
+            if let Some(caller) = caller {
+                caller.run();
             }
             for handle in handles {
                 handle.join().unwrap();
@@ -2378,6 +2401,24 @@ mod tests {
 
     use super::{DirEntry, WalkBuilder, WalkState};
     use crate::tests::TempDir;
+
+    #[test]
+    fn opted_in_worker_runs_on_the_caller_thread() {
+        let dir = tmpdir();
+        wfile(dir.path().join("file"), "content");
+        let caller = std::thread::current().id();
+        let entries = Mutex::new(0);
+        WalkBuilder::new(dir.path()).threads(1).build_parallel().run_with_caller(|| {
+            let entries = &entries;
+            Box::new(move |entry| {
+                entry.unwrap();
+                assert_eq!(std::thread::current().id(), caller);
+                *entries.lock().unwrap() += 1;
+                WalkState::Continue
+            })
+        });
+        assert_eq!(entries.into_inner().unwrap(), 2);
+    }
 
     #[test]
     fn parked_workers_wake_on_work_and_quit() {

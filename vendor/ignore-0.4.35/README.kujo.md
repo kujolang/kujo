@@ -11,6 +11,8 @@ Parallel walks with no per-directory rules publish entries directly from
 the directory iterator. Walks that need rules reuse the prepared entry
 paths for rule discovery, then publish children after ignore setup.
 Queued files have already passed ignore checks and carry no matcher reference.
+The search CLI uses the caller as one configured worker. Scoped peers
+retain the same wakeup and cancellation rules as an all-spawned walk.
 
 The one-shot ignore loader moves parsed rules into its matcher. It reuses
 a line buffer and shares the source path among rules from the same file.
