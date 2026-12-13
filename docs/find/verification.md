@@ -662,3 +662,21 @@ separate `perf stat` runs with output checked on every invocation, mean task
 CPU time was 2.73 ms for `kujo find`, 2.67 ms for Kujo's `fd` and 1.60 ms
 for Blood. These diagnostics use a Linux guest and do not count toward the
 wall-time qualification matrix. See the [profiles](evidence/blood-parity/glob-edge-runtime/).
+
+In a separate symbolized one-worker probe, about 13% of samples fell in
+three regex determinization routines. The profile verified all 49,500
+output records across 300 invocations. The
+[profile](evidence/blood-parity/glob-edge-runtime/local-symbolized-source-profile.txt)
+uses software task-clock sampling on the Linux guest.
+
+The [glob-edge production-tree replication](evidence/blood-parity/real-source-glob-edges-summary.json)
+won 65 of 72 warm and 42 of 72 cold comparisons. All outputs matched fd
+and Blood, and the strict gate still failed.
+
+The [ordinary lone-regex run](evidence/blood-parity/lone-regex-release-summary.json)
+won 40 of 160 comparisons, with 22 warm, 4 cold and 14 million-entry wins.
+Its [Linux transcript](evidence/blood-parity/glob-edge-runtime/linux-lone-regex-runtime.txt)
+records 19 Find and 23 grep passes, including both confinement race tests.
+The corresponding packed run won 121 of 160 and passed all 192 fd
+differential checks. The [packed replication report](evidence/blood-parity/packed-trial-replications.json)
+includes its 64 warm, 43 cold and 14 million-entry wins and the loss rows.
