@@ -19,7 +19,8 @@ use serde_json::{json, Value};
 use super::args::{self, Action, BufferMode, Case, Config, Output, SortKey};
 use super::input;
 use super::scan::{
-    scan, scan_selection, MatchCase, Matcher, PatternOptions, Record, RegexLimits, ScanOptions,
+    scan, scan_literal_count, scan_selection, MatchCase, Matcher, PatternOptions, Record,
+    RegexLimits, ScanOptions,
 };
 use super::walk::{type_definitions, walk, walk_parallel, SearchFile, WalkDiagnostic, WalkOptions};
 use super::Context;
@@ -961,8 +962,9 @@ fn search_file(
         || config.replace.is_some()
         || config.max_columns.is_some();
     let scanned = input::with_cli_reader(
-        (&mut source).take(config.max_bytes.unwrap_or(u64::MAX)),
+        &mut source,
         config.encoding.as_deref(),
+        config.max_bytes,
         |reader| {
             let reader = input::BinaryReader::new(reader, binary_records, &binary_offset);
             if needs_matches {
@@ -972,10 +974,7 @@ fn search_file(
                 && !config.passthru
                 && !config.stop_on_nonmatch
             {
-                // The scanner already counts selected lines and applies the limit.
-                scan_selection(reader, matcher, &options, false, |_| {
-                    Ok(std::ops::ControlFlow::Continue(()))
-                })
+                scan_literal_count(reader, matcher, &options)
             } else {
                 // Context uses line gaps even when the printer omits line numbers.
                 let track_line_numbers =

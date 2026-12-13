@@ -54,8 +54,9 @@ struct CliBuffers {
 /// Borrow one initialized buffer pair per CLI worker. The scanner keeps
 /// the same decoder and logical chunk size as the general reader.
 pub(super) fn with_cli_reader<T>(
-    input: impl Read,
+    input: &mut SearchInput<'_>,
     encoding: Option<&str>,
+    max_bytes: Option<u64>,
     scan: impl FnOnce(&mut dyn BufRead) -> io::Result<T>,
 ) -> io::Result<T> {
     let builder = decoder_builder(encoding)
@@ -66,6 +67,11 @@ pub(super) fn with_cli_reader<T>(
             scan_output: vec![0; BUFFER_CAPACITY],
             decoder_input: vec![0; 8 * 1024],
         });
+        #[cfg(unix)]
+        if let Some(length) = input.read_plain_file(scan_output) {
+            return scan(&mut &scan_output[..length]);
+        }
+        let input = input.take(max_bytes.unwrap_or(u64::MAX));
         let decoder = builder.build_with_buffer(input, decoder_input.as_mut_slice())?;
         let mut reader = BorrowedReader { input: decoder, buffer: scan_output, start: 0, end: 0 };
         scan(&mut reader)
@@ -294,6 +300,15 @@ impl SearchInputs {
             // Serve the decoder's initial three-byte read from the same OS
             // read as the payload, while preserving its chunk boundaries.
             SearchInput::SmallFile(file)
+        } else if cfg!(unix)
+            && allow_read_ahead
+            && self.sniff_bom
+            && !self.preserve_binary_layout
+            && self.preprocessor.is_none()
+            && !self.compressed
+            && (1..=BUFFER_CAPACITY as u64).contains(&metadata.len())
+        {
+            SearchInput::WholeFileCandidate(file)
         } else {
             SearchInput::File(file)
         };
@@ -504,11 +519,29 @@ pub(super) enum SearchInput<'a> {
     Plain(Box<dyn Read + 'a>),
     File(File),
     SmallFile(File),
+    WholeFileCandidate(File),
     ReadAhead(BufReader<File>),
     Transform(ProcessInput),
 }
 
 impl SearchInput<'_> {
+    #[cfg(unix)]
+    fn read_plain_file(&self, buffer: &mut [u8]) -> Option<usize> {
+        use std::os::unix::fs::FileExt;
+
+        let Self::WholeFileCandidate(file) = self else {
+            return None;
+        };
+        // Positional reads leave the streaming fallback at offset zero.
+        let length = file.read_at(buffer, 0).ok()?;
+        let bytes = &buffer[..length];
+        if Encoding::for_bom(bytes).is_some() || memchr::memchr(0, bytes).is_some() {
+            return None;
+        }
+        // An incomplete or growing file must restart through the decoder.
+        (file.read_at(&mut [0], length as u64).ok()? == 0).then_some(length)
+    }
+
     pub(super) fn small_literal_match<T>(
         &mut self,
         search: impl FnOnce(&[u8]) -> T,
@@ -567,7 +600,11 @@ impl SearchInput<'_> {
 
     pub(super) fn finish(&mut self) -> io::Result<()> {
         match self {
-            Self::Plain(_) | Self::File(_) | Self::SmallFile(_) | Self::ReadAhead(_) => Ok(()),
+            Self::Plain(_)
+            | Self::File(_)
+            | Self::SmallFile(_)
+            | Self::WholeFileCandidate(_)
+            | Self::ReadAhead(_) => Ok(()),
             Self::Transform(process) => process.close(false),
         }
     }
@@ -590,7 +627,9 @@ impl Read for SearchInput<'_> {
         }
         match self {
             Self::Plain(reader) => reader.read(output),
-            Self::File(file) | Self::SmallFile(file) => file.read(output),
+            Self::File(file) | Self::SmallFile(file) | Self::WholeFileCandidate(file) => {
+                file.read(output)
+            }
             Self::ReadAhead(file) => file.read(output),
             Self::Transform(process) => process.read(output),
         }
@@ -954,6 +993,33 @@ impl Drop for ProcessInput {
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
+    #[test]
+    fn positioned_plain_file_probe_keeps_fallback_at_start() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("source");
+        let mut buffer = [0; 32];
+        for bytes in [
+            &b"ordinary text\n"[..],
+            &b"ordinary\0text"[..],
+            &b"\xef\xbb\xbfdata"[..],
+            &[b'a'; 33][..],
+        ] {
+            std::fs::write(&path, bytes).unwrap();
+            let mut source = SearchInput::WholeFileCandidate(File::open(&path).unwrap());
+            let plain = source.read_plain_file(&mut buffer);
+            if bytes == b"ordinary text\n" {
+                assert_eq!(plain, Some(bytes.len()));
+                assert_eq!(&buffer[..bytes.len()], bytes);
+            } else {
+                assert_eq!(plain, None);
+            }
+            let mut streamed = Vec::new();
+            source.read_to_end(&mut streamed).unwrap();
+            assert_eq!(streamed, bytes);
+        }
+    }
+
     #[test]
     fn reused_cli_buffers_match_decoder_chunks_across_inputs() {
         fn chunks(input: &mut dyn BufRead) -> io::Result<Vec<Vec<u8>>> {
@@ -980,7 +1046,11 @@ mod tests {
             (b"", None),
         ] {
             let expected = chunks(&mut reader(bytes, encoding).unwrap()).unwrap();
-            assert_eq!(with_cli_reader(bytes, encoding, chunks).unwrap(), expected);
+            assert_eq!(
+                with_cli_reader(&mut SearchInput::Plain(Box::new(bytes)), encoding, None, chunks)
+                    .unwrap(),
+                expected
+            );
         }
     }
 

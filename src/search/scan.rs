@@ -723,6 +723,70 @@ pub(super) fn scan_selection(
     }
 }
 
+/// Count complete matched records without constructing a Record per line.
+pub(super) fn scan_literal_count(
+    mut reader: impl BufRead,
+    matcher: &Matcher,
+    options: &ScanOptions,
+) -> io::Result<ScanStats> {
+    let Engine::Literals { matcher: LiteralFinder::Single(finder), .. } = &matcher.engine else {
+        return scan_selection(reader, matcher, options, false, |_| Ok(ControlFlow::Continue(())));
+    };
+    if matcher.multiline
+        || options.invert
+        || options.crlf
+        || options.max_bytes.is_some()
+        || options.max_matches.is_some()
+        || options.max_submatches_per_record.is_some()
+        || options.terminator != b'\n'
+    {
+        return scan_selection(reader, matcher, options, false, |_| Ok(ControlFlow::Continue(())));
+    }
+    let mut stats = ScanStats::default();
+    let mut pending = Vec::new();
+    loop {
+        let mut bytes = reader.fill_buf()?;
+        let length = bytes.len();
+        if length == 0 {
+            stats.matched_lines += u64::from(finder.find(&pending).is_some());
+            stats.bytes += pending.len() as u64;
+            return Ok(stats);
+        }
+        if options.skip_binary {
+            if let Some(offset) = memchr(0, bytes) {
+                stats.binary_offset = Some(stats.bytes + pending.len() as u64 + offset as u64);
+                return Ok(stats);
+            }
+        }
+        if !pending.is_empty() {
+            let Some(end) = memchr(b'\n', bytes).map(|end| end + 1) else {
+                pending.extend_from_slice(bytes);
+                reader.consume(length);
+                continue;
+            };
+            pending.extend_from_slice(&bytes[..end]);
+            stats.matched_lines += u64::from(finder.find(&pending).is_some());
+            stats.bytes += pending.len() as u64;
+            pending.clear();
+            bytes = &bytes[end..];
+        }
+        if let Some(end) = memchr::memrchr(b'\n', bytes).map(|end| end + 1) {
+            let complete = &bytes[..end];
+            let mut cursor = 0;
+            while let Some(start) = finder.find(&complete[cursor..]) {
+                let hit = cursor + start;
+                let end = memchr(b'\n', &complete[hit..]).expect("complete record ends in newline");
+                stats.matched_lines += 1;
+                cursor = hit + end + 1;
+            }
+            stats.bytes += end as u64;
+            bytes = &bytes[end..];
+        }
+        pending.extend_from_slice(bytes);
+        reader.consume(length);
+    }
+}
+
 fn scan_lines<const COLLECT_SPANS: bool, const TRACK_LINE_NUMBERS: bool>(
     mut reader: impl BufRead,
     matcher: &Matcher,
@@ -946,6 +1010,33 @@ fn scan_multiline(
 
 #[cfg(test)]
 mod prefix_tests {
+
+    #[test]
+    fn literal_count_matches_streaming_scan_across_record_boundaries() {
+        let matcher = Matcher::compile(&["need".into()], &PatternOptions::default()).unwrap();
+        for source in [
+            &b"need need need\nmiss\nneed\nlast need"[..],
+            &b"need\nother\0need\nneed"[..],
+            &b"miss without final newline"[..],
+        ] {
+            for capacity in 1..=source.len() {
+                for skip_binary in [false, true] {
+                    let options = ScanOptions {
+                        skip_binary,
+                        skip_unmatched_records: true,
+                        ..ScanOptions::default()
+                    };
+                    let reader = || std::io::BufReader::with_capacity(capacity, source);
+                    let expected = scan_selection(reader(), &matcher, &options, false, |_| {
+                        Ok(ControlFlow::Continue(()))
+                    })
+                    .unwrap();
+                    let actual = scan_literal_count(reader(), &matcher, &options).unwrap();
+                    assert_eq!(actual, expected, "capacity {capacity}, binary {skip_binary}");
+                }
+            }
+        }
+    }
     use super::*;
     use std::io::BufReader;
 
