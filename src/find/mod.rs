@@ -1,11 +1,12 @@
 //! Native discovery over the same ignore walker as grep.
 
 pub(crate) mod cli;
+mod confined;
 pub use cli::cli;
 
 use std::{
     ffi::OsStr,
-    fs::{self, FileType, Metadata},
+    fs::{self, FileType},
     io,
     path::{Path, PathBuf},
     sync::{
@@ -17,6 +18,7 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
+use cap_std::fs::Metadata;
 use globset::{GlobBuilder, GlobMatcher};
 use ignore::{DirEntry, WalkBuilder, WalkState};
 use regex::bytes::{Regex, RegexBuilder, RegexSet, RegexSetBuilder};
@@ -152,7 +154,7 @@ pub struct Options {
     pub max_visits: Option<u64>,
     pub timeout: Option<Duration>,
     pub cancellation: Option<Arc<AtomicBool>>,
-    /// Canonicalize explicit roots against this anchor and disable link following.
+    /// Open this directory as the authority for descriptor-relative discovery.
     pub confined_to: Option<PathBuf>,
 }
 
@@ -443,18 +445,28 @@ impl Filter {
     }
 
     fn select(&self, entry: DirEntry) -> Result<Option<Entry>, Diagnostic> {
+        let Some(file_type) = entry.file_type() else { return Ok(None) };
+        let depth = entry.depth();
+        let symlink = entry.path_is_symlink();
+        self.select_candidate(entry, depth, Kind::of(file_type), symlink)
+    }
+
+    fn select_candidate(
+        &self,
+        entry: impl Candidate,
+        depth: usize,
+        kind: Kind,
+        symlink: bool,
+    ) -> Result<Option<Entry>, Diagnostic> {
         let options = &self.options;
-        if entry.depth() < options.min_depth || entry.depth() == 0 {
+        if depth < options.min_depth || depth == 0 {
             return Ok(None);
         }
-        let path = entry.path();
-        let Some(file_type) = entry.file_type() else { return Ok(None) };
-        let kind = Kind::of(file_type);
-        let symlink = entry.path_is_symlink();
         if !options.kinds.is_empty() && !options.kinds.contains(&kind) {
             return Ok(None);
         }
-        let name = entry.file_name();
+        let path = entry.path();
+        let name = path.file_name().unwrap_or(path.as_os_str());
         if self.extensions.as_ref().is_some_and(|ext| !ext.is_match(name.as_encoded_bytes())) {
             return Ok(None);
         }
@@ -473,7 +485,7 @@ impl Filter {
             }
         }
         if !options.sizes.is_empty() && kind != Kind::File
-            || options.executable && !is_executable(kind, path)
+            || options.executable && !entry.is_executable(kind)
         {
             return Ok(None);
         }
@@ -482,27 +494,15 @@ impl Filter {
             || !options.sizes.is_empty()
             || options.modified_after.is_some()
             || options.modified_before.is_some();
-        let metadata = if needs_metadata {
-            Some(entry.metadata().map_err(|err| Diagnostic::from_walk(&err, false).at(path))?)
-        } else {
-            None
-        };
+        let metadata = needs_metadata.then(|| entry.metadata()).transpose()?;
         if options.empty {
-            match kind {
-                Kind::File if metadata.as_ref().is_some_and(|metadata| metadata.len() == 0) => {}
-                Kind::Directory => {
-                    let mut children =
-                        fs::read_dir(path).map_err(|err| Diagnostic::from_io(err, path))?;
-                    if children
-                        .next()
-                        .transpose()
-                        .map_err(|err| Diagnostic::from_io(err, path))?
-                        .is_some()
-                    {
-                        return Ok(None);
-                    }
-                }
-                _ => return Ok(None),
+            let empty = match kind {
+                Kind::File => metadata.as_ref().is_some_and(|metadata| metadata.len() == 0),
+                Kind::Directory => entry.is_empty_dir()?,
+                _ => false,
+            };
+            if !empty {
+                return Ok(None);
             }
         }
         if let Some(meta) = &metadata {
@@ -510,7 +510,8 @@ impl Filter {
                 return Ok(None);
             }
             if options.modified_after.is_some() || options.modified_before.is_some() {
-                let modified = meta.modified().map_err(|err| Diagnostic::from_io(err, path))?;
+                let modified =
+                    meta.modified().map_err(|err| Diagnostic::from_io(err, path))?.into_std();
                 if options.modified_after.is_some_and(|after| modified <= after)
                     || options.modified_before.is_some_and(|before| modified >= before)
                 {
@@ -519,12 +520,48 @@ impl Filter {
             }
         }
         Ok(Some(Entry {
-            depth: entry.depth(),
+            depth,
             path: entry.into_path(),
             kind,
             symlink,
             metadata: if options.metadata { metadata } else { None },
         }))
+    }
+}
+
+// Keep every descendant filesystem operation behind the selected traversal.
+trait Candidate {
+    fn path(&self) -> &Path;
+    fn into_path(self) -> PathBuf;
+    fn metadata(&self) -> Result<Metadata, Diagnostic>;
+    fn is_empty_dir(&self) -> Result<bool, Diagnostic>;
+    fn is_executable(&self, kind: Kind) -> bool;
+}
+
+impl Candidate for DirEntry {
+    fn path(&self) -> &Path {
+        DirEntry::path(self)
+    }
+
+    fn into_path(self) -> PathBuf {
+        DirEntry::into_path(self)
+    }
+
+    fn metadata(&self) -> Result<Metadata, Diagnostic> {
+        DirEntry::metadata(self)
+            .map(Metadata::from_just_metadata)
+            .map_err(|err| Diagnostic::from_walk(&err, false).at(self.path()))
+    }
+
+    fn is_empty_dir(&self) -> Result<bool, Diagnostic> {
+        fs::read_dir(self.path())
+            .and_then(|mut children| children.next().transpose())
+            .map(|first| first.is_none())
+            .map_err(|err| Diagnostic::from_io(err, self.path()))
+    }
+
+    fn is_executable(&self, kind: Kind) -> bool {
+        is_executable(kind, self.path())
     }
 }
 
@@ -614,7 +651,19 @@ impl Drop for Parallel {
 enum Source {
     Serial { walk: Box<ignore::Walk>, filter: Box<Filter>, pending: Option<DirEntry> },
     Parallel(Parallel),
+    Confined(Box<confined::Walker>),
     Sorted(std::vec::IntoIter<Event>),
+}
+
+impl Source {
+    fn next_event(&mut self) -> Option<Event> {
+        match self {
+            Self::Serial { walk, filter, pending } => serial_event(walk, filter, pending),
+            Self::Parallel(parallel) => parallel.next_event(),
+            Self::Confined(walk) => walk.next(),
+            Self::Sorted(events) => events.next(),
+        }
+    }
 }
 
 /// A lazy, fallible iterator. Dropping it cancels producers and releases their resources.
@@ -640,33 +689,36 @@ impl Discovery {
             max_visits: options.max_visits,
             visits: AtomicU64::new(0),
         });
-        let (builder, options) = prepare(options, &budget)?;
+        validate(&options)?;
         let remaining = options.max_results;
-        let threads = options.threads;
         let sort_bytes = options.sorted.then_some(options.max_sort_bytes);
-        let serial = threads == 1 || sort_bytes.is_some();
-        let filter = Filter::compile(options)?;
-        let source = if remaining == Some(0) || budget.failure().is_some() {
-            None
-        } else if serial {
-            Some(Source::Serial {
-                walk: Box::new(builder.build()),
-                filter: Box::new(filter),
-                pending: None,
-            })
+        let source = if options.confined_to.is_some() {
+            let walk = confined::Walker::new(options, budget.clone())?;
+            Some(Source::Confined(Box::new(walk)))
         } else {
-            Some(Source::Parallel(start_parallel(builder, filter, threads, batch)?))
+            let (builder, options) = prepare_ambient(options, &budget)?;
+            let threads = options.threads;
+            let filter = Filter::compile(options)?;
+            if remaining == Some(0) || budget.failure().is_some() {
+                None
+            } else if threads == 1 || sort_bytes.is_some() {
+                Some(Source::Serial {
+                    walk: Box::new(builder.build()),
+                    filter: Box::new(filter),
+                    pending: None,
+                })
+            } else {
+                Some(Source::Parallel(start_parallel(builder, filter, threads, batch)?))
+            }
         };
         Ok(Self { source, budget, remaining, sort_bytes })
     }
 
     fn prepare_sorted(&mut self, limit: usize) -> Result<(), Diagnostic> {
-        let Some(Source::Serial { walk, filter, pending }) = self.source.as_mut() else {
-            return Ok(());
-        };
+        let Some(source) = self.source.as_mut() else { return Ok(()) };
         let mut used = 0usize;
         let mut events = Vec::new();
-        while let Some(event) = serial_event(walk, filter, pending) {
+        while let Some(event) = source.next_event() {
             let payload = match &event {
                 Ok(entry) => entry.path.as_os_str().as_encoded_bytes().len(),
                 Err(error) => {
@@ -727,12 +779,7 @@ impl Iterator for Discovery {
                 return Some(Err(error));
             }
         }
-        let event = match self.source.as_mut() {
-            Some(Source::Serial { walk, filter, pending }) => serial_event(walk, filter, pending),
-            Some(Source::Parallel(parallel)) => parallel.next_event(),
-            Some(Source::Sorted(events)) => events.next(),
-            None => None,
-        };
+        let event = self.source.as_mut().and_then(Source::next_event);
         // A walk limit stops producers. Deliver previously accepted events
         // before its final diagnostic. Cancellation and deadlines stop output.
         if let Some(failure) = self
@@ -866,10 +913,7 @@ fn start_parallel(
     })
 }
 
-fn prepare(
-    mut options: Options,
-    budget: &Arc<Budget>,
-) -> Result<(WalkBuilder, Options), Diagnostic> {
+fn validate(options: &Options) -> Result<(), Diagnostic> {
     if options.roots.is_empty()
         || options.roots.len() > MAX_ROOTS
         || options.patterns.len() + options.extensions.len() + options.exclusions.len() > MAX_ROOTS
@@ -889,26 +933,13 @@ fn prepare(
             "invalid root count, filter size, thread count or depth range",
         ));
     }
-    let confined = options.confined_to.is_some();
-    if let Some(anchor) = &options.confined_to {
-        if options.follow {
-            return Err(Diagnostic::invalid("confined discovery requires follow=false"));
-        }
-        let anchor = fs::canonicalize(anchor).map_err(|err| Diagnostic::from_io(err, anchor))?;
-        for root in &mut options.roots {
-            let path = if root.is_absolute() { root.clone() } else { anchor.join(&root) };
-            let canonical =
-                fs::canonicalize(&path).map_err(|err| Diagnostic::from_io(err, &path))?;
-            if !canonical.starts_with(&anchor) {
-                return Err(Diagnostic::new(
-                    ErrorCode::OutsideRoot,
-                    "search root leaves confinement",
-                )
-                .at(&path));
-            }
-            *root = canonical;
-        }
-    }
+    Ok(())
+}
+
+fn prepare_ambient(
+    mut options: Options,
+    budget: &Arc<Budget>,
+) -> Result<(WalkBuilder, Options), Diagnostic> {
     if options.threads > 1 && !options.sorted {
         if options.max_depth.is_some_and(|depth| depth > PARALLEL_MAX_DEPTH) {
             return Err(Diagnostic::invalid("depth beyond 256 requires threads=1"));
@@ -918,7 +949,7 @@ fn prepare(
     let walk = WalkOptions {
         hidden: options.hidden,
         follow: options.follow,
-        ignore: options.ignore && !confined,
+        ignore: options.ignore,
         ignore_vcs: options.vcs_ignore,
         require_git: options.require_git,
         one_file_system: options.one_file_system,

@@ -92,7 +92,7 @@ struct Args {
     max_visits: Option<u64>,
     #[arg(long)]
     timeout_ms: Option<u64>,
-    #[arg(long)]
+    #[arg(long, conflicts_with_all = ["exec", "exec_batch"])]
     confined_to: Option<PathBuf>,
     /// Return paths in deterministic native order.
     #[arg(long)]
@@ -455,7 +455,7 @@ fn write_json(output: &mut impl Write, entry: &Entry) -> io::Result<()> {
     let metadata = entry.metadata.as_ref().map(|meta| {
         json!({
             "size": meta.len(), "readonly": meta.permissions().readonly(),
-            "modified_unix_ms": meta.modified().ok().map(unix_millis),
+            "modified_unix_ms": meta.modified().ok().map(|time| unix_millis(time.into_std())),
         })
     });
     serde_json::to_writer(

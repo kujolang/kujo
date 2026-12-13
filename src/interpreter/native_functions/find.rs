@@ -284,7 +284,9 @@ fn entry_value(entry: Entry) -> Value {
             ("readonly", Value::Bool(meta.permissions().readonly())),
             (
                 "modified_unix_ms",
-                meta.modified().ok().map_or(Value::Null, |time| Value::Int(unix_millis(time))),
+                meta.modified()
+                    .ok()
+                    .map_or(Value::Null, |time| Value::Int(unix_millis(time.into_std()))),
             ),
         ])
     });

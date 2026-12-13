@@ -6,8 +6,8 @@ path fidelity, fd 10.5.2 behavior, and the runtime capability boundary.
 The review led to preserving the public grep options type, draining accepted
 parallel events at the visit limit, handling dangling links, and refusing
 Windows batch files in argv-only execution. Cursor cancellation is attached to
-the opening task. Root confinement remains path-based and requires stable
-directory ancestry.
+the opening task. The follow-up qualification changed confined discovery to
+hold a root descriptor and open each descendant directory without following links.
 
 The [Software Factory team plan](evidence/factory-team-plan.json) selected
 planning, implementation, test, architecture, and review roles. Its controller
@@ -106,10 +106,10 @@ Kujo took 4.07 s with 3.47 MiB peak RSS. fd took 5.28 s with 8.12 MiB peak RSS.
 The synthetic generator also creates ignore-rule files and a 65-level
 directory chain. Cold-cache timing remains unmeasured.
 
-The local Linux guest failed to start a benchmark container because its
+During the initial Intel macOS run, the local Linux guest failed to start a benchmark container because its
 container store returned an I/O error. The Intel macOS host cannot run any
 published bfd 0.1.2 artifact. The shared engine and CLI passed an isolated
-Windows x86-64 compile check. Windows runtime execution remains unverified.
+Windows x86-64 compile check. Windows runtime execution was outside that initial verification run.
 
 The [Intel macOS verification record](evidence/verification-intel-macos.json)
 binds the targeted build and test profile to the executed contract suites.

@@ -318,3 +318,94 @@ fn deterministic_sort_honors_a_hard_collection_budget() {
     assert_eq!(entries.next().unwrap().unwrap_err().code, ErrorCode::SortLimit);
     assert!(entries.next().is_none());
 }
+
+#[cfg(any(unix, windows))]
+fn directory_link(target: &Path, link: &Path) {
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, link).unwrap();
+    #[cfg(windows)]
+    {
+        let output = Command::new("cmd.exe")
+            .args(["/D", "/C", "mklink", "/J"])
+            .arg(link)
+            .arg(target)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+    }
+}
+
+#[cfg(any(unix, windows))]
+#[test]
+fn confined_walk_checks_directory_replacement_at_descent() {
+    use kujo::find::Kind;
+    let fixture = tempfile::tempdir().unwrap();
+    let anchor = fixture.path().join("anchor");
+    let sibling = fixture.path().join("sibling");
+    let child = anchor.join("child");
+    fs::create_dir_all(&child).unwrap();
+    fs::create_dir(&sibling).unwrap();
+    fs::write(sibling.join("sibling-marker"), b"separate fixture").unwrap();
+
+    let mut entries =
+        Discovery::open(Options { confined_to: Some(anchor), ..Options::default() }).unwrap();
+    // The iterator has reported the child but has yet to open it for descent.
+    assert_eq!(entries.next().unwrap().unwrap().kind, Kind::Directory);
+    fs::remove_dir(&child).unwrap();
+    directory_link(&sibling, &child);
+    let remaining = entries.collect::<Vec<_>>();
+    assert!(!remaining
+        .iter()
+        .any(|event| { event.as_ref().is_ok_and(|entry| entry.path.ends_with("sibling-marker")) }));
+    #[cfg(windows)]
+    fs::remove_dir(&child).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn confined_walk_keeps_its_open_anchor_after_rename() {
+    let fixture = tempfile::tempdir().unwrap();
+    let anchor = fixture.path().join("anchor");
+    let moved = fixture.path().join("moved");
+    fs::create_dir(&anchor).unwrap();
+    fs::write(anchor.join("held-marker"), b"held").unwrap();
+    let opts = Options {
+        confined_to: Some(anchor.clone()),
+        sorted: true,
+        metadata: true,
+        ..Options::default()
+    };
+    let entries = Discovery::open(opts).unwrap();
+    fs::rename(&anchor, &moved).unwrap();
+    fs::create_dir(&anchor).unwrap();
+    fs::write(anchor.join("replacement-marker"), b"replacement").unwrap();
+
+    let found = entries.collect::<Result<Vec<_>, _>>().unwrap();
+    assert_eq!(found.len(), 1);
+    assert!(found[0].path.ends_with("held-marker"));
+    assert_eq!(found[0].metadata.as_ref().unwrap().len(), 4);
+}
+
+#[test]
+fn confined_walk_applies_file_filters_and_exclusions() {
+    let fixture = tempfile::tempdir().unwrap();
+    let root = fixture.path();
+    fs::create_dir_all(root.join("skip")).unwrap();
+    fs::write(root.join("skip/other.rs"), b"skip").unwrap();
+    fs::write(root.join("match.rs"), b"keep").unwrap();
+    fs::write(root.join("nomatch.txt"), b"keep").unwrap();
+    let found = Discovery::open(Options {
+        confined_to: Some(root.to_owned()),
+        exclusions: vec!["/skip/".into()],
+        extensions: vec!["rs".into()],
+        sizes: vec![kujo::find::Size::Exact(4)],
+        metadata: true,
+        ..Options::default()
+    })
+    .unwrap()
+    .collect::<Result<Vec<_>, _>>()
+    .unwrap();
+    assert_eq!(found.len(), 1);
+    assert!(found[0].path.ends_with("match.rs"));
+    assert_eq!(found[0].metadata.as_ref().unwrap().len(), 4);
+}

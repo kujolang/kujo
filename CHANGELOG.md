@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Anchor confined Native Find traversal in directory descriptors and reject symlink and junction descent during directory replacement. Confined CLI searches reject command execution.
+
 - Add native filesystem discovery through `kujo find`, `std.find`, and the opt-in `fd` build target. Find and grep share ignore traversal.
 
 - Match small wildcard groups directly and skip unrelated anchored parent ignore rules during single-subtree searches.

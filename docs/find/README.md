@@ -71,7 +71,7 @@ and an 8 MiB retained-payload budget, and returns `events` and `truncated`.
 | `max_results`, `max_visits`, `timeout_ms` | Nonnegative integers. The default language walk budget is 1,000,000 walker steps. Walk steps include ignored entries and may differ from result counts or between serial and parallel traversal. |
 | `max_sort_bytes` | Retained sort budget in bytes when `sorted` is true. Defaults to 64 MiB. |
 | `modified_after_ms`, `modified_before_ms` | Signed milliseconds from the Unix epoch. |
-| `confined_to` | Canonical root fence. Use explicit `exclusions` for the confined search's ignore policy. |
+| `confined_to` | Directory authority for confined traversal. Use explicit `exclusions` for the confined search's ignore policy. |
 
 Filesystem discovery requires the runtime `filesystem-read` capability.
 Native callbacks keep their normal capability checks. Task cancellation,
@@ -81,12 +81,24 @@ filesystem calls. On Unix, valid paths are Kujo strings and invalid UTF-8
 paths are bytes. Windows preserves non-Unicode paths as a dictionary with
 `encoding: "windows-utf16"` and a `units` array.
 
-Confined discovery canonicalizes initial roots against an anchor, rejects
-`follow=true`, and disables implicit ignore-file reads, including inherited
-and global sources. It accepts caller-supplied path exclusions. The anchor
-check is path-based. Use the existing descriptor-relative read APIs for
-subsequent content reads and external isolation for a tree that an adversary
-can rename during traversal.
+Confined discovery opens the caller-selected directory once and uses that
+descriptor as its authority. Supply roots relative to the anchor or absolute
+paths spelled beneath it. Every explicit root component and descendant
+directory is opened relative to a held directory with link following
+disabled. Metadata and emptiness checks also use held directories. A junction
+or symbolic link can be reported as a link. Traversal skips its target.
+
+Confined discovery runs serially and limits depth to 256. It uses explicit
+exclusions and skips implicit ignore-file reads, including inherited and
+global sources. On Unix, the executable filter uses the captured permission
+bits. The CLI rejects command execution in confined mode.
+
+The anchor is a trusted caller choice. If a directory is renamed after its
+descriptor has been acquired, the held descriptor still refers to the same
+directory. Output paths are discovery labels and can become stale across
+renames. Use a descriptor-relative operation to open content later. The Rust
+`Entry.metadata` field uses capability-compatible metadata. CLI and Kujo
+metadata dictionaries keep their existing field shapes.
 
 For Scout, Workcell, Dispatch, and Factory consumers, copy the bounded
 discovery pattern from the [workspace example](../../examples/native_find_workspace.kujo).

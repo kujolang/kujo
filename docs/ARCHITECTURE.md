@@ -219,6 +219,13 @@ to the consumer. A Rust iterator and an owned Kujo cursor close the stream
 and disconnect producers on drop. Metadata is collected only for selected
 entries when filters or the caller require it.
 
+Confined discovery uses a capability-based directory stream and shares the
+same filters, result limits, ordering and diagnostics. It pins the caller's
+anchor and opens one component at a time with no-follow semantics.
+Descendant metadata and reads never use displayed paths as filesystem
+authority. Held directory descriptors retain their object identity when the
+filesystem renames those directories.
+
 See [Native Find](find/README.md) for API contracts and confinement limits.
 
 ## 5. Capability and Security Boundaries
