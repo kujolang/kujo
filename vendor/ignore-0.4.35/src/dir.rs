@@ -354,7 +354,19 @@ impl Ignore {
         }) {
             return self.add_child_with_possible_reuse(dir);
         }
-        let files = self.collect_ignore_files(names);
+        let files = self.collect_ignore_files(
+            names.filter(|name| name.as_ref().as_encoded_bytes().starts_with(b".")),
+        );
+        if !files.has_ignore
+            && !files.has_git_ignore
+            && !files.has_git_dir
+            && !files.has_jj_dir
+            && files.custom_ignore_files.is_empty()
+        {
+            // A complete listing proved there are no local rules or repository
+            // markers. Keep inherited state without building an empty child.
+            return (self.clone(), None);
+        }
         self.add_child_reusing(dir, Some(&files))
     }
 
@@ -419,7 +431,7 @@ impl Ignore {
             has_git_ignore: false,
             has_git_dir: false,
             has_jj_dir: false,
-            custom_ignore_files: vec![false; custom_ignore_filenames.len()],
+            custom_ignore_files: vec![],
         };
         for name in names {
             let file_name = name.as_ref();
@@ -434,7 +446,7 @@ impl Ignore {
             }
             for (i, name) in custom_ignore_filenames.iter().enumerate() {
                 if file_name == name.as_os_str() {
-                    files.custom_ignore_files[i] = true;
+                    files.custom_ignore_files.push(i);
                 }
             }
         }
@@ -475,9 +487,9 @@ impl Ignore {
                     .inner
                     .custom_ignore_filenames
                     .iter()
-                    .zip(m.custom_ignore_files.iter())
-                    .filter(|&(_, &matched)| matched)
-                    .map(|(name, _)| name)
+                    .enumerate()
+                    .filter(|(index, _)| m.custom_ignore_files.contains(index))
+                    .map(|(_, name)| name)
                     .collect(),
             };
             if custom_ignore_names.is_empty() {
@@ -590,6 +602,13 @@ impl Ignore {
             || opts.git_exclude
             || has_custom_ignore_files
             || has_explicit_ignores
+    }
+
+    /// If path rules cannot affect leaves, return the remaining hidden policy.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn leaf_hidden_only(&self) -> Option<bool> {
+        (!self.inner.has_file_rules && self.inner.overrides.is_empty() && self.inner.types.is_empty())
+            .then_some(self.inner.opts.hidden)
     }
 
     /// Like `matched`, but works with a directory entry instead.
@@ -833,7 +852,7 @@ struct IgnoreFilesFound {
     has_git_ignore: bool,
     has_git_dir: bool,
     has_jj_dir: bool,
-    custom_ignore_files: Vec<bool>,
+    custom_ignore_files: Vec<usize>,
 }
 
 #[derive(Clone, Copy)]

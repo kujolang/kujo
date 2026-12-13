@@ -1,5 +1,6 @@
 use super::{
-    visit_cli, Case, Diagnostic, Discovery, Entry, ErrorCode, Kind, Options, PatternKind, Size,
+    visit_cli, Case, CliPath, Diagnostic, Discovery, Entry, ErrorCode, Kind, Options, PatternKind,
+    Size,
 };
 use clap::{Parser, ValueEnum};
 use lexopt::Arg;
@@ -501,17 +502,26 @@ fn run(args: Args, output: &mut (impl Write + Send), color: bool) -> io::Result<
     {
         let writer = Mutex::new((output, None));
         let found = AtomicBool::new(false);
-        let result = visit_cli(options, || {
+        let result = visit_cli(options, !strip_prefix && (!color || args.print0), || {
             let mut chunk = PathOutput { writer: &writer, bytes: Vec::new() };
             let found = &found;
-            move |path: &Path, kind| {
+            move |path, kind| {
                 if args.quiet {
                     found.store(true, Relaxed);
                     return false;
                 }
-                // Vec writes cannot fail.
-                write_entry(&mut chunk.bytes, path, kind, args.print0, color, strip_prefix)
-                    .expect("writing to a Vec is infallible");
+                match path {
+                    CliPath::Path(path) => {
+                        write_entry(&mut chunk.bytes, path, kind, args.print0, color, strip_prefix)
+                            .expect("writing to a Vec is infallible");
+                    }
+                    #[cfg(target_os = "linux")]
+                    CliPath::Parts(prefix, name) => {
+                        chunk.bytes.extend_from_slice(prefix);
+                        chunk.bytes.extend_from_slice(name);
+                        chunk.bytes.push(if args.print0 { 0 } else { b'\n' });
+                    }
+                }
                 chunk.bytes.len() < 64 * 1024 || chunk.flush()
             }
         });

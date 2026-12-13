@@ -94,6 +94,10 @@ Unicode simple folds and the fd requirement for a Unicode character other
 than a newline before the dot. A bounded suffix matcher also lowers simple
 end-anchored regexes. The full regex engine handles other patterns. The
 differential fixture exercises newline and malformed UTF-8 stem boundaries.
+When the shared Linux walker can decide ignore policy from the basename
+alone, plain output writes the directory prefix and basename together
+without building a temporary path. Metadata and structured callers can
+still receive complete paths.
 
 Add `--macos-allocations /tmp/macos_allocations.dylib` on macOS to capture
 allocator request counts and requested bytes in separate untimed trials.

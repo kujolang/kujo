@@ -817,6 +817,8 @@ impl WalkBuilder {
             serial_frontier: None,
             #[cfg(target_os = "linux")]
             leaf_filter: None,
+            #[cfg(target_os = "linux")]
+            leaf_parts: false,
             streaming: self.streaming,
         }
     }
@@ -1566,6 +1568,20 @@ pub trait ParallelVisitor: Send {
         (self.visit(Ok(entry)), None)
     }
 
+    /// Receive a known leaf when policy can be applied to the basename alone.
+    /// Returning `None` requests the normal visitor with a complete path.
+    #[cfg(target_os = "linux")]
+    fn visit_linux_leaf_parts(
+        &mut self,
+        _directory_prefix: &[u8],
+        _basename: &std::ffi::CStr,
+        _kind: rustix::fs::FileType,
+        _depth: usize,
+        _parent: rustix::fd::BorrowedFd<'_>,
+    ) -> Option<WalkState> {
+        None
+    }
+
     /// Receive a Linux leaf with its open parent and native basename.
     #[cfg(target_os = "linux")]
     fn visit_linux_leaf(
@@ -1629,6 +1645,8 @@ pub struct WalkParallel {
     serial_frontier: Option<Option<usize>>,
     #[cfg(target_os = "linux")]
     leaf_filter: Option<LinuxLeafFilter>,
+    #[cfg(target_os = "linux")]
+    leaf_parts: bool,
     streaming: bool,
 }
 
@@ -1659,6 +1677,12 @@ impl WalkParallel {
         filter: impl Fn(&OsStr, rustix::fs::FileType) -> bool + Send + Sync + 'static,
     ) {
         self.leaf_filter = Some(Arc::new(filter));
+    }
+
+    /// Allow a leaf visitor to consume the directory prefix and name as slices.
+    #[cfg(target_os = "linux")]
+    pub fn linux_leaf_parts(&mut self) {
+        self.leaf_parts = true;
     }
 
     /// Execute the parallel recursive directory iterator. `mkf` is called
@@ -1766,6 +1790,8 @@ impl WalkParallel {
                 serial_frontier: self.serial_frontier,
                 #[cfg(target_os = "linux")]
                 leaf_filter: self.leaf_filter.clone(),
+                #[cfg(target_os = "linux")]
+                leaf_parts: self.leaf_parts,
                 streaming: self.streaming,
             })
             .collect();
@@ -2077,6 +2103,8 @@ struct Worker<'s> {
     serial_frontier: Option<Option<usize>>,
     #[cfg(target_os = "linux")]
     leaf_filter: Option<LinuxLeafFilter>,
+    #[cfg(target_os = "linux")]
+    leaf_parts: bool,
     streaming: bool,
 }
 
@@ -2316,7 +2344,9 @@ impl<'s> Worker<'s> {
             }) {
                 let (ignore, error) = work.ignore.add_child_with_complete_names(
                     &directory,
-                    prefix.iter().map(|(index, _, _)| OsStr::from_bytes(&names[index.start..index.end - 1])),
+                    prefix.iter().map(|(index, _, _)| {
+                        OsStr::from_bytes(&names[index.start..index.end - 1])
+                    }),
                 );
                 work.ignore = ignore;
                 work.dent.err = error;
@@ -2343,6 +2373,17 @@ impl<'s> Worker<'s> {
         if !directory_prefix.is_empty() && !directory_prefix.ends_with(b"/") {
             directory_prefix.push(b'/');
         }
+
+        let hidden = if self.leaf_parts
+            && !log::log_enabled!(log::Level::Debug)
+            && self.max_filesize.is_none()
+            && self.filter.is_none()
+            && self.skip.is_none()
+        {
+            work.ignore.leaf_hidden_only()
+        } else {
+            None
+        };
 
         let mut prefix = prefix.iter();
         loop {
@@ -2380,7 +2421,7 @@ impl<'s> Worker<'s> {
             };
             let state = self.visit_linux_record(
                 &work.ignore, &directory_prefix, depth + 1, work.root_device, leaf_path,
-                parent, name, ty, ino,
+                parent, name, ty, ino, hidden,
             );
             if state.is_quit() {
                 return state;
@@ -2401,6 +2442,7 @@ impl<'s> Worker<'s> {
         basename: &std::ffi::CStr,
         ty: rustix::fs::FileType,
         ino: u64,
+        hidden: Option<bool>,
     ) -> WalkState {
         use rustix::fs::FileType;
         use std::os::unix::ffi::{OsStrExt, OsStringExt};
@@ -2411,6 +2453,20 @@ impl<'s> Worker<'s> {
             && !(self.follow_links && ty == FileType::Symlink);
         if reuse && self.leaf_filter.as_ref().is_some_and(|matches| !matches(name, ty)) {
             return WalkState::Continue;
+        }
+        if reuse {
+            if let Some(hidden) = hidden {
+                if hidden && name.as_bytes().starts_with(b".")
+                    || self.min_depth.is_some_and(|minimum| depth < minimum)
+                {
+                    return WalkState::Continue;
+                }
+                if let Some(state) =
+                    self.visitor.visit_linux_leaf_parts(directory_prefix, basename, ty, depth, parent)
+                {
+                    return state;
+                }
+            }
         }
         // Directory entries contain a single basename. Appending bytes to
         // the prepared prefix avoids parsing the same parent for each leaf.
