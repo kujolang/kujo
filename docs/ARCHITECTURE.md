@@ -43,6 +43,15 @@ Notes:
 
 ## 3. Runtime Path Model
 
+### Bytecode optimization
+
+The optimizer folds constants using the VM's numeric equality semantics.
+It follows entry and catch paths using an explicit worklist to remove
+unreachable instructions, and relocates jump targets and source locations
+after rewriting bytecode. It discards unused constant loads only when
+conversion is infallible. Optimization statistics report the total for the
+current chunk and its nested functions.
+
 ### VM lexical captures
 
 Function compilers inherit the bindings visible at their definition site.

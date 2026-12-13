@@ -6,6 +6,7 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Match runtime float equality during constant folding, preserve failing constant loads, and make optimizer traversal and statistics reliable across nested bytecode.
 - Preserve fractional wall-clock seconds, align monotonic timer units, format signed durations by magnitude, and reject invalid synchronous delays.
 - Apply the shared source size limit to the lean launcher, report concise source diagnostics, resolve project-root imports for relative source paths, and accept an option terminator before the filename.
 - Restore Tree-sitter parser generation and verify Kujo editor syntax and highlighting in CI.
