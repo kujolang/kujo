@@ -769,3 +769,20 @@ It passed 219 traversal tests and 96 fd comparisons. It improved two
 directory-heavy cases but lost six of nine warm comparisons to the existing
 scheduler, including all three 100,000-entry cases. The existing scheduler
 was retained.
+
+### Deferred global Git ignores
+
+Native Find now opens global Git configuration and rule files when it first
+reaches a repository on the single-root streaming path that requires Git.
+Later repositories reuse the same matcher. The isolated Linux probe passed
+220 ignore tests, 96 fd comparisons and 27 additional comparisons covering
+global rules inside and outside a nested repository.
+
+In the [configured Linux warm run](evidence/blood-parity/deferred-global-rules/configured-warm.json),
+the one-worker non-Git source search took 3.30 ms, down from 4.75 ms for the
+prior build. Blood v3 took 3.20 ms. The configured Git-source cases still
+lost to Blood and slowed against the prior Kujo. The
+[default configuration run](evidence/blood-parity/deferred-global-rules/default-warm.json)
+had mixed results. The [filesystem trace](evidence/blood-parity/deferred-global-rules/non-git-filesystem-probes.json)
+confirmed that the non-Git source tree no longer opens Git configuration
+or global ignore files, with matching output in both configurations.
