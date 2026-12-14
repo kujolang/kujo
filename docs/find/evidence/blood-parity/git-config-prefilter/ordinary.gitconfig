@@ -1,0 +1,9 @@
+[user]
+    name = Config Probe
+    email = fixture@example.invalid
+[core]
+    editor = vim
+[pull]
+    rebase = false
+[fetch]
+    prune = true
