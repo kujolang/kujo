@@ -36,3 +36,10 @@ small Git source tree. All listing hashes matched and the trial passed
 53.221 to 51.376 and 56.712 to 54.839 ms, respectively. Blood took 66.491,
 63.979 and 69.358 ms. The smaller Git-tree regex results and the control
 workloads were mixed. The raw report includes every measured row.
+
+The [Linux guest matcher run](matcher-linux-guest.txt) passed the same
+four tests. The prior and trial medians for `[05]\.rs$`, `\.[kś]$`,
+and `\.[a-z][a-z]$` were 160.334 to 122.128, 58.711 to 40.120,
+and 177.408 to 145.258 ms, respectively. Like the macOS diagnostic,
+these samples measure the same matcher workload with both implementations
+in one process.
