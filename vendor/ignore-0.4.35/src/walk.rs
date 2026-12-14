@@ -1813,7 +1813,7 @@ impl WalkParallel {
         // propagate before we actually start to run any of the
         // workers.
         #[cfg(target_os = "linux")]
-        let notify_batch = if threads > 1 && self.streaming && self.leaf_parts { 4 } else { 1 };
+        let notify_batch = if threads > 1 && self.streaming && self.leaf_parts { 16 } else { 1 };
         #[cfg(not(target_os = "linux"))]
         let notify_batch = 1;
         let mut workers: Vec<_> = stacks
@@ -1826,6 +1826,7 @@ impl WalkParallel {
                 stack,
                 wake: wake.clone(),
                 pending_notifications: 0,
+                initial_notifications: 0,
                 notify_batch,
                 max_depth: self.max_depth,
                 min_depth: self.min_depth,
@@ -2177,6 +2178,8 @@ struct Worker<'s> {
     wake: Arc<WorkerWake>,
     /// Number of submissions since the last wakeup.
     pending_notifications: usize,
+    /// Start distributing a new directory's work before collecting a larger batch.
+    initial_notifications: usize,
     /// Notify a peer after this many submissions, or at the end of a directory.
     notify_batch: usize,
     /// The maximum depth of directories to descend. A value of `0` means no
@@ -2231,6 +2234,9 @@ impl<'s> Worker<'s> {
     /// skipped by the ignore matcher.
     fn run(mut self) {
         while let Some(work) = self.get_work() {
+            if self.notify_batch > 1 {
+                self.initial_notifications = 2;
+            }
             #[cfg(target_os = "linux")]
             let pending = match &self.stack {
                 WorkerStack::Serial(stack) if self.leaf_parts => Some(stack.len()),
@@ -2889,7 +2895,10 @@ impl<'s> Worker<'s> {
             return;
         }
         self.pending_notifications += 1;
-        if self.pending_notifications >= self.notify_batch {
+        if self.initial_notifications > 0 {
+            self.initial_notifications -= 1;
+            self.notify_pending();
+        } else if self.pending_notifications >= self.notify_batch {
             self.notify_pending();
         }
     }
@@ -3123,7 +3132,7 @@ mod tests {
         let transitions = [(true, true), (false, true)]
             .into_iter()
             .chain(std::iter::repeat_n((true, false), 16));
-        for (notify_batch, publish, wait_until_idle) in [1, 4].into_iter().flat_map(|batch| {
+        for (notify_batch, publish, wait_until_idle) in [1, 16].into_iter().flat_map(|batch| {
             transitions.clone().map(move |(publish, wait)| (batch, publish, wait))
         }) {
             let wake = Arc::new(WorkerWake::new(2));
@@ -3137,6 +3146,7 @@ mod tests {
                 stack: super::WorkerStack::Parallel(stack),
                 wake: wake.clone(),
                 pending_notifications: 0,
+                initial_notifications: 0,
                 notify_batch,
                 max_depth: None,
                 min_depth: None,
