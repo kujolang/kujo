@@ -1832,3 +1832,23 @@ through Kujo fd, and 0.620 ms through bfd. Cold startup took 14.442,
 7.529, and 7.766 ms. All scheduled outputs verified.
 [Hosted run](https://github.com/kujolang/kujo/actions/runs/49393900611).
 [Raw results and loader attribution](evidence/ordinary-runtime/runtime-startup/tracing-initial.tar.gz).
+
+The [inactive-span trial](evidence/ordinary-runtime/runtime-startup/tracing-inactive-scores.md)
+at `95fe8653` avoided metadata initialization for disabled spans when
+the log bridge is off. Its full CLI and standalone won 42 and 101
+comparisons, respectively, against 43 and 108 for the paired baseline.
+The full CLI still had 65,821 executable-relative relocations. On that
+host, the source fixture took 1.386 ms warm and 14.174 ms cold through
+`kujo find`. The same-host baseline took 1.350 and 14.160 ms, and
+Blood took 0.650 and 8.087 ms. All scheduled outputs verified.
+[Hosted run](https://github.com/kujolang/kujo/actions/runs/49394937707).
+[Raw results and loader attribution](evidence/ordinary-runtime/runtime-startup/tracing-inactive.tar.gz).
+
+A separate Intel macOS tracing probe used the pinned crates and six
+balanced execution orders, with 54 samples per arm and operation. The
+direct publication code restored enabled-event time from 17.916 ns
+with the deferred getter to 15.354 ns, versus 15.710 ns with eager
+metadata. Disabled spans took 3.689 ns with direct publication versus
+2.830 ns with eager metadata. These measurements cover tracing
+overhead and are separate from Linux Find qualification.
+[Probe source, samples and Factory checks](evidence/ordinary-runtime/runtime-startup/local-checks.tar.gz).
