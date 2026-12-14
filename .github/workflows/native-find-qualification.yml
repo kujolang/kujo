@@ -137,6 +137,11 @@ jobs:
           cargo +1.96.0 build --locked --release "${features[@]}" --bin kujo --bin fd
           mkdir -p "$RUNNER_TEMP/native-find-candidate"
           cp target/release/{kujo,fd} "$RUNNER_TEMP/native-find-candidate/"
+          if [[ "$FIND_BUILD_FEATURES" == release ]]; then
+            cargo +1.96.0 test --color never --locked --release "${features[@]}" \
+              --test zip_migration_compatibility --test zip_payload_integrity 2>&1 \
+              | tee qualification/archive-backend-runtime.log
+          fi
       - name: Attribute the ordinary executable's startup relocations
         if: ${{ !cancelled() && inputs.profile_relocations }}
         continue-on-error: true

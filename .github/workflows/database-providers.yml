@@ -34,6 +34,9 @@ jobs:
         run: |
           target/debug/kujo run tests/mysql_lifecycle_probe.kujo
           target/debug/kujo run tests/mysql_lifecycle_probe.kujo --interpreter
+          export KUJO_MYSQL_TEST_URL="${KUJO_MYSQL_TEST_URL}?compression=on"
+          target/debug/kujo run tests/mysql_lifecycle_probe.kujo
+          target/debug/kujo run tests/mysql_lifecycle_probe.kujo --interpreter
   postgres-tls:
     runs-on: ubuntu-22.04
     steps:
