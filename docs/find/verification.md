@@ -1254,3 +1254,12 @@ prior probe and Blood v3, with 20,000 output paths per comparison. The
 smaller Git-source results and the default and extension control rows
 were mixed. Full package measurements use the separate exact revision
 `40a867a2`. [Hosted run](https://github.com/kujolang/kujo/actions/runs/49222568899).
+
+The [integrated branch's thin embedded package](evidence/blood-parity/rule-checked-leaves/integrated-runtime/embedded-synthetic/)
+at `7eb4ba04` won **all 72 warm** and **all 16 million-entry** rows in one
+run. It won 41 of 72 cold rows, leaving the strict gate open. Output
+checks and all 192 fd comparisons passed. This package uses embedded
+runtime images. [Hosted bundle run](https://github.com/kujolang/kujo/actions/runs/49222408296).
+The [same branch revision on Windows x64](evidence/blood-parity/rule-checked-leaves/integrated-runtime/windows/)
+passed all 16 Find contracts, including directory replacement at
+confined descent. [Hosted runtime run](https://github.com/kujolang/kujo/actions/runs/49222408339).
