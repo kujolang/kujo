@@ -1263,3 +1263,10 @@ runtime images. [Hosted bundle run](https://github.com/kujolang/kujo/actions/run
 The [same branch revision on Windows x64](evidence/blood-parity/rule-checked-leaves/integrated-runtime/windows/)
 passed all 16 Find contracts, including directory replacement at
 confined descent. [Hosted runtime run](https://github.com/kujolang/kujo/actions/runs/49222408339).
+
+The [integrated branch's ordinary Linux build](evidence/blood-parity/rule-checked-leaves/integrated-runtime/linux/)
+passed 22 Find and 23 grep contracts, including the descriptor anchor
+rename and directory replacement cases. On this runner both native
+executables won all 16 million-entry rows against Blood. They also won
+26 of 72 warm and 10 of 72 cold rows. Output checks passed and the
+ordinary layout's performance gate failed.

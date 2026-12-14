@@ -1,0 +1,192 @@
+There are 33 section headers, starting at offset 0x1cc0320:
+
+Section Headers:
+  [Nr] Name              Type            Address          Off    Size   ES Flg Lk Inf Al
+  [ 0]                   NULL            0000000000000000 000000 000000 00      0   0  0
+  [ 1] .interp           PROGBITS        00000000000002e0 0002e0 00001c 00   A  0   0  1
+  [ 2] .note.ABI-tag     NOTE            00000000000002fc 0002fc 000020 00   A  0   0  4
+  [ 3] .note.gnu.build-id NOTE            000000000000031c 00031c 000024 00   A  0   0  4
+  [ 4] .dynsym           DYNSYM          0000000000000340 000340 001bd8 18   A  8   1  8
+  [ 5] .gnu.version      VERSYM          0000000000001f18 001f18 000252 02   A  4   0  2
+  [ 6] .gnu.version_r    VERNEED         000000000000216c 00216c 000220 00   A  8   4  4
+  [ 7] .gnu.hash         GNU_HASH        0000000000002390 002390 00001c 00   A  4   0  8
+  [ 8] .dynstr           STRTAB          00000000000023ac 0023ac 000f25 00   A  0   0  1
+  [ 9] .rela.dyn         RELA            00000000000032d8 0032d8 1a5170 18   A  4   0  8
+  [10] .rela.plt         RELA            00000000001a8448 1a8448 0010c8 18  AI  4  26  8
+  [11] .rodata           PROGBITS        00000000001aa000 1aa000 30d8c0 00 AMS  0   0 4096
+  [12] .gcc_except_table PROGBITS        00000000004b78c0 4b78c0 0a3c68 00   A  0   0  4
+  [13] .eh_frame_hdr     PROGBITS        000000000055b528 55b528 03e604 00   A  0   0  4
+  [14] .eh_frame         PROGBITS        0000000000599b30 599b30 1ad3e0 00   A  0   0  8
+  [15] .text             PROGBITS        0000000000747f40 746f40 1424270 00  AX  0   0 64
+  [16] .init             PROGBITS        0000000001b6c1b0 1b6b1b0 000020 00  AX  0   0  4
+  [17] .fini             PROGBITS        0000000001b6c1d0 1b6b1d0 00000d 00  AX  0   0  4
+  [18] .plt              PROGBITS        0000000001b6c1e0 1b6b1e0 000b40 00  AX  0   0 16
+  [19] .tdata            PROGBITS        0000000001b6dd20 1b6bd20 000150 00 WAT  0   0  8
+  [20] .tbss             NOBITS          0000000001b6de70 1b6be70 0001c0 00 WAT  0   0  8
+  [21] .fini_array       FINI_ARRAY      0000000001b6de70 1b6be70 000018 08  WA  0   0  8
+  [22] .init_array       INIT_ARRAY      0000000001b6de88 1b6be88 000018 00 WAo  0   0  8
+  [23] .data.rel.ro      PROGBITS        0000000001b6dea0 1b6bea0 141aa8 00  WA  0   0 32
+  [24] .dynamic          DYNAMIC         0000000001caf948 1cad948 0001e0 10  WA  8   0  8
+  [25] .got              PROGBITS        0000000001cafb28 1cadb28 006b68 00  WA  0   0  8
+  [26] .got.plt          PROGBITS        0000000001cb6690 1cb4690 0005b0 00  WA  0   0  8
+  [27] .relro_padding    NOBITS          0000000001cb6c40 1cb4c40 0003c0 00  WA  0   0  1
+  [28] .tm_clone_table   PROGBITS        0000000001cb7c40 1cb4c40 000000 00  WA  0   0  8
+  [29] .data             PROGBITS        0000000001cb7c40 1cb4c40 00b4e4 00  WA  0   0 32
+  [30] .bss              NOBITS          0000000001cc3180 1cc0124 007ef4 00  WA  0   0 128
+  [31] .comment          PROGBITS        0000000000000000 1cc0124 0000b8 01  MS  0   0  1
+  [32] .shstrtab         STRTAB          0000000000000000 1cc01dc 000143 00      0   0  1
+Key to Flags:
+  W (write), A (alloc), X (execute), M (merge), S (strings), I (info),
+  L (link order), O (extra OS processing required), G (group), T (TLS),
+  C (compressed), x (unknown), o (OS specific), E (exclude),
+  D (mbind), l (large), p (processor specific)
+
+Elf file type is DYN (Position-Independent Executable file)
+Entry point 0x747f40
+There are 12 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  PHDR           0x000040 0x0000000000000040 0x0000000000000040 0x0002a0 0x0002a0 R   0x8
+  INTERP         0x0002e0 0x00000000000002e0 0x00000000000002e0 0x00001c 0x00001c R   0x1
+      [Requesting program interpreter: /lib64/ld-linux-x86-64.so.2]
+  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x746f10 0x746f10 R   0x1000
+  LOAD           0x746f40 0x0000000000747f40 0x0000000000747f40 0x1424de0 0x1424de0 R E 0x1000
+  LOAD           0x1b6bd20 0x0000000001b6dd20 0x0000000001b6dd20 0x148f20 0x1492e0 RW  0x1000
+  LOAD           0x1cb4c40 0x0000000001cb7c40 0x0000000001cb7c40 0x00b4e4 0x013434 RW  0x1000
+  TLS            0x1b6bd20 0x0000000001b6dd20 0x0000000001b6dd20 0x000150 0x000310 R   0x8
+  DYNAMIC        0x1cad948 0x0000000001caf948 0x0000000001caf948 0x0001e0 0x0001e0 RW  0x8
+  GNU_RELRO      0x1b6bd20 0x0000000001b6dd20 0x0000000001b6dd20 0x148f20 0x1492e0 R   0x1
+  GNU_EH_FRAME   0x55b528 0x000000000055b528 0x000000000055b528 0x03e604 0x03e604 R   0x4
+  GNU_STACK      0x000000 0x0000000000000000 0x0000000000000000 0x000000 0x000000 RW  0
+  NOTE           0x0002fc 0x00000000000002fc 0x00000000000002fc 0x000044 0x000044 R   0x4
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     
+   01     .interp 
+   02     .interp .note.ABI-tag .note.gnu.build-id .dynsym .gnu.version .gnu.version_r .gnu.hash .dynstr .rela.dyn .rela.plt .rodata .gcc_except_table .eh_frame_hdr .eh_frame 
+   03     .text .init .fini .plt 
+   04     .tdata .fini_array .init_array .data.rel.ro .dynamic .got .got.plt .relro_padding 
+   05     .tm_clone_table .data .bss 
+   06     .tdata .tbss 
+   07     .dynamic 
+   08     .tdata .fini_array .init_array .data.rel.ro .dynamic .got .got.plt .relro_padding 
+   09     .eh_frame_hdr 
+   10     
+   11     .note.ABI-tag .note.gnu.build-id 
+
+Dynamic section at offset 0x1cad948 contains 30 entries:
+  Tag        Type                         Name/Value
+ 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libm.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [ld-linux-x86-64.so.2]
+ 0x000000000000001e (FLAGS)              BIND_NOW
+ 0x000000006ffffffb (FLAGS_1)            Flags: NOW PIE
+ 0x0000000000000015 (DEBUG)              0x0
+ 0x0000000000000007 (RELA)               0x32d8
+ 0x0000000000000008 (RELASZ)             1724784 (bytes)
+ 0x0000000000000009 (RELAENT)            24 (bytes)
+ 0x000000006ffffff9 (RELACOUNT)          71668
+ 0x0000000000000017 (JMPREL)             0x1a8448
+ 0x0000000000000002 (PLTRELSZ)           4296 (bytes)
+ 0x0000000000000003 (PLTGOT)             0x1cb6690
+ 0x0000000000000014 (PLTREL)             RELA
+ 0x0000000000000006 (SYMTAB)             0x340
+ 0x000000000000000b (SYMENT)             24 (bytes)
+ 0x0000000000000005 (STRTAB)             0x23ac
+ 0x000000000000000a (STRSZ)              3877 (bytes)
+ 0x000000006ffffef5 (GNU_HASH)           0x2390
+ 0x0000000000000019 (INIT_ARRAY)         0x1b6de88
+ 0x000000000000001b (INIT_ARRAYSZ)       24 (bytes)
+ 0x000000000000001a (FINI_ARRAY)         0x1b6de70
+ 0x000000000000001c (FINI_ARRAYSZ)       24 (bytes)
+ 0x000000000000000c (INIT)               0x1b6c1b0
+ 0x000000000000000d (FINI)               0x1b6c1d0
+ 0x000000006ffffff0 (VERSYM)             0x1f18
+ 0x000000006ffffffe (VERNEED)            0x216c
+ 0x000000006fffffff (VERNEEDNUM)         4
+ 0x0000000000000000 (NULL)               0x0
+
+cold startup resource usage
+kujo find (Kujo 1.10.0)
+	Command being timed: "/home/runner/work/_temp/native-find-candidate/kujo find --version"
+	User time (seconds): 0.00
+	System time (seconds): 0.00
+	Percent of CPU this job got: 23%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:00.01
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 6280
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 29
+	Minor (reclaiming a frame) page faults: 472
+	Voluntary context switches: 42
+	Involuntary context switches: 0
+	Swaps: 0
+	File system inputs: 10760
+	File system outputs: 0
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+
+cold loader timings
+     51704:	
+     51704:	runtime linker statistics:
+     51704:	  total startup time in dynamic loader: 2205360 cycles
+     51704:	            time needed for relocation: 1753548 cycles (79.5%)
+     51704:	                 number of relocations: 495
+     51704:	      number of relocations from cache: 7
+     51704:	        number of relative relocations: 71672
+     51704:	           time needed to load objects: 401496 cycles (18.2%)
+kujo find (Kujo 1.10.0)
+     51704:	
+     51704:	runtime linker statistics:
+     51704:	           final number of relocations: 495
+     51704:	final number of relocations from cache: 7
+
+warm startup resource usage
+kujo find (Kujo 1.10.0)
+	Command being timed: "/home/runner/work/_temp/native-find-candidate/kujo find --version"
+	User time (seconds): 0.00
+	System time (seconds): 0.00
+	Percent of CPU this job got: 100%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:00.00
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 6288
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 485
+	Voluntary context switches: 1
+	Involuntary context switches: 0
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 0
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
+
+warm loader timings
+     51707:	
+     51707:	runtime linker statistics:
+     51707:	  total startup time in dynamic loader: 346638 cycles
+     51707:	            time needed for relocation: 268292 cycles (77.3%)
+     51707:	                 number of relocations: 495
+     51707:	      number of relocations from cache: 7
+     51707:	        number of relative relocations: 71672
+     51707:	           time needed to load objects: 34755 cycles (10.0%)
+kujo find (Kujo 1.10.0)
+     51707:	
+     51707:	runtime linker statistics:
+     51707:	           final number of relocations: 495
+     51707:	final number of relocations from cache: 7
