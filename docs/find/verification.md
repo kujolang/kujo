@@ -821,6 +821,15 @@ and 9.71 ms respectively. The corresponding medians for native grep were
 does not count toward the Blood gate. The experimental workflow includes
 the companion libraries in its checksum and size manifests.
 
+The [hosted sibling run](evidence/blood-parity/sibling-runtime/hosted/)
+passed 192 fd comparisons and verified both runtimes, native grep, launch
+from a different directory and failure when the runtime image is absent.
+It won 64 of 72 warm, 49 of 72 cold and 14 of 16 million-entry
+comparisons. The strict gate failed. Warm `kujo run --help` took 1.61 ms
+versus 1.39 ms for ordinary Kujo. Native grep took 1.69 ms versus 2.13 ms.
+The launcher and its two libraries total 36,891,208 bytes, versus
+30,138,624 bytes for ordinary Kujo.
+
 ### Linux file-type filtering
 
 Known Linux leaves now use a type mask before the walker constructs a
