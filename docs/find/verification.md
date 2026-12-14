@@ -1473,3 +1473,33 @@ The [ordinary-build RunLedger receipt](evidence/ordinary-runtime/factory/runledg
 records the partial qualification outcome. The [strict Spec check](evidence/ordinary-runtime/factory/spec.json)
 passed. The [ShipCheck gate](evidence/ordinary-runtime/factory/shipcheck.json)
 passed with four warnings.
+
+## Ordinary startup and discovery cost
+
+This pass starts at `ec13a759`. The last ordinary run before the pass won
+55 of 160 synthetic and 80 of 144 production comparisons against Blood.
+Its loader trace placed 88,447 relative relocations in the ordinary Kujo
+executable. The same warm startup fixture took 2.224 ms through `kujo find`
+and 0.847 ms through Blood bfd.
+
+Run `native-find-qualification.yml` with `build_features=release` and a
+`baseline_revision` of the exact preceding source commit to isolate a
+change. The default baseline stays at the integrated `7eb4ba04` revision
+for historical reporting. `profile_relocations=true` produces an additional
+linker-map diagnostic after the ordinary binaries have been copied. The
+diagnostic records both hashes, and the benchmark continues to use the
+ordinary copies. Relocations are attributed by destination address and
+input object. Likely Rust source locations are labeled as estimates.
+
+| Priority | Observed cost | Source change and check |
+| --- | --- | --- |
+| P1 | Legacy Linux Kujo contains 9,853 pointer relocations for HTML entity keys. | Keep the same upstream entity names, values and PHF ordering in compact static data. Initialize the ordinary map on first use and exercise every entity and prefix plus the language tokenizer. |
+| P1 | The legacy binary also carries a 2,938-entry Unicode simple case folding table with per-key pointers. It is linked by both native commands. | Keep the original generated Unicode data and use compile-time offsets into a shared scalar array. Compare every folded mapping and run the upstream regex-syntax tests. |
+| P2 | Size-only Linux discovery asks for the full metadata structure, and each `std.find` result constructs its own runtime type string. | Request the size relative to the open parent and keep a `statat` fallback. Share the immutable result labels and verify equivalent CLI and runtime output. |
+| P2 | Bounded serial traversal performs a locked atomic increment on every visit. | Use one writer in serial, sorted and confined traversal. Keep the existing atomic increment for parallel workers and exercise cancellation and budget exhaustion in all modes. |
+
+These changes use the existing ordinary release features, capabilities,
+CLI arguments and result formats. The scope is native discovery and startup
+data reached by the same executable. Other language subsystems and service
+integrations are outside this pass except for tokenizer and regex tests that
+exercise the changed tables.
