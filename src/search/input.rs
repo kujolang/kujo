@@ -112,9 +112,12 @@ pub(super) fn with_cli_reader<T>(
                 if scan_output.len() < capacity {
                     scan_output.resize(capacity, 0);
                 }
-                if let Some(reader) =
-                    AutoFileReader::new(file, &mut scan_output[..capacity], preserve_binary_probe)
-                {
+                if let Some(reader) = AutoFileReader::new(
+                    file,
+                    &mut scan_output[..capacity],
+                    preserve_binary_probe,
+                    *length,
+                ) {
                     return scan.scan(reader);
                 }
             }
@@ -180,14 +183,26 @@ struct AutoFileReader<'a> {
     filled: usize,
     first_chunk_end: Option<usize>,
     offset: u64,
+    length_hint: u64,
 }
 
 #[cfg(unix)]
 impl<'a> AutoFileReader<'a> {
-    fn new(file: &'a File, buffer: &'a mut [u8], preserve_binary_probe: bool) -> Option<Self> {
+    fn new(
+        file: &'a File,
+        buffer: &'a mut [u8],
+        preserve_binary_probe: bool,
+        length_hint: u64,
+    ) -> Option<Self> {
         // A positional read lets the existing transcoder start from byte zero
         // on a BOM or a short initial read that cannot settle the encoding.
-        let count = match Self::read_at(file, buffer, 0) {
+        let count = match read_file_window(
+            buffer,
+            0,
+            BUFFER_CAPACITY + BOM_PROBE,
+            length_hint,
+            |output, offset| Self::read_at(file, output, offset),
+        ) {
             Ok(length) => length,
             Err(_) => return None,
         };
@@ -212,6 +227,7 @@ impl<'a> AutoFileReader<'a> {
             filled: count,
             first_chunk_end: (end < first).then_some(first),
             offset: count as u64,
+            length_hint,
         })
     }
 
@@ -230,6 +246,29 @@ impl<'a> AutoFileReader<'a> {
     }
 }
 
+/// Combine whole logical reads. If a larger syscall stops partway or
+/// errors, repeat the original-sized read before exposing any bytes.
+#[cfg(unix)]
+fn read_file_window(
+    buffer: &mut [u8],
+    offset: u64,
+    logical_size: usize,
+    length_hint: u64,
+    mut read: impl FnMut(&mut [u8], u64) -> io::Result<usize>,
+) -> io::Result<usize> {
+    let available = length_hint.saturating_sub(offset).min(buffer.len() as u64) as usize;
+    let count = logical_size
+        + (available.saturating_sub(logical_size) / BUFFER_CAPACITY) * BUFFER_CAPACITY;
+    if count > logical_size {
+        if let Ok(length) = read(&mut buffer[..count], offset) {
+            if length == count {
+                return Ok(length);
+            }
+        }
+    }
+    read(&mut buffer[..logical_size], offset)
+}
+
 #[cfg(unix)]
 impl Read for AutoFileReader<'_> {
     fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
@@ -245,13 +284,22 @@ impl Read for AutoFileReader<'_> {
 impl BufRead for AutoFileReader<'_> {
     fn fill_buf(&mut self) -> io::Result<&[u8]> {
         if self.start == self.end {
-            if let Some(end) = self.first_chunk_end.take() {
-                self.end = end;
-            } else if self.end < self.filled {
-                self.end = (self.end + BUFFER_CAPACITY).min(self.filled);
+            if self.end < self.filled {
+                if termination_status().is_some() {
+                    return Err(io::Error::other("search interrupted"));
+                }
+                self.end = self.first_chunk_end.take().unwrap_or_else(|| {
+                    (self.end + BUFFER_CAPACITY).min(self.filled)
+                });
             } else if self.end > 0 {
                 let capacity = self.buffer.len() - BOM_PROBE;
-                let filled = Self::read_at(self.file, &mut self.buffer[..capacity], self.offset)?;
+                let filled = read_file_window(
+                    &mut self.buffer[..capacity],
+                    self.offset,
+                    BUFFER_CAPACITY,
+                    self.length_hint,
+                    |output, offset| Self::read_at(self.file, output, offset),
+                )?;
                 self.start = 0;
                 self.filled = filled;
                 self.end = filled.min(BUFFER_CAPACITY);
@@ -1277,14 +1325,14 @@ mod tests {
         for bytes in [&b""[..], &b"ab"[..], &b"\xef\xbb\xbfdata"[..]] {
             std::fs::write(&path, bytes).unwrap();
             let mut file = File::open(&path).unwrap();
-            let opened = AutoFileReader::new(&file, &mut buffer, true);
+            let opened = AutoFileReader::new(&file, &mut buffer, true, 0);
             assert_eq!(opened.is_some(), bytes.is_empty());
             assert_eq!(file.stream_position().unwrap(), 0);
         }
 
         std::fs::write(&path, b"x\na\0b\n").unwrap();
         let file = File::open(&path).unwrap();
-        let mut reader = AutoFileReader::new(&file, &mut buffer, false).unwrap();
+        let mut reader = AutoFileReader::new(&file, &mut buffer, false, 0).unwrap();
         assert_eq!(reader.fill_buf().unwrap(), b"x\na");
         reader.consume(BOM_PROBE);
         assert_eq!(reader.fill_buf().unwrap(), b"\0b\n");
@@ -1293,15 +1341,15 @@ mod tests {
 
         std::fs::write(&path, b"abc\0b\n").unwrap();
         let file = File::open(&path).unwrap();
-        let mut implicit = AutoFileReader::new(&file, &mut buffer, false).unwrap();
+        let mut implicit = AutoFileReader::new(&file, &mut buffer, false, 0).unwrap();
         assert_eq!(implicit.fill_buf().unwrap(), b"abc\0b\n");
-        let mut converting = AutoFileReader::new(&file, &mut buffer, true).unwrap();
+        let mut converting = AutoFileReader::new(&file, &mut buffer, true, 0).unwrap();
         assert_eq!(converting.fill_buf().unwrap(), b"abc");
 
         let first = vec![b'a'; BUFFER_CAPACITY + BOM_PROBE];
         std::fs::write(&path, &first).unwrap();
         let file = File::open(&path).unwrap();
-        let mut reader = AutoFileReader::new(&file, &mut buffer, true).unwrap();
+        let mut reader = AutoFileReader::new(&file, &mut buffer, true, 0).unwrap();
         let mut append = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
         std::io::Write::write_all(&mut append, b"end\n").unwrap();
         assert_eq!(reader.fill_buf().unwrap(), first);
@@ -1326,8 +1374,10 @@ mod tests {
             let file = File::open(&path).unwrap();
             let mut streaming = vec![0; first];
             let mut bulk = vec![0; BULK_READ_CAPACITY + BOM_PROBE];
-            let mut reference = AutoFileReader::new(&file, &mut streaming, true).unwrap();
-            let mut candidate = AutoFileReader::new(&file, &mut bulk, true).unwrap();
+            let mut reference =
+                AutoFileReader::new(&file, &mut streaming, true, source.len() as u64).unwrap();
+            let mut candidate =
+                AutoFileReader::new(&file, &mut bulk, true, source.len() as u64).unwrap();
             loop {
                 let expected = reference.fill_buf().unwrap();
                 assert_eq!(candidate.fill_buf().unwrap(), expected);
@@ -1341,18 +1391,48 @@ mod tests {
             source[nul_at] = 1;
         }
 
-        // The first physical read is short. A separate read must still find
-        // bytes appended while the prefetched records are being processed.
-        let prefix = &source[..first + 10];
+        // A separate EOF read must still find bytes appended while the
+        // prefetched records are being processed.
+        let prefix = &source[..BULK_READ_CAPACITY + BOM_PROBE];
         std::fs::write(&path, prefix).unwrap();
         let file = File::open(&path).unwrap();
         let mut bulk = vec![0; BULK_READ_CAPACITY + BOM_PROBE];
-        let mut candidate = AutoFileReader::new(&file, &mut bulk, false).unwrap();
+        let mut candidate = AutoFileReader::new(&file, &mut bulk, false, prefix.len() as u64).unwrap();
         let mut writer = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
         std::io::Write::write_all(&mut writer, b"appended\n").unwrap();
         let mut actual = Vec::new();
         candidate.read_to_end(&mut actual).unwrap();
         assert_eq!(actual, [prefix, b"appended\n"].concat());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn partial_or_failed_bulk_reads_replay_the_original_request() {
+        let logical = BUFFER_CAPACITY + BOM_PROBE;
+        let mut buffer = vec![0; BULK_READ_CAPACITY + BOM_PROBE];
+        let mut sizes = Vec::new();
+        for short in [true, false] {
+            let offset = 256;
+            sizes.clear();
+            let actual = read_file_window(&mut buffer, offset, logical, u64::MAX, |out, at| {
+                assert_eq!(at, offset);
+                sizes.push(out.len());
+                if sizes.len() == 1 {
+                    if short {
+                        out.fill(0);
+                        return Ok(2 * BUFFER_CAPACITY);
+                    }
+                    return Err(io::Error::other("later block could not be read"));
+                }
+                out.fill(b'x');
+                out[logical - 1] = 0;
+                Ok(out.len())
+            })
+            .unwrap();
+            assert_eq!(sizes, [BULK_READ_CAPACITY + BOM_PROBE, logical]);
+            assert_eq!(actual, logical);
+            assert_eq!(memchr::memchr(0, &buffer[..actual]), Some(logical - 1));
+        }
     }
 
     #[test]
