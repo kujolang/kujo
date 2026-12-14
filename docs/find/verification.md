@@ -1087,3 +1087,20 @@ Two local probes skipped constructing an inherited ignore node and removed
 a temporary vector for custom ignore sources. Each passed 96 fd comparisons
 and won five of 12 warm comparisons against its direct predecessor. Neither
 was selected.
+
+The [component-star thin production-tree run](evidence/blood-parity/rule-checked-leaves/component-real/)
+won 55 of 72 warm and 35 of 72 cold comparisons. The four published
+production-tree runs show different cold wall times even where Kujo uses
+less CPU. On the `5b68a6f6` fat package's runner, for example, the sum
+of the native user and system medians was lower than Blood's for all
+27 cold wall-time losses. The I/O counters in the later measurement
+launcher provide more context for comparing those losses.
+
+The [serial directory-order trial](evidence/blood-parity/rule-checked-leaves/native-order/)
+kept the filesystem's sibling order on the Linux worker's bounded
+depth-first stack. It passed 225 shared ignore tests and 96 fd
+comparisons. It won nine of 12 local warm comparisons against the prior
+engine and five of eight single-worker filesystem-remount comparisons.
+On the one-worker Git-source default row in the remount test, it took
+4.732 ms against 5.101 ms for the prior engine and 4.780 ms for Blood v3.
+The no-match row on the same corpus slowed from 3.776 to 4.888 ms.
