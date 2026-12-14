@@ -1007,3 +1007,32 @@ compiler ran on the guest during some samples. Each local candidate passed
 96 fd comparisons. The later candidate passed 225 shared traversal tests,
 358 glob tests with the optional features enabled and 19 Intel macOS Find
 contracts, including both descriptor-relative directory race tests.
+
+The [ordinary Linux build at `ff608fe8`](evidence/blood-parity/rule-checked-leaves/linux-simple/)
+passed 22 Find and 23 grep contracts. It won 20 of 72 warm, four of 72
+cold and 14 of 16 million-entry comparisons. The [thin sibling package](evidence/blood-parity/rule-checked-leaves/simple-thin/)
+passed 192 fd comparisons and won 65 of 72 warm, 57 of 72 cold and all
+16 million-entry comparisons. Neither passed the strict Blood gate.
+[Windows x64](evidence/blood-parity/rule-checked-leaves/factory/windows/)
+passed all 16 Find contracts, including directory replacement at descent.
+[Spec, ShipCheck and Eval](evidence/blood-parity/rule-checked-leaves/factory/)
+passed. Eval ran four checks on the checksum-verified `5b68a6f6` fat
+sibling package and verified its nine-file artifact manifest.
+
+The [paired Linux guest comparison](evidence/blood-parity/rule-checked-leaves/local/fat-layout-paired-rules-warm.json)
+used the downloaded `5b68a6f6` and `4ee01d01` fat sibling packages.
+The newer package won 15 of 24 comparisons against the prior one and
+17 of 24 against Blood v3. Both Kujo commands took less time than the
+prior package on both default Git-source rows. Blood still led those rows.
+
+Short byte wildcards and bounded, component-aware star sequences removed
+the [three remaining regex compilations](evidence/blood-parity/rule-checked-leaves/local/scoped-regex-selection.txt)
+observed while compiling the scoped source-tree parent rules. The final
+[standalone probe](evidence/blood-parity/rule-checked-leaves/local/fd-component-stars-probe-warm.json)
+reduced default Git-source allocation requests from 1,224 to 688 at one
+worker and from 1,626 to 821 at eight workers. Median wall time changed
+from 4.906 to 3.799 ms and from 7.282 to 6.735 ms, respectively. Blood v3
+took 3.414 and 5.105 ms. The probe passed 96 fd comparisons, 360 glob
+tests and 225 shared traversal tests. On Intel macOS, the same source
+passed 19 Find and six native grep contracts, including both Find
+confinement races. These results qualify the trial for hosted measurement.
