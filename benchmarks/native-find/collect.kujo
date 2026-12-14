@@ -1,0 +1,12 @@
+from std.find import collect
+
+let result := collect(["files"], {
+    "confined_to": ".",
+    "types": ["file"],
+    "metadata": true,
+    "sorted": true
+}, 2048)
+
+assert_equal(result["truncated"], false)
+assert_equal(len(result["events"]), 2048)
+print(to_json(result))

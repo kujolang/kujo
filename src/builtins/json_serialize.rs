@@ -146,6 +146,13 @@ impl Serialize for JsonView<'_> {
                 }
                 map.end()
             }
+            Value::FixedDict { keys, values } if keys.windows(2).all(|pair| pair[0] < pair[1]) => {
+                let mut map = serializer.serialize_map(Some(keys.len().min(values.len())))?;
+                for (key, value) in keys.iter().zip(values.iter()) {
+                    map.serialize_entry(key.as_ref(), &JsonView(value))?;
+                }
+                map.end()
+            }
             Value::FixedDict { keys, values } => {
                 let mut ordered = BTreeMap::new();
                 for (key, value) in keys.iter().zip(values.iter()) {
@@ -232,6 +239,11 @@ mod tests {
             values: vec![Value::Int(1), array, Value::Int(3)].into(),
         };
         assert_matches_owned(&fixed);
+        let ordered = Value::FixedDict {
+            keys: Arc::new(vec!["a".into(), "m".into(), "z".into()]),
+            values: vec![Value::Int(1), Value::Int(2)].into(),
+        };
+        assert_matches_owned(&ordered);
         let integers: IntDictMap =
             [(2, Value::Int(2)), (10, Value::Int(10)), (-1, Value::Null)].into_iter().collect();
         assert_matches_owned(&Value::IntDict(Arc::new(integers)));

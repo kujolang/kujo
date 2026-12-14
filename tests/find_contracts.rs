@@ -80,6 +80,14 @@ fn language_cursor_visitor_and_collection_are_capability_gated() {
         let first := next(cursor)
         assert_equal(first["kind"], "entry")
         assert_equal(first["metadata"]["size"], 4)
+        assert_equal(type(first), "dict")
+        mut changed := first
+        changed["metadata"]["size"] = 8
+        changed["extra"] = true
+        assert_equal(changed["metadata"]["size"], 8)
+        assert_equal(changed["extra"], true)
+        assert_equal(first["metadata"]["size"], 4)
+        assert_equal(has_key(first, "extra"), 0)
         assert_equal(next(cursor), null)
         close(cursor)
         let result := collect(["src"], {"extensions": ["rs"], "sorted": true}, 1)

@@ -99,6 +99,8 @@ jobs:
           rustc +1.96.0 -vV > qualification/rustc.txt
           cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd,search-rg \
             --test find_contracts --test search_cli_contracts --test search_native_contracts 2>&1 | tee qualification/linux-runtime.log
+          cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd \
+            --lib builtins::json_serialize::tests 2>&1 | tee qualification/json-runtime.log
           case "$FIND_BUILD_FEATURES" in
             release) printf '%s\n' --features find-fd > qualification/build-features.txt ;;
             historical) printf '%s\n' --no-default-features --features runtime-network,find-fd > qualification/build-features.txt ;;
@@ -151,6 +153,42 @@ jobs:
           )
           cmp qualification/find-vm.json qualification/find-interpreter.json
           jq -e '.events | any(.file_type == "file" and (.path | endswith("/source.kujo")))' qualification/find-vm.json
+      - name: Measure std.find result construction through both language engines
+        shell: bash
+        run: |
+          tools="$RUNNER_TEMP/native-find-tools"
+          fixture="$RUNNER_TEMP/native-find-collect"
+          mkdir -p "$fixture/files"
+          cp benchmarks/native-find/collect.kujo "$fixture/collect.kujo"
+          python3 - "$fixture/files" <<'PYTHON'
+          from pathlib import Path
+          import sys
+
+          directory = Path(sys.argv[1])
+          for index in range(2048):
+              (directory / f"entry-{index:04d}.txt").write_bytes(b"content\n")
+          PYTHON
+          for engine in vm interpreter; do
+            args=()
+            if [[ "$engine" == interpreter ]]; then args+=(--interpreter); fi
+            expected="$fixture/$engine-expected.json"
+            (
+              cd "$fixture"
+              "$RUNNER_TEMP/native-find-baseline/kujo" run "${args[@]}" --untrusted --allow-fs-read collect.kujo > "$expected"
+            )
+            jq -e '(.events | length) == 2048 and .truncated == false and all(.events[]; .metadata.size == 8)' "$expected"
+            sha256sum "$expected" >> qualification/collect-output.sha256
+            for round in {1..7}; do
+              order=(baseline candidate)
+              if (( round % 2 == 0 )); then order=(candidate baseline); fi
+              for revision in "${order[@]}"; do
+                "$tools/linux-measure" "$fixture" "$fixture/actual.json" "$RUNNER_TEMP/native-find-$revision/kujo" \
+                  run "${args[@]}" --untrusted --allow-fs-read collect.kujo \
+                  >> "qualification/collect-$engine-$revision.jsonl"
+                cmp "$expected" "$fixture/actual.json"
+              done
+            done
+          done
       - name: Verify and measure warm and cold output on the same fixtures
         shell: bash
         run: |

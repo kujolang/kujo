@@ -52,6 +52,13 @@ the same host with the same features. It records the features and hashes
 the exact executables. The strict acceptance score comes from the
 ordinary executables. The layout trials below are diagnostic evidence.
 
+The ordinary workflow also runs a separate `std.find` workload through
+the VM and interpreter. Each executable collects and serializes 2,048
+entries with metadata. The workflow alternates seven trials per baseline
+and candidate, checks full JSON output byte for byte, and stores the raw
+wall time, CPU time and memory samples. This measures language result
+construction and serialization independently of the CLI's Blood gate.
+
 Use the same pinned tree for the native, fd, bfd and platform find commands.
 The supplemental Linux bundle job also measures the kernel 6.12 release
 archive and the Kubernetes v1.32.0 Git checkout in warm and cold runs.

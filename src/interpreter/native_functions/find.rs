@@ -6,7 +6,7 @@ use crate::find::{
 };
 use std::{
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, LazyLock, Mutex, OnceLock},
     time::{Duration, SystemTime},
 };
 
@@ -52,6 +52,15 @@ const KEYS: &[&str] = &[
 
 fn dict<const N: usize>(entries: [(&str, Value); N]) -> Value {
     Value::dict(entries.into_iter().map(|(key, value)| (Arc::<str>::from(key), value)).collect())
+}
+
+fn record<const N: usize>(
+    keys: &OnceLock<Arc<Vec<Arc<str>>>>,
+    names: [&str; N],
+    values: [Value; N],
+) -> Value {
+    let keys = keys.get_or_init(|| Arc::new(names.into_iter().map(Arc::<str>::from).collect()));
+    Value::FixedDict { keys: keys.clone(), values: Arc::new(Vec::from(values)) }
 }
 
 fn diagnostic(code: &str, message: impl ToString, path: Value) -> Value {
@@ -278,26 +287,42 @@ fn diagnostic_value(error: Diagnostic) -> Value {
 }
 
 fn entry_value(entry: Entry) -> Value {
+    static ENTRY_KEYS: OnceLock<Arc<Vec<Arc<str>>>> = OnceLock::new();
+    static METADATA_KEYS: OnceLock<Arc<Vec<Arc<str>>>> = OnceLock::new();
+    static ENTRY_TAG: LazyLock<Value> = LazyLock::new(|| Value::str_ref("entry"));
+
     let metadata = entry.metadata.map_or(Value::Null, |meta| {
-        dict([
-            ("size", Value::Int(i64::try_from(meta.len()).unwrap_or(i64::MAX))),
-            ("readonly", Value::Bool(meta.permissions().readonly())),
-            (
-                "modified_unix_ms",
+        record(
+            &METADATA_KEYS,
+            ["modified_unix_ms", "readonly", "size"],
+            [
                 meta.modified()
                     .ok()
                     .map_or(Value::Null, |time| Value::Int(unix_millis(time.into_std()))),
-            ),
-        ])
+                Value::Bool(meta.permissions().readonly()),
+                Value::Int(i64::try_from(meta.len()).unwrap_or(i64::MAX)),
+            ],
+        )
     });
-    dict([
-        ("kind", Value::str_ref("entry")),
-        ("path", path_value(&entry.path)),
-        ("depth", Value::Int(entry.depth as i64)),
-        ("file_type", Value::str_ref(entry.kind.as_str())),
-        ("symlink", Value::Bool(entry.symlink)),
-        ("metadata", metadata),
-    ])
+    let path = match entry.path.into_os_string().into_string() {
+        Ok(path) => Value::str(path),
+        #[cfg(windows)]
+        Err(path) => path_value(Path::new(&path)),
+        #[cfg(not(windows))]
+        Err(path) => Value::bytes(path.into_encoded_bytes()),
+    };
+    record(
+        &ENTRY_KEYS,
+        ["depth", "file_type", "kind", "metadata", "path", "symlink"],
+        [
+            Value::Int(entry.depth as i64),
+            Value::str_ref(entry.kind.as_str()),
+            ENTRY_TAG.clone(),
+            metadata,
+            path,
+            Value::Bool(entry.symlink),
+        ],
+    )
 }
 
 fn visit(interp: &mut Interpreter, roots: &Value, options: &Value, callback: &Value) -> Value {

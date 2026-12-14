@@ -6,6 +6,7 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Reuse dictionary keys and move owned paths into `std.find` results. Serialize ordered, unique fixed dictionaries directly to JSON.
 - Reduce Native Find's Linux traversal overhead by batching worker wakeups, reusing parent descriptors for inline directory opens, and streaming matching leaves while ignore rules are active.
 - Evaluate short ignore-rule wildcards directly on path bytes and reuse ancestor repository marker checks in the shared Find and grep walker.
 - Defer global Git ignore reads until Native Find reaches a repository in single-root searches that require Git.
