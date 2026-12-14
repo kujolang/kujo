@@ -185,10 +185,14 @@ hyphenation = { path = "vendor/hyphenation-0.8.4" }
 web_atoms = { path = "vendor/web_atoms-0.2.6" }
 # Store Unicode simple case folding keys as offsets into static data.
 regex-syntax = { path = "vendor/regex-syntax-0.8.11" }
+# Defer tracing callsite metadata until the callsite is used.
+tracing = { path = "vendor/tracing-0.1.44" }
+tracing-core = { path = "vendor/tracing-core-0.1.36" }
 
 [dev-dependencies]
 criterion = "0.5"
 jsonschema = { version = "0.18", default-features = false, features = ["draft202012"] }
+tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 
 [[example]]
 name = "jit_microbenchmark"

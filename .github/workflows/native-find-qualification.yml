@@ -33,6 +33,9 @@ on:
       - 'vendor/ignore-*/**'
       - 'vendor/regex-syntax-*/**'
       - 'vendor/web_atoms-*/**'
+      - 'vendor/tracing-*/**'
+      - 'vendor/tracing-core-*/**'
+      - 'tests/tracing_metadata.rs'
 
 permissions:
   contents: read
@@ -118,6 +121,9 @@ jobs:
             2>&1 | tee qualification/builtin-registry-runtime.log
           cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd \
             --lib find::regex_suffix::tests 2>&1 | tee qualification/find-regex-runtime.log
+          cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd \
+            --test tracing_metadata \
+            2>&1 | tee qualification/tracing-metadata-runtime.log
           cargo +1.96.0 test --color never --locked -p regex-syntax -p web_atoms --lib \
             2>&1 | tee qualification/packed-runtime-tables.log
           cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network \
@@ -270,14 +276,18 @@ jobs:
         run: |
           reset="$RUNNER_TEMP/native-find-tools/cold-filesystem-cache"
           candidate="$RUNNER_TEMP/native-find-candidate"
+          baseline="$RUNNER_TEMP/native-find-baseline"
           blood="$RUNNER_TEMP/native-find-tools/bfd"
-          for tool in kujo kujo-fd bfd; do
+          for tool in kujo kujo-fd baseline-kujo baseline-kujo-fd bfd; do
             case "$tool" in
               kujo) command=("$candidate/kujo" find --version) ;;
               kujo-fd) command=("$candidate/fd" --version) ;;
+              baseline-kujo) command=("$baseline/kujo" find --version) ;;
+              baseline-kujo-fd) command=("$baseline/fd" --version) ;;
               bfd) command=("$blood" --version) ;;
             esac
             {
+              sha256sum "${command[0]}"
               readelf -lW -dW -SW "${command[0]}"
               for cache in cold warm; do
                 if [ "$cache" = cold ]; then "$reset"; fi
