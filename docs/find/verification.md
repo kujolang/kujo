@@ -790,6 +790,25 @@ The [hosted Windows run](evidence/blood-parity/deferred-global-rules/windows-run
 passed all 15 Find contracts, including nested global Git rules and confined
 directory replacement.
 
+The [hosted Linux run](evidence/blood-parity/deferred-global-rules/hosted-linux/)
+passed 20 Find and 23 grep contracts. Its ordinary release binaries won
+19 of 72 warm, three of 72 cold and 14 of 16 warm million-entry
+comparisons. The runner dropped the Linux filesystem cache before each cold
+sample. Output checks passed and the strict Blood gate failed.
+
+### Same-package Linux runtime experiment
+
+The packed candidate's embedded runtime pays to copy and relocate its
+image when a command needs it. A local Linux x64 prototype mapped matching
+runtime images installed alongside the launcher. It verified identical
+output for help, grep, VM and interpreter commands and matching grep
+failure statuses. The [13-sample run](evidence/blood-parity/sibling-runtime/local-runtime-probe.json)
+measured ordinary, embedded and sibling `kujo run --help` at 7.83, 50.46
+and 9.71 ms respectively. The corresponding medians for native grep were
+7.35, 11.61 and 5.10 ms. This prototype measured runtime dispatch and
+does not count toward the Blood gate. The experimental workflow includes
+the companion libraries in its checksum and size manifests.
+
 ### Profile-guided code generation
 
 A Linux x64 standalone probe compiled the native Find modules directly.
