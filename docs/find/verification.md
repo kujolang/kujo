@@ -1373,3 +1373,12 @@ seven of 72 cold, and 14 of 16 million-entry rows. The prior Kujo executable
 pair won 42 of 160 against Blood on that run. The strict gate remained open.
 [Same-host reports and samples](evidence/ordinary-runtime/records-historical/).
 [Hosted run](https://github.com/kujolang/kujo/actions/runs/49300346339).
+
+The first [default-release control run](evidence/ordinary-runtime/release-baseline/)
+built identical candidate and baseline binaries: SHA-256 matched for
+both `kujo` and `fd`. The two arms won 37 and 42 of 160 comparisons
+against Blood on one host. The 52-win historical result used the narrower
+qualification feature set. Warm `kujo find --version` took 1.426 ms,
+standalone `fd` took 0.697 ms, and Blood took 0.623 ms. The loader probe
+counted 89,697 relative relocations for full Kujo, 11,398 for standalone
+`fd`, and 1,205 for Blood. [Hosted control](https://github.com/kujolang/kujo/actions/runs/49299588343).
