@@ -1383,20 +1383,20 @@ fn search_source(
                             } else {
                                 &[terminator]
                             };
-                            // Plain output does not report byte statistics.
-                            // Keep only the state used for publishing the spool.
-                            let out = &mut *printer.out.out;
                             if prefix.is_empty() {
-                                out.write_all(record.bytes)?;
-                                if !end.is_empty() {
-                                    out.write_all(end)?;
-                                }
-                            } else if end.is_empty() {
-                                out.write_record([prefix, record.bytes])?;
+                                printer.out.write_all(record.bytes)?;
+                                printer.out.write_all(end)?;
                             } else {
-                                out.write_record([prefix, record.bytes, end])?;
+                                // This formatter only needs to know if it printed.
+                                // Use the same underlying record writer as the counter.
+                                let out = &mut *printer.out.out;
+                                if end.is_empty() {
+                                    out.write_record([prefix, record.bytes])?;
+                                } else {
+                                    out.write_record([prefix, record.bytes, end])?;
+                                }
+                                plain_printed = true;
                             }
-                            plain_printed = true;
                         }
                         Ok(Continue(()))
                     };
