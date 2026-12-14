@@ -2214,7 +2214,19 @@ impl<'s> Worker<'s> {
     /// skipped by the ignore matcher.
     fn run(mut self) {
         while let Some(work) = self.get_work() {
-            if let WalkState::Quit = self.run_one(work) {
+            #[cfg(target_os = "linux")]
+            let pending = match &self.stack {
+                WorkerStack::Serial(stack) if self.leaf_parts => Some(stack.len()),
+                _ => None,
+            };
+            let state = self.run_one(work);
+            #[cfg(target_os = "linux")]
+            if let (Some(pending), WorkerStack::Serial(stack)) = (pending, &mut self.stack) {
+                // Consume sibling directories in the filesystem's enumeration
+                // order while keeping a bounded depth-first stack.
+                stack[pending..].reverse();
+            }
+            if state.is_quit() {
                 self.quit_now();
             }
         }
