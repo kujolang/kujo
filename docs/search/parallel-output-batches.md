@@ -26,7 +26,7 @@ The combined candidate was rejected for promotion. It reduced process CPU
 slightly in the benchmark's real-repository match output, but its median wall
 time was effectively unchanged, and it lost three Blood comparisons on the
 same runner. The parallel output change was reverted in `c847a8f3`. The
-short filename matcher proceeds to separate qualification.
+[isolated short filename trial](short-literal-file-listing.md) was also reverted after qualification.
 
 ## Changes under test
 

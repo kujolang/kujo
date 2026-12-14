@@ -1,0 +1,1941 @@
+{
+  "profiles": {
+    "large-literal": {
+      "record_sha256": "2115cdb6bfcfb008eb2bab2bb79347cb064a48e4e7c4115ccbe4469c787bb6c4",
+      "output_bytes": 3,
+      "samples": {
+        "prior-kujo-rg": [
+          {
+            "wall_ns": 3659220,
+            "user_seconds": 0.000874,
+            "system_seconds": 0.0026219999999999998,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3595090,
+            "user_seconds": 0.00114,
+            "system_seconds": 0.002281,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3545337,
+            "user_seconds": 0.001124,
+            "system_seconds": 0.002248,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3549294,
+            "user_seconds": 0.0011279999999999999,
+            "system_seconds": 0.0022559999999999998,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3752255,
+            "user_seconds": 0.0,
+            "system_seconds": 0.00356,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3777061,
+            "user_seconds": 0.0,
+            "system_seconds": 0.003584,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3594028,
+            "user_seconds": 0.001143,
+            "system_seconds": 0.002287,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3494131,
+            "user_seconds": 0.0,
+            "system_seconds": 0.003333,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3834469,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0035399999999999997,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 5004265,
+            "user_seconds": 0.0,
+            "system_seconds": 0.003987,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4861471,
+            "user_seconds": 0.001156,
+            "system_seconds": 0.003469,
+            "exit_status": 0
+          }
+        ],
+        "kujo-rg": [
+          {
+            "wall_ns": 3823588,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0036249999999999998,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3599269,
+            "user_seconds": 0.001709,
+            "system_seconds": 0.001709,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3432566,
+            "user_seconds": 0.001081,
+            "system_seconds": 0.002162,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3648500,
+            "user_seconds": 0.000864,
+            "system_seconds": 0.002594,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3767442,
+            "user_seconds": 0.0011949999999999999,
+            "system_seconds": 0.002391,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3632450,
+            "user_seconds": 0.0008619999999999999,
+            "system_seconds": 0.002587,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3603256,
+            "user_seconds": 0.0,
+            "system_seconds": 0.003404,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3563501,
+            "user_seconds": 0.001126,
+            "system_seconds": 0.002253,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3909098,
+            "user_seconds": 0.000891,
+            "system_seconds": 0.002675,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4221824,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0035329999999999997,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4599403,
+            "user_seconds": 0.0,
+            "system_seconds": 0.00435,
+            "exit_status": 0
+          }
+        ],
+        "bgrep": [
+          {
+            "wall_ns": 3679043,
+            "user_seconds": 0.00116,
+            "system_seconds": 0.0023209999999999997,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3670381,
+            "user_seconds": 0.0,
+            "system_seconds": 0.003499,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4011971,
+            "user_seconds": 0.001176,
+            "system_seconds": 0.002352,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3834418,
+            "user_seconds": 0.001196,
+            "system_seconds": 0.002392,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3649803,
+            "user_seconds": 0.0,
+            "system_seconds": 0.003456,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3809892,
+            "user_seconds": 0.000905,
+            "system_seconds": 0.0027159999999999997,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3573229,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0034149999999999996,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3500052,
+            "user_seconds": 0.002222,
+            "system_seconds": 0.001111,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3743498,
+            "user_seconds": 0.001795,
+            "system_seconds": 0.001795,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3729712,
+            "user_seconds": 0.0008889999999999999,
+            "system_seconds": 0.002668,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3851820,
+            "user_seconds": 0.001834,
+            "system_seconds": 0.001834,
+            "exit_status": 0
+          }
+        ]
+      }
+    },
+    "tree-one-thread": {
+      "record_sha256": "ee6ed31cf58a3dcccbe8774d73f44a635cebf397a64504eb784205482f4a0602",
+      "output_bytes": 11712,
+      "samples": {
+        "prior-kujo-rg": [
+          {
+            "wall_ns": 3195482,
+            "user_seconds": 0.001015,
+            "system_seconds": 0.002031,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3154906,
+            "user_seconds": 0.00099,
+            "system_seconds": 0.001981,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3172048,
+            "user_seconds": 0.001,
+            "system_seconds": 0.002,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3216531,
+            "user_seconds": 0.000996,
+            "system_seconds": 0.001993,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3173070,
+            "user_seconds": 0.0020009999999999997,
+            "system_seconds": 0.001,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3193338,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0029939999999999997,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3258410,
+            "user_seconds": 0.0,
+            "system_seconds": 0.003094,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3213486,
+            "user_seconds": 0.0007549999999999999,
+            "system_seconds": 0.002265,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3246507,
+            "user_seconds": 0.001004,
+            "system_seconds": 0.002008,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3273117,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0030989999999999998,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3222823,
+            "user_seconds": 0.001006,
+            "system_seconds": 0.002013,
+            "exit_status": 0
+          }
+        ],
+        "kujo-rg": [
+          {
+            "wall_ns": 3139477,
+            "user_seconds": 0.0019909999999999997,
+            "system_seconds": 0.000995,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3157851,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002995,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 5684602,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002983,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3152692,
+            "user_seconds": 0.002008,
+            "system_seconds": 0.001004,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3207665,
+            "user_seconds": 0.000758,
+            "system_seconds": 0.002276,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3189330,
+            "user_seconds": 0.0010019999999999999,
+            "system_seconds": 0.0020039999999999997,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3107187,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002956,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3132705,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002985,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3194720,
+            "user_seconds": 0.000997,
+            "system_seconds": 0.001994,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3119570,
+            "user_seconds": 0.0009939999999999999,
+            "system_seconds": 0.0019879999999999997,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3209739,
+            "user_seconds": 0.0,
+            "system_seconds": 0.003029,
+            "exit_status": 0
+          }
+        ],
+        "bgrep": [
+          {
+            "wall_ns": 2941386,
+            "user_seconds": 0.000935,
+            "system_seconds": 0.00187,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2944682,
+            "user_seconds": 0.0018579999999999998,
+            "system_seconds": 0.0009289999999999999,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2951014,
+            "user_seconds": 0.0018679999999999999,
+            "system_seconds": 0.0009339999999999999,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2927571,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002796,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2887926,
+            "user_seconds": 0.0009199999999999999,
+            "system_seconds": 0.0018399999999999998,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2915899,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0027489999999999997,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2936528,
+            "user_seconds": 0.000928,
+            "system_seconds": 0.001856,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2980660,
+            "user_seconds": 0.000919,
+            "system_seconds": 0.001838,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3123608,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002803,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3003873,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002755,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3043656,
+            "user_seconds": 0.0009599999999999999,
+            "system_seconds": 0.001921,
+            "exit_status": 0
+          }
+        ]
+      }
+    },
+    "tree-four-threads": {
+      "record_sha256": "ee6ed31cf58a3dcccbe8774d73f44a635cebf397a64504eb784205482f4a0602",
+      "output_bytes": 11712,
+      "samples": {
+        "prior-kujo-rg": [
+          {
+            "wall_ns": 2581382,
+            "user_seconds": 0.0,
+            "system_seconds": 0.004574,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2555384,
+            "user_seconds": 0.003718,
+            "system_seconds": 0.0009289999999999999,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2528734,
+            "user_seconds": 0.002777,
+            "system_seconds": 0.001851,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2528323,
+            "user_seconds": 0.0009239999999999999,
+            "system_seconds": 0.0036969999999999998,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2483630,
+            "user_seconds": 0.0,
+            "system_seconds": 0.004572,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2904147,
+            "user_seconds": 0.000932,
+            "system_seconds": 0.0037289999999999997,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2704923,
+            "user_seconds": 0.001589,
+            "system_seconds": 0.003178,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2614404,
+            "user_seconds": 0.0,
+            "system_seconds": 0.004774,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2533673,
+            "user_seconds": 0.001155,
+            "system_seconds": 0.003467,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3870796,
+            "user_seconds": 0.0,
+            "system_seconds": 0.004684,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2619323,
+            "user_seconds": 0.0028469999999999997,
+            "system_seconds": 0.001898,
+            "exit_status": 0
+          }
+        ],
+        "kujo-rg": [
+          {
+            "wall_ns": 2548060,
+            "user_seconds": 0.000928,
+            "system_seconds": 0.003714,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2564951,
+            "user_seconds": 0.001161,
+            "system_seconds": 0.003485,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2521661,
+            "user_seconds": 0.0018479999999999998,
+            "system_seconds": 0.0027719999999999997,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2591448,
+            "user_seconds": 0.0034839999999999997,
+            "system_seconds": 0.001161,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2527552,
+            "user_seconds": 0.001137,
+            "system_seconds": 0.003413,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2481735,
+            "user_seconds": 0.0009199999999999999,
+            "system_seconds": 0.003681,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2527962,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0045449999999999996,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2711406,
+            "user_seconds": 0.000977,
+            "system_seconds": 0.003909,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2539073,
+            "user_seconds": 0.0018709999999999998,
+            "system_seconds": 0.002807,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2530377,
+            "user_seconds": 0.0,
+            "system_seconds": 0.004677,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2632217,
+            "user_seconds": 0.001911,
+            "system_seconds": 0.0028669999999999998,
+            "exit_status": 0
+          }
+        ],
+        "bgrep": [
+          {
+            "wall_ns": 2632828,
+            "user_seconds": 0.0,
+            "system_seconds": 0.004364,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2614784,
+            "user_seconds": 0.001442,
+            "system_seconds": 0.002884,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2673726,
+            "user_seconds": 0.001116,
+            "system_seconds": 0.0033499999999999997,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2618121,
+            "user_seconds": 0.000883,
+            "system_seconds": 0.0035329999999999997,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2589668,
+            "user_seconds": 0.000887,
+            "system_seconds": 0.0035499999999999998,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2595839,
+            "user_seconds": 0.001447,
+            "system_seconds": 0.002895,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2607250,
+            "user_seconds": 0.000877,
+            "system_seconds": 0.0035099999999999997,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2614013,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0044069999999999995,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2672172,
+            "user_seconds": 0.002986,
+            "system_seconds": 0.001493,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 8018129,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0043749999999999995,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2568047,
+            "user_seconds": 0.0,
+            "system_seconds": 0.004384,
+            "exit_status": 0
+          }
+        ]
+      }
+    },
+    "tree-sparse-one-thread": {
+      "record_sha256": "9b4883996d8d9e0a48cf4bca67ac4b700d2f65af11644d73df31e5c32b49859f",
+      "output_bytes": 2304,
+      "samples": {
+        "prior-kujo-rg": [
+          {
+            "wall_ns": 11341461,
+            "user_seconds": 0.0,
+            "system_seconds": 0.01117,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 11560512,
+            "user_seconds": 0.00207,
+            "system_seconds": 0.009319,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 11738965,
+            "user_seconds": 0.00413,
+            "system_seconds": 0.007228,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 11872455,
+            "user_seconds": 0.0029089999999999997,
+            "system_seconds": 0.008728999999999999,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 11619823,
+            "user_seconds": 0.0019,
+            "system_seconds": 0.009504,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 11990235,
+            "user_seconds": 0.002954,
+            "system_seconds": 0.008863,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 11659306,
+            "user_seconds": 0.001906,
+            "system_seconds": 0.009533,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 11782387,
+            "user_seconds": 0.003162,
+            "system_seconds": 0.008433999999999999,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 11686557,
+            "user_seconds": 0.001918,
+            "system_seconds": 0.009592999999999999,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 11457148,
+            "user_seconds": 0.0,
+            "system_seconds": 0.011307,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 11466605,
+            "user_seconds": 0.0018809999999999999,
+            "system_seconds": 0.009406,
+            "exit_status": 0
+          }
+        ],
+        "kujo-rg": [
+          {
+            "wall_ns": 11393228,
+            "user_seconds": 0.00306,
+            "system_seconds": 0.008159999999999999,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 11386265,
+            "user_seconds": 0.0046619999999999995,
+            "system_seconds": 0.006527,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 11566673,
+            "user_seconds": 0.00308,
+            "system_seconds": 0.008213,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 11743604,
+            "user_seconds": 0.004807,
+            "system_seconds": 0.006731,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 11544962,
+            "user_seconds": 0.006201,
+            "system_seconds": 0.005168,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 11594946,
+            "user_seconds": 0.0018969999999999998,
+            "system_seconds": 0.009488,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 12069454,
+            "user_seconds": 0.002959,
+            "system_seconds": 0.008877,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 11572042,
+            "user_seconds": 0.0028569999999999997,
+            "system_seconds": 0.008572,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 11800891,
+            "user_seconds": 0.0058059999999999995,
+            "system_seconds": 0.0058059999999999995,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 11592811,
+            "user_seconds": 0.005189,
+            "system_seconds": 0.006227,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 11513583,
+            "user_seconds": 0.0041329999999999995,
+            "system_seconds": 0.007234,
+            "exit_status": 0
+          }
+        ],
+        "bgrep": [
+          {
+            "wall_ns": 10452077,
+            "user_seconds": 0.003074,
+            "system_seconds": 0.007174,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 10274784,
+            "user_seconds": 0.004051,
+            "system_seconds": 0.006076,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 10865290,
+            "user_seconds": 0.0019329999999999998,
+            "system_seconds": 0.0087,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 10369873,
+            "user_seconds": 0.007121,
+            "system_seconds": 0.003052,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 10693085,
+            "user_seconds": 0.0031579999999999998,
+            "system_seconds": 0.00737,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 10280605,
+            "user_seconds": 0.003039,
+            "system_seconds": 0.007091999999999999,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 26136127,
+            "user_seconds": 0.001013,
+            "system_seconds": 0.010136,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 10682107,
+            "user_seconds": 0.001898,
+            "system_seconds": 0.008544,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 10409867,
+            "user_seconds": 0.001024,
+            "system_seconds": 0.009219,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 10396863,
+            "user_seconds": 0.007174,
+            "system_seconds": 0.003074,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 10288570,
+            "user_seconds": 0.002021,
+            "system_seconds": 0.008085,
+            "exit_status": 0
+          }
+        ]
+      }
+    },
+    "tree-sparse-file-list": {
+      "record_sha256": "9ba1105146baf4402c798771ff1cd7198b696eddcb8d26a606ce710cf56b57d0",
+      "output_bytes": 92160,
+      "samples": {
+        "prior-kujo-rg": [
+          {
+            "wall_ns": 2494450,
+            "user_seconds": 0.001119,
+            "system_seconds": 0.003359,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2459044,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0044199999999999995,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2574379,
+            "user_seconds": 0.003029,
+            "system_seconds": 0.001514,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2453673,
+            "user_seconds": 0.0,
+            "system_seconds": 0.004372,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2510740,
+            "user_seconds": 0.001089,
+            "system_seconds": 0.0032679999999999996,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2474812,
+            "user_seconds": 0.00266,
+            "system_seconds": 0.0017729999999999998,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2456830,
+            "user_seconds": 0.0,
+            "system_seconds": 0.004465,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2483860,
+            "user_seconds": 0.0035399999999999997,
+            "system_seconds": 0.0008849999999999999,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2454324,
+            "user_seconds": 0.001772,
+            "system_seconds": 0.0026579999999999998,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2465917,
+            "user_seconds": 0.0026839999999999998,
+            "system_seconds": 0.001789,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2481596,
+            "user_seconds": 0.0009,
+            "system_seconds": 0.003603,
+            "exit_status": 0
+          }
+        ],
+        "kujo-rg": [
+          {
+            "wall_ns": 2549693,
+            "user_seconds": 0.002732,
+            "system_seconds": 0.001821,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2405464,
+            "user_seconds": 0.002843,
+            "system_seconds": 0.001421,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2571623,
+            "user_seconds": 0.001144,
+            "system_seconds": 0.003433,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2460005,
+            "user_seconds": 0.0,
+            "system_seconds": 0.004402,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2509097,
+            "user_seconds": 0.001795,
+            "system_seconds": 0.002692,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2460446,
+            "user_seconds": 0.001437,
+            "system_seconds": 0.002874,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2611078,
+            "user_seconds": 0.0,
+            "system_seconds": 0.004467,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2546827,
+            "user_seconds": 0.001812,
+            "system_seconds": 0.002719,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2457109,
+            "user_seconds": 0.0,
+            "system_seconds": 0.004383,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2418217,
+            "user_seconds": 0.002659,
+            "system_seconds": 0.001772,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2452901,
+            "user_seconds": 0.0014559999999999998,
+            "system_seconds": 0.0029119999999999997,
+            "exit_status": 0
+          }
+        ],
+        "bgrep": [
+          {
+            "wall_ns": 2571804,
+            "user_seconds": 0.001433,
+            "system_seconds": 0.0028669999999999998,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4970181,
+            "user_seconds": 0.0,
+            "system_seconds": 0.004314999999999999,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2605577,
+            "user_seconds": 0.0026049999999999997,
+            "system_seconds": 0.001736,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2578136,
+            "user_seconds": 0.001081,
+            "system_seconds": 0.003244,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2602175,
+            "user_seconds": 0.0017519999999999999,
+            "system_seconds": 0.0026279999999999997,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2632839,
+            "user_seconds": 0.001727,
+            "system_seconds": 0.002591,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2617931,
+            "user_seconds": 0.00327,
+            "system_seconds": 0.00109,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2591949,
+            "user_seconds": 0.0017319999999999998,
+            "system_seconds": 0.002598,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2598114,
+            "user_seconds": 0.001085,
+            "system_seconds": 0.0032559999999999998,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2593625,
+            "user_seconds": 0.0,
+            "system_seconds": 0.004235,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2608934,
+            "user_seconds": 0.0,
+            "system_seconds": 0.004281,
+            "exit_status": 0
+          }
+        ]
+      }
+    },
+    "repo-fn-output": {
+      "record_sha256": "204b600fbbc5668f67390071e64881953de91d48c395b8ca685994ae1706fda3",
+      "output_bytes": 593435,
+      "samples": {
+        "prior-kujo-rg": [
+          {
+            "wall_ns": 4145460,
+            "user_seconds": 0.000944,
+            "system_seconds": 0.007558,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4365292,
+            "user_seconds": 0.003997,
+            "system_seconds": 0.004796,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4417478,
+            "user_seconds": 0.001759,
+            "system_seconds": 0.007038,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4574700,
+            "user_seconds": 0.0016359999999999999,
+            "system_seconds": 0.007364,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 11983810,
+            "user_seconds": 0.005924,
+            "system_seconds": 0.002962,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4225787,
+            "user_seconds": 0.002575,
+            "system_seconds": 0.0060079999999999995,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4287153,
+            "user_seconds": 0.003247,
+            "system_seconds": 0.005411,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4543715,
+            "user_seconds": 0.0038689999999999996,
+            "system_seconds": 0.0051589999999999995,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4193427,
+            "user_seconds": 0.0048519999999999995,
+            "system_seconds": 0.003639,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4246429,
+            "user_seconds": 0.004301,
+            "system_seconds": 0.004301,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4149866,
+            "user_seconds": 0.002401,
+            "system_seconds": 0.006003,
+            "exit_status": 0
+          }
+        ],
+        "kujo-rg": [
+          {
+            "wall_ns": 4295678,
+            "user_seconds": 0.004404,
+            "system_seconds": 0.004404,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4550301,
+            "user_seconds": 0.001192,
+            "system_seconds": 0.007154,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4533256,
+            "user_seconds": 0.00365,
+            "system_seconds": 0.005475,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4416416,
+            "user_seconds": 0.0037849999999999997,
+            "system_seconds": 0.005046,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4324603,
+            "user_seconds": 0.002192,
+            "system_seconds": 0.0065769999999999995,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4233543,
+            "user_seconds": 0.0025989999999999997,
+            "system_seconds": 0.006065,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4367714,
+            "user_seconds": 0.004771,
+            "system_seconds": 0.0039759999999999995,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4239243,
+            "user_seconds": 0.003477,
+            "system_seconds": 0.005215,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4381150,
+            "user_seconds": 0.003277,
+            "system_seconds": 0.005462,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4278707,
+            "user_seconds": 0.0048389999999999996,
+            "system_seconds": 0.003871,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4258740,
+            "user_seconds": 0.0034649999999999998,
+            "system_seconds": 0.0051979999999999995,
+            "exit_status": 0
+          }
+        ],
+        "bgrep": [
+          {
+            "wall_ns": 4881371,
+            "user_seconds": 0.000856,
+            "system_seconds": 0.007711999999999999,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4266667,
+            "user_seconds": 0.001166,
+            "system_seconds": 0.006997,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4596264,
+            "user_seconds": 0.0036929999999999997,
+            "system_seconds": 0.0049239999999999996,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4469696,
+            "user_seconds": 0.001929,
+            "system_seconds": 0.006754,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4270912,
+            "user_seconds": 0.002326,
+            "system_seconds": 0.005814,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4581827,
+            "user_seconds": 0.001072,
+            "system_seconds": 0.0075049999999999995,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4403371,
+            "user_seconds": 0.0015279999999999998,
+            "system_seconds": 0.006876999999999999,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4270051,
+            "user_seconds": 0.002708,
+            "system_seconds": 0.005416,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4196192,
+            "user_seconds": 0.001142,
+            "system_seconds": 0.006856,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4173971,
+            "user_seconds": 0.0034149999999999996,
+            "system_seconds": 0.004554,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4330565,
+            "user_seconds": 0.003011,
+            "system_seconds": 0.005019,
+            "exit_status": 0
+          }
+        ]
+      }
+    },
+    "repo-fn-file-list": {
+      "record_sha256": "80b2c4d14f2a165a36c9ff51908cdfa064b68e7d4033e9c21027024788854673",
+      "output_bytes": 8840,
+      "samples": {
+        "prior-kujo-rg": [
+          {
+            "wall_ns": 2910337,
+            "user_seconds": 0.004043,
+            "system_seconds": 0.00101,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2978134,
+            "user_seconds": 0.0008719999999999999,
+            "system_seconds": 0.004363,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2907121,
+            "user_seconds": 0.002009,
+            "system_seconds": 0.0030139999999999998,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2974878,
+            "user_seconds": 0.001039,
+            "system_seconds": 0.004157,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2970500,
+            "user_seconds": 0.003106,
+            "system_seconds": 0.00207,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2897483,
+            "user_seconds": 0.0,
+            "system_seconds": 0.005007,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2954009,
+            "user_seconds": 0.0033829999999999997,
+            "system_seconds": 0.001691,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3051512,
+            "user_seconds": 0.0008669999999999999,
+            "system_seconds": 0.004337,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2992261,
+            "user_seconds": 0.0,
+            "system_seconds": 0.004961999999999999,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2933220,
+            "user_seconds": 0.003067,
+            "system_seconds": 0.002044,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2988664,
+            "user_seconds": 0.0,
+            "system_seconds": 0.005076,
+            "exit_status": 0
+          }
+        ],
+        "kujo-rg": [
+          {
+            "wall_ns": 2928801,
+            "user_seconds": 0.00101,
+            "system_seconds": 0.004042,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3018009,
+            "user_seconds": 0.0031379999999999997,
+            "system_seconds": 0.002092,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2894607,
+            "user_seconds": 0.0,
+            "system_seconds": 0.00498,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2979176,
+            "user_seconds": 0.001024,
+            "system_seconds": 0.004098,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3083291,
+            "user_seconds": 0.003209,
+            "system_seconds": 0.002139,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2911028,
+            "user_seconds": 0.002534,
+            "system_seconds": 0.002534,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3093831,
+            "user_seconds": 0.003575,
+            "system_seconds": 0.001787,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 9059437,
+            "user_seconds": 0.0013499999999999999,
+            "system_seconds": 0.004051,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2920325,
+            "user_seconds": 0.000842,
+            "system_seconds": 0.004213,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3100113,
+            "user_seconds": 0.0,
+            "system_seconds": 0.005297,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2927940,
+            "user_seconds": 0.001027,
+            "system_seconds": 0.004111,
+            "exit_status": 0
+          }
+        ],
+        "bgrep": [
+          {
+            "wall_ns": 2863018,
+            "user_seconds": 0.001921,
+            "system_seconds": 0.002882,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3075877,
+            "user_seconds": 0.0,
+            "system_seconds": 0.005059999999999999,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2915006,
+            "user_seconds": 0.0032099999999999997,
+            "system_seconds": 0.0016049999999999999,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3013039,
+            "user_seconds": 0.0009939999999999999,
+            "system_seconds": 0.0039759999999999995,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2975489,
+            "user_seconds": 0.000821,
+            "system_seconds": 0.004105999999999999,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3663331,
+            "user_seconds": 0.001036,
+            "system_seconds": 0.003109,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2896140,
+            "user_seconds": 0.001186,
+            "system_seconds": 0.0035589999999999997,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 7174573,
+            "user_seconds": 0.0016849999999999999,
+            "system_seconds": 0.003371,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3000896,
+            "user_seconds": 0.001622,
+            "system_seconds": 0.003244,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3206182,
+            "user_seconds": 0.000703,
+            "system_seconds": 0.004219,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3015584,
+            "user_seconds": 0.001937,
+            "system_seconds": 0.002905,
+            "exit_status": 0
+          }
+        ]
+      }
+    },
+    "tree-compressed-zstd": {
+      "record_sha256": "6fc8697ca91c13031d68aca816817c44fccfab92a95799e45990ab83dbccf198",
+      "output_bytes": 3200,
+      "samples": {
+        "prior-kujo-rg": [
+          {
+            "wall_ns": 2455924,
+            "user_seconds": 0.003222,
+            "system_seconds": 0.0008049999999999999,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2416219,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0038729999999999997,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2524932,
+            "user_seconds": 0.0026939999999999998,
+            "system_seconds": 0.0013469999999999999,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2557855,
+            "user_seconds": 0.0025009999999999998,
+            "system_seconds": 0.0016669999999999999,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2521687,
+            "user_seconds": 0.002473,
+            "system_seconds": 0.001648,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2552604,
+            "user_seconds": 0.001627,
+            "system_seconds": 0.00244,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2611826,
+            "user_seconds": 0.001059,
+            "system_seconds": 0.0031769999999999997,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2592290,
+            "user_seconds": 0.001704,
+            "system_seconds": 0.0025559999999999997,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2567974,
+            "user_seconds": 0.004238,
+            "system_seconds": 0.0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2677289,
+            "user_seconds": 0.0,
+            "system_seconds": 0.004219,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2885453,
+            "user_seconds": 0.002998,
+            "system_seconds": 0.001499,
+            "exit_status": 0
+          }
+        ],
+        "kujo-rg": [
+          {
+            "wall_ns": 2456674,
+            "user_seconds": 0.0007959999999999999,
+            "system_seconds": 0.003185,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2523430,
+            "user_seconds": 0.004013,
+            "system_seconds": 0.0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2472627,
+            "user_seconds": 0.0019509999999999998,
+            "system_seconds": 0.0019509999999999998,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2595515,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0040869999999999995,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2581599,
+            "user_seconds": 0.001364,
+            "system_seconds": 0.002729,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2649346,
+            "user_seconds": 0.001413,
+            "system_seconds": 0.002826,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2573013,
+            "user_seconds": 0.001691,
+            "system_seconds": 0.002536,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2700109,
+            "user_seconds": 0.0,
+            "system_seconds": 0.004314999999999999,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2608240,
+            "user_seconds": 0.001375,
+            "system_seconds": 0.002751,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2642945,
+            "user_seconds": 0.002522,
+            "system_seconds": 0.001681,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2725329,
+            "user_seconds": 0.0025889999999999997,
+            "system_seconds": 0.0017259999999999999,
+            "exit_status": 0
+          }
+        ],
+        "bgrep": [
+          {
+            "wall_ns": 2532126,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002369,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2561441,
+            "user_seconds": 0.000794,
+            "system_seconds": 0.001588,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2656771,
+            "user_seconds": 0.001173,
+            "system_seconds": 0.001173,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4253700,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0024879999999999998,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2677510,
+            "user_seconds": 0.000841,
+            "system_seconds": 0.001682,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2527918,
+            "user_seconds": 0.001193,
+            "system_seconds": 0.001193,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2677690,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002523,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2692217,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002533,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2623348,
+            "user_seconds": 0.001237,
+            "system_seconds": 0.001237,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2609091,
+            "user_seconds": 0.001223,
+            "system_seconds": 0.001223,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2698458,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002529,
+            "exit_status": 0
+          }
+        ]
+      }
+    },
+    "source-tree-file-list": {
+      "record_sha256": "6406d186505defaf89b8c23824b6f9b1add7b3cde40848b9ee38401a36adb5db",
+      "output_bytes": 190,
+      "samples": {
+        "prior-kujo-rg": [
+          {
+            "wall_ns": 3644496,
+            "user_seconds": 0.001162,
+            "system_seconds": 0.002324,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3811579,
+            "user_seconds": 0.001197,
+            "system_seconds": 0.002395,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3610401,
+            "user_seconds": 0.0008659999999999999,
+            "system_seconds": 0.002598,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3645187,
+            "user_seconds": 0.000869,
+            "system_seconds": 0.002607,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3621694,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0034549999999999997,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3667720,
+            "user_seconds": 0.001725,
+            "system_seconds": 0.001725,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3596917,
+            "user_seconds": 0.001144,
+            "system_seconds": 0.002288,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3674483,
+            "user_seconds": 0.001166,
+            "system_seconds": 0.002333,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3611394,
+            "user_seconds": 0.0,
+            "system_seconds": 0.003404,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3562943,
+            "user_seconds": 0.0011359999999999999,
+            "system_seconds": 0.0022719999999999997,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3568493,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0033889999999999997,
+            "exit_status": 0
+          }
+        ],
+        "kujo-rg": [
+          {
+            "wall_ns": 3844471,
+            "user_seconds": 0.0009159999999999999,
+            "system_seconds": 0.00275,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3745496,
+            "user_seconds": 0.000895,
+            "system_seconds": 0.002685,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3528007,
+            "user_seconds": 0.0,
+            "system_seconds": 0.003375,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3660666,
+            "user_seconds": 0.003449,
+            "system_seconds": 0.0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3631891,
+            "user_seconds": 0.001158,
+            "system_seconds": 0.002316,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3645147,
+            "user_seconds": 0.0,
+            "system_seconds": 0.003482,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3610692,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0034379999999999997,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3564315,
+            "user_seconds": 0.001134,
+            "system_seconds": 0.0022689999999999997,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3970949,
+            "user_seconds": 0.001168,
+            "system_seconds": 0.002336,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3616523,
+            "user_seconds": 0.002278,
+            "system_seconds": 0.001139,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3640047,
+            "user_seconds": 0.002281,
+            "system_seconds": 0.00114,
+            "exit_status": 0
+          }
+        ],
+        "bgrep": [
+          {
+            "wall_ns": 3649094,
+            "user_seconds": 0.001748,
+            "system_seconds": 0.001748,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 6594688,
+            "user_seconds": 0.0,
+            "system_seconds": 0.003462,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3815884,
+            "user_seconds": 0.001829,
+            "system_seconds": 0.001829,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3552543,
+            "user_seconds": 0.003362,
+            "system_seconds": 0.0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3643214,
+            "user_seconds": 0.002289,
+            "system_seconds": 0.001144,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3522477,
+            "user_seconds": 0.002221,
+            "system_seconds": 0.0011099999999999999,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3573282,
+            "user_seconds": 0.002242,
+            "system_seconds": 0.001121,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3570787,
+            "user_seconds": 0.00085,
+            "system_seconds": 0.002551,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3560788,
+            "user_seconds": 0.001691,
+            "system_seconds": 0.001691,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3543747,
+            "user_seconds": 0.002202,
+            "system_seconds": 0.001101,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3535982,
+            "user_seconds": 0.0,
+            "system_seconds": 0.003351,
+            "exit_status": 0
+          }
+        ]
+      }
+    }
+  },
+  "syscalls": {
+    "large-literal": {
+      "prior-kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 91.90    0.003914          14       269           pread64\n  1.13    0.000048           9         5           read\n  0.82    0.000035           5         6           mprotect\n  0.73    0.000031          15         2           munmap\n  0.73    0.000031           6         5           openat\n  0.70    0.000030           6         5           rt_sigaction\n  0.68    0.000029          29         1           write\n  0.52    0.000022           5         4           brk\n  0.45    0.000019           6         3           sigaltstack\n  0.35    0.000015           3         5           close\n  0.31    0.000013           1        13           mmap\n  0.28    0.000012           6         2           prlimit64\n  0.21    0.000009           9         1           statx\n  0.16    0.000007           7         1           poll\n  0.16    0.000007           7         1           getcwd\n  0.16    0.000007           7         1           sched_getaffinity\n  0.14    0.000006           6         1           fstat\n  0.14    0.000006           6         1         1 ioctl\n  0.14    0.000006           6         1           gettid\n  0.14    0.000006           1         4           newfstatat\n  0.14    0.000006           6         1           getrandom\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.004259          12       339         3 total\n",
+      "kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 80.86    0.003752          13       269           pread64\n  5.39    0.000250         250         1           execve\n  3.34    0.000155          11        13           mmap\n  1.51    0.000070          11         6           mprotect\n  1.29    0.000060          12         5           read\n  1.29    0.000060          12         5           openat\n  0.78    0.000036           7         5           close\n  0.73    0.000034           6         5           rt_sigaction\n  0.62    0.000029          14         2           munmap\n  0.58    0.000027           6         4           brk\n  0.54    0.000025           6         4           newfstatat\n  0.47    0.000022          22         1           write\n  0.39    0.000018           6         3           sigaltstack\n  0.26    0.000012           6         2           prlimit64\n  0.24    0.000011           5         2         1 arch_prctl\n  0.19    0.000009           9         1           statx\n  0.17    0.000008           8         1         1 access\n  0.15    0.000007           7         1           fstat\n  0.15    0.000007           7         1           poll\n  0.15    0.000007           7         1           getcwd\n  0.15    0.000007           7         1           sched_getaffinity\n  0.13    0.000006           6         1         1 ioctl\n  0.13    0.000006           6         1           gettid\n  0.13    0.000006           6         1           getrandom\n  0.13    0.000006           6         1           rseq\n  0.11    0.000005           5         1           set_tid_address\n  0.11    0.000005           5         1           set_robust_list\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.004640          13       339         3 total\n",
+      "bgrep": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ----------------\n 83.67    0.002203          31        70           read\n  3.34    0.000088           5        15           mmap\n  2.85    0.000075          15         5           mprotect\n  1.56    0.000041          13         3           munmap\n  1.56    0.000041           5         7           rt_sigaction\n  1.14    0.000030           6         5           brk\n  1.06    0.000028          14         2           madvise\n  0.91    0.000024           4         6           newfstatat\n  0.87    0.000023          23         1           write\n  0.46    0.000012           3         4           close\n  0.46    0.000012           6         2         2 ioctl\n  0.38    0.000010           2         4           openat\n  0.23    0.000006           6         1           uname\n  0.23    0.000006           6         1           sigaltstack\n  0.23    0.000006           3         2         1 arch_prctl\n  0.23    0.000006           6         1           set_robust_list\n  0.23    0.000006           6         1           prlimit64\n  0.23    0.000006           6         1           getrandom\n  0.19    0.000005           5         1           set_tid_address\n  0.19    0.000005           5         1           rseq\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n------ ----------- ----------- --------- --------- ----------------\n100.00    0.002633          18       139         4 total\n"
+    },
+    "tree-one-thread": {
+      "prior-kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 25.92    0.002322          10       214         2 openat\n 24.14    0.002163          11       196           pread64\n 19.43    0.001741           8       212           close\n 16.82    0.001507           7       192           fstat\n  3.87    0.000347          13        26           getdents64\n  1.99    0.000178           7        23        16 statx\n  1.52    0.000136          10        13           mmap\n  1.46    0.000131           7        18           newfstatat\n  1.02    0.000091          10         9           read\n  0.80    0.000072          12         6           mprotect\n  0.57    0.000051           8         6           brk\n  0.37    0.000033          33         1           write\n  0.37    0.000033          16         2           munmap\n  0.35    0.000031           6         5           rt_sigaction\n  0.25    0.000022           7         3           sigaltstack\n  0.23    0.000021           7         3         3 readlink\n  0.13    0.000012           6         2           prlimit64\n  0.08    0.000007           7         1           poll\n  0.08    0.000007           7         1           getcwd\n  0.08    0.000007           7         1           sched_getaffinity\n  0.08    0.000007           7         1           getrandom\n  0.07    0.000006           6         1         1 ioctl\n  0.07    0.000006           3         2         1 arch_prctl\n  0.07    0.000006           6         1           gettid\n  0.07    0.000006           6         1           set_tid_address\n  0.07    0.000006           6         1           rseq\n  0.06    0.000005           5         1           lseek\n  0.06    0.000005           5         1           set_robust_list\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.008959           9       945        24 total\n",
+      "kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 28.02    0.001767           8       214         2 openat\n 19.80    0.001249           6       196           pread64\n 19.77    0.001247           5       212           close\n 16.97    0.001070           5       192           fstat\n  4.20    0.000265          10        26           getdents64\n  2.55    0.000161           7        23        16 statx\n  1.52    0.000096           7        13           mmap\n  1.32    0.000083           4        18           newfstatat\n  1.19    0.000075           8         9           read\n  1.11    0.000070          11         6           mprotect\n  0.76    0.000048           8         6           brk\n  0.48    0.000030           6         5           rt_sigaction\n  0.40    0.000025           8         3           sigaltstack\n  0.33    0.000021           7         3         3 readlink\n  0.30    0.000019           9         2           munmap\n  0.21    0.000013           6         2           prlimit64\n  0.11    0.000007           7         1           poll\n  0.11    0.000007           7         1           getcwd\n  0.11    0.000007           7         1           sched_getaffinity\n  0.10    0.000006           6         1           lseek\n  0.10    0.000006           6         1         1 ioctl\n  0.10    0.000006           3         2         1 arch_prctl\n  0.10    0.000006           6         1           gettid\n  0.10    0.000006           6         1           set_tid_address\n  0.10    0.000006           6         1           set_robust_list\n  0.10    0.000006           6         1           getrandom\n  0.08    0.000005           5         1           rseq\n  0.00    0.000000           0         1           write\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.006307           6       945        24 total\n",
+      "bgrep": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 36.56    0.001720           7       228         7 openat\n 27.61    0.001299           6       198           read\n 26.06    0.001226           5       221           close\n  5.44    0.000256           9        26           getdents64\n  0.89    0.000042           4         9         2 newfstatat\n  0.74    0.000035          35         1           write\n  0.68    0.000032          16         2           madvise\n  0.45    0.000021           7         3         3 readlink\n  0.40    0.000019           6         3           munmap\n  0.30    0.000014           7         2           getcwd\n  0.28    0.000013           6         2         2 ioctl\n  0.17    0.000008           2         4           brk\n  0.15    0.000007           7         1           sched_getaffinity\n  0.13    0.000006           6         1           uname\n  0.13    0.000006           3         2           prlimit64\n  0.00    0.000000           0        15           mmap\n  0.00    0.000000           0         5           mprotect\n  0.00    0.000000           0         7           rt_sigaction\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           sigaltstack\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.004704           6       743        16 total\n"
+    },
+    "tree-four-threads": {
+      "prior-kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 23.68    0.007576          35       213         2 openat\n 19.11    0.006114          28       211           close\n 17.87    0.005718          29       192           fstat\n 17.17    0.005494          28       196           pread64\n  9.64    0.003084         128        24         3 futex\n  2.93    0.000937          36        26           getdents64\n  1.45    0.000463          25        18           mprotect\n  1.12    0.000358          21        17           newfstatat\n  1.01    0.000322          14        22           mmap\n  0.87    0.000279          13        21        16 statx\n  0.80    0.000255          21        12           sigaltstack\n  0.76    0.000244          30         8           munmap\n  0.72    0.000230          17        13           rt_sigprocmask\n  0.57    0.000183          61         3           clone3\n  0.36    0.000114          28         4           sched_getaffinity\n  0.33    0.000105          35         3           madvise\n  0.30    0.000095          10         9           read\n  0.28    0.000090          22         4           gettid\n  0.19    0.000060          15         4           set_robust_list\n  0.16    0.000050          16         3         3 readlink\n  0.15    0.000049           8         6           rt_sigaction\n  0.14    0.000045          11         4           rseq\n  0.10    0.000031           7         4           brk\n  0.08    0.000027          27         1           write\n  0.06    0.000019           9         2           prlimit64\n  0.04    0.000013          13         1           poll\n  0.03    0.000010          10         1           getcwd\n  0.03    0.000009           9         1           lseek\n  0.03    0.000009           9         1           getrandom\n  0.03    0.000008           8         1         1 ioctl\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           set_tid_address\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.031991          31      1030        27 total\n",
+      "kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 24.28    0.007042          33       213         2 openat\n 18.62    0.005400          25       211           close\n 18.16    0.005268          26       196           pread64\n 17.45    0.005062          26       192           fstat\n  8.23    0.002386          95        25         4 futex\n  3.07    0.000891          34        26           getdents64\n  1.44    0.000417          18        22           mmap\n  1.31    0.000379          21        18           mprotect\n  0.88    0.000256          15        17           newfstatat\n  0.84    0.000243         243         1           execve\n  0.83    0.000242          30         8           munmap\n  0.69    0.000199          66         3           clone3\n  0.67    0.000194          16        12           sigaltstack\n  0.66    0.000192           9        21        16 statx\n  0.63    0.000182          14        13           rt_sigprocmask\n  0.33    0.000096          24         4           rseq\n  0.30    0.000086          21         4           gettid\n  0.28    0.000082          20         4           sched_getaffinity\n  0.26    0.000076          19         4           set_robust_list\n  0.26    0.000075          25         3           madvise\n  0.22    0.000064           7         9           read\n  0.18    0.000051          17         3         3 readlink\n  0.12    0.000035          35         1           write\n  0.08    0.000022           5         4           brk\n  0.08    0.000022           3         6           rt_sigaction\n  0.04    0.000011           5         2         1 arch_prctl\n  0.03    0.000008           8         1         1 access\n  0.02    0.000006           6         1           set_tid_address\n  0.02    0.000005           5         1           getcwd\n  0.01    0.000004           4         1           lseek\n  0.01    0.000004           4         1         1 ioctl\n  0.01    0.000004           2         2           prlimit64\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0         1           getrandom\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.029004          28      1031        28 total\n",
+      "bgrep": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 26.62    0.007164          33       217         7 openat\n 22.34    0.006013          30       198           read\n 21.63    0.005820          27       210           close\n 13.13    0.003534         186        19         2 futex\n  4.47    0.001204          46        26           getdents64\n  2.33    0.000628          22        28           mmap\n  1.72    0.000463          38        12           write\n  1.71    0.000459          41        11           munmap\n  0.95    0.000256          23        11           mprotect\n  0.91    0.000245         245         1           execve\n  0.87    0.000233          77         3           clone3\n  0.67    0.000181          18        10           rt_sigprocmask\n  0.63    0.000169          42         4           uname\n  0.34    0.000092          23         4           rseq\n  0.28    0.000075          18         4           set_robust_list\n  0.25    0.000067          16         4           sigaltstack\n  0.23    0.000062           6         9         2 newfstatat\n  0.17    0.000046           5         8           rt_sigaction\n  0.15    0.000040           8         5           brk\n  0.10    0.000027           6         4           pread64\n  0.09    0.000025          12         2           madvise\n  0.09    0.000024           8         3         3 readlink\n  0.05    0.000014           7         2         2 ioctl\n  0.05    0.000014           7         2           getcwd\n  0.04    0.000012           6         2           prlimit64\n  0.04    0.000011           5         2         1 arch_prctl\n  0.03    0.000008           8         1         1 access\n  0.03    0.000007           7         1           getpid\n  0.03    0.000007           7         1           sched_getaffinity\n  0.02    0.000006           6         1           set_tid_address\n  0.02    0.000006           6         1           getrandom\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.026912          33       806        18 total\n"
+    },
+    "tree-sparse-one-thread": {
+      "prior-kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 36.85    0.019906           7      2532           pread64\n 24.53    0.013252           9      1349           openat\n 17.72    0.009574           7      1349           close\n 16.08    0.008684           6      1280           fstat\n  3.22    0.001738          13       130           getdents64\n  0.85    0.000459           6        69           newfstatat\n  0.12    0.000067          11         6           mprotect\n  0.11    0.000057          11         5           statx\n  0.08    0.000045           9         5           read\n  0.07    0.000039          19         2           munmap\n  0.06    0.000031          31         1           write\n  0.06    0.000030           6         5           rt_sigaction\n  0.04    0.000024           6         4           brk\n  0.04    0.000022           1        13           mmap\n  0.04    0.000019           6         3           sigaltstack\n  0.02    0.000012           6         2           prlimit64\n  0.01    0.000007           7         1           poll\n  0.01    0.000007           7         1           getcwd\n  0.01    0.000006           6         1         1 ioctl\n  0.01    0.000006           3         2         1 arch_prctl\n  0.01    0.000006           6         1           gettid\n  0.01    0.000006           6         1           sched_getaffinity\n  0.01    0.000006           6         1           set_robust_list\n  0.01    0.000006           6         1           getrandom\n  0.01    0.000006           6         1           rseq\n  0.01    0.000005           5         1           set_tid_address\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.054020           7      6768         3 total\n",
+      "kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 33.55    0.015182           5      2532           pread64\n 25.91    0.011727           8      1349           openat\n 18.16    0.008219           6      1349           close\n 16.70    0.007560           5      1280           fstat\n  3.06    0.001383          10       130           getdents64\n  0.92    0.000415           6        69           newfstatat\n  0.51    0.000232         232         1           execve\n  0.36    0.000161          12        13           mmap\n  0.16    0.000073          12         6           mprotect\n  0.14    0.000062          12         5           read\n  0.08    0.000034          17         2           munmap\n  0.07    0.000032          32         1           write\n  0.07    0.000031           6         5           rt_sigaction\n  0.05    0.000022           7         3           sigaltstack\n  0.04    0.000020           5         4           brk\n  0.03    0.000012           6         2         1 arch_prctl\n  0.03    0.000012           6         2           prlimit64\n  0.02    0.000010           2         5           statx\n  0.02    0.000009           9         1           set_tid_address\n  0.02    0.000008           8         1         1 access\n  0.02    0.000008           8         1           set_robust_list\n  0.02    0.000007           7         1           poll\n  0.02    0.000007           7         1         1 ioctl\n  0.02    0.000007           7         1           getcwd\n  0.02    0.000007           7         1           sched_getaffinity\n  0.01    0.000006           6         1           gettid\n  0.01    0.000006           6         1           getrandom\n  0.01    0.000006           6         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.045258           6      6768         3 total\n",
+      "bgrep": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 41.04    0.017930           7      2530           read\n 30.06    0.013131           9      1411           openat\n 24.13    0.010540           7      1411           close\n  3.66    0.001599          12       130           getdents64\n  0.24    0.000103           6        15           mmap\n  0.15    0.000067          13         5           mprotect\n  0.15    0.000066          22         3           munmap\n  0.09    0.000040           5         7           rt_sigaction\n  0.09    0.000038           7         5           newfstatat\n  0.08    0.000033          33         1           write\n  0.06    0.000026          13         2           madvise\n  0.05    0.000023           5         4           brk\n  0.03    0.000013           6         2         2 ioctl\n  0.03    0.000013           6         2           getcwd\n  0.03    0.000013           6         2           prlimit64\n  0.02    0.000007           1         4           pread64\n  0.02    0.000007           7         1           sched_getaffinity\n  0.01    0.000006           6         1           uname\n  0.01    0.000006           6         1           sigaltstack\n  0.01    0.000006           3         2         1 arch_prctl\n  0.01    0.000006           6         1           set_tid_address\n  0.01    0.000006           6         1           getrandom\n  0.01    0.000005           5         1           set_robust_list\n  0.01    0.000005           5         1           rseq\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.043689           7      5545         4 total\n"
+    },
+    "tree-sparse-file-list": {
+      "prior-kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 31.51    0.006596          50       130           getdents64\n 17.29    0.003618          53        68        10 futex\n 14.23    0.002978          43        69           openat\n 11.91    0.002493          36        69           close\n 10.34    0.002165          31        69           newfstatat\n  2.14    0.000447          20        22           mmap\n  2.04    0.000428          28        15           mprotect\n  1.53    0.000321          26        12           sigaltstack\n  1.36    0.000284          35         8           munmap\n  1.22    0.000256         256         1           execve\n  1.07    0.000225          17        13           rt_sigprocmask\n  1.05    0.000220         110         2           write\n  0.97    0.000202          67         3           clone3\n  0.67    0.000140          35         4           sched_getaffinity\n  0.42    0.000087          21         4           gettid\n  0.35    0.000074          18         4           set_robust_list\n  0.32    0.000068          17         4           rseq\n  0.30    0.000063          21         3           madvise\n  0.29    0.000061          12         5           read\n  0.28    0.000059          14         4           brk\n  0.17    0.000036           6         6           rt_sigaction\n  0.12    0.000025           6         4           pread64\n  0.08    0.000016           8         2           statx\n  0.06    0.000012           6         2         1 arch_prctl\n  0.06    0.000012           6         2           prlimit64\n  0.04    0.000008           8         1         1 access\n  0.03    0.000007           7         1           fstat\n  0.03    0.000007           7         1           poll\n  0.03    0.000007           7         1           getcwd\n  0.03    0.000006           6         1           getrandom\n  0.02    0.000005           5         1         1 ioctl\n  0.02    0.000005           5         1           set_tid_address\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.020931          39       532        13 total\n",
+      "kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 34.61    0.005229          40       130           getdents64\n 17.06    0.002578          37        69           openat\n 14.90    0.002251          32        69           close\n 12.25    0.001850          26        69           newfstatat\n  5.61    0.000848          14        58        12 futex\n  2.84    0.000429          19        22           mmap\n  2.57    0.000389          25        15           mprotect\n  1.32    0.000199          66         3           clone3\n  1.27    0.000192          14        13           rt_sigprocmask\n  1.16    0.000175          14        12           sigaltstack\n  1.13    0.000171          85         2           write\n  1.06    0.000160          40         4           sched_getaffinity\n  0.86    0.000130          16         8           munmap\n  0.62    0.000093          23         4           gettid\n  0.48    0.000072          18         4           rseq\n  0.40    0.000060          15         4           brk\n  0.38    0.000058          14         4           set_robust_list\n  0.25    0.000038           7         5           read\n  0.25    0.000038          12         3           madvise\n  0.21    0.000032          32         1           execve\n  0.17    0.000026           4         6           rt_sigaction\n  0.17    0.000025           6         4           pread64\n  0.11    0.000017           8         2           statx\n  0.08    0.000012           6         2         1 arch_prctl\n  0.05    0.000008           8         1         1 access\n  0.05    0.000007           7         1           getcwd\n  0.04    0.000006           6         1           fstat\n  0.04    0.000006           6         1         1 ioctl\n  0.04    0.000006           6         1           set_tid_address\n  0.02    0.000003           1         2           prlimit64\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0         1           getrandom\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.015108          28       522        15 total\n",
+      "bgrep": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 34.39    0.005815          44       130           getdents64\n 16.64    0.002813          41        68           openat\n 15.18    0.002566          37        68           close\n 14.47    0.002447          69        35         6 futex\n  4.47    0.000755          47        16           write\n  3.66    0.000619          21        29           mmap\n  2.69    0.000455          37        12           munmap\n  1.48    0.000250          22        11           mprotect\n  1.31    0.000221         221         1           execve\n  1.27    0.000215          71         3           clone3\n  0.73    0.000124          31         4           rseq\n  0.64    0.000108          10        10           rt_sigprocmask\n  0.53    0.000089          22         4           uname\n  0.52    0.000088          22         4           set_robust_list\n  0.37    0.000062          12         5           brk\n  0.27    0.000045           5         8           rt_sigaction\n  0.27    0.000045          11         4           sigaltstack\n  0.21    0.000036           7         5           newfstatat\n  0.15    0.000026           6         4           pread64\n  0.15    0.000025          25         1           set_tid_address\n  0.12    0.000020          10         2           madvise\n  0.08    0.000014           7         2           read\n  0.08    0.000013           6         2         2 ioctl\n  0.07    0.000012           6         2         1 arch_prctl\n  0.07    0.000012           6         2           prlimit64\n  0.05    0.000008           8         1         1 access\n  0.04    0.000007           7         1           getcwd\n  0.04    0.000007           7         1           sched_getaffinity\n  0.04    0.000006           6         1           getpid\n  0.04    0.000006           6         1           getrandom\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.016909          38       437        10 total\n"
+    },
+    "repo-fn-output": {
+      "prior-kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 30.27    0.010623          27       383           pread64\n 16.41    0.005759          30       187         3 openat\n 14.08    0.004940         130        38         4 futex\n 13.07    0.004586          24       184           close\n 10.69    0.003750          23       160           fstat\n  3.15    0.001106          39        28           getdents64\n  3.14    0.001101         110        10           write\n  1.71    0.000600          23        26           mprotect\n  1.09    0.000384           9        40        28 statx\n  1.01    0.000353          19        18           newfstatat\n  0.75    0.000262          11        22           mmap\n  0.75    0.000262          21        12           sigaltstack\n  0.55    0.000192          64         3           clone3\n  0.52    0.000181          10        18           read\n  0.49    0.000172          24         7           munmap\n  0.47    0.000166          27         6         6 readlink\n  0.38    0.000133          33         4           madvise\n  0.36    0.000125           9        13           rt_sigprocmask\n  0.27    0.000093          23         4           gettid\n  0.23    0.000079          15         5           sched_getaffinity\n  0.18    0.000062          15         4           set_robust_list\n  0.15    0.000053          13         4           rseq\n  0.10    0.000036           7         5           brk\n  0.08    0.000029           4         6           rt_sigaction\n  0.07    0.000024           6         4           lseek\n  0.02    0.000007           7         1         1 ioctl\n  0.02    0.000007           7         1           getcwd\n  0.02    0.000006           3         2           prlimit64\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         1           getrandom\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.035091          29      1202        44 total\n",
+      "kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 32.73    0.012512          32       383           pread64\n 18.87    0.007213          38       187         3 openat\n 14.30    0.005465          29       184           close\n 12.76    0.004877         128        38         4 futex\n 11.87    0.004536          28       160           fstat\n  3.69    0.001411         128        11           write\n  2.35    0.000900          32        28           getdents64\n  1.20    0.000458          19        24           mprotect\n  1.02    0.000391           9        40        28 statx\n  0.89    0.000340          18        18           newfstatat\n  0.10    0.000040           2        18           read\n  0.09    0.000035           7         5           brk\n  0.05    0.000018           1        12           sigaltstack\n  0.03    0.000013           1         8           munmap\n  0.02    0.000009           2         4           madvise\n  0.02    0.000008           0        13           rt_sigprocmask\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0         4           lseek\n  0.00    0.000000           0        22           mmap\n  0.00    0.000000           0         6           rt_sigaction\n  0.00    0.000000           0         1         1 ioctl\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           getcwd\n  0.00    0.000000           0         6         6 readlink\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         4           gettid\n  0.00    0.000000           0         5           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         4           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         4           rseq\n  0.00    0.000000           0         3           clone3\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.038226          31      1202        44 total\n",
+      "bgrep": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 22.27    0.007321          36       201           read\n 19.56    0.006428         200        32         1 futex\n 17.58    0.005777          30       192        13 openat\n 15.06    0.004949          27       179           close\n 13.07    0.004295          25       167           newfstatat\n  6.02    0.001978          73        27           write\n  3.06    0.001007          35        28           getdents64\n  1.10    0.000363          33        11           munmap\n  0.78    0.000258          17        15           mprotect\n  0.73    0.000240           8        28           mmap\n  0.20    0.000067          16         4           uname\n  0.14    0.000046           4        10           rt_sigprocmask\n  0.13    0.000044           6         7           brk\n  0.12    0.000038           9         4           set_robust_list\n  0.10    0.000033           8         4           sigaltstack\n  0.07    0.000023          11         2           madvise\n  0.00    0.000000           0         8           rt_sigaction\n  0.00    0.000000           0         2         2 ioctl\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           getpid\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2           getcwd\n  0.00    0.000000           0         6         6 readlink\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         4           rseq\n  0.00    0.000000           0         3           clone3\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.032867          34       950        24 total\n"
+    },
+    "repo-fn-file-list": {
+      "prior-kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 23.46    0.006207          33       186         3 openat\n 18.65    0.004934          29       168           pread64\n 17.04    0.004508          24       183           close\n 15.18    0.004016          25       159           fstat\n  8.58    0.002270          94        24         3 futex\n  4.04    0.001070          38        28           getdents64\n  1.81    0.000478          26        18           mprotect\n  1.79    0.000474          21        22           mmap\n  1.50    0.000397           9        40        28 statx\n  1.18    0.000313          17        18           newfstatat\n  0.92    0.000243         243         1           execve\n  0.82    0.000216          72         3           clone3\n  0.66    0.000174          29         6         6 readlink\n  0.58    0.000154          11        13           rt_sigprocmask\n  0.53    0.000139          11        12           sigaltstack\n  0.51    0.000136          17         8           munmap\n  0.51    0.000135          33         4           set_robust_list\n  0.49    0.000129           7        17           read\n  0.42    0.000111          22         5           sched_getaffinity\n  0.37    0.000099          24         4           gettid\n  0.30    0.000079          13         6           brk\n  0.22    0.000058          14         4           rseq\n  0.14    0.000037           6         6           rt_sigaction\n  0.08    0.000022           5         4           lseek\n  0.05    0.000012           6         2           prlimit64\n  0.04    0.000011           5         2         1 arch_prctl\n  0.03    0.000008           8         1         1 access\n  0.03    0.000007           7         1           poll\n  0.03    0.000007           7         1           getcwd\n  0.02    0.000006           6         1         1 ioctl\n  0.02    0.000006           6         1           set_tid_address\n  0.02    0.000006           6         1           getrandom\n  0.00    0.000000           0         1           write\n  0.00    0.000000           0         3           madvise\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.026462          27       953        43 total\n",
+      "kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 23.69    0.005621          30       186         3 openat\n 18.54    0.004400          26       168           pread64\n 17.01    0.004035          22       183           close\n 15.92    0.003778          23       159           fstat\n  9.04    0.002146          76        28         5 futex\n  3.17    0.000752          26        28           getdents64\n  1.94    0.000460          25        18           mprotect\n  1.51    0.000359          16        22           mmap\n  1.18    0.000281          15        18           newfstatat\n  1.17    0.000278           6        40        28 statx\n  1.05    0.000250          20        12           sigaltstack\n  0.92    0.000219          73         3           clone3\n  0.87    0.000207          25         8           munmap\n  0.82    0.000195          15        13           rt_sigprocmask\n  0.59    0.000140          23         6         6 readlink\n  0.41    0.000097           5        17           read\n  0.39    0.000093          23         4           set_robust_list\n  0.35    0.000083          20         4           gettid\n  0.31    0.000073          14         5           sched_getaffinity\n  0.24    0.000058          19         3           madvise\n  0.20    0.000048          12         4           rseq\n  0.14    0.000033           5         6           brk\n  0.12    0.000029          29         1           write\n  0.12    0.000029           4         6           rt_sigaction\n  0.10    0.000023           5         4           lseek\n  0.04    0.000009           4         2           prlimit64\n  0.03    0.000007           7         1           getcwd\n  0.03    0.000006           6         1         1 ioctl\n  0.03    0.000006           3         2         1 arch_prctl\n  0.03    0.000006           6         1           set_tid_address\n  0.02    0.000004           4         1           poll\n  0.01    0.000003           3         1           getrandom\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.023728          24       957        45 total\n",
+      "bgrep": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 26.63    0.004364          22       192        13 openat\n 22.51    0.003689          21       171           read\n 20.03    0.003282          18       179           close\n  9.87    0.001618          73        22         1 futex\n  4.74    0.000777          27        28           getdents64\n  4.27    0.000700          25        28           mmap\n  1.70    0.000279          25        11           mprotect\n  1.61    0.000263          29         9           munmap\n  1.38    0.000226         226         1           execve\n  1.19    0.000195          21         9           write\n  1.13    0.000185          61         3           clone3\n  0.96    0.000157          15        10           rt_sigprocmask\n  0.64    0.000105          26         4           uname\n  0.57    0.000094          15         6           brk\n  0.44    0.000072          18         4           set_robust_list\n  0.35    0.000058          14         4           sigaltstack\n  0.34    0.000056           7         8           newfstatat\n  0.29    0.000048          12         4           rseq\n  0.28    0.000046           5         8           rt_sigaction\n  0.26    0.000042           7         6         6 readlink\n  0.15    0.000025           6         4           pread64\n  0.15    0.000024          12         2           madvise\n  0.09    0.000014           7         2         2 ioctl\n  0.08    0.000013           6         2           getcwd\n  0.07    0.000011           5         2         1 arch_prctl\n  0.07    0.000011           5         2           prlimit64\n  0.04    0.000007           7         1         1 access\n  0.04    0.000007           7         1           sched_getaffinity\n  0.04    0.000006           6         1           getpid\n  0.04    0.000006           6         1           set_tid_address\n  0.04    0.000006           6         1           getrandom\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.016386          22       726        24 total\n"
+    },
+    "tree-compressed-zstd": {
+      "prior-kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 24.98    0.003178          75        42         5 futex\n 19.58    0.002491          29        84           pread64\n 11.24    0.001430          34        41           fstat\n 11.01    0.001401          26        53         3 openat\n 10.85    0.001380          27        50           close\n  4.06    0.000516          14        35        24 statx\n  4.05    0.000515          25        20           mprotect\n  3.16    0.000402          18        22           mmap\n  1.86    0.000237          18        13           rt_sigprocmask\n  1.38    0.000175          58         3           clone3\n  1.32    0.000168          14        12           sigaltstack\n  1.21    0.000154          19         8           munmap\n  0.93    0.000118          39         3         3 readlink\n  0.80    0.000102          20         5           sched_getaffinity\n  0.70    0.000089          29         3           madvise\n  0.66    0.000084          21         4           set_robust_list\n  0.63    0.000080          20         4           gettid\n  0.42    0.000054          13         4           rseq\n  0.42    0.000053          26         2           getdents64\n  0.39    0.000049           7         7           brk\n  0.13    0.000016          16         1           write\n  0.06    0.000008           0        14           read\n  0.06    0.000008           1         6           rt_sigaction\n  0.06    0.000008           4         2         1 access\n  0.06    0.000007           1         5           newfstatat\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0         4           lseek\n  0.00    0.000000           0         1         1 ioctl\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           getcwd\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.012723          27       457        38 total\n",
+      "kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 28.00    0.003551         114        31         5 futex\n 17.20    0.002182          25        84           pread64\n 11.86    0.001504          28        53         3 openat\n  9.91    0.001257          25        50           close\n  9.48    0.001202          29        41           fstat\n  5.35    0.000679          33        20           mprotect\n  3.06    0.000388          11        35        24 statx\n  2.72    0.000345          15        22           mmap\n  1.81    0.000230          28         8           munmap\n  1.81    0.000229          19        12           sigaltstack\n  1.49    0.000189          63         3           clone3\n  1.33    0.000169          13        13           rt_sigprocmask\n  0.80    0.000102           7        14           read\n  0.71    0.000090          22         4           gettid\n  0.66    0.000084          16         5           sched_getaffinity\n  0.60    0.000076          19         4           set_robust_list\n  0.58    0.000074          10         7           brk\n  0.58    0.000073          24         3           madvise\n  0.53    0.000067          22         3         3 readlink\n  0.32    0.000040          10         4           rseq\n  0.27    0.000034          17         2           getdents64\n  0.24    0.000031           5         6           rt_sigaction\n  0.13    0.000017           4         4           lseek\n  0.12    0.000015           3         5           newfstatat\n  0.11    0.000014           7         2           prlimit64\n  0.06    0.000007           7         1           poll\n  0.06    0.000007           3         2         1 access\n  0.05    0.000006           6         1           getcwd\n  0.05    0.000006           3         2         1 arch_prctl\n  0.05    0.000006           6         1           set_tid_address\n  0.05    0.000006           6         1           getrandom\n  0.03    0.000004           4         1         1 ioctl\n  0.00    0.000000           0         1           write\n  0.00    0.000000           0         1           execve\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.012684          28       446        38 total\n",
+      "bgrep": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 43.83    0.000852           6       122           read\n 20.63    0.000401           7        52         7 openat\n 15.07    0.000293           6        45           close\n 13.99    0.000272           6        40           lseek\n  2.16    0.000042          14         3           write\n  1.23    0.000024          12         2           madvise\n  1.08    0.000021           7         3           futex\n  0.72    0.000014           7         2           getcwd\n  0.67    0.000013           4         3           munmap\n  0.62    0.000012           2         5           brk\n  0.00    0.000000           0        15           mmap\n  0.00    0.000000           0         5           mprotect\n  0.00    0.000000           0         7           rt_sigaction\n  0.00    0.000000           0         2         2 ioctl\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           uname\n  0.00    0.000000           0         3         3 readlink\n  0.00    0.000000           0         1           sigaltstack\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           sched_getaffinity\n  0.00    0.000000           0         2           getdents64\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         7         2 newfstatat\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.001944           5       335        16 total\n"
+    },
+    "source-tree-file-list": {
+      "prior-kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 38.98    0.003197           8       366           pread64\n 22.13    0.001815          10       176           openat\n 17.68    0.001450           8       176           close\n 15.69    0.001287           8       158           fstat\n  3.52    0.000289          10        28           getdents64\n  1.22    0.000100           5        18           newfstatat\n  0.43    0.000035          35         1           write\n  0.24    0.000020          10         2           munmap\n  0.11    0.000009           3         3           sigaltstack\n  0.00    0.000000           0         5           read\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0        13           mmap\n  0.00    0.000000           0         6           mprotect\n  0.00    0.000000           0         4           brk\n  0.00    0.000000           0         5           rt_sigaction\n  0.00    0.000000           0         1         1 ioctl\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           getcwd\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           gettid\n  0.00    0.000000           0         1           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         5           statx\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.008202           8       981         3 total\n",
+      "kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 37.49    0.002811           7       366           pread64\n 23.87    0.001790          10       176           openat\n 15.34    0.001150           6       176           close\n 13.47    0.001010           6       158           fstat\n  3.97    0.000298          10        28           getdents64\n  1.52    0.000114           6        18           newfstatat\n  0.65    0.000049           9         5           read\n  0.52    0.000039           7         5           statx\n  0.48    0.000036           6         6           mprotect\n  0.45    0.000034          17         2           munmap\n  0.43    0.000032          32         1           write\n  0.40    0.000030           6         5           rt_sigaction\n  0.33    0.000025           6         4           brk\n  0.24    0.000018           6         3           sigaltstack\n  0.16    0.000012           6         2           prlimit64\n  0.15    0.000011           0        13           mmap\n  0.09    0.000007           7         1           poll\n  0.09    0.000007           7         1           getcwd\n  0.09    0.000007           7         1           sched_getaffinity\n  0.08    0.000006           6         1         1 ioctl\n  0.08    0.000006           6         1           gettid\n  0.08    0.000006           6         1           getrandom\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.007498           7       981         3 total\n",
+      "bgrep": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 48.08    0.002056           5       364           read\n 26.15    0.001118           5       188           openat\n 20.28    0.000867           4       188           close\n  3.93    0.000168           6        28           getdents64\n  0.63    0.000027          13         2           madvise\n  0.58    0.000025          25         1           write\n  0.35    0.000015           5         3           munmap\n  0.00    0.000000           0        15           mmap\n  0.00    0.000000           0         5           mprotect\n  0.00    0.000000           0         4           brk\n  0.00    0.000000           0         7           rt_sigaction\n  0.00    0.000000           0         2         2 ioctl\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           uname\n  0.00    0.000000           0         2           getcwd\n  0.00    0.000000           0         1           sigaltstack\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         5           newfstatat\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.004276           5       831         4 total\n"
+    }
+  }
+}
