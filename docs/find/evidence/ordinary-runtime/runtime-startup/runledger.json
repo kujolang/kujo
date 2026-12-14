@@ -1,0 +1,63 @@
+{
+  "changed_files": [
+    "docs/find/evidence/ordinary-runtime/runtime-startup/local-checks.tar.gz",
+    "docs/find/evidence/ordinary-runtime/runtime-startup/rust-zlib-scores.md",
+    "docs/find/evidence/ordinary-runtime/runtime-startup/rust-zlib.tar.gz",
+    "docs/find/evidence/ordinary-runtime/runtime-startup/tracing-inactive-scores.md",
+    "docs/find/evidence/ordinary-runtime/runtime-startup/tracing-inactive.tar.gz",
+    "docs/find/evidence/ordinary-runtime/runtime-startup/tracing-initial-scores.md",
+    "docs/find/evidence/ordinary-runtime/runtime-startup/tracing-initial.tar.gz",
+    "docs/find/verification.md"
+  ],
+  "commands": [],
+  "correlation": {
+    "dispatch_run_id": null,
+    "eval_run_id": null,
+    "relay_run_id": null,
+    "watchdog_run_id": null,
+    "watchdog_trace_id": null
+  },
+  "cost": {
+    "cache_cost": null,
+    "currency": "USD",
+    "input_cost": null,
+    "output_cost": null,
+    "total_cost": null
+  },
+  "created_at": "2026-12-14T21:53:50Z",
+  "end_commit": "da5fce4e0cd58cab16a4e87ab1e8a3c1c4901f23",
+  "followups": [],
+  "git_dirty_end": true,
+  "git_dirty_start": false,
+  "id": "2026-12-14-codex-recover-ordinary-linux-native-find-qualification-evidence-001",
+  "model": "codex",
+  "notes": [
+    {
+      "at": "2026-12-14T22:03:20Z",
+      "text": "A local restart removed the in-memory initial receipt. The qualification commits and hosted runs survived. Rebuilt the local tracing diagnostic, reran Spec, ShipCheck and formatting, and verified archived hosted revisions and outputs."
+    },
+    {
+      "at": "2026-12-14T22:03:20Z",
+      "text": "Completed ordinary paired runs 49393900611 and 49394937707 yielded 156/336 and 143/336 strict wins. The corresponding paired baselines yielded 152/336 and 151/336. Both failed on wall time after output verification. The direct-cached trace fixture recovered enabled-event overhead; the disabled-span diagnostic remained slower than eager metadata."
+    },
+    {
+      "at": "2026-12-14T22:22:22Z",
+      "text": "Four hosted ordinary release matrices were complete. Rust zlib run 49396655410 won 148/336 against 158/336 from its paired baseline. Final run 49397474048 won 159/336 against 154/336 paired, with all outputs verified. Linux and Windows confinement, ZIP compatibility, both runtime engines and database provider checks passed. The final strict Blood gate failed on wall time."
+    }
+  ],
+  "prompt_file": "../evidence/recovery-scope.md",
+  "provider": "openai",
+  "repo_path": "/Users/robertdevore/2026/Kujolang/kujo-repos/artifacts/kujo-native-find-runtime-startup-20261214/checkout",
+  "start_commit": "34cd4612631b290995417e8b51ae482e000896b8",
+  "status": "partial",
+  "task_name": "Recover ordinary Linux Native Find qualification evidence",
+  "tests": [],
+  "updated_at": "2026-12-14T21:53:50Z",
+  "usage": {
+    "cache_read_tokens": null,
+    "cache_write_tokens": null,
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "verdict": "Verified and archived four complete ordinary Linux performance matrices. The final kujo find and fd medians do not beat Blood bfd in every scenario."
+}

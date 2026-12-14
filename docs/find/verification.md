@@ -1872,3 +1872,34 @@ connections in both Kujo engines.
 [Hosted benchmark](https://github.com/kujolang/kujo/actions/runs/49396655410).
 [Database verification](https://github.com/kujolang/kujo/actions/runs/49398304494).
 [Raw results and loader attribution](evidence/ordinary-runtime/runtime-startup/rust-zlib.tar.gz).
+
+The [direct metadata publication trial](evidence/ordinary-runtime/runtime-startup/published-metadata-scores.md)
+at `4632b3f9` completes the four ordinary release runs. It won 159
+of 336 comparisons against Blood and its paired baseline won 154.
+The full CLI won 50 of 168 and standalone Kujo fd won 109 of 168.
+All seven reports were complete and all scheduled outputs verified.
+The speed gate failed.
+
+| Source startup | kujo find | Paired kujo find | Kujo fd | Paired Kujo fd | Blood bfd | Upstream fd |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Warm median (ms) | 1.335 | 1.334 | 0.662 | 0.651 | 0.638 | 1.041 |
+| Cold median (ms) | 12.398 | 13.061 | 7.910 | 9.268 | 7.897 | 11.954 |
+
+The ordinary CLI dispatches Find before initializing the runtime or
+parsing with Clap. The latest exact-byte linker map still attributes
+66,072 executable-relative relocations across 325 destination pages.
+The main Kujo object contributes 8,208, OpenSSL's object database
+4,326, Cranelift code generation 2,632, and SQLite 1,649. The
+standalone binary has 4,504 executable-relative relocations and bfd
+has 1,205. The local tracing and archive changes leave most of the
+full CLI's loader work in place.
+
+Linux passed 24 Find and 23 grep contracts, the 192 upstream fd
+comparisons, five archive checks, and the concurrent tracing test.
+The VM and interpreter produced identical structured discovery
+output. Windows passed 16 contracts, including directory replacement
+during confined descent. The [RunLedger receipt](evidence/ordinary-runtime/runtime-startup/runledger.json)
+records partial qualification and recovery of local evidence after a
+host restart.
+[Hosted run](https://github.com/kujolang/kujo/actions/runs/49397474048).
+[Raw results and loader attribution](evidence/ordinary-runtime/runtime-startup/published-metadata.tar.gz).
