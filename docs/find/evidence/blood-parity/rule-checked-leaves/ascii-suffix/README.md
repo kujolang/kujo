@@ -43,3 +43,12 @@ and `\.[a-z][a-z]$` were 160.334 to 122.128, 58.711 to 40.120,
 and 177.408 to 145.258 ms, respectively. Like the macOS diagnostic,
 these samples measure the same matcher workload with both implementations
 in one process.
+
+A [separate filesystem-cache diagnostic](paired-cli-vfs.json) remounted
+only a read-only memory-backed ext4 corpus before each trial. It kept the
+executable and backing image warm. Generated regex discovery took 156.105
+and 162.834 ms at one and eight workers. The preceding probe took 156.385
+and 162.593 ms, while Blood took 169.155 and 177.360 ms. The Git-source
+regex trial won at one worker and lost at eight against the preceding
+probe. All output checks passed. These results keep filesystem metadata
+cache effects separate from physical disk-cold qualification.
