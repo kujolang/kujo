@@ -286,6 +286,26 @@ jobs:
             --generate "$RUNNER_TEMP/native-find-million" --entries 1000000 --threads 1 8 --rounds 3 \
             --workload default --workload all --workload extension --workload traversal-only \
             --output qualification/linux-million-warm.json
+      - name: Verify wide sibling frontier throughput
+        if: ${{ env.FIND_BUILD_FEATURES == 'release' }}
+        shell: bash
+        run: |
+          tools="$RUNNER_TEMP/native-find-tools"
+          corpus="$RUNNER_TEMP/native-find-wide-frontier"
+          candidate="$RUNNER_TEMP/native-find-candidate"
+          baseline="$RUNNER_TEMP/native-find-baseline"
+          common=(--linux-measure "$tools/linux-measure" --fd "$tools/fd" --bfd "$tools/bfd"
+                  --kujo "$candidate/kujo" --kujo-fd "$candidate/fd"
+                  --baseline-kujo "$baseline/kujo" --baseline-kujo-fd "$baseline/fd"
+                  --threads 1 8 --workload default --workload all --workload extension
+                  --workload traversal-only)
+          status=0
+          python3 scripts/native_find_benchmark.py "${common[@]}" --generate "$corpus" --entries 16384 \
+            --layout wide --rounds 11 --output qualification/wide-frontier-warm.json || status=1
+          python3 scripts/native_find_benchmark.py "${common[@]}" --corpus generated-wide-16384 "$corpus" \
+            --rounds 5 --cold-cache-command "$tools/cold-filesystem-cache" \
+            --output qualification/wide-frontier-cold.json || status=1
+          exit "$status"
       - name: Compare ordinary executables on pinned production source trees
         if: ${{ env.FIND_BUILD_FEATURES == 'release' }}
         shell: bash
@@ -324,6 +344,8 @@ jobs:
           if [[ "$FIND_BUILD_FEATURES" == release ]]; then
             python3 scripts/native_find_performance_gate.py --require-production-matrix qualification/real-{warm,cold}.json \
               | tee qualification/real-performance-gate.txt || status=$?
+            python3 scripts/native_find_performance_gate.py qualification/wide-frontier-{warm,cold}.json \
+              | tee qualification/wide-frontier-performance-gate.txt || status=$?
           fi
           exit "$status"
       - name: Attribute the ordinary executable's startup relocations

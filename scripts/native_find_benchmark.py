@@ -39,6 +39,16 @@ def generate(root, entries):
         deep.mkdir()
 
 
+def generate_wide(root, entries):
+    """Generate a shallow frontier with up to four files per sibling directory."""
+    root.mkdir()
+    for start in range(0, entries, 4):
+        branch = root / f"dir-{start // 4:04}"
+        branch.mkdir()
+        for index in range(min(4, entries - start)):
+            (branch / f"item-{index}.rs").touch()
+
+
 def run(argv, root, output, linux_measure=None):
     if linux_measure:
         child = subprocess.run([linux_measure, root, output, *argv], capture_output=True)
@@ -119,8 +129,12 @@ def benchmark(args):
             tools[name].append("find")
     corpus = dict(args.corpus)
     if args.generate is not None:
-        name = f"generated-{args.entries}"
-        generate(args.generate, args.entries)
+        if args.layout == "wide":
+            name = f"generated-wide-{args.entries}"
+            generate_wide(args.generate, args.entries)
+        else:
+            name = f"generated-{args.entries}"
+            generate(args.generate, args.entries)
         corpus[name] = args.generate
     if not corpus:
         raise ValueError("provide --generate or at least one --corpus LABEL PATH")
@@ -236,6 +250,8 @@ def main():
     parser.add_argument("--corpus", nargs=2, action="append", default=[], metavar=("LABEL", "DIRECTORY"))
     parser.add_argument("--generate", type=Path, help="New directory that will be populated with a synthetic corpus")
     parser.add_argument("--entries", type=int, default=1_000_000)
+    parser.add_argument("--layout", choices=("nested", "wide"), default="nested",
+                        help="Layout used by --generate")
     parser.add_argument("--threads", nargs="+", type=int, default=[1, 8])
     parser.add_argument("--rounds", type=int, default=7)
     parser.add_argument("--workload", action="append", choices=[

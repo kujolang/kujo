@@ -6,7 +6,7 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
-- Start Linux Find traversal on the caller, prepare ignore-rule precedence per directory, and stream sustained parallel NUL output through bounded write batches.
+- Start Linux Find traversal on the caller and release work to peers as the frontier grows. Match basename-only ignore scopes against borrowed directory records.
 
 - Store Unicode simple case folding and property alias data in compact static arrays while preserving every mapping.
 - Look up HTML named entities directly in compact static data without per-key pointers or first-use allocation.
