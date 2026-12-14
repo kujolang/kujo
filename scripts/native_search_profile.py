@@ -51,10 +51,11 @@ def main():
 
 # Workloads where Blood led on the previous qualified same-runner comparison.
 PREVIOUS_LOSSES = {
-    "large-literal", "tree-one-thread", "tree-four-threads",
-    "tree-sparse-one-thread", "tree-sparse-file-list", "repo-fn-output",
-    "repo-fn-file-list", "tree-compressed-zstd", "source-tree-file-list",
+    "tree-one-thread", "tree-sparse-one-thread", "tree-sparse-four-threads",
+    "tree-sparse-line-count", "tree-dense-four-threads", "kujo-source-tree",
+    "source-tree-file-list",
 }
+PROFILE_WORKLOADS = PREVIOUS_LOSSES | {"repo-fn-file-list"}
 
 
 def profile_losses(binaries, output, scratch):
@@ -66,7 +67,7 @@ def profile_losses(binaries, output, scratch):
     result = {}
     stdout = scratch / "loss.stdout"
     for name, args, stdin_path, _, _ in workloads:
-        if name not in PREVIOUS_LOSSES:
+        if name not in PROFILE_WORKLOADS:
             continue
         expected = None
         output_bytes = 0
@@ -75,8 +76,7 @@ def profile_losses(binaries, output, scratch):
             run([tool, *args], stdout, trace=trace, stdin_path=stdin_path, env=env)
             records = stdout.read_bytes()
             output_bytes = len(records)
-            if name != "large-literal":
-                records = b"".join(sorted(records.splitlines(keepends=True)))
+            records = b"".join(sorted(records.splitlines(keepends=True)))
             digest = hashlib.sha256(records).hexdigest()
             if expected is not None and digest != expected:
                 raise RuntimeError(f"prior loss {name}: output differs for {label}")
@@ -96,9 +96,41 @@ def profile_losses(binaries, output, scratch):
             "output_bytes": output_bytes,
             "samples": samples,
         }
-    if result.keys() != PREVIOUS_LOSSES:
-        raise RuntimeError(f"missing prior loss workloads: {PREVIOUS_LOSSES - result.keys()}")
+        if name == "tree-dense-four-threads":
+            profile_output_sinks(binaries, output, scratch, args, env, stdout, output_bytes, expected)
+    if result.keys() != PROFILE_WORKLOADS:
+        raise RuntimeError(f"missing prior loss workloads: {PROFILE_WORKLOADS - result.keys()}")
     (output / "losses.json").write_text(json.dumps(result, indent=2) + "\n")
+
+
+def profile_output_sinks(binaries, output, scratch, args, env, stdout, size, digest):
+    rng = random.Random(4431)
+    trials = {"output_bytes": size, "record_sha256": digest}
+    for name, directory in (("regular", scratch), ("discard", None), ("tmpfs", Path("/dev/shm"))):
+        if directory is None:
+            trials[name] = sample_dense_sink(binaries, args, env, Path(os.devnull), size, rng)
+        elif directory.is_dir() and shutil.disk_usage(directory).free > size + 4_194_304:
+            with tempfile.TemporaryDirectory(prefix="kujo-dense-", dir=directory) as temp:
+                destination = Path(temp) / stdout.name
+                trials[name] = sample_dense_sink(binaries, args, env, destination, size, rng)
+                records = b"".join(sorted(destination.read_bytes().splitlines(keepends=True)))
+                if hashlib.sha256(records).hexdigest() != digest:
+                    raise RuntimeError(f"dense records differ on {name}")
+    (output / "dense-tree-sinks.json").write_text(json.dumps(trials, indent=2) + "\n")
+
+
+def sample_dense_sink(binaries, args, env, destination, size, rng):
+    samples = {name: [] for name in binaries}
+    paths = list(binaries.items())
+    for iteration in range(13):
+        rng.shuffle(paths)
+        for name, binary in paths:
+            sample = measure([str(binary)], args, os.devnull, env, destination)
+            if sample["exit_status"] or (destination != Path(os.devnull) and destination.stat().st_size != size):
+                raise RuntimeError(f"{name}: dense control changed output at {destination}")
+            if iteration >= 2:
+                samples[name].append(sample)
+    return samples
 
 
 # A single search worker keeps the detailed trace records in process order.

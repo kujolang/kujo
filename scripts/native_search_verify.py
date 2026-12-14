@@ -626,6 +626,9 @@ def measure(command, args, stdin_path, env, stdout_path=os.devnull):
     sample = {
         "wall_ns": time.monotonic_ns() - start,
         "user_seconds": usage.ru_utime, "system_seconds": usage.ru_stime,
+        "minor_faults": usage.ru_minflt,
+        "voluntary_context_switches": usage.ru_nvcsw,
+        "involuntary_context_switches": usage.ru_nivcsw,
         "exit_status": os.waitstatus_to_exitcode(status),
     }
     if sys.platform == "darwin":
