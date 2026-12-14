@@ -120,6 +120,8 @@ jobs:
             --lib find::regex_suffix::tests 2>&1 | tee qualification/find-regex-runtime.log
           cargo +1.96.0 test --color never --locked -p regex-syntax -p web_atoms --lib \
             2>&1 | tee qualification/packed-runtime-tables.log
+          cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network \
+            --test interpreter_tests test_jwt_ 2>&1 | tee qualification/jwt-runtime.log
           case "$FIND_BUILD_FEATURES" in
             release) printf '%s\n' --features find-fd > qualification/build-features.txt ;;
             historical) printf '%s\n' --no-default-features --features runtime-network,find-fd > qualification/build-features.txt ;;

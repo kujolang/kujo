@@ -1792,3 +1792,10 @@ compare every generated Unicode class, alias, and glob with its source
 definition. The ordinary release feature set and Linux loader floor apply
 to both builds. The qualification workflow compares both executables on the
 complete synthetic, production, and wide-directory matrices.
+
+The JWT provider trial switches to jsonwebtoken's maintained RustCrypto
+backend. Kujo continues to use the existing HS256 encoder, decoder, and
+claim validation. The dependency graph drops AWS-LC. The Linux qualification
+exercises Kujo's JWT contracts, including a fixed interoperable HS256 token.
+This measures the effect of linked authentication code on an ordinary
+full-feature process that starts a filesystem search.

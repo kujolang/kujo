@@ -2233,7 +2233,7 @@ fn ensure_jwt_crypto_provider() {
     // Install Kujo's selected provider explicitly so downstream Cargo feature
     // unification cannot leave jsonwebtoken with its panic-only fallback.
     // If the process already selected a provider, preserve that choice.
-    let _ = jsonwebtoken::crypto::aws_lc::DEFAULT_PROVIDER.install_default();
+    let _ = jsonwebtoken::crypto::rust_crypto::DEFAULT_PROVIDER.install_default();
 }
 
 /// Encode a JWT token from a dictionary payload and secret key

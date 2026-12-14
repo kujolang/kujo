@@ -2893,6 +2893,25 @@ fn test_jwt_empty_payload() {
     assert!(matches!(interp.env.get("decoded"), Some(Value::Dict(_))));
 }
 
+#[test]
+fn test_jwt_existing_hs256_token_preserves_expiry_policy() {
+    use kujo::builtins::{jwt_decode, jwt_encode, jwt_verify};
+    use kujo::interpreter::DictMap;
+
+    // Independently signed HS256 token for the payload {"exp":1}.
+    const TOKEN: &str = "eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJleHAiOjF9.0Z65gnbci3zUvTAsenXPtHecPBFnrtr0FK6mnPBCXWE";
+    const SECRET: &str = "kujo-compatibility-test";
+
+    let claims = jwt_decode(TOKEN, SECRET).expect("decode accepts a signed expired token");
+    assert!(matches!(claims.get("exp"), Some(Value::Int(1))));
+    assert!(!jwt_verify(TOKEN, SECRET));
+    assert!(!jwt_verify(TOKEN, "wrong-secret"));
+
+    let payload: DictMap = [("exp".into(), Value::Int(1))].into_iter().collect();
+    let encoded = jwt_encode(&payload, SECRET).unwrap();
+    assert_eq!(encoded, TOKEN);
+}
+
 // OAuth2 Authentication Tests
 
 #[test]
