@@ -244,7 +244,7 @@ impl Ignore {
         let mut parents = vec![];
         let mut path = &**absolute_base;
         while let Some(parent) = path.parent() {
-            parents.push(parent);
+            parents.push((parent, None));
             path = parent;
         }
         let skip_inactive = self.inner.opts.skip_inactive_git_rules
@@ -252,15 +252,17 @@ impl Ignore {
             && self.inner.opts.git_ignore
             && !self.inner.opts.follow_links;
         let nearest_repo = if skip_inactive {
-            parents.iter().position(|dir| {
-                dir.join(".git").exists() || dir.join(".jj").exists()
+            parents.iter_mut().position(|(dir, cached)| {
+                let marker = RepositoryMarker::read(dir, true, true);
+                *cached = Some(marker);
+                marker.is_repository()
             })
         } else {
             None
         };
         let mut errs = PartialErrorBuilder::default();
         let mut ig = self.clone();
-        for (distance, parent) in parents.into_iter().enumerate().rev() {
+        for (distance, (parent, marker)) in parents.into_iter().enumerate().rev() {
             // Ancestors outside the nearest repository still supply ordinary
             // ignore rules. Their Git rules cannot participate in matching.
             // Keep this root-specific chain out of the shared ancestor cache.
@@ -281,6 +283,7 @@ impl Ignore {
                 .filter(|_| absolute_base.parent() == Some(parent));
             let (mut igtmp, err) = ig.add_child_path_with_found_ignore_files(
                 parent, None, scope_here, read_git,
+                marker.filter(|_| read_git),
             );
             errs.maybe_push(err);
             igtmp.is_absolute_parent = true;
@@ -412,7 +415,7 @@ impl Ignore {
         files: Option<&IgnoreFilesFound>,
     ) -> (Ignore, Option<Error>) {
         let (ig, err) =
-            self.add_child_path_with_found_ignore_files(dir, files, None, true);
+            self.add_child_path_with_found_ignore_files(dir, files, None, true, None);
         if !ig.has_git
             && ig.custom_ignore_matcher.is_empty()
             && ig.ignore_matcher.is_empty()
@@ -443,6 +446,7 @@ impl Ignore {
             Some(&files),
             None,
             true,
+            None,
         );
         (
             Ignore {
@@ -455,7 +459,7 @@ impl Ignore {
 
     /// Like add_child, but takes a full path and returns an IgnoreInner.
     fn add_child_path(&self, dir: &Path) -> (IgnoreInner, Option<Error>) {
-        self.add_child_path_with_found_ignore_files(dir, None, None, true)
+        self.add_child_path_with_found_ignore_files(dir, None, None, true, None)
     }
 
     fn collect_ignore_files(
@@ -496,30 +500,22 @@ impl Ignore {
         ignore_files_list: Option<&IgnoreFilesFound>,
         scoped_gitignore: Option<&str>,
         read_git: bool,
+        marker: Option<RepositoryMarker>,
     ) -> (IgnoreInner, Option<Error>) {
         let check_vcs_dir = read_git
             && self.inner.opts.require_git
             && (self.inner.opts.git_ignore || self.inner.opts.git_exclude);
-        let git_probe = (read_git && (check_vcs_dir || self.inner.opts.git_exclude)
-            && ignore_files_list.is_none_or(|i| i.has_git_dir))
-            .then(|| dir.join(".git").metadata());
-        let git_type = git_probe
-            .as_ref()
-            .and_then(|probe| probe.as_ref().ok())
-            .map(std::fs::Metadata::file_type);
-        let git_absent = git_probe
-            .as_ref()
-            .and_then(|probe| probe.as_ref().err())
-            .is_some_and(|error| {
-                matches!(
-                    error.kind(),
-                    std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
-                )
-            });
-        let has_git = check_vcs_dir
-            && (git_type.is_some()
-                || ignore_files_list.is_none_or(|i| i.has_jj_dir)
-                    && dir.join(".jj").exists());
+        let marker = marker.unwrap_or_else(|| {
+            RepositoryMarker::read(
+                dir,
+                read_git && (check_vcs_dir || self.inner.opts.git_exclude)
+                    && ignore_files_list.is_none_or(|i| i.has_git_dir),
+                check_vcs_dir && ignore_files_list.is_none_or(|i| i.has_jj_dir),
+            )
+        });
+        let git_type = marker.git_type;
+        let git_absent = marker.git_absent;
+        let has_git = check_vcs_dir && marker.is_repository();
         let has_git_ancestor = has_git || self.inner.has_git_ancestor;
         let git_global = if has_git {
             self.inner.git_global.activate(
@@ -968,6 +964,39 @@ struct IgnoreFilesFound {
     has_git_dir: bool,
     has_jj_dir: bool,
     custom_ignore_files: Vec<usize>,
+}
+
+#[derive(Clone, Copy)]
+struct RepositoryMarker {
+    git_type: Option<std::fs::FileType>,
+    git_absent: bool,
+    has_jj: bool,
+}
+
+impl RepositoryMarker {
+    fn read(dir: &Path, check_git: bool, check_jj: bool) -> Self {
+        let (git_type, git_absent) = if check_git {
+            match dir.join(".git").metadata() {
+                Ok(metadata) => (Some(metadata.file_type()), false),
+                Err(error) => (
+                    None,
+                    matches!(error.kind(),
+                        std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory),
+                ),
+            }
+        } else {
+            (None, false)
+        };
+        Self {
+            git_type,
+            git_absent,
+            has_jj: check_jj && git_type.is_none() && dir.join(".jj").exists(),
+        }
+    }
+
+    fn is_repository(self) -> bool {
+        self.git_type.is_some() || self.has_jj
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -1981,6 +2010,29 @@ mod tests {
             pending.get().unwrap().as_ref(),
             repo.inner.git_global.matcher().unwrap(),
         ));
+    }
+
+    #[test]
+    fn scoped_parents_keep_ordinary_rules_above_a_jj_repository() {
+        let temp = tmpdir();
+        let repo = temp.path().join("repo");
+        let member = repo.join("src");
+        mkdirp(temp.path().join(".git"));
+        mkdirp(repo.join(".jj"));
+        mkdirp(&member);
+        wfile(temp.path().join(".gitignore"), "outer.txt");
+        wfile(temp.path().join(".ignore"), "ordinary.txt");
+        wfile(repo.join(".gitignore"), "local.txt");
+
+        let mut builder = IgnoreBuilder::new();
+        builder.skip_inactive_git_rules();
+        let (parents, err) = builder.build().add_parents(&member);
+        assert!(err.is_none());
+        let (ignore, err) = parents.add_child(&member);
+        assert!(err.is_none());
+        assert!(ignore.matched(member.join("local.txt"), false).is_ignore());
+        assert!(ignore.matched(member.join("ordinary.txt"), false).is_ignore());
+        assert!(ignore.matched(member.join("outer.txt"), false).is_none());
     }
 
     #[test]
