@@ -445,6 +445,54 @@ fn global_git_ignore_activates_when_discovery_enters_a_repository() {
 
 #[cfg(target_os = "linux")]
 #[test]
+fn streaming_walker_starts_workers_only_after_the_frontier_branches() {
+    use ignore::{WalkBuilder, WalkState};
+    use std::sync::Mutex;
+
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::write(root.join("flat.rs"), []).unwrap();
+    let visit = || {
+        let mut builder = WalkBuilder::new(root);
+        builder.standard_filters(false).threads(4).parallel_streaming(true);
+        let mut walker = builder.build_parallel();
+        walker.linux_leaf_parts();
+        let mut visitors = 0;
+        let paths = Mutex::new(Vec::new());
+        walker.run(|| {
+            visitors += 1;
+            Box::new(|result| {
+                paths.lock().unwrap().push(result.unwrap().into_path());
+                WalkState::Continue
+            })
+        });
+        let mut paths = paths.into_inner().unwrap();
+        paths.sort_unstable();
+        (visitors, paths)
+    };
+
+    let (visitors, paths) = visit();
+    assert_eq!(visitors, 2); // Root validation plus the worker on the caller.
+    assert_eq!(paths, [root.to_path_buf(), root.join("flat.rs")]);
+
+    for name in ["a", "b"] {
+        fs::create_dir(root.join(name)).unwrap();
+        fs::write(root.join(name).join("branch.rs"), []).unwrap();
+    }
+    let (visitors, paths) = visit();
+    assert_eq!(visitors, 5);
+    assert_eq!(paths, [
+        root.to_path_buf(),
+        root.join("a"),
+        root.join("a/branch.rs"),
+        root.join("b"),
+        root.join("b/branch.rs"),
+        root.join("flat.rs"),
+    ]);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn streamed_ignore_loading_preserves_late_rules_in_wide_directories() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
@@ -476,7 +524,7 @@ fn parallel_cli_chunks_preserve_complete_nul_delimited_records() {
     for branch in 0..12 {
         let directory = temp.path().join(format!("branch {branch:02}"));
         fs::create_dir(&directory).unwrap();
-        for index in 0..220 {
+        for index in 0..660 {
             let name = format!("λ {index:03} {}.rs", "long name ".repeat(9));
             fs::write(directory.join(&name), []).unwrap();
             expected.push(
@@ -497,6 +545,34 @@ fn parallel_cli_chunks_preserve_complete_nul_delimited_records() {
     assert_eq!(actual.pop(), Some(&[][..]));
     actual.sort_unstable();
     assert_eq!(actual, expected.iter().map(Vec::as_slice).collect::<Vec<_>>());
+
+    #[cfg(target_os = "linux")]
+    {
+        use std::{io::Read, process::Stdio, thread, time::{Duration, Instant}};
+
+        let mut child = Command::new(env!("CARGO_BIN_EXE_kujo"))
+            .args(["find", "-j", "4", "-u", "-0", "-t", "f"])
+            .current_dir(temp.path())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut pipe = child.stdout.take().unwrap();
+        pipe.read_exact(&mut [0; 128 * 1024]).unwrap();
+        drop(pipe);
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            if let Some(status) = child.try_wait().unwrap() {
+                assert!(status.success(), "{status}");
+                break;
+            }
+            if Instant::now() >= deadline {
+                child.kill().unwrap();
+                child.wait().unwrap();
+                panic!("parallel discovery hung after its output pipe closed");
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
 }
 
 #[cfg(target_os = "linux")]

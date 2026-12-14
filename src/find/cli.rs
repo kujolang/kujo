@@ -12,8 +12,10 @@ use std::{
     process::{Command, ExitCode},
     sync::{
         atomic::{AtomicBool, Ordering::Relaxed},
+        mpsc::{self, Receiver, SyncSender},
         Mutex,
     },
+    thread::{self, Scope, ScopedJoinHandle},
     time::{Duration, SystemTime},
 };
 
@@ -582,38 +584,49 @@ fn run<const STREAM_ONLY: bool>(
             && args.exec.is_empty()
             && args.exec_batch.is_empty()
     {
-        let writer = Mutex::new((output, None));
         let found = AtomicBool::new(false);
-        let result = visit_cli(options, !strip_prefix && !color, || {
-            let mut chunk = PathOutput { writer: &writer, bytes: Vec::new() };
-            let found = &found;
-            move |path| {
-                if args.quiet {
-                    found.store(true, Relaxed);
-                    return false;
-                }
-                match path {
-                    CliPath::Path(path, kind) => {
-                        write_entry(&mut chunk.bytes, path, kind, args.print0, color, strip_prefix)
-                            .expect("writing to a Vec is infallible");
+        let queue_depth = if cfg!(target_os = "linux") && args.print0 && !args.quiet {
+            options.threads.saturating_sub(1).min(8)
+        } else {
+            0
+        };
+        let (result, output_result) = thread::scope(|scope| {
+            let writer = Mutex::new(PathWriter::Direct { output, result: Ok(()), full_chunk: false });
+            let result = visit_cli(options, !strip_prefix && !color, || {
+                let mut chunk = PathOutput {
+                    writer: &writer,
+                    scope,
+                    queue_depth,
+                    bytes: Vec::new(),
+                };
+                let found = &found;
+                move |path| {
+                    if args.quiet {
+                        found.store(true, Relaxed);
+                        return false;
                     }
-                    #[cfg(target_os = "linux")]
-                    CliPath::Parts(prefix, name) => {
-                        chunk.bytes.extend_from_slice(prefix);
-                        chunk.bytes.extend_from_slice(name);
-                        chunk.bytes.push(if args.print0 { 0 } else { b'\n' });
+                    match path {
+                        CliPath::Path(path, kind) => {
+                            write_entry(&mut chunk.bytes, path, kind, args.print0, color, strip_prefix)
+                                .expect("writing to a Vec is infallible");
+                        }
+                        #[cfg(target_os = "linux")]
+                        CliPath::Parts(prefix, name) => {
+                            chunk.bytes.extend_from_slice(prefix);
+                            chunk.bytes.extend_from_slice(name);
+                            chunk.bytes.push(if args.print0 { 0 } else { b'\n' });
+                        }
                     }
+                    chunk.bytes.len() < OUTPUT_CHUNK_BYTES || chunk.flush()
                 }
-                chunk.bytes.len() < 64 * 1024 || chunk.flush()
-            }
+            });
+            (result, writer.into_inner().unwrap().finish())
         });
         if let Err(error) = result {
             report(&error, false)?;
             return Ok(if error.code == ErrorCode::InvalidOptions { 2 } else { 1 });
         }
-        if let Some(error) = writer.into_inner().unwrap().1 {
-            return Err(error);
-        }
+        output_result?;
         return Ok(u8::from(args.quiet && !found.load(Relaxed)));
     }
     let batch_size = if options.max_results.is_some()
@@ -773,28 +786,98 @@ impl Write for FindStdout {
     }
 }
 
-// Workers render complete records locally and serialize only the bounded writes.
-struct PathOutput<'a, 'out, W: Write> {
-    writer: &'a Mutex<(&'out mut W, Option<io::Error>)>,
+const OUTPUT_CHUNK_BYTES: usize = 64 * 1024;
+
+enum PathWriter<'scope, W> {
+    Direct {
+        output: &'scope mut W,
+        result: io::Result<()>,
+        full_chunk: bool,
+    },
+    Queued {
+        send: SyncSender<Vec<u8>>,
+        free: Receiver<Vec<u8>>,
+        writer: ScopedJoinHandle<'scope, io::Result<()>>,
+    },
+    Starting,
+}
+
+impl<W> PathWriter<'_, W> {
+    fn finish(self) -> io::Result<()> {
+        match self {
+            Self::Direct { result, .. } => result,
+            Self::Queued { send, writer, .. } => {
+                drop(send);
+                match writer.join() {
+                    Ok(result) => result,
+                    Err(panic) => std::panic::resume_unwind(panic),
+                }
+            }
+            Self::Starting => unreachable!("writer is initialized under its lock"),
+        }
+    }
+}
+
+// Batch complete records locally. Sustained parallel output uses a dedicated
+// writer so a blocked write applies backpressure only after the queue fills.
+struct PathOutput<'a, 'scope, 'env, W: Write + Send> {
+    writer: &'a Mutex<PathWriter<'scope, W>>,
+    scope: &'scope Scope<'scope, 'env>,
+    queue_depth: usize,
     bytes: Vec<u8>,
 }
 
-impl<W: Write> PathOutput<'_, '_, W> {
+impl<W: Write + Send> PathOutput<'_, '_, '_, W> {
     fn flush(&mut self) -> bool {
         if self.bytes.is_empty() {
             return true;
         }
         let mut shared = self.writer.lock().unwrap();
-        let (output, error) = &mut *shared;
-        if error.is_none() {
-            *error = output.write_all(&self.bytes).err();
+        if self.queue_depth != 0
+            && self.bytes.len() >= OUTPUT_CHUNK_BYTES
+            && matches!(*shared, PathWriter::Direct { result: Ok(()), full_chunk: true, .. })
+        {
+            let PathWriter::Direct { output, .. } =
+                std::mem::replace(&mut *shared, PathWriter::Starting)
+            else {
+                unreachable!("writer was in direct mode");
+            };
+            let (send, pending) = mpsc::sync_channel::<Vec<u8>>(self.queue_depth);
+            let (recycle, free) = mpsc::sync_channel(self.queue_depth);
+            let writer = self.scope.spawn(move || {
+                while let Ok(mut chunk) = pending.recv() {
+                    output.write_all(&chunk)?;
+                    chunk.clear();
+                    // Recycling is opportunistic, so this cannot block writes.
+                    let _ = recycle.try_send(chunk);
+                }
+                Ok(())
+            });
+            *shared = PathWriter::Queued { send, free, writer };
         }
-        self.bytes.clear();
-        error.is_none()
+        match &mut *shared {
+            PathWriter::Direct { output, result, full_chunk } => {
+                if result.is_ok() {
+                    *result = output.write_all(&self.bytes);
+                }
+                *full_chunk |= self.bytes.len() >= OUTPUT_CHUNK_BYTES;
+                self.bytes.clear();
+                result.is_ok()
+            }
+            PathWriter::Queued { send, free, .. } => {
+                let send = send.clone();
+                let scratch = free.try_recv().unwrap_or_default();
+                drop(shared);
+                // The receiver disconnects on write failure. This wakes any
+                // producer blocked on a full queue and cancels the walk.
+                send.send(std::mem::replace(&mut self.bytes, scratch)).is_ok()
+            }
+            PathWriter::Starting => unreachable!("writer is initialized under its lock"),
+        }
     }
 }
 
-impl<W: Write> Drop for PathOutput<'_, '_, W> {
+impl<W: Write + Send> Drop for PathOutput<'_, '_, '_, W> {
     fn drop(&mut self) {
         self.flush();
     }
