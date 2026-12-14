@@ -1797,34 +1797,13 @@ impl WalkParallel {
                 return;
             }
         }
-        // Create the workers and then wait for them to finish.
-        let wake = Arc::new(WorkerWake::new(threads));
-        let stacks = if threads == 1 {
-            stack.reverse();
-            vec![WorkerStack::Serial(stack)]
-        } else {
-            Stack::new_for_each_thread(threads, stack)
-                .into_iter()
-                .map(WorkerStack::Parallel)
-                .collect()
-        };
-        // Collect all of the workers first. In the case that
-        // `builder.build()` panics, we want that to happen and
-        // propagate before we actually start to run any of the
-        // workers.
-        #[cfg(target_os = "linux")]
-        let notify_batch = if threads > 1 && self.streaming && self.leaf_parts { 32 } else { 1 };
-        #[cfg(not(target_os = "linux"))]
-        let notify_batch = 1;
-        let mut workers: Vec<_> = stacks
-            .into_iter()
-            .map(|stack| Worker {
+        let mut make_worker = |stack, wake: Arc<WorkerWake>, notify_batch| Worker {
                 #[cfg(target_os = "linux")]
                 linux_buffers: LinuxDirectoryBuffers::default(),
                 ignore_path: PathBuf::new(),
                 visitor: builder.build(),
                 stack,
-                wake: wake.clone(),
+                wake,
                 pending_notifications: 0,
                 initial_notifications: 0,
                 notify_batch,
@@ -1845,13 +1824,59 @@ impl WalkParallel {
                 #[cfg(target_os = "linux")]
                 leaf_parts: self.leaf_parts,
                 streaming: self.streaming,
-            })
-            .collect();
-        let current = workers.pop().unwrap();
-        if workers.is_empty() {
+            };
+        if threads == 1 {
+            stack.reverse();
+            let current = make_worker(WorkerStack::Serial(stack), Arc::new(WorkerWake::new(1)), 1);
             current.run();
             return;
         }
+        // Plain Find output is unordered. Walk the single-root prefix in
+        // the calling thread until there is useful work to distribute.
+        // Carry the visitor and enumeration buffers into the pool so this
+        // transition never reopens a completed directory.
+        #[cfg(target_os = "linux")]
+        let mut bootstrap = if self.streaming && self.leaf_parts && stack.len() == 1 {
+            let mut worker = make_worker(WorkerStack::Serial(stack), Arc::new(WorkerWake::new(1)), 1);
+            if !worker.bootstrap() {
+                return;
+            }
+            let WorkerStack::Serial(pending) =
+                std::mem::replace(&mut worker.stack, WorkerStack::Serial(Vec::new()))
+            else {
+                unreachable!("bootstrap uses a serial stack");
+            };
+            stack = pending;
+            Some(worker)
+        } else {
+            None
+        };
+        #[cfg(not(target_os = "linux"))]
+        let mut bootstrap: Option<Worker<'_>> = None;
+        let wake = Arc::new(WorkerWake::new(threads));
+        #[cfg(target_os = "linux")]
+        let notify_batch = if self.streaming && self.leaf_parts { 32 } else { 1 };
+        #[cfg(not(target_os = "linux"))]
+        let notify_batch = 1;
+        // Prepare every visitor before starting threads. A panic in the
+        // builder must not strand workers waiting for peers.
+        let mut workers = Stack::new_for_each_thread(threads, stack)
+            .into_iter()
+            .map(|stack| {
+                let stack = WorkerStack::Parallel(stack);
+                if let Some(mut worker) = bootstrap.take() {
+                    worker.stack = stack;
+                    worker.wake = wake.clone();
+                    worker.notify_batch = notify_batch;
+                    worker
+                } else {
+                    make_worker(stack, wake.clone(), notify_batch)
+                }
+            })
+            .collect::<Vec<_>>();
+        // Stack zero owns the oldest pending directories and the bootstrap
+        // visitor, when it exists. Keep them on the calling thread.
+        let current = workers.swap_remove(0);
         std::thread::scope(|scope| {
             let mut handles = Vec::with_capacity(workers.len());
             for worker in workers {
@@ -2228,6 +2253,25 @@ struct ReusableLeaf<'a> {
 }
 
 impl<'s> Worker<'s> {
+    #[cfg(target_os = "linux")]
+    fn bootstrap(&mut self) -> bool {
+        // In a chain of single-child directories, a pool cannot do useful
+        // work until traversal branches. Bound the serial prefix so large
+        // searches still start their workers promptly.
+        for _ in 0..4 {
+            let Some(work) = self.get_work() else {
+                return false;
+            };
+            if self.run_one(work, None).is_quit() {
+                return false;
+            }
+            if self.stack.len() > 1 {
+                return true;
+            }
+        }
+        self.stack.len() != 0
+    }
+
     /// Runs this worker until there is no more work left to do.
     ///
     /// The worker will call the caller's callback for all entries that aren't
