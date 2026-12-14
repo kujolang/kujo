@@ -1632,3 +1632,16 @@ both runtime engines, and both benchmark matrices were complete with verified
 outputs. [Windows x64](evidence/ordinary-runtime/statat-restored-windows/)
 passed 16 runtime contracts including the directory replacement race.
 [Hosted current release](https://github.com/kujolang/kujo/actions/runs/49333246118).
+
+The [property-alias increment](evidence/ordinary-runtime/unicode-alias-release/)
+at `14a89728` paired against `5ab60ad1`. The candidate won 53 of 160
+synthetic and 70 of 144 production comparisons against Blood, versus 50 and
+62 for its baseline. Packed aliases reduced the ordinary executables by
+another 47,744 and 44,848 bytes respectively. On the one-worker Kujo-source
+startup row, Kujo `fd` took 0.800 ms warm and 10.700 ms cold, versus Blood
+at 0.824 and 10.922 ms. The paired Kujo `fd` baseline took 0.845 and
+11.414 ms on that fixture. Both `kujo find` startup comparisons still trailed
+Blood. The byte-verified language workload improved from 10.831 to 10.058
+ms in the VM and from 11.351 to 10.978 ms in the interpreter. Both matrices,
+all 192 fd comparisons and the Windows runtime contracts verified. Both
+strict speed gates failed. [Hosted alias trial](https://github.com/kujolang/kujo/actions/runs/49330337568).
