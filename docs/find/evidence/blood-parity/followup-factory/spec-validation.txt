@@ -1,0 +1,2 @@
+Validating: docs/find/native-find.spec.yml
+PASS: Spec is valid
