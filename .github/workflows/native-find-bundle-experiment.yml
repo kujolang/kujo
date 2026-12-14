@@ -15,8 +15,13 @@ on:
         description: Load the Kujo runtime libraries from the candidate package
         type: boolean
         default: false
+      launcher_lto:
+        description: Link-time optimization profile for the lean launchers
+        type: choice
+        options: [thin, fat]
+        default: thin
   push:
-    branches: [codex/native-find, codex/native-find-sibling-runtime]
+    branches: [codex/native-find, codex/native-find-sibling-runtime, codex/native-find-fat-launcher]
     paths:
       - '.github/workflows/native-find-bundle-experiment.yml'
       - 'scripts/native_find_*.py'
@@ -44,7 +49,8 @@ jobs:
         env:
           KUJO_FIND_PACKED_LAUNCHERS: ${{ (github.event_name == 'push' || inputs.packed_launchers) && '1' || '0' }}
           KUJO_FIND_DEFER_GREP: ${{ (github.event_name == 'push' || inputs.defer_grep) && '1' || '0' }}
-          KUJO_FIND_SIBLING_RUNTIME: ${{ (github.ref_name == 'codex/native-find-sibling-runtime' || inputs.sibling_runtime) && '1' || '0' }}
+          KUJO_FIND_SIBLING_RUNTIME: ${{ (github.ref_name == 'codex/native-find-sibling-runtime' || github.ref_name == 'codex/native-find-fat-launcher' || inputs.sibling_runtime) && '1' || '0' }}
+          KUJO_FIND_LAUNCHER_LTO: ${{ github.ref_name == 'codex/native-find-fat-launcher' && 'fat' || inputs.launcher_lto || 'thin' }}
         run: |
           mkdir -p evidence "$RUNNER_TEMP/native-find-bundle"
           cc -O2 -Wall -Wextra -Werror -static -o "$RUNNER_TEMP/native-find-bundle/linux-measure" benchmarks/native-find/linux_measure.c
@@ -52,6 +58,7 @@ jobs:
           printf '%s\n' "$KUJO_FIND_PACKED_LAUNCHERS" > evidence/packed-launchers.txt
           printf '%s\n' "$KUJO_FIND_DEFER_GREP" > evidence/defer-grep.txt
           printf '%s\n' "$KUJO_FIND_SIBLING_RUNTIME" > evidence/sibling-runtime.txt
+          printf '%s\n' "$KUJO_FIND_LAUNCHER_LTO" > evidence/launcher-lto.txt
           cc --version > evidence/c-compiler.txt
           uname -a > evidence/host.txt
           lscpu >> evidence/host.txt

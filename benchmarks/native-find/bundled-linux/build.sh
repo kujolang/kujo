@@ -9,6 +9,11 @@ if [[ -n $(git status --porcelain -- Cargo.toml src/main.rs src/bin) ]]; then
   exit 2
 fi
 common=(--locked --release --no-default-features)
+launcher_lto=${KUJO_FIND_LAUNCHER_LTO:-thin}
+case "$launcher_lto" in
+  thin|fat) ;;
+  *) echo "Launcher LTO must be thin or fat." >&2; exit 2 ;;
+esac
 python3 - <<'PYTHON'
 from pathlib import Path
 import os
@@ -34,7 +39,7 @@ if [[ ${KUJO_FIND_PACKED_LAUNCHERS:-0} == 1 ]]; then
   bash benchmarks/native-find/linux_packed_linker.sh "$output/launcher-link"
   for name in kujo fd; do
     target="$name-bundle-experiment"
-    cargo rustc "${common[@]}" --bin "$target" -- \
+    CARGO_PROFILE_RELEASE_LTO="$launcher_lto" cargo rustc "${common[@]}" --bin "$target" -- \
       -C linker="$output/launcher-link/cc" -C linker-flavor=gcc \
       -C link-arg=-Wl,-z,pack-relative-relocs
     built="target/release/$target"
@@ -47,7 +52,8 @@ if [[ ${KUJO_FIND_PACKED_LAUNCHERS:-0} == 1 ]]; then
     cp "$built" "$output/$name-launcher"
   done
 else
-  cargo build "${common[@]}" --bin kujo-bundle-experiment --bin fd-bundle-experiment
+  CARGO_PROFILE_RELEASE_LTO="$launcher_lto" cargo build "${common[@]}" \
+    --bin kujo-bundle-experiment --bin fd-bundle-experiment
   for name in kujo fd; do
     cp "target/release/$name-bundle-experiment" "$output/$name-launcher"
   done
