@@ -38,7 +38,7 @@ def profile_repository(rg, blood, env, settings, root, output, thread_count):
         if name != "blood":
             trace = output / f"repo-{thread_count or 'default'}-{name}.strace.txt"
             arguments = ["strace", "-f", "-qq", "-c", "-o", str(trace), "--", *arguments]
-        stats = root / f"{name}.json"
+        stats = root / f"{thread_count or 'default'}-{name}.json"
         recorded_env = envs[name] if name == "blood" else dict(
             envs[name], KUJO_EOF_PROBE_STATS=str(stats),
         )
@@ -97,6 +97,8 @@ def main():
             "append_control": append_dispatch,
             "profiles": profiles,
             "binary_sha256": hashlib.sha256(rg.read_bytes()).hexdigest(),
+            "ci_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPOSITORY, text=True).strip(),
+            "scope": "The experiment is configured for batching; only observed groups prove dispatch.",
         }
         (output / "repository-batching.json").write_text(json.dumps(report, indent=2) + "\n")
         if not any(profile["results"]["batch"]["dispatch"]["queued_reads"] for profile in profiles):
