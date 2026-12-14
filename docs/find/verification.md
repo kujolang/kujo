@@ -1583,3 +1583,52 @@ to 15.949 ms in the interpreter. The CLI won 44 of 160 synthetic and 75 of
 baseline. These CLI workloads use the unbudgeted path. Both versions won
 all 16 million-entry comparisons. Output verification and all 192 upstream
 fd comparisons passed. [Hosted budget trial](https://github.com/kujolang/kujo/actions/runs/49322971543).
+
+The [combined packed-table release](evidence/ordinary-runtime/loader-packed-release/)
+at `5ab60ad1` paired against the ordinary `08c3fdd5` baseline. The warm
+one-worker `kujo find` startup median fell from 2.801 to 2.430 ms, while
+Blood took 1.132 ms. Its cold startup median increased from 18.098 to
+20.470 ms, versus 10.369 ms for Blood. The full executable shrank by
+533,632 bytes. The ordinary binary and the LLD diagnostic relink were
+byte-identical. The map attributed 75,614 relative relocations in the
+executable, and the dynamic loader reported 75,646 across the process.
+The earlier ordinary loader trace counted 88,447. The candidate won 53 of
+160 synthetic and 77 of 144 production rows, versus 50 and 77 for the
+prior build on this host. Both matrices and all outputs verified. The
+language collection workload improved from 16.497 to 16.447 ms in the VM
+and from 17.783 to 17.185 ms in the interpreter. [Hosted packed release](https://github.com/kujolang/kujo/actions/runs/49328208917).
+
+The [current ordinary source at `a2f3ac27`](evidence/ordinary-runtime/statat-restored-release/)
+restored `statat` and was faster than the immediate `statx` baseline in
+23 of 32 metadata rows. The complete same-host synthetic score against
+Blood was 45 of 160 versus 43 for its baseline. The production score was
+67 of 144 versus 65. Both CLI speed gates remain open.
+
+| Current workload | `kujo find` wins | Kujo `fd` wins |
+| --- | ---: | ---: |
+| Synthetic warm | 5/36 | 20/36 |
+| Synthetic cold | 0/36 | 6/36 |
+| Million-entry warm | 7/8 | 7/8 |
+| Linux and Kubernetes warm | 22/36 | 27/36 |
+| Linux and Kubernetes cold | 3/36 | 15/36 |
+
+One-worker warm startup took 1.259 ms for `kujo find`, 0.683 ms for Kujo
+`fd`, and 0.616 ms for Blood. Cold startup took 15.119, 8.032, and
+7.763 ms respectively. Both current binaries lost the unrestricted
+eight-worker million-entry output workload at 221.242 and 225.142 ms
+versus 119.176 ms for Blood. All five Kujo and Blood arms had at least
+one sample around 220 ms with similar CPU work and file output. All
+samples remain in the comparison. The separately verified language
+collection was slower than the immediate baseline on this run, at
+8.504 versus 7.935 ms in the VM, and 8.345 versus 8.049 ms in the interpreter.
+
+Relative to `08c3fdd5`, current ordinary binary sizes are smaller by 581,760
+bytes for `kujo` and 163,912 bytes for Kujo `fd`. The loader traces fell from
+88,447 to 73,952 relative relocations for `kujo`, and from 11,399 to 6,770
+for Kujo `fd`. Linux passed 22 Find, 23 grep, 149 regex syntax, one entity
+table, two regex suffix, two JSON, five date, one builtin registry, and 192
+upstream fd checks. Both paired Kujo builds passed tokenizer assertions through
+both runtime engines, and both benchmark matrices were complete with verified
+outputs. [Windows x64](evidence/ordinary-runtime/statat-restored-windows/)
+passed 16 runtime contracts including the directory replacement race.
+[Hosted current release](https://github.com/kujolang/kujo/actions/runs/49333246118).
