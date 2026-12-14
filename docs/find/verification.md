@@ -1036,3 +1036,16 @@ took 3.414 and 5.105 ms. The probe passed 96 fd comparisons, 360 glob
 tests and 225 shared traversal tests. On Intel macOS, the same source
 passed 19 Find and six native grep contracts, including both Find
 confinement races. These results qualify the trial for hosted measurement.
+
+The [fat sibling production-tree run](evidence/blood-parity/rule-checked-leaves/fat-real/)
+won all 72 warm comparisons against Blood on Linux 6.12 and Kubernetes
+v1.32.0, and won 45 of 72 cold comparisons. Cold output cost varied
+across runners. For example, on the fat package's runner, eight-worker
+sorted Linux discovery took 457 to 484 ms for the native commands versus
+209 ms for Blood, with native CPU medians of 217 to 219 ms against Blood's
+230 ms. The [later thin sibling run](evidence/blood-parity/rule-checked-leaves/simple-real/)
+won 67 of 72 warm and 62 of 72 cold comparisons on the same pinned source
+versions. The strict real-tree gate failed for both packages.
+
+[Windows x64 on `847c3531`](evidence/blood-parity/rule-checked-leaves/factory/windows-component-stars/)
+passed all 16 Find contracts, including directory replacement at descent.
