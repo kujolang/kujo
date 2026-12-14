@@ -1806,3 +1806,29 @@ a provider already chosen by an embedding application. The ordinary
 binary need only link the signing algorithm exposed by Kujo's JWT
 builtins. This trial compares that arrangement with the original
 ordinary release baseline.
+
+## Ordinary Linux runtime startup
+
+The runtime startup trials use the default Cargo release features plus
+`find-fd`, Rust 1.96.0, upstream fd 10.5.2, and Blood bfd 0.1.2. They
+use the same workload, output and cache procedure for every arm. Each
+paired baseline runs on the same host as its candidate. The
+[previous qualification](https://github.com/kujolang/kujo/blob/0238087a1a6591e85cf4220ee8c0b27072fc9a44/docs/find/verification.md)
+records the full results for the scoped HS256 baseline.
+
+The [initial deferred-tracing trial](evidence/ordinary-runtime/runtime-startup/tracing-initial-scores.md)
+at `49608ee8` put HTTP and other runtime tracing metadata behind
+first use. The measured executable and attribution link had the same
+SHA-256. Its executable-relative relocation count fell from 68,267 to
+65,821. Warm loader cycles on the diagnostic startup invocation were
+231,267 and 231,207, respectively. The number of warm minor faults was
+458 and 462. The main binary grew from 48,768,904 to 49,075,848 bytes.
+
+The full CLI won 47 of 168 comparisons and standalone Kujo fd won
+109 of 168. The paired baseline won 52 and 100, respectively. Both
+commands lost one of their eight million-entry comparisons. Warm
+Kujo-source startup took 1.257 ms through `kujo find`, 0.642 ms
+through Kujo fd, and 0.620 ms through bfd. Cold startup took 14.442,
+7.529, and 7.766 ms. All scheduled outputs verified.
+[Hosted run](https://github.com/kujolang/kujo/actions/runs/49393900611).
+[Raw results and loader attribution](evidence/ordinary-runtime/runtime-startup/tracing-initial.tar.gz).
