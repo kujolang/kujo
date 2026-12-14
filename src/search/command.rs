@@ -597,31 +597,33 @@ impl<W: Write> TreePublisher<'_, W> {
         self.output.error |= report.error;
     }
 
-    fn publish_file(&mut self, spool: &mut FileOutput, limit: usize) -> WalkState {
-        if let FileOutput::Memory { bytes, .. } = spool {
-            if bytes.len() < TREE_OUTPUT_BATCH {
-                self.output.bytes.extend_from_slice(bytes);
-                bytes.clear();
-                return if self.output.bytes.len() >= TREE_OUTPUT_BATCH {
-                    self.flush()
-                } else {
-                    WalkState::Continue
-                };
+    fn accept_file(&mut self, spool: FileOutput) -> WalkState {
+        let (mut bytes, file_start, disk) = spool.into_parts();
+        let large = bytes.len() - file_start >= TREE_OUTPUT_BATCH;
+        if !large && disk.is_none() {
+            self.output.bytes = bytes;
+            return if self.output.bytes.len() >= TREE_OUTPUT_BATCH {
+                self.flush()
+            } else {
+                WalkState::Continue
+            };
+        }
+        let result = self.sink.publish(|sink| {
+            sink.totals.found |= self.output.found;
+            sink.totals.error |= self.output.error;
+            let (earlier, current) = bytes.split_at(file_start);
+            sink.out.write_all(earlier)?;
+            if let Some(file) = disk {
+                FileOutput::copy_spill(file, &mut sink.out)
+            } else {
+                sink.out.write_all(current)
             }
-        }
-        if self.flush() == WalkState::Quit {
-            return WalkState::Quit;
-        }
-        match spool {
-            FileOutput::Memory { bytes, .. } => {
-                let state = self.sink.publish(|sink| sink.out.write_all(bytes));
-                bytes.clear();
-                state
-            }
-            FileOutput::Disk(_) => self.sink.publish(|sink| {
-                std::mem::replace(spool, FileOutput::new(limit)).drain(&mut sink.out)
-            }),
-        }
+        });
+        bytes.clear();
+        self.output.bytes = bytes;
+        self.output.found = false;
+        self.output.error = false;
+        result
     }
 
     fn flush(&mut self) -> WalkState {
@@ -671,7 +673,6 @@ fn search_parallel_tree(
         || output.is_stopped(),
         || {
             let mut publisher = TreePublisher { sink: output, output: TreeOutput::default() };
-            let mut spool = FileOutput::new(memory_limit);
             move |result| {
                 let mut file = match result {
                     Ok(file) => file,
@@ -684,6 +685,8 @@ fn search_parallel_tree(
                 };
                 normalize_implicit_path(&mut file, implicit_root);
                 if config.action == Action::Search && config.output == Output::Normal {
+                    let batch = std::mem::take(&mut publisher.output.bytes);
+                    let mut spool = FileOutput::append_to(batch, memory_limit);
                     let outcome = search.file(&file, &mut spool).and_then(|report| {
                         spool.flush()?;
                         Ok(report)
@@ -693,17 +696,17 @@ fn search_parallel_tree(
                             let printed = report.printed;
                             publisher.report(report);
                             if printed {
-                                return publisher.publish_file(&mut spool, memory_limit);
+                                return publisher.accept_file(spool);
                             }
+                            publisher.output.bytes = spool.rollback();
                         }
                         Err(error) => {
-                            spool.clear(memory_limit);
+                            publisher.output.bytes = spool.rollback();
                             return output.publish(|shared| {
                                 integrate(&file, config, Err(error), &mut shared.totals).map(|_| ())
                             });
                         }
                     }
-                    spool.clear(memory_limit);
                     return WalkState::Continue;
                 }
                 let bytes = &mut publisher.output.bytes;
@@ -782,34 +785,50 @@ fn spool_memory_limit(files: usize) -> usize {
     (PARALLEL_OUTPUT_MEMORY / files).min(MAX_IN_MEMORY_FILE_OUTPUT)
 }
 
-enum FileOutput {
-    Memory { bytes: Vec<u8>, limit: usize },
-    Disk(BufWriter<File>),
+struct FileOutput {
+    bytes: Vec<u8>,
+    file_start: usize,
+    limit: usize,
+    spill: Option<BufWriter<File>>,
 }
 
 impl FileOutput {
     fn new(limit: usize) -> Self {
-        Self::Memory { bytes: Vec::new(), limit }
+        Self::append_to(Vec::new(), limit)
     }
 
-    fn clear(&mut self, limit: usize) {
-        match self {
-            Self::Memory { bytes, .. } => bytes.clear(),
-            Self::Disk(_) => *self = Self::new(limit),
-        }
+    fn append_to(bytes: Vec<u8>, limit: usize) -> Self {
+        let file_start = bytes.len();
+        Self { bytes, file_start, limit, spill: None }
+    }
+
+    fn room(&self) -> usize {
+        self.limit - (self.bytes.len() - self.file_start)
+    }
+
+    fn into_parts(self) -> (Vec<u8>, usize, Option<BufWriter<File>>) {
+        (self.bytes, self.file_start, self.spill)
+    }
+
+    fn rollback(mut self) -> Vec<u8> {
+        self.bytes.truncate(self.file_start);
+        self.bytes
+    }
+
+    fn copy_spill(file: BufWriter<File>, out: &mut impl Write) -> io::Result<()> {
+        // Workers flush successful spools before publishing them.
+        let (mut file, _) = file.into_parts();
+        file.rewind()?;
+        io::copy(&mut file, out)?;
+        Ok(())
     }
 
     fn drain(self, out: &mut impl Write) -> io::Result<()> {
-        match self {
-            Self::Memory { bytes, .. } => out.write_all(&bytes),
-            Self::Disk(file) => {
-                // The worker flushed its output before returning success.
-                let (mut file, _) = file.into_parts();
-                file.rewind()?;
-                io::copy(&mut file, out)?;
-                Ok(())
-            }
+        out.write_all(&self.bytes)?;
+        if let Some(file) = self.spill {
+            Self::copy_spill(file, out)?;
         }
+        Ok(())
     }
 }
 
@@ -820,27 +839,26 @@ impl Write for FileOutput {
     }
 
     fn write_all(&mut self, incoming: &[u8]) -> io::Result<()> {
-        match self {
-            Self::Memory { bytes, limit } if incoming.len() <= *limit - bytes.len() => {
-                bytes.extend_from_slice(incoming);
-                Ok(())
-            }
-            Self::Memory { bytes, .. } => {
-                let mut file = BufWriter::with_capacity(16 * 1024, tempfile::tempfile()?);
-                file.write_all(bytes)?;
-                file.write_all(incoming)?;
-                *self = Self::Disk(file);
-                Ok(())
-            }
-            Self::Disk(file) => file.write_all(incoming),
+        if let Some(file) = &mut self.spill {
+            return file.write_all(incoming);
         }
+        if incoming.len() <= self.room() {
+            self.bytes.extend_from_slice(incoming);
+            return Ok(());
+        }
+        let mut file = BufWriter::with_capacity(16 * 1024, tempfile::tempfile()?);
+        file.write_all(&self.bytes[self.file_start..])?;
+        file.write_all(incoming)?;
+        self.bytes.truncate(self.file_start);
+        if self.bytes.capacity() > TREE_OUTPUT_BATCH * 2 {
+            self.bytes.shrink_to(TREE_OUTPUT_BATCH);
+        }
+        self.spill = Some(file);
+        Ok(())
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        match self {
-            Self::Memory { .. } => Ok(()),
-            Self::Disk(file) => file.flush(),
-        }
+        self.spill.as_mut().map_or(Ok(()), Write::flush)
     }
 }
 
@@ -1780,12 +1798,13 @@ impl RecordWrite for FileOutput {
         parts: [&[u8]; N],
         length: usize,
     ) -> io::Result<()> {
-        match self {
-            Self::Memory { bytes, limit } if length <= *limit - bytes.len() => {
-                bytes.write_record_sized(parts, length)
-            }
-            Self::Disk(file) => file.write_record_sized(parts, length),
-            _ => write_record_parts(self, parts, 0),
+        if let Some(file) = &mut self.spill {
+            return file.write_record_sized(parts, length);
+        }
+        if length <= self.room() {
+            self.bytes.write_record_sized(parts, length)
+        } else {
+            write_record_parts(self, parts, 0)
         }
     }
 }
@@ -2542,11 +2561,59 @@ mod tests {
             let mut spool = FileOutput::new(limit);
             spool.write_all(b"one").unwrap();
             spool.write_all(b"two").unwrap();
-            assert_eq!(matches!(spool, FileOutput::Disk(_)), limit == 3);
+            assert_eq!(spool.spill.is_some(), limit == 3);
             spool.flush().unwrap();
             let mut output = Vec::new();
             spool.drain(&mut output).unwrap();
             assert_eq!(output, b"onetwo");
+        }
+    }
+
+    #[test]
+    fn parallel_output_keeps_accepted_bytes_when_a_file_spills_or_is_discarded() {
+        for limit in [2, 32] {
+            let mut output = FileOutput::append_to(b"earlier\n".to_vec(), limit);
+            output.write_record([&b"cu"[..], &b"rrent\n"[..]]).unwrap();
+            assert_eq!(output.spill.is_some(), limit == 2);
+            output.flush().unwrap();
+            let mut published = Vec::new();
+            output.drain(&mut published).unwrap();
+            assert_eq!(published, b"earlier\ncurrent\n");
+
+            let mut output = FileOutput::append_to(b"earlier\n".to_vec(), limit);
+            output.write_all(b"discard").unwrap();
+            let mut following = FileOutput::append_to(output.rollback(), limit);
+            following.write_all(b"following\n").unwrap();
+            following.flush().unwrap();
+            let mut published = Vec::new();
+            following.drain(&mut published).unwrap();
+            assert_eq!(published, b"earlier\nfollowing\n");
+        }
+    }
+
+    #[test]
+    fn parallel_output_publishes_a_large_file_after_an_accepted_batch() {
+        for limit in [2, 2 * TREE_OUTPUT_BATCH] {
+            let sink = TreeSink {
+                state: Mutex::new(TreeSinkState {
+                    out: Vec::new(),
+                    totals: Outcome::default(),
+                    write_error: None,
+                }),
+                stopped: AtomicBool::new(false),
+            };
+            let mut publisher = TreePublisher { sink: &sink, output: TreeOutput::default() };
+            let mut spool = FileOutput::append_to(b"earlier\n".to_vec(), limit);
+            let current = vec![b'x'; TREE_OUTPUT_BATCH];
+            spool.write_all(&current).unwrap();
+            spool.flush().unwrap();
+            publisher.report(Outcome { found: true, ..Outcome::default() });
+            assert_eq!(publisher.accept_file(spool), WalkState::Continue);
+            drop(publisher);
+            let finished = sink.state.into_inner().unwrap();
+            assert!(finished.totals.found);
+            assert_eq!(&finished.out[..8], b"earlier\n");
+            assert_eq!(&finished.out[8..], current);
         }
     }
 
