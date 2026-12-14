@@ -851,6 +851,12 @@ Blood still led warm default Kubernetes discovery. A separate
 passed all four checks against the checksum-verified package, covering
 both native commands and confined discovery in both runtimes.
 
+The [fat-LTO sibling trial](evidence/blood-parity/sibling-runtime/fat-hosted/)
+passed all 192 fd comparisons and won 139 of 160 against Blood on a
+separate runner. It won 66 of 72 warm, 57 of 72 cold and all 16
+million-entry comparisons. Each launcher was about 113 KiB smaller
+than its thin-LTO sibling candidate. The strict gate failed.
+
 ### Linux file-type filtering
 
 Known Linux leaves now use a type mask before the walker constructs a
