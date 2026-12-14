@@ -137,11 +137,6 @@ jobs:
           cargo +1.96.0 build --locked --release "${features[@]}" --bin kujo --bin fd
           mkdir -p "$RUNNER_TEMP/native-find-candidate"
           cp target/release/{kujo,fd} "$RUNNER_TEMP/native-find-candidate/"
-          if [[ "$FIND_BUILD_FEATURES" == release ]]; then
-            cargo +1.96.0 test --color never --locked --release "${features[@]}" \
-              --test zip_migration_compatibility --test zip_payload_integrity 2>&1 \
-              | tee qualification/archive-backend-runtime.log
-          fi
       - name: Attribute the ordinary executable's startup relocations
         if: ${{ !cancelled() && inputs.profile_relocations }}
         continue-on-error: true
@@ -156,6 +151,14 @@ jobs:
           cmp "$candidate" target/release/kujo
           python3 scripts/native_find_relocations.py target/release/kujo "$map" \
             --output qualification/relocation-profile.json
+      - name: Verify ZIP compatibility with the release compression backend
+        if: ${{ env.FIND_BUILD_FEATURES == 'release' }}
+        shell: bash
+        run: |
+          mapfile -t features < qualification/build-features.txt
+          cargo +1.96.0 test --color never --locked --release "${features[@]}" \
+            --test zip_migration_compatibility --test zip_payload_integrity 2>&1 \
+            | tee qualification/archive-backend-runtime.log
       - name: Build the integrated Native Find baseline with the same features
         shell: bash
         env:
