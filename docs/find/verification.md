@@ -886,6 +886,11 @@ comparisons. [Intel macOS](evidence/blood-parity/git-config-prefilter/macos-runt
 passed 18 Find contracts, including both confinement race tests.
 [Windows x64](evidence/blood-parity/git-config-prefilter/windows/windows-runtime.txt)
 passed 15 Find contracts, including directory replacement at descent.
+The [hosted ordinary Linux build](evidence/blood-parity/git-config-prefilter/hosted-linux/)
+passed 21 Find and 23 grep contracts. It won 22 of 72 warm, 12 of 72
+cold and all 16 million-entry comparisons against Blood. Both native
+commands improved on all 72 warm comparisons against the prior Kujo
+build measured on the same host. The strict Blood gate failed.
 
 The [ignore-source allocation trial](evidence/blood-parity/local-ignore-provenance/)
 deferred source path ownership until a rule compiled successfully. The
