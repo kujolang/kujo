@@ -1351,3 +1351,18 @@ binds the tests and paired reruns to the final evidence revision. The
 integrated branch also passed [strict Spec validation](evidence/blood-parity/rule-checked-leaves/factory/spec-integrated.json)
 and the [ShipCheck gate](evidence/blood-parity/rule-checked-leaves/factory/shipcheck-integrated.json),
 which reported four warnings.
+
+## Ordinary-build follow-up
+
+Revision `c19aeada` compared the runtime record and serialization changes
+with `7eb4ba04` on one Linux runner using the historical ordinary features.
+The VM's median for collecting and serializing 2,048 entries with metadata
+fell from 11.833 to 8.790 ms. The interpreter's fell from 12.974 to 9.550 ms.
+Every timed output matched the baseline. The Linux runner passed 22 Find,
+23 grep, two JSON, and 192 upstream fd comparisons.
+
+The CLI won 41 of 160 historical-profile cases against Blood: 20 of 72 warm,
+seven of 72 cold, and 14 of 16 million-entry rows. The prior Kujo executable
+pair won 42 of 160 against Blood on that run. The strict gate remained open.
+[Same-host reports and samples](evidence/ordinary-runtime/records-historical/).
+[Hosted run](https://github.com/kujolang/kujo/actions/runs/49300346339).

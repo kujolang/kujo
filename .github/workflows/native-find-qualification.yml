@@ -291,7 +291,7 @@ jobs:
           python3 scripts/native_find_performance_gate.py --require-qualification-matrix qualification/linux-{warm,cold,million-warm}.json \
             | tee qualification/performance-gate.txt || status=$?
           if [[ "$FIND_BUILD_FEATURES" == release ]]; then
-            python3 scripts/native_find_performance_gate.py qualification/real-{warm,cold}.json \
+            python3 scripts/native_find_performance_gate.py --require-production-matrix qualification/real-{warm,cold}.json \
               | tee qualification/real-performance-gate.txt || status=$?
           fi
           exit "$status"

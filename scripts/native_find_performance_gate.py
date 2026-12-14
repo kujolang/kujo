@@ -12,16 +12,30 @@ QUALIFICATION_SEARCHES = {
     "traversal-only", "first", "startup",
 }
 QUALIFICATION_THROUGHPUT = {"default", "all", "extension", "traversal-only"}
+WARM = "warm after verification"
+COLD = "cold-cache command before each trial"
+PRODUCTION_CORPORA = {"linux-6.12", "kubernetes-v1.32.0"}
 
 
 def require_qualification_matrix(paths):
-    specs = [
-        ("warm after verification", {"kujo-source", "generated-30000"}, QUALIFICATION_SEARCHES),
-        ("cold-cache command before each trial", {"kujo-source", "generated-30000"}, QUALIFICATION_SEARCHES),
-        ("warm after verification", {"generated-1000000"}, QUALIFICATION_THROUGHPUT),
-    ]
+    synthetic = {"kujo-source", "generated-30000"}
+    require_matrix(paths, [
+        (WARM, synthetic, QUALIFICATION_SEARCHES),
+        (COLD, synthetic, QUALIFICATION_SEARCHES),
+        (WARM, {"generated-1000000"}, QUALIFICATION_THROUGHPUT),
+    ], "provide the warm, cold, and million-entry qualification reports in order")
+
+
+def require_production_matrix(paths):
+    require_matrix(paths, [
+        (WARM, PRODUCTION_CORPORA, QUALIFICATION_SEARCHES),
+        (COLD, PRODUCTION_CORPORA, QUALIFICATION_SEARCHES),
+    ], "provide the warm and cold production-tree qualification reports in order")
+
+
+def require_matrix(paths, specs, count_error):
     if len(paths) != len(specs):
-        raise ValueError("provide the warm, cold, and million-entry qualification reports in order")
+        raise ValueError(count_error)
     for path, (cache, corpora, jobs) in zip(paths, specs):
         report = json.loads(path.read_text())
         if report["cache"] != cache:
@@ -72,14 +86,19 @@ def check_report(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reports", type=Path, nargs="+")
-    parser.add_argument("--require-qualification-matrix", action="store_true",
+    matrix = parser.add_mutually_exclusive_group()
+    matrix.add_argument("--require-qualification-matrix", action="store_true",
                         help="Require the complete warm, cold, and million-entry CI reports in order")
+    matrix.add_argument("--require-production-matrix", action="store_true",
+                        help="Require the complete warm and cold Linux and Kubernetes reports in order")
     args = parser.parse_args()
-    if args.require_qualification_matrix:
-        try:
+    try:
+        if args.require_qualification_matrix:
             require_qualification_matrix(args.reports)
-        except (OSError, ValueError, TypeError, KeyError) as error:
-            parser.error(str(error))
+        elif args.require_production_matrix:
+            require_production_matrix(args.reports)
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        parser.error(str(error))
     failed = False
     for path in args.reports:
         try:
