@@ -52,7 +52,9 @@ pub(crate) enum MatchStrategy {
 impl MatchStrategy {
     /// Returns a matching strategy for the given pattern.
     pub(crate) fn new(pat: &Glob) -> MatchStrategy {
-        if let Some(lit) = pat.basename_literal() {
+        if let Some(simple) = pat.simple {
+            simple.strategy(pat.glob())
+        } else if let Some(lit) = pat.basename_literal() {
             MatchStrategy::BasenameLiteral(lit)
         } else if let Some(lit) = pat.literal() {
             MatchStrategy::Literal(lit)
@@ -68,6 +70,42 @@ impl MatchStrategy {
             MatchStrategy::BasenameRegex
         } else {
             MatchStrategy::Regex
+        }
+    }
+}
+
+// These spellings map directly to strategies that never need parsed tokens
+// in a GlobSet. Keep the parser available for callers requesting regex text.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum SimpleGlob {
+    Literal,
+    Basename,
+    Extension,
+}
+
+impl SimpleGlob {
+    fn classify(pattern: &str, options: GlobOptions) -> Option<Self> {
+        if options.case_insensitive {
+            return None;
+        }
+        fn plain(bytes: &[u8], allowed: &[u8]) -> bool {
+            !bytes.is_empty()
+                && bytes.iter().all(|b| b.is_ascii_alphanumeric() || allowed.contains(b))
+        }
+        if let Some(extension) = pattern.strip_prefix("**/*.") {
+            plain(extension.as_bytes(), b"_-").then_some(Self::Extension)
+        } else if let Some(basename) = pattern.strip_prefix("**/") {
+            plain(basename.as_bytes(), b"._-").then_some(Self::Basename)
+        } else {
+            plain(pattern.as_bytes(), b"._-/").then_some(Self::Literal)
+        }
+    }
+
+    fn strategy(self, pattern: &str) -> MatchStrategy {
+        match self {
+            Self::Literal => MatchStrategy::Literal(pattern.to_owned()),
+            Self::Basename => MatchStrategy::BasenameLiteral(pattern[3..].to_owned()),
+            Self::Extension => MatchStrategy::Extension(pattern[4..].to_owned()),
         }
     }
 }
@@ -107,7 +145,10 @@ pub struct Glob {
     #[cfg_attr(feature = "arbitrary", arbitrary(with = arbitrary_regex_text))]
     re: OnceLock<String>,
     opts: GlobOptions,
-    tokens: Tokens,
+    #[cfg_attr(feature = "arbitrary", arbitrary(with = arbitrary_tokens))]
+    tokens: OnceLock<Tokens>,
+    #[cfg_attr(feature = "arbitrary", arbitrary(with = arbitrary_no_simple))]
+    simple: Option<SimpleGlob>,
 }
 
 // Fuzz builds continue to consume a generated regex string for this field.
@@ -116,6 +157,16 @@ fn arbitrary_regex_text(
     input: &mut arbitrary::Unstructured<'_>,
 ) -> arbitrary::Result<OnceLock<String>> {
     Ok(OnceLock::from(input.arbitrary::<String>()?))
+}
+
+#[cfg(feature = "arbitrary")]
+fn arbitrary_tokens(input: &mut arbitrary::Unstructured<'_>) -> arbitrary::Result<OnceLock<Tokens>> {
+    input.arbitrary::<Tokens>().map(OnceLock::from)
+}
+
+#[cfg(feature = "arbitrary")]
+fn arbitrary_no_simple(_: &mut arbitrary::Unstructured<'_>) -> arbitrary::Result<Option<SimpleGlob>> {
+    Ok(None)
 }
 
 impl AsRef<Glob> for Glob {
@@ -144,7 +195,7 @@ impl std::fmt::Debug for Glob {
                 .field("glob", &self.glob)
                 .field("re", &self.regex())
                 .field("opts", &self.opts)
-                .field("tokens", &self.tokens)
+                .field("tokens", self.tokens())
                 .finish()
         } else {
             f.debug_tuple("Glob").field(&self.glob).finish()
@@ -325,6 +376,14 @@ impl Glob {
         GlobBuilder::new(glob).build()
     }
 
+    fn tokens(&self) -> &Tokens {
+        self.tokens.get_or_init(|| {
+            GlobBuilder { glob: &self.glob, opts: self.opts }
+                .parse()
+                .expect("simple glob was validated when constructed")
+        })
+    }
+
     /// Returns a matcher for this pattern.
     pub fn compile_matcher(&self) -> GlobMatcher {
         let re =
@@ -372,7 +431,7 @@ impl Glob {
     /// [`bytes::Regex`](https://docs.rs/regex/*/regex/bytes/struct.Regex.html)
     /// API is suitable for this.
     pub fn regex(&self) -> &str {
-        self.re.get_or_init(|| Tokens::to_regex_with(&self.opts, &self.tokens))
+        self.re.get_or_init(|| Tokens::to_regex_with(&self.opts, self.tokens()))
     }
 
     /// Returns the pattern as a literal if and only if the pattern must match
@@ -384,7 +443,7 @@ impl Glob {
             return None;
         }
         let mut lit = String::new();
-        for t in &*self.tokens {
+        for t in self.tokens().iter() {
             let Token::Literal(c) = *t else { return None };
             lit.push(c);
         }
@@ -402,11 +461,12 @@ impl Glob {
         if self.opts.case_insensitive {
             return None;
         }
-        let start = match *self.tokens.get(0)? {
+        let tokens = self.tokens();
+        let start = match *tokens.get(0)? {
             Token::RecursivePrefix => 1,
             _ => 0,
         };
-        match *self.tokens.get(start)? {
+        match *tokens.get(start)? {
             Token::ZeroOrMore => {
                 // If there was no recursive prefix, then we only permit
                 // `*` if `*` can match a `/`. For example, if `*` can't
@@ -417,12 +477,12 @@ impl Glob {
             }
             _ => return None,
         }
-        match *self.tokens.get(start + 1)? {
+        match *tokens.get(start + 1)? {
             Token::Literal('.') => {}
             _ => return None,
         }
         let mut lit = ".".to_string();
-        for t in self.tokens[start + 2..].iter() {
+        for t in tokens[start + 2..].iter() {
             match *t {
                 Token::Literal('.') | Token::Literal('/') => return None,
                 Token::Literal(c) => lit.push(c),
@@ -439,7 +499,7 @@ impl Glob {
             return None;
         }
         let basename = self.basename_tokens();
-        let tokens = basename.unwrap_or(self.tokens.as_slice());
+        let tokens = basename.unwrap_or(self.tokens().as_slice());
         let star =
             tokens.iter().position(|token| *token == Token::ZeroOrMore)?;
         let literal = |part: &[Token]| {
@@ -468,7 +528,7 @@ impl Glob {
         // We don't care at all about the beginning of this pattern. All we
         // need to check for is if it ends with a literal of the form `.ext`.
         let mut ext: Vec<char> = vec![]; // built in reverse
-        for t in self.tokens.iter().rev() {
+        for t in self.tokens().iter().rev() {
             match *t {
                 Token::Literal('/') => return None,
                 Token::Literal(c) => {
@@ -494,7 +554,8 @@ impl Glob {
         if self.opts.case_insensitive {
             return None;
         }
-        let (end, need_sep) = match *self.tokens.last()? {
+        let tokens = self.tokens();
+        let (end, need_sep) = match *tokens.last()? {
             Token::ZeroOrMore => {
                 if self.opts.literal_separator {
                     // If a trailing `*` can't match a `/`, then we can't
@@ -505,13 +566,13 @@ impl Glob {
                     // literal prefix.
                     return None;
                 }
-                (self.tokens.len() - 1, false)
+                (tokens.len() - 1, false)
             }
-            Token::RecursiveSuffix => (self.tokens.len() - 1, true),
-            _ => (self.tokens.len(), false),
+            Token::RecursiveSuffix => (tokens.len() - 1, true),
+            _ => (tokens.len(), false),
         };
         let mut lit = String::new();
-        for t in &self.tokens[0..end] {
+        for t in &tokens[0..end] {
             let Token::Literal(c) = *t else { return None };
             lit.push(c);
         }
@@ -538,11 +599,12 @@ impl Glob {
             return None;
         }
         let mut lit = String::new();
-        let (start, entire) = match *self.tokens.get(0)? {
+        let tokens = self.tokens();
+        let (start, entire) = match *tokens.get(0)? {
             Token::RecursivePrefix => {
                 // We only care if this follows a path component if the next
                 // token is a literal.
-                if let Some(&Token::Literal(_)) = self.tokens.get(1) {
+                if let Some(&Token::Literal(_)) = tokens.get(1) {
                     lit.push('/');
                     (1, true)
                 } else {
@@ -551,7 +613,7 @@ impl Glob {
             }
             _ => (0, false),
         };
-        let start = match *self.tokens.get(start)? {
+        let start = match *tokens.get(start)? {
             Token::ZeroOrMore => {
                 // If literal_separator is enabled, then a `*` can't
                 // necessarily match everything, so reporting a suffix match
@@ -563,7 +625,7 @@ impl Glob {
             }
             _ => start,
         };
-        for t in &self.tokens[start..] {
+        for t in &tokens[start..] {
             let Token::Literal(c) = *t else { return None };
             lit.push(c);
         }
@@ -582,7 +644,8 @@ impl Glob {
     /// doesn't *always* match when a file path has a basename of `foo`. e.g.,
     /// `foo` doesn't match `abc/foo`.
     fn basename_tokens(&self) -> Option<&[Token]> {
-        let start = match *self.tokens.get(0)? {
+        let tokens = self.tokens();
+        let start = match *tokens.get(0)? {
             Token::RecursivePrefix => 1,
             _ => {
                 // With nothing to gobble up the parent portion of a path,
@@ -591,10 +654,10 @@ impl Glob {
                 return None;
             }
         };
-        if self.tokens[start..].is_empty() {
+        if tokens[start..].is_empty() {
             return None;
         }
-        for t in self.tokens[start..].iter() {
+        for t in tokens[start..].iter() {
             match *t {
                 Token::Literal('/') => return None,
                 Token::Literal(_) => {} // OK
@@ -624,7 +687,7 @@ impl Glob {
                 }
             }
         }
-        Some(&self.tokens[start..])
+        Some(&tokens[start..])
     }
 
     /// Returns the pattern as a literal if and only if the pattern exclusively
@@ -661,6 +724,22 @@ impl<'a> GlobBuilder<'a> {
 
     /// Parses and builds the pattern.
     pub fn build(&self) -> Result<Glob, Error> {
+        let simple = SimpleGlob::classify(self.glob, self.opts);
+        let tokens = if simple.is_some() {
+            OnceLock::new()
+        } else {
+            OnceLock::from(self.parse()?)
+        };
+        Ok(Glob {
+            glob: self.glob.to_owned(),
+            re: OnceLock::new(),
+            opts: self.opts,
+            tokens,
+            simple,
+        })
+    }
+
+    fn parse(&self) -> Result<Tokens, Error> {
         let mut p = Parser {
             glob: &self.glob,
             alternates_stack: Vec::new(),
@@ -679,12 +758,7 @@ impl<'a> GlobBuilder<'a> {
                 kind: ErrorKind::UnclosedAlternates,
             })
         } else {
-            Ok(Glob {
-                glob: self.glob.to_string(),
-                re: OnceLock::new(),
-                opts: self.opts,
-                tokens: p.root,
-            })
+            Ok(p.root)
         }
     }
 
@@ -1255,9 +1329,38 @@ mod tests {
             #[test]
             fn $name() {
                 let pat = Glob::new($pat).unwrap();
-                assert_eq!($tokens, pat.tokens.0);
+                assert_eq!($tokens, pat.tokens().0);
             }
         };
+    }
+
+    #[test]
+    fn literal_and_extension_strategies_leave_glob_parsing_lazy() {
+        use super::MatchStrategy;
+        use crate::GlobSetBuilder;
+
+        let mut set = GlobSetBuilder::new();
+        for pattern in ["vendor/file.txt", "**/.config", "**/*.rs"] {
+            let glob = GlobBuilder::new(pattern).literal_separator(true).build().unwrap();
+            assert!(glob.tokens.get().is_none());
+            let direct = MatchStrategy::new(&glob);
+            assert!(glob.tokens.get().is_none());
+            let matcher = glob.compile_matcher();
+            assert!(glob.tokens.get().is_some());
+            let expected = match direct {
+                MatchStrategy::Literal(_) => "vendor/file.txt",
+                MatchStrategy::BasenameLiteral(_) => "deep/.config",
+                MatchStrategy::Extension(_) => "deep/src/lib.rs",
+                strategy => panic!("expected a direct strategy, got {strategy:?}"),
+            };
+            assert!(matcher.is_match(expected));
+            set.add(GlobBuilder::new(pattern).literal_separator(true).build().unwrap());
+        }
+        let set = set.into_set().unwrap();
+        assert_eq!(set.matches("vendor/file.txt"), [0]);
+        assert_eq!(set.matches("deep/.config"), [1]);
+        assert_eq!(set.matches("deep/src/lib.rs"), [2]);
+        assert!(!set.is_match("wrong/file.txt"));
     }
 
     macro_rules! syntaxerr {
