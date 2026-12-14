@@ -121,7 +121,7 @@ impl Iterator for Walker {
 
     fn next(&mut self) -> Option<Event> {
         loop {
-            if self.max_depth == 0 || self.budget.step() {
+            if self.max_depth == 0 || self.budget.step_serial() {
                 return None;
             }
             if let Some(name) = self.pending.take() {

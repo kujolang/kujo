@@ -813,9 +813,18 @@ impl Budget {
         None
     }
 
-    fn step(&self) -> bool {
+    fn step_parallel(&self) -> bool {
         if self.max_visits.is_some() {
             self.visits.fetch_add(1, Relaxed);
+        }
+        self.closed.load(Relaxed) || self.failure().is_some()
+    }
+
+    fn step_serial(&self) -> bool {
+        // The lazy walker is the only writer. Keep the shared representation
+        // for diagnostics without a locked read-modify-write on every visit.
+        if self.max_visits.is_some() {
+            self.visits.store(self.visits.load(Relaxed).wrapping_add(1), Relaxed);
         }
         self.closed.load(Relaxed) || self.failure().is_some()
     }
@@ -1377,7 +1386,11 @@ fn prepare_ambient(
     .map_err(Diagnostic::invalid)?;
     builder.keep_broken_links(true);
     if let Some(budget) = budget.cloned() {
-        builder.stop_when(move || budget.step());
+        if options.threads == 1 || options.sorted {
+            builder.stop_when(move || budget.step_serial());
+        } else {
+            builder.stop_when(move || budget.step_parallel());
+        }
     }
     Ok((builder, options))
 }

@@ -126,15 +126,19 @@ fn language_cursor_visitor_and_collection_are_capability_gated() {
 }
 
 #[test]
-fn cancellation_and_budgets_stop_both_execution_modes() {
+fn cancellation_and_budgets_stop_each_traversal_mode() {
     let temp = tempfile::tempdir().unwrap();
     fixture(temp.path());
-    for threads in [1, 4] {
+    for (threads, sorted, confined) in
+        [(1, false, false), (4, false, false), (4, true, false), (4, false, true)]
+    {
         let cancellation = Arc::new(AtomicBool::new(false));
         let mut stream = Discovery::open(Options {
             roots: vec![temp.path().into()],
             cancellation: Some(cancellation.clone()),
             threads,
+            sorted,
+            confined_to: confined.then(|| temp.path().into()),
             ..Options::default()
         })
         .unwrap();
@@ -146,6 +150,8 @@ fn cancellation_and_budgets_stop_both_execution_modes() {
             roots: vec![temp.path().into()],
             max_visits: Some(0),
             threads,
+            sorted,
+            confined_to: confined.then(|| temp.path().into()),
             ..Options::default()
         })
         .unwrap();
