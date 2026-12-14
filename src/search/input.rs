@@ -60,41 +60,18 @@ impl CliBuffers {
     }
 }
 
-/// Literal existence can use the concrete file reader on the common path.
-pub(super) fn scan_cli_literal_existence(
-    input: &mut SearchInput<'_>,
-    encoding: Option<&str>,
-    max_bytes: Option<u64>,
-    finder: &memchr::memmem::Finder<'_>,
-    binary: bool,
-) -> io::Result<super::scan::ScanStats> {
-    use super::scan::scan_literal_existence;
+pub(super) trait CliScan<T> {
+    fn scan(self, reader: impl BufRead) -> io::Result<T>;
+}
 
-    #[cfg(unix)]
-    if let Some(file) = match input {
-        SearchInput::AutoFile(file)
-            if max_bytes.is_none() && matches!(encoding, None | Some("auto")) => Some(file),
-        _ => None,
-    } {
-        let result = CLI_BUFFERS.with(|buffers| {
-            let mut buffers = buffers.borrow_mut();
-            let buffers = buffers.get_or_insert_with(CliBuffers::new);
-            AutoFileReader::new(file, &mut buffers.scan_output, false)
-                .map(|reader| scan_literal_existence(reader, finder, binary))
-        });
-        if let Some(result) = result {
-            return result;
-        }
-        // The initial read was positional. The decoder starts at byte zero.
-        let mut fallback = SearchInput::Plain(Box::new(&*file));
-        return with_cli_reader(&mut fallback, encoding, max_bytes, false, |reader| {
-            scan_literal_existence(reader, finder, binary)
-        });
+// Formatters share one reader-independent implementation. Match-only
+// operations can specialize the scanner for each concrete reader instead.
+pub(super) struct DynamicScan<F>(pub(super) F);
+
+impl<T, F: FnOnce(&mut dyn BufRead) -> io::Result<T>> CliScan<T> for DynamicScan<F> {
+    fn scan(self, mut reader: impl BufRead) -> io::Result<T> {
+        self.0(&mut reader)
     }
-
-    with_cli_reader(input, encoding, max_bytes, false, |reader| {
-        scan_literal_existence(reader, finder, binary)
-    })
 }
 
 /// Borrow one initialized buffer pair per CLI worker. The scanner keeps
@@ -104,14 +81,14 @@ pub(super) fn with_cli_reader<T>(
     encoding: Option<&str>,
     max_bytes: Option<u64>,
     preserve_binary_probe: bool,
-    scan: impl FnOnce(&mut dyn BufRead) -> io::Result<T>,
+    scan: impl CliScan<T>,
 ) -> io::Result<T> {
     #[cfg(unix)]
     if max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
         if let SearchInput::Decoded(decoded) = input {
             let bytes = decoded.0.get_ref();
             if Encoding::for_bom(bytes).is_none() {
-                return scan(&mut bytes.as_slice());
+                return scan.scan(bytes.as_slice());
             }
         }
     }
@@ -123,10 +100,9 @@ pub(super) fn with_cli_reader<T>(
         #[cfg(unix)]
         if max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
             if let SearchInput::AutoFile(file) = input {
-                if let Some(mut reader) =
-                    AutoFileReader::new(file, scan_output, preserve_binary_probe)
+                if let Some(reader) = AutoFileReader::new(file, scan_output, preserve_binary_probe)
                 {
-                    return scan(&mut reader);
+                    return scan.scan(reader);
                 }
             }
         }
@@ -134,13 +110,13 @@ pub(super) fn with_cli_reader<T>(
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
         let input = input.take(max_bytes.unwrap_or(u64::MAX));
         let decoder = builder.build_with_buffer(input, decoder_input.as_mut_slice())?;
-        let mut reader = BorrowedReader {
+        let reader = BorrowedReader {
             input: decoder,
             buffer: &mut scan_output[..BUFFER_CAPACITY],
             start: 0,
             end: 0,
         };
-        scan(&mut reader)
+        scan.scan(reader)
     })
 }
 
@@ -1336,7 +1312,7 @@ mod tests {
                     encoding,
                     None,
                     true,
-                    chunks
+                    DynamicScan(chunks)
                 )
                 .unwrap(),
                 expected
