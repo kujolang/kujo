@@ -1,0 +1,60 @@
+{
+  "command": "strace -f -qq -e trace=%file,getdents64",
+  "arguments": [
+    "-j1",
+    "-t",
+    "f",
+    "",
+    "-0",
+    "."
+  ],
+  "scope": "Kujo src under a Git root",
+  "timing": false,
+  "tools": {
+    "fd-default-path-probe": {
+      "total_calls": 75,
+      "by_syscall": {
+        "access": 1,
+        "execve": 1,
+        "getcwd": 2,
+        "getdents64": 30,
+        "open": 29,
+        "openat": 4,
+        "statx": 8
+      },
+      "repository_marker_statx": 2,
+      "records": 165,
+      "ordered_output_sha256": "b870ac7f348ceb2d2b8d428325c70f8c314e9a66f443afdb1c83c61d72f44322"
+    },
+    "fd-parent-marker-probe": {
+      "total_calls": 74,
+      "by_syscall": {
+        "access": 1,
+        "execve": 1,
+        "getcwd": 2,
+        "getdents64": 30,
+        "open": 29,
+        "openat": 4,
+        "statx": 7
+      },
+      "repository_marker_statx": 1,
+      "records": 165,
+      "ordered_output_sha256": "b870ac7f348ceb2d2b8d428325c70f8c314e9a66f443afdb1c83c61d72f44322"
+    },
+    "bfd-v3": {
+      "total_calls": 70,
+      "by_syscall": {
+        "access": 1,
+        "execve": 1,
+        "getcwd": 1,
+        "getdents64": 30,
+        "newfstatat": 3,
+        "openat": 30,
+        "readlink": 4
+      },
+      "repository_marker_statx": 0,
+      "records": 165,
+      "ordered_output_sha256": "b870ac7f348ceb2d2b8d428325c70f8c314e9a66f443afdb1c83c61d72f44322"
+    }
+  }
+}

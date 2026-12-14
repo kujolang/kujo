@@ -971,3 +971,39 @@ comparisons. The [profile-guided build](evidence/blood-parity/local-throughput-p
 was 62,656 bytes smaller and won 25 of 54 warm comparisons against the
 unprofiled build. It won 21 of 54 against Blood v3. Both local Git-source
 default comparisons regressed, so the release profile stayed unchanged.
+
+### Rule-checked leaves and Git ignore startup
+
+The Linux borrowed-leaf path also ran with active ignore rules. It used
+the existing ignore matcher and carried the same hidden whitelist and
+native filename semantics. The trial also tightened trailing-space parsing
+and added an early rejection for multi-pattern ignore regexes.
+
+The [thin sibling build at `9b0f5a85`](evidence/blood-parity/rule-checked-leaves/thin/)
+passed 192 fd comparisons and won 141 of 160 synthetic comparisons against
+Blood bfd. It won 68 of 72 warm, 57 of 72 cold and all 16 million-entry
+comparisons. The same package won 127 of 144 on the
+[pinned production trees](evidence/blood-parity/rule-checked-leaves/thin-real/),
+including 68 of 72 warm and 59 of 72 cold. Both commands won cold default
+Kubernetes discovery at one and eight workers. Blood led warm default
+Kubernetes discovery at eight workers.
+
+The [fat sibling build at `5b68a6f6`](evidence/blood-parity/rule-checked-leaves/fat/)
+also walked the ignore ancestry once per entry and stopped after a
+higher-priority match. It passed 192 fd comparisons and won 146 of 160
+synthetic comparisons, with 68 of 72 warm, 63 of 72 cold and 15 of 16
+million-entry wins. All four warm default source comparisons still lost.
+The one remaining million-entry loss was eight-worker full output, where
+`kujo find` took 223.373 ms and Blood took 223.097 ms. Both strict gates failed.
+
+The [local trials](evidence/blood-parity/rule-checked-leaves/local/) covered
+repository-marker reuse and lazy tokenization of simple literal, basename
+and extension globs. The marker trace recorded one repository-marker
+`statx` call in place of two, with identical output. Lazy tokenization saved
+106 allocation requests and 13,611 requested bytes on one-worker default
+Git-source discovery, while that row still ran slower against the previous
+probe. Local warmed standalone timings are diagnostic because another
+compiler ran on the guest during some samples. Each local candidate passed
+96 fd comparisons. The later candidate passed 225 shared traversal tests,
+358 glob tests with the optional features enabled and 19 Intel macOS Find
+contracts, including both descriptor-relative directory race tests.
