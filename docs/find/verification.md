@@ -42,6 +42,16 @@ execution engines.
 
 ## Benchmark
 
+The ordinary Linux qualification baseline is `7eb4ba04`. Its historical
+feature set (`--no-default-features --features runtime-network,find-fd`)
+won 52 of 160 strict Blood comparisons. A separate release-feature run
+uses the default Kujo release features with the optional `find-fd` target
+enabled. Both builds use the repository's ordinary Cargo release profile.
+The workflow rebuilds the candidate and the same baseline revision on
+the same host with the same features. It records the features and hashes
+the exact executables. The strict acceptance score comes from the
+ordinary executables. The layout trials below are diagnostic evidence.
+
 Use the same pinned tree for the native, fd, bfd and platform find commands.
 The supplemental Linux bundle job also measures the kernel 6.12 release
 archive and the Kubernetes v1.32.0 Git checkout in warm and cold runs.

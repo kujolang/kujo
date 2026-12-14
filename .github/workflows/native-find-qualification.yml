@@ -2,6 +2,12 @@ name: native-find-qualification
 
 on:
   workflow_dispatch:
+    inputs:
+      build_features:
+        description: Cargo features for both ordinary builds
+        type: choice
+        options: [release, historical]
+        default: release
   push:
     branches: [codex/native-find]
     paths:
@@ -71,7 +77,9 @@ jobs:
   linux:
     name: Linux x64 bfd and cold filesystem caches
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
+    env:
+      FIND_BUILD_FEATURES: ${{ inputs.build_features || 'release' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -91,19 +99,26 @@ jobs:
           rustc +1.96.0 -vV > qualification/rustc.txt
           cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd,search-rg \
             --test find_contracts --test search_cli_contracts --test search_native_contracts 2>&1 | tee qualification/linux-runtime.log
-          cargo +1.96.0 build --locked --release --no-default-features --features runtime-network,find-fd --bin kujo --bin fd
+          case "$FIND_BUILD_FEATURES" in
+            release) printf '%s\n' --features find-fd > qualification/build-features.txt ;;
+            historical) printf '%s\n' --no-default-features --features runtime-network,find-fd > qualification/build-features.txt ;;
+            *) exit 2 ;;
+          esac
+          mapfile -t features < qualification/build-features.txt
+          cargo +1.96.0 build --locked --release "${features[@]}" --bin kujo --bin fd
           mkdir -p "$RUNNER_TEMP/native-find-candidate"
           cp target/release/{kujo,fd} "$RUNNER_TEMP/native-find-candidate/"
-      - name: Build the previous Native Find revision with the same profile
+      - name: Build the integrated Native Find baseline with the same features
         shell: bash
         run: |
-          baseline=f3e659b581de2a0fe6f9ed811c94f19078f40398
+          baseline=7eb4ba04f1c056e698c15153d6b814e90e509ba6
           tree="$RUNNER_TEMP/native-find-baseline-source"
           git fetch --no-tags --depth=1 origin "$baseline"
           git worktree add --detach "$tree" "$baseline"
           git -C "$tree" rev-parse HEAD > qualification/baseline-revision.txt
+          mapfile -t features < qualification/build-features.txt
           CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo +1.96.0 build --manifest-path "$tree/Cargo.toml" \
-            --locked --release --no-default-features --features runtime-network,find-fd --bin kujo --bin fd
+            --locked --release "${features[@]}" --bin kujo --bin fd
           mkdir -p "$RUNNER_TEMP/native-find-baseline"
           cp target/release/{kujo,fd} "$RUNNER_TEMP/native-find-baseline/"
       - name: Fetch checksum-pinned fd and Blood bfd executables
@@ -117,6 +132,25 @@ jobs:
           tar -xzf fd.tar.gz --strip-components=1 fd-v10.5.2-x86_64-unknown-linux-gnu/fd
           tar -xzf bfd.tar.gz bfd
           { ./fd --version; ./bfd --version; /usr/bin/find --version; } > "$GITHUB_WORKSPACE/qualification/oracle-versions.txt"
+      - name: Verify the measured executables and both language engines
+        shell: bash
+        run: |
+          tools="$RUNNER_TEMP/native-find-tools"
+          candidate="$RUNNER_TEMP/native-find-candidate"
+          baseline="$RUNNER_TEMP/native-find-baseline"
+          sha256sum "$candidate"/{kujo,fd} "$baseline"/{kujo,fd} > qualification/executables.sha256
+          python3 scripts/native_find_verify.py --fd "$tools/fd" --kujo "$candidate/kujo" \
+            --kujo-fd "$candidate/fd" --output qualification/fd-parity.json
+          fixture="$RUNNER_TEMP/native-find-api-fixture"
+          mkdir -p "$fixture"
+          cp examples/native_find_workspace.kujo "$fixture/source.kujo"
+          (
+            cd "$fixture"
+            "$candidate/kujo" run --untrusted --allow-fs-read source.kujo > "$GITHUB_WORKSPACE/qualification/find-vm.json"
+            "$candidate/kujo" run --interpreter --untrusted --allow-fs-read source.kujo > "$GITHUB_WORKSPACE/qualification/find-interpreter.json"
+          )
+          cmp qualification/find-vm.json qualification/find-interpreter.json
+          jq -e '.events | any(.file_type == "file" and (.path | endswith("/source.kujo")))' qualification/find-vm.json
       - name: Verify and measure warm and cold output on the same fixtures
         shell: bash
         run: |
