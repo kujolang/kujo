@@ -24,7 +24,7 @@ ssize_t pread64(int fd, void *buffer, size_t size, off64_t offset) {
     if (memcmp(path, root, root_length) || path[root_length] != '/') return result;
     int write_fd = open(path, O_WRONLY | O_APPEND | O_NOFOLLOW | O_CLOEXEC);
     static const char extra[] = "suffix\nold\n";
-    if (write_fd < 0 || write(write_fd, extra, sizeof(extra) - 1) != sizeof(extra) - 1
+    if (write_fd < 0 || write(write_fd, extra, sizeof(extra) - 1) != (ssize_t)(sizeof(extra) - 1)
         || close(write_fd) != 0) _exit(125);
     return result;
 }

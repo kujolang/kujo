@@ -158,8 +158,9 @@ impl<'a, 'p, W: Write> Batch<'a, 'p, W> {
             Ok(report)
         }) {
             Ok(report) => {
+                let printed = report.printed;
                 self.publisher.report(report);
-                if report.printed {
+                if printed {
                     self.publisher.publish_file(&mut slot.spool, self.limit)
                 } else {
                     WalkState::Continue
