@@ -1393,3 +1393,11 @@ from 13.009 to 12.547 ms. Blood took 0.900 and 6.903 ms respectively.
 The engine's full JSON collection workload improved from 19.163 to
 13.139 ms in the VM and from 18.799 to 13.240 ms in the interpreter.
 Outputs matched, and all five date checks passed. [Hosted run](https://github.com/kujolang/kujo/actions/runs/49302149372).
+
+The same [runtime record change with default release features](evidence/ordinary-runtime/records-release/)
+reduced the median of the full JSON collection workload from 14.148 to
+10.632 ms in the VM and from 15.628 to 11.497 ms in the interpreter.
+Both engines produced the baseline's exact output. Median RSS dropped
+from 23.61 to 21.40 MiB and from 24.04 to 21.99 MiB, respectively.
+The CLI won 41 of 160 rows against Blood versus 44 for the paired prior
+release. [Hosted release run](https://github.com/kujolang/kujo/actions/runs/49300352543).
