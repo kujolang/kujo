@@ -428,31 +428,37 @@ impl SearchInputs {
 
 #[cfg(unix)]
 struct NativeCompression {
-    gzip: bool,
-    zstd: bool,
+    enabled: bool,
+    gzip: std::sync::OnceLock<bool>,
+    zstd: std::sync::OnceLock<bool>,
 }
 
 #[cfg(unix)]
 impl NativeCompression {
     fn new(enabled: bool) -> Self {
-        Self {
-            gzip: enabled && std::env::var_os("GZIP").is_none() && system_decoder("gzip"),
-            zstd: enabled && system_decoder("zstd"),
-        }
+        Self { enabled, gzip: Default::default(), zstd: Default::default() }
     }
 
     fn decode(&self, codec: &Codec, file: &File, length: u64) -> io::Result<Option<Vec<u8>>> {
         use std::os::unix::fs::FileExt;
 
         const MAX_OUTPUT: usize = 1024 * 1024;
-        let gzip = match codec.program {
-            "gzip" if self.gzip => true,
-            "zstd" if self.zstd => false,
-            _ => return Ok(None),
-        };
-        if length == 0 || length > MAX_COMPRESSED_INPUT as u64 {
+        if !self.enabled || length == 0 || length > MAX_COMPRESSED_INPUT as u64 {
             return Ok(None);
         }
+        // Resolve helper precedence only for eligible inputs of this codec.
+        // Share the result across all search workers.
+        let gzip = match codec.program {
+            "gzip"
+                if *self.gzip.get_or_init(|| {
+                    std::env::var_os("GZIP").is_none() && system_decoder("gzip")
+                }) =>
+            {
+                true
+            }
+            "zstd" if *self.zstd.get_or_init(|| system_decoder("zstd")) => false,
+            _ => return Ok(None),
+        };
         let decoded = COMPRESSED_INPUT.with(|scratch| {
             let mut scratch = scratch.borrow_mut();
             let scratch = scratch.get_or_insert_with(CompressionBuffers::new);
@@ -1265,7 +1271,8 @@ mod tests {
     fn bounded_native_gzip_rewinds_streams_that_need_the_helper() {
         use std::io::Write;
 
-        let compression = NativeCompression { gzip: true, zstd: false };
+        let compression = NativeCompression::new(true);
+        compression.gzip.set(true).unwrap();
         let fixture = tempfile::tempdir().unwrap();
         let path = fixture.path().join("member.gz");
         let encode = |data: &[u8]| {
@@ -1297,7 +1304,8 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn reusable_native_zstd_resets_after_invalid_and_concatenated_frames() {
-        let compression = NativeCompression { gzip: false, zstd: true };
+        let compression = NativeCompression::new(true);
+        compression.zstd.set(true).unwrap();
         let codec = CODECS.iter().find(|codec| codec.program == "zstd").unwrap();
         let fixture = tempfile::tempdir().unwrap();
         let path = fixture.path().join("source.zst");

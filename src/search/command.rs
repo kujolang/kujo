@@ -48,8 +48,12 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &str) -> ExitCode {
         }
     };
     config.diagnostics.enable();
-    let capacity = output_capacity(&config, terminal, || stdout_is_regular(&stdout));
-    let mut out = BufWriter::with_capacity(capacity, SearchStdout(stdout));
+    let mut regular = false;
+    let capacity = output_capacity(&config, terminal, || {
+        regular = stdout_is_regular(&stdout);
+        regular
+    });
+    let mut out = BufWriter::with_capacity(capacity, SearchStdout { stdout, regular });
     let result = run(config, name, terminal, &mut out);
     if let Some(status) = input::termination_status() {
         return ExitCode::from(status);
@@ -105,19 +109,28 @@ fn stdout_is_regular(stdout: &io::Stdout) -> bool {
 
 // The bulk buffer can join short records without asking Stdout about
 // vectored writes. Stdout locks even when asked about its capabilities.
-struct SearchStdout(io::Stdout);
+struct SearchStdout {
+    stdout: io::Stdout,
+    regular: bool,
+}
 
 impl Write for SearchStdout {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.0.write(bytes)
-    }
-
-    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
-        self.0.write_all(bytes)
+        #[cfg(unix)]
+        if self.regular {
+            // This stream is owned by the outer bulk buffer and the CLI
+            // serializes its writes. Skip Stdout's inner line buffer.
+            return rustix::io::write(&self.stdout, bytes).map_err(io::Error::from);
+        }
+        self.stdout.write(bytes)
     }
 
     fn flush(&mut self) -> io::Result<()> {
-        self.0.flush()
+        if self.regular {
+            Ok(())
+        } else {
+            self.stdout.flush()
+        }
     }
 }
 
