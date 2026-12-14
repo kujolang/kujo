@@ -1134,3 +1134,9 @@ source with eight workers. Both remaining million-entry rows were
 eight-worker full output. The package passed 192 fd comparisons, four
 Kujo Eval checks and the nine-file Eval artifact manifest verification.
 Its strict Blood gate remains open.
+
+The [serial directory-order package on production trees](evidence/blood-parity/rule-checked-leaves/native-order/real/)
+won 71 of 72 warm and 50 of 72 cold comparisons. Both commands won every
+warm Linux 6.12 row. On Kubernetes, the single warm loss was
+eight-worker default `kujo find` at 12.819 ms versus Blood's 12.719 ms.
+The previous high of 129 of 144 production-tree wins remains on record.
