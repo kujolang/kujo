@@ -1215,3 +1215,11 @@ won 147 of 160 synthetic comparisons, with 70 of 72 warm, 61 of 72 cold
 and all 16 million-entry wins. It passed 192 fd comparisons and verified
 all four Eval checks and their nine-file manifest. The strict gates remain
 open.
+
+A [paired run of the checksummed native packages](evidence/blood-parity/rule-checked-leaves/queue-wake/wide-batch/paired-packages-warm.json)
+confirmed that both `kujo find` and standalone `fd` beat Blood v3 in
+all 18 wide-tree comparisons on the same guest. At eight workers,
+default discovery took 138.863 and 138.001 ms, respectively, versus
+146.606 ms for Blood. The prior package took 335.870 and 336.743 ms.
+Both commands together won 11 of 18 smaller Git-source comparisons
+against Blood on that run.
