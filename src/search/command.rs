@@ -19,7 +19,7 @@ use serde_json::{json, Value};
 use super::args::{self, Action, BufferMode, Case, Config, Output, SortKey};
 use super::input;
 use super::scan::{
-    scan, scan_count, scan_literal_existence, scan_literal_runs, scan_selection, MatchCase,
+    scan, scan_count, scan_literal_runs, scan_numbered_selection, scan_selection, MatchCase,
     Matcher, PatternOptions, Record, RegexLimits, ScanOptions,
 };
 use super::walk::{
@@ -1056,12 +1056,12 @@ fn search_file(
         None
     };
     if let Some(finder) = literal_existence {
-        let scanned = input::with_cli_reader(
+        let scanned = input::scan_cli_literal_existence(
             &mut source,
             config.encoding.as_deref(),
             config.max_bytes,
-            false,
-            |reader| scan_literal_existence(reader, finder, binary),
+            finder,
+            binary,
         );
         if input::termination_status().is_some() {
             return Ok(Outcome::default());
@@ -1184,8 +1184,7 @@ fn search_file(
                 let mut line_prefix = LinePrefix::default();
                 let visit_plain = |record: Record<'_>| {
                     if record.selected {
-                        matched_lines += 1;
-                        if binary_offset.get().is_some() {
+                        if convert_binary && binary_offset.get().is_some() {
                             return Ok(Break(()));
                         }
                         if format.lines && !config.byte_offset {
@@ -1233,6 +1232,9 @@ fn search_file(
                         OUTPUT_BUFFER_CAPACITY - 1,
                         visit_plain,
                     );
+                }
+                if format.lines && !config.byte_offset {
+                    return scan_numbered_selection(reader, matcher, &options, visit_plain);
                 }
                 return scan_selection(reader, matcher, &options, format.lines, visit_plain);
             }
@@ -1300,7 +1302,7 @@ fn search_file(
         }
         Err(error) => return Err(error),
     };
-    if counts_only && !existence_only && !config.passthru {
+    if plain_output || counts_only && !existence_only && !config.passthru {
         matched_lines = scanned.matched_lines;
         matches = scanned.matches;
     }
@@ -2422,6 +2424,26 @@ mod tests {
             run(Config { roots: vec![file.path().to_owned()], ..config }, "rg", false, &mut out)
                 .unwrap();
         (status, out)
+    }
+
+    #[test]
+    fn plain_numbered_output_skips_unselected_records_without_renumbering() {
+        let mut input = b"miss\r\nhit\r\n".to_vec();
+        input.extend_from_slice(&vec![b'x'; 2 * 64 * 1024]);
+        input.extend_from_slice(b"\r\nhit");
+        let (status, stdout) = temp_search(
+            Config {
+                patterns: vec!["hit".into()],
+                fixed: true,
+                line_number: Some(true),
+                field_match_separator: Some(b":>".to_vec()),
+                crlf: true,
+                ..Config::default()
+            },
+            &input,
+        );
+        assert_eq!(status, 0);
+        assert_eq!(stdout, b"2:>hit\r\n4:>hit\r\n");
     }
 
     #[test]

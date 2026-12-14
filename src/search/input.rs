@@ -54,6 +54,49 @@ struct CliBuffers {
     decoder_input: Vec<u8>,
 }
 
+impl CliBuffers {
+    fn new() -> Self {
+        Self { scan_output: vec![0; BUFFER_CAPACITY + BOM_PROBE], decoder_input: vec![0; 8 * 1024] }
+    }
+}
+
+/// Literal existence can use the concrete file reader on the common path.
+pub(super) fn scan_cli_literal_existence(
+    input: &mut SearchInput<'_>,
+    encoding: Option<&str>,
+    max_bytes: Option<u64>,
+    finder: &memchr::memmem::Finder<'_>,
+    binary: bool,
+) -> io::Result<super::scan::ScanStats> {
+    use super::scan::scan_literal_existence;
+
+    #[cfg(unix)]
+    if let Some(file) = match input {
+        SearchInput::AutoFile(file)
+            if max_bytes.is_none() && matches!(encoding, None | Some("auto")) => Some(file),
+        _ => None,
+    } {
+        let result = CLI_BUFFERS.with(|buffers| {
+            let mut buffers = buffers.borrow_mut();
+            let buffers = buffers.get_or_insert_with(CliBuffers::new);
+            AutoFileReader::new(file, &mut buffers.scan_output, false)
+                .map(|reader| scan_literal_existence(reader, finder, binary))
+        });
+        if let Some(result) = result {
+            return result;
+        }
+        // The initial read was positional. The decoder starts at byte zero.
+        let mut fallback = SearchInput::Plain(Box::new(&*file));
+        return with_cli_reader(&mut fallback, encoding, max_bytes, false, |reader| {
+            scan_literal_existence(reader, finder, binary)
+        });
+    }
+
+    with_cli_reader(input, encoding, max_bytes, false, |reader| {
+        scan_literal_existence(reader, finder, binary)
+    })
+}
+
 /// Borrow one initialized buffer pair per CLI worker. The scanner keeps
 /// the same decoder and logical chunk size as the general reader.
 pub(super) fn with_cli_reader<T>(
@@ -76,10 +119,7 @@ pub(super) fn with_cli_reader<T>(
     let _ = preserve_binary_probe;
     CLI_BUFFERS.with(|buffers| {
         let mut buffers = buffers.borrow_mut();
-        let CliBuffers { scan_output, decoder_input } = buffers.get_or_insert_with(|| CliBuffers {
-            scan_output: vec![0; BUFFER_CAPACITY + BOM_PROBE],
-            decoder_input: vec![0; 8 * 1024],
-        });
+        let CliBuffers { scan_output, decoder_input } = buffers.get_or_insert_with(CliBuffers::new);
         #[cfg(unix)]
         if max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
             if let SearchInput::AutoFile(file) = input {

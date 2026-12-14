@@ -814,7 +814,7 @@ pub fn scan(
     if matcher.multiline {
         return scan_multiline(reader, matcher, options, visitor);
     }
-    scan_lines::<true, true, false, _>(reader, scan_buf, matcher, options, visitor, 0)
+    scan_lines::<true, true, false, false, _>(reader, scan_buf, matcher, options, visitor, 0)
 }
 
 /// An internal CLI path for outputs that need record selection without spans
@@ -833,9 +833,25 @@ pub(super) fn scan_selection(
         return Ok(ScanStats::default());
     }
     if track_line_numbers {
-        scan_lines::<false, true, false, _>(reader, scan_buf, matcher, options, visitor, 0)
+        scan_lines::<false, true, false, false, _>(reader, scan_buf, matcher, options, visitor, 0)
     } else {
-        scan_lines::<false, false, false, _>(reader, scan_buf, matcher, options, visitor, 0)
+        scan_lines::<false, false, false, false, _>(reader, scan_buf, matcher, options, visitor, 0)
+    }
+}
+
+/// Plain numbered output only consumes selected lines. It has no record or
+/// submatch limit.
+pub(super) fn scan_numbered_selection(
+    reader: impl BufRead,
+    matcher: &Matcher,
+    options: &ScanOptions,
+    visitor: impl FnMut(Record<'_>) -> io::Result<ControlFlow<()>>,
+) -> io::Result<ScanStats> {
+    debug_assert!(options.max_matches.is_none() && options.max_submatches_per_record.is_none());
+    if matcher.supports_line_selection() {
+        scan_lines::<false, true, false, true, _>(reader, scan_buf, matcher, options, visitor, 0)
+    } else {
+        scan(reader, matcher, options, visitor)
     }
 }
 
@@ -868,7 +884,7 @@ pub(super) fn scan_literal_runs(
     let mut anchor = None;
     let mut sample = needle;
     let mut seen_chunk = false;
-    scan_lines::<false, false, true, _>(
+    scan_lines::<false, false, true, false, _>(
         reader,
         |reader, sparse| {
             let (chunk, may_match) = reader.fill_prefiltered_buf(anchor.filter(|_| sparse))?;
@@ -1126,6 +1142,7 @@ fn scan_lines<
     const COLLECT_SPANS: bool,
     const TRACK_LINE_NUMBERS: bool,
     const COALESCE: bool,
+    const NUMBERED_ONLY: bool,
     R: BufRead,
 >(
     mut reader: R,
@@ -1281,6 +1298,16 @@ fn scan_lines<
                         stats.matched_lines += 1;
                     }
                     stats.bytes += bytes.len() as u64;
+                } else if NUMBERED_ONLY {
+                    let offset = stats.bytes;
+                    stats.bytes += bytes.len() as u64;
+                    if matched != options.invert {
+                        stats.matched_lines += 1;
+                        let record = Record { line, offset, bytes, matches: &[], selected: true };
+                        if visitor(record)?.is_break() {
+                            return Ok(stats);
+                        }
+                    }
                 } else if emit::<true>(
                     bytes,
                     &spans,
