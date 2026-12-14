@@ -1,0 +1,516 @@
+{
+  "output_bytes": 33488904,
+  "sha256": "7b3194e60bb9596db283e4215050eef4cde55cd3a912e9a4e72ec1bcaaae4577",
+  "warmups": 2,
+  "repetitions": 9,
+  "regular": {
+    "prior-kujo-rg": [
+      {
+        "wall_ns": 125898807,
+        "user_seconds": 0.00609,
+        "system_seconds": 0.015224999999999999,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 125009201,
+        "user_seconds": 0.009094,
+        "system_seconds": 0.011115,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 124995380,
+        "user_seconds": 0.0070869999999999995,
+        "system_seconds": 0.011137,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 124595102,
+        "user_seconds": 0.006745999999999999,
+        "system_seconds": 0.014454999999999999,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 120525529,
+        "user_seconds": 0.00481,
+        "system_seconds": 0.015392,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 121976273,
+        "user_seconds": 0.0021839999999999997,
+        "system_seconds": 0.018567999999999998,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 121870785,
+        "user_seconds": 0.005019,
+        "system_seconds": 0.016059999999999998,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 120206171,
+        "user_seconds": 0.005157,
+        "system_seconds": 0.014442,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 122416094,
+        "user_seconds": 0.005906,
+        "system_seconds": 0.012797,
+        "exit_status": 0
+      }
+    ],
+    "kujo-rg": [
+      {
+        "wall_ns": 124085121,
+        "user_seconds": 0.007470999999999999,
+        "system_seconds": 0.012809,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 124969270,
+        "user_seconds": 0.006388,
+        "system_seconds": 0.013689999999999999,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 125221638,
+        "user_seconds": 0.0058779999999999995,
+        "system_seconds": 0.012735999999999999,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 125467904,
+        "user_seconds": 0.006078999999999999,
+        "system_seconds": 0.013172,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 127524204,
+        "user_seconds": 0.005885,
+        "system_seconds": 0.014714,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 119936308,
+        "user_seconds": 0.004925,
+        "system_seconds": 0.01576,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 127719932,
+        "user_seconds": 0.00779,
+        "system_seconds": 0.012241,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 122151234,
+        "user_seconds": 0.004991,
+        "system_seconds": 0.013977,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 127724562,
+        "user_seconds": 0.006847,
+        "system_seconds": 0.013694,
+        "exit_status": 0
+      }
+    ],
+    "bgrep": [
+      {
+        "wall_ns": 129726479,
+        "user_seconds": 0.011203,
+        "system_seconds": 0.012222,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 125296959,
+        "user_seconds": 0.004879,
+        "system_seconds": 0.017567,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 124285119,
+        "user_seconds": 0.012353,
+        "system_seconds": 0.009502,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 129724769,
+        "user_seconds": 0.004957,
+        "system_seconds": 0.017846,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 132037360,
+        "user_seconds": 0.011904999999999999,
+        "system_seconds": 0.011904999999999999,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 137987012,
+        "user_seconds": 0.012497,
+        "system_seconds": 0.011455,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 130034124,
+        "user_seconds": 0.009571999999999999,
+        "system_seconds": 0.015954,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 129940922,
+        "user_seconds": 0.010154,
+        "system_seconds": 0.01143,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 127735409,
+        "user_seconds": 0.00601,
+        "system_seconds": 0.015025,
+        "exit_status": 0
+      }
+    ]
+  },
+  "discard": {
+    "prior-kujo-rg": [
+      {
+        "wall_ns": 7854964,
+        "user_seconds": 0.005849,
+        "system_seconds": 0.001949,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 7468167,
+        "user_seconds": 0.007424999999999999,
+        "system_seconds": 0.0,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 7963587,
+        "user_seconds": 0.005925,
+        "system_seconds": 0.0019749999999999998,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 8078608,
+        "user_seconds": 0.006992,
+        "system_seconds": 0.000998,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 7763497,
+        "user_seconds": 0.005503999999999999,
+        "system_seconds": 0.002201,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 8053621,
+        "user_seconds": 0.005005,
+        "system_seconds": 0.003003,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 8117637,
+        "user_seconds": 0.00503,
+        "system_seconds": 0.003018,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 8215522,
+        "user_seconds": 0.006121,
+        "system_seconds": 0.0020399999999999997,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 8240871,
+        "user_seconds": 0.004101,
+        "system_seconds": 0.004101,
+        "exit_status": 0
+      }
+    ],
+    "kujo-rg": [
+      {
+        "wall_ns": 7763148,
+        "user_seconds": 0.005523999999999999,
+        "system_seconds": 0.002209,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 7571632,
+        "user_seconds": 0.004702,
+        "system_seconds": 0.0028209999999999997,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 7752722,
+        "user_seconds": 0.004824999999999999,
+        "system_seconds": 0.002895,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 8248862,
+        "user_seconds": 0.007162,
+        "system_seconds": 0.001023,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 7981764,
+        "user_seconds": 0.005944,
+        "system_seconds": 0.001981,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 7836617,
+        "user_seconds": 0.0055709999999999996,
+        "system_seconds": 0.002228,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 7943928,
+        "user_seconds": 0.005912,
+        "system_seconds": 0.00197,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 8223314,
+        "user_seconds": 0.00454,
+        "system_seconds": 0.003632,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 8153910,
+        "user_seconds": 0.006064,
+        "system_seconds": 0.002021,
+        "exit_status": 0
+      }
+    ],
+    "bgrep": [
+      {
+        "wall_ns": 10140927,
+        "user_seconds": 0.008088,
+        "system_seconds": 0.002022,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 9961219,
+        "user_seconds": 0.007924,
+        "system_seconds": 0.001981,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 10576066,
+        "user_seconds": 0.009566999999999999,
+        "system_seconds": 0.0009559999999999999,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 10492562,
+        "user_seconds": 0.005702,
+        "system_seconds": 0.004752,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 10228027,
+        "user_seconds": 0.009245,
+        "system_seconds": 0.0009239999999999999,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 10485741,
+        "user_seconds": 0.007574,
+        "system_seconds": 0.00284,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 10523768,
+        "user_seconds": 0.007343,
+        "system_seconds": 0.003147,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 10570398,
+        "user_seconds": 0.009486999999999999,
+        "system_seconds": 0.001054,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 10848623,
+        "user_seconds": 0.007833,
+        "system_seconds": 0.002937,
+        "exit_status": 0
+      }
+    ]
+  },
+  "tmpfs": {
+    "prior-kujo-rg": [
+      {
+        "wall_ns": 14045675,
+        "user_seconds": 0.0029939999999999997,
+        "system_seconds": 0.010979,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 14356579,
+        "user_seconds": 0.006108,
+        "system_seconds": 0.008144,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 14448836,
+        "user_seconds": 0.00821,
+        "system_seconds": 0.006157,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 14490128,
+        "user_seconds": 0.0061779999999999995,
+        "system_seconds": 0.008237,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 14599041,
+        "user_seconds": 0.003872,
+        "system_seconds": 0.010648,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 14931487,
+        "user_seconds": 0.005928,
+        "system_seconds": 0.008893,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 14471220,
+        "user_seconds": 0.005137,
+        "system_seconds": 0.009247,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 14400314,
+        "user_seconds": 0.005111,
+        "system_seconds": 0.0092,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 14730918,
+        "user_seconds": 0.005856,
+        "system_seconds": 0.008785,
+        "exit_status": 0
+      }
+    ],
+    "kujo-rg": [
+      {
+        "wall_ns": 14051454,
+        "user_seconds": 0.0,
+        "system_seconds": 0.014013,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 14396859,
+        "user_seconds": 0.0047669999999999995,
+        "system_seconds": 0.009535,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 14416608,
+        "user_seconds": 0.004778999999999999,
+        "system_seconds": 0.009559,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 14710357,
+        "user_seconds": 0.004177,
+        "system_seconds": 0.010443,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 14752831,
+        "user_seconds": 0.007819999999999999,
+        "system_seconds": 0.006842999999999999,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 14706341,
+        "user_seconds": 0.00417,
+        "system_seconds": 0.010426,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 14297020,
+        "user_seconds": 0.006089,
+        "system_seconds": 0.008119,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 14665119,
+        "user_seconds": 0.004861,
+        "system_seconds": 0.009722999999999999,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 14426623,
+        "user_seconds": 0.006147,
+        "system_seconds": 0.008196,
+        "exit_status": 0
+      }
+    ],
+    "bgrep": [
+      {
+        "wall_ns": 16930200,
+        "user_seconds": 0.009916,
+        "system_seconds": 0.006940999999999999,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 17089748,
+        "user_seconds": 0.012001,
+        "system_seconds": 0.005,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 16946945,
+        "user_seconds": 0.008926,
+        "system_seconds": 0.007935,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 16973886,
+        "user_seconds": 0.007935,
+        "system_seconds": 0.008927,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 17148106,
+        "user_seconds": 0.008034,
+        "system_seconds": 0.009038,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 17115426,
+        "user_seconds": 0.010010999999999999,
+        "system_seconds": 0.0070079999999999995,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 17311749,
+        "user_seconds": 0.008615,
+        "system_seconds": 0.008615,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 17448805,
+        "user_seconds": 0.009179,
+        "system_seconds": 0.008159,
+        "exit_status": 0
+      },
+      {
+        "wall_ns": 17237869,
+        "user_seconds": 0.008576,
+        "system_seconds": 0.008576,
+        "exit_status": 0
+      }
+    ]
+  }
+}
