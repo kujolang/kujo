@@ -1188,3 +1188,10 @@ and eight requested workers. At eight workers, default discovery took
 The nine smaller Git-source rows had three wins against Blood. This trial
 passed 226 Linux ignore tests, the Intel macOS parked-worker test, and
 96 upstream fd comparisons.
+
+The [hosted inline descriptor package](evidence/blood-parity/rule-checked-leaves/inline-openat/hosted/)
+won 140 of 160 synthetic comparisons, including all 16 million-entry
+comparisons. On the [pinned production trees](evidence/blood-parity/rule-checked-leaves/inline-openat/real/),
+it set a new high of **136 of 144**, with **71 of 72 warm** and **65 of
+72 cold** wins. All eight remaining production-tree losses were within
+1.1% of Blood. Output verification passed and both strict gates failed.

@@ -1,0 +1,10 @@
+evidence/real-warm.json: 71/72 Kujo medians strictly below Blood bfd
+  kubernetes-v1.32.0 / default / 8 workers: kujo 12.818 ms, Blood bfd 12.798 ms
+evidence/real-cold.json: 65/72 Kujo medians strictly below Blood bfd
+  linux-6.12 / default / 1 workers: kujo 503.497 ms, Blood bfd 501.767 ms
+  linux-6.12 / regex / 1 workers: kujo 505.013 ms, Blood bfd 504.791 ms
+  linux-6.12 / regex / 1 workers: kujo_fd 507.556 ms, Blood bfd 504.791 ms
+  linux-6.12 / all / 8 workers: kujo 85.687 ms, Blood bfd 84.978 ms
+  linux-6.12 / all / 8 workers: kujo_fd 85.866 ms, Blood bfd 84.978 ms
+  kubernetes-v1.32.0 / traversal-only / 1 workers: kujo_fd 398.291 ms, Blood bfd 395.484 ms
+  kubernetes-v1.32.0 / default / 8 workers: kujo 79.353 ms, Blood bfd 78.556 ms
