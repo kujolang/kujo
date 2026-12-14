@@ -879,6 +879,12 @@ passed 18 Find contracts, including both confinement race tests.
 [Windows x64](evidence/blood-parity/git-config-prefilter/windows/windows-runtime.txt)
 passed 15 Find contracts, including directory replacement at descent.
 
+The [ignore-source allocation trial](evidence/blood-parity/local-ignore-provenance/)
+deferred source path ownership until a rule compiled successfully. The
+candidate passed 223 shared ignore tests and 96 fd comparisons. It won
+three of 12 warm comparisons against the existing parser and left
+one-worker allocation counts unchanged. The existing parser was retained.
+
 ### x86-64-v3 target
 
 The [x86-64-v3 standalone probe](evidence/blood-parity/local-x86-64-v3/)
