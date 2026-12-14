@@ -796,6 +796,12 @@ passed 20 Find and 23 grep contracts. Its ordinary release binaries won
 comparisons. The runner dropped the Linux filesystem cache before each cold
 sample. Output checks passed and the strict Blood gate failed.
 
+The [packed Linux build](evidence/blood-parity/deferred-global-rules/hosted-packed/)
+of the same revision won 65 of 72 warm, 43 of 72 cold and 14 of 16
+warm million-entry comparisons. The strict gate failed. Its warm
+`kujo run --help` median was 14.14 ms, compared with 1.74 ms for the
+ordinary build on that runner.
+
 ### Same-package Linux runtime experiment
 
 The packed candidate's embedded runtime pays to copy and relocate its
