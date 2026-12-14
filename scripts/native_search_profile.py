@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import random
+import re
 import shutil
 import statistics
 import subprocess
@@ -40,6 +41,7 @@ def main():
         tree, stdin_file = corpus(Path(temp))
         startup_file = sorted(tree.glob("scope-*/*.txt"))[0]
         profile(binaries, output, startup_file, stdin_file)
+        trace_repository_reads(binaries, output, Path(temp))
         if comparison:
             compared = {"prior-kujo-rg": comparison[0].resolve(), **binaries}
             stdout_control(compared, output, stdin_file, Path(temp))
@@ -97,6 +99,49 @@ def profile_losses(binaries, output, scratch):
     if result.keys() != PREVIOUS_LOSSES:
         raise RuntimeError(f"missing prior loss workloads: {PREVIOUS_LOSSES - result.keys()}")
     (output / "losses.json").write_text(json.dumps(result, indent=2) + "\n")
+
+
+# A single search worker keeps the detailed trace records in process order.
+REPOSITORY_READ = re.compile(
+    r"^(read|pread64)\(\d+<([^>]+)>.*\)\s+=\s+(\d+)\b"
+)
+
+
+def trace_repository_reads(binaries, output, scratch):
+    source = Path("src").resolve()
+    env = base_environment(scratch)
+    destination = scratch / "repo-reads.stdout"
+    expected = None
+    report = {}
+    for label, tool in binaries.items():
+        trace = output / f"repo-reads-{label}.txt"
+        call = [
+            "strace", "-qq", "-y", "-s", "0", "-e", "trace=read,pread64",
+            "-o", str(trace), "--", tool, "-j1", "-F", "fn ", str(source),
+        ]
+        run(call, destination, env=env)
+        records = sorted(destination.read_bytes().splitlines(keepends=True))
+        digest = hashlib.sha256(b"".join(records)).hexdigest()
+        if expected is not None and digest != expected:
+            raise RuntimeError(f"repository read trace: output differs for {label}")
+        expected = digest
+        calls = {"repository_payload": 0, "repository_eof": 0, "other": 0}
+        with trace.open(errors="surrogateescape") as raw:
+            for line in raw:
+                match = REPOSITORY_READ.match(line)
+                if not match:
+                    continue
+                if not Path(match[2]).is_relative_to(source):
+                    calls["other"] += 1
+                elif int(match[3]) == 0:
+                    calls["repository_eof"] += 1
+                else:
+                    calls["repository_payload"] += 1
+        if not calls["repository_payload"]:
+            raise RuntimeError(f"repository read trace found no payload reads for {label}")
+        report[label] = calls
+    result = {"record_sha256": expected, "calls": report}
+    (output / "repository-reads.json").write_text(json.dumps(result, indent=2) + "\n")
 
 
 def stdout_control(binaries, output, source, scratch):
