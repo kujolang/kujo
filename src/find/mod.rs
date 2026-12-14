@@ -5,7 +5,7 @@ mod confined;
 mod regex_suffix;
 pub use cli::cli;
 #[doc(hidden)]
-pub use cli::{cli_status, try_simple_cli};
+pub use cli::{cli_from_process_args, cli_status, try_simple_cli};
 
 use std::{
     ffi::OsStr,

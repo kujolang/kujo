@@ -335,6 +335,28 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &'static str) -> Exit
     ExitCode::from(cli_status(args, name))
 }
 
+/// Run Find with process arguments already positioned after the command name.
+/// `skipped` is the number of consumed arguments, including the executable.
+pub fn cli_from_process_args(
+    args: std::iter::Skip<std::env::ArgsOs>,
+    skipped: usize,
+    name: &'static str,
+) -> ExitCode {
+    let mut args = args.peekable();
+    let first = args.next();
+    if first.as_deref().is_some_and(is_version) && args.peek().is_none() {
+        return ExitCode::from(print_version(name));
+    }
+    // The lean parser can take ownership. Only the canonical fallback
+    // needs to read the process arguments again.
+    let status = if let Some(parsed) = parse_simple_args(first.into_iter().chain(args)) {
+        run_cli_args::<false>(parsed, name, false)
+    } else {
+        run_canonical_args(std::env::args_os().skip(skipped).collect(), name)
+    };
+    ExitCode::from(status)
+}
+
 #[doc(hidden)]
 pub fn cli_status(args: impl IntoIterator<Item = OsString>, name: &'static str) -> u8 {
     let mut args = args.into_iter();
@@ -344,11 +366,15 @@ pub fn cli_status(args: impl IntoIterator<Item = OsString>, name: &'static str) 
         return print_version(name);
     }
     let args: Vec<_> = first.into_iter().chain(second).chain(args).collect();
+    if let Some(parsed) = parse_simple(&args) {
+        return run_cli_args::<false>(parsed, name, false);
+    }
+    run_canonical_args(args, name)
+}
+
+fn run_canonical_args(args: Vec<OsString>, name: &'static str) -> u8 {
     let json_errors = args.iter().take_while(|arg| *arg != "--").any(|arg| arg == "--json");
-    let parsed = parse_simple(&args)
-        .map(Ok)
-        .unwrap_or_else(|| Args::try_parse_from(std::iter::once(OsString::from(name)).chain(args)));
-    match parsed {
+    match Args::try_parse_from(std::iter::once(OsString::from(name)).chain(args)) {
         Ok(parsed) => run_cli_args::<false>(parsed, name, json_errors),
         Err(error) => {
             let status = error.exit_code();

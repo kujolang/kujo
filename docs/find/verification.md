@@ -836,6 +836,16 @@ versus 72.39 ms). It won 21 of 30 against Blood bfd v3, which still led
 default Git-source discovery. The native probes passed 96 fd comparisons
 and 12 focused checks of file types, directory descent and symlinks.
 
+### CLI argument allocation
+
+Both native entry points pass ownership of the process arguments to the
+streaming parser. The canonical parser reads them again when required.
+The [15-sample warm comparison](evidence/blood-parity/process-arguments/)
+recorded seven to ten fewer allocation requests per one-worker search.
+Timing was mixed, with 16 of 30 wins against the buffered parser and
+seven of 30 wins against Blood v3. Version startup was unchanged in this
+measurement. Both parser variants passed all 96 fd comparisons.
+
 ### Profile-guided code generation
 
 A Linux x64 standalone probe compiled the native Find modules directly.

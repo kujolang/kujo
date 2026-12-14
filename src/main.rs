@@ -1386,7 +1386,9 @@ fn main() -> std::process::ExitCode {
     let mut args = std::env::args_os().skip(1);
     match args.next().as_deref() {
         Some(command) if command == "grep" => return search::cli(args, "kujo grep"),
-        Some(command) if command == "find" => return find::cli(args, "kujo find"),
+        Some(command) if command == "find" => {
+            return find::cli_from_process_args(args, 2, "kujo find");
+        }
         _ => {}
     }
 
