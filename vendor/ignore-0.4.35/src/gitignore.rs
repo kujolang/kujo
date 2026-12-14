@@ -348,31 +348,13 @@ impl Gitignore {
 }
 
 fn trim_trailing_unescaped_spaces(line: &str) -> &str {
-    let bytes = line.as_bytes();
-    let mut last_space = None;
-    let mut i = 0;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'\\' => {
-                if i + 1 >= bytes.len() {
-                    return line;
-                }
-                i += 2;
-                last_space = None;
-            }
-            b' ' => {
-                if last_space.is_none() {
-                    last_space = Some(i);
-                }
-                i += 1;
-            }
-            _ => {
-                last_space = None;
-                i += 1;
-            }
-        }
+    let trimmed = line.trim_end_matches(' ');
+    if trimmed.len() == line.len() || !trimmed.ends_with('\\') {
+        return trimmed;
     }
-    &line[..last_space.unwrap_or(line.len())]
+    // An odd run of backslashes escapes the first space in the suffix.
+    let slashes = trimmed.as_bytes().iter().rev().take_while(|&&b| b == b'\\').count();
+    &line[..trimmed.len() + slashes % 2]
 }
 
 // Only discard disjoint anchored rules whose normal strategy does not
@@ -1126,6 +1108,15 @@ mod tests {
         let gi = gi_from_str(ROOT, "foo\\ ");
         assert!(gi.matched("foo ", false).is_ignore());
         assert!(!gi.matched("foo", false).is_ignore());
+    }
+
+    #[test]
+    fn trailing_spaces_follow_backslash_parity() {
+        use super::trim_trailing_unescaped_spaces as trim;
+
+        assert_eq!(trim("é\\\\  "), "é\\\\");
+        assert_eq!(trim("é\\\\\\  "), "é\\\\\\ ");
+        assert_eq!(trim("é\\	 "), "é\\	");
     }
 
     #[test]

@@ -134,6 +134,7 @@ def benchmark(args):
         "comparators": {name: binary[0] for name, binary in tools.items()},
         "notes": ["Peak RSS for sorted pipelines is OS shell rusage.",
                   "Quiet first-match approximates traversal and matching without output.",
+                  "Linux launcher I/O counters are process rusage operations, not byte counts.",
                   "For allocator profiling, run the recorded exact command under heaptrack, Instruments Allocations, "
                   "or another platform profiler outside timed runs."],
         "reports": reports,

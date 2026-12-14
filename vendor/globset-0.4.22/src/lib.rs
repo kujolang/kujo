@@ -134,7 +134,7 @@ use {
 };
 
 use crate::{
-    glob::{MatchStrategy, SingleWildcard},
+    glob::{MatchStrategy, ShortWildcard},
     pathutil::{file_name, file_name_ext, normalize_path},
 };
 
@@ -506,11 +506,21 @@ impl GlobSet {
         include: impl Fn(usize) -> bool,
     ) -> Option<usize> {
         let mut last = None;
-        self.visit_candidate_matches(path, |index| {
+        let mut visit = |index| {
             if last.is_none_or(|previous| index > previous) && include(index) {
                 last = Some(index);
             }
-        });
+        };
+        for strategy in &self.strats {
+            // Ignore matching usually rejects every rule. A failed existence
+            // check avoids borrowing and clearing the overlapping-match set.
+            if let GlobSetMatchStrategy::Regex(regexes) = strategy {
+                if regexes.map.len() > 1 && !regexes.is_match(path) {
+                    continue;
+                }
+            }
+            strategy.visit_matches(path, &mut visit);
+        }
         last
     }
 
@@ -643,7 +653,7 @@ impl GlobSet {
             for i in indices {
                 let pattern = &pats[i];
                 let wildcard = if direct < limit && pattern.glob().len() <= 256 {
-                    pattern.single_wildcard()
+                    pattern.short_wildcard()
                 } else {
                     None
                 };
@@ -807,7 +817,7 @@ enum GlobSetMatchStrategy {
     Suffix(EdgeStrategy),
     RequiredExtension(RequiredExtensionStrategy),
     Regex(RegexSetStrategy),
-    Wildcard(Vec<(usize, SingleWildcard)>),
+    Wildcard(Vec<(usize, ShortWildcard)>),
 }
 
 impl GlobSetMatchStrategy {
@@ -1251,9 +1261,23 @@ impl MultiStrategyBuilder {
     }
 }
 
+#[cfg(test)]
+#[test]
+fn last_matching_index_handles_misses_and_filtered_overlapping_regexes() {
+    let mut builder = GlobSetBuilder::new();
+    builder.add(Glob::new("[ab]at?").unwrap());
+    builder.add(Glob::new("[bc]at?").unwrap());
+    builder.add(Glob::new("bat1").unwrap());
+    let set = builder.build().unwrap();
+
+    assert_eq!(set.last_matching_index(&Candidate::new("dog1"), |_| true), None);
+    assert_eq!(set.last_matching_index(&Candidate::new("bat1"), |_| true), Some(2));
+    assert_eq!(set.last_matching_index(&Candidate::new("bat1"), |index| index == 0), Some(0));
+}
+
 #[derive(Clone, Debug)]
 enum ExtensionMatcher {
-    Wildcard(SingleWildcard),
+    Wildcard(ShortWildcard),
     Regex(Regex),
 }
 
@@ -1268,7 +1292,7 @@ impl ExtensionMatcher {
 
 #[derive(Clone, Debug)]
 enum ExtensionPattern {
-    Wildcard(SingleWildcard),
+    Wildcard(ShortWildcard),
     Regex(String),
 }
 
@@ -1283,7 +1307,7 @@ impl RequiredExtensionStrategyBuilder {
     }
 
     fn add(&mut self, global_index: usize, ext: String, glob: &Glob) {
-        let pattern = match glob.single_wildcard() {
+        let pattern = match glob.short_wildcard() {
             Some(wildcard) => ExtensionPattern::Wildcard(wildcard),
             None => ExtensionPattern::Regex(glob.regex().to_owned()),
         };
@@ -1422,7 +1446,7 @@ mod tests {
     fn a_lone_regex_retains_its_index_in_a_mixed_set() {
         let mut builder = GlobSetBuilder::new();
         builder.add(Glob::new("logs/run-a").unwrap());
-        builder.add(Glob::new("logs/run-[ab]").unwrap());
+        builder.add(Glob::new("logs/run-{a,b}").unwrap());
         let set = builder.into_set().unwrap();
         assert!(set.strats.iter().any(|strategy| matches!(
             strategy,
@@ -1551,7 +1575,7 @@ mod tests {
                         MatchStrategy::new(&glob),
                         MatchStrategy::RequiredExtension(_)
                     ));
-                    assert!(glob.single_wildcard().is_some());
+                    assert!(glob.short_wildcard().is_some());
                 }
                 reference.push(new_regex(glob.regex(), true).unwrap());
                 builder.add(glob);

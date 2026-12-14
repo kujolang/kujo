@@ -2,6 +2,7 @@ use std::fmt::Write;
 use std::path::{Path, is_separator};
 use std::sync::OnceLock;
 
+use bstr::ByteSlice;
 use regex_automata::meta::Regex;
 
 use crate::{Candidate, Error, ErrorKind, new_regex};
@@ -52,7 +53,9 @@ pub(crate) enum MatchStrategy {
 impl MatchStrategy {
     /// Returns a matching strategy for the given pattern.
     pub(crate) fn new(pat: &Glob) -> MatchStrategy {
-        if let Some(lit) = pat.basename_literal() {
+        if let Some(simple) = pat.simple {
+            simple.strategy(pat.glob())
+        } else if let Some(lit) = pat.basename_literal() {
             MatchStrategy::BasenameLiteral(lit)
         } else if let Some(lit) = pat.literal() {
             MatchStrategy::Literal(lit)
@@ -72,16 +75,111 @@ impl MatchStrategy {
     }
 }
 
-/// A case-sensitive glob with one ordinary star between literal bytes.
+// These spellings map directly to strategies that never need parsed tokens
+// in a GlobSet. Keep the parser available for callers requesting regex text.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum SimpleGlob {
+    Literal,
+    Basename,
+    Extension,
+}
+
+impl SimpleGlob {
+    fn classify(pattern: &str, options: GlobOptions) -> Option<Self> {
+        if options.case_insensitive {
+            return None;
+        }
+        fn plain(bytes: &[u8], allowed: &[u8]) -> bool {
+            !bytes.is_empty()
+                && bytes.iter().all(|b| b.is_ascii_alphanumeric() || allowed.contains(b))
+        }
+        if let Some(extension) = pattern.strip_prefix("**/*.") {
+            plain(extension.as_bytes(), b"_-").then_some(Self::Extension)
+        } else if let Some(basename) = pattern.strip_prefix("**/") {
+            plain(basename.as_bytes(), b"._-").then_some(Self::Basename)
+        } else {
+            plain(pattern.as_bytes(), b"._-/").then_some(Self::Literal)
+        }
+    }
+
+    fn strategy(self, pattern: &str) -> MatchStrategy {
+        match self {
+            Self::Literal => MatchStrategy::Literal(pattern.to_owned()),
+            Self::Basename => MatchStrategy::BasenameLiteral(pattern[3..].to_owned()),
+            Self::Extension => MatchStrategy::Extension(pattern[4..].to_owned()),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
-pub(crate) struct SingleWildcard {
+enum WildcardMiddle {
+    Star,
+    Any,
+    AsciiClass(u128),
+    StarThenClass { between: String, accepted: u128 },
+    SeveralStars {
+        first: StarSeparator,
+        second: Option<StarSeparator>,
+    },
+}
+
+/// A fixed literal between stars, with its first component boundary.
+#[derive(Clone, Debug)]
+struct StarSeparator {
+    literal: String,
+    slash: Option<usize>,
+}
+
+impl StarSeparator {
+    fn new(literal: String) -> Self {
+        let slash = literal.as_bytes().find_byte(b'/');
+        Self { literal, slash }
+    }
+
+    fn find_after_star<'a>(&self, path: &'a [u8], literal_separator: bool) -> Option<&'a [u8]> {
+        let literal = self.literal.as_bytes();
+        if !literal_separator {
+            let position = path.find(literal)?;
+            return Some(&path[position + literal.len()..]);
+        }
+        let next_slash = path.find_byte(b'/');
+        if let Some(literal_slash) = self.slash {
+            // A star cannot cross a component. The first slash in this
+            // literal must line up with the first slash in the rest of the path.
+            let start = next_slash?.checked_sub(literal_slash)?;
+            return path[start..].strip_prefix(literal);
+        }
+        let position = path[..next_slash.unwrap_or(path.len())].find(literal)?;
+        Some(&path[position + literal.len()..])
+    }
+}
+
+/// A case-sensitive glob with a short wildcard sequence between literal bytes.
+#[derive(Clone, Debug)]
+pub(crate) struct ShortWildcard {
     prefix: String,
     suffix: String,
+    middle: WildcardMiddle,
     literal_separator: bool,
     basename: bool,
 }
 
-impl SingleWildcard {
+// These ASCII ranges have the same spelling in regex byte syntax. Keep
+// non-alphanumeric and negated classes on the existing compiler path.
+fn ascii_class(ranges: &[(char, char)]) -> Option<u128> {
+    let mut accepted = 0;
+    for &(start, end) in ranges {
+        if !start.is_ascii_alphanumeric() || !end.is_ascii_alphanumeric() {
+            return None;
+        }
+        for byte in start as u8..=end as u8 {
+            accepted |= 1u128 << byte;
+        }
+    }
+    Some(accepted)
+}
+
+impl ShortWildcard {
     pub(crate) fn is_match(&self, candidate: &Candidate<'_>) -> bool {
         let path = if self.basename {
             candidate.basename_for_regex()
@@ -91,7 +189,36 @@ impl SingleWildcard {
         path.strip_prefix(self.prefix.as_bytes())
             .and_then(|rest| rest.strip_suffix(self.suffix.as_bytes()))
             .is_some_and(|middle| {
-                !self.literal_separator || !middle.contains(&b'/')
+                let crosses_separator = |bytes: &[u8]| {
+                    self.literal_separator && bytes.find_byte(b'/').is_some()
+                };
+                let class_contains = |accepted: u128, byte| {
+                    byte < 128 && accepted & (1u128 << byte) != 0
+                };
+                match &self.middle {
+                    WildcardMiddle::Star => !crosses_separator(middle),
+                    WildcardMiddle::Any => {
+                        middle.len() == 1 && !crosses_separator(middle)
+                    }
+                    WildcardMiddle::AsciiClass(accepted) => {
+                        matches!(middle, [byte] if class_contains(*accepted, *byte))
+                    }
+                    WildcardMiddle::StarThenClass { between, accepted } => {
+                        middle.split_last().is_some_and(|(&byte, rest)| {
+                            class_contains(*accepted, byte)
+                                && rest.strip_suffix(between.as_bytes())
+                                    .is_some_and(|star| !crosses_separator(star))
+                        })
+                    }
+                    WildcardMiddle::SeveralStars { first, second } => {
+                        first.find_after_star(middle, self.literal_separator)
+                            .and_then(|rest| match second {
+                                Some(separator) => separator.find_after_star(rest, self.literal_separator),
+                                None => Some(rest),
+                            })
+                            .is_some_and(|rest| !crosses_separator(rest))
+                    }
+                }
             })
     }
 }
@@ -107,7 +234,10 @@ pub struct Glob {
     #[cfg_attr(feature = "arbitrary", arbitrary(with = arbitrary_regex_text))]
     re: OnceLock<String>,
     opts: GlobOptions,
-    tokens: Tokens,
+    #[cfg_attr(feature = "arbitrary", arbitrary(with = arbitrary_tokens))]
+    tokens: OnceLock<Tokens>,
+    #[cfg_attr(feature = "arbitrary", arbitrary(with = arbitrary_no_simple))]
+    simple: Option<SimpleGlob>,
 }
 
 // Fuzz builds continue to consume a generated regex string for this field.
@@ -116,6 +246,16 @@ fn arbitrary_regex_text(
     input: &mut arbitrary::Unstructured<'_>,
 ) -> arbitrary::Result<OnceLock<String>> {
     Ok(OnceLock::from(input.arbitrary::<String>()?))
+}
+
+#[cfg(feature = "arbitrary")]
+fn arbitrary_tokens(input: &mut arbitrary::Unstructured<'_>) -> arbitrary::Result<OnceLock<Tokens>> {
+    input.arbitrary::<Tokens>().map(OnceLock::from)
+}
+
+#[cfg(feature = "arbitrary")]
+fn arbitrary_no_simple(_: &mut arbitrary::Unstructured<'_>) -> arbitrary::Result<Option<SimpleGlob>> {
+    Ok(None)
 }
 
 impl AsRef<Glob> for Glob {
@@ -144,7 +284,7 @@ impl std::fmt::Debug for Glob {
                 .field("glob", &self.glob)
                 .field("re", &self.regex())
                 .field("opts", &self.opts)
-                .field("tokens", &self.tokens)
+                .field("tokens", self.tokens())
                 .finish()
         } else {
             f.debug_tuple("Glob").field(&self.glob).finish()
@@ -325,6 +465,14 @@ impl Glob {
         GlobBuilder::new(glob).build()
     }
 
+    fn tokens(&self) -> &Tokens {
+        self.tokens.get_or_init(|| {
+            GlobBuilder { glob: &self.glob, opts: self.opts }
+                .parse()
+                .expect("simple glob was validated when constructed")
+        })
+    }
+
     /// Returns a matcher for this pattern.
     pub fn compile_matcher(&self) -> GlobMatcher {
         let re =
@@ -372,7 +520,7 @@ impl Glob {
     /// [`bytes::Regex`](https://docs.rs/regex/*/regex/bytes/struct.Regex.html)
     /// API is suitable for this.
     pub fn regex(&self) -> &str {
-        self.re.get_or_init(|| Tokens::to_regex_with(&self.opts, &self.tokens))
+        self.re.get_or_init(|| Tokens::to_regex_with(&self.opts, self.tokens()))
     }
 
     /// Returns the pattern as a literal if and only if the pattern must match
@@ -384,7 +532,7 @@ impl Glob {
             return None;
         }
         let mut lit = String::new();
-        for t in &*self.tokens {
+        for t in self.tokens().iter() {
             let Token::Literal(c) = *t else { return None };
             lit.push(c);
         }
@@ -402,11 +550,12 @@ impl Glob {
         if self.opts.case_insensitive {
             return None;
         }
-        let start = match *self.tokens.get(0)? {
+        let tokens = self.tokens();
+        let start = match *tokens.get(0)? {
             Token::RecursivePrefix => 1,
             _ => 0,
         };
-        match *self.tokens.get(start)? {
+        match *tokens.get(start)? {
             Token::ZeroOrMore => {
                 // If there was no recursive prefix, then we only permit
                 // `*` if `*` can match a `/`. For example, if `*` can't
@@ -417,12 +566,12 @@ impl Glob {
             }
             _ => return None,
         }
-        match *self.tokens.get(start + 1)? {
+        match *tokens.get(start + 1)? {
             Token::Literal('.') => {}
             _ => return None,
         }
         let mut lit = ".".to_string();
-        for t in self.tokens[start + 2..].iter() {
+        for t in tokens[start + 2..].iter() {
             match *t {
                 Token::Literal('.') | Token::Literal('/') => return None,
                 Token::Literal(c) => lit.push(c),
@@ -432,16 +581,22 @@ impl Glob {
         if lit.is_empty() { None } else { Some(lit) }
     }
 
-    pub(crate) fn single_wildcard(&self) -> Option<SingleWildcard> {
+    pub(crate) fn short_wildcard(&self) -> Option<ShortWildcard> {
         // Very long patterns still go through the regex compiler so that
         // its compilation limit and diagnostics continue to apply.
         if self.opts.case_insensitive || self.glob.len() > 4096 {
             return None;
         }
         let basename = self.basename_tokens();
-        let tokens = basename.unwrap_or(self.tokens.as_slice());
-        let star =
-            tokens.iter().position(|token| *token == Token::ZeroOrMore)?;
+        let tokens = basename.unwrap_or(self.tokens().as_slice());
+        let mut wildcards = tokens.iter().enumerate()
+            .filter(|(_, token)| !matches!(token, Token::Literal(_)));
+        let (first, first_token) = wildcards.next()?;
+        let second = wildcards.next();
+        let third = wildcards.next();
+        if wildcards.next().is_some() {
+            return None;
+        }
         let literal = |part: &[Token]| {
             part.iter()
                 .map(|token| match *token {
@@ -450,9 +605,37 @@ impl Glob {
                 })
                 .collect::<Option<String>>()
         };
-        Some(SingleWildcard {
-            prefix: literal(&tokens[..star])?,
-            suffix: literal(&tokens[star + 1..])?,
+        let separator = |start, end| literal(&tokens[start..end]).map(StarSeparator::new);
+        let (last, middle) = match (first_token, second, third) {
+            (Token::ZeroOrMore, None, None) => (first, WildcardMiddle::Star),
+            (Token::Any, None, None) => (first, WildcardMiddle::Any),
+            (Token::Class { negated: false, ranges }, None, None) => {
+                (first, WildcardMiddle::AsciiClass(ascii_class(ranges)?))
+            }
+            (Token::ZeroOrMore, Some((last, Token::Class { negated: false, ranges })), None) => {
+                (last, WildcardMiddle::StarThenClass {
+                    between: literal(&tokens[first + 1..last])?,
+                    accepted: ascii_class(ranges)?,
+                })
+            }
+            (Token::ZeroOrMore, Some((next, Token::ZeroOrMore)), None) => {
+                (next, WildcardMiddle::SeveralStars {
+                    first: separator(first + 1, next)?,
+                    second: None,
+                })
+            }
+            (Token::ZeroOrMore, Some((next, Token::ZeroOrMore)), Some((last, Token::ZeroOrMore))) => {
+                (last, WildcardMiddle::SeveralStars {
+                    first: separator(first + 1, next)?,
+                    second: Some(separator(next + 1, last)?),
+                })
+            }
+            _ => return None,
+        };
+        Some(ShortWildcard {
+            prefix: literal(&tokens[..first])?,
+            suffix: literal(&tokens[last + 1..])?,
+            middle,
             literal_separator: self.opts.literal_separator,
             basename: basename.is_some(),
         })
@@ -468,7 +651,7 @@ impl Glob {
         // We don't care at all about the beginning of this pattern. All we
         // need to check for is if it ends with a literal of the form `.ext`.
         let mut ext: Vec<char> = vec![]; // built in reverse
-        for t in self.tokens.iter().rev() {
+        for t in self.tokens().iter().rev() {
             match *t {
                 Token::Literal('/') => return None,
                 Token::Literal(c) => {
@@ -494,7 +677,8 @@ impl Glob {
         if self.opts.case_insensitive {
             return None;
         }
-        let (end, need_sep) = match *self.tokens.last()? {
+        let tokens = self.tokens();
+        let (end, need_sep) = match *tokens.last()? {
             Token::ZeroOrMore => {
                 if self.opts.literal_separator {
                     // If a trailing `*` can't match a `/`, then we can't
@@ -505,13 +689,13 @@ impl Glob {
                     // literal prefix.
                     return None;
                 }
-                (self.tokens.len() - 1, false)
+                (tokens.len() - 1, false)
             }
-            Token::RecursiveSuffix => (self.tokens.len() - 1, true),
-            _ => (self.tokens.len(), false),
+            Token::RecursiveSuffix => (tokens.len() - 1, true),
+            _ => (tokens.len(), false),
         };
         let mut lit = String::new();
-        for t in &self.tokens[0..end] {
+        for t in &tokens[0..end] {
             let Token::Literal(c) = *t else { return None };
             lit.push(c);
         }
@@ -538,11 +722,12 @@ impl Glob {
             return None;
         }
         let mut lit = String::new();
-        let (start, entire) = match *self.tokens.get(0)? {
+        let tokens = self.tokens();
+        let (start, entire) = match *tokens.get(0)? {
             Token::RecursivePrefix => {
                 // We only care if this follows a path component if the next
                 // token is a literal.
-                if let Some(&Token::Literal(_)) = self.tokens.get(1) {
+                if let Some(&Token::Literal(_)) = tokens.get(1) {
                     lit.push('/');
                     (1, true)
                 } else {
@@ -551,7 +736,7 @@ impl Glob {
             }
             _ => (0, false),
         };
-        let start = match *self.tokens.get(start)? {
+        let start = match *tokens.get(start)? {
             Token::ZeroOrMore => {
                 // If literal_separator is enabled, then a `*` can't
                 // necessarily match everything, so reporting a suffix match
@@ -563,7 +748,7 @@ impl Glob {
             }
             _ => start,
         };
-        for t in &self.tokens[start..] {
+        for t in &tokens[start..] {
             let Token::Literal(c) = *t else { return None };
             lit.push(c);
         }
@@ -582,7 +767,8 @@ impl Glob {
     /// doesn't *always* match when a file path has a basename of `foo`. e.g.,
     /// `foo` doesn't match `abc/foo`.
     fn basename_tokens(&self) -> Option<&[Token]> {
-        let start = match *self.tokens.get(0)? {
+        let tokens = self.tokens();
+        let start = match *tokens.get(0)? {
             Token::RecursivePrefix => 1,
             _ => {
                 // With nothing to gobble up the parent portion of a path,
@@ -591,10 +777,10 @@ impl Glob {
                 return None;
             }
         };
-        if self.tokens[start..].is_empty() {
+        if tokens[start..].is_empty() {
             return None;
         }
-        for t in self.tokens[start..].iter() {
+        for t in tokens[start..].iter() {
             match *t {
                 Token::Literal('/') => return None,
                 Token::Literal(_) => {} // OK
@@ -624,7 +810,7 @@ impl Glob {
                 }
             }
         }
-        Some(&self.tokens[start..])
+        Some(&tokens[start..])
     }
 
     /// Returns the pattern as a literal if and only if the pattern exclusively
@@ -661,6 +847,22 @@ impl<'a> GlobBuilder<'a> {
 
     /// Parses and builds the pattern.
     pub fn build(&self) -> Result<Glob, Error> {
+        let simple = SimpleGlob::classify(self.glob, self.opts);
+        let tokens = if simple.is_some() {
+            OnceLock::new()
+        } else {
+            OnceLock::from(self.parse()?)
+        };
+        Ok(Glob {
+            glob: self.glob.to_owned(),
+            re: OnceLock::new(),
+            opts: self.opts,
+            tokens,
+            simple,
+        })
+    }
+
+    fn parse(&self) -> Result<Tokens, Error> {
         let mut p = Parser {
             glob: &self.glob,
             alternates_stack: Vec::new(),
@@ -679,12 +881,7 @@ impl<'a> GlobBuilder<'a> {
                 kind: ErrorKind::UnclosedAlternates,
             })
         } else {
-            Ok(Glob {
-                glob: self.glob.to_string(),
-                re: OnceLock::new(),
-                opts: self.opts,
-                tokens: p.root,
-            })
+            Ok(p.root)
         }
     }
 
@@ -1255,9 +1452,110 @@ mod tests {
             #[test]
             fn $name() {
                 let pat = Glob::new($pat).unwrap();
-                assert_eq!($tokens, pat.tokens.0);
+                assert_eq!($tokens, pat.tokens().0);
             }
         };
+    }
+
+    #[test]
+    fn literal_and_extension_strategies_leave_glob_parsing_lazy() {
+        use super::MatchStrategy;
+        use crate::GlobSetBuilder;
+
+        let mut set = GlobSetBuilder::new();
+        for pattern in ["vendor/file.txt", "**/.config", "**/*.rs"] {
+            let glob = GlobBuilder::new(pattern).literal_separator(true).build().unwrap();
+            assert!(glob.tokens.get().is_none());
+            let direct = MatchStrategy::new(&glob);
+            assert!(glob.tokens.get().is_none());
+            let matcher = glob.compile_matcher();
+            assert!(glob.tokens.get().is_some());
+            let expected = match direct {
+                MatchStrategy::Literal(_) => "vendor/file.txt",
+                MatchStrategy::BasenameLiteral(_) => "deep/.config",
+                MatchStrategy::Extension(_) => "deep/src/lib.rs",
+                strategy => panic!("expected a direct strategy, got {strategy:?}"),
+            };
+            assert!(matcher.is_match(expected));
+            set.add(GlobBuilder::new(pattern).literal_separator(true).build().unwrap());
+        }
+        let set = set.into_set().unwrap();
+        assert_eq!(set.matches("vendor/file.txt"), [0]);
+        assert_eq!(set.matches("deep/.config"), [1]);
+        assert_eq!(set.matches("deep/src/lib.rs"), [2]);
+        assert!(!set.is_match("wrong/file.txt"));
+    }
+
+    #[test]
+    fn short_wildcard_matches_the_regex_for_all_bytes() {
+        use crate::Candidate;
+
+        for (pattern, literal_separator) in [
+            ("**/name?.txt", true),
+            ("dir/file.?", false),
+            ("**/sample.py[cod]", true),
+            ("**/*.py[cod]", true),
+            ("**/prefix*-middle-*.txt", true),
+            ("file-[0-9].txt", false),
+        ] {
+            let glob = GlobBuilder::new(pattern)
+                .literal_separator(literal_separator)
+                .build()
+                .unwrap();
+            let direct = glob.short_wildcard().unwrap();
+            let regex = glob.compile_matcher();
+            let mut path = Vec::new();
+            for (prefix, suffix) in [
+                ("nested/name", ".txt"),
+                ("dir/file.", ""),
+                ("nested/sample.py", ""),
+                ("file-", ".txt"),
+                ("deep/prefix-left-middle-", "right.txt"),
+            ] {
+                for byte in 0..=u8::MAX {
+                    path.clear();
+                    path.extend_from_slice(prefix.as_bytes());
+                    path.push(byte);
+                    path.extend_from_slice(suffix.as_bytes());
+                    let candidate = Candidate::from_bytes(&path);
+                    assert_eq!(
+                        direct.is_match(&candidate),
+                        regex.is_match_candidate(&candidate),
+                        "{pattern:?} with byte {byte} at {prefix:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn multiple_stars_preserve_exact_component_boundaries() {
+        use crate::Candidate;
+
+        let patterns = ["p*/q*/r*", "p*/q*s*", "*ab*ab*end", "p*/*r"];
+        let paths = [
+            "p/q/r", "p/q/s/r", "prefix/queue/result", "p/xq/r", "p/p/q/r",
+            "p/q/t/s", "p/qs", "p/qrs", "p/rs", "p/r", "p/x/r", "p//r",
+            "ababend", "ababaababend", "ababbend", "ab/x/ab/y/end", "abayend",
+        ];
+        for pattern in patterns {
+            for literal_separator in [false, true] {
+                let glob = GlobBuilder::new(pattern)
+                    .literal_separator(literal_separator)
+                    .build()
+                    .unwrap();
+                let direct = glob.short_wildcard().unwrap();
+                let regex = glob.compile_matcher();
+                for path in paths {
+                    let candidate = Candidate::new(path);
+                    assert_eq!(
+                        direct.is_match(&candidate),
+                        regex.is_match_candidate(&candidate),
+                        "{pattern:?}, {path:?}, literal_separator {literal_separator}"
+                    );
+                }
+            }
+        }
     }
 
     macro_rules! syntaxerr {
