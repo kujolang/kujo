@@ -861,6 +861,14 @@ Timing was mixed, with 16 of 30 wins against the buffered parser and
 seven of 30 wins against Blood v3. Version startup was unchanged in this
 measurement. Both parser variants passed all 96 fd comparisons.
 
+The [hosted ordinary release](evidence/blood-parity/process-arguments/hosted-linux/)
+passed 21 Find and 23 grep contracts. Both native commands improved on
+all 72 warm comparisons against the same-host prior Kujo build.
+They were faster in 153 of 160 comparisons against that build across
+the three matrices. They won 34 of 160 against Blood. The
+[packed candidate](evidence/blood-parity/process-arguments/hosted-packed/)
+won 125 of 160 against Blood. Both strict gates failed.
+
 ### Git configuration without a global ignore override
 
 The shared ignore engine checks for the required ASCII key before
