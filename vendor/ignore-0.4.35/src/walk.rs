@@ -2199,6 +2199,13 @@ struct Worker<'s> {
     streaming: bool,
 }
 
+/// The parent page keeps this descriptor open during an inline descent.
+#[cfg(target_os = "linux")]
+struct LinuxEntryOrigin<'a> {
+    parent: rustix::fd::BorrowedFd<'a>,
+    basename: &'a std::ffi::CStr,
+}
+
 struct ReusableLeaf<'a> {
     path: &'a mut PathBuf,
     #[cfg(target_os = "linux")]
@@ -2219,7 +2226,11 @@ impl<'s> Worker<'s> {
                 WorkerStack::Serial(stack) if self.leaf_parts => Some(stack.len()),
                 _ => None,
             };
-            let state = self.run_one(work);
+            let state = self.run_one(
+                work,
+                #[cfg(target_os = "linux")]
+                None,
+            );
             #[cfg(target_os = "linux")]
             if let (Some(pending), WorkerStack::Serial(stack)) = (pending, &mut self.stack) {
                 // Consume sibling directories in the filesystem's enumeration
@@ -2232,7 +2243,11 @@ impl<'s> Worker<'s> {
         }
     }
 
-    fn run_one(&mut self, mut work: Work) -> WalkState {
+    fn run_one(
+        &mut self,
+        mut work: Work,
+        #[cfg(target_os = "linux")] origin: Option<LinuxEntryOrigin<'_>>,
+    ) -> WalkState {
         if self.streaming && self.stop.as_ref().is_some_and(|stop| stop()) {
             return WalkState::Quit;
         }
@@ -2289,7 +2304,7 @@ impl<'s> Worker<'s> {
             }
             let visit_children = descend && self.max_depth.is_none_or(|m| depth < m);
             #[cfg(target_os = "linux")]
-            return self.run_linux_directory(work, should_visit, visit_children);
+            return self.run_linux_directory(work, should_visit, visit_children, origin);
             #[cfg(not(target_os = "linux"))]
             return self.run_streaming_directory(work, should_visit, visit_children);
         }
@@ -2366,12 +2381,13 @@ impl<'s> Worker<'s> {
         work: Work,
         should_visit: bool,
         visit_children: bool,
+        origin: Option<LinuxEntryOrigin<'_>>,
     ) -> WalkState {
         // An inline descent may need its own page. Reuse the page across
         // siblings when the worker is back at the same recursion level.
         let mut buffers = std::mem::take(&mut self.linux_buffers);
         let state = self.run_linux_directory_buffered(
-            work, should_visit, visit_children, &mut buffers,
+            work, should_visit, visit_children, origin, &mut buffers,
         );
         self.linux_buffers = buffers;
         state
@@ -2383,14 +2399,20 @@ impl<'s> Worker<'s> {
         mut work: Work,
         should_visit: bool,
         visit_children: bool,
+        origin: Option<LinuxEntryOrigin<'_>>,
         buffers: &mut LinuxDirectoryBuffers,
     ) -> WalkState {
-        use rustix::fs::{Mode, OFlags, RawDir, open};
+        use rustix::fs::{Mode, OFlags, RawDir, open, openat};
         use std::{ffi::CStr, os::unix::ffi::OsStrExt};
 
         let depth = work.dent.depth();
         let fd = visit_children.then(|| {
-            open(work.dent.path(), OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC, Mode::empty())
+            let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC;
+            if let Some(origin) = origin {
+                openat(origin.parent, origin.basename, flags | OFlags::NOFOLLOW, Mode::empty())
+            } else {
+                open(work.dent.path(), flags, Mode::empty())
+            }
         });
         let (fd, open_error) = match fd {
             Some(Ok(fd)) => (Some(fd), None),
@@ -2616,7 +2638,10 @@ impl<'s> Worker<'s> {
             DirEntryRaw { path, ty: EntryType::Linux(ty), follow_link: false, depth, ino }
         };
         let leaf = reuse.then_some(ReusableLeaf { path: leaf_path, parent, name: basename });
-        self.generate_entry(ignore, depth, root_device, dent, leaf)
+        self.generate_entry(
+            ignore, depth, root_device, dent, leaf,
+            Some(LinuxEntryOrigin { parent, basename }),
+        )
     }
 
     #[cfg(not(target_os = "linux"))]
@@ -2686,7 +2711,11 @@ impl<'s> Worker<'s> {
         fs_dent: fs::DirEntry,
     ) -> WalkState {
         match DirEntryRaw::from_entry(depth, &fs_dent) {
-            Ok(dent) => self.generate_entry(ig, depth, root_device, dent, None),
+            Ok(dent) => self.generate_entry(
+                ig, depth, root_device, dent, None,
+                #[cfg(target_os = "linux")]
+                None,
+            ),
             Err(err) => self.visitor.visit(Err(err)),
         }
     }
@@ -2698,6 +2727,7 @@ impl<'s> Worker<'s> {
         root_device: Option<u64>,
         raw: DirEntryRaw,
         reusable_leaf: Option<ReusableLeaf<'_>>,
+        #[cfg(target_os = "linux")] origin: Option<LinuxEntryOrigin<'_>>,
     ) -> WalkState {
         let is_symlink = raw.ty.is_symlink();
         let mut dent = DirEntry::new_raw(raw, None);
@@ -2781,7 +2811,13 @@ impl<'s> Worker<'s> {
             }
             let work = Work { dent, ignore: ig.clone(), root_device };
             if self.streaming && self.stack.len() >= 64 {
-                return self.run_one(work);
+                #[cfg(target_os = "linux")]
+                let origin = origin.filter(|_| !self.follow_links && root_device.is_none());
+                return self.run_one(
+                    work,
+                    #[cfg(target_os = "linux")]
+                    origin,
+                );
             }
             self.send(work);
         }
@@ -3234,6 +3270,25 @@ mod tests {
         let mut paths = paths.into_inner().unwrap();
         paths.sort_unstable();
         assert_eq!(paths, ["child", "child/link"].map(|path| Path::new(path).to_path_buf()));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn inline_linux_descent_keeps_all_wide_directory_entries() {
+        let temp = tmpdir();
+        let root = temp.path();
+        let mut expected = Vec::new();
+        for index in 0..96 {
+            let directory = format!("child-{index:03}");
+            let file = format!("{directory}/file");
+            mkdirp(root.join(&directory));
+            wfile(root.join(&file), "");
+            expected.extend([directory, file]);
+        }
+        let mut builder = WalkBuilder::new(root);
+        builder.threads(1).parallel_streaming(true);
+        let expected = expected.iter().map(String::as_str).collect::<Vec<_>>();
+        assert_paths(root, &builder, &expected);
     }
 
     fn tmpdir() -> TempDir {
