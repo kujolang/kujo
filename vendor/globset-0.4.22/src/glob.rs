@@ -117,7 +117,41 @@ enum WildcardMiddle {
     Any,
     AsciiClass(u128),
     StarThenClass { between: String, accepted: u128 },
-    TwoStars(String),
+    SeveralStars {
+        first: StarSeparator,
+        second: Option<StarSeparator>,
+    },
+}
+
+/// A fixed literal between stars, with its first component boundary.
+#[derive(Clone, Debug)]
+struct StarSeparator {
+    literal: String,
+    slash: Option<usize>,
+}
+
+impl StarSeparator {
+    fn new(literal: String) -> Self {
+        let slash = literal.as_bytes().find_byte(b'/');
+        Self { literal, slash }
+    }
+
+    fn find_after_star<'a>(&self, path: &'a [u8], literal_separator: bool) -> Option<&'a [u8]> {
+        let literal = self.literal.as_bytes();
+        if !literal_separator {
+            let position = path.find(literal)?;
+            return Some(&path[position + literal.len()..]);
+        }
+        let next_slash = path.find_byte(b'/');
+        if let Some(literal_slash) = self.slash {
+            // A star cannot cross a component. The first slash in this
+            // literal must line up with the first slash in the rest of the path.
+            let start = next_slash?.checked_sub(literal_slash)?;
+            return path[start..].strip_prefix(literal);
+        }
+        let position = path[..next_slash.unwrap_or(path.len())].find(literal)?;
+        Some(&path[position + literal.len()..])
+    }
 }
 
 /// A case-sensitive glob with a short wildcard sequence between literal bytes.
@@ -176,8 +210,13 @@ impl ShortWildcard {
                                     .is_some_and(|star| !crosses_separator(star))
                         })
                     }
-                    WildcardMiddle::TwoStars(between) => {
-                        !crosses_separator(middle) && middle.find(between.as_bytes()).is_some()
+                    WildcardMiddle::SeveralStars { first, second } => {
+                        first.find_after_star(middle, self.literal_separator)
+                            .and_then(|rest| match second {
+                                Some(separator) => separator.find_after_star(rest, self.literal_separator),
+                                None => Some(rest),
+                            })
+                            .is_some_and(|rest| !crosses_separator(rest))
                     }
                 }
             })
@@ -554,6 +593,7 @@ impl Glob {
             .filter(|(_, token)| !matches!(token, Token::Literal(_)));
         let (first, first_token) = wildcards.next()?;
         let second = wildcards.next();
+        let third = wildcards.next();
         if wildcards.next().is_some() {
             return None;
         }
@@ -565,24 +605,30 @@ impl Glob {
                 })
                 .collect::<Option<String>>()
         };
-        let (last, middle) = match (first_token, second) {
-            (Token::ZeroOrMore, None) => (first, WildcardMiddle::Star),
-            (Token::Any, None) => (first, WildcardMiddle::Any),
-            (Token::Class { negated: false, ranges }, None) => {
+        let separator = |start, end| literal(&tokens[start..end]).map(StarSeparator::new);
+        let (last, middle) = match (first_token, second, third) {
+            (Token::ZeroOrMore, None, None) => (first, WildcardMiddle::Star),
+            (Token::Any, None, None) => (first, WildcardMiddle::Any),
+            (Token::Class { negated: false, ranges }, None, None) => {
                 (first, WildcardMiddle::AsciiClass(ascii_class(ranges)?))
             }
-            (Token::ZeroOrMore, Some((last, Token::Class { negated: false, ranges }))) => {
+            (Token::ZeroOrMore, Some((last, Token::Class { negated: false, ranges })), None) => {
                 (last, WildcardMiddle::StarThenClass {
                     between: literal(&tokens[first + 1..last])?,
                     accepted: ascii_class(ranges)?,
                 })
             }
-            (Token::ZeroOrMore, Some((last, Token::ZeroOrMore))) => {
-                let between = literal(&tokens[first + 1..last])?;
-                if between.is_empty() || between.contains('/') {
-                    return None;
-                }
-                (last, WildcardMiddle::TwoStars(between))
+            (Token::ZeroOrMore, Some((next, Token::ZeroOrMore)), None) => {
+                (next, WildcardMiddle::SeveralStars {
+                    first: separator(first + 1, next)?,
+                    second: None,
+                })
+            }
+            (Token::ZeroOrMore, Some((next, Token::ZeroOrMore)), Some((last, Token::ZeroOrMore))) => {
+                (last, WildcardMiddle::SeveralStars {
+                    first: separator(first + 1, next)?,
+                    second: Some(separator(next + 1, last)?),
+                })
             }
             _ => return None,
         };
@@ -1476,6 +1522,36 @@ mod tests {
                         direct.is_match(&candidate),
                         regex.is_match_candidate(&candidate),
                         "{pattern:?} with byte {byte} at {prefix:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn multiple_stars_preserve_exact_component_boundaries() {
+        use crate::Candidate;
+
+        let patterns = ["p*/q*/r*", "p*/q*s*", "*ab*ab*end", "p*/*r"];
+        let paths = [
+            "p/q/r", "p/q/s/r", "prefix/queue/result", "p/xq/r", "p/p/q/r",
+            "p/q/t/s", "p/qs", "p/qrs", "p/rs", "p/r", "p/x/r", "p//r",
+            "ababend", "ababaababend", "ababbend", "ab/x/ab/y/end", "abayend",
+        ];
+        for pattern in patterns {
+            for literal_separator in [false, true] {
+                let glob = GlobBuilder::new(pattern)
+                    .literal_separator(literal_separator)
+                    .build()
+                    .unwrap();
+                let direct = glob.short_wildcard().unwrap();
+                let regex = glob.compile_matcher();
+                for path in paths {
+                    let candidate = Candidate::new(path);
+                    assert_eq!(
+                        direct.is_match(&candidate),
+                        regex.is_match_candidate(&candidate),
+                        "{pattern:?}, {path:?}, literal_separator {literal_separator}"
                     );
                 }
             }
