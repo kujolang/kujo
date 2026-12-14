@@ -105,6 +105,8 @@ def profile_losses(binaries, output, scratch):
 REPOSITORY_READ = re.compile(
     r"^(read|pread64)\(\d+<([^>]+)>.*\)\s+=\s+(\d+)\b"
 )
+REPOSITORY_END_SEEK = re.compile(r"^lseek\(\d+<([^>]+)>, 0, SEEK_END\)\s+=\s+\d+\b")
+TRACE_SECONDS = re.compile(r"<([0-9.]+)>\s*$")
 
 
 def trace_repository_reads(binaries, output, scratch):
@@ -116,7 +118,7 @@ def trace_repository_reads(binaries, output, scratch):
     for label, tool in binaries.items():
         trace = output / f"repo-reads-{label}.txt"
         call = [
-            "strace", "-qq", "-y", "-s", "0", "-e", "trace=read,pread64",
+            "strace", "-qq", "-T", "-y", "-s", "0", "-e", "trace=read,pread64,lseek",
             "-o", str(trace), "--", tool, "-j1", "-F", "fn ", str(source),
         ]
         run(call, destination, env=env)
@@ -125,21 +127,31 @@ def trace_repository_reads(binaries, output, scratch):
         if expected is not None and digest != expected:
             raise RuntimeError(f"repository read trace: output differs for {label}")
         expected = digest
-        calls = {"repository_payload": 0, "repository_eof": 0, "other": 0}
+        calls = {"repository_payload": 0, "repository_eof": 0, "repository_end_seek": 0, "other": 0}
+        traced_seconds = dict.fromkeys(calls, 0.0)
         with trace.open(errors="surrogateescape") as raw:
             for line in raw:
+                seek = REPOSITORY_END_SEEK.match(line)
                 match = REPOSITORY_READ.match(line)
-                if not match:
-                    continue
-                if not Path(match[2]).is_relative_to(source):
-                    calls["other"] += 1
-                elif int(match[3]) == 0:
-                    calls["repository_eof"] += 1
+                if seek:
+                    if not Path(seek[1]).is_relative_to(source):
+                        continue
+                    category = "repository_end_seek"
+                elif match:
+                    if not Path(match[2]).is_relative_to(source):
+                        category = "other"
+                    elif int(match[3]) == 0:
+                        category = "repository_eof"
+                    else:
+                        category = "repository_payload"
                 else:
-                    calls["repository_payload"] += 1
+                    continue
+                calls[category] += 1
+                if duration := TRACE_SECONDS.search(line):
+                    traced_seconds[category] += float(duration[1])
         if not calls["repository_payload"]:
             raise RuntimeError(f"repository read trace found no payload reads for {label}")
-        report[label] = calls
+        report[label] = {"counts": calls, "traced_seconds": traced_seconds}
     result = {"record_sha256": expected, "calls": report}
     (output / "repository-reads.json").write_text(json.dumps(result, indent=2) + "\n")
 
