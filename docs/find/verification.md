@@ -1238,3 +1238,10 @@ won 147 of 160 rows, including 70 of 72 warm, 65 of 72 cold and 12 of 16
 million-entry rows. Against the pinned Blood bfd it won 36 of 160 rows,
 including 21 warm, one cold and 14 million-entry rows. This build uses
 the ordinary runtime layout. Its performance gate failed.
+
+The [larger wake-batch comparison on pinned Linux and Kubernetes sources](evidence/blood-parity/rule-checked-leaves/queue-wake/wide-batch/real/)
+used the same checksummed package as its synthetic run. It won **127
+of 144** rows against Blood bfd, including 69 of 72 warm and 58 of 72
+cold. All output checks passed. The largest cold loss was standalone
+`fd` traversal-only on Kubernetes with eight workers, at 290.623 ms
+versus Blood's 280.943 ms. The production-tree gate failed. [Hosted run](https://github.com/kujolang/kujo/actions/runs/49218000324).
