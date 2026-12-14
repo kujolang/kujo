@@ -1229,3 +1229,12 @@ passed all 16 Find contracts on Windows x64 for revision `8eb36ff0`.
 The suite exercised both executables and both language runtimes, including
 native NUL output with active ignore rules and directory replacement at
 confined descent. [Hosted run](https://github.com/kujolang/kujo/actions/runs/49220685305).
+
+The [ordinary Linux build of the same revision](evidence/blood-parity/rule-checked-leaves/queue-wake/wide-batch/linux/)
+passed 22 Find and 23 grep contracts, including both the open-anchor
+rename and the directory replacement tests. Benchmark output matched
+on every scheduled row. Against the previous ordinary Kujo build it
+won 147 of 160 rows, including 70 of 72 warm, 65 of 72 cold and 12 of 16
+million-entry rows. Against the pinned Blood bfd it won 36 of 160 rows,
+including 21 warm, one cold and 14 million-entry rows. This build uses
+the ordinary runtime layout. Its performance gate failed.
