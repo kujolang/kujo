@@ -1168,3 +1168,12 @@ the candidate won default, full output, and traversal-only comparisons
 against Blood v3. Against the preceding probe it won eight of 12 rows
 in the wider workload matrix. It passed 226 ignore tests, including
 parked workers with a partial batch, and 96 upstream fd comparisons.
+
+The [early-wake trial with a larger batch](evidence/blood-parity/rule-checked-leaves/queue-wake/adaptive/)
+wakes peers for the first two jobs from a directory, then notifies in
+groups of 16. It improved every row on the wide tree against the batch
+of four, including reducing eight-worker default traversal from 194.521
+to 157.256 ms in the paired run. Blood v3 took 148.549 ms on that row.
+All six one- and two-worker wide rows beat Blood. The smaller Git-source
+workloads had mixed results. The trial passed 226 Linux ignore tests and
+96 fd comparisons.
