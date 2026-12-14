@@ -1310,3 +1310,13 @@ used the exact package from its hosted synthetic run. It won 70 of 72
 warm and 49 of 72 cold comparisons. Both warm losses were one-worker
 Kubernetes extension discovery. All output checks passed. The strict
 gate failed, so the suffix change remains on its trial branch. [Hosted run](https://github.com/kujolang/kujo/actions/runs/49222568899).
+
+The [second paired artifact run](evidence/blood-parity/rule-checked-leaves/native-order/paired-hosted/)
+compared the earlier serial-order package `2e5c9c38` with the integrated
+traversal source `8eb36ff0`, both built with the fat sibling layout.
+Both packages won all 72 warm and all 16 million-entry rows against
+Blood. The serial-order package won 58 of 72 cold rows, while the
+later package won 59. Both passed 192 upstream fd comparisons, and all
+benchmark outputs matched. The serial-order package's earlier 67 cold
+wins did not recur in this paired run. The strict gate remains open.
+[Hosted comparison](https://github.com/kujolang/kujo/actions/runs/49226874253).
