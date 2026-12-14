@@ -1,0 +1,116 @@
+name: native-search-pgo
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/native-search]
+    paths:
+      - '.github/workflows/native-search-pgo.yml'
+      - 'scripts/native_search_pgo_training.py'
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 75
+    env:
+      ORACLE_REV: 669cb4c755db20b26c3af3d923c042ae224c7496
+      CARGO_INCREMENTAL: '0'
+      PCRE2_SYS_STATIC: '1'
+    steps:
+      - name: Check out Kujo
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned toolchain and matching profile tools
+        run: rustup toolchain install 1.96.0 --profile minimal --component llvm-tools-preview
+
+      - name: Build ordinary and instrumented Kujo entry points
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/pgo/raw" "$RUNNER_TEMP/pgo/bin" target/pgo-evidence
+          target=$(rustc +1.96.0 -vV | sed -n 's/^host: //p')
+          for mode in stock instrumented; do
+            flags=
+            if [[ "$mode" == instrumented ]]; then
+              flags="-Cprofile-generate=$RUNNER_TEMP/pgo/raw"
+            fi
+            RUSTFLAGS="$flags" cargo +1.96.0 build --locked --release \
+              --target "$target" --no-default-features --features runtime-network,search-rg,search-pcre2 \
+              --bin kujo --bin rg --target-dir "$RUNNER_TEMP/pgo/$mode"
+          done
+          cp "$RUNNER_TEMP/pgo/stock/$target/release/"{kujo,rg} "$RUNNER_TEMP/pgo/bin"
+          printf '%s\n' "$target" > target/pgo-evidence/target-triple.txt
+
+      - name: Train on an independent corpus and rebuild using the profile
+        shell: bash
+        run: |
+          target=$(cat target/pgo-evidence/target-triple.txt)
+          profile_tool="$(rustc +1.96.0 --print sysroot)/lib/rustlib/$target/bin/llvm-profdata"
+          rm -f "$RUNNER_TEMP/pgo/raw/"*.profraw
+          LLVM_PROFILE_FILE="$RUNNER_TEMP/pgo/raw/%m-%p.profraw" \
+            python3 scripts/native_search_pgo_training.py \
+            "$RUNNER_TEMP/pgo/instrumented/$target/release/rg" \
+            "$RUNNER_TEMP/pgo/instrumented/$target/release/kujo" \
+            "$RUNNER_TEMP/pgo/sample" target/pgo-evidence/training.json
+          test "$(find "$RUNNER_TEMP/pgo/raw" -name '*.profraw' -type f | wc -l)" -ge 2
+          "$profile_tool" merge -o "$RUNNER_TEMP/pgo/search.profdata" "$RUNNER_TEMP/pgo/raw"
+          "$profile_tool" show "$RUNNER_TEMP/pgo/search.profdata" > target/pgo-evidence/profile-summary.txt
+          sha256sum "$RUNNER_TEMP/pgo/search.profdata" > target/pgo-evidence/profile-sha256.txt
+          RUSTFLAGS="-Cprofile-use=$RUNNER_TEMP/pgo/search.profdata" cargo +1.96.0 build --locked --release \
+            --target "$target" --no-default-features --features runtime-network,search-rg,search-pcre2 \
+            --bin kujo --bin rg --target-dir "$RUNNER_TEMP/pgo/use"
+          cmp "$RUNNER_TEMP/pgo/bin/rg" "$RUNNER_TEMP/pgo/use/$target/release/rg" >/dev/null && exit 1
+          sha256sum "$RUNNER_TEMP/pgo/bin/"{kujo,rg} "$RUNNER_TEMP/pgo/use/$target/release/"{kujo,rg} \
+            > target/pgo-evidence/binary-sha256.txt
+
+      - name: Build pinned ripgrep and verify optimized output
+        shell: bash
+        run: |
+          target=$(cat target/pgo-evidence/target-triple.txt)
+          oracle="$RUNNER_TEMP/ripgrep-oracle"
+          git init --quiet "$oracle"
+          git -C "$oracle" fetch --quiet --depth 1 https://github.com/BurntSushi/ripgrep.git "$ORACLE_REV"
+          git -C "$oracle" checkout --quiet --detach FETCH_HEAD
+          test "$(git -C "$oracle" rev-parse HEAD)" = "$ORACLE_REV"
+          cargo +1.96.0 build --locked --release --features pcre2 \
+            --manifest-path "$oracle/Cargo.toml" --target-dir "$oracle/target"
+          python3 scripts/native_search_verify.py differential \
+            --upstream "$oracle/target/release/rg" \
+            --kujo "$RUNNER_TEMP/pgo/use/$target/release/kujo" \
+            --kujo-rg "$RUNNER_TEMP/pgo/use/$target/release/rg" \
+            --candidate-profile 'Rust 1.96.0 profile-guided release, same commit as scalar control' \
+            --report target/pgo-evidence/differential.json
+
+      - name: Compare the same 26 workloads with both builds on one runner
+        shell: bash
+        run: |
+          target=$(cat target/pgo-evidence/target-triple.txt)
+          blood="$RUNNER_TEMP/pgo/blood"
+          mkdir "$blood"
+          curl --fail --silent --show-error --location --retry 3 --max-time 90 \
+            --output "$blood/release.tar.gz" \
+            https://blood-lang.org/releases/bgrep/v0.1.7/bgrep-0.1.7-linux-x86_64.tar.gz
+          printf '%s  %s\n' '586cddd2dbc54117ced66a79bc00991a5af8ebf37966ae2d01c52ecd222769fe' \
+            "$blood/release.tar.gz" | sha256sum --check
+          tar -xzf "$blood/release.tar.gz" -C "$blood" bgrep
+          python3 scripts/native_search_verify.py benchmark \
+            --upstream "$RUNNER_TEMP/ripgrep-oracle/target/release/rg" \
+            --kujo "$RUNNER_TEMP/pgo/use/$target/release/kujo" \
+            --kujo-rg "$RUNNER_TEMP/pgo/use/$target/release/rg" \
+            --before-kujo "$RUNNER_TEMP/pgo/bin/kujo" --before-rg "$RUNNER_TEMP/pgo/bin/rg" \
+            --rgrep "$(command -v grep)" --bgrep "$blood/bgrep" --repeat 11 --warmup 2 \
+            --candidate-profile 'Rust 1.96.0 profile-guided release versus same-commit ordinary release' \
+            --report target/pgo-evidence/benchmark.json
+
+      - name: Preserve PGO evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-search-pgo-linux-x64
+          path: target/pgo-evidence/
+          if-no-files-found: error
+          retention-days: 7
