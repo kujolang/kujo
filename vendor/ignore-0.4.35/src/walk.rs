@@ -1838,25 +1838,31 @@ impl Stack {
 
     /// Steal a message from another queue.
     fn steal(&self) -> Option<Work> {
+        loop {
+            match self.try_steal() {
+                StealerResult::Success(work) => return Some(work),
+                StealerResult::Retry => {}
+                StealerResult::Empty => return None,
+            }
+        }
+    }
+
+    fn try_steal(&self) -> StealerResult<Work> {
         // For fairness, try to steal from index + 1, index + 2, ... len - 1,
         // then wrap around to 0, 1, ... index - 1.
         let (left, right) = self.stealers.split_at(self.index);
         // Don't steal from ourselves
         let right = &right[1..];
 
-        loop {
-            let mut retry = false;
-            for stealer in right.iter().chain(left.iter()) {
-                match stealer.steal_batch_and_pop(&self.deque) {
-                    StealerResult::Success(work) => return Some(work),
-                    StealerResult::Retry => retry = true,
-                    StealerResult::Empty => {}
-                }
-            }
-            if !retry {
-                return None;
+        let mut retry = false;
+        for stealer in right.iter().chain(left.iter()) {
+            match stealer.steal_batch_and_pop(&self.deque) {
+                found @ StealerResult::Success(_) => return found,
+                StealerResult::Retry => retry = true,
+                StealerResult::Empty => {}
             }
         }
+        if retry { StealerResult::Retry } else { StealerResult::Empty }
     }
 }
 
@@ -2167,6 +2173,18 @@ impl<'s> Worker<'s> {
         }
         if next.is_some() {
             return next;
+        }
+
+        // Try available work without holding the idle lock. A failed steal
+        // still goes through the synchronized recheck before parking.
+        if let StealerResult::Success(work) = self.stack.try_steal() {
+            if self.wake.is_stopped() {
+                return None;
+            }
+            if !self.stack.deque.is_empty() {
+                self.notify_work();
+            }
+            return Some(work);
         }
 
         let mut idle = self.wake.lock();
