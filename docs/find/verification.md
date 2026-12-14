@@ -1495,7 +1495,7 @@ input object. Likely Rust source locations are labeled as estimates.
 | --- | --- | --- |
 | P1 | Legacy Linux Kujo contains 9,853 pointer relocations for HTML entity keys. | Keep the same upstream entity names, values and PHF ordering in compact static data. Exercise direct lookup and PHF indexing for every entity and prefix, and verify the language tokenizer. |
 | P1 | The legacy binary also carries a 2,938-entry Unicode simple case folding table with per-key pointers. It is linked by both native commands. | Keep the original generated Unicode data and use compile-time offsets into a shared scalar array. Compare every folded mapping and run the upstream regex-syntax tests. |
-| P2 | Size-only Linux discovery asks for the full metadata structure, and each `std.find` result constructs its own runtime type string. | Request the size relative to the open parent and keep a `statat` fallback. Share the immutable result labels and verify equivalent CLI and runtime output. |
+| P2 | Size-only Linux discovery asks for the full metadata structure, and each `std.find` result constructs its own runtime type string. | Tested a size-only `statx` request and restored `statat` after a paired regression. Shared the immutable result labels. Both interfaces preserved equivalent output. |
 | P2 | Bounded serial traversal performs a locked atomic increment on every visit. | Use one writer in serial, sorted and confined traversal. Keep the existing atomic increment for parallel workers and exercise cancellation and budget exhaustion in all modes. |
 
 These changes use the existing ordinary release features, capabilities,
@@ -1550,3 +1550,15 @@ relocations respectively. The same profiler error prevented the remaining
 matrices. All 148 regex-syntax tests and the packed HTML entity test
 passed on the Linux runner alongside 192 upstream fd comparisons.
 [Hosted case-fold trial](https://github.com/kujolang/kujo/actions/runs/49324697750).
+
+The [metadata and label trial](evidence/ordinary-runtime/metadata-release/)
+at `8aa6b6a3` won 43 of 160 synthetic and 64 of 144 production comparisons
+against Blood. Its paired ordinary baseline won 44 and 67. Both versions
+won all 16 million-entry rows. The size-only `statx` path was faster than
+the paired `statat` implementation in nine of 32 metadata cases, including
+only one of 16 warm cases. Synthetic warm metadata was 2.2% slower by the
+median of paired ratios. The experiment was removed from the source. The
+unchanged-output language workload improved from 14.860 to 14.634 ms in the
+VM and from 15.255 to 14.992 ms in the interpreter with shared result tags.
+The 192 differential checks and both matrix completeness checks passed.
+[Hosted metadata trial](https://github.com/kujolang/kujo/actions/runs/49322286041).
