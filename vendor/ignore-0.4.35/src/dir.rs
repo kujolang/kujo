@@ -194,6 +194,11 @@ impl Ignore {
         self.inner.parent.is_none()
     }
 
+    /// Whether both handles refer to the same directory matcher.
+    pub(crate) fn same_directory(&self, other: &Ignore) -> bool {
+        Arc::ptr_eq(&self.inner, &other.inner)
+    }
+
     /// Return this matcher's parent, if one exists.
     pub(crate) fn parent(&self) -> Option<Ignore> {
         self.inner.parent.as_ref().map(|parent| Ignore {
@@ -399,8 +404,8 @@ impl Ignore {
             && !files.has_jj_dir
             && !files.custom_ignore_files.iter().any(|found| *found)
         {
-            // Parallel traversal tracks depth independently. With no files
-            // supplying rules and no VCS boundary, an empty node adds nothing.
+            // The caller tracks depth independently. An empty node adds
+            // nothing when there are no new rules or repository boundaries.
             return (self.clone(), None);
         }
         let (ig, err) = self.add_child_path_with_found_ignore_files(

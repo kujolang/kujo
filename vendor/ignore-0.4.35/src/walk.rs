@@ -4,7 +4,7 @@ use std::{
     fs::{self, FileType, Metadata},
     io,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicBool, Ordering as AtomicOrdering},
+    sync::atomic::{AtomicBool, AtomicUsize, Ordering as AtomicOrdering},
     sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, PoisonError},
 };
 
@@ -661,6 +661,7 @@ impl WalkBuilder {
             it: None,
             ig_root: ig_root.clone(),
             ig: ig_root.clone(),
+            matcher_depths: Vec::new(),
             track_directory_rules,
             preview_ignore_entries: cfg!(unix)
                 && self.preview_ignore_names
@@ -1170,6 +1171,7 @@ pub struct Walk {
     it: Option<WalkEventIter>,
     ig_root: Ignore,
     ig: Ignore,
+    matcher_depths: Vec<usize>,
     track_directory_rules: bool,
     preview_ignore_entries: bool,
     max_depth: Option<usize>,
@@ -1254,6 +1256,7 @@ impl Iterator for Walk {
                         }
                         Some((path, Some(it))) => {
                             self.it = Some(it);
+                            debug_assert!(self.matcher_depths.is_empty());
                             // A rule-free walk keeps its root matcher for
                             // explicit ignores, overrides and file types.
                             if self.track_directory_rules {
@@ -1292,8 +1295,9 @@ impl Iterator for Walk {
                     }
                     return Some(Err(Error::from_walkdir(err)));
                 }
-                Ok(WalkEvent::Exit) => {
-                    if self.track_directory_rules {
+                Ok(WalkEvent::Exit(depth)) => {
+                    if self.matcher_depths.last() == Some(&depth) {
+                        self.matcher_depths.pop();
                         self.ig = self.ig.parent().unwrap();
                     }
                 }
@@ -1305,14 +1309,6 @@ impl Iterator for Walk {
                     };
                     if should_skip {
                         self.it.as_mut().unwrap().it.skip_current_dir();
-                        // Still need to push this on the stack because
-                        // we'll get a WalkEvent::Exit event for this dir.
-                        // Its ignore files cannot apply to any visited entry.
-                        if self.track_directory_rules {
-                            let (igtmp, _) =
-                                self.ig.add_child_with_entries(ent.path(), &[], false);
-                            self.ig = igtmp;
-                        }
                         continue;
                     }
                     if !self.track_directory_rules {
@@ -1338,12 +1334,17 @@ impl Iterator for Walk {
                         self.ig.add_child_with_entry_names(
                             ent.path(),
                             entries.iter().filter_map(|entry| entry.as_ref().ok().map(walkdir::DirEntry::file_name)),
-                            false,
+                            // Retain the first matcher for lexical rewriting,
+                            // including walks that suppress depth zero.
+                            !self.matcher_depths.is_empty(),
                         )
                     } else {
                         self.ig.add_child(ent.path())
                     };
-                    self.ig = igtmp;
+                    if !self.ig.same_directory(&igtmp) {
+                        self.matcher_depths.push(ent.depth());
+                        self.ig = igtmp;
+                    }
                     ent.err = err;
                     return Some(Ok(ent));
                 }
@@ -1379,7 +1380,7 @@ struct WalkEventIter {
 enum WalkEvent {
     Dir(walkdir::DirEntry),
     File(walkdir::DirEntry),
-    Exit,
+    Exit(usize),
 }
 
 impl From<WalkDir> for WalkEventIter {
@@ -1402,7 +1403,7 @@ impl Iterator for WalkEventIter {
         if depth < self.depth {
             self.depth -= 1;
             self.next = dent;
-            return Some(Ok(WalkEvent::Exit));
+            return Some(Ok(WalkEvent::Exit(self.depth)));
         }
         self.depth = depth;
         match dent {
@@ -1880,11 +1881,11 @@ impl Stack {
     }
 }
 
-/// Idle transitions and notifications share a lock. The deques can
-/// publish work independently. A producer checks for waiters under the lock
-/// after publishing, so a waiter either sees the new work or gets notified.
+/// Idle registration, parking and shutdown share a lock. Publishing work
+/// synchronizes with idle registration through the waiter count.
 struct WorkerWake {
-    idle: Mutex<usize>,
+    idle: Mutex<()>,
+    waiters: AtomicUsize,
     available: Condvar,
     threads: usize,
     stopped: AtomicBool,
@@ -1893,14 +1894,15 @@ struct WorkerWake {
 impl WorkerWake {
     fn new(threads: usize) -> WorkerWake {
         WorkerWake {
-            idle: Mutex::new(0),
+            idle: Mutex::new(()),
+            waiters: AtomicUsize::new(0),
             available: Condvar::new(),
             threads,
             stopped: AtomicBool::new(false),
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, usize> {
+    fn lock(&self) -> MutexGuard<'_, ()> {
         self.idle.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -2202,7 +2204,7 @@ impl<'s> Worker<'s> {
         }
 
         let mut idle = self.wake.lock();
-        *idle += 1;
+        self.wake.waiters.fetch_add(1, AtomicOrdering::AcqRel);
         let result = loop {
             if self.wake.is_stopped() {
                 break None;
@@ -2210,7 +2212,7 @@ impl<'s> Worker<'s> {
             if let Some(work) = self.stack.pop() {
                 break Some(work);
             }
-            if *idle == self.wake.threads {
+            if self.wake.waiters.load(AtomicOrdering::Relaxed) == self.wake.threads {
                 self.wake.stop();
                 break None;
             }
@@ -2220,8 +2222,8 @@ impl<'s> Worker<'s> {
                 .wait(idle)
                 .unwrap_or_else(PoisonError::into_inner);
         };
-        *idle -= 1;
-        if result.is_some() && *idle != 0 {
+        let previous_waiters = self.wake.waiters.fetch_sub(1, AtomicOrdering::AcqRel);
+        if result.is_some() && previous_waiters > 1 {
             // A batch steal may have made more work available here.
             self.wake.available.notify_one();
         }
@@ -2234,8 +2236,18 @@ impl<'s> Worker<'s> {
     }
 
     fn notify_work(&self) {
-        if self.wake.threads > 1 && *self.wake.lock() != 0 {
-            self.wake.available.notify_one();
+        if self.wake.threads <= 1 {
+            return;
+        }
+        // A read-modify-write publishes the preceding deque writes even
+        // when nobody is registered. A later registration acquires them
+        // before rechecking the queues. If registration happened first,
+        // take the lock to serialize the notification with parking.
+        if self.wake.waiters.fetch_add(0, AtomicOrdering::AcqRel) != 0 {
+            let _idle = self.wake.lock();
+            if self.wake.waiters.load(AtomicOrdering::Relaxed) != 0 {
+                self.wake.available.notify_one();
+            }
         }
     }
 }
@@ -2453,6 +2465,48 @@ mod tests {
     }
 
     #[test]
+    fn serial_preview_reuses_only_intermediate_matchers() {
+        let temp = tmpdir();
+        let root = temp.path();
+        fs::create_dir(root.join(".git")).unwrap();
+        wfile(root.join(".gitignore"), "/left/outer/inner/vcs.txt\n");
+        for name in ["left", "right"] {
+            let subtree = root.join(name).join("outer");
+            for child in ["inner", "skipped"] {
+                fs::create_dir_all(subtree.join(child)).unwrap();
+                for leaf in ["keep.txt", "vcs.txt", "local.txt"] {
+                    wfile(subtree.join(child).join(leaf), "");
+                }
+            }
+            wfile(subtree.join(".ignore"), "local.txt\n");
+        }
+
+        let roots = [root.join("left"), root.join("right")];
+        let collect = |preview, min_depth| {
+            let mut files: Vec<_> = WalkBuilder::from_iter(&roots)
+                .preview_directory_ignore_names(preview)
+                .min_depth(min_depth)
+                .filter_entry(|entry| entry.file_name() != "skipped")
+                .build()
+                .map(|entry| entry.unwrap())
+                .filter(|entry| !entry.is_dir())
+                .map(DirEntry::into_path)
+                .collect();
+            files.sort();
+            files
+        };
+        for depth in [None, Some(1), Some(2)] {
+            assert_eq!(collect(true, depth), collect(false, depth));
+        }
+        let paths = collect(true, None);
+        assert!(paths.contains(&root.join("left/outer/inner/keep.txt")));
+        assert!(!paths.contains(&root.join("left/outer/inner/vcs.txt")));
+        assert!(paths.contains(&root.join("right/outer/inner/vcs.txt")));
+        assert!(!paths.contains(&root.join("right/outer/inner/local.txt")));
+        assert!(!paths.contains(&root.join("right/outer/skipped/keep.txt")));
+    }
+
+    #[test]
     fn parked_workers_wake_on_work_and_quit() {
         use super::{
             FnVisitorImp, IgnoreBuilder, Stack, Work, Worker, WorkerWake,
@@ -2488,7 +2542,7 @@ mod tests {
                 });
                 let deadline = Instant::now() + Duration::from_secs(5);
                 let registered = loop {
-                    if *wake.lock() == 1 {
+                    if wake.waiters.load(super::AtomicOrdering::Acquire) == 1 {
                         break true;
                     }
                     if Instant::now() >= deadline {
