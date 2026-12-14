@@ -80,11 +80,12 @@ jobs:
         run: rustup toolchain install 1.96.0 --profile minimal
 
       - name: Build Kujo search entry points
-        shell: bash
-        run: |
-          features=search-rg,search-pcre2
-          if [[ "$SEARCH_WORKER_EOF" == 1 ]]; then features+=,search-worker-eof; fi
-          cargo +1.96.0 build --locked --features "$features" --bin kujo --bin rg
+        if: env.SEARCH_WORKER_EOF != '1'
+        run: cargo +1.96.0 build --locked --features search-rg,search-pcre2 --bin kujo --bin rg
+
+      - name: Build Kujo search entry points with worker EOF batching
+        if: env.SEARCH_WORKER_EOF == '1'
+        run: cargo +1.96.0 build --locked --features search-rg,search-pcre2,search-worker-eof --bin kujo --bin rg
 
       - name: Verify command and native API contracts
         run: cargo +1.96.0 test --locked --features search-rg,search-pcre2 --test search_cli_contracts --test search_native_contracts
