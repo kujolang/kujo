@@ -1562,3 +1562,14 @@ unchanged-output language workload improved from 14.860 to 14.634 ms in the
 VM and from 15.255 to 14.992 ms in the interpreter with shared result tags.
 The 192 differential checks and both matrix completeness checks passed.
 [Hosted metadata trial](https://github.com/kujolang/kujo/actions/runs/49322286041).
+
+The [lazy HTML-table trial](evidence/ordinary-runtime/html-lazy-partial/)
+at `413627bb` reduced full `kujo` executable size by 409,216 bytes and
+the candidate startup trace counted 78,616 relative relocations. Against
+its paired source baseline, one-worker `kujo find` startup moved from
+2.394 to 2.259 ms warm and from 22.772 to 21.756 ms cold. Blood took
+0.992 and 10.763 ms. The candidate won 26 of 144 completed synthetic
+rows versus 29 for its baseline. Output equality and all 192 differential
+checks passed. This diagnostic run ended at the old map parser. The
+final HTML lookup implementation reads the packed table directly.
+[Hosted HTML storage trial](https://github.com/kujolang/kujo/actions/runs/49324035758).
