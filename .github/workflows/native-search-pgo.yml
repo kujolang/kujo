@@ -108,7 +108,7 @@ jobs:
           jq -e --slurpfile reference docs/search/evidence/scalar-loss-profiles-linux.json '
             (.scenarios | map(.name)) == ($reference[0].scenarios | map(.name)) and
             all(.scenarios[]; (.skipped | not) and
-              (.deviations | all(.[]; not)) and
+              (.deviations | all(.[]; length == 0)) and
               (.summary | has("bgrep") and has("upstream") and has("kujo_rg")
                         and has("kujo_grep") and has("before_kujo_rg") and has("before_kujo_grep")))
           ' target/pgo-evidence/benchmark.json
