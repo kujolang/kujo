@@ -1852,3 +1852,23 @@ metadata. Disabled spans took 3.689 ns with direct publication versus
 2.830 ns with eager metadata. These measurements cover tracing
 overhead and are separate from Linux Find qualification.
 [Probe source, samples and Factory checks](evidence/ordinary-runtime/runtime-startup/local-checks.tar.gz).
+
+The [shared Rust zlib trial](evidence/ordinary-runtime/runtime-startup/rust-zlib-scores.md)
+at `72b5514c` removed `libz.so.1` from the full executable's
+`DT_NEEDED` entries. MySQL retains compressed connections and uses
+the zlib-rs implementation already selected by ZIP. Its full executable
+grew by 100,480 bytes and had 66,067 executable-relative relocations,
+versus 65,821 in its paired baseline. The standalone executable had
+already linked without `libz.so.1`.
+
+On the matched source startup fixture the full CLI took 1.474 ms warm
+and 12.682 ms cold. The paired baseline took 1.481 and 14.803 ms,
+and Blood took 0.666 and 8.132 ms. Cold loader time in the separate
+diagnostic fell from 2,196,955 to 1,635,234 cycles. The full CLI and Kujo
+fd won 51 and 97 comparisons, versus 49 and 109 in the paired baseline.
+All scheduled outputs verified. Five release ZIP tests passed, along
+with the database workflow's compressed MySQL 8.4 and MariaDB 10.11
+connections in both Kujo engines.
+[Hosted benchmark](https://github.com/kujolang/kujo/actions/runs/49396655410).
+[Database verification](https://github.com/kujolang/kujo/actions/runs/49398304494).
+[Raw results and loader attribution](evidence/ordinary-runtime/runtime-startup/rust-zlib.tar.gz).
