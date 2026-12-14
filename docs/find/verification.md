@@ -836,6 +836,14 @@ native commands beat Blood on Linux 6.12 default discovery at both worker
 counts and cache states. Blood still led both commands on warm Kubernetes
 default discovery and on its eight-worker cold default search.
 
+The [current thin-LTO sibling candidate](evidence/blood-parity/sibling-runtime/current-hosted/)
+at `7946787c` passed all 192 fd comparisons and won 142 of 160
+against Blood. It won 68 of 72 warm, 59 of 72 cold and 15 of 16
+million-entry comparisons. Blood led default Kujo-source discovery at
+both worker counts and both cache states. Kujo `fd` was 1.11 ms behind
+on the eight-worker million-entry all-file search. Warm runtime help
+took 1.67 ms for the sibling candidate and 1.46 ms for ordinary Kujo.
+
 ### Linux file-type filtering
 
 Known Linux leaves now use a type mask before the walker constructs a
