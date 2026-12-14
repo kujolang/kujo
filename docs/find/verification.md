@@ -1736,3 +1736,37 @@ commands won all 16 million-entry comparisons. The eight-worker
 unrestricted million-entry wall times were 139.395 and 138.743 ms, with
 paired Kujo medians of 138.044 and 137.486 ms. Blood took 167.363 ms.
 [Hosted run](https://github.com/kujolang/kujo/actions/runs/49357437742).
+
+The [early-frontier ordinary release](evidence/ordinary-runtime/architecture/frontier-cbb37a1a.md)
+at `cbb37a1a` ran on hosted Linux x64 with the default release features
+and the opt-in fd target. Each entry counts strict wins against Blood
+bfd 0.1.2. The paired baseline is `a2f3ac27` from the same runner.
+
+| Matrix | Early frontier | Paired baseline |
+| --- | ---: | ---: |
+| Synthetic, including million entries | 48/160 | 49/160 |
+| Linux and Kubernetes production trees | 69/144 | 59/144 |
+| Wide sibling frontier, warm | 16/16 | 16/16 |
+| Wide sibling frontier, cold | 6/16 | 7/16 |
+
+On the warm eight-worker unrestricted wide listing, medians were
+7.439 ms through `kujo find`, 6.500 ms through Kujo `fd`, and 9.182 ms
+through Blood. The paired Kujo medians were 7.466 and 6.520 ms. Cold
+medians were 79.676, 67.974, and 70.023 ms respectively. Warm startup on
+the one-worker Kujo-source fixture was 1.331, 0.666, and 0.645 ms. Cold
+startup was 15.337, 7.983, and 8.315 ms.
+
+Both executables lost the unrestricted eight-worker million-entry
+median at about 230 ms against Blood's 118.919 ms. Their paired baselines
+took 105.670 and 106.129 ms. The observed wall times ranged from 102 to
+371 ms across the compared arms, with each Kujo arm keeping similar CPU
+time across rounds. The raw reports preserve every timed sample.
+
+Linux passed 24 Find, 23 grep, and 192 upstream fd checks. The VM and
+interpreter produced identical structured discovery output. Windows x64
+passed all 16 runtime contracts, including directory replacement during
+confined descent. The Intel Mac dependency suites passed 222 ignore
+and 360 globset tests. The [raw reports and logs](evidence/ordinary-runtime/architecture/frontier-cbb37a1a.tar.gz)
+include warm and cold runs, the two language workloads, binary
+checksums, and local strict gate checks for all three matrices. The
+strict speed gate remains open. [Hosted run](https://github.com/kujolang/kujo/actions/runs/49359740523).
