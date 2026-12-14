@@ -178,11 +178,13 @@ struct Arguments {
 }
 
 pub(super) fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Config, String> {
-    parse_with_environment(
-        args,
-        || std::env::var_os("RIPGREP_CONFIG_PATH"),
-        || std::env::var_os("RIPGREP_THREADS"),
-    )
+    let default_threads = || std::env::var_os("RIPGREP_THREADS");
+    if let Some(path) = std::env::var_os("RIPGREP_CONFIG_PATH").filter(|path| !path.is_empty()) {
+        parse_with_environment(args, || Some(path), default_threads)
+    } else {
+        // Only an active configuration can require replaying the argv stream.
+        Arguments::parse(args)?.finish(default_threads)
+    }
 }
 
 fn parse_with_environment(
