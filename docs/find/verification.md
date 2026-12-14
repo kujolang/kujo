@@ -1223,3 +1223,9 @@ default discovery took 138.863 and 138.001 ms, respectively, versus
 146.606 ms for Blood. The prior package took 335.870 and 336.743 ms.
 Both commands together won 11 of 18 smaller Git-source comparisons
 against Blood on that run.
+
+The [larger wake-batch Windows runtime](evidence/blood-parity/rule-checked-leaves/queue-wake/wide-batch/windows/)
+passed all 16 Find contracts on Windows x64 for revision `8eb36ff0`.
+The suite exercised both executables and both language runtimes, including
+native NUL output with active ignore rules and directory replacement at
+confined descent. [Hosted run](https://github.com/kujolang/kujo/actions/runs/49220685305).
