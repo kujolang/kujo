@@ -1770,3 +1770,8 @@ and 360 globset tests. The [raw reports and logs](evidence/ordinary-runtime/arch
 include warm and cold runs, the two language workloads, binary
 checksums, and local strict gate checks for all three matrices. The
 strict speed gate remains open. [Hosted run](https://github.com/kujolang/kujo/actions/runs/49359740523).
+
+The [RunLedger receipt](evidence/ordinary-runtime/architecture/frontier-runledger.json)
+records partial qualification. The [Factory and macOS test evidence](evidence/ordinary-runtime/architecture/frontier-factory-checks.tar.gz)
+contains the strict Spec pass, ShipCheck gate pass with four warnings,
+and both macOS dependency suites.
