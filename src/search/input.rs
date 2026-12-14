@@ -120,6 +120,12 @@ pub(super) fn with_cli_reader<T>(
     })
 }
 
+#[cfg(unix)]
+pub(super) fn scan_regular_file<T>(path: &Path, scan: impl CliScan<T>) -> io::Result<T> {
+    let (file, _) = crate::path_security::open_regular_file_with_len(path)?;
+    with_cli_reader(&mut SearchInput::AutoFile(file), None, None, false, scan)
+}
+
 struct BorrowedReader<'a, R> {
     input: R,
     buffer: &'a mut [u8],

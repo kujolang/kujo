@@ -20,7 +20,8 @@ use super::args::{self, Action, BufferMode, Case, Config, Output, SortKey};
 use super::input;
 use super::scan::{
     scan, scan_count, scan_literal_existence, scan_literal_runs, scan_numbered_selection,
-    scan_selection, MatchCase, Matcher, PatternOptions, Record, RegexLimits, ScanOptions, ScanStats,
+    scan_selection, LiteralSelection, MatchCase, Matcher, PatternOptions, Record, RegexLimits,
+    ScanOptions, ScanStats,
 };
 use super::walk::{
     type_definitions, walk_parallel, walk_with_preview, SearchFile, WalkDiagnostic, WalkOptions,
@@ -345,6 +346,7 @@ fn run(
         color,
         line_buffered: line_buffered(&config, terminal),
     };
+    let search = SearchPlan::new(&config, &inputs, format, &matcher, direct_inputs);
     let independent_records = config.output == Output::Normal
         && !format.heading
         && config.before == 0
@@ -373,9 +375,7 @@ fn run(
         let totals = search_parallel_tree(
             &config,
             &walk_options,
-            &inputs,
-            format,
-            &matcher,
+            &search,
             threads.min(rayon::max_num_threads()),
             implicit_root,
             out,
@@ -456,18 +456,16 @@ fn run(
                     // finish out of order without waiting on the output writer.
                     let (sender, receiver) = mpsc::sync_channel(1);
                     results.push(receiver);
-                    let (config, inputs, matcher) = (&config, &inputs, &matcher);
+                    let search = &search;
                     scope.spawn_fifo(move |_| {
                         if input::termination_status().is_some() {
                             return;
                         }
                         let mut spool = FileOutput::new(memory_limit);
-                        let outcome =
-                            search_file(&file, config, inputs, format, matcher, &mut spool)
-                                .and_then(|report| {
-                                    spool.flush()?;
-                                    Ok(report)
-                                });
+                        let outcome = search.file(&file, &mut spool).and_then(|report| {
+                            spool.flush()?;
+                            Ok(report)
+                        });
                         let _ = sender.send((file, outcome, spool));
                     });
                 }
@@ -511,7 +509,7 @@ fn run(
                 }
             } else {
                 let mut writer = HeadedWriter::new(out, separator.filter(|_| totals.printed));
-                let outcome = search_file(&file, &config, &inputs, format, &matcher, &mut writer);
+                let outcome = search.file(&file, &mut writer);
                 if input::termination_status().is_some() {
                     break;
                 }
@@ -654,9 +652,7 @@ impl<W: Write> Drop for TreePublisher<'_, W> {
 fn search_parallel_tree(
     config: &Config,
     walk_options: &WalkOptions,
-    inputs: &input::SearchInputs,
-    format: Format,
-    matcher: &Matcher,
+    search: &SearchPlan<'_>,
     threads: usize,
     implicit_root: bool,
     out: &mut (impl Write + Send),
@@ -687,11 +683,10 @@ fn search_parallel_tree(
                 };
                 normalize_implicit_path(&mut file, implicit_root);
                 if config.action == Action::Search && config.output == Output::Normal {
-                    let outcome = search_file(&file, config, inputs, format, matcher, &mut spool)
-                        .and_then(|report| {
-                            spool.flush()?;
-                            Ok(report)
-                        });
+                    let outcome = search.file(&file, &mut spool).and_then(|report| {
+                        spool.flush()?;
+                        Ok(report)
+                    });
                     match outcome {
                         Ok(report) => {
                             let printed = report.printed;
@@ -713,13 +708,13 @@ fn search_parallel_tree(
                 let bytes = &mut publisher.output.bytes;
                 let start = bytes.len();
                 let outcome = if config.action == Action::Files {
-                    write_path(bytes, &file, config, format.color).map(|()| Outcome {
+                    write_path(bytes, &file, config, search.format.color).map(|()| Outcome {
                         found: true,
                         printed: true,
                         ..Outcome::default()
                     })
                 } else {
-                    search_file(&file, config, inputs, format, matcher, bytes)
+                    search.file(&file, bytes)
                 };
                 match outcome {
                     Ok(report) => {
@@ -979,15 +974,131 @@ fn integrate(
     }
 }
 
+#[derive(Clone, Copy)]
 struct LiteralExistence<'a> {
     finder: &'a memchr::memmem::Finder<'a>,
     skip_binary: bool,
 }
 
-impl input::CliScan<ScanStats> for LiteralExistence<'_> {
-    fn scan(self, reader: impl io::BufRead) -> io::Result<ScanStats> {
+impl<'a> LiteralExistence<'a> {
+    fn prepare(
+        config: &Config,
+        matcher: &'a Matcher,
+        needs_matches: bool,
+        skip_binary: bool,
+    ) -> Option<Self> {
+        if needs_matches
+            || config.invert
+            || config.null_data
+            || config.crlf
+            || config.stop_on_nonmatch
+            || config.passthru
+        {
+            return None;
+        }
+        matcher.short_literal().map(|finder| Self { finder, skip_binary })
+    }
+}
+
+fn needs_match_spans(config: &Config, format: Format) -> bool {
+    matches!(config.output, Output::Json | Output::CountMatches)
+        || config.stats
+        || format.color
+        || config.column
+        || config.vimgrep
+        || config.only_matching
+        || config.replace.is_some()
+        || config.max_columns.is_some()
+}
+
+impl input::CliScan<LiteralSelection> for LiteralExistence<'_> {
+    fn scan(self, reader: impl io::BufRead) -> io::Result<LiteralSelection> {
         scan_literal_existence(reader, self.finder, self.skip_binary)
     }
+}
+
+struct SearchPlan<'a> {
+    config: &'a Config,
+    inputs: &'a input::SearchInputs,
+    format: Format,
+    matcher: &'a Matcher,
+    #[cfg(unix)]
+    literal_listing: Option<LiteralExistence<'a>>,
+}
+
+impl<'a> SearchPlan<'a> {
+    fn new(
+        config: &'a Config,
+        inputs: &'a input::SearchInputs,
+        format: Format,
+        matcher: &'a Matcher,
+        direct_inputs: bool,
+    ) -> Self {
+        #[cfg(not(unix))]
+        let _ = direct_inputs;
+        #[cfg(unix)]
+        let literal_listing =
+            if matches!(config.output, Output::FilesWithMatches | Output::FilesWithoutMatch)
+                && direct_inputs
+                && !config.search_zip
+                && config.max_bytes.is_none()
+                && matches!(config.encoding.as_deref(), None | Some("auto"))
+                && !config.binary
+            {
+                LiteralExistence::prepare(
+                    config,
+                    matcher,
+                    needs_match_spans(config, format),
+                    !config.text,
+                )
+            } else {
+                None
+            };
+        Self {
+            config,
+            inputs,
+            format,
+            matcher,
+            #[cfg(unix)]
+            literal_listing,
+        }
+    }
+
+    fn file(&self, file: &SearchFile, out: &mut impl RecordWrite) -> io::Result<Outcome> {
+        #[cfg(unix)]
+        if !file.explicit && !file.stdin {
+            if let Some(scan) = self.literal_listing {
+                if input::termination_status().is_some() {
+                    return Ok(Outcome::default());
+                }
+                let result = input::scan_regular_file(&file.path, scan);
+                if input::termination_status().is_some() {
+                    return Ok(Outcome::default());
+                }
+                return print_literal_selection(result?, file, self.config, self.format, out);
+            }
+        }
+        search_file(file, self.config, self.inputs, self.format, self.matcher, out)
+    }
+}
+
+fn print_literal_selection(
+    selected: LiteralSelection,
+    file: &SearchFile,
+    config: &Config,
+    format: Format,
+    out: &mut impl RecordWrite,
+) -> io::Result<Outcome> {
+    let found = match selected {
+        LiteralSelection::Matched => config.output != Output::FilesWithoutMatch,
+        LiteralSelection::NoMatch => config.output == Output::FilesWithoutMatch,
+        LiteralSelection::Binary => false,
+    };
+    let printed = found && !config.quiet;
+    if printed {
+        write_path(out, file, config, format.color)?;
+    }
+    Ok(Outcome { found, printed, ..Outcome::default() })
 }
 
 struct MatchedLineCount<'a> {
@@ -1059,34 +1170,19 @@ fn search_file(
     let convert_binary = binary && (file.explicit || config.binary);
     let existence_only = config.quiet && !config.stats && config.output != Output::Json
         || matches!(config.output, Output::FilesWithMatches | Output::FilesWithoutMatch);
-    let needs_matches = matches!(config.output, Output::Json | Output::CountMatches)
-        || config.stats
-        || format.color
-        || config.column
-        || config.vimgrep
-        || config.only_matching
-        || config.replace.is_some()
-        || config.max_columns.is_some();
-    let literal_existence = if existence_only
-        && !needs_matches
-        && !convert_binary
-        && !config.invert
-        && !config.null_data
-        && !config.crlf
-        && !config.stop_on_nonmatch
-        && !config.passthru
-    {
-        matcher.short_literal()
+    let needs_matches = needs_match_spans(config, format);
+    let literal_existence = if existence_only && !convert_binary {
+        LiteralExistence::prepare(config, matcher, needs_matches, binary)
     } else {
         None
     };
-    if let Some(finder) = literal_existence {
+    if let Some(scan) = literal_existence {
         let scanned = input::with_cli_reader(
             &mut source,
             config.encoding.as_deref(),
             config.max_bytes,
             false,
-            LiteralExistence { finder, skip_binary: binary },
+            scan,
         );
         if input::termination_status().is_some() {
             return Ok(Outcome::default());
@@ -1100,23 +1196,15 @@ fn search_file(
             }
             Err(error) => return Err(error),
         };
-        let found = if config.output == Output::FilesWithoutMatch {
-            scanned.matched_lines == 0 && scanned.binary_offset.is_none()
-        } else {
-            scanned.matched_lines != 0
-        };
-        let printed = found && !config.quiet;
-        if printed {
-            write_path(out, file, config, format.color)?;
-        }
+        let outcome = print_literal_selection(scanned, file, config, format, out)?;
         let completion = source.finish();
         if input::termination_status().is_some() {
             return Ok(Outcome::default());
         }
         if let Err(error) = completion {
-            return Ok(failed_transform(error, printed));
+            return Ok(failed_transform(error, outcome.printed));
         }
-        return Ok(Outcome { found, printed, ..Outcome::default() });
+        return Ok(outcome);
     }
     let preserve_binary_layout = convert_binary
         && config.output == Output::Json

@@ -1067,14 +1067,21 @@ fn count_fixed_lines(finder: &memmem::Finder<'_>, mut bytes: &[u8]) -> u64 {
     count
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum LiteralSelection {
+    Matched,
+    NoMatch,
+    Binary,
+}
+
 /// Stop after one complete matching line. Until a newline or EOF, a
 /// matching tail remains provisional because a later chunk could be binary.
 pub(super) fn scan_literal_existence(
     mut reader: impl BufRead,
     finder: &memmem::Finder<'_>,
     skip_binary: bool,
-) -> io::Result<ScanStats> {
-    let mut stats = ScanStats::default();
+) -> io::Result<LiteralSelection> {
+    use LiteralSelection::{Binary, Matched, NoMatch};
     let mut overlap = [0; 128];
     let mut trailing = 0;
     let mut partial_match = false;
@@ -1082,14 +1089,12 @@ pub(super) fn scan_literal_existence(
     loop {
         let bytes = reader.fill_buf()?;
         if bytes.is_empty() {
-            stats.matched_lines = u64::from(partial_match);
-            return Ok(stats);
+            return Ok(if partial_match { Matched } else { NoMatch });
         }
         let start = if skip_binary && trailing == 0 && !partial_match {
             // No overlap to finish. One scan can reject chunks containing
             // neither a binary marker nor the start of the literal.
             let Some(start) = memchr::memchr2(0, finder.needle()[0], bytes) else {
-                stats.bytes += bytes.len() as u64;
                 let length = bytes.len();
                 reader.consume(length);
                 continue;
@@ -1098,11 +1103,8 @@ pub(super) fn scan_literal_existence(
         } else {
             0
         };
-        if skip_binary {
-            if let Some(index) = memchr(0, &bytes[start..]) {
-                stats.binary_offset = Some(stats.bytes + (start + index) as u64);
-                return Ok(stats);
-            }
+        if skip_binary && memchr(0, &bytes[start..]).is_some() {
+            return Ok(Binary);
         }
         if trailing != 0 {
             let head = keep.min(bytes.len());
@@ -1115,10 +1117,8 @@ pub(super) fn scan_literal_existence(
             finder.find(&bytes[start..]).map(|hit| start + hit)
         };
         if let Some(start) = search_from {
-            if let Some(end) = memchr(b'\n', &bytes[start..]) {
-                stats.matched_lines = 1;
-                stats.bytes += (start + end + 1) as u64;
-                return Ok(stats);
+            if bytes.last() == Some(&b'\n') || memchr(b'\n', &bytes[start..]).is_some() {
+                return Ok(Matched);
             }
             partial_match = true;
             trailing = 0;
@@ -1132,7 +1132,6 @@ pub(super) fn scan_literal_existence(
             overlap[trailing..trailing + bytes.len()].copy_from_slice(bytes);
             trailing += bytes.len();
         }
-        stats.bytes += bytes.len() as u64;
         let length = bytes.len();
         reader.consume(length);
     }
@@ -1763,8 +1762,14 @@ mod prefix_tests {
                             let actual =
                                 scan_literal_existence(reader(), finder, skip_binary).unwrap();
                             assert_eq!(
-                                (actual.matched_lines, actual.binary_offset),
-                                (expected.matched_lines, expected.binary_offset),
+                                actual,
+                                if expected.matched_lines != 0 {
+                                    LiteralSelection::Matched
+                                } else if expected.binary_offset.is_some() {
+                                    LiteralSelection::Binary
+                                } else {
+                                    LiteralSelection::NoMatch
+                                },
                                 "{pattern:?} {source:?} {capacity} {skip_binary}"
                             );
                         }
