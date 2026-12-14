@@ -48,7 +48,7 @@ def main():
 
 
 def stdout_control(binaries, output, source, scratch):
-    args = ["-FHn", "ordinary", str(source)]
+    args = ["-j1", "-FHn", "ordinary", str(source)]
     env = os.environ.copy()
     destination = scratch / "dense.stdout"
     expected = None
