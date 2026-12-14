@@ -1720,3 +1720,11 @@ A warm control compared two copies of the earlier binary using the
 same benchmark commands. The copies won 24 and 23 of 36 against Blood.
 The full ordinary release workflow now measures the wide fixture with
 `--layout wide --entries 16384` in addition to the existing matrices.
+
+The [borrowed basename trial](evidence/ordinary-runtime/architecture/fast-leaves-dc0031a9.md)
+at `dc0031a9` won 54 of 160 synthetic comparisons and 80 of 144
+production comparisons against Blood. Its paired ordinary baseline won
+51 and 74. Both commands swept the 16 million-entry comparisons. Linux
+passed 24 Find and 23 grep contracts, including the anchored ignore
+fallback test. All 192 upstream fd comparisons and all 16 Windows
+runtime contracts passed. [Hosted run](https://github.com/kujolang/kujo/actions/runs/49353180460).
