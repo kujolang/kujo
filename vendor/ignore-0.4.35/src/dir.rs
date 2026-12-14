@@ -690,6 +690,15 @@ impl Ignore {
             .then_some(self.inner.opts.hidden)
     }
 
+    /// Apply path rules to a known Linux leaf without creating an owned entry.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn skips_linux_leaf(
+        &self, path: &Path, hidden: bool, absolute: &mut PathBuf,
+    ) -> bool {
+        let matched = self.matched_with_buffer(path, false, absolute);
+        matched.is_ignore() || (matched.is_none() && self.inner.opts.hidden && hidden)
+    }
+
     /// Like `matched`, but works with a directory entry instead.
     pub(crate) fn matched_dir_entry<'a>(
         &'a self,

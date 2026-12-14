@@ -506,11 +506,21 @@ impl GlobSet {
         include: impl Fn(usize) -> bool,
     ) -> Option<usize> {
         let mut last = None;
-        self.visit_candidate_matches(path, |index| {
+        let mut visit = |index| {
             if last.is_none_or(|previous| index > previous) && include(index) {
                 last = Some(index);
             }
-        });
+        };
+        for strategy in &self.strats {
+            // Ignore matching usually rejects every rule. A failed existence
+            // check avoids borrowing and clearing the overlapping-match set.
+            if let GlobSetMatchStrategy::Regex(regexes) = strategy {
+                if regexes.map.len() > 1 && !regexes.is_match(path) {
+                    continue;
+                }
+            }
+            strategy.visit_matches(path, &mut visit);
+        }
         last
     }
 
@@ -1249,6 +1259,20 @@ impl MultiStrategyBuilder {
     fn is_empty(&self) -> bool {
         self.literals.is_empty()
     }
+}
+
+#[cfg(test)]
+#[test]
+fn last_matching_index_handles_misses_and_filtered_overlapping_regexes() {
+    let mut builder = GlobSetBuilder::new();
+    builder.add(Glob::new("[ab]at?").unwrap());
+    builder.add(Glob::new("[bc]at?").unwrap());
+    builder.add(Glob::new("bat1").unwrap());
+    let set = builder.build().unwrap();
+
+    assert_eq!(set.last_matching_index(&Candidate::new("dog1"), |_| true), None);
+    assert_eq!(set.last_matching_index(&Candidate::new("bat1"), |_| true), Some(2));
+    assert_eq!(set.last_matching_index(&Candidate::new("bat1"), |index| index == 0), Some(0));
 }
 
 #[derive(Clone, Debug)]

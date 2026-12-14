@@ -1580,7 +1580,7 @@ pub trait ParallelVisitor: Send {
         (self.visit(Ok(entry)), None)
     }
 
-    /// Receive a known leaf when policy can be applied to the basename alone.
+    /// Receive a known leaf after the walker has applied its path policy.
     /// Returning `None` requests the normal visitor with a complete path.
     #[cfg(target_os = "linux")]
     fn visit_linux_leaf_parts(
@@ -2477,16 +2477,12 @@ impl<'s> Worker<'s> {
             directory_prefix.push(b'/');
         }
 
-        let hidden = if self.leaf_parts
+        let leaf_parts = self.leaf_parts
             && !log::log_enabled!(log::Level::Debug)
             && self.max_filesize.is_none()
             && self.filter.is_none()
-            && self.skip.is_none()
-        {
-            work.ignore.leaf_hidden_only()
-        } else {
-            None
-        };
+            && self.skip.is_none();
+        let hidden_only = leaf_parts.then(|| work.ignore.leaf_hidden_only()).flatten();
 
         let mut prefix = prefix.iter();
         loop {
@@ -2528,7 +2524,7 @@ impl<'s> Worker<'s> {
             };
             let state = self.visit_linux_record(
                 &work.ignore, directory_prefix, depth + 1, work.root_device, leaf_path,
-                parent, name, ty, ino, hidden,
+                parent, name, ty, ino, leaf_parts, hidden_only,
             );
             if state.is_quit() {
                 return state;
@@ -2541,7 +2537,7 @@ impl<'s> Worker<'s> {
     fn visit_linux_record(
         &mut self,
         ignore: &Ignore,
-        directory_prefix: &[u8],
+        directory_prefix: &mut Vec<u8>,
         depth: usize,
         root_device: Option<u64>,
         leaf_path: &mut PathBuf,
@@ -2549,7 +2545,8 @@ impl<'s> Worker<'s> {
         basename: &std::ffi::CStr,
         ty: rustix::fs::FileType,
         ino: u64,
-        hidden: Option<bool>,
+        leaf_parts: bool,
+        hidden_only: Option<bool>,
     ) -> WalkState {
         use rustix::fs::FileType;
         use std::os::unix::ffi::{OsStrExt, OsStringExt};
@@ -2565,18 +2562,25 @@ impl<'s> Worker<'s> {
         {
             return WalkState::Continue;
         }
-        if reuse {
-            if let Some(hidden) = hidden {
-                if hidden && name.as_bytes().starts_with(b".")
-                    || self.min_depth.is_some_and(|minimum| depth < minimum)
-                {
-                    return WalkState::Continue;
-                }
-                if let Some(state) =
-                    self.visitor.visit_linux_leaf_parts(directory_prefix, basename, ty, depth, parent)
-                {
-                    return state;
-                }
+        if reuse && leaf_parts {
+            let hidden = name.as_bytes().starts_with(b".");
+            let skipped = if let Some(hide) = hidden_only {
+                hide && hidden
+            } else {
+                let prefix_len = directory_prefix.len();
+                directory_prefix.extend_from_slice(name.as_bytes());
+                let path = Path::new(OsStr::from_bytes(directory_prefix));
+                let skipped = ignore.skips_linux_leaf(path, hidden, &mut self.ignore_path);
+                directory_prefix.truncate(prefix_len);
+                skipped
+            };
+            if skipped || self.min_depth.is_some_and(|minimum| depth < minimum) {
+                return WalkState::Continue;
+            }
+            if let Some(state) =
+                self.visitor.visit_linux_leaf_parts(directory_prefix, basename, ty, depth, parent)
+            {
+                return state;
             }
         }
         // Directory entries contain a single basename. Appending bytes to

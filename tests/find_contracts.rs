@@ -353,6 +353,46 @@ fn nested_repositories_activate_only_their_own_git_rules() {
 }
 
 #[test]
+fn nul_listing_preserves_hidden_whitelists_and_native_names_with_active_rules() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::create_dir(root.join(".git")).unwrap();
+    fs::create_dir(root.join("sub")).unwrap();
+    fs::write(root.join(".gitignore"), "*.rs\n!.keep.rs\n!keep.rs\n").unwrap();
+    fs::write(root.join(".ignore"), "sub/keep.rs\n").unwrap();
+    for name in [".keep.rs", "sub/keep.rs", "hidden.rs", "é.txt"] {
+        fs::write(root.join(name), []).unwrap();
+    }
+    #[cfg(unix)]
+    fs::write(root.join("line\nbreak.txt"), []).unwrap();
+
+    for threads in ["1", "4"] {
+        let binary = env!("CARGO_BIN_EXE_kujo");
+        let fast = invoke(binary, root, &["-0", "-j", threads, "-t", "f"]);
+        let full = invoke(binary, root, &["-0", "-j", threads, "-t", "f", "--show-errors"]);
+        assert!(fast.status.success() && full.status.success());
+        let records = |output: &[u8]| {
+            let mut paths = output.split(|byte| *byte == 0).map(Vec::from).collect::<Vec<_>>();
+            assert_eq!(paths.pop(), Some(vec![]));
+            paths.sort_unstable();
+            paths
+        };
+        let names: Vec<_> = fs::read_dir(root)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .filter(|name| name == ".keep.rs" || name.as_encoded_bytes().ends_with(b".txt"))
+            .collect();
+        let mut expected: Vec<_> = names
+            .into_iter()
+            .map(|name| Path::new(".").join(name).into_os_string().into_encoded_bytes())
+            .collect();
+        expected.sort_unstable();
+        assert_eq!(records(&fast.stdout), expected);
+        assert_eq!(records(&fast.stdout), records(&full.stdout));
+    }
+}
+
+#[test]
 fn global_git_ignore_activates_when_discovery_enters_a_repository() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("outside");
