@@ -1122,6 +1122,9 @@ pub(super) fn scan_literal_existence(
             }
             partial_match = true;
             trailing = 0;
+        } else if bytes.last() == Some(&b'\n') {
+            // A record separator rules out a literal crossing this boundary.
+            trailing = 0;
         } else if bytes.len() >= keep {
             trailing = keep;
             overlap[..trailing].copy_from_slice(&bytes[bytes.len() - trailing..]);
@@ -1134,6 +1137,21 @@ pub(super) fn scan_literal_existence(
         }
         let length = bytes.len();
         reader.consume(length);
+    }
+}
+
+// For common short literals an exact fixed-size comparison avoids calling
+// a variable-length comparison on every adjacent matching record.
+#[inline]
+fn same_literal_at(bytes: &[u8], start: usize, literal: &[u8]) -> bool {
+    let Some(candidate) = bytes.get(start..start + literal.len()) else { return false };
+    match literal.len() {
+        1 => candidate[0] == literal[0],
+        2 => candidate[..2] == literal[..2],
+        3 => candidate[..3] == literal[..3],
+        4 => candidate[..4] == literal[..4],
+        8 => candidate[..8] == literal[..8],
+        _ => candidate == literal,
     }
 }
 
@@ -1160,21 +1178,19 @@ fn scan_lines<
     // A case-sensitive literal that excludes the separator cannot match
     // it. Keep the complete record in the dense loop unless CRLF can trim
     // a second byte or the matcher needs the actual record boundary.
-    let keep_terminator =
-        !options.crlf && literal.is_some_and(|finder| !finder.needle().contains(&options.terminator));
+    let keep_terminator = !options.crlf
+        && literal.is_some_and(|finder| !finder.needle().contains(&options.terminator));
+    let literal_bytes = literal.map(|finder| finder.needle());
     let mut previous_column = None;
     let mut classify = |bytes: &[u8], spans: &mut Vec<_>| -> io::Result<bool> {
         let bytes = if keep_terminator { bytes } else { content(bytes, options) };
         if COLLECT_SPANS {
             matcher.matches(bytes, spans, options.max_submatches_per_record)?;
             Ok(!spans.is_empty())
-        } else if let Some(finder) = literal {
-            let needle = finder.needle();
+        } else if let (Some(finder), Some(needle)) = (literal, literal_bytes) {
             // Adjacent matching records often repeat the literal at the
             // same column. A miss still uses the complete substring search.
-            if previous_column
-                .is_some_and(|start| bytes.get(start..start + needle.len()) == Some(needle))
-            {
+            if previous_column.is_some_and(|start| same_literal_at(bytes, start, needle)) {
                 return Ok(true);
             }
             previous_column = finder.find(bytes);
@@ -1705,8 +1721,7 @@ mod prefix_tests {
         use crate::search::input::{BinaryReader, BinaryRecords};
         use std::cell::Cell;
 
-        let matcher =
-            Matcher::compile(&["Needle".to_owned()], &PatternOptions::default()).unwrap();
+        let matcher = Matcher::compile(&["Needle".to_owned()], &PatternOptions::default()).unwrap();
         let options = ScanOptions { skip_unmatched_records: true, ..ScanOptions::default() };
         for capacity in [16 * 1024, 64 * 1024] {
             for suffix in [&b"dle\ntail\n"[..], &b"dle\0Needle\n"[..]] {

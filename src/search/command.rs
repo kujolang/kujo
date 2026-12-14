@@ -590,6 +590,20 @@ impl<W: Write> TreeSink<W> {
     }
 }
 
+impl TreeOutput {
+    fn write_into(&self, sink: &mut TreeSinkState<impl Write>) -> io::Result<()> {
+        sink.totals.found |= self.found;
+        sink.totals.error |= self.error;
+        sink.out.write_all(&self.bytes)
+    }
+
+    fn clear(&mut self) {
+        self.bytes.clear();
+        self.found = false;
+        self.error = false;
+    }
+}
+
 struct TreePublisher<'a, W: Write> {
     sink: &'a TreeSink<W>,
     output: TreeOutput,
@@ -613,19 +627,23 @@ impl<W: Write> TreePublisher<'_, W> {
                 };
             }
         }
-        if self.flush() == WalkState::Quit {
-            return WalkState::Quit;
-        }
-        match spool {
-            FileOutput::Memory { bytes, .. } => {
-                let state = self.sink.publish(|sink| sink.out.write_all(bytes));
-                bytes.clear();
-                state
+        // Keep the pending records and the complete large spool in one
+        // publication. Another worker cannot take the output lock between them.
+        let output = &mut self.output;
+        let state = self.sink.publish(|sink| {
+            output.write_into(sink)?;
+            match spool {
+                FileOutput::Memory { bytes, .. } => sink.out.write_all(bytes),
+                FileOutput::Disk(_) => {
+                    std::mem::replace(spool, FileOutput::new(limit)).drain(&mut sink.out)
+                }
             }
-            FileOutput::Disk(_) => self.sink.publish(|sink| {
-                std::mem::replace(spool, FileOutput::new(limit)).drain(&mut sink.out)
-            }),
+        });
+        output.clear();
+        if let FileOutput::Memory { bytes, .. } = spool {
+            bytes.clear();
         }
+        state
     }
 
     fn flush(&mut self) -> WalkState {
@@ -633,14 +651,8 @@ impl<W: Write> TreePublisher<'_, W> {
         if output.bytes.is_empty() && !output.found && !output.error {
             return WalkState::Continue;
         }
-        let state = self.sink.publish(|sink| {
-            sink.totals.found |= output.found;
-            sink.totals.error |= output.error;
-            sink.out.write_all(&output.bytes)
-        });
-        output.bytes.clear();
-        output.found = false;
-        output.error = false;
+        let state = self.sink.publish(|sink| output.write_into(sink));
+        output.clear();
         state
     }
 }
