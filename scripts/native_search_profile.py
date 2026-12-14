@@ -51,11 +51,10 @@ def main():
 
 # Workloads where Blood led on the previous qualified same-runner comparison.
 PREVIOUS_LOSSES = {
-    "tree-one-thread", "tree-sparse-one-thread", "tree-sparse-four-threads",
-    "tree-sparse-line-count", "tree-dense-four-threads", "kujo-source-tree",
-    "source-tree-file-list",
+    "large-literal", "tree-one-thread", "tree-sparse-one-thread", "tree-sparse-four-threads",
+    "tree-sparse-line-count", "repo-fn-output", "repo-fn-file-list", "source-tree-file-list",
 }
-PROFILE_WORKLOADS = PREVIOUS_LOSSES | {"repo-fn-file-list"}
+PROFILE_WORKLOADS = PREVIOUS_LOSSES | {"tree-dense-four-threads"}
 
 
 def profile_losses(binaries, output, scratch):

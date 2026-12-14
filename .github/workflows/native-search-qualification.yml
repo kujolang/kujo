@@ -94,6 +94,10 @@ jobs:
       - name: Verify command and native API contracts
         run: cargo +1.96.0 test --locked --features search-rg,search-pcre2 --test search_cli_contracts --test search_native_contracts
 
+      - name: Verify the scalar listing reader against append and BOM fixtures
+        if: matrix.platform == 'linux-x64'
+        run: cargo +1.96.0 test --locked --features search-rg,search-pcre2 --lib sequential_listing_reads_growth_and_decodes_from_start
+
       - name: Verify an append between staging and EOF dispatch
         if: env.SEARCH_WORKER_EOF == '1'
         run: cargo +1.96.0 test --locked --features search-rg,search-pcre2,search-worker-eof --lib append_after_staging_replaces_tentative_unterminated_match
@@ -130,7 +134,7 @@ jobs:
         shell: bash
         if: matrix.platform == 'linux-x64'
         run: |
-          baseline=b1e11bd5e267bd6de41ca0d6c5305a1058c07883
+          baseline=cdf711d8b36f5ba6936311a99ca99a8e8a384e47
           before="$RUNNER_TEMP/kujo-search-before"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/kujo-search-release"
           git fetch --no-tags --depth 1 origin "$baseline"
