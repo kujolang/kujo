@@ -1,0 +1,60 @@
+{
+  "trace_command": "strace -f -qq -e trace=%file,getdents64",
+  "workload": [
+    "-j1",
+    "-t",
+    "f",
+    "",
+    "-0",
+    "."
+  ],
+  "cwd": "Kujo src under a Git root",
+  "configuration": "ordinary.gitconfig with no excludesfile",
+  "strace_version": "strace -- version 6.19",
+  "timing": false,
+  "tools": {
+    "fd-config-prefilter": {
+      "output_records": 165,
+      "sorted_output_sha256": "b870ac7f348ceb2d2b8d428325c70f8c314e9a66f443afdb1c83c61d72f44322",
+      "syscalls": {
+        "access": 1,
+        "execve": 1,
+        "getcwd": 2,
+        "getdents64": 30,
+        "open": 29,
+        "openat": 4,
+        "statx": 8
+      },
+      "total_syscalls": 75
+    },
+    "bfd-v3": {
+      "output_records": 165,
+      "sorted_output_sha256": "b870ac7f348ceb2d2b8d428325c70f8c314e9a66f443afdb1c83c61d72f44322",
+      "syscalls": {
+        "access": 1,
+        "execve": 1,
+        "getcwd": 1,
+        "getdents64": 30,
+        "newfstatat": 3,
+        "openat": 30,
+        "readlink": 4
+      },
+      "total_syscalls": 70
+    },
+    "fd": {
+      "output_records": 165,
+      "sorted_output_sha256": "b870ac7f348ceb2d2b8d428325c70f8c314e9a66f443afdb1c83c61d72f44322",
+      "syscalls": {
+        "access": 1,
+        "execve": 1,
+        "getcwd": 3,
+        "getdents64": 30,
+        "open": 2,
+        "openat": 37,
+        "readlink": 1,
+        "statx": 39
+      },
+      "total_syscalls": 114
+    }
+  }
+}

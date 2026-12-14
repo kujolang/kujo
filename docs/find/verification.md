@@ -907,6 +907,13 @@ million-entry comparisons. The strict gate failed. Warm
 `kujo run --help` took 12.25 ms versus 1.76 ms for ordinary Kujo on
 that host.
 
+The [one-worker default-search trace](evidence/blood-parity/git-config-prefilter/default-trace-summary.json)
+recorded 75 calls in the filesystem and directory-read trace categories
+for the native probe, 70 for Blood v3 and 114 for upstream fd. All three
+produced the same 165 records. Kujo and Blood each made 30 directory
+reads, so the counts point to startup and ignore handling for further
+profiling. The trace collected counts outside the timing runs.
+
 The [ignore-source allocation trial](evidence/blood-parity/local-ignore-provenance/)
 deferred source path ownership until a rule compiled successfully. The
 candidate passed 223 shared ignore tests and 96 fd comparisons. It won
