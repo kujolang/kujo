@@ -1672,3 +1672,51 @@ The qualifying workflow is `native-find-qualification.yml` with
 `build_features=release` and the exact baseline SHA above. Its strict speed
 gate includes both executables and all warm, cold, startup, million-entry,
 and production comparisons.
+
+| Ordinary paired trial | Synthetic wins against bfd | Production wins against bfd |
+| --- | ---: | ---: |
+| [Lazy worker startup](evidence/ordinary-runtime/architecture/bootstrap-cd213de6.md) | 72/160 versus paired 72/160 | 89/144 versus paired 83/144 |
+| [Prepared ignores and queued output](evidence/ordinary-runtime/architecture/pipeline-52d82633.md) | 50/160 versus paired 49/160 | 75/144 versus paired 74/144 |
+| [Shared walker preparation](evidence/ordinary-runtime/architecture/architecture-b76d872f.md) | 54/160 versus paired 58/160 | 68/144 versus paired 65/144 |
+
+The paired output-queue runs lost the eight-worker unrestricted
+million-entry listing to their respective Kujo baselines through both
+executables. The first run took 283.995 and 282.617 ms through `kujo find`
+and standalone Kujo `fd`. Its baseline took 279.727 and 279.442 ms. The
+second run took 225.648 and 222.740 ms versus 221.781 and 220.544 ms.
+`bedc3ee2` restored direct writes of bounded, complete-record chunks.
+
+The later Linux scheduler at `5d871757` releases eligible sibling work
+while the caller reads the root directory. The caller keeps its directory
+descriptor, directory-record buffer and visitor. The root test covers a
+flat directory, a two-branch directory and a frontier larger than the
+worker queue's inline descent threshold. Basename-only ignore scopes use
+the compiled pattern strategies on borrowed directory records. Anchored
+and mixed scopes retain path matching.
+
+The [Linux component diagnostics](evidence/ordinary-runtime/architecture/frontier-component-diagnostics.tar.gz)
+used Rust 1.96.0 and the same direct writer on both scheduler variants.
+All 96 fd differential checks passed, as did the targeted frontier test.
+The wide corpus has 4,096 sibling directories with four files each.
+Every comparable output verified. These are eight-worker medians from
+the two-vCPU Linux guest.
+
+| Cache | Workload | Earlier scheduler (ms) | Early frontier release (ms) | Blood bfd (ms) |
+| --- | --- | ---: | ---: | ---: |
+| Warm | Default | 53.266 | 35.671 | 39.922 |
+| Warm | Unrestricted output | 52.742 | 34.947 | 39.593 |
+| Warm | Extension | 53.233 | 37.530 | 40.924 |
+| Warm | Traversal only | 49.116 | 33.481 | 37.337 |
+| Guest cold | Default | 810.782 | 222.746 | 220.371 |
+| Guest cold | Unrestricted output | 588.705 | 182.482 | 190.351 |
+| Guest cold | Extension | 838.488 | 201.427 | 220.303 |
+| Guest cold | Traversal only | 1,271.959 | 234.673 | 275.587 |
+
+The earlier component had SHA-256
+`cdcde484f29244a045966b0148294c5b1baf0735c786cc2751d34b77dc3b29ee`.
+The early-release component had SHA-256
+`78b1374a9361cc788bfd47e4c2e11e540edd2b067d6da7925834e81d48400d62`.
+A warm control compared two copies of the earlier binary using the
+same benchmark commands. The copies won 24 and 23 of 36 against Blood.
+The full ordinary release workflow now measures the wide fixture with
+`--layout wide --entries 16384` in addition to the existing matrices.
