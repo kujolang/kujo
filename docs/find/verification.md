@@ -913,6 +913,14 @@ generic x64 build and 19 of 54 against the matching Blood bfd target.
 Default Git-source discovery improved at one worker and regressed at
 eight. The normal build retains the generic target.
 
+### Abort-profile diagnostic
+
+The [standalone abort-profile probe](evidence/blood-parity/local-abort-profile/)
+was 306,616 bytes smaller and passed all 96 fd output comparisons.
+Another compiler was active on the guest during timing, so these samples
+are diagnostic. The release profile retains unwinding and its existing
+panic exit behavior.
+
 ### Profile-guided code generation
 
 A Linux x64 standalone probe compiled the native Find modules directly.
