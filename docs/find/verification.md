@@ -1792,3 +1792,33 @@ compare every generated Unicode class, alias, and glob with its source
 definition. The ordinary release feature set and Linux loader floor apply
 to both builds. The qualification workflow compares both executables on the
 complete synthetic, production, and wide-directory matrices.
+
+The [packed-table run](evidence/ordinary-runtime/startup-layout/tables-scores.md)
+at `377d8203` recorded 50/160 synthetic, 69/144 production, and
+21/32 wide-directory wins against Blood. Its paired baseline recorded
+56/160, 71/144, and 22/32. The measured executables had 71,721 and
+4,510 relative relocations in the loader trace, down from 73,951 and
+5,460 in the preceding qualified build. On the one-worker source
+fixture, full CLI warm startup moved from 1.374 to 1.421 ms and
+cold startup moved from 16.235 to 15.833 ms. Blood took 0.650 and
+7.985 ms. The standalone executable took 0.661 and 7.974 ms.
+[Hosted run](https://github.com/kujolang/kujo/actions/runs/49377351547).
+
+The optional linker map in that run had the SHA-256 of the paired
+baseline, which had just been built in the same target directory. The
+archive identifies that map by its original hashes. The relocation
+counts above come from the measured executables. The workflow now
+links the diagnostic before the baseline build and checks the
+diagnostic bytes against the copied candidate before attribution.
+
+The [upstream RustCrypto trial](evidence/ordinary-runtime/startup-layout/rustcrypto-scores.md)
+at `8cf7934a` recorded 53/160 synthetic, 77/144 production, and
+23/32 wide-directory wins against paired 52/160, 72/144, and 23/32.
+Full CLI warm startup moved from 1.430 to 1.300 ms on the same host.
+Cold startup moved from 15.434 to 15.162 ms. The ordinary executable
+was 2,035,208 bytes smaller and the loader counted 68,747 relative
+relocations. The trial passed the nine JWT tests. The production
+candidate excludes this provider trial because its lockfile audit
+flagged `crypto-bigint 0.5.5`, `curve25519-dalek 4.1.3`, and
+`rsa 0.9.10`. [Hosted run](https://github.com/kujolang/kujo/actions/runs/49377676806).
+[Local audit and test evidence](evidence/ordinary-runtime/startup-layout/local-checks.tar.gz).
