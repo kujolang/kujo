@@ -180,6 +180,11 @@ fn ascii_class(ranges: &[(char, char)]) -> Option<u128> {
 }
 
 impl ShortWildcard {
+    #[cfg(target_os = "linux")]
+    pub(crate) fn uses_basename(&self) -> bool {
+        self.basename
+    }
+
     pub(crate) fn is_match(&self, candidate: &Candidate<'_>) -> bool {
         let path = if self.basename {
             candidate.basename_for_regex()

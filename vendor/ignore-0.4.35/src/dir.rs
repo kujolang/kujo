@@ -699,6 +699,7 @@ impl Ignore {
         let mut rules = LinuxLeafRules {
             matchers: [None; 8],
             precedence: [0; 8],
+            basename_only: true,
             len: 0,
             hidden: self.inner.opts.hidden,
         };
@@ -954,6 +955,7 @@ impl Ignore {
 pub(crate) struct LinuxLeafRules<'a> {
     matchers: [Option<&'a Gitignore>; 8],
     precedence: [u8; 8],
+    basename_only: bool,
     len: usize,
     hidden: bool,
 }
@@ -972,12 +974,27 @@ impl<'a> LinuxLeafRules<'a> {
         self.precedence.copy_within(index..self.len, index + 1);
         self.matchers[index] = Some(matcher);
         self.precedence[index] = precedence;
+        self.basename_only &= matcher.uses_only_basename();
         self.len += 1;
         Some(())
     }
 
     pub(crate) fn hidden_only(&self) -> Option<bool> {
         (self.len == 0).then_some(self.hidden)
+    }
+
+    pub(crate) fn skips_basename(&self, name: &[u8], hidden: bool) -> Option<bool> {
+        if !self.basename_only {
+            return None;
+        }
+        let candidate = globset::Candidate::from_bytes(name);
+        for matcher in self.matchers[..self.len].iter().flatten() {
+            let matched = matcher.matched_candidate(&candidate, false);
+            if !matched.is_none() {
+                return Some(matched.is_ignore());
+            }
+        }
+        Some(self.hidden && hidden)
     }
 
     pub(crate) fn skips(&self, path: &Path, hidden: bool) -> bool {

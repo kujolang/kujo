@@ -2640,6 +2640,7 @@ impl<'s> Worker<'s> {
     }
 
     #[cfg(target_os = "linux")]
+    #[inline(always)]
     fn visit_linux_record(
         &mut self,
         ignore: &Ignore,
@@ -2656,26 +2657,31 @@ impl<'s> Worker<'s> {
         leaf_rules: Option<&LinuxLeafRules<'_>>,
     ) -> WalkState {
         use rustix::fs::FileType;
-        use std::os::unix::ffi::{OsStrExt, OsStringExt};
+        use std::os::unix::ffi::OsStrExt;
 
-        let name = OsStr::from_bytes(basename.to_bytes());
+        let name = basename.to_bytes();
+        let os_name = OsStr::from_bytes(name);
         let reuse = ty != FileType::Directory
             && ty != FileType::Unknown
             && !(self.follow_links && ty == FileType::Symlink);
         if reuse
             && ((self.leaf_type_mask != u16::MAX
                 && self.leaf_type_mask & linux_leaf_type_bit(ty) == 0)
-                || self.leaf_filter.as_ref().is_some_and(|matches| !matches(name, ty)))
+                || self.leaf_filter.as_ref().is_some_and(|matches| !matches(os_name, ty)))
         {
             return WalkState::Continue;
         }
         if reuse && leaf_parts {
-            let hidden = name.as_bytes().starts_with(b".");
+            let hidden = name.starts_with(b".");
             let skipped = if let Some(hide) = hidden_only {
                 hide && hidden
+            } else if let Some(skipped) =
+                leaf_rules.and_then(|rules| rules.skips_basename(name, hidden))
+            {
+                skipped
             } else {
                 let prefix_len = directory_prefix.len();
-                directory_prefix.extend_from_slice(name.as_bytes());
+                directory_prefix.extend_from_slice(name);
                 let path = Path::new(OsStr::from_bytes(directory_prefix));
                 let skipped = match leaf_rules {
                     Some(rules) => rules.skips(path, hidden),
@@ -2693,6 +2699,30 @@ impl<'s> Worker<'s> {
                 return state;
             }
         }
+        self.visit_linux_owned_entry(
+            ignore, directory_prefix, depth, root_device, leaf_path, parent, basename, ty, ino, reuse,
+        )
+    }
+
+    #[cfg(target_os = "linux")]
+    #[inline(never)]
+    fn visit_linux_owned_entry(
+        &mut self,
+        ignore: &Ignore,
+        directory_prefix: &[u8],
+        depth: usize,
+        root_device: Option<u64>,
+        leaf_path: &mut PathBuf,
+        parent: rustix::fd::BorrowedFd<'_>,
+        basename: &std::ffi::CStr,
+        ty: rustix::fs::FileType,
+        ino: u64,
+        reuse: bool,
+    ) -> WalkState {
+        use rustix::fs::FileType;
+        use std::os::unix::ffi::OsStringExt;
+
+        let name = basename.to_bytes();
         // Directory entries contain a single basename. Appending bytes to
         // the prepared prefix avoids parsing the same parent for each leaf.
         let mut path = if reuse {
@@ -2703,7 +2733,7 @@ impl<'s> Worker<'s> {
         path.clear();
         path.reserve(directory_prefix.len() + name.len());
         path.extend_from_slice(directory_prefix);
-        path.extend_from_slice(name.as_bytes());
+        path.extend_from_slice(name);
         let path = PathBuf::from(std::ffi::OsString::from_vec(path));
         let dent = if ty == FileType::Unknown {
             match DirEntryRaw::from_symlink(depth, &path) {

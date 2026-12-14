@@ -372,6 +372,20 @@ impl GlobSet {
         GlobSet { len: 0, strats: vec![], pats: vec![] }
     }
 
+    /// Whether every compiled pattern matches using only a file's basename.
+    #[cfg(target_os = "linux")]
+    #[doc(hidden)]
+    pub fn uses_only_basename(&self) -> bool {
+        self.strats.iter().all(|strategy| match strategy {
+            GlobSetMatchStrategy::BasenameLiteral(_) | GlobSetMatchStrategy::Extension(_) => true,
+            GlobSetMatchStrategy::Regex(strategy) => strategy.basename,
+            GlobSetMatchStrategy::Wildcard(globs) => {
+                globs.iter().all(|(_, glob)| glob.uses_basename())
+            }
+            _ => false,
+        })
+    }
+
     /// Returns true if this set is empty, and therefore matches nothing.
     #[inline]
     pub fn is_empty(&self) -> bool {

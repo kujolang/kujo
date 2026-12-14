@@ -496,6 +496,47 @@ fn streaming_walker_starts_workers_only_after_the_frontier_branches() {
 
 #[cfg(target_os = "linux")]
 #[test]
+fn basename_ignore_rules_preserve_precedence_and_anchored_fallback() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::create_dir(root.join("sub")).unwrap();
+    fs::write(root.join(".ignore"), "*.tmp\n!keep?.tmp\n").unwrap();
+    fs::write(root.join(".fdignore"), "keep0.tmp\n!.keep1.tmp\n").unwrap();
+    for dir in [root, &root.join("sub")] {
+        for name in ["keep0.tmp", "keep1.tmp", ".keep1.tmp", "other.tmp", "plain.rs"] {
+            fs::write(dir.join(name), []).unwrap();
+        }
+    }
+
+    for anchored in [false, true] {
+        if anchored {
+            fs::write(root.join(".fdignore"), "keep0.tmp\n!.keep1.tmp\n/sub/keep1.tmp\n").unwrap();
+        }
+        let mut expected =
+            vec!["./.keep1.tmp", "./keep1.tmp", "./plain.rs", "./sub/.keep1.tmp", "./sub/plain.rs"];
+        if !anchored {
+            expected.push("./sub/keep1.tmp");
+        }
+        expected.sort_unstable();
+        for threads in ["1", "4"] {
+            for diagnostics in [false, true] {
+                let mut args = vec!["-j", threads, "-0", "-t", "f"];
+                if diagnostics {
+                    args.push("--show-errors");
+                }
+                let output = invoke(env!("CARGO_BIN_EXE_kujo"), root, &args);
+                assert!(output.status.success(), "{:?}", output.stderr);
+                let listing = String::from_utf8(output.stdout).unwrap();
+                let mut paths = listing.split_terminator('\0').collect::<Vec<_>>();
+                paths.sort_unstable();
+                assert_eq!(paths, expected);
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn streamed_ignore_loading_preserves_late_rules_in_wide_directories() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();

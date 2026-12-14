@@ -97,6 +97,8 @@ pub struct Gitignore {
     num_ignores: u64,
     num_whitelists: u64,
     directories_only: bool,
+    #[cfg(target_os = "linux")]
+    basename_only: bool,
 }
 
 impl Gitignore {
@@ -174,6 +176,8 @@ impl Gitignore {
             num_ignores: 0,
             num_whitelists: 0,
             directories_only: true,
+            #[cfg(target_os = "linux")]
+            basename_only: true,
         }
     }
 
@@ -192,6 +196,11 @@ impl Gitignore {
 
     pub(crate) fn has_file_rules(&self) -> bool {
         !self.directories_only
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn uses_only_basename(&self) -> bool {
+        self.basename_only
     }
 
     /// Returns the total number of globs, which should be equivalent to
@@ -299,9 +308,12 @@ impl Gitignore {
             return Match::None;
         }
         let path = path.as_ref();
-        let candidate = Candidate::new(path);
+        self.matched_candidate(&Candidate::new(path), is_dir)
+    }
+
+    pub(crate) fn matched_candidate(&self, candidate: &Candidate<'_>, is_dir: bool) -> Match<&Glob> {
         let Some(index) = self.set.last_matching_index(
-            &candidate, |index| is_dir || !self.globs[index].is_only_dir(),
+            candidate, |index| is_dir || !self.globs[index].is_only_dir(),
         ) else {
             return Match::None;
         };
@@ -454,6 +466,8 @@ impl GitignoreBuilder {
             .map_err(|err| Error::Glob { glob: None, err: err.to_string() })?;
         let nwhite = globs.iter().filter(|g| g.is_whitelist()).count();
         Ok(Gitignore {
+            #[cfg(target_os = "linux")]
+            basename_only: set.uses_only_basename(),
             set,
             root,
             num_ignores: (globs.len() - nwhite) as u64,
