@@ -8,6 +8,14 @@ on:
         type: choice
         options: [release, historical]
         default: release
+      baseline_revision:
+        description: Full commit SHA for the paired ordinary build
+        type: string
+        default: '7eb4ba04f1c056e698c15153d6b814e90e509ba6'
+      profile_relocations:
+        description: Attribute loader relocations with a diagnostic linker map
+        type: boolean
+        default: false
   push:
     branches: [codex/native-find]
     paths:
@@ -119,8 +127,11 @@ jobs:
           cp target/release/{kujo,fd} "$RUNNER_TEMP/native-find-candidate/"
       - name: Build the integrated Native Find baseline with the same features
         shell: bash
+        env:
+          BASELINE_REVISION: ${{ inputs.baseline_revision || '7eb4ba04f1c056e698c15153d6b814e90e509ba6' }}
         run: |
-          baseline=7eb4ba04f1c056e698c15153d6b814e90e509ba6
+          baseline="$BASELINE_REVISION"
+          [[ "$baseline" =~ ^[0-9a-f]{40}$ ]]
           tree="$RUNNER_TEMP/native-find-baseline-source"
           git fetch --no-tags --depth=1 origin "$baseline"
           git worktree add --detach "$tree" "$baseline"
@@ -247,6 +258,17 @@ jobs:
               done
             } > "qualification/startup-$tool.txt" 2>&1
           done
+      - name: Attribute the ordinary executable's startup relocations
+        if: ${{ inputs.profile_relocations }}
+        shell: bash
+        run: |
+          candidate="$RUNNER_TEMP/native-find-candidate/kujo"
+          map="$RUNNER_TEMP/native-find-kujo.map"
+          mapfile -t features < qualification/build-features.txt
+          cargo +1.96.0 rustc --locked --release "${features[@]}" --bin kujo -- "-Clink-arg=-Wl,-Map=$map"
+          sha256sum "$candidate" target/release/kujo > qualification/relocation-profile.sha256
+          python3 scripts/native_find_relocations.py target/release/kujo "$map" \
+            --output qualification/relocation-profile.json
       - name: Verify million-entry throughput under sustained output and matching
         shell: bash
         run: |
