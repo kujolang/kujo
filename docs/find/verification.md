@@ -1407,3 +1407,14 @@ Both engines produced the baseline's exact output. Median RSS dropped
 from 23.61 to 21.40 MiB and from 24.04 to 21.99 MiB, respectively.
 The CLI won 41 of 160 rows against Blood versus 44 for the paired prior
 release. [Hosted release run](https://github.com/kujolang/kujo/actions/runs/49300352543).
+
+On the [full default release](evidence/ordinary-runtime/timezones-release/),
+`26377b9d` won 41 of 160 synthetic comparisons against Blood, the same as
+the prior Kujo build. On the Linux and Kubernetes trees, the candidate
+won 62 of 144 Blood comparisons and the prior version won 54. The
+candidate won 29 of 72 cold production rows and the prior version won
+18. The full ordinary executable was 117,760 bytes smaller, and its
+startup trace counted 88,447 relative relocations. The VM's full JSON
+collection workload went from 17.721 to 12.626 ms and the interpreter's
+from 17.141 to 13.360 ms. The strict CLI gate remained open.
+[Hosted production and synthetic run](https://github.com/kujolang/kujo/actions/runs/49302154813).
