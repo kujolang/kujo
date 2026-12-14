@@ -49,8 +49,10 @@ def profile(binaries, output, startup_file, stdin_file):
             ("", []),
             ("-single", ["-j1"]),
             ("-no-ignore", ["--no-ignore"]),
+            ("-no-parent", ["--no-ignore-parent"]),
         )
     }
+    scenarios["output-prefixed"] = ["-F", "-n", "fn ", "src"]
     scenarios["startup"] = ["-F", "absent", str(startup_file)]
     scenarios["standard-input"] = ["-Fc", "KUJO_SEARCH_NEEDLE", "-"]
     rng = random.Random(431)
