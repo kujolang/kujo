@@ -62,6 +62,27 @@ enum Payload {
 }
 
 fn runtime_symbol(symbol: &CStr, kind: Payload) -> io::Result<*mut c_void> {
+    if SIBLING_RUNTIME {
+        use rustix::fs::{open, Mode, OFlags};
+
+        let name = match kind {
+            Payload::Runtime => "kujo-runtime.so",
+            Payload::Grep => "kujo-grep.so",
+        };
+        let path = std::env::current_exe()?.with_file_name(name);
+        let image = File::from(open(
+            path,
+            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+            Mode::empty(),
+        )?);
+        if !image.metadata()?.is_file() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "expected a regular runtime image",
+            ));
+        }
+        return lookup_runtime_symbol(symbol, &image);
+    }
     let mut executable = File::open("/proc/self/exe")?;
     let payload_end = executable.seek(SeekFrom::End(-24))?;
     let mut trailer = [0; 24];
@@ -98,12 +119,15 @@ fn runtime_symbol(symbol: &CStr, kind: Payload) -> io::Result<*mut c_void> {
         &image,
         SealFlags::SEAL | SealFlags::GROW | SealFlags::SHRINK | SealFlags::WRITE,
     )?;
+    lookup_runtime_symbol(symbol, &image)
+}
 
+fn lookup_runtime_symbol(symbol: &CStr, image: &File) -> io::Result<*mut c_void> {
     use std::os::fd::AsRawFd;
     let path = CString::new(format!("/proc/self/fd/{}", image.as_raw_fd())).unwrap();
-    // SAFETY: the path identifies our sealed descriptor. The experimental
-    // packager appends a runtime built with the entry symbol and signature below.
-    // Keep the dlopen reference for the process lifetime because the runtime may
+    // SAFETY: the path identifies the open image provided by the test package.
+    // Its packager builds the entry symbols and signatures used by this launcher.
+    // Keep the reference for the process lifetime because the runtime can
     // register callbacks and spawn threads.
     unsafe {
         let handle = libc::dlopen(path.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL);

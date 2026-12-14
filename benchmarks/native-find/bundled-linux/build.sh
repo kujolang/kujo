@@ -16,12 +16,15 @@ import os
 launcher = Path("benchmarks/native-find/bundled-linux/launcher.rs").read_text()
 for name, fd_mode in (("kujo", "false"), ("fd", "true")):
     source = launcher
+    sibling = name == "kujo" and os.environ.get("KUJO_FIND_SIBLING_RUNTIME") == "1"
     if name == "kujo" and os.environ.get("KUJO_FIND_DEFER_GREP") == "1":
         direct = 'return kujo::search::cli(args, "kujo grep")'
         assert source.count(direct) == 1
         source = source.replace(direct, "run_embedded_grep()")
     Path(f"src/bin/{name}-bundle-experiment.rs").write_text(
-        f"const FD_MODE: bool = {fd_mode};\n" + source
+        f"const FD_MODE: bool = {fd_mode};\n"
+        f"const SIBLING_RUNTIME: bool = {str(sibling).lower()};\n"
+        + source
     )
 PYTHON
 if [[ ${KUJO_FIND_PACKED_LAUNCHERS:-0} == 1 ]]; then
@@ -148,8 +151,15 @@ import struct
 import sys
 
 output = Path(sys.argv[1])
+files = ["kujo", "fd", "monolithic-kujo", "monolithic-fd"]
 for name in ("kujo", "fd"):
     runtime = output / f"{name}-runtime.so"
+    if name == "kujo" and os.environ.get("KUJO_FIND_SIBLING_RUNTIME") == "1":
+        shutil.copy2(output / "kujo-launcher", output / name)
+        files.append(runtime.name)
+        if os.environ.get("KUJO_FIND_DEFER_GREP") == "1":
+            files.append("kujo-grep.so")
+        continue
     parts = [output / f"{name}-launcher", runtime]
     grep_size = 0
     if name == "kujo" and os.environ.get("KUJO_FIND_DEFER_GREP") == "1":
@@ -162,4 +172,5 @@ for name in ("kujo", "fd"):
                 shutil.copyfileobj(source, executable)
         executable.write(struct.pack("<QQ8s", runtime.stat().st_size, grep_size, b"KUJODSO2"))
     (output / name).chmod(0o755)
+(output / "candidate-files.txt").write_text("".join(f"{name}\n" for name in files))
 PYTHON

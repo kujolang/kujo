@@ -1,4 +1,4 @@
-name: Native Find single-file bundle experiment
+name: Native Find runtime layout experiment
 
 on:
   workflow_dispatch:
@@ -11,8 +11,12 @@ on:
         description: Resolve native grep from a separate embedded image
         type: boolean
         default: true
+      sibling_runtime:
+        description: Load the Kujo runtime libraries from the candidate package
+        type: boolean
+        default: false
   push:
-    branches: [codex/native-find]
+    branches: [codex/native-find, codex/native-find-sibling-runtime]
     paths:
       - '.github/workflows/native-find-bundle-experiment.yml'
       - 'scripts/native_find_*.py'
@@ -40,12 +44,14 @@ jobs:
         env:
           KUJO_FIND_PACKED_LAUNCHERS: ${{ (github.event_name == 'push' || inputs.packed_launchers) && '1' || '0' }}
           KUJO_FIND_DEFER_GREP: ${{ (github.event_name == 'push' || inputs.defer_grep) && '1' || '0' }}
+          KUJO_FIND_SIBLING_RUNTIME: ${{ (github.ref_name == 'codex/native-find-sibling-runtime' || inputs.sibling_runtime) && '1' || '0' }}
         run: |
           mkdir -p evidence "$RUNNER_TEMP/native-find-bundle"
           cc -O2 -Wall -Wextra -Werror -static -o "$RUNNER_TEMP/native-find-bundle/linux-measure" benchmarks/native-find/linux_measure.c
           git rev-parse HEAD > evidence/revision.txt
           printf '%s\n' "$KUJO_FIND_PACKED_LAUNCHERS" > evidence/packed-launchers.txt
           printf '%s\n' "$KUJO_FIND_DEFER_GREP" > evidence/defer-grep.txt
+          printf '%s\n' "$KUJO_FIND_SIBLING_RUNTIME" > evidence/sibling-runtime.txt
           cc --version > evidence/c-compiler.txt
           uname -a > evidence/host.txt
           lscpu >> evidence/host.txt
@@ -55,7 +61,7 @@ jobs:
           cd "$RUNNER_TEMP/bundle-build"
           RUSTUP_TOOLCHAIN=1.96.0 bash benchmarks/native-find/bundled-linux/build.sh \
             "$RUNNER_TEMP/native-find-bundle"
-      - name: Verify native and embedded-runtime commands
+      - name: Verify native and deferred-runtime commands
         shell: bash
         run: |
           tools="$RUNNER_TEMP/native-find-bundle"
@@ -95,12 +101,25 @@ jobs:
           cmp evidence/{kujo,monolithic-kujo}.vm.txt
           cmp evidence/{kujo,monolithic-kujo}.interpreter.txt
           grep -q file_type evidence/kujo.vm.txt
+          if [[ $(cat evidence/sibling-runtime.txt) == 1 ]]; then
+            (cd "$RUNNER_TEMP" && "$tools/kujo" run --help) > "$tools/other-cwd-help.txt"
+            cmp evidence/runtime-help.txt "$tools/other-cwd-help.txt"
+            mkdir "$tools/without-runtime"
+            cp "$tools/kujo" "$tools/without-runtime/"
+            status=0
+            "$tools/without-runtime/kujo" run --help > "$tools/missing-runtime.out" 2> evidence/missing-runtime.txt || status=$?
+            test "$status" -ne 0
+            test ! -s "$tools/missing-runtime.out"
+            grep -q 'Error loading Kujo runtime:' evidence/missing-runtime.txt
+          fi
       - name: Archive the build candidates
         shell: bash
         run: |
           tools="$RUNNER_TEMP/native-find-bundle"
-          (cd "$tools" && sha256sum kujo fd monolithic-kujo monolithic-fd) > evidence/candidate-checksums.txt
-          tar -czf "$RUNNER_TEMP/native-find-bundle.tar.gz" -C "$tools" kujo fd monolithic-kujo monolithic-fd
+          mapfile -t files < "$tools/candidate-files.txt"
+          (cd "$tools" && sha256sum "${files[@]}") > evidence/candidate-checksums.txt
+          (cd "$tools" && stat --printf='%s\t%n\n' "${files[@]}") > evidence/candidate-sizes.txt
+          tar -czf "$RUNNER_TEMP/native-find-bundle.tar.gz" -C "$tools" candidate-files.txt "${files[@]}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: native-find-bundle-candidates
@@ -189,7 +208,8 @@ jobs:
           lscpu >> evidence/host.txt
           findmnt -T "$tools" >> evidence/host.txt
           tar -xzf candidates/native-find-bundle.tar.gz -C "$tools/bin"
-          (cd "$tools/bin" && sha256sum kujo fd monolithic-kujo monolithic-fd) > evidence/candidate-checksums.txt
+          mapfile -t files < "$tools/bin/candidate-files.txt"
+          (cd "$tools/bin" && sha256sum "${files[@]}") > evidence/candidate-checksums.txt
           cc -O2 -Wall -Wextra -Werror -static -o "$tools/linux-measure" benchmarks/native-find/linux_measure.c
 
           curl -fsSL --retry 3 -o "$tools/trees/linux-6.12.tar.xz" https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.tar.xz
