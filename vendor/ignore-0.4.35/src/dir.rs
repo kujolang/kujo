@@ -121,6 +121,8 @@ pub(crate) struct Ignore {
     absolute_base: Option<Arc<PathBuf>>,
 }
 
+type AncestorCache = Arc<RwLock<HashMap<OsString, Weak<IgnoreInner>>>>;
+
 #[derive(Clone, Debug)]
 struct IgnoreInner {
     /// A map of all existing directories that have already been
@@ -129,7 +131,7 @@ struct IgnoreInner {
     /// Note that this is never used during matching, only when adding new
     /// parent directory matchers. This avoids needing to rebuild glob sets for
     /// parent directories if many paths are being searched.
-    compiled: Arc<RwLock<HashMap<OsString, Weak<IgnoreInner>>>>,
+    compiled: Option<AncestorCache>,
     /// The path to the directory that this matcher was built from.
     dir: PathBuf,
     /// An override matcher (default is empty).
@@ -252,15 +254,17 @@ impl Ignore {
         let mut errs = PartialErrorBuilder::default();
         let mut ig = self.clone();
         for parent in parents.into_iter().rev() {
-            let mut compiled = self.inner.compiled.write().unwrap();
-            if let Some(weak) = compiled.get(parent.as_os_str()) {
-                if let Some(prebuilt) = weak.upgrade() {
-                    ig = Ignore {
-                        inner: prebuilt,
-                        absolute_base: Some(absolute_base.clone()),
-                    };
-                    continue;
-                }
+            let mut compiled = self.inner.compiled.as_ref().map(|cache| cache.write().unwrap());
+            if let Some(prebuilt) = compiled
+                .as_ref()
+                .and_then(|cache| cache.get(parent.as_os_str()))
+                .and_then(Weak::upgrade)
+            {
+                ig = Ignore {
+                    inner: prebuilt,
+                    absolute_base: Some(absolute_base.clone()),
+                };
+                continue;
             }
             let scope_here = scope
                 .filter(|_| absolute_base.parent() == Some(parent));
@@ -284,7 +288,7 @@ impl Ignore {
             };
             // Only the final parent can be scoped, and nothing placed in the
             // shared ancestor cache may reference it.
-            if scope_here.is_none() {
+            if let Some(compiled) = compiled.as_mut().filter(|_| scope_here.is_none()) {
                 compiled.insert(
                     parent.as_os_str().to_os_string(),
                     Arc::downgrade(&ig_arc),
@@ -972,14 +976,14 @@ impl IgnoreBuilder {
     /// The matcher returned won't match anything until ignore rules from
     /// directories are added to it.
     pub(crate) fn build(&self) -> Ignore {
-        self.build_with_cwd(None)
+        self.build_with_cwd(None, true)
     }
 
     /// Builds a new `Ignore` matcher using the given CWD directory.
     ///
     /// The matcher returned won't match anything until ignore rules from
     /// directories are added to it.
-    pub(crate) fn build_with_cwd(&self, cwd: Option<PathBuf>) -> Ignore {
+    pub(crate) fn build_with_cwd(&self, cwd: Option<PathBuf>, cache_ancestors: bool) -> Ignore {
         let global_gitignores_relative_to =
             cwd.or_else(|| self.global_gitignores_relative_to.clone());
         let git_global_matcher = if !self.opts.git_global {
@@ -1003,7 +1007,7 @@ impl IgnoreBuilder {
 
         Ignore {
             inner: Arc::new(IgnoreInner {
-                compiled: Arc::new(RwLock::new(HashMap::new())),
+                compiled: cache_ancestors.then(AncestorCache::default),
                 dir: self.dir.clone(),
                 overrides: self.overrides.clone(),
                 types: self.types.clone(),

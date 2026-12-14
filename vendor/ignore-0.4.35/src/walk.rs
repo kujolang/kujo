@@ -654,7 +654,7 @@ impl WalkBuilder {
             })
             .collect::<Vec<_>>()
             .into_iter();
-        let ig_root = self.build_ignore();
+        let ig_root = self.build_ignore(self.paths.len() > 1);
         let track_directory_rules = ig_root.needs_directory_rules();
         Walk {
             its,
@@ -706,7 +706,7 @@ impl WalkBuilder {
     /// Matchers built together share the builder's base ignore configuration
     /// and compiled parent matchers.
     pub fn build_matchers(&self) -> Vec<IncrementalIgnore> {
-        let ignore = self.build_ignore();
+        let ignore = self.build_ignore(true);
         let options = IncrementalIgnoreOptions {
             min_depth: self.min_depth,
             max_depth: self.max_depth,
@@ -732,7 +732,7 @@ impl WalkBuilder {
     /// Instead, the returned value must be run with a closure. e.g.,
     /// `builder.build_parallel().run(|| |path| { println!("{path:?}"); WalkState::Continue })`.
     pub fn build_parallel(&self) -> WalkParallel {
-        let ig_root = self.build_ignore();
+        let ig_root = self.build_ignore(self.paths.len() > 1);
         WalkParallel {
             paths: self.paths.clone().into_iter(),
             ig_root,
@@ -1153,10 +1153,11 @@ impl WalkBuilder {
     }
 
     /// Build the root ignore matcher shared by all consumers of this builder.
-    fn build_ignore(&self) -> Ignore {
-        self.get_or_set_current_dir()
-            .map(|cwd| self.ig_builder.build_with_cwd(Some(cwd.to_path_buf())))
-            .unwrap_or_else(|| self.ig_builder.build())
+    fn build_ignore(&self, cache_ancestors: bool) -> Ignore {
+        self.ig_builder.build_with_cwd(
+            self.get_or_set_current_dir().map(Path::to_path_buf),
+            cache_ancestors,
+        )
     }
 }
 
