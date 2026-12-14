@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Reduce Native Find's Linux traversal overhead by batching worker wakeups, reusing parent descriptors for inline directory opens, and streaming matching leaves while ignore rules are active.
+- Evaluate short ignore-rule wildcards directly on path bytes and reuse ancestor repository marker checks in the shared Find and grep walker.
 - Defer global Git ignore reads until Native Find reaches a repository in single-root searches that require Git.
 - Skip regex setup for Git configuration files without an `excludesfile` key.
 - Apply Native Find's Linux file-type filter before allocating paths and render known leaves without checking their type again.
