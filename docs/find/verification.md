@@ -752,3 +752,13 @@ The [128 KiB output-buffer trial](evidence/blood-parity/local-output-128k-warm.j
 passed 96 fd comparisons. It won four of 12 warmed comparisons against
 the existing 64 KiB buffer and used more peak memory, particularly with
 eight workers on 100,000 entries. The existing buffer was retained.
+
+### Parent-rule lookup follow-up
+
+Two Linux x64 probes tested shorter candidate paths for ancestor ignore
+rules. [Rebasing to the immediate parent](evidence/blood-parity/followup-parent-rules/rebased-parent-warm.json)
+slowed both anchored-rule searches. [Passing only basenames to qualifying ancestor rules](evidence/blood-parity/followup-parent-rules/parent-basename-warm.json)
+improved the one-worker basename workload from 19.90 to 18.59 ms, while
+Blood took 14.98 ms. Its eight-worker run and both source-tree runs were
+slower than the existing Kujo build. Both probes passed 96 upstream fd
+comparisons, including output checks before timing. Neither was adopted.
