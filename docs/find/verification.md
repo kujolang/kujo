@@ -1245,3 +1245,12 @@ of 144** rows against Blood bfd, including 69 of 72 warm and 58 of 72
 cold. All output checks passed. The largest cold loss was standalone
 `fd` traversal-only on Kubernetes with eight workers, at 290.623 ms
 versus Blood's 280.943 ms. The production-tree gate failed. [Hosted run](https://github.com/kujolang/kujo/actions/runs/49218000324).
+
+The [ASCII suffix-class trial](evidence/blood-parity/rule-checked-leaves/ascii-suffix/)
+reduced matcher-only time on Intel macOS and passed byte and Unicode
+regex differential tests. On the two-CPU Linux guest's 100,000-entry
+corpus, its standalone probe won all three regex rows against both the
+prior probe and Blood v3, with 20,000 output paths per comparison. The
+smaller Git-source results and the default and extension control rows
+were mixed. Full package measurements use the separate exact revision
+`40a867a2`. [Hosted run](https://github.com/kujolang/kujo/actions/runs/49222568899).

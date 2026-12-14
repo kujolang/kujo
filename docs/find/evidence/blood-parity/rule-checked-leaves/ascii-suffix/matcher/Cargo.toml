@@ -1,0 +1,11 @@
+[package]
+name = "find-suffix-diagnostic"
+version = "0.0.0"
+edition = "2021"
+[dependencies]
+bstr = "=1.14.0"
+regex = "=1.13.1"
+regex-syntax = "=0.8.12"
+[profile.release]
+lto = "fat"
+codegen-units = 1
