@@ -497,7 +497,12 @@ impl NativeCompression {
                     Err(_) => return None,
                 }
                 if used == scratch.input.len() {
-                    return None;
+                    if used > MAX_COMPRESSED_INPUT {
+                        return None;
+                    }
+                    let next = (used * 2).min(MAX_COMPRESSED_INPUT + 1);
+                    scratch.input.try_reserve_exact(next - used).ok()?;
+                    scratch.input.resize(next, 0);
                 }
             }
             let compressed = &scratch.input[..used];
@@ -515,8 +520,14 @@ impl NativeCompression {
                     decoded = Vec::new();
                 }
                 scratch.zstd.as_mut().is_some_and(|context| {
-                    decoded.try_reserve_exact(MAX_OUTPUT).is_ok()
-                        && context.decompress(&mut decoded, compressed).is_ok()
+                    const INITIAL_OUTPUT: usize = 64 * 1024;
+                    // Grow on demand and retain the larger buffer for
+                    // subsequent decodes, up to the existing output limit.
+                    decoded.try_reserve_exact(INITIAL_OUTPUT).is_ok()
+                        && (context.decompress(&mut decoded, compressed).is_ok()
+                            || decoded.capacity() < MAX_OUTPUT
+                                && decoded.try_reserve_exact(MAX_OUTPUT).is_ok()
+                                && context.decompress(&mut decoded, compressed).is_ok())
                 })
             } else {
                 false
@@ -571,7 +582,7 @@ struct CompressionBuffers {
 #[cfg(unix)]
 impl CompressionBuffers {
     fn new() -> Self {
-        Self { input: vec![0; MAX_COMPRESSED_INPUT + 1], zstd: None }
+        Self { input: vec![0; 8 * 1024], zstd: None }
     }
 }
 
@@ -1344,8 +1355,19 @@ mod tests {
         ];
         let trailing_wide = [first.as_slice(), wide.as_slice()].concat();
 
+        let mut state = 17u32;
+        let medium: Vec<u8> = (0..96 * 1024).map(|_| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            (state % 255 + 1) as u8
+        }).collect();
+        let encoded_medium = zstd::stream::encode_all(medium.as_slice(), 1).unwrap();
+        assert!(encoded_medium.len() > 8 * 1024);
+
         for (encoded, expected) in [
             (parts.as_slice(), Some(&b"first\nsecond\n"[..])),
+            (encoded_medium.as_slice(), Some(medium.as_slice())),
             (&parts[..parts.len() - 1], None),
             (binary.as_slice(), None),
             (oversized.as_slice(), None),
