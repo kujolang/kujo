@@ -889,9 +889,12 @@ pub(super) fn scan_count(
         return scan_selection(reader, matcher, options, false, |_| Ok(ControlFlow::Continue(())));
     }
     let anchor = match &matcher.engine {
-        Engine::Literals { matcher: LiteralFinder::Single(finder), .. } => {
-            finder.needle().first().copied().filter(u8::is_ascii_uppercase)
-        }
+        Engine::Literals { matcher: LiteralFinder::Single(finder), .. }
+        | Engine::Regex {
+            prefixes: Some(LiteralFinder::Single(finder)),
+            record_local_count: true,
+            ..
+        } => finder.needle().first().copied().filter(u8::is_ascii_uppercase),
         _ => None,
     };
     let mut stats = ScanStats::default();
@@ -1468,35 +1471,48 @@ mod prefix_tests {
         use std::cell::Cell;
 
         const BLOCK: usize = 16 * 1024;
-        let matcher = Matcher::compile(&["Needle".to_owned()], &PatternOptions::default()).unwrap();
-        for nul in [None, Some(2), Some(2 * BLOCK - 2)] {
-            let mut input = vec![b'x'; 2 * BLOCK + 5];
-            input[0] = b'N';
-            input[BLOCK - 2..BLOCK + 5].copy_from_slice(b"Needle\n");
-            input[2 * BLOCK..].copy_from_slice(b"last\n");
-            if let Some(offset) = nul {
-                input[offset] = 0;
+        for pattern in ["Needle", "Needl[A-Za-z]+"] {
+            let matcher =
+                Matcher::compile(&[pattern.to_owned()], &PatternOptions::default()).unwrap();
+            if pattern.contains('[') {
+                assert!(matches!(
+                    &matcher.engine,
+                    Engine::Regex {
+                        prefixes: Some(LiteralFinder::Single(_)),
+                        record_local_count: true,
+                        ..
+                    }
+                ));
             }
-            let options = ScanOptions::default();
-            let binary = |offset| {
-                BinaryReader::new(
-                    BufReader::with_capacity(BLOCK, input.as_slice()),
-                    BinaryRecords::SplitAtNul,
-                    offset,
-                )
-            };
-            let expected_offset = Cell::new(None);
-            let expected =
-                scan_selection(binary(&expected_offset), &matcher, &options, false, |_| {
-                    Ok(ControlFlow::Continue(()))
-                })
-                .unwrap();
-            let actual_offset = Cell::new(None);
-            let actual = scan_count(binary(&actual_offset), &matcher, &options).unwrap();
-            assert_eq!(actual, expected);
-            assert_eq!(actual.matched_lines, 1);
-            assert_eq!(actual_offset.get(), expected_offset.get());
-            assert_eq!(actual_offset.get(), nul.map(|offset| offset as u64));
+            for nul in [None, Some(2), Some(2 * BLOCK - 2)] {
+                let mut input = vec![b'x'; 2 * BLOCK + 5];
+                input[0] = b'N';
+                input[BLOCK - 2..BLOCK + 5].copy_from_slice(b"Needle\n");
+                input[2 * BLOCK..].copy_from_slice(b"last\n");
+                if let Some(offset) = nul {
+                    input[offset] = 0;
+                }
+                let options = ScanOptions::default();
+                let binary = |offset| {
+                    BinaryReader::new(
+                        BufReader::with_capacity(BLOCK, input.as_slice()),
+                        BinaryRecords::SplitAtNul,
+                        offset,
+                    )
+                };
+                let expected_offset = Cell::new(None);
+                let expected =
+                    scan_selection(binary(&expected_offset), &matcher, &options, false, |_| {
+                        Ok(ControlFlow::Continue(()))
+                    })
+                    .unwrap();
+                let actual_offset = Cell::new(None);
+                let actual = scan_count(binary(&actual_offset), &matcher, &options).unwrap();
+                assert_eq!(actual, expected);
+                assert_eq!(actual.matched_lines, 1);
+                assert_eq!(actual_offset.get(), expected_offset.get());
+                assert_eq!(actual_offset.get(), nul.map(|offset| offset as u64));
+            }
         }
     }
 
