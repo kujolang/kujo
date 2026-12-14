@@ -11,6 +11,7 @@ on:
       - 'modules/search.kujo'
       - 'scripts/native_search_verify.py'
       - 'scripts/native_search_profile.py'
+      - 'scripts/native_search_eof_*'
       - 'src/bin/rg.rs'
       - 'src/interpreter/native_functions/search.rs'
       - 'src/main.rs'
@@ -28,6 +29,7 @@ on:
       - 'modules/search.kujo'
       - 'scripts/native_search_verify.py'
       - 'scripts/native_search_profile.py'
+      - 'scripts/native_search_eof_*'
       - 'src/bin/rg.rs'
       - 'src/interpreter/native_functions/search.rs'
       - 'src/main.rs'
@@ -159,6 +161,27 @@ jobs:
             "$RUNNER_TEMP/kujo-search-release/release/rg" "$bgrep" target/search-profile/current \
             "$RUNNER_TEMP/kujo-before-target/release/rg"
 
+      - name: Compare batched EOF reads with the ordinary reader
+        if: matrix.platform == 'linux-x64'
+        shell: bash
+        run: |
+          if ! pkg-config --exists liburing; then
+            sudo apt-get update -qq
+            sudo apt-get install -y liburing-dev
+          fi
+          experiment="$RUNNER_TEMP/kujo-eof-experiment"
+          mkdir -p "$experiment"
+          cc -O2 -Wall -Wextra -Werror -fPIC -shared scripts/native_search_eof_probe.c \
+            -o "$experiment/probe.so" -luring -ldl -pthread
+          cc -O2 -Wall -Wextra -Werror scripts/native_search_eof_append.c \
+            -o "$experiment/append-test"
+          python3 scripts/native_search_eof_profile.py \
+            "$RUNNER_TEMP/kujo-search-release/release/rg" \
+            "$RUNNER_TEMP/kujo-search-release/release/kujo" \
+            "$RUNNER_TEMP/ripgrep-oracle/target/release/rg" \
+            "$RUNNER_TEMP/bgrep-0.1.7/bgrep" "$(command -v grep)" \
+            "$experiment/probe.so" "$experiment/append-test" target/search-eof-profile
+
       - name: Preserve differential evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -168,5 +191,6 @@ jobs:
             target/native-search-differential.json
             target/native-search-benchmark.json
             target/search-profile/
+            target/search-eof-profile/
           if-no-files-found: ignore
           retention-days: 7

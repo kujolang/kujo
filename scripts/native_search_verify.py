@@ -766,7 +766,10 @@ def benchmark_scenarios(root, env, *, include_rgrep):
     return scenarios, trees, sparse_tree, dense_tree
 
 
-def benchmark(commands, root, env, repeats, warmups):
+def benchmark(commands, root, env, repeats, warmups, *, tool_environment=None):
+    # Supplemental experiments can set child-only instrumentation without
+    # introducing an extra process or changing the standard benchmark.
+    execution_env = {tool: dict(env, **(tool_environment or {}).get(tool, {})) for tool in commands}
     load_start = os.getloadavg() if hasattr(os, "getloadavg") else None
     linux_time = gnu_time_path(env) if sys.platform.startswith("linux") else None
     if linux_time:
@@ -811,7 +814,9 @@ def benchmark(commands, root, env, repeats, warmups):
         bgrep_error = None
         for tool, arguments in tool_args.items():
             try:
-                outputs[tool] = execute(commands[tool], Case(name, arguments, stdin_bytes), REPOSITORY, env)
+                outputs[tool] = execute(
+                    commands[tool], Case(name, arguments, stdin_bytes), REPOSITORY, execution_env[tool],
+                )
             except (OSError, subprocess.TimeoutExpired) as error:
                 if tool != "bgrep":
                     raise
@@ -877,7 +882,9 @@ def benchmark(commands, root, env, repeats, warmups):
         for iteration in range(warmups + repeats):
             rng.shuffle(tools)
             for tool in tools:
-                sample = measure(commands[tool], tool_args[tool], stdin_path, env, stdout_path)
+                sample = measure(
+                    commands[tool], tool_args[tool], stdin_path, execution_env[tool], stdout_path,
+                )
                 if sample["exit_status"] != oracle.returncode or stdout_path.stat().st_size != len(oracle.stdout):
                     raise RuntimeError(f"{tool}: result changed during timing: {name}")
                 if iteration >= warmups:
@@ -886,7 +893,7 @@ def benchmark(commands, root, env, repeats, warmups):
             for tool, samples in timings.items():
                 for sample in samples:
                     rss, reason = measure_linux_rss(
-                        linux_time, commands[tool], tool_args[tool], stdin_path, env,
+                        linux_time, commands[tool], tool_args[tool], stdin_path, execution_env[tool],
                         root / "peak-rss-kib.txt", oracle.returncode, stdout_path,
                     )
                     if reason:
