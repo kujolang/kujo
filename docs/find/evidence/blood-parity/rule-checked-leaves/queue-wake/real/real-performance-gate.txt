@@ -1,0 +1,25 @@
+evidence/real-warm.json: 72/72 Kujo medians strictly below Blood bfd
+evidence/real-cold.json: 49/72 Kujo medians strictly below Blood bfd
+  linux-6.12 / default / 1 workers: kujo_fd 791.803 ms, Blood bfd 791.098 ms
+  linux-6.12 / sorted / 1 workers: kujo_fd 798.607 ms, Blood bfd 796.040 ms
+  linux-6.12 / all / 8 workers: kujo 318.384 ms, Blood bfd 314.504 ms
+  linux-6.12 / extension / 8 workers: kujo 317.298 ms, Blood bfd 313.000 ms
+  linux-6.12 / extension / 8 workers: kujo_fd 314.226 ms, Blood bfd 313.000 ms
+  linux-6.12 / regex / 8 workers: kujo_fd 318.679 ms, Blood bfd 317.247 ms
+  linux-6.12 / metadata / 8 workers: kujo 329.559 ms, Blood bfd 327.151 ms
+  linux-6.12 / metadata / 8 workers: kujo_fd 332.974 ms, Blood bfd 327.151 ms
+  kubernetes-v1.32.0 / default / 1 workers: kujo_fd 657.603 ms, Blood bfd 650.217 ms
+  kubernetes-v1.32.0 / all / 1 workers: kujo 632.196 ms, Blood bfd 626.093 ms
+  kubernetes-v1.32.0 / all / 1 workers: kujo_fd 636.793 ms, Blood bfd 626.093 ms
+  kubernetes-v1.32.0 / extension / 1 workers: kujo 624.027 ms, Blood bfd 620.698 ms
+  kubernetes-v1.32.0 / extension / 1 workers: kujo_fd 621.110 ms, Blood bfd 620.698 ms
+  kubernetes-v1.32.0 / regex / 1 workers: kujo 624.640 ms, Blood bfd 623.945 ms
+  kubernetes-v1.32.0 / sorted / 1 workers: kujo 647.163 ms, Blood bfd 642.055 ms
+  kubernetes-v1.32.0 / sorted / 1 workers: kujo_fd 647.517 ms, Blood bfd 642.055 ms
+  kubernetes-v1.32.0 / default / 8 workers: kujo 259.741 ms, Blood bfd 250.344 ms
+  kubernetes-v1.32.0 / default / 8 workers: kujo_fd 258.139 ms, Blood bfd 250.344 ms
+  kubernetes-v1.32.0 / all / 8 workers: kujo 267.143 ms, Blood bfd 257.178 ms
+  kubernetes-v1.32.0 / all / 8 workers: kujo_fd 267.446 ms, Blood bfd 257.178 ms
+  kubernetes-v1.32.0 / extension / 8 workers: kujo 260.303 ms, Blood bfd 258.981 ms
+  kubernetes-v1.32.0 / extension / 8 workers: kujo_fd 260.321 ms, Blood bfd 258.981 ms
+  kubernetes-v1.32.0 / regex / 8 workers: kujo 271.842 ms, Blood bfd 268.639 ms

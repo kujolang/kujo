@@ -1,0 +1,1154 @@
+[
+  {
+    "name": "default ignore precedence",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "default ignore precedence",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "ignore disabled",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "ignore disabled",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "VCS ignore disabled",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "VCS ignore disabled",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "hidden",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "hidden",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "unrestricted",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "unrestricted",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "regex smart case",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "regex smart case",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "regex smart case uppercase",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "regex smart case uppercase",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "regex class smart case",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "regex class smart case",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "regex escaped uppercase token",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "regex escaped uppercase token",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "case-insensitive",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "case-insensitive",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "case-sensitive",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "case-sensitive",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "glob",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "glob",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "glob full path",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "glob full path",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "fixed",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "fixed",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "pattern conjunction",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "pattern conjunction",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "raw byte name",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "raw byte name",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "newline name",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "newline name",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "files",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "files",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "directories",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "directories",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "mixed types",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "mixed types",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "empty",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "empty",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "executables",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "executables",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "executable files and dirs",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "executable files and dirs",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "executable regular files",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "executable regular files",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "empty entries and link filter",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "empty entries and link filter",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "symlinks",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "symlinks",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "followed symlink types",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "followed symlink types",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "followed directory links",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "followed directory links",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "hidden extension-only path",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "hidden extension-only path",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "one-file-system",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "one-file-system",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "extensions",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "extensions",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "Unicode extensions",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "Unicode extensions",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "max depth",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "max depth",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "min depth",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "min depth",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "exact depth",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "exact depth",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "size exact",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "size exact",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "size upper/lower",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "size upper/lower",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "changed within",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "changed within",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "changed before",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "changed before",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "absolute paths",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "absolute paths",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "forced stripped prefix",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "forced stripped prefix",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "full paths",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "full paths",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "exclude anchored",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "exclude anchored",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "exclude within root",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "exclude within root",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "multiple roots",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "multiple roots",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "mixed path roots",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "mixed path roots",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "early stop with unique match",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "early stop with unique match",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "no match",
+    "threads": 1,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "no match",
+    "threads": 1,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "default ignore precedence",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "default ignore precedence",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "ignore disabled",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "ignore disabled",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "VCS ignore disabled",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "VCS ignore disabled",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "hidden",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "hidden",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "unrestricted",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "unrestricted",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "regex smart case",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "regex smart case",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "regex smart case uppercase",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "regex smart case uppercase",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "regex class smart case",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "regex class smart case",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "regex escaped uppercase token",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "regex escaped uppercase token",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "case-insensitive",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "case-insensitive",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "case-sensitive",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "case-sensitive",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "glob",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "glob",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "glob full path",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "glob full path",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "fixed",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "fixed",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "pattern conjunction",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "pattern conjunction",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "raw byte name",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "raw byte name",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "newline name",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "newline name",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "files",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "files",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "directories",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "directories",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "mixed types",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "mixed types",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "empty",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "empty",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "executables",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "executables",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "executable files and dirs",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "executable files and dirs",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "executable regular files",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "executable regular files",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "empty entries and link filter",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "empty entries and link filter",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "symlinks",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "symlinks",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "followed symlink types",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "followed symlink types",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "followed directory links",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "followed directory links",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "hidden extension-only path",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "hidden extension-only path",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "one-file-system",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "one-file-system",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "extensions",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "extensions",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "Unicode extensions",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "Unicode extensions",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "max depth",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "max depth",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "min depth",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "min depth",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "exact depth",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "exact depth",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "size exact",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "size exact",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "size upper/lower",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "size upper/lower",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "changed within",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "changed within",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "changed before",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "changed before",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "absolute paths",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "absolute paths",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "forced stripped prefix",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "forced stripped prefix",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "full paths",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "full paths",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "exclude anchored",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "exclude anchored",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "exclude within root",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "exclude within root",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "multiple roots",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "multiple roots",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "mixed path roots",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "mixed path roots",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "early stop with unique match",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "early stop with unique match",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  },
+  {
+    "name": "no match",
+    "threads": 4,
+    "tool": "kujo",
+    "pass": true
+  },
+  {
+    "name": "no match",
+    "threads": 4,
+    "tool": "kujo_fd",
+    "pass": true
+  }
+]

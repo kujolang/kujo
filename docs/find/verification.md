@@ -1207,3 +1207,11 @@ won nine of 18 paired local rows against the large-batch candidate.
 The cutoff test confirmed that matching descendants still reached the
 visitor through the serial frontier. The selected trial retains the
 existing callback behavior.
+
+The [four-job wake package on production trees](evidence/blood-parity/rule-checked-leaves/queue-wake/real/)
+swept all 72 warm comparisons and won 49 of 72 cold comparisons.
+The [larger wake-batch package](evidence/blood-parity/rule-checked-leaves/queue-wake/wide-batch/hosted/)
+won 147 of 160 synthetic comparisons, with 70 of 72 warm, 61 of 72 cold
+and all 16 million-entry wins. It passed 192 fd comparisons and verified
+all four Eval checks and their nine-file manifest. The strict gates remain
+open.
