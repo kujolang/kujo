@@ -81,9 +81,9 @@ The earlier launcher layout reports for that source change stay in the
 trial history below.
 
 Use the same pinned tree for the native, fd, bfd and platform find commands.
-The supplemental Linux bundle job also measures the kernel 6.12 release
-archive and the Kubernetes v1.32.0 Git checkout in warm and cold runs.
-The workflow pins the kernel archive checksum and the Kubernetes commit.
+The ordinary release qualification measures the kernel 6.12 release archive
+and the Kubernetes v1.32.0 Git checkout in warm and cold runs. The workflow
+pins the kernel archive checksum and the Kubernetes commit.
 The harness verifies output before accepting timings, retains mismatches,
 alternates comparator order, and saves wall time, per-process CPU time, peak
 RSS, throughput, output hashes and binary sizes. Use `--baseline-kujo`
@@ -1441,3 +1441,30 @@ The VM's complete JSON workload improved from 17.873 to 13.579 ms and
 the interpreter's from 18.694 to 14.037 ms. Output parity and both
 matrix-completeness checks passed. Both strict speed gates failed.
 [Hosted release run](https://github.com/kujolang/kujo/actions/runs/49305785705).
+
+The [ordinary suffix candidate at `08c3fdd5`](evidence/ordinary-runtime/suffix-release/)
+won 55 of 160 synthetic and 80 of 144 production comparisons against
+Blood. Its paired prior release won 56 and 89 on the same host. The
+candidate passed output verification and both completeness checks.
+Counts in the table use the strict median wall-clock comparison.
+
+| Workload group | `kujo find` wins | Kujo `fd` wins | Paired prior Kujo wins, combined |
+| --- | ---: | ---: | ---: |
+| Synthetic warm | 5/36 | 20/36 | 24/72 |
+| Synthetic cold | 1/36 | 13/36 | 16/72 |
+| Million-entry warm | 8/8 | 8/8 | 16/16 |
+| Linux and Kubernetes warm | 26/36 | 28/36 | 54/72 |
+| Linux and Kubernetes cold | 10/36 | 16/36 | 35/72 |
+
+For warm one-worker startup on the Kujo source fixture, `kujo find`
+took 2.224 ms, Kujo `fd` took 0.923 ms and Blood took 0.847 ms. The cold
+medians were 16.557 ms, 7.796 ms and 7.578 ms. In the byte-verified
+`std.find` collection and JSON workload, the VM median fell from 17.025
+to 13.140 ms and the interpreter median fell from 17.327 to 13.381 ms.
+Full release `kujo` shrank by 124,160 bytes against the paired baseline.
+
+Linux passed 22 Find, 23 grep, two regex, two JSON, five date, one
+builtin registry, and 192 upstream fd comparisons. The Windows x64 job
+passed 16 runtime contracts at the same revision, including confined
+directory replacement. Both strict speed gates failed.
+[Hosted release run](https://github.com/kujolang/kujo/actions/runs/49308081128).
