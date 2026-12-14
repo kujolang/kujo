@@ -16,9 +16,9 @@ use encoding_rs::Encoding;
 use encoding_rs_io::DecodeReaderBytesBuilder;
 use ignore::overrides::{Override, OverrideBuilder};
 
-const BUFFER_CAPACITY: usize = 64 * 1024;
+pub(super) const BUFFER_CAPACITY: usize = 64 * 1024;
 const SMALL_FILE_READ_AHEAD: usize = 8 * 1024;
-const BOM_PROBE: usize = 3;
+pub(super) const BOM_PROBE: usize = 3;
 #[cfg(unix)]
 const MAX_COMPRESSED_INPUT: usize = 256 * 1024;
 
@@ -83,6 +83,10 @@ pub(super) fn with_cli_reader<T>(
     preserve_binary_probe: bool,
     scan: impl CliScan<T>,
 ) -> io::Result<T> {
+    #[cfg(all(target_os = "linux", feature = "search-worker-eof"))]
+    if let SearchInput::Positioned(reader) = input {
+        return scan.scan(reader);
+    }
     #[cfg(unix)]
     if max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
         if let SearchInput::Decoded(decoded) = input {
@@ -159,7 +163,7 @@ impl<R: Read> BufRead for BorrowedReader<'_, R> {
 
 /// Share the first validated file read between BOM detection and scanning.
 #[cfg(unix)]
-struct AutoFileReader<'a> {
+pub(super) struct AutoFileReader<'a> {
     file: &'a File,
     buffer: &'a mut [u8],
     start: usize,
@@ -192,7 +196,7 @@ impl<'a> AutoFileReader<'a> {
         Some(Self { file, buffer, start: 0, end, prefetched: count, offset: count as u64 })
     }
 
-    fn read_at(file: &File, buffer: &mut [u8], offset: u64) -> io::Result<usize> {
+    pub(super) fn read_at(file: &File, buffer: &mut [u8], offset: u64) -> io::Result<usize> {
         use std::os::unix::fs::FileExt;
 
         loop {
@@ -780,6 +784,8 @@ pub(super) fn resolve_program(program: &OsStr) -> io::Result<std::path::PathBuf>
 /// Preserve an explicit completion boundary through decoding and search.
 pub(super) enum SearchInput<'a> {
     Plain(Box<dyn Read + 'a>),
+    #[cfg(all(target_os = "linux", feature = "search-worker-eof"))]
+    Positioned(&'a mut dyn BufRead),
     #[cfg(unix)]
     Decoded(DecodedFile),
     File(File),
@@ -855,6 +861,8 @@ impl SearchInput<'_> {
             | Self::ReadAhead(_) => Ok(()),
             #[cfg(unix)]
             Self::Decoded(_) => Ok(()),
+            #[cfg(all(target_os = "linux", feature = "search-worker-eof"))]
+            Self::Positioned(_) => Ok(()),
             Self::Transform(process) => process.close(false),
         }
     }
@@ -877,6 +885,8 @@ impl Read for SearchInput<'_> {
         }
         match self {
             Self::Plain(reader) => reader.read(output),
+            #[cfg(all(target_os = "linux", feature = "search-worker-eof"))]
+            Self::Positioned(reader) => reader.read(output),
             #[cfg(unix)]
             Self::Decoded(decoded) => decoded.0.read(output),
             Self::File(file) | Self::SmallFile(file) | Self::AutoFile(file) => file.read(output),
@@ -1382,12 +1392,14 @@ mod tests {
         let trailing_wide = [first.as_slice(), wide.as_slice()].concat();
 
         let mut state = 17u32;
-        let medium: Vec<u8> = (0..96 * 1024).map(|_| {
-            state ^= state << 13;
-            state ^= state >> 17;
-            state ^= state << 5;
-            (state % 255 + 1) as u8
-        }).collect();
+        let medium: Vec<u8> = (0..96 * 1024)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 17;
+                state ^= state << 5;
+                (state % 255 + 1) as u8
+            })
+            .collect();
         let encoded_medium = zstd::stream::encode_all(medium.as_slice(), 1).unwrap();
         assert!(encoded_medium.len() > 8 * 1024);
 

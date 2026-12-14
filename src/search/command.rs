@@ -32,6 +32,10 @@ use super::{
     presentation::{self, Hyperlink},
 };
 
+#[cfg(all(target_os = "linux", feature = "search-worker-eof"))]
+#[path = "worker_eof.rs"]
+mod worker_eof;
+
 const OUTPUT_BUFFER_CAPACITY: usize = 64 * 1024;
 const HELP: &str = include_str!("help.txt");
 const PARALLEL_OUTPUT_MEMORY: usize = 16 * 1024 * 1024;
@@ -664,6 +668,8 @@ fn search_parallel_tree(
         stopped: AtomicBool::new(false),
     };
     let output = &sink;
+    #[cfg(all(target_os = "linux", feature = "search-worker-eof"))]
+    let batch_eof = worker_eof::enabled(search);
     let walked = walk_parallel(
         &config.roots,
         walk_options,
@@ -672,6 +678,8 @@ fn search_parallel_tree(
         || {
             let mut publisher = TreePublisher { sink: output, output: TreeOutput::default() };
             let mut spool = FileOutput::new(memory_limit);
+            #[cfg(all(target_os = "linux", feature = "search-worker-eof"))]
+            let mut eof = batch_eof.then(|| worker_eof::Batch::new(search, output, memory_limit));
             move |result| {
                 let mut file = match result {
                     Ok(file) => file,
@@ -683,6 +691,10 @@ fn search_parallel_tree(
                     }
                 };
                 normalize_implicit_path(&mut file, implicit_root);
+                #[cfg(all(target_os = "linux", feature = "search-worker-eof"))]
+                if let Some(eof) = &mut eof {
+                    return eof.scan(file);
+                }
                 if config.action == Action::Search && config.output == Output::Normal {
                     let outcome = search.file(&file, &mut spool).and_then(|report| {
                         spool.flush()?;
@@ -1128,7 +1140,7 @@ fn search_file(
         return Ok(Outcome::default());
     }
     let start = (config.stats || config.output == Output::Json).then(Instant::now);
-    let (mut source, mapped_layout) = if file.stdin {
+    let (source, mapped_layout) = if file.stdin {
         (input::SearchInput::Plain(Box::new(io::stdin().lock())), false)
     } else {
         let allow_read_ahead = (cfg!(unix) || !file.explicit)
@@ -1136,6 +1148,20 @@ fn search_file(
             && matches!(config.encoding.as_deref(), None | Some("auto"));
         inputs.open(&file.path, allow_read_ahead)?
     };
+    search_source(file, config, format, matcher, out, source, mapped_layout, start)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn search_source(
+    file: &SearchFile,
+    config: &Config,
+    format: Format,
+    matcher: &Matcher,
+    out: &mut impl RecordWrite,
+    mut source: input::SearchInput<'_>,
+    mapped_layout: bool,
+    start: Option<Instant>,
+) -> io::Result<Outcome> {
     if matches!(config.output, Output::FilesWithMatches | Output::FilesWithoutMatch)
         && !config.stats
         && !config.invert
