@@ -1304,3 +1304,9 @@ on `codex/native-find-paired-qualification`. Supply both previous bundle
 run IDs using `pair_candidate_run` and `pair_baseline_run`. The workflow
 verifies each archive against its own measurement checksums before
 running the benchmarks.
+
+The [suffix trial on pinned Linux and Kubernetes sources](evidence/blood-parity/rule-checked-leaves/ascii-suffix/hosted-real/)
+used the exact package from its hosted synthetic run. It won 70 of 72
+warm and 49 of 72 cold comparisons. Both warm losses were one-worker
+Kubernetes extension discovery. All output checks passed. The strict
+gate failed, so the suffix change remains on its trial branch. [Hosted run](https://github.com/kujolang/kujo/actions/runs/49222568899).
