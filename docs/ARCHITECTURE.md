@@ -215,7 +215,13 @@ implementation for parent rules, filtering, symlink detection, and scheduling.
 Find's streaming mode reads entries incrementally, processes ordinary files
 in the worker, and uses bounded per-worker work queues with inline descent
 when a queue fills. On Linux the walker uses native directory records and
-reuses leaf path storage for plain CLI output. Eligible serial CLI searches
+reuses leaf path storage for plain CLI output. Eligible single-root searches
+begin on the caller and start peers while the current directory is still
+being read as soon as the work queue contains multiple directories. A
+bounded prefix also starts peers on deeper searches with a narrow frontier.
+Prepared ignore rules retain precedence across directories. Scopes compiled
+entirely from basename rules match the borrowed filename bytes. Eligible serial
+CLI searches
 switch to the existing serial iterator at the streaming depth boundary,
 carrying inherited ignore rules and full depth. This keeps deeper paths
 discoverable. CLI workers write bounded chunks of complete records. Bounded
