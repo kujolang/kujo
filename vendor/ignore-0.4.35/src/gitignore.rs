@@ -319,6 +319,9 @@ impl Gitignore {
 
 fn trim_trailing_unescaped_spaces(line: &str) -> &str {
     let bytes = line.as_bytes();
+    if bytes.last() != Some(&b' ') {
+        return line;
+    }
     let mut last_space = None;
     let mut i = 0;
     while i < bytes.len() {
@@ -776,6 +779,13 @@ fn parse_excludes_file(data: &[u8]) -> Option<PathBuf> {
 
     use regex_automata::{meta::Regex, util::syntax};
 
+    const KEY: &[u8] = b"excludesfile";
+    if !memchr::memchr2_iter(b'e', b'E', data).any(|start| {
+        data[start..].get(..KEY.len()).is_some_and(|key| key.eq_ignore_ascii_case(KEY))
+    }) {
+        return None;
+    }
+
     // N.B. This is the lazy approach, and isn't technically correct, but
     // probably works in more circumstances. I guess we would ideally have
     // a full INI parser. Yuck.
@@ -1067,7 +1077,7 @@ mod tests {
 
     #[test]
     fn parse_excludes_file1() {
-        let data = bytes("[core]\nexcludesFile = /foo/bar");
+        let data = bytes("[core]\n\tExCLuDeSFiLe = /foo/bar");
         let got = super::parse_excludes_file(&data).unwrap();
         assert_eq!(path_string(got), "/foo/bar");
     }

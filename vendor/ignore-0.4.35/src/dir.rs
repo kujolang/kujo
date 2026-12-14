@@ -490,14 +490,21 @@ impl Ignore {
     ) -> (IgnoreInner, Option<Error>) {
         let check_vcs_dir = self.inner.opts.require_git
             && (self.inner.opts.git_ignore || self.inner.opts.git_exclude);
-        let git_type = if (check_vcs_dir || self.inner.opts.git_exclude)
+        let git_metadata = if (check_vcs_dir || self.inner.opts.git_exclude)
             && ignore_files_list.is_none_or(|i| i.has_git_dir)
         {
-            dir.join(".git").metadata().ok().map(|md| md.file_type())
+            Some(dir.join(".git").metadata())
         } else {
             None
         };
+        let git_type = git_metadata.as_ref().and_then(|metadata| {
+            metadata.as_ref().ok().map(|md| md.file_type())
+        });
+        let git_missing = matches!(git_metadata, Some(Err(err)) if matches!(
+            err.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+        ));
         let has_jj = check_vcs_dir
+            && git_type.is_none()
             && ignore_files_list.is_none_or(|i| i.has_jj_dir)
             && dir.join(".jj").exists();
         let has_git = check_vcs_dir && (git_type.is_some() || has_jj);
@@ -524,11 +531,13 @@ impl Ignore {
             if custom_ignore_names.is_empty() {
                 Gitignore::empty()
             } else {
-                let (m, err) = create_gitignore(
+                let (m, err) = create_gitignore_with_scope(
                     &dir,
                     &dir,
                     &custom_ignore_names,
                     self.inner.opts.ignore_case_insensitive,
+                    None,
+                    ignore_files_list.is_some(),
                 );
                 errs.maybe_push(err);
                 m
@@ -539,11 +548,13 @@ impl Ignore {
         {
             Gitignore::empty()
         } else {
-            let (m, err) = create_gitignore(
+            let (m, err) = create_gitignore_with_scope(
                 &dir,
                 &dir,
                 &[".ignore"],
                 self.inner.opts.ignore_case_insensitive,
+                None,
+                ignore_files_list.is_some(),
             );
             errs.maybe_push(err);
             m
@@ -559,12 +570,14 @@ impl Ignore {
                 &[".gitignore"],
                 self.inner.opts.ignore_case_insensitive,
                 scoped_gitignore,
+                ignore_files_list.is_some(),
             );
             errs.maybe_push(err);
             m
         };
 
         let gi_exclude_matcher = if !self.inner.opts.git_exclude
+            || git_missing
             || !ignore_files_list.is_none_or(|i| i.has_git_dir)
         {
             Gitignore::empty()
@@ -1182,7 +1195,7 @@ pub(crate) fn create_gitignore<T: AsRef<OsStr>>(
     names: &[T],
     case_insensitive: bool,
 ) -> (Gitignore, Option<Error>) {
-    create_gitignore_with_scope(dir, dir_for_ignorefile, names, case_insensitive, None)
+    create_gitignore_with_scope(dir, dir_for_ignorefile, names, case_insensitive, None, false)
 }
 
 fn create_gitignore_with_scope<T: AsRef<OsStr>>(
@@ -1191,6 +1204,7 @@ fn create_gitignore_with_scope<T: AsRef<OsStr>>(
     names: &[T],
     case_insensitive: bool,
     scope: Option<&str>,
+    known_present: bool,
 ) -> (Gitignore, Option<Error>) {
     let mut builder = GitignoreBuilder::new(dir);
     let mut errs = PartialErrorBuilder::default();
@@ -1209,7 +1223,7 @@ fn create_gitignore_with_scope<T: AsRef<OsStr>>(
         // makes sense on Windows.
         //
         // For more details: https://github.com/BurntSushi/ripgrep/pull/1381
-        if cfg!(windows) || gipath.exists() {
+        if known_present || cfg!(windows) || gipath.exists() {
             errs.maybe_push_ignore_io(builder.add_scoped(&gipath, scope));
         }
     }
