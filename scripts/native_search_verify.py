@@ -445,7 +445,7 @@ def generated_cases():
 def base_environment(root):
     env = os.environ.copy()
     for key in list(env):
-        if key.startswith(("RIPGREP_", "BGREP_", "GIT_CONFIG_")) or key in ("NO_COLOR", "GREP_COLORS"):
+        if key.startswith(("RIPGREP_", "BGREP_", "GIT_CONFIG_")) or key in ("NO_COLOR", "GREP_COLORS", "KUJO_EXPERIMENT_WORKER_EOF"):
             env.pop(key)
     env.update(
         HOME=str(root), USERPROFILE=str(root), XDG_CONFIG_HOME=str(root),
@@ -541,16 +541,17 @@ def execute(command, case, root, env):
     )
 
 
-def differential(commands, root, env):
+def differential(commands, root, env, *, tool_environment=None):
     write_fixture(root)
     results = []
+    execution_env = {tool: dict(env, **(tool_environment or {}).get(tool, {})) for tool in commands}
     platform_cases, skips = additional_cases(root)
     for case in examples() + platform_cases + generated_cases():
         absent = [name for name in case.requires if not shutil.which(name, path=env.get("PATH"))]
         if absent:
             skips.append({"case": case.name, "reason": "missing optional decoder: " + ", ".join(absent)})
             continue
-        runs = {name: execute(command, case, root, env) for name, command in commands.items()}
+        runs = {name: execute(command, case, root, execution_env[name]) for name, command in commands.items()}
         differences = {
             "kujo_grep_vs_upstream": compare(case, runs["upstream"], runs["kujo_grep"]),
             "kujo_rg_vs_upstream": compare(case, runs["upstream"], runs["kujo_rg"]),
@@ -959,6 +960,7 @@ def main():
     parser.add_argument("--repeat", type=int, default=9)
     parser.add_argument("--warmup", type=int, default=2)
     parser.add_argument("--candidate-profile", default="unspecified", help="record candidate build flags/profile")
+    parser.add_argument("--worker-eof", action="store_true", help="enable the worker EOF experiment for candidate Kujo commands")
     options = parser.parse_args()
     if options.repeat < 1 or options.warmup < 0:
         parser.error("--repeat must be positive and --warmup must be nonnegative")
@@ -984,6 +986,7 @@ def main():
     for name, path, arguments in optional_tools:
         if path is not None:
             commands[name] = [str(path.absolute()), *arguments]
+    overlay = {name: {"KUJO_EXPERIMENT_WORKER_EOF": "1"} for name in ("kujo_rg", "kujo_grep")} if options.worker_eof else {}
     rgrep_version = None
     bgrep = None
     with tempfile.TemporaryDirectory(prefix="kujo-native-search-") as directory:
@@ -1006,14 +1009,14 @@ def main():
             bgrep_version = subprocess.check_output([*commands["bgrep"], "--version"], env=env, text=True)
             bgrep = {"version": bgrep_version, "sha256": hashlib.sha256(options.bgrep.read_bytes()).hexdigest()}
         if options.mode == "benchmark":
-            report = benchmark(commands, fixtures, env, options.repeat, options.warmup)
+            report = benchmark(commands, fixtures, env, options.repeat, options.warmup, tool_environment=overlay)
         else:
-            report = differential(commands, fixtures, env)
+            report = differential(commands, fixtures, env, tool_environment=overlay)
     metadata = {
         "kujo_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=REPOSITORY, text=True).strip(),
         "kujo_worktree_clean": not subprocess.check_output(["git", "status", "--porcelain"], cwd=REPOSITORY),
         "upstream_version": version.decode(), "rgrep_version": rgrep_version, "bgrep": bgrep,
-        "candidate_profile": options.candidate_profile,
+        "candidate_profile": options.candidate_profile, "tool_environment": overlay,
         "platform": platform.platform(), "machine": platform.machine(),
         "hardware": host_details(), "commands": commands,
         "python": platform.python_version(),
