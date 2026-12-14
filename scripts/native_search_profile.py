@@ -13,10 +13,10 @@ import sys
 import tempfile
 import time
 
-from native_search_verify import corpus, measure
+from native_search_verify import base_environment, benchmark_scenarios, corpus, measure
 
 
-def run(command, destination, *, trace=None, stdin_path=os.devnull, status=0):
+def run(command, destination, *, trace=None, stdin_path=os.devnull, status=0, env=None):
     call = command
     if trace is not None:
         call = ["strace", "-qq", "-f", "-c", "-o", str(trace), "--", *command]
@@ -24,7 +24,7 @@ def run(command, destination, *, trace=None, stdin_path=os.devnull, status=0):
         started = time.perf_counter_ns()
         result = subprocess.run(
             call, stdin=stdin, stdout=out, stderr=subprocess.PIPE,
-            timeout=30, check=False,
+            timeout=30, check=False, env=env,
         )
         elapsed = time.perf_counter_ns() - started
     if result.returncode != status or result.stderr:
@@ -41,10 +41,62 @@ def main():
         startup_file = sorted(tree.glob("scope-*/*.txt"))[0]
         profile(binaries, output, startup_file, stdin_file)
         if comparison:
-            stdout_control(
-                {"prior-kujo-rg": comparison[0].resolve(), **binaries},
-                output, stdin_file, Path(temp),
-            )
+            compared = {"prior-kujo-rg": comparison[0].resolve(), **binaries}
+            stdout_control(compared, output, stdin_file, Path(temp))
+            with tempfile.TemporaryDirectory(prefix="kujo-search-losses-") as losses:
+                profile_losses(compared, output, Path(losses))
+
+
+# Workloads where Blood led on the previous qualified same-runner comparison.
+PREVIOUS_LOSSES = {
+    "large-literal", "tree-one-thread", "tree-four-threads",
+    "tree-sparse-one-thread", "tree-sparse-file-list", "repo-fn-output",
+    "repo-fn-file-list", "tree-compressed-zstd", "source-tree-file-list",
+}
+
+
+def profile_losses(binaries, output, scratch):
+    home = scratch / "home"
+    home.mkdir()
+    env = base_environment(home)
+    workloads, *_ = benchmark_scenarios(scratch, env, include_rgrep=True)
+    rng = random.Random(401)
+    result = {}
+    stdout = scratch / "loss.stdout"
+    for name, args, stdin_path, _, _ in workloads:
+        if name not in PREVIOUS_LOSSES:
+            continue
+        expected = None
+        output_bytes = 0
+        for label, tool in binaries.items():
+            trace = output / f"loss-{name}-{label}.strace.txt"
+            run([tool, *args], stdout, trace=trace, stdin_path=stdin_path, env=env)
+            records = stdout.read_bytes()
+            output_bytes = len(records)
+            if name != "large-literal":
+                records = b"".join(sorted(records.splitlines(keepends=True)))
+            digest = hashlib.sha256(records).hexdigest()
+            if expected is not None and digest != expected:
+                raise RuntimeError(f"prior loss {name}: output differs for {label}")
+            expected = digest
+        samples = {name: [] for name in binaries}
+        order = list(binaries.items())
+        for repetition in range(13):
+            rng.shuffle(order)
+            for label, tool in order:
+                sample = measure([str(tool)], args, stdin_path, env, stdout)
+                if sample["exit_status"] != 0 or stdout.stat().st_size != output_bytes:
+                    raise RuntimeError(f"prior loss {name}: timed result differs for {label}")
+                if repetition >= 2:
+                    samples[label].append(sample)
+        result[name] = {
+            "record_sha256": expected,
+            "output_bytes": output_bytes,
+            "samples": samples,
+        }
+    if result.keys() != PREVIOUS_LOSSES:
+        raise RuntimeError(f"missing prior loss workloads: {PREVIOUS_LOSSES - result.keys()}")
+    (output / "losses.json").write_text(json.dumps(result, indent=2) + "\n")
 
 
 def stdout_control(binaries, output, source, scratch):

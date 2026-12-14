@@ -675,23 +675,10 @@ def measure_linux_rss(gnu_time, command, args, stdin_path, env, report_path, exp
         return None, f"GNU time peak RSS unavailable ({type(error).__name__})"
 
 
-def benchmark(commands, root, env, repeats, warmups):
-    load_start = os.getloadavg() if hasattr(os, "getloadavg") else None
-    linux_time = gnu_time_path(env) if sys.platform.startswith("linux") else None
-    if linux_time:
-        rss_method = {"method": "gnu-time", "executable": linux_time, "separate_trials": True}
-    elif sys.platform == "darwin" and hasattr(os, "wait4") and hasattr(os, "posix_spawn"):
-        rss_method = {"method": "darwin-wait4", "separate_trials": False}
-    else:
-        reason = (
-            "GNU time not available on PATH" if sys.platform.startswith("linux")
-            else "no supported peak RSS collector on this platform"
-        )
-        rss_method = {"method": "unavailable", "reason": reason}
+def benchmark_scenarios(root, env, *, include_rgrep):
     trees, big = corpus(root)
     files = sorted(trees.glob("scope-*/*.txt"))
     source_bytes = sum(path.stat().st_size for path in files)
-    repo = str(REPOSITORY)
     dense_tree = root / "dense-tree"
     dense_tree.mkdir()
     dense_bytes = b"another ordinary source line with several ASCII words\n" * 16_000
@@ -774,8 +761,27 @@ def benchmark(commands, root, env, repeats, warmups):
             ("-j1", "-F", "-f", str(pattern_file), str(pattern_sample)),
             os.devnull, pattern_sample.stat().st_size, 1,
         ))
-    if "rgrep" in commands:
+    if include_rgrep:
         scenarios.append(("source-tree-file-list", ("-j1", "-Fl", "--no-ignore", "--hidden", "-g*.rs", "TODO", str(REPOSITORY / "src")), os.devnull, None, None))
+    return scenarios, trees, sparse_tree, dense_tree
+
+
+def benchmark(commands, root, env, repeats, warmups):
+    load_start = os.getloadavg() if hasattr(os, "getloadavg") else None
+    linux_time = gnu_time_path(env) if sys.platform.startswith("linux") else None
+    if linux_time:
+        rss_method = {"method": "gnu-time", "executable": linux_time, "separate_trials": True}
+    elif sys.platform == "darwin" and hasattr(os, "wait4") and hasattr(os, "posix_spawn"):
+        rss_method = {"method": "darwin-wait4", "separate_trials": False}
+    else:
+        reason = (
+            "GNU time not available on PATH" if sys.platform.startswith("linux")
+            else "no supported peak RSS collector on this platform"
+        )
+        rss_method = {"method": "unavailable", "reason": reason}
+    scenarios, trees, sparse_tree, dense_tree = benchmark_scenarios(
+        root, env, include_rgrep="rgrep" in commands,
+    )
     results = []
     stdout_path = root / "benchmark.stdout"
     rng = random.Random(20261211)
