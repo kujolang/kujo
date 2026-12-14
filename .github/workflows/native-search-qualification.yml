@@ -7,6 +7,10 @@ on:
         description: Profile experimental Linux EOF batching
         type: boolean
         default: false
+      worker_eof:
+        description: Verify and benchmark worker-owned Linux EOF batching
+        type: boolean
+        default: false
   push:
     branches: [codex/native-search]
     paths:
@@ -69,7 +73,7 @@ jobs:
       CARGO_INCREMENTAL: '0'
       CARGO_PROFILE_DEV_DEBUG: '0'
       PCRE2_SYS_STATIC: '1'
-      SEARCH_WORKER_EOF: ${{ matrix.platform == 'linux-x64' && '1' || '0' }}
+      SEARCH_WORKER_EOF: ${{ matrix.platform == 'linux-x64' && github.event_name == 'workflow_dispatch' && inputs.worker_eof && '1' || '0' }}
     steps:
       - name: Check out Kujo
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
