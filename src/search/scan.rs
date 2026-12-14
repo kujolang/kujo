@@ -993,7 +993,7 @@ pub(super) fn scan_count(
             pending.clear();
             bytes = &bytes[end..];
         }
-        if !may_match && options.skip_binary && bytes.ends_with(b"\n") {
+        if !may_match && bytes.ends_with(b"\n") {
             // The pending record was settled above. Commit only complete
             // records so an unterminated tail remains provisional at a NUL.
             stats.bytes += bytes.len() as u64;
@@ -1052,7 +1052,7 @@ fn count_fixed_lines(finder: &memmem::Finder<'_>, mut bytes: &[u8]) -> u64 {
         if start <= 64 && memchr(b'\n', &bytes[..start]).is_none() {
             let needle_end = start + needle.len();
             bytes = rest;
-            while bytes.get(start..needle_end) == Some(needle) {
+            while same_literal_at(bytes, start, needle) {
                 let end = memchr(b'\n', bytes).expect("complete record ends in newline");
                 if end < needle_end {
                     break;

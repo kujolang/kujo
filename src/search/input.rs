@@ -126,8 +126,62 @@ pub(super) fn with_cli_reader<T>(
 
 #[cfg(unix)]
 pub(super) fn scan_regular_file<T>(path: &Path, scan: impl CliScan<T>) -> io::Result<T> {
-    let (file, _) = crate::path_security::open_regular_file_with_len(path)?;
-    with_cli_reader(&mut SearchInput::AutoFile(file), None, None, false, scan)
+    let (mut file, _) = crate::path_security::open_regular_file_with_len(path)?;
+    CLI_BUFFERS.with(|buffers| {
+        let mut buffers = buffers.borrow_mut();
+        let CliBuffers { scan_output, decoder_input } = buffers.get_or_insert_with(CliBuffers::new);
+        let count = match read_file(&file, scan_output) {
+            Ok(count) => count,
+            Err(_) => return scan_auto_decoded(&file, scan_output, decoder_input, scan),
+        };
+        if AutoFileReader::<true>::can_use_prefix(&scan_output[..count]) {
+            return scan.scan(AutoFileReader::<true>::from_prefix(
+                &file,
+                scan_output,
+                count,
+                false,
+            ));
+        }
+
+        if file.rewind().is_ok() {
+            return scan_auto_decoded(&file, scan_output, decoder_input, scan);
+        }
+        // Some regular-looking inputs are not seekable. Replay everything
+        // consumed by the probe so decoding starts from the first byte.
+        let prefix = scan_output[..count].to_vec();
+        scan_auto_decoded(prefix.as_slice().chain(&file), scan_output, decoder_input, scan)
+    })
+}
+
+#[cfg(unix)]
+fn scan_auto_decoded<T>(
+    input: impl Read,
+    output: &mut [u8],
+    decoder_buffer: &mut [u8],
+    scan: impl CliScan<T>,
+) -> io::Result<T> {
+    let decoder = decoder_builder(None)
+        .expect("automatic encoding is valid")
+        .build_with_buffer(input, decoder_buffer)?;
+    scan.scan(BorrowedReader {
+        input: decoder,
+        buffer: &mut output[..BUFFER_CAPACITY],
+        start: 0,
+        end: 0,
+    })
+}
+
+#[cfg(unix)]
+fn read_file(mut file: &File, buffer: &mut [u8]) -> io::Result<usize> {
+    loop {
+        if termination_status().is_some() {
+            return Err(io::Error::other("search interrupted"));
+        }
+        match file.read(buffer) {
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            result => return result,
+        }
+    }
 }
 
 struct BorrowedReader<'a, R> {
@@ -163,7 +217,7 @@ impl<R: Read> BufRead for BorrowedReader<'_, R> {
 
 /// Share the first validated file read between BOM detection and scanning.
 #[cfg(unix)]
-pub(super) struct AutoFileReader<'a> {
+pub(super) struct AutoFileReader<'a, const SEQUENTIAL: bool = false> {
     file: &'a File,
     buffer: &'a mut [u8],
     start: usize,
@@ -177,23 +231,9 @@ impl<'a> AutoFileReader<'a> {
     fn new(file: &'a File, buffer: &'a mut [u8], preserve_binary_probe: bool) -> Option<Self> {
         // A positional read lets the existing transcoder start from byte zero
         // on a BOM or a short initial read that cannot settle the encoding.
-        let count = match Self::read_at(file, buffer, 0) {
-            Ok(length) => length,
-            Err(_) => return None,
-        };
-        if count != 0 && (count < BOM_PROBE || Encoding::for_bom(&buffer[..count]).is_some()) {
-            return None;
-        }
-        // A binary chunk rejects all of its records. The decoder's short
-        // probe only changes the result if it contains a complete line or
-        // the caller converts NUL bytes into record terminators.
-        let keep_probe = preserve_binary_probe || buffer[..count.min(BOM_PROBE)].contains(&b'\n');
-        let end = if keep_probe && memchr::memchr(0, &buffer[..count]).is_some() {
-            BOM_PROBE
-        } else {
-            count
-        };
-        Some(Self { file, buffer, start: 0, end, prefetched: count, offset: count as u64 })
+        let count = Self::read_at(file, buffer, 0).ok()?;
+        Self::can_use_prefix(&buffer[..count])
+            .then(|| Self::from_prefix(file, buffer, count, preserve_binary_probe))
     }
 
     pub(super) fn read_at(file: &File, buffer: &mut [u8], offset: u64) -> io::Result<usize> {
@@ -212,7 +252,32 @@ impl<'a> AutoFileReader<'a> {
 }
 
 #[cfg(unix)]
-impl Read for AutoFileReader<'_> {
+impl<'a, const SEQUENTIAL: bool> AutoFileReader<'a, SEQUENTIAL> {
+    fn can_use_prefix(bytes: &[u8]) -> bool {
+        bytes.is_empty() || (bytes.len() >= BOM_PROBE && Encoding::for_bom(bytes).is_none())
+    }
+
+    fn from_prefix(
+        file: &'a File,
+        buffer: &'a mut [u8],
+        count: usize,
+        preserve_binary_probe: bool,
+    ) -> Self {
+        // A binary chunk rejects all of its records. The decoder's short
+        // probe only changes the result if it contains a complete line or
+        // the caller converts NUL bytes into record terminators.
+        let keep_probe = preserve_binary_probe || buffer[..count.min(BOM_PROBE)].contains(&b'\n');
+        let end = if keep_probe && memchr::memchr(0, &buffer[..count]).is_some() {
+            BOM_PROBE
+        } else {
+            count
+        };
+        Self { file, buffer, start: 0, end, prefetched: count, offset: count as u64 }
+    }
+}
+
+#[cfg(unix)]
+impl<const SEQUENTIAL: bool> Read for AutoFileReader<'_, SEQUENTIAL> {
     fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
         let bytes = self.fill_buf()?;
         let length = bytes.len().min(out.len());
@@ -223,7 +288,7 @@ impl Read for AutoFileReader<'_> {
 }
 
 #[cfg(unix)]
-impl BufRead for AutoFileReader<'_> {
+impl<const SEQUENTIAL: bool> BufRead for AutoFileReader<'_, SEQUENTIAL> {
     fn fill_buf(&mut self) -> io::Result<&[u8]> {
         if self.start == self.end {
             if self.end < self.prefetched {
@@ -231,9 +296,14 @@ impl BufRead for AutoFileReader<'_> {
                 self.end = self.prefetched;
             } else if self.offset > 0 && self.end > 0 {
                 self.start = 0;
-                self.end =
-                    Self::read_at(self.file, &mut self.buffer[..BUFFER_CAPACITY], self.offset)?;
-                self.offset += self.end as u64;
+                let buffer = &mut self.buffer[..BUFFER_CAPACITY];
+                self.end = if SEQUENTIAL {
+                    read_file(self.file, buffer)?
+                } else {
+                    let count = AutoFileReader::read_at(self.file, buffer, self.offset)?;
+                    self.offset += count as u64;
+                    count
+                };
                 self.prefetched = 0;
             }
         }
@@ -1294,6 +1364,42 @@ mod tests {
         assert_eq!(reader.fill_buf().unwrap(), b"end\n");
         reader.consume(4);
         assert!(reader.fill_buf().unwrap().is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sequential_listing_reads_growth_and_decodes_from_start() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("file");
+        std::fs::write(&path, b"initial\n").unwrap();
+
+        let scan = DynamicScan(|reader: &mut dyn BufRead| {
+            let bytes = reader.fill_buf()?;
+            assert_eq!(bytes, b"initial\n");
+            let consumed = bytes.len();
+            reader.consume(consumed);
+            let mut writer = std::fs::OpenOptions::new().append(true).open(&path)?;
+            std::io::Write::write_all(&mut writer, b"appended\n")?;
+            let mut tail = Vec::new();
+            reader.read_to_end(&mut tail)?;
+            assert_eq!(tail, b"appended\n");
+            Ok(())
+        });
+        scan_regular_file(&path, scan).unwrap();
+
+        for (raw, expected) in [
+            (&b"x"[..], &b"x"[..]),
+            (&b"\xff\xfex\x00\n\x00"[..], &b"x\n"[..]),
+            (&b"\xef\xbb\xbfx\n"[..], &b"x\n"[..]),
+        ] {
+            std::fs::write(&path, raw).unwrap();
+            let read = DynamicScan(|reader: &mut dyn BufRead| {
+                let mut bytes = Vec::new();
+                reader.read_to_end(&mut bytes)?;
+                Ok(bytes)
+            });
+            assert_eq!(scan_regular_file(&path, read).unwrap(), expected);
+        }
     }
 
     #[test]
