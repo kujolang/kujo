@@ -81,13 +81,14 @@ fn output_capacity(config: &Config, terminal: bool, is_regular: impl FnOnce() ->
 
     if line_buffered(config, terminal) {
         0
-    } else if config.output == Output::Normal
-        && (config.line_number == Some(true) || config.byte_offset)
-        && is_regular()
-    {
-        // Redirected numbered output can amortize filesystem writes.
+    } else if config.output == Output::Normal && is_regular() {
+        // Ordinary redirected output can bypass stdout's inner line buffer.
         // Pipes retain their usual flush and broken-pipe boundaries.
-        PREFIXED_FILE_BUFFER_CAPACITY
+        if config.line_number == Some(true) || config.byte_offset {
+            PREFIXED_FILE_BUFFER_CAPACITY
+        } else {
+            OUTPUT_BUFFER_CAPACITY
+        }
     } else {
         OUTPUT_BUFFER_CAPACITY
     }
@@ -2499,7 +2500,13 @@ mod tests {
         assert_eq!(output_capacity(&config, false, || false), OUTPUT_BUFFER_CAPACITY);
         assert_eq!(output_capacity(&config, true, || panic!("line-buffered")), 0);
         let plain = Config::default();
-        assert_eq!(output_capacity(&plain, false, || panic!("unprefixed")), OUTPUT_BUFFER_CAPACITY);
+        assert_eq!(output_capacity(&plain, false, || true), OUTPUT_BUFFER_CAPACITY);
+        assert_eq!(output_capacity(&plain, false, || false), OUTPUT_BUFFER_CAPACITY);
+        let listing = Config { output: Output::FilesWithMatches, ..Config::default() };
+        assert_eq!(
+            output_capacity(&listing, false, || panic!("filename listing")),
+            OUTPUT_BUFFER_CAPACITY
+        );
     }
 
     #[test]

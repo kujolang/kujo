@@ -1157,9 +1157,14 @@ fn scan_lines<
         }
         _ => None,
     };
+    // A case-sensitive literal that excludes the separator cannot match
+    // it. Keep the complete record in the dense loop unless CRLF can trim
+    // a second byte or the matcher needs the actual record boundary.
+    let keep_terminator =
+        !options.crlf && literal.is_some_and(|finder| !finder.needle().contains(&options.terminator));
     let mut previous_column = None;
     let mut classify = |bytes: &[u8], spans: &mut Vec<_>| -> io::Result<bool> {
-        let bytes = content(bytes, options);
+        let bytes = if keep_terminator { bytes } else { content(bytes, options) };
         if COLLECT_SPANS {
             matcher.matches(bytes, spans, options.max_submatches_per_record)?;
             Ok(!spans.is_empty())
