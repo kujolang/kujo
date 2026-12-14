@@ -13,7 +13,7 @@ on:
         type: string
         default: '7eb4ba04f1c056e698c15153d6b814e90e509ba6'
       profile_relocations:
-        description: Attribute loader relocations with a diagnostic linker map
+        description: Attribute both executables' loader relocations with diagnostic linker maps
         type: boolean
         default: false
   push:
@@ -144,15 +144,27 @@ jobs:
         continue-on-error: true
         shell: bash
         run: |
-          candidate="$RUNNER_TEMP/native-find-candidate/kujo"
-          map="$RUNNER_TEMP/native-find-kujo.map"
           mapfile -t features < qualification/build-features.txt
-          cargo +1.96.0 rustc --locked --release "${features[@]}" --bin kujo -- "-Clink-arg=-Wl,-Map=$map"
-          sha256sum "$candidate" target/release/kujo > qualification/relocation-profile.sha256
-          gzip -n -c "$map" > qualification/relocation-linker-map.txt.gz
-          cmp "$candidate" target/release/kujo
-          python3 scripts/native_find_relocations.py target/release/kujo "$map" \
-            --output qualification/relocation-profile.json
+          status=0
+          for executable in kujo fd; do
+            suffix=""
+            if [[ "$executable" == fd ]]; then
+              suffix="-fd"
+            fi
+            candidate="$RUNNER_TEMP/native-find-candidate/$executable"
+            linked="target/release/$executable"
+            map="$RUNNER_TEMP/native-find-$executable.map"
+            cargo +1.96.0 rustc --locked --release "${features[@]}" --bin "$executable" -- "-Clink-arg=-Wl,-Map=$map"
+            sha256sum "$candidate" "$linked" > "qualification/relocation-profile$suffix.sha256"
+            gzip -n -c "$map" > "qualification/relocation-linker-map$suffix.txt.gz"
+            if cmp "$candidate" "$linked"; then
+              python3 scripts/native_find_relocations.py "$linked" "$map" \
+                --output "qualification/relocation-profile$suffix.json"
+            else
+              status=1
+            fi
+          done
+          exit "$status"
       - name: Compare packed OpenSSL object identifiers with the upstream table
         shell: bash
         run: |
