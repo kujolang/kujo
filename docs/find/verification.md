@@ -1728,3 +1728,11 @@ production comparisons against Blood. Its paired ordinary baseline won
 passed 24 Find and 23 grep contracts, including the anchored ignore
 fallback test. All 192 upstream fd comparisons and all 16 Windows
 runtime contracts passed. [Hosted run](https://github.com/kujolang/kujo/actions/runs/49353180460).
+
+The [direct-output trial](evidence/ordinary-runtime/architecture/direct-leaves-bedc3ee2.md)
+at `bedc3ee2` won 62 of 160 synthetic and 82 of 144 production
+comparisons against Blood. Its paired baseline won 59 and 76. Both
+commands won all 16 million-entry comparisons. The eight-worker
+unrestricted million-entry wall times were 139.395 and 138.743 ms, with
+paired Kujo medians of 138.044 and 137.486 ms. Blood took 167.363 ms.
+[Hosted run](https://github.com/kujolang/kujo/actions/runs/49357437742).
