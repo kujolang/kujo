@@ -20,6 +20,14 @@ on:
         type: choice
         options: [thin, fat]
         default: thin
+      pair_candidate_run:
+        description: Completed bundle run ID to measure without rebuilding
+        type: string
+        default: ''
+      pair_baseline_run:
+        description: Completed bundle run ID for the preceding Kujo package
+        type: string
+        default: ''
   push:
     branches: [codex/native-find, codex/native-find-sibling-runtime, codex/native-find-fat-launcher]
     paths:
@@ -38,6 +46,7 @@ permissions:
 
 jobs:
   bundle:
+    if: ${{ !inputs.pair_candidate_run && !inputs.pair_baseline_run }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -267,4 +276,112 @@ jobs:
         with:
           name: native-find-real-source-measurements
           path: evidence/
+          retention-days: 14
+
+  paired-packages:
+    if: ${{ inputs.pair_candidate_run || inputs.pair_baseline_run }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Record and validate paired bundle run IDs
+        shell: bash
+        env:
+          CANDIDATE_RUN: ${{ inputs.pair_candidate_run }}
+          BASELINE_RUN: ${{ inputs.pair_baseline_run }}
+        run: |
+          mkdir -p evidence
+          [[ $CANDIDATE_RUN =~ ^[0-9]+$ && $BASELINE_RUN =~ ^[0-9]+$ && $CANDIDATE_RUN != "$BASELINE_RUN" ]]
+          printf '%s\n' "$CANDIDATE_RUN" > evidence/candidate-run.txt
+          printf '%s\n' "$BASELINE_RUN" > evidence/baseline-run.txt
+          git rev-parse HEAD > evidence/harness-revision.txt
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-find-bundle-candidates
+          run-id: ${{ inputs.pair_candidate_run }}
+          github-token: ${{ github.token }}
+          path: candidate-download
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-find-bundle-measurements
+          run-id: ${{ inputs.pair_candidate_run }}
+          github-token: ${{ github.token }}
+          path: candidate-evidence
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-find-bundle-candidates
+          run-id: ${{ inputs.pair_baseline_run }}
+          github-token: ${{ github.token }}
+          path: baseline-download
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-find-bundle-measurements
+          run-id: ${{ inputs.pair_baseline_run }}
+          github-token: ${{ github.token }}
+          path: baseline-evidence
+      - name: Verify packages and compare the complete synthetic matrix
+        shell: bash
+        run: |
+          tools="$RUNNER_TEMP/native-find-pair"
+          mkdir -p "$tools"/{candidate,baseline,oracle}
+          uname -a > evidence/host.txt
+          lscpu >> evidence/host.txt
+          findmnt -T "$tools" >> evidence/host.txt
+          cc -O2 -Wall -Wextra -Werror -static -o "$tools/linux-measure" benchmarks/native-find/linux_measure.c
+          for label in candidate baseline; do
+            tar -xzf "$label-download/native-find-bundle.tar.gz" -C "$tools/$label"
+            cp "$label-evidence/revision.txt" "evidence/$label-revision.txt"
+            cp "$label-evidence/candidate-checksums.txt" "evidence/$label-checksums.txt"
+            (cd "$tools/$label" && sha256sum -c "$GITHUB_WORKSPACE/evidence/$label-checksums.txt")
+          done
+          oracle="$tools/oracle"
+          curl -fsSL --retry 3 -o "$oracle/fd.tar.gz" https://github.com/sharkdp/fd/releases/download/v10.5.2/fd-v10.5.2-x86_64-unknown-linux-gnu.tar.gz
+          curl -fsSL --retry 3 -o "$oracle/bfd.tar.gz" https://blood-lang.org/releases/bfd/v0.1.2/bfd-0.1.2-linux-x86_64-baseline.tar.gz
+          (
+            cd "$oracle"
+            printf '%s\n' \
+              '985e24041e9ef6e9a38e9e088743405dde23d7220aa96740f091862167d9ff28  fd.tar.gz' \
+              '4db5411ac587ff0eb314d0e1d683ceca46796c8e52d0ea0df933fe425297690a  bfd.tar.gz' | sha256sum -c
+            tar -xzf fd.tar.gz --strip-components=1 fd-v10.5.2-x86_64-unknown-linux-gnu/fd
+            tar -xzf bfd.tar.gz bfd
+          ) > evidence/oracles.txt
+          for label in candidate baseline; do
+            python3 scripts/native_find_verify.py --kujo "$tools/$label/kujo" \
+              --kujo-fd "$tools/$label/fd" --fd "$oracle/fd" --output "evidence/$label-fd-parity.json"
+          done
+          cat > "$tools/reset-cache" <<'SCRIPT'
+          #!/bin/sh
+          set -eu
+          sync
+          printf '3\n' | sudo -n tee /proc/sys/vm/drop_caches >/dev/null
+          SCRIPT
+          chmod +x "$tools/reset-cache"
+          common=(--linux-measure "$tools/linux-measure"
+                  --kujo "$tools/candidate/kujo" --kujo-fd "$tools/candidate/fd"
+                  --baseline-kujo "$tools/baseline/kujo" --baseline-kujo-fd "$tools/baseline/fd"
+                  --fd "$oracle/fd" --bfd "$oracle/bfd" --threads 1 8 --rounds 7)
+          python3 scripts/native_find_benchmark.py "${common[@]}" --corpus kujo-source src \
+            --generate "$tools/corpus" --entries 30000 --output evidence/warm.json
+          python3 scripts/native_find_benchmark.py "${common[@]}" --corpus kujo-source src \
+            --corpus generated-30000 "$tools/corpus" --cold-cache-command "$tools/reset-cache" \
+            --output evidence/cold.json
+          python3 scripts/native_find_benchmark.py "${common[@]}" --generate "$tools/million" \
+            --entries 1000000 --workload default --workload all --workload extension \
+            --workload traversal-only --output evidence/million-warm.json
+          status=0
+          python3 scripts/native_find_performance_gate.py --require-qualification-matrix \
+            evidence/{warm,cold,million-warm}.json | tee evidence/performance-gate.txt || status=$?
+          printf '%s\n' "$status" > evidence/performance-gate-status.txt
+          exit "$status"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-find-paired-package-measurements
+          path: evidence/
+          if-no-files-found: error
           retention-days: 14
