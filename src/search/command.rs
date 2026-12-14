@@ -1127,6 +1127,8 @@ fn print_literal_selection(
 }
 
 struct MatchedLineCount<'a> {
+    #[cfg(unix)]
+    explicit: bool,
     matcher: &'a Matcher,
     options: &'a ScanOptions,
     records: input::BinaryRecords,
@@ -1134,6 +1136,11 @@ struct MatchedLineCount<'a> {
 }
 
 impl input::CliScan<ScanStats> for MatchedLineCount<'_> {
+    #[cfg(unix)]
+    fn reads_large_regular_file(&self) -> bool {
+        self.explicit
+    }
+
     fn scan(self, reader: impl io::BufRead) -> io::Result<ScanStats> {
         let reader = input::BinaryReader::new(reader, self.records, self.binary_offset);
         scan_count(reader, self.matcher, self.options)
@@ -1329,6 +1336,8 @@ fn search_source(
             config.max_bytes,
             convert_binary,
             MatchedLineCount {
+                #[cfg(unix)]
+                explicit: file.explicit && !config.multiline && config.max_count.is_none(),
                 matcher,
                 options: &options,
                 records: binary_records,

@@ -100,14 +100,19 @@ impl<'a, 'p, W: Write> Batch<'a, 'p, W> {
             Ok(source) => source,
             Err(error) => return (Err(error), None),
         };
-        let SearchInput::AutoFile(handle) = source else {
+        let SearchInput::AutoFile(handle, length_hint) = source else {
             return (self.scan_source(file, &mut slot.spool, source, mapped), None);
         };
         let length = match AutoFileReader::read_at(&handle, &mut slot.prefix, 0) {
             Ok(length) => length,
             Err(_) => {
                 return (
-                    self.scan_source(file, &mut slot.spool, SearchInput::AutoFile(handle), mapped),
+                    self.scan_source(
+                        file,
+                        &mut slot.spool,
+                        SearchInput::AutoFile(handle, length_hint),
+                        mapped,
+                    ),
                     None,
                 );
             }
@@ -116,7 +121,12 @@ impl<'a, 'p, W: Write> Batch<'a, 'p, W> {
         if (1..BOM_PROBE).contains(&length) || encoding_rs::Encoding::for_bom(prefix).is_some() {
             // Preserve the original decoder and its initial probe boundaries.
             return (
-                self.scan_source(file, &mut slot.spool, SearchInput::AutoFile(handle), mapped),
+                self.scan_source(
+                    file,
+                    &mut slot.spool,
+                    SearchInput::AutoFile(handle, length_hint),
+                    mapped,
+                ),
                 None,
             );
         }
