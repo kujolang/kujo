@@ -830,6 +830,12 @@ versus 1.39 ms for ordinary Kujo. Native grep took 1.69 ms versus 2.13 ms.
 The launcher and its two libraries total 36,891,208 bytes, versus
 30,138,624 bytes for ordinary Kujo.
 
+The [sibling production-tree job](evidence/blood-parity/sibling-runtime/real-source/)
+won 117 of 144 comparisons, including 53 of 72 cold comparisons. Both
+native commands beat Blood on Linux 6.12 default discovery at both worker
+counts and cache states. Blood still led both commands on warm Kubernetes
+default discovery and on its eight-worker cold default search.
+
 ### Linux file-type filtering
 
 Known Linux leaves now use a type mask before the walker constructs a
