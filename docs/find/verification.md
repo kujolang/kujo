@@ -1177,3 +1177,14 @@ to 157.256 ms in the paired run. Blood v3 took 148.549 ms on that row.
 All six one- and two-worker wide rows beat Blood. The smaller Git-source
 workloads had mixed results. The trial passed 226 Linux ignore tests and
 96 fd comparisons.
+
+The [larger wake batch](evidence/blood-parity/rule-checked-leaves/queue-wake/wide-batch/)
+keeps the first eight notifications immediate and batches subsequent
+directory submissions in groups of 32. It won all nine wide-tree
+comparisons against Blood v3 on the same two-CPU guest, across one, two
+and eight requested workers. At eight workers, default discovery took
+153.140 ms, full output took 133.631 ms, and traversal-only took
+144.370 ms. Blood took 162.565, 150.775, and 149.479 ms, respectively.
+The nine smaller Git-source rows had three wins against Blood. This trial
+passed 226 Linux ignore tests, the Intel macOS parked-worker test, and
+96 upstream fd comparisons.
