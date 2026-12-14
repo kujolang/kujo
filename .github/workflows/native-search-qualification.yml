@@ -156,7 +156,8 @@ jobs:
           python3 scripts/native_search_profile.py \
             "$RUNNER_TEMP/kujo-before-target/release/rg" "$bgrep" target/search-profile/prior
           python3 scripts/native_search_profile.py \
-            "$RUNNER_TEMP/kujo-search-release/release/rg" "$bgrep" target/search-profile/current
+            "$RUNNER_TEMP/kujo-search-release/release/rg" "$bgrep" target/search-profile/current \
+            "$RUNNER_TEMP/kujo-before-target/release/rg"
 
       - name: Preserve differential evidence
         if: always()

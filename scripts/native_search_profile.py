@@ -6,13 +6,14 @@ import json
 import os
 from pathlib import Path
 import random
+import shutil
 import statistics
 import subprocess
 import sys
 import tempfile
 import time
 
-from native_search_verify import corpus
+from native_search_verify import corpus, measure
 
 
 def run(command, destination, *, trace=None, stdin_path=os.devnull, status=0):
@@ -33,12 +34,60 @@ def run(command, destination, *, trace=None, stdin_path=os.devnull, status=0):
 
 
 def main():
-    kujo, blood, output = map(Path, sys.argv[1:])
+    kujo, blood, output, *comparison = map(Path, sys.argv[1:])
     binaries = {"kujo-rg": kujo.resolve(), "bgrep": blood.resolve()}
     with tempfile.TemporaryDirectory(prefix="kujo-search-profile-") as temp:
         tree, stdin_file = corpus(Path(temp))
         startup_file = sorted(tree.glob("scope-*/*.txt"))[0]
         profile(binaries, output, startup_file, stdin_file)
+        if comparison:
+            stdout_control(
+                {"prior-kujo-rg": comparison[0].resolve(), **binaries},
+                output, stdin_file, Path(temp),
+            )
+
+
+def stdout_control(binaries, output, source, scratch):
+    args = ["-FHn", "ordinary", str(source)]
+    env = os.environ.copy()
+    destination = scratch / "dense.stdout"
+    expected = None
+    for tool in binaries.values():
+        run([tool, *args], destination)
+        sha = hashlib.sha256()
+        with destination.open("rb") as records:
+            for chunk in iter(lambda: records.read(128 * 1024), b""):
+                sha.update(chunk)
+        digest = sha.hexdigest()
+        if expected is not None and digest != expected:
+            raise RuntimeError(f"dense stdout control differs for {tool}")
+        expected = digest
+    size = destination.stat().st_size
+    report = {"output_bytes": size, "sha256": expected, "warmups": 2, "repetitions": 9}
+    rng = random.Random(4431)
+
+    def collect(sink):
+        paths = list(binaries.items())
+        samples = {name: [] for name in binaries}
+        for repeat in range(report["warmups"] + report["repetitions"]):
+            rng.shuffle(paths)
+            for name, tool in paths:
+                sample = measure([str(tool)], args, os.devnull, env, sink)
+                if sample["exit_status"] != 0 or (
+                    sink != Path(os.devnull) and sink.stat().st_size != size
+                ):
+                    raise RuntimeError(f"dense stdout control failed for {name}: {sink}")
+                if repeat >= report["warmups"]:
+                    samples[name].append(sample)
+        return samples
+
+    report["regular"] = collect(destination)
+    report["discard"] = collect(Path(os.devnull))
+    shared_memory = Path("/dev/shm")
+    if shared_memory.is_dir() and shutil.disk_usage(shared_memory).free > size + 4_194_304:
+        with tempfile.TemporaryDirectory(prefix="kujo-search-", dir=shared_memory) as temp:
+            report["tmpfs"] = collect(Path(temp) / "dense.stdout")
+    (output / "stdout-control.json").write_text(json.dumps(report, indent=2) + "\n")
 
 
 def profile(binaries, output, startup_file, stdin_file):
