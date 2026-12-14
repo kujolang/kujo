@@ -1057,3 +1057,33 @@ won 70 of 72 warm, 60 of 72 cold and 14 of 16 million-entry comparisons.
 Its standalone `fd` won every warm row. On the two remaining warm source
 default rows, `kujo find` trailed by 0.023 ms and 0.000105 ms. Both packages
 passed 192 fd comparisons and both strict performance gates failed.
+
+The [ordinary Linux build of `847c3531`](evidence/blood-parity/rule-checked-leaves/linux-component/)
+passed 22 Find and 23 grep contracts. It won 47 of 160 comparisons against
+Blood. It improved on the prior Kujo build measured on the same host in
+143 of 160 comparisons, including every warm comparison. Separately, the
+direct glob matcher agreed with the regex reference in [429,682 generated
+byte-path comparisons](evidence/blood-parity/rule-checked-leaves/local/globset-generated-paths.txt).
+
+The [local filesystem diagnostic](evidence/blood-parity/rule-checked-leaves/local-vfs/)
+remounted a read-only, memory-backed ext4 corpus before each timed command.
+This cleared metadata and directory state for the corpus without a
+host-wide cache drop. The comparators used checksummed packages, ordinary
+output capture and the same workloads. Both Kujo commands together won
+18 of 32 comparisons against Blood v3. The process input-operation median
+matched Blood for both commands in all 16 scenarios. The timing launcher
+also records filesystem output operations and major page faults. The
+backing image and executable pages stayed warm, so this diagnostic does
+not count toward the hosted cold gate.
+
+For the remount diagnostic, create an ext4 image on tmpfs, populate it
+with the same corpus paths and mount its loop device read-only. Run the
+benchmark harness with the recorded `--cold-cache-command` and keep
+measurement output outside the corpus mount. The reset helper unmounts
+and remounts only the specified corpus. The recorded I/O counters are
+Linux process resource-usage fields.
+
+Two local probes skipped constructing an inherited ignore node and removed
+a temporary vector for custom ignore sources. Each passed 96 fd comparisons
+and won five of 12 warm comparisons against its direct predecessor. Neither
+was selected.

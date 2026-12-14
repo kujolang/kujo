@@ -1,0 +1,198 @@
+diff --git a/vendor/ignore-0.4.35/src/dir.rs b/vendor/ignore-0.4.35/src/dir.rs
+index 0c4f6b30..75a83845 100644
+--- a/vendor/ignore-0.4.35/src/dir.rs
++++ b/vendor/ignore-0.4.35/src/dir.rs
+@@ -281,11 +281,12 @@ impl Ignore {
+             let read_git = !skip_inactive || nearest_repo.is_some_and(|repo| distance <= repo);
+             let scope_here = scope
+                 .filter(|_| absolute_base.parent() == Some(parent));
+-            let (mut igtmp, err) = ig.add_child_path_with_found_ignore_files(
++            let (igtmp, err) = ig.add_child_path_with_found_ignore_files(
+                 parent, None, scope_here, read_git,
+-                marker.filter(|_| read_git),
++                marker.filter(|_| read_git), false,
+             );
+             errs.maybe_push(err);
++            let mut igtmp = igtmp.expect("ancestor matching keeps all directory nodes");
+             igtmp.is_absolute_parent = true;
+             // `add_child_path` already checked repository markers when needed.
+             igtmp.has_git &= self.inner.opts.git_ignore;
+@@ -414,16 +415,11 @@ impl Ignore {
+         dir: &Path,
+         files: Option<&IgnoreFilesFound>,
+     ) -> (Ignore, Option<Error>) {
+-        let (ig, err) =
+-            self.add_child_path_with_found_ignore_files(dir, files, None, true, None);
+-        if !ig.has_git
+-            && ig.custom_ignore_matcher.is_empty()
+-            && ig.ignore_matcher.is_empty()
+-            && ig.git_ignore_matcher.is_empty()
+-            && ig.git_exclude_matcher.is_empty()
+-        {
++        let (child, err) =
++            self.add_child_path_with_found_ignore_files(dir, files, None, true, None, true);
++        let Some(ig) = child else {
+             return (self.clone(), err);
+-        }
++        };
+         (
+             Ignore {
+                 inner: Arc::new(ig),
+@@ -447,10 +443,11 @@ impl Ignore {
+             None,
+             true,
+             None,
++            false,
+         );
+         (
+             Ignore {
+-                inner: Arc::new(ig),
++                inner: Arc::new(ig.expect("this walk keeps all directory nodes")),
+                 absolute_base: self.absolute_base.clone(),
+             },
+             err,
+@@ -459,7 +456,8 @@ impl Ignore {
+ 
+     /// Like add_child, but takes a full path and returns an IgnoreInner.
+     fn add_child_path(&self, dir: &Path) -> (IgnoreInner, Option<Error>) {
+-        self.add_child_path_with_found_ignore_files(dir, None, None, true, None)
++        let (child, err) = self.add_child_path_with_found_ignore_files(dir, None, None, true, None, false);
++        (child.expect("this walk keeps all directory nodes"), err)
+     }
+ 
+     fn collect_ignore_files(
+@@ -501,7 +499,8 @@ impl Ignore {
+         scoped_gitignore: Option<&str>,
+         read_git: bool,
+         marker: Option<RepositoryMarker>,
+-    ) -> (IgnoreInner, Option<Error>) {
++        reuse_empty: bool,
++    ) -> (Option<IgnoreInner>, Option<Error>) {
+         let check_vcs_dir = read_git
+             && self.inner.opts.require_git
+             && (self.inner.opts.git_ignore || self.inner.opts.git_exclude);
+@@ -536,38 +535,21 @@ impl Ignore {
+                 || has_git
+                 || self.inner.has_git_ancestor);
+         let mut errs = PartialErrorBuilder::default();
+-        let custom_ig_matcher = if self
+-            .inner
+-            .custom_ignore_filenames
+-            .is_empty()
+-        {
+-            Gitignore::empty()
+-        } else {
+-            let custom_ignore_names: Vec<&OsString> = match ignore_files_list {
+-                None => self.inner.custom_ignore_filenames.iter().collect(),
+-                Some(m) => self
+-                    .inner
+-                    .custom_ignore_filenames
+-                    .iter()
+-                    .enumerate()
+-                    .filter(|(index, _)| m.custom_ignore_files.contains(index))
+-                    .map(|(_, name)| name)
+-                    .collect(),
+-            };
+-            if custom_ignore_names.is_empty() {
+-                Gitignore::empty()
+-            } else {
+-                let (m, err) = create_gitignore(
+-                    &dir,
+-                    &dir,
+-                    &custom_ignore_names,
+-                    self.inner.opts.ignore_case_insensitive,
+-                    self.inner.opts.pool_capacity,
+-                );
+-                errs.maybe_push(err);
+-                m
+-            }
+-        };
++        let custom_ignore_names = self.inner.custom_ignore_filenames.iter()
++            .enumerate()
++            .filter_map(|(index, name)| {
++                ignore_files_list.is_none_or(|files| files.custom_ignore_files.contains(&index))
++                    .then_some(name)
++            });
++        let (custom_ig_matcher, custom_error) = create_gitignore_with_scope(
++            dir,
++            dir,
++            custom_ignore_names,
++            self.inner.opts.ignore_case_insensitive,
++            self.inner.opts.pool_capacity,
++            None,
++        );
++        errs.maybe_push(custom_error);
+         let ig_matcher = if !self.inner.opts.ignore
+             || !ignore_files_list.is_none_or(|i| i.has_ignore)
+         {
+@@ -624,11 +606,14 @@ impl Ignore {
+                 }
+             }
+         };
++        let local = [&custom_ig_matcher, &ig_matcher, &gi_matcher, &gi_exclude_matcher];
++        let has_local_rules = local.iter().any(|matcher| !matcher.is_empty());
++        if reuse_empty && !has_git && !has_local_rules {
++            return (None, errs.into_error_option());
++        }
+         let has_loaded_rules = self.inner.has_loaded_rules
+-            || git_global_matcher.is_some_and(|matcher| !matcher.is_empty())
+-            || [&custom_ig_matcher, &ig_matcher, &gi_matcher, &gi_exclude_matcher]
+-                .into_iter()
+-                .any(|matcher| !matcher.is_empty());
++            || has_local_rules
++            || git_global_matcher.is_some_and(|matcher| !matcher.is_empty());
+         let ig = IgnoreInner {
+             compiled: self.inner.compiled.clone(),
+             dir: dir.to_path_buf(),
+@@ -637,9 +622,7 @@ impl Ignore {
+             parent: Some(self.inner.clone()),
+             has_file_rules: self.inner.has_file_rules
+                 || git_global_matcher.is_some_and(Gitignore::has_file_rules)
+-                || [&custom_ig_matcher, &ig_matcher, &gi_matcher, &gi_exclude_matcher]
+-                    .into_iter()
+-                    .any(Gitignore::has_file_rules),
++                || local.into_iter().any(Gitignore::has_file_rules),
+             is_absolute_parent: false,
+             has_absolute_parent_rules: self.inner.has_absolute_parent_rules,
+             global_gitignores_relative_to: self
+@@ -661,7 +644,7 @@ impl Ignore {
+             has_loaded_rules,
+             opts: self.inner.opts,
+         };
+-        (ig, errs.into_error_option())
++        (Some(ig), errs.into_error_option())
+     }
+ 
+     /// Returns true if at least one type of ignore rule should be matched.
+@@ -1345,7 +1328,7 @@ pub(crate) fn create_gitignore<T: AsRef<OsStr>>(
+ fn create_gitignore_with_scope<T: AsRef<OsStr>>(
+     dir: &Path,
+     dir_for_ignorefile: &Path,
+-    names: &[T],
++    names: impl IntoIterator<Item = T>,
+     case_insensitive: bool,
+     pool_capacity: Option<usize>,
+     scope: Option<&str>,
+@@ -1582,6 +1565,22 @@ mod tests {
+         assert!(ig.matched("baz", false).is_none());
+     }
+ 
++    #[test]
++    fn reusing_empty_ignore_state_keeps_diagnostics_and_repository_markers() {
++        let td = tmpdir();
++        wfile(td.path().join(".ignore"), "{\n");
++        let parent = IgnoreBuilder::new().build();
++        let (child, diagnostic) = parent.add_child_with_possible_reuse(td.path());
++        assert!(Arc::ptr_eq(&child.inner, &parent.inner));
++        assert!(diagnostic.is_some());
++
++        mkdirp(td.path().join(".git"));
++        let (child, diagnostic) = parent.add_child_with_possible_reuse(td.path());
++        assert!(child.inner.has_git);
++        assert!(!Arc::ptr_eq(&child.inner, &parent.inner));
++        assert!(diagnostic.is_some());
++    }
++
+     #[test]
+     fn custom_ignore() {
+         let td = tmpdir();
