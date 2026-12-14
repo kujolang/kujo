@@ -1382,3 +1382,14 @@ qualification feature set. Warm `kujo find --version` took 1.426 ms,
 standalone `fd` took 0.697 ms, and Blood took 0.623 ms. The loader probe
 counted 89,697 relative relocations for full Kujo, 11,398 for standalone
 `fd`, and 1,205 for Blood. [Hosted control](https://github.com/kujolang/kujo/actions/runs/49299588343).
+
+The [raw-time-zone candidate at `26377b9d`](evidence/ordinary-runtime/timezones-historical/)
+won 46 of 160 historical ordinary rows against Blood, the same count as
+its paired Kujo baseline. It beat that prior Kujo build in 98 of 160 rows.
+All 16 million-entry comparisons beat Blood. The standard `kujo`
+executable was 121,600 bytes smaller. On the one-worker Kujo source startup
+row, the warm median went from 1.980 to 1.860 ms and the cold median went
+from 13.009 to 12.547 ms. Blood took 0.900 and 6.903 ms respectively.
+The engine's full JSON collection workload improved from 19.163 to
+13.139 ms in the VM and from 18.799 to 13.240 ms in the interpreter.
+Outputs matched, and all five date checks passed. [Hosted run](https://github.com/kujolang/kujo/actions/runs/49302149372).
