@@ -905,7 +905,10 @@ of the same revision passed 192 fd comparisons and won 135 of 160
 against Blood. It won 66 of 72 warm, 53 of 72 cold and all 16
 million-entry comparisons. The strict gate failed. Warm
 `kujo run --help` took 12.25 ms versus 1.76 ms for ordinary Kujo on
-that host.
+that host. The [packed production-tree run](evidence/blood-parity/git-config-prefilter/real-source/)
+won 62 of 72 warm and 43 of 72 cold comparisons. Both commands won
+default Linux 6.12 discovery in warm caches at one and eight workers.
+Blood still led warm default Kubernetes discovery.
 
 The [one-worker default-search trace](evidence/blood-parity/git-config-prefilter/default-trace-summary.json)
 recorded 75 calls in the filesystem and directory-read trace categories
