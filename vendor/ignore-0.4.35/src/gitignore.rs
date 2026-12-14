@@ -376,8 +376,13 @@ fn unrelated_anchored_rule(line: &str, scope: &str) -> bool {
     if !has_star {
         return true;
     }
+    let matches_scope = first.split_once('*').is_some_and(|(prefix, suffix)| {
+        scope.len() >= prefix.len() + suffix.len()
+            && scope.starts_with(prefix)
+            && scope.ends_with(suffix)
+    });
     literal.len() <= 256
-        && !first.contains('*')
+        && !matches_scope
         && literal.rsplit_once('.').is_some_and(|(_, ext)| {
             !ext.is_empty() && !ext.contains('/') && !ext.contains('*')
         })
@@ -823,11 +828,15 @@ mod tests {
     fn scoped_extension_rules_keep_matches_and_invalid_diagnostics() {
         use super::unrelated_anchored_rule;
 
-        for rule in ["/data/*.db", "!tests/run*.out", "artifacts/*-info.json/"] {
+        for rule in [
+            "/data/*.db", "!tests/run*.out", "artifacts/*-info.json/",
+            "/*.sqlite", "/video-*/captions.ass", "!/src-*/test.rs",
+        ] {
             assert!(unrelated_anchored_rule(rule, "src"), "{rule:?}");
         }
         for rule in [
-            "/src/*.rs", "*.db", "docs.1/chapter*", "/src-*/test.rs",
+            "/src/*.rs", "*.db", "docs.1/chapter*", "/src*/test.rs",
+            "/*src/one.rs", "/s*c/two.rs",
             "docs/**/x.rs", "docs/[ab]*.rs", "docs/{a,b}.rs", "docs/*.",
             "docs/*.rs/{", "docs//*",
         ] {

@@ -766,6 +766,9 @@ impl Ignore {
                 };
 
                 for ig in std::iter::once(first).chain(parents) {
+                    if !ig.inner.has_absolute_parent_rules {
+                        break;
+                    }
                     if m_custom_ignore.is_none() {
                         m_custom_ignore = ig
                             .inner
