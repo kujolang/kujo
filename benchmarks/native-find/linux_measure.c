@@ -68,8 +68,10 @@ int main(int argc, char **argv)
     double elapsed = (double)(end.tv_sec - start.tv_sec)
                      + (double)(end.tv_nsec - start.tv_nsec) / 1e9;
     printf("{\"wall_s\":%.9f,\"cpu_user_s\":%.6f,\"cpu_sys_s\":%.6f,"
-           "\"peak_rss_bytes\":%lld}\n",
+           "\"peak_rss_bytes\":%lld,\"major_page_faults\":%ld,"
+           "\"fs_input_ops\":%ld,\"fs_output_ops\":%ld}\n",
            elapsed, seconds(usage.ru_utime), seconds(usage.ru_stime),
-           (long long)usage.ru_maxrss * 1024);
+           (long long)usage.ru_maxrss * 1024, usage.ru_majflt,
+           usage.ru_inblock, usage.ru_oublock);
     return fflush(stdout) == EOF ? 125 : 0;
 }
