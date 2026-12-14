@@ -908,7 +908,7 @@ def benchmark(commands, root, env, repeats, warmups):
                 "peak_rss_samples": len(rss),
             }
     return {
-        "cache": "warm", "repetitions": repeats, "warmups": warmups, "cwd": repo,
+        "cache": "warm", "repetitions": repeats, "warmups": warmups, "cwd": str(REPOSITORY),
         "load_average_start": load_start,
         "load_average_end": os.getloadavg() if hasattr(os, "getloadavg") else None,
         "peak_rss_measurement": rss_method,
