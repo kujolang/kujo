@@ -1512,3 +1512,19 @@ lookups took 39.059, 37.931 and 37.821 ms, with matching sums of codepoints.
 The direct lookup probe executable was 167,736 bytes smaller than the
 upstream probe. This isolates the HTML lookup tradeoff and has no weight in
 the ordinary Linux benchmark gate.
+
+The [first profiling control](evidence/ordinary-runtime/loader-control/)
+built `d3e8ce6d` and `08c3fdd5` on one host. Both Kujo executable pairs
+were byte-identical, including the diagnostic relink of `kujo`. They
+won 24 and 23 of the 144 synthetic warm and cold comparisons against
+Blood. Seven identical VM samples had medians of 8.672 and 9.289 ms.
+The map parser expected GNU ld and rejected the runner's LLD map, so this
+run ended before the million-entry and production matrices. LLD support
+was then verified with a linked x86-64 ELF fixture and the map diagnostic
+was moved after benchmark acceptance. [Hosted control](https://github.com/kujolang/kujo/actions/runs/49321256540).
+
+In a separate Intel macOS component probe, both Unicode table versions
+produced identical parser output for four representative Unicode regexes.
+The packed version took 950.545 ms versus 1,012.730 ms for 4,000
+compilations in 17 paired rounds. The probe executable shrank by 306,608
+bytes. These numbers cover regex compilation only.
