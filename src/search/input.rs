@@ -256,7 +256,11 @@ impl<R: BufRead> Read for BinaryReader<'_, R> {
 }
 
 impl<R: BufRead> BinaryReader<'_, R> {
-    pub(super) fn fill_count_buf(&mut self, anchor: Option<u8>) -> io::Result<(&[u8], bool)> {
+    pub(super) fn can_prefilter(&self) -> bool {
+        self.records == BinaryRecords::SplitAtNul
+    }
+
+    pub(super) fn fill_prefiltered_buf(&mut self, anchor: Option<u8>) -> io::Result<(&[u8], bool)> {
         if self.records == BinaryRecords::AsText {
             return Ok((self.inner.fill_buf()?, true));
         }
@@ -307,7 +311,7 @@ impl<R: BufRead> BinaryReader<'_, R> {
 
 impl<R: BufRead> BufRead for BinaryReader<'_, R> {
     fn fill_buf(&mut self) -> io::Result<&[u8]> {
-        self.fill_count_buf(None).map(|(bytes, _)| bytes)
+        self.fill_prefiltered_buf(None).map(|(bytes, _)| bytes)
     }
 
     fn consume(&mut self, amount: usize) {

@@ -814,7 +814,7 @@ pub fn scan(
     if matcher.multiline {
         return scan_multiline(reader, matcher, options, visitor);
     }
-    scan_lines::<true, true, false>(reader, matcher, options, visitor, 0)
+    scan_lines::<true, true, false, _>(reader, scan_buf, matcher, options, visitor, 0)
 }
 
 /// An internal CLI path for outputs that need record selection without spans
@@ -833,9 +833,9 @@ pub(super) fn scan_selection(
         return Ok(ScanStats::default());
     }
     if track_line_numbers {
-        scan_lines::<false, true, false>(reader, matcher, options, visitor, 0)
+        scan_lines::<false, true, false, _>(reader, scan_buf, matcher, options, visitor, 0)
     } else {
-        scan_lines::<false, false, false>(reader, matcher, options, visitor, 0)
+        scan_lines::<false, false, false, _>(reader, scan_buf, matcher, options, visitor, 0)
     }
 }
 
@@ -843,7 +843,7 @@ pub(super) fn scan_selection(
 /// A multi-line stretch fits in the caller's output buffer. An individual
 /// long line still reaches the visitor intact.
 pub(super) fn scan_literal_runs(
-    reader: impl BufRead,
+    reader: super::input::BinaryReader<'_, impl BufRead>,
     matcher: &Matcher,
     options: &ScanOptions,
     max_run_len: usize,
@@ -857,7 +857,45 @@ pub(super) fn scan_literal_runs(
     {
         return scan_selection(reader, matcher, options, false, visitor);
     }
-    scan_lines::<false, false, true>(reader, matcher, options, visitor, max_run_len)
+    let needle = match &matcher.engine {
+        Engine::Literals { matcher: LiteralFinder::Single(finder), .. }
+            if options.skip_unmatched_records && reader.can_prefilter() =>
+        {
+            Some(finder.needle())
+        }
+        _ => None,
+    };
+    let mut anchor = None;
+    let mut sample = needle;
+    let mut seen_chunk = false;
+    scan_lines::<false, false, true, _>(
+        reader,
+        |reader, sparse| {
+            let (chunk, may_match) = reader.fill_prefiltered_buf(anchor.filter(|_| sparse))?;
+            // After a chunk without matches, choose a required literal byte
+            // absent from a bounded sample. Every rejected chunk still gets
+            // checked for NUL, and a false positive uses the full matcher.
+            if seen_chunk && sparse && chunk.len() >= 16 * 1024 {
+                if let Some(needle) = sample.take() {
+                    let mut present = [false; 256];
+                    for &byte in &chunk[..256] {
+                        present[usize::from(byte)] = true;
+                    }
+                    anchor = needle.iter().copied().find(|&byte| !present[usize::from(byte)]);
+                }
+            }
+            seen_chunk = true;
+            Ok((chunk, may_match))
+        },
+        matcher,
+        options,
+        visitor,
+        max_run_len,
+    )
+}
+
+fn scan_buf<R: BufRead>(reader: &mut R, _sparse: bool) -> io::Result<(&[u8], bool)> {
+    Ok((reader.fill_buf()?, true))
 }
 
 /// Count complete matched records without constructing a Record per line.
@@ -900,7 +938,7 @@ pub(super) fn scan_count(
     let mut stats = ScanStats::default();
     let mut pending = Vec::new();
     loop {
-        let (mut bytes, mut may_match) = reader.fill_count_buf(anchor)?;
+        let (mut bytes, mut may_match) = reader.fill_prefiltered_buf(anchor)?;
         let length = bytes.len();
         if length == 0 {
             stats.matched_lines += u64::from(first_end(&pending).is_some());
@@ -1084,8 +1122,14 @@ pub(super) fn scan_literal_existence(
     }
 }
 
-fn scan_lines<const COLLECT_SPANS: bool, const TRACK_LINE_NUMBERS: bool, const COALESCE: bool>(
-    mut reader: impl BufRead,
+fn scan_lines<
+    const COLLECT_SPANS: bool,
+    const TRACK_LINE_NUMBERS: bool,
+    const COALESCE: bool,
+    R: BufRead,
+>(
+    mut reader: R,
+    mut fill: impl for<'a> FnMut(&'a mut R, bool) -> io::Result<(&'a [u8], bool)>,
     matcher: &Matcher,
     options: &ScanOptions,
     mut visitor: impl FnMut(Record<'_>) -> io::Result<ControlFlow<()>>,
@@ -1127,8 +1171,10 @@ fn scan_lines<const COLLECT_SPANS: bool, const TRACK_LINE_NUMBERS: bool, const C
     let mut spans = Vec::new();
     let mut line = 1;
     let limit = options.max_bytes.unwrap_or(u64::MAX);
+    let mut sparse = true;
     loop {
-        let buffer = reader.fill_buf()?;
+        let (buffer, may_match) = fill(&mut reader, sparse)?;
+        let matched_before = stats.matched_lines;
         let remaining = limit.saturating_sub(stats.bytes + pending.len() as u64);
         let length = buffer.len().min(usize::try_from(remaining).unwrap_or(usize::MAX));
         let buffer = &buffer[..length];
@@ -1166,7 +1212,7 @@ fn scan_lines<const COLLECT_SPANS: bool, const TRACK_LINE_NUMBERS: bool, const C
             if can_skip {
                 let before_skip = cursor;
                 let remainder = &buffer[cursor..];
-                let candidate = matcher.candidate_start(remainder);
+                let candidate = if may_match { matcher.candidate_start(remainder) } else { None };
                 let start = candidate.unwrap_or(remainder.len());
                 if let Some(end) = memchr::memrchr(options.terminator, &remainder[..start]) {
                     let skipped = &remainder[..=end];
@@ -1286,6 +1332,7 @@ fn scan_lines<const COLLECT_SPANS: bool, const TRACK_LINE_NUMBERS: bool, const C
             }
             break;
         }
+        sparse = stats.matched_lines == matched_before;
         pending.extend_from_slice(&buffer[cursor..]);
         reader.consume(length);
     }
@@ -1618,6 +1665,49 @@ mod prefix_tests {
                         );
                     }
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn literal_run_hints_preserve_matches_across_buffer_boundaries() {
+        use crate::search::input::{BinaryReader, BinaryRecords};
+        use std::cell::Cell;
+
+        let matcher =
+            Matcher::compile(&["Needle".to_owned()], &PatternOptions::default()).unwrap();
+        let options = ScanOptions { skip_unmatched_records: true, ..ScanOptions::default() };
+        for capacity in [16 * 1024, 64 * 1024] {
+            for suffix in [&b"dle\ntail\n"[..], &b"dle\0Needle\n"[..]] {
+                let mut source = b"other\n".repeat(capacity / 6 + 1);
+                source.resize(capacity * 3 - 3, b'x');
+                source[capacity - 1] = b'\n';
+                source[capacity * 2 - 1] = b'\n';
+                source.extend_from_slice(b"Nee");
+                source.extend_from_slice(suffix);
+                let run = |coalesced| {
+                    let offset = Cell::new(None);
+                    let input = BinaryReader::new(
+                        BufReader::with_capacity(capacity, source.as_slice()),
+                        BinaryRecords::SplitAtNul,
+                        &offset,
+                    );
+                    let mut output = Vec::new();
+                    let mut visit = |record: Record<'_>| {
+                        if record.selected {
+                            output.extend_from_slice(record.bytes);
+                        }
+                        Ok(ControlFlow::Continue(()))
+                    };
+                    let stats = if coalesced {
+                        scan_literal_runs(input, &matcher, &options, capacity, &mut visit)
+                    } else {
+                        scan_selection(input, &matcher, &options, false, &mut visit)
+                    }
+                    .unwrap();
+                    (output, stats, offset.get())
+                };
+                assert_eq!(run(true), run(false));
             }
         }
     }
