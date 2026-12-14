@@ -7,6 +7,7 @@ This file records user-visible changes to Kujo, following
 ## [Unreleased]
 
 - Defer global Git ignore reads until Native Find reaches a repository in single-root searches that require Git.
+- Skip regex setup for Git configuration files without an `excludesfile` key.
 - Apply Native Find's Linux file-type filter before allocating paths and render known leaves without checking their type again.
 
 - Reduce Native Find filter startup work for short extension lists and end-anchored regexes. Match fd's extension behavior at newline and malformed UTF-8 boundaries.

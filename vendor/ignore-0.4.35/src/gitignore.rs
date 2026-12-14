@@ -780,9 +780,7 @@ fn gitconfig_global_env_contents() -> Option<Vec<u8>> {
     if path.as_os_str().is_empty() {
         return None;
     }
-    let mut file = BufReader::new(open_regular(path).ok()?);
-    let mut contents = vec![];
-    file.read_to_end(&mut contents).ok().map(|_| contents)
+    read_gitconfig(&path)
 }
 
 /// Returns the file contents of git's system-level config file.
@@ -793,18 +791,14 @@ fn gitconfig_system_contents() -> Option<Vec<u8>> {
         .map(PathBuf::from)
         .filter(|x| !x.as_os_str().is_empty())
         .unwrap_or_else(|| PathBuf::from("/etc/gitconfig"));
-    let mut file = BufReader::new(open_regular(path).ok()?);
-    let mut contents = vec![];
-    file.read_to_end(&mut contents).ok().map(|_| contents)
+    read_gitconfig(&path)
 }
 
 /// Returns the file contents of git's global config file, if one exists, in
 /// the user's home directory.
 fn gitconfig_home_contents() -> Option<Vec<u8>> {
     let home = home_dir()?;
-    let mut file = BufReader::new(open_regular(home.join(".gitconfig")).ok()?);
-    let mut contents = vec![];
-    file.read_to_end(&mut contents).ok().map(|_| contents)
+    read_gitconfig(&home.join(".gitconfig"))
 }
 
 /// Returns the file contents of git's global config file, if one exists, in
@@ -815,7 +809,11 @@ fn gitconfig_xdg_contents() -> Option<Vec<u8>> {
         .filter(|x| !x.as_os_str().is_empty())
         .or_else(|| home_dir().map(|p| p.join(".config")))
         .map(|x| x.join("git/config"))?;
-    let mut file = BufReader::new(open_regular(path).ok()?);
+    read_gitconfig(&path)
+}
+
+fn read_gitconfig(path: &Path) -> Option<Vec<u8>> {
+    let mut file = open_regular(path).ok()?;
     let mut contents = vec![];
     file.read_to_end(&mut contents).ok().map(|_| contents)
 }
@@ -837,6 +835,16 @@ fn parse_excludes_file(data: &[u8]) -> Option<PathBuf> {
     use std::sync::OnceLock;
 
     use regex_automata::{meta::Regex, util::syntax};
+
+    // The byte regex requires this literal with ASCII case folding. Most
+    // Git configurations have no override and need no regex compiler.
+    const KEY: &[u8] = b"excludesfile";
+    if !memchr::memchr2_iter(b'e', b'E', data).any(|start| {
+        data.get(start..start + KEY.len())
+            .is_some_and(|candidate| candidate.eq_ignore_ascii_case(KEY))
+    }) {
+        return None;
+    }
 
     // N.B. This is the lazy approach, and isn't technically correct, but
     // probably works in more circumstances. I guess we would ideally have
@@ -886,6 +894,20 @@ fn home_dir() -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn global_excludes_file_retains_byte_regex_behavior() {
+        use super::parse_excludes_file;
+        use std::path::PathBuf;
+
+        assert_eq!(parse_excludes_file(b"[user]\n\tname = Eve\n"), None);
+        assert_eq!(parse_excludes_file(b"# excludesfile = unused\n"), None);
+        assert_eq!(parse_excludes_file(b"\tExclude\xc5\xbfFile = ignored"), None);
+        assert_eq!(
+            parse_excludes_file(b"\xff\n[CORE]\n \t ExcludeSFiLe = \"rules.gitignore\"\r\n"),
+            Some(PathBuf::from("rules.gitignore")),
+        );
+    }
+
     #[test]
     fn scoped_ignore_prunes_only_infallible_unrelated_patterns() {
         for pattern in ["/else/traces.log", "else/*-trace.log", "/pre*.log", "/else*/a.log"] {

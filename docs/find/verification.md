@@ -855,6 +855,21 @@ Timing was mixed, with 16 of 30 wins against the buffered parser and
 seven of 30 wins against Blood v3. Version startup was unchanged in this
 measurement. Both parser variants passed all 96 fd comparisons.
 
+### Git configuration without a global ignore override
+
+The shared ignore engine checks for the required ASCII key before
+compiling the Git configuration regex. It reads candidate config files
+directly, removing the unused buffered-reader allocation.
+
+With an ordinary Git configuration containing no override, the
+[21-sample Linux probe](evidence/blood-parity/git-config-prefilter/)
+reduced one-worker default Git-source discovery from 9.03 to 7.50 ms
+and reduced allocation requests from 3,668 to 1,756. With eight workers,
+it took 10.66 ms, down from 12.45 ms. Blood v3 still took 5.07 and
+7.62 ms. Measurements outside Git or with ignores disabled were mixed.
+The shared walker passed 222 unit tests and the probe passed 96 fd
+comparisons.
+
 ### Profile-guided code generation
 
 A Linux x64 standalone probe compiled the native Find modules directly.
