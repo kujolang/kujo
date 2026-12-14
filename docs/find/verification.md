@@ -1286,3 +1286,21 @@ production-tree suites. It won 55 of 72 production-tree cold rows. All
 outputs passed verification. The largest cold gap was standalone `fd`
 on single-worker Kubernetes traversal-only discovery, at 655.236 ms
 versus Blood's 628.716 ms. The strict gate remains open.
+
+The [hosted paired artifact comparison](evidence/blood-parity/rule-checked-leaves/ascii-suffix/paired-hosted/)
+put the exact fat sibling packages `40a867a2` and `8eb36ff0` on one host.
+Seven trials per row measured the entire synthetic matrix with identical
+output and cache-reset controls. Both packages passed 192 fd comparisons.
+The suffix trial won **149 of 160** Blood comparisons, and the preceding
+package won **150 of 160**. The suffix trial beat the preceding package
+in all eight warm regex rows and five of eight cold regex rows. Both
+packages beat Blood in all 16 regex rows. The suffix trial also won all
+16 million-entry rows. Its sole warm loss was one-worker default discovery
+with standalone `fd`, at 1.643 ms versus 1.642 ms. All ten cold losses were
+under 3%. [Hosted comparison](https://github.com/kujolang/kujo/actions/runs/49225651055).
+
+Repeat the paired comparison through the bundle workflow at `e6e8f401`
+on `codex/native-find-paired-qualification`. Supply both previous bundle
+run IDs using `pair_candidate_run` and `pair_baseline_run`. The workflow
+verifies each archive against its own measurement checksums before
+running the benchmarks.
