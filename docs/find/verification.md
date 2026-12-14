@@ -1903,3 +1903,34 @@ records partial qualification and recovery of local evidence after a
 host restart.
 [Hosted run](https://github.com/kujolang/kujo/actions/runs/49397474048).
 [Raw results and loader attribution](evidence/ordinary-runtime/runtime-startup/published-metadata.tar.gz).
+
+## OpenSSL object tables and whole-program optimization
+
+The pinned OpenSSL object database contributed 4,326 executable-relative
+relocations to `4632b3f9`. The packed table in `ffbfd5d3` stores the same
+builtin NIDs, names, and DER bytes in immutable static data. It stores
+offsets instead of pointers and leaves dynamic object registration in
+OpenSSL. The subsequent compact-index change keeps short-name and long-name
+searches on separate 16-bit offset arrays.
+
+The [Intel macOS diagnostic](evidence/ordinary-runtime/loader-tables/openssl-local.tar.gz)
+compared all 1,492 valid builtin objects and exercised dynamic
+registration for both packed layouts. The compiler emitted 4,326 data
+relocations for the original object file and zero for the packed table.
+This diagnostic uses the pinned OpenSSL source and the same compiler flags
+for all arms. It is separate from the Linux qualification.
+
+| OID diagnostic | Upstream | Initial packed table | Compact indices |
+| --- | ---: | ---: | ---: |
+| Record access (ns) | 8.868 | 10.843 | 7.453 |
+| Short-name lookup (ns) | 219.513 | 261.023 | 218.168 |
+
+Each median has 42 samples across six balanced arm orders. The probe
+verified matching result checksums. The [database-provider run](https://github.com/kujolang/kujo/actions/runs/49417060786)
+passed the MySQL, MariaDB, and PostgreSQL TLS contracts with the initial
+packed table.
+
+The same ordinary Cargo build command also tests a source revision with
+whole-program LTO as its default release profile. Both the whole-program
+and thin-LTO builds keep the full runtime feature set, Linux loader
+requirements, and executable interface.
