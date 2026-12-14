@@ -276,6 +276,10 @@
     {
       "at": "2026-12-14T02:46:20Z",
       "text": "Factory acceptance: Spec strict and ShipCheck gate passed. Kujo Eval v2 from 4c225ab4 passed four checks on each checksum-verified thin and fat same-package candidate, with verified artifact manifests. Fat LTO won 139/160 hosted, including every million-entry comparison, and won 45/72 same-host warm comparisons against thin LTO. The latest thin candidate won 142/160 hosted plus 107/144 on a separate production-tree runner. Earlier thin candidate best production score was 117/144."
+    },
+    {
+      "at": "2026-12-14T02:51:45Z",
+      "text": "Completed final fat-LTO Linux 6.12 and Kubernetes v1.32.0 production-tree qualification. Run 49196943072 artifact 16712084806 measured 65/72 warm and 46/72 cold against Blood with matching output. The strict qualification remains partial. Evidence commit 0c514374."
     }
   ],
   "prompt_file": "/private/tmp/native-find-blood-followup/prompt.md",
