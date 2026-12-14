@@ -208,14 +208,15 @@ fn prepare_walk(
 }
 
 fn selected_entry(entry: DirEntry) -> (Option<SearchFile>, Option<WalkDiagnostic>) {
-    let stdin = entry.is_stdin();
-    let regular = entry.file_type().is_some_and(|kind| kind.is_file());
-    let directory = entry.file_type().is_some_and(|kind| kind.is_dir())
-        || (entry.depth() == 0 && entry.path_is_symlink() && entry.path().is_dir());
-    let explicit = stdin || (entry.depth() == 0 && !directory);
+    let kind = entry.file_type();
+    let explicit = entry.depth() == 0
+        && !kind.is_some_and(|kind| kind.is_dir())
+        && !(entry.path_is_symlink() && entry.path().is_dir());
     let diagnostic = entry.error().cloned().map(|error| WalkDiagnostic::new(error, true));
-    let file =
-        (explicit || regular).then(|| SearchFile { path: entry.into_path(), explicit, stdin });
+    let file = (explicit || kind.is_some_and(|kind| kind.is_file())).then(|| {
+        let stdin = entry.is_stdin();
+        SearchFile { path: entry.into_path(), explicit, stdin }
+    });
     (file, diagnostic)
 }
 

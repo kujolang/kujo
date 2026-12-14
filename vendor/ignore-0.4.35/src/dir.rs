@@ -669,6 +669,11 @@ impl Ignore {
         path: P,
         is_dir: bool,
     ) -> Match<IgnoreMatch<'a>> {
+        let overrides = !self.inner.overrides.is_empty();
+        let types = !self.inner.types.is_empty();
+        if !overrides && !self.inner.has_rules && !types {
+            return Match::None;
+        }
         // We need to be careful with our path. If it has a leading ./, then
         // strip it because it causes nothing but trouble.
         let mut path = path.as_ref();
@@ -679,7 +684,7 @@ impl Ignore {
         // regardless of whether it's whitelist/ignore, then we quit and
         // return that result immediately. Overrides have the highest
         // precedence.
-        if !self.inner.overrides.is_empty() {
+        if overrides {
             let mat = self
                 .inner
                 .overrides
@@ -698,7 +703,7 @@ impl Ignore {
                 whitelisted = mat;
             }
         }
-        if !self.inner.types.is_empty() {
+        if types {
             let mat =
                 self.inner.types.matched(path, is_dir).map(IgnoreMatch::types);
             if mat.is_ignore() {
