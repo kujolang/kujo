@@ -168,6 +168,10 @@ fn line_buffered(config: &Config, terminal: bool) -> bool {
     }
 }
 
+fn default_worker_count() -> usize {
+    std::thread::available_parallelism().map_or(1, usize::from).min(12)
+}
+
 fn run(
     mut config: Config,
     name: &str,
@@ -248,9 +252,15 @@ fn run(
         _ => None,
     };
     let many_inputs = config.roots.len() > 1 || single_root_type.is_some_and(|kind| kind.is_dir());
-    let threads = config.threads.filter(|count| *count != 0).unwrap_or_else(|| {
-        if many_inputs || log::log_enabled!(log::Level::Debug) {
-            std::thread::available_parallelism().map_or(1, usize::from).min(12)
+    let requested_threads = config.threads.filter(|count| *count != 0);
+    let debug = log::log_enabled!(log::Level::Debug);
+    // Default listings use the serial walker. Only an I/O diagnostic needs
+    // the default worker count to select the upstream error presentation.
+    let deferred_listing_workers =
+        config.action == Action::Files && requested_threads.is_none() && !debug;
+    let threads = requested_threads.unwrap_or_else(|| {
+        if !deferred_listing_workers && (many_inputs || debug) {
+            default_worker_count()
         } else {
             1
         }
@@ -373,8 +383,21 @@ fn run(
         return finish_run(&config, totals, start, out);
     }
 
-    let paths = walk_with_preview(&config.roots, &walk_options, !config.quiet, single_root_type)
-        .map_err(diagnostic)?;
+    let default_parallel_diagnostics =
+        deferred_listing_workers && many_inputs && config.sort.is_none();
+    let terse = walk_options.terse_io_errors;
+    let detected_terse = std::cell::OnceCell::new();
+    let paths = walk_with_preview(
+        &config.roots,
+        &walk_options,
+        !config.quiet,
+        single_root_type,
+        move || {
+            *detected_terse
+                .get_or_init(|| terse || default_parallel_diagnostics && default_worker_count() > 1)
+        },
+    )
+    .map_err(diagnostic)?;
     let mut result = Outcome::default();
     let paths = paths.filter_map(|file| match file {
         Ok(mut file) => {

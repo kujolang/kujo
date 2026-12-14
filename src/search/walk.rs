@@ -226,7 +226,8 @@ pub fn walk(
     roots: &[PathBuf],
     options: &WalkOptions,
 ) -> Result<impl Iterator<Item = Result<SearchFile, WalkDiagnostic>>, String> {
-    walk_with_preview(roots, options, false, None)
+    let terse = options.terse_io_errors;
+    walk_with_preview(roots, options, false, None, move || terse)
 }
 
 pub(super) fn walk_with_preview(
@@ -234,6 +235,7 @@ pub(super) fn walk_with_preview(
     options: &WalkOptions,
     preview_ignore_names: bool,
     single_root_type: Option<std::fs::FileType>,
+    terse_io_errors: impl Fn() -> bool,
 ) -> Result<impl Iterator<Item = Result<SearchFile, WalkDiagnostic>>, String> {
     let (mut pending_file, mut entries, diagnostics) =
         if let Some(file) = single_explicit_entry(roots, options, single_root_type) {
@@ -246,7 +248,6 @@ pub(super) fn walk_with_preview(
             builder.preview_directory_ignore_names(preview_ignore_names);
             (None, Some(builder.build()), diagnostics)
         };
-    let terse_io_errors = options.terse_io_errors;
     let selected = std::iter::from_fn(move || {
         if let Some(file) = pending_file.take() {
             return Some(Ok(file));
@@ -255,7 +256,7 @@ pub(super) fn walk_with_preview(
             let entry = match result {
                 Ok(entry) => entry,
                 Err(error) => {
-                    return Some(Err(WalkDiagnostic::traversal_error(error, terse_io_errors)))
+                    return Some(Err(WalkDiagnostic::traversal_error(error, terse_io_errors())));
                 }
             };
             let (file, diagnostic) = selected_entry(entry);
