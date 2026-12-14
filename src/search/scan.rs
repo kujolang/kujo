@@ -1091,7 +1091,7 @@ pub(super) fn scan_literal_existence(
         if bytes.is_empty() {
             return Ok(if partial_match { Matched } else { NoMatch });
         }
-        let start = if skip_binary && trailing == 0 && !partial_match {
+        let start = if skip_binary && keep > 3 && trailing == 0 && !partial_match {
             // No overlap to finish. One scan can reject chunks containing
             // neither a binary marker nor the start of the literal.
             let Some(start) = memchr::memchr2(0, finder.needle()[0], bytes) else {
