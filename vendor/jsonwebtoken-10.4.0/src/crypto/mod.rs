@@ -97,6 +97,11 @@ impl CryptoProvider {
         static_default::install_default(self)
     }
 
+    /// Get the process provider if it has already been selected.
+    pub fn installed() -> Option<&'static Self> {
+        static_default::installed()
+    }
+
     pub(crate) fn get_default() -> &'static Self {
         static_default::get_default()
     }
@@ -179,6 +184,10 @@ mod static_default {
         default_provider: &'static CryptoProvider,
     ) -> Result<(), &'static CryptoProvider> {
         PROCESS_DEFAULT_PROVIDER.set(default_provider)
+    }
+
+    pub(crate) fn installed() -> Option<&'static CryptoProvider> {
+        PROCESS_DEFAULT_PROVIDER.get().copied()
     }
 
     pub(crate) fn get_default() -> &'static CryptoProvider {

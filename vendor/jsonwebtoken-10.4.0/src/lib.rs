@@ -6,8 +6,8 @@
 #![deny(missing_docs)]
 
 pub use algorithms::{Algorithm, AlgorithmFamily};
-pub use decoding::{DecodingKey, DecodingKeyKind, TokenData, decode, decode_header};
-pub use encoding::{EncodingKey, encode};
+pub use decoding::{DecodingKey, DecodingKeyKind, TokenData, decode, decode_header, decode_with_provider};
+pub use encoding::{EncodingKey, encode, encode_with_provider};
 pub use header::Header;
 pub use signature;
 pub use validation::{Validation, get_current_timestamp};

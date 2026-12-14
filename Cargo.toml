@@ -94,7 +94,7 @@ tokio = { version = "1", features = ["rt", "rt-multi-thread", "sync", "macros", 
 base64 = "0.21"
 bstr = "1.14"
 encoding_rs = "0.8"
-jsonwebtoken = { version = "10.4.0", default-features = false, features = ["rust_crypto"] }
+jsonwebtoken = { version = "=10.4.0", path = "vendor/jsonwebtoken-10.4.0", default-features = false }
 serde = { version = "1.0", features = ["derive"] }
 urlencoding = "2.1"
 url = "2.5.9"

@@ -156,11 +156,30 @@ impl Debug for EncodingKey {
 /// let token = encode(&Header::default(), &my_claims, &EncodingKey::from_secret("secret".as_ref())).unwrap();
 /// ```
 pub fn encode<T: Serialize>(header: &Header, claims: &T, key: &EncodingKey) -> Result<String> {
+    encode_using(header, claims, key, CryptoProvider::get_default)
+}
+
+/// Encode a token using a provider scoped to the operation.
+pub fn encode_with_provider<T: Serialize>(
+    header: &Header,
+    claims: &T,
+    key: &EncodingKey,
+    provider: &CryptoProvider,
+) -> Result<String> {
+    encode_using(header, claims, key, || provider)
+}
+
+fn encode_using<'a, T: Serialize>(
+    header: &Header,
+    claims: &T,
+    key: &EncodingKey,
+    provider: impl FnOnce() -> &'a CryptoProvider,
+) -> Result<String> {
     if key.family != header.alg.family() {
         return Err(new_error(ErrorKind::InvalidAlgorithm));
     }
 
-    let signing_provider = (CryptoProvider::get_default().signer_factory)(&header.alg, key)?;
+    let signing_provider = (provider().signer_factory)(&header.alg, key)?;
 
     if signing_provider.algorithm() != header.alg {
         return Err(new_error(ErrorKind::InvalidAlgorithm));

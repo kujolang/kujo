@@ -9,7 +9,11 @@ use crate::interpreter::{DictMap, Value};
 use crate::network_policy;
 use crate::runtime_limits;
 use base64::{engine::general_purpose, Engine as _};
-use jsonwebtoken::{decode, encode, Algorithm, DecodingKey, EncodingKey, Header, Validation};
+use jsonwebtoken::{
+    decode_with_provider, encode_with_provider, Algorithm, DecodingKey, EncodingKey, Header,
+    Validation,
+};
+
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 use regex::Regex;
@@ -38,6 +42,7 @@ use time::{Date, OffsetDateTime, UtcDateTime};
 use uuid::Uuid;
 
 mod json_serialize;
+mod jwt_crypto;
 
 /// Global seeded RNG for deterministic testing
 /// When set, all random functions use this instead of thread_rng()
@@ -2229,17 +2234,9 @@ struct Claims {
     data: HashMap<String, serde_json::Value>,
 }
 
-fn ensure_jwt_crypto_provider() {
-    // Install Kujo's selected provider explicitly so downstream Cargo feature
-    // unification cannot leave jsonwebtoken with its panic-only fallback.
-    // If the process already selected a provider, preserve that choice.
-    let _ = jsonwebtoken::crypto::rust_crypto::DEFAULT_PROVIDER.install_default();
-}
-
 /// Encode a JWT token from a dictionary payload and secret key
 /// jwt_encode(payload_dict, secret_key) -> token string
 pub fn jwt_encode(payload: &DictMap, secret: &str) -> Result<String, String> {
-    ensure_jwt_crypto_provider();
     // Convert Kujo dictionary to JSON claims
     let mut claims_data = HashMap::new();
     for (key, value) in payload {
@@ -2251,23 +2248,31 @@ pub fn jwt_encode(payload: &DictMap, secret: &str) -> Result<String, String> {
     let claims = Claims { data: claims_data };
 
     // Encode JWT with HS256 algorithm
-    encode(&Header::default(), &claims, &EncodingKey::from_secret(secret.as_bytes()))
-        .map_err(|e| format!("JWT encoding error: {}", e))
+    encode_with_provider(
+        &Header::default(),
+        &claims,
+        &EncodingKey::from_secret(secret.as_bytes()),
+        jwt_crypto::provider(),
+    )
+    .map_err(|e| format!("JWT encoding error: {}", e))
 }
 
 /// Decode a JWT token and return the payload as a dictionary
 /// jwt_decode(token, secret_key) -> payload dictionary
 pub fn jwt_decode(token: &str, secret: &str) -> Result<DictMap, String> {
-    ensure_jwt_crypto_provider();
     // Create validation without requiring expiry
     let mut validation = Validation::new(Algorithm::HS256);
     validation.required_spec_claims.clear(); // Don't require any specific claims
     validation.validate_exp = false; // Don't validate expiration by default
 
     // Decode JWT
-    let token_data =
-        decode::<Claims>(token, &DecodingKey::from_secret(secret.as_bytes()), &validation)
-            .map_err(|e| format!("JWT decoding error: {}", e))?;
+    let token_data = decode_with_provider::<Claims>(
+        token,
+        &DecodingKey::from_secret(secret.as_bytes()),
+        &validation,
+        jwt_crypto::provider(),
+    )
+    .map_err(|e| format!("JWT decoding error: {}", e))?;
 
     // Convert claims back to Kujo dictionary
     let mut result = DictMap::default();
@@ -2280,12 +2285,17 @@ pub fn jwt_decode(token: &str, secret: &str) -> Result<DictMap, String> {
 
 /// Verify a JWT token signature and basic validity checks.
 pub fn jwt_verify(token: &str, secret: &str) -> bool {
-    ensure_jwt_crypto_provider();
     let mut validation = Validation::new(Algorithm::HS256);
     validation.required_spec_claims.clear();
     validation.validate_exp = true;
 
-    decode::<Claims>(token, &DecodingKey::from_secret(secret.as_bytes()), &validation).is_ok()
+    decode_with_provider::<Claims>(
+        token,
+        &DecodingKey::from_secret(secret.as_bytes()),
+        &validation,
+        jwt_crypto::provider(),
+    )
+    .is_ok()
 }
 
 /// OAuth2 Helper Functions

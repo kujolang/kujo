@@ -277,14 +277,32 @@ pub fn decode<T: DeserializeOwned>(
     key: &DecodingKey,
     validation: &Validation,
 ) -> Result<TokenData<T>> {
-    let token = token.as_ref();
+    decode_using(token.as_ref(), key, validation, CryptoProvider::get_default)
+}
+
+/// Decode and validate a token using a provider scoped to the operation.
+pub fn decode_with_provider<T: DeserializeOwned>(
+    token: impl AsRef<[u8]>,
+    key: &DecodingKey,
+    validation: &Validation,
+    provider: &CryptoProvider,
+) -> Result<TokenData<T>> {
+    decode_using(token.as_ref(), key, validation, || provider)
+}
+
+fn decode_using<'a, T: DeserializeOwned>(
+    token: &[u8],
+    key: &DecodingKey,
+    validation: &Validation,
+    provider: impl FnOnce() -> &'a CryptoProvider,
+) -> Result<TokenData<T>> {
     let header = decode_header(token)?;
 
     if validation.validate_signature && !validation.algorithms.contains(&header.alg) {
         return Err(new_error(ErrorKind::InvalidAlgorithm));
     }
 
-    let verifying_provider = (CryptoProvider::get_default().verifier_factory)(&header.alg, key)?;
+    let verifying_provider = (provider().verifier_factory)(&header.alg, key)?;
 
     let (header, claims) = verify_signature(token, validation, verifying_provider)?;
 

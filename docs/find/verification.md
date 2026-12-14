@@ -1799,3 +1799,10 @@ claim validation. The dependency graph drops AWS-LC. The Linux qualification
 exercises Kujo's JWT contracts, including a fixed interoperable HS256 token.
 This measures the effect of linked authentication code on an ordinary
 full-feature process that starts a filesystem search.
+
+The scoped HS256 trial keeps jsonwebtoken's parsing and validation and
+passes Kujo's existing HMAC-SHA256 primitive to the operation. It honors
+a provider already chosen by an embedding application. The ordinary
+binary need only link the signing algorithm exposed by Kujo's JWT
+builtins. This trial compares that arrangement with the original
+ordinary release baseline.
