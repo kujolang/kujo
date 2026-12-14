@@ -1536,3 +1536,17 @@ alias. The isolated case-fold-only and alias-inclusive builds produced
 identical parser output. Their 4,000-compilation medians in the same
 17-round Intel macOS comparison were 493.470 and 490.464 ms. The upstream
 build took 514.284 ms. These component timings do not establish a CLI win.
+
+The [case-fold-only increment](evidence/ordinary-runtime/unicode-fold-partial/)
+at `464daeba` paired against `413627bb` and beat Blood on 35 of 144 completed
+synthetic rows versus 31 for the baseline. The 27 warm and eight cold wins
+came with equal outputs. Both binaries were faster than their paired
+baseline on 96 of 144 rows combined. One-worker warm startup improved
+from 1.958 to 1.889 ms for `kujo find` and from 0.933 to 0.891 ms for Kujo
+`fd`. Cold startup was slower, from 13.901 to 14.941 ms and from 6.297
+to 6.443 ms respectively. The release binaries shrank by 129,664 and
+120,040 bytes. Candidate loader traces counted 75,660 and 8,465 relative
+relocations respectively. The same profiler error prevented the remaining
+matrices. All 148 regex-syntax tests and the packed HTML entity test
+passed on the Linux runner alongside 192 upstream fd comparisons.
+[Hosted case-fold trial](https://github.com/kujolang/kujo/actions/runs/49324697750).
