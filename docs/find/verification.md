@@ -1468,3 +1468,8 @@ builtin registry, and 192 upstream fd comparisons. The Windows x64 job
 passed 16 runtime contracts at the same revision, including confined
 directory replacement. Both strict speed gates failed.
 [Hosted release run](https://github.com/kujolang/kujo/actions/runs/49308081128).
+
+The [ordinary-build RunLedger receipt](evidence/ordinary-runtime/factory/runledger.json)
+records the partial qualification outcome. The [strict Spec check](evidence/ordinary-runtime/factory/spec.json)
+passed. The [ShipCheck gate](evidence/ordinary-runtime/factory/shipcheck.json)
+passed with four warnings.
