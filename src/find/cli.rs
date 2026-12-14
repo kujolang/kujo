@@ -591,14 +591,11 @@ fn run<const STREAM_ONLY: bool>(
             0
         };
         let (result, output_result) = thread::scope(|scope| {
-            let writer = Mutex::new(PathWriter::Direct { output, result: Ok(()), full_chunk: false });
+            let writer =
+                Mutex::new(PathWriter::Direct { output, result: Ok(()), full_chunk: false });
             let result = visit_cli(options, !strip_prefix && !color, || {
-                let mut chunk = PathOutput {
-                    writer: &writer,
-                    scope,
-                    queue_depth,
-                    bytes: Vec::new(),
-                };
+                let mut chunk =
+                    PathOutput { writer: &writer, scope, queue_depth, bytes: Vec::new() };
                 let found = &found;
                 move |path| {
                     if args.quiet {
@@ -607,8 +604,15 @@ fn run<const STREAM_ONLY: bool>(
                     }
                     match path {
                         CliPath::Path(path, kind) => {
-                            write_entry(&mut chunk.bytes, path, kind, args.print0, color, strip_prefix)
-                                .expect("writing to a Vec is infallible");
+                            write_entry(
+                                &mut chunk.bytes,
+                                path,
+                                kind,
+                                args.print0,
+                                color,
+                                strip_prefix,
+                            )
+                            .expect("writing to a Vec is infallible");
                         }
                         #[cfg(target_os = "linux")]
                         CliPath::Parts(prefix, name) => {

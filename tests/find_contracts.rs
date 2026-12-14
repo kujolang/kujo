@@ -481,14 +481,17 @@ fn streaming_walker_starts_workers_only_after_the_frontier_branches() {
     }
     let (visitors, paths) = visit();
     assert_eq!(visitors, 5);
-    assert_eq!(paths, [
-        root.to_path_buf(),
-        root.join("a"),
-        root.join("a/branch.rs"),
-        root.join("b"),
-        root.join("b/branch.rs"),
-        root.join("flat.rs"),
-    ]);
+    assert_eq!(
+        paths,
+        [
+            root.to_path_buf(),
+            root.join("a"),
+            root.join("a/branch.rs"),
+            root.join("b"),
+            root.join("b/branch.rs"),
+            root.join("flat.rs"),
+        ]
+    );
 }
 
 #[cfg(target_os = "linux")]
@@ -548,7 +551,12 @@ fn parallel_cli_chunks_preserve_complete_nul_delimited_records() {
 
     #[cfg(target_os = "linux")]
     {
-        use std::{io::Read, process::Stdio, thread, time::{Duration, Instant}};
+        use std::{
+            io::Read,
+            process::Stdio,
+            thread,
+            time::{Duration, Instant},
+        };
 
         let mut child = Command::new(env!("CARGO_BIN_EXE_kujo"))
             .args(["find", "-j", "4", "-u", "-0", "-t", "f"])

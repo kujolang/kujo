@@ -1655,3 +1655,20 @@ revision. The [strict Spec check](evidence/ordinary-runtime/factory-startup/spec
 and [ShipCheck gate](evidence/ordinary-runtime/factory-startup/shipcheck.json)
 
 passed. ShipCheck reported four warnings.
+
+## Parallel traversal and output qualification
+
+The ordinary release baseline is `a2f3ac275240111d2b8560f5419bfdc83fecd426`.
+These candidates keep the default release features, Linux compatibility floor,
+benchmark commands, output destinations and workload matrix.
+
+| Change | Expected effect | Executable check |
+| --- | --- | --- |
+| Begin eligible single-root walks on the caller and start peers when the frontier branches or the initial directory budget expires. Transfer pending work, buffers and the visitor into the pool. | Eliminate worker startup for flat walks and avoid idling workers during initial root setup. | Count visitor construction on flat and branching fixtures. Compare emitted paths and run Find and grep contracts. |
+| Prepare a bounded list of file-rule matchers in precedence order for each eligible directory. Use the general matcher for absolute parents, overrides, types and deeper rule stacks. | Resolve repository boundaries and ignore category precedence per directory. | Exercise nested repositories, parent anchors, hidden whitelists, native paths and all upstream fd comparisons. |
+| Start a bounded output queue after sustained parallel NUL output. A dedicated writer drains complete records and returns reusable buffers. Closing the output receiver stops producers. | Overlap stdout writes with traversal while keeping queued bytes bounded by worker and buffer limits. | Verify all output records and termination after an output reader closes. Compare equivalent output sets on the full release matrix. |
+
+The qualifying workflow is `native-find-qualification.yml` with
+`build_features=release` and the exact baseline SHA above. Its strict speed
+gate includes both executables and all warm, cold, startup, million-entry,
+and production comparisons.
