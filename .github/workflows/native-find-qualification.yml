@@ -31,6 +31,7 @@ on:
       - 'src/search/walk.rs'
       - 'vendor/globset-*/**'
       - 'vendor/ignore-*/**'
+      - 'vendor/web_atoms-*/**'
 
 permissions:
   contents: read
@@ -161,6 +162,17 @@ jobs:
           sha256sum "$candidate"/{kujo,fd} "$baseline"/{kujo,fd} > qualification/executables.sha256
           python3 scripts/native_find_verify.py --fd "$tools/fd" --kujo "$candidate/kujo" \
             --kujo-fd "$candidate/fd" --output qualification/fd-parity.json
+          entity_contract="$RUNNER_TEMP/native-find-html-entities.kujo"
+          cat > "$entity_contract" <<'KUJO'
+          let events := html_tokens("<p title='&notit;'>&amp;&NotEqualTilde; &notit;</p><script>&amp;</script>", 20)
+          assert_equal(events[0]["attrs"]["title"], "&notit;")
+          assert_equal(events[1]["text"], "&≂̸ ¬it;")
+          assert_equal(events[4]["text"], "&amp;")
+          KUJO
+          for build in "$candidate" "$baseline"; do
+            "$build/kujo" run "$entity_contract" --untrusted
+            "$build/kujo" run "$entity_contract" --untrusted --interpreter
+          done
           fixture="$RUNNER_TEMP/native-find-api-fixture"
           mkdir -p "$fixture"
           cp examples/native_find_workspace.kujo "$fixture/source.kujo"

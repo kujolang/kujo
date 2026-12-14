@@ -181,6 +181,8 @@ rav1e = { path = "vendor/rav1e-0.8.1" }
 tiny_http = { path = "vendor/tiny_http-0.12.0" }
 # Preserve bundled dictionary bytes while replacing the retired bincode codec.
 hyphenation = { path = "vendor/hyphenation-0.8.4" }
+# Keep the HTML entity table in read-only packed data until parsing needs it.
+web_atoms = { path = "vendor/web_atoms-0.2.6" }
 
 [dev-dependencies]
 criterion = "0.5"
