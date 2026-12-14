@@ -900,7 +900,7 @@ pub(super) fn scan_count(
     let mut stats = ScanStats::default();
     let mut pending = Vec::new();
     loop {
-        let (mut bytes, may_match) = reader.fill_count_buf(anchor)?;
+        let (mut bytes, mut may_match) = reader.fill_count_buf(anchor)?;
         let length = bytes.len();
         if length == 0 {
             stats.matched_lines += u64::from(first_end(&pending).is_some());
@@ -908,7 +908,21 @@ pub(super) fn scan_count(
             return Ok(stats);
         }
         if options.skip_binary {
-            if let Some(offset) = memchr(0, bytes) {
+            let nul = match anchor {
+                Some(anchor) => match memchr::memchr2(0, anchor, bytes) {
+                    Some(first) if bytes[first] == 0 => Some(first),
+                    Some(first) => {
+                        let rest = first + 1;
+                        memchr(0, &bytes[rest..]).map(|offset| rest + offset)
+                    }
+                    None => {
+                        may_match = false;
+                        None
+                    }
+                },
+                None => memchr(0, bytes),
+            };
+            if let Some(offset) = nul {
                 stats.binary_offset = Some(stats.bytes + pending.len() as u64 + offset as u64);
                 return Ok(stats);
             }
@@ -924,6 +938,13 @@ pub(super) fn scan_count(
             stats.bytes += pending.len() as u64;
             pending.clear();
             bytes = &bytes[end..];
+        }
+        if !may_match && options.skip_binary && bytes.ends_with(b"\n") {
+            // The pending record was settled above. Commit only complete
+            // records so an unterminated tail remains provisional at a NUL.
+            stats.bytes += bytes.len() as u64;
+            reader.consume(length);
+            continue;
         }
         if let Some(end) = memchr::memrchr(b'\n', bytes).map(|end| end + 1) {
             let complete = &bytes[..end];
@@ -1417,6 +1438,8 @@ mod prefix_tests {
     fn block_count_matches_streaming_count_across_record_boundaries() {
         for patterns in [
             vec!["need".into()],
+            vec!["Needle".into()],
+            vec!["Needl[eE]".into()],
             vec!["need".into(), "last".into()],
             vec!["nee[dD]+".into()],
             vec!["near n[eE]+d|last nee[dD]+".into()],
@@ -1430,6 +1453,7 @@ mod prefix_tests {
                 &b"need need need\nmiss\nneed\nlast need"[..],
                 &b"need\nother\0need\nneed"[..],
                 &b"miss without final newline"[..],
+                &b"clean prefix Needle\nmiss\nlong NeedlE other\0Needle\nNeedle"[..],
             ] {
                 for capacity in 1..=source.len() {
                     for skip_binary in [false, true] {
