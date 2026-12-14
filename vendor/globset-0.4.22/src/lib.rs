@@ -134,7 +134,7 @@ use {
 };
 
 use crate::{
-    glob::{MatchStrategy, SingleWildcard},
+    glob::{MatchStrategy, ShortWildcard},
     pathutil::{file_name, file_name_ext, normalize_path},
 };
 
@@ -653,7 +653,7 @@ impl GlobSet {
             for i in indices {
                 let pattern = &pats[i];
                 let wildcard = if direct < limit && pattern.glob().len() <= 256 {
-                    pattern.single_wildcard()
+                    pattern.short_wildcard()
                 } else {
                     None
                 };
@@ -817,7 +817,7 @@ enum GlobSetMatchStrategy {
     Suffix(EdgeStrategy),
     RequiredExtension(RequiredExtensionStrategy),
     Regex(RegexSetStrategy),
-    Wildcard(Vec<(usize, SingleWildcard)>),
+    Wildcard(Vec<(usize, ShortWildcard)>),
 }
 
 impl GlobSetMatchStrategy {
@@ -1277,7 +1277,7 @@ fn last_matching_index_handles_misses_and_filtered_overlapping_regexes() {
 
 #[derive(Clone, Debug)]
 enum ExtensionMatcher {
-    Wildcard(SingleWildcard),
+    Wildcard(ShortWildcard),
     Regex(Regex),
 }
 
@@ -1292,7 +1292,7 @@ impl ExtensionMatcher {
 
 #[derive(Clone, Debug)]
 enum ExtensionPattern {
-    Wildcard(SingleWildcard),
+    Wildcard(ShortWildcard),
     Regex(String),
 }
 
@@ -1307,7 +1307,7 @@ impl RequiredExtensionStrategyBuilder {
     }
 
     fn add(&mut self, global_index: usize, ext: String, glob: &Glob) {
-        let pattern = match glob.single_wildcard() {
+        let pattern = match glob.short_wildcard() {
             Some(wildcard) => ExtensionPattern::Wildcard(wildcard),
             None => ExtensionPattern::Regex(glob.regex().to_owned()),
         };
@@ -1446,7 +1446,7 @@ mod tests {
     fn a_lone_regex_retains_its_index_in_a_mixed_set() {
         let mut builder = GlobSetBuilder::new();
         builder.add(Glob::new("logs/run-a").unwrap());
-        builder.add(Glob::new("logs/run-[ab]").unwrap());
+        builder.add(Glob::new("logs/run-{a,b}").unwrap());
         let set = builder.into_set().unwrap();
         assert!(set.strats.iter().any(|strategy| matches!(
             strategy,
@@ -1575,7 +1575,7 @@ mod tests {
                         MatchStrategy::new(&glob),
                         MatchStrategy::RequiredExtension(_)
                     ));
-                    assert!(glob.single_wildcard().is_some());
+                    assert!(glob.short_wildcard().is_some());
                 }
                 reference.push(new_regex(glob.regex(), true).unwrap());
                 builder.add(glob);
