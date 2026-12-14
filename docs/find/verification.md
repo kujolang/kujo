@@ -1278,3 +1278,11 @@ upstream fd comparisons, four native CLI and language Eval checks, and
 nine Eval artifact checksums. The package's strict gate failed. Cold
 one-worker regex search on the generated corpus took 179.133 ms for
 `kujo find` and 171.608 ms for `fd`, versus 128.515 ms for Blood.
+
+The [integrated thin embedded package on pinned Linux and Kubernetes sources](evidence/blood-parity/rule-checked-leaves/integrated-runtime/embedded-real/)
+matched the checksums of the integrated synthetic run. The same package
+won **all 160 warm rows** across the synthetic, million-entry and
+production-tree suites. It won 55 of 72 production-tree cold rows. All
+outputs passed verification. The largest cold gap was standalone `fd`
+on single-worker Kubernetes traversal-only discovery, at 655.236 ms
+versus Blood's 628.716 ms. The strict gate remains open.
