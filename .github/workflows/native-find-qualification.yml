@@ -273,17 +273,6 @@ jobs:
               done
             } > "qualification/startup-$tool.txt" 2>&1
           done
-      - name: Attribute the ordinary executable's startup relocations
-        if: ${{ inputs.profile_relocations }}
-        shell: bash
-        run: |
-          candidate="$RUNNER_TEMP/native-find-candidate/kujo"
-          map="$RUNNER_TEMP/native-find-kujo.map"
-          mapfile -t features < qualification/build-features.txt
-          cargo +1.96.0 rustc --locked --release "${features[@]}" --bin kujo -- "-Clink-arg=-Wl,-Map=$map"
-          sha256sum "$candidate" target/release/kujo > qualification/relocation-profile.sha256
-          python3 scripts/native_find_relocations.py target/release/kujo "$map" \
-            --output qualification/relocation-profile.json
       - name: Verify million-entry throughput under sustained output and matching
         shell: bash
         run: |
@@ -337,6 +326,19 @@ jobs:
               | tee qualification/real-performance-gate.txt || status=$?
           fi
           exit "$status"
+      - name: Attribute the ordinary executable's startup relocations
+        if: ${{ !cancelled() && inputs.profile_relocations }}
+        continue-on-error: true
+        shell: bash
+        run: |
+          candidate="$RUNNER_TEMP/native-find-candidate/kujo"
+          map="$RUNNER_TEMP/native-find-kujo.map"
+          mapfile -t features < qualification/build-features.txt
+          cargo +1.96.0 rustc --locked --release "${features[@]}" --bin kujo -- "-Clink-arg=-Wl,-Map=$map"
+          sha256sum "$candidate" target/release/kujo > qualification/relocation-profile.sha256
+          gzip -n -c "$map" > qualification/relocation-linker-map.txt.gz
+          python3 scripts/native_find_relocations.py target/release/kujo "$map" \
+            --output qualification/relocation-profile.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

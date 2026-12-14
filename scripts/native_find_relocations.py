@@ -14,6 +14,9 @@ import subprocess
 MAP_INPUT = re.compile(
     r"^ +(?:\.[^\s]+ +)?(0x[0-9a-f]+) +(0x[0-9a-f]+) +(.+\.(?:o|a\(.+\)))$"
 )
+LLD_INPUT = re.compile(
+    r"^\s*([\da-f]+)\s+[\da-f]+\s+([\da-f]+)\s+\d+\s+(.+):\(\.[^)]*\)$"
+)
 RELATIVE = re.compile(r"^([\da-f]+) +[\da-f]+ +R_X86_64_RELATIVE +([\da-f]+)$")
 SOURCE = re.compile(rb"[ -~]+\.rs")
 
@@ -24,7 +27,9 @@ def input_sections(linker_map):
     for line in linker_map.splitlines():
         if line == "Linker script and memory map":
             in_memory_map = True
-        if not in_memory_map or not (match := MAP_INPUT.fullmatch(line)):
+        line = line.rstrip()
+        match = MAP_INPUT.fullmatch(line) if in_memory_map else LLD_INPUT.fullmatch(line)
+        if match is None:
             continue
         address, size, owner = match.groups()
         start, length = int(address, 16), int(size, 16)
@@ -99,7 +104,7 @@ def profile(executable, linker_map, readelf):
     sections = AddressRanges(alloc_sections(data))
     contributions = AddressRanges(input_sections(linker_map.read_text()))
     if not contributions.ranges:
-        raise ValueError("no GNU linker map input sections found")
+        raise ValueError("no GNU ld or LLD linker map input sections found")
     section_pairs = Counter()
     input_objects = Counter()
     source_locations = Counter()

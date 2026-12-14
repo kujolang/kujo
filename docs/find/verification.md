@@ -1486,9 +1486,9 @@ Run `native-find-qualification.yml` with `build_features=release` and a
 `baseline_revision` of the exact preceding source commit to isolate a
 change. The default baseline stays at the integrated `7eb4ba04` revision
 for historical reporting. `profile_relocations=true` produces an additional
-linker-map diagnostic after the ordinary binaries have been copied. The
-diagnostic records both hashes, and the benchmark continues to use the
-ordinary copies. Relocations are attributed by destination address and
+GNU ld or LLD map after the benchmark. The diagnostic records both binary
+hashes. The benchmark uses the ordinary copies and completes independently
+of map generation. Relocations are attributed by destination address and
 input object. Likely Rust source locations are labeled as estimates.
 
 | Priority | Observed cost | Source change and check |
