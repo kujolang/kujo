@@ -67,6 +67,13 @@ against the pre-parsed database and matched every one. The probe executable
 was 748,976 bytes with raw rules versus 834,624 bytes with pre-parsed
 rules. This component measurement has no weight in the Linux speed gate.
 
+The builtin registry keeps its 476 names in one string with a compact
+length table. An isolated comparison preserved every name in its original
+order. On Intel macOS, rebuilding the membership set 10,000 times took a
+median 94.106 ms versus 104.908 ms in eleven paired component trials. The
+probe executable was 12,288 bytes smaller. The runtime builds that set on
+first use and reuses it. This diagnostic has no weight in the Linux gate.
+
 Use the same pinned tree for the native, fd, bfd and platform find commands.
 The supplemental Linux bundle job also measures the kernel 6.12 release
 archive and the Kubernetes v1.32.0 Git checkout in warm and cold runs.

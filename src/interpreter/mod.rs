@@ -669,7 +669,28 @@ impl Interpreter {
     /// Get all built-in function names (for VM initialization)
     /// This returns a list of all native functions that the interpreter supports
     pub fn get_builtin_names() -> Vec<&'static str> {
-        vec![
+        Self::builtin_names().collect()
+    }
+
+    fn builtin_names() -> impl ExactSizeIterator<Item = &'static str> {
+        // Store one string and its lengths so loading the executable does not
+        // need a relocated pointer for each native function name.
+        macro_rules! names {
+            ($($name:literal),* $(,)?) => {{
+                const TEXT: &str = concat!($($name),*);
+                const LENGTHS: &[u8] = &[$({
+                    assert!($name.len() <= u8::MAX as usize);
+                    $name.len() as u8
+                }),*];
+                let mut rest = TEXT;
+                LENGTHS.iter().map(move |&len| {
+                    let (name, tail) = rest.split_at(usize::from(len));
+                    rest = tail;
+                    name
+                })
+            }};
+        }
+        names![
             "utf8_encode",
             "utf8_decode",
             "parse_csv_rows",
@@ -1202,7 +1223,7 @@ impl Interpreter {
     /// hundreds of `Value::NativeFunction` globals during VM startup.
     pub fn is_builtin_name(name: &str) -> bool {
         static NAMES: OnceLock<HashSet<&'static str>> = OnceLock::new();
-        NAMES.get_or_init(|| Self::get_builtin_names().into_iter().collect()).contains(name)
+        NAMES.get_or_init(|| Self::builtin_names().collect()).contains(name)
     }
 
     /// Registers all built-in functions and constants
