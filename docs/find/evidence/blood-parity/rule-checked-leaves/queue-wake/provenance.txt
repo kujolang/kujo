@@ -1,0 +1,5 @@
+Kujo source: 543ac5a1c9750e321ffedb95650abfcee6b74ce9
+Baseline: 29290b93758d74ecd8735ab4f5c758e679043594
+Hosted comparison: Actions run 49216649811
+Linux x64 guest reported nproc=2; the tested cpuset was 0-1.
+Untimed futex counts use strace -f -c -qq -e trace=futex on full NUL output. All three sorted outputs matched.

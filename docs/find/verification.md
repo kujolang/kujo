@@ -1158,3 +1158,13 @@ The prior Kujo probe took 367.475 ms at eight workers. Blood's published
 design passes child directories to work-stealing workers and describes
 serial readdir ordering and 64 KiB output flushes. Its published timings
 use warm caches. [Blood bfd design and benchmarks](https://blood-lang.org/bfd).
+
+The [batched queue-wake trial](evidence/blood-parity/rule-checked-leaves/queue-wake/)
+commits a notification every four published directory jobs, then flushes
+the tail when a directory completes. On the two-CPU guest's wide tree
+with eight requested workers, default discovery fell from 365.662 to
+208.523 ms. Blood v3 took 149.397 ms. With two workers on the same tree,
+the candidate won default, full output, and traversal-only comparisons
+against Blood v3. Against the preceding probe it won eight of 12 rows
+in the wider workload matrix. It passed 226 ignore tests, including
+parked workers with a partial batch, and 96 upstream fd comparisons.
