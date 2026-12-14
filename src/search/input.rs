@@ -132,7 +132,11 @@ pub(super) fn scan_regular_file<T>(path: &Path, scan: impl CliScan<T>) -> io::Re
         let CliBuffers { scan_output, decoder_input } = buffers.get_or_insert_with(CliBuffers::new);
         let count = match read_file(&file, scan_output) {
             Ok(count) => count,
-            Err(_) => return scan_auto_decoded(&file, scan_output, decoder_input, scan),
+            Err(error) if termination_status().is_some() => return Err(error),
+            Err(_) => {
+                let _ = file.rewind();
+                return scan_auto_decoded(&file, scan_output, decoder_input, scan);
+            }
         };
         if AutoFileReader::<true>::can_use_prefix(&scan_output[..count]) {
             return scan.scan(AutoFileReader::<true>::from_prefix(
@@ -160,6 +164,7 @@ fn scan_auto_decoded<T>(
     decoder_buffer: &mut [u8],
     scan: impl CliScan<T>,
 ) -> io::Result<T> {
+    let input = SearchInput::Plain(Box::new(input));
     let decoder = decoder_builder(None)
         .expect("automatic encoding is valid")
         .build_with_buffer(input, decoder_buffer)?;
@@ -172,14 +177,14 @@ fn scan_auto_decoded<T>(
 }
 
 #[cfg(unix)]
-fn read_file(mut file: &File, buffer: &mut [u8]) -> io::Result<usize> {
+fn read_file(file: &File, buffer: &mut [u8]) -> io::Result<usize> {
     loop {
         if termination_status().is_some() {
             return Err(io::Error::other("search interrupted"));
         }
-        match file.read(buffer) {
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-            result => return result,
+        match rustix::io::read(file, &mut *buffer) {
+            Err(rustix::io::Errno::INTR) => continue,
+            result => return result.map_err(io::Error::from),
         }
     }
 }
