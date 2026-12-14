@@ -131,6 +131,20 @@ jobs:
           cargo +1.96.0 build --locked --release "${features[@]}" --bin kujo --bin fd
           mkdir -p "$RUNNER_TEMP/native-find-candidate"
           cp target/release/{kujo,fd} "$RUNNER_TEMP/native-find-candidate/"
+      - name: Attribute the ordinary executable's startup relocations
+        if: ${{ !cancelled() && inputs.profile_relocations }}
+        continue-on-error: true
+        shell: bash
+        run: |
+          candidate="$RUNNER_TEMP/native-find-candidate/kujo"
+          map="$RUNNER_TEMP/native-find-kujo.map"
+          mapfile -t features < qualification/build-features.txt
+          cargo +1.96.0 rustc --locked --release "${features[@]}" --bin kujo -- "-Clink-arg=-Wl,-Map=$map"
+          sha256sum "$candidate" target/release/kujo > qualification/relocation-profile.sha256
+          gzip -n -c "$map" > qualification/relocation-linker-map.txt.gz
+          cmp "$candidate" target/release/kujo
+          python3 scripts/native_find_relocations.py target/release/kujo "$map" \
+            --output qualification/relocation-profile.json
       - name: Build the integrated Native Find baseline with the same features
         shell: bash
         env:
@@ -351,19 +365,6 @@ jobs:
               | tee qualification/wide-frontier-performance-gate.txt || status=$?
           fi
           exit "$status"
-      - name: Attribute the ordinary executable's startup relocations
-        if: ${{ !cancelled() && inputs.profile_relocations }}
-        continue-on-error: true
-        shell: bash
-        run: |
-          candidate="$RUNNER_TEMP/native-find-candidate/kujo"
-          map="$RUNNER_TEMP/native-find-kujo.map"
-          mapfile -t features < qualification/build-features.txt
-          cargo +1.96.0 rustc --locked --release "${features[@]}" --bin kujo -- "-Clink-arg=-Wl,-Map=$map"
-          sha256sum "$candidate" target/release/kujo > qualification/relocation-profile.sha256
-          gzip -n -c "$map" > qualification/relocation-linker-map.txt.gz
-          python3 scripts/native_find_relocations.py target/release/kujo "$map" \
-            --output qualification/relocation-profile.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
