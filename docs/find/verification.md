@@ -854,8 +854,14 @@ both native commands and confined discovery in both runtimes.
 The [fat-LTO sibling trial](evidence/blood-parity/sibling-runtime/fat-hosted/)
 passed all 192 fd comparisons and won 139 of 160 against Blood on a
 separate runner. It won 66 of 72 warm, 57 of 72 cold and all 16
-million-entry comparisons. Each launcher was about 113 KiB smaller
+million-entry comparisons. Each launcher was about 111 KiB smaller
 than its thin-LTO sibling candidate. The strict gate failed.
+
+In the [same-host Linux warm comparison](evidence/blood-parity/sibling-runtime/lto-pair/),
+fat LTO beat thin LTO in 45 of 72 comparisons and Blood v3 in 61 of
+72. It improved default Git-source discovery for each command at both
+worker counts, while Blood still led those four cases. Both packages
+had the same native source and passed output verification in every row.
 
 ### Linux file-type filtering
 
