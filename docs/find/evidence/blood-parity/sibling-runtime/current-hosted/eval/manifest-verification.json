@@ -1,0 +1,9 @@
+{
+    "data": {
+        "algorithm": "sha256",
+        "path": "/dev/shm/kujo-native-find-package-eval-20261214/results-verified/artifact-manifest.json",
+        "verified_count": 9
+    },
+    "error": "",
+    "ok": true
+}

@@ -844,6 +844,13 @@ both worker counts and both cache states. Kujo `fd` was 1.11 ms behind
 on the eight-worker million-entry all-file search. Warm runtime help
 took 1.67 ms for the sibling candidate and 1.46 ms for ordinary Kujo.
 
+On the [pinned production trees](evidence/blood-parity/sibling-runtime/current-real-source/),
+the same candidate won 65 of 72 warm and 42 of 72 cold comparisons.
+Blood still led warm default Kubernetes discovery. A separate
+[Kujo Eval run](evidence/blood-parity/sibling-runtime/current-hosted/eval/)
+passed all four checks against the checksum-verified package, covering
+both native commands and confined discovery in both runtimes.
+
 ### Linux file-type filtering
 
 Known Linux leaves now use a type mask before the walker constructs a
