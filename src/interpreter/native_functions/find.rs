@@ -2,7 +2,7 @@
 use super::{callbacks, Interpreter, Value};
 use crate::find::{
     cli::{parse_size, parse_type, unix_millis, TypeFilter},
-    Case, Diagnostic, Discovery, Entry, Options, PatternKind,
+    Case, Diagnostic, Discovery, Entry, Kind, Options, PatternKind,
 };
 use std::{
     path::{Path, PathBuf},
@@ -286,6 +286,24 @@ fn diagnostic_value(error: Diagnostic) -> Value {
     )
 }
 
+fn entry_kind_value(kind: Kind) -> Value {
+    // Results own their dictionary but share these immutable runtime strings.
+    static KINDS: LazyLock<[Value; Kind::Other as usize + 1]> = LazyLock::new(|| {
+        [
+            Kind::File,
+            Kind::Directory,
+            Kind::Symlink,
+            Kind::Socket,
+            Kind::Pipe,
+            Kind::BlockDevice,
+            Kind::CharDevice,
+            Kind::Other,
+        ]
+        .map(|kind| Value::str_ref(kind.as_str()))
+    });
+    KINDS[kind as usize].clone()
+}
+
 fn entry_value(entry: Entry) -> Value {
     static ENTRY_KEYS: OnceLock<Arc<Vec<Arc<str>>>> = OnceLock::new();
     static METADATA_KEYS: OnceLock<Arc<Vec<Arc<str>>>> = OnceLock::new();
@@ -316,7 +334,7 @@ fn entry_value(entry: Entry) -> Value {
         ["depth", "file_type", "kind", "metadata", "path", "symlink"],
         [
             Value::Int(entry.depth as i64),
-            Value::str_ref(entry.kind.as_str()),
+            entry_kind_value(entry.kind),
             ENTRY_TAG.clone(),
             metadata,
             path,

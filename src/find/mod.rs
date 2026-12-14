@@ -1140,6 +1140,26 @@ enum CliPath<'a> {
     Parts(&'a [u8], &'a [u8]),
 }
 
+#[cfg(target_os = "linux")]
+fn linux_leaf_size(
+    parent: rustix::fd::BorrowedFd<'_>,
+    name: &std::ffi::CStr,
+) -> rustix::io::Result<u64> {
+    use rustix::fs::{statat, statx, AtFlags, StatxFlags};
+    use rustix::io::Errno;
+
+    let flags = AtFlags::SYMLINK_NOFOLLOW;
+    match statx(parent, name, flags, StatxFlags::SIZE) {
+        Ok(stat) if stat.stx_mask & StatxFlags::SIZE.bits() != 0 => Ok(stat.stx_size),
+        // Some filesystems and syscall policies allow statat but cannot
+        // answer a statx request. Keep the usual stat synchronization mode.
+        Ok(_) | Err(Errno::NOSYS | Errno::INVAL | Errno::OPNOTSUPP | Errno::PERM) => {
+            statat(parent, name, flags).map(|stat| stat.st_size as u64)
+        }
+        Err(error) => Err(error),
+    }
+}
+
 struct CliVisitorBuilder<'a, F> {
     filter: &'a Filter,
     make_writer: F,
@@ -1191,7 +1211,7 @@ impl<V: FnMut(CliPath<'_>) -> bool + Send> ParallelVisitor for CliVisitor<'_, V>
         depth: usize,
         parent: rustix::fd::BorrowedFd<'_>,
     ) -> Option<WalkState> {
-        use rustix::fs::{statat, AtFlags, FileType};
+        use rustix::fs::FileType;
 
         let options = &self.filter.options;
         // The walker applies the known-leaf type mask before offering parts.
@@ -1202,10 +1222,10 @@ impl<V: FnMut(CliPath<'_>) -> bool + Send> ParallelVisitor for CliVisitor<'_, V>
             if kind != FileType::RegularFile {
                 return Some(WalkState::Continue);
             }
-            let Ok(stat) = statat(parent, basename, AtFlags::SYMLINK_NOFOLLOW) else {
+            let Ok(size) = linux_leaf_size(parent, basename) else {
                 return Some(WalkState::Continue);
             };
-            if !options.sizes.iter().all(|size| size.matches(stat.st_size as u64)) {
+            if !options.sizes.iter().all(|filter| filter.matches(size)) {
                 return Some(WalkState::Continue);
             }
         }
@@ -1230,9 +1250,7 @@ impl<V: FnMut(CliPath<'_>) -> bool + Send> ParallelVisitor for CliVisitor<'_, V>
         // Full-path patterns and metadata still run here.
         let result =
             self.filter.matches_candidate_with_size(&entry, entry.depth(), kind, true, || {
-                use rustix::fs::{statat, AtFlags};
-                statat(parent, name, AtFlags::SYMLINK_NOFOLLOW)
-                    .map(|metadata| metadata.st_size as u64)
+                linux_leaf_size(parent, name)
                     .map_err(|error| Diagnostic::from_io(error.into(), entry.path()))
             });
         let state =

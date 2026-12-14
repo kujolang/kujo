@@ -6,6 +6,7 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Share immutable `std.find` result type labels across entries. On Linux, size-only CLI discovery can request just the size of known leaves relative to their open parent directory.
 - Reuse dictionary keys and move owned paths into `std.find` results. Serialize ordered, unique fixed dictionaries directly to JSON.
 - Parse and cache the existing bundled IANA time zone data on use, reducing the amount of pre-parsed data linked into the ordinary Kujo executable.
 - Store native function names in one static string and build their membership set without a temporary vector.
