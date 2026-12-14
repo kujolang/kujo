@@ -655,14 +655,16 @@ impl WalkBuilder {
             .collect::<Vec<_>>()
             .into_iter();
         let ig_root = self.build_ignore();
+        let track_directory_rules = ig_root.needs_directory_rules();
         Walk {
             its,
             it: None,
             ig_root: ig_root.clone(),
             ig: ig_root.clone(),
+            track_directory_rules,
             preview_ignore_entries: cfg!(unix)
                 && self.preview_ignore_names
-                && ig_root.needs_directory_rules()
+                && track_directory_rules
                 && !follow_links
                 && self.sorter.is_none()
                 && !log::log_enabled!(log::Level::Debug),
@@ -1168,6 +1170,7 @@ pub struct Walk {
     it: Option<WalkEventIter>,
     ig_root: Ignore,
     ig: Ignore,
+    track_directory_rules: bool,
     preview_ignore_entries: bool,
     max_depth: Option<usize>,
     max_filesize: Option<u64>,
@@ -1251,14 +1254,18 @@ impl Iterator for Walk {
                         }
                         Some((path, Some(it))) => {
                             self.it = Some(it);
-                            if path.is_dir() {
-                                let (ig, err) = self.ig_root.add_parents(path);
-                                self.ig = ig;
-                                if let Some(err) = err {
-                                    return Some(Err(err));
+                            // A rule-free walk keeps its root matcher for
+                            // explicit ignores, overrides and file types.
+                            if self.track_directory_rules {
+                                if path.is_dir() {
+                                    let (ig, err) = self.ig_root.add_parents(path);
+                                    self.ig = ig;
+                                    if let Some(err) = err {
+                                        return Some(Err(err));
+                                    }
+                                } else {
+                                    self.ig = self.ig_root.clone();
                                 }
-                            } else {
-                                self.ig = self.ig_root.clone();
                             }
                         }
                     }
@@ -1286,7 +1293,9 @@ impl Iterator for Walk {
                     return Some(Err(Error::from_walkdir(err)));
                 }
                 Ok(WalkEvent::Exit) => {
-                    self.ig = self.ig.parent().unwrap();
+                    if self.track_directory_rules {
+                        self.ig = self.ig.parent().unwrap();
+                    }
                 }
                 Ok(WalkEvent::Dir(ent)) => {
                     let mut ent = DirEntry::new_walkdir(ent, None);
@@ -1299,10 +1308,15 @@ impl Iterator for Walk {
                         // Still need to push this on the stack because
                         // we'll get a WalkEvent::Exit event for this dir.
                         // Its ignore files cannot apply to any visited entry.
-                        let (igtmp, _) =
-                            self.ig.add_child_with_entries(ent.path(), &[], false);
-                        self.ig = igtmp;
+                        if self.track_directory_rules {
+                            let (igtmp, _) =
+                                self.ig.add_child_with_entries(ent.path(), &[], false);
+                            self.ig = igtmp;
+                        }
                         continue;
+                    }
+                    if !self.track_directory_rules {
+                        return Some(Ok(ent));
                     }
                     let preview = if self.preview_ignore_entries && self.max_depth != Some(ent.depth()) {
                         self.it.as_mut().and_then(|walker| {

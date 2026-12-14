@@ -420,6 +420,39 @@ mod tests {
     }
 
     #[test]
+    fn serial_walk_keeps_explicit_filters_without_directory_rules() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        fixture(root, "rules", "*.tmp\n").unwrap();
+        for prefix in ["one", "two"] {
+            fixture(root, &format!("{prefix}/nested/keep.txt"), "x").unwrap();
+            fixture(root, &format!("{prefix}/nested/blocked.txt"), "x").unwrap();
+            fixture(root, &format!("{prefix}/nested/restore.tmp"), "x").unwrap();
+            fixture(root, &format!("{prefix}/.ignore"), "*.txt\n").unwrap();
+        }
+        let roots = [root.join("one"), root.join("two")];
+        let mut options = WalkOptions {
+            ignore: false,
+            globs: vec![("!blocked.txt".into(), false)],
+            ignore_files: vec![root.join("rules")],
+            sorted: true,
+            ..WalkOptions::default()
+        };
+        let files = |options: &WalkOptions| {
+            walk(&roots, options)
+                .unwrap()
+                .map(|entry| entry.unwrap().path)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(files(&options), roots.each_ref().map(|path| path.join("nested/keep.txt")));
+        options.globs.push(("restore.tmp".into(), false));
+        assert_eq!(
+            files(&options),
+            roots.each_ref().map(|path| path.join("nested/restore.tmp"))
+        );
+    }
+
+    #[test]
     fn missing_path_does_not_end_traversal() {
         let temp = tempfile::tempdir().unwrap();
         fixture(temp.path(), "exists", "fixture").unwrap();
