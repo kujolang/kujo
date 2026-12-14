@@ -819,6 +819,8 @@ impl WalkBuilder {
             #[cfg(target_os = "linux")]
             leaf_filter: None,
             #[cfg(target_os = "linux")]
+            leaf_type_mask: u16::MAX,
+            #[cfg(target_os = "linux")]
             leaf_parts: false,
             streaming: self.streaming,
         }
@@ -1656,12 +1658,21 @@ pub struct WalkParallel {
     #[cfg(target_os = "linux")]
     leaf_filter: Option<LinuxLeafFilter>,
     #[cfg(target_os = "linux")]
+    leaf_type_mask: u16,
+    #[cfg(target_os = "linux")]
     leaf_parts: bool,
     streaming: bool,
 }
 
 #[cfg(target_os = "linux")]
 type LinuxLeafFilter = Arc<dyn Fn(&OsStr, rustix::fs::FileType) -> bool + Send + Sync>;
+
+#[cfg(target_os = "linux")]
+#[inline]
+fn linux_leaf_type_bit(kind: rustix::fs::FileType) -> u16 {
+    // Linux stores the file type in bits 12 through 15 of the inode mode.
+    1 << (kind.as_raw_mode() >> 12)
+}
 
 impl WalkParallel {
     /// Use the streaming walker for a plain serial search, falling back to the
@@ -1687,6 +1698,19 @@ impl WalkParallel {
         filter: impl Fn(&OsStr, rustix::fs::FileType) -> bool + Send + Sync + 'static,
     ) {
         self.leaf_filter = Some(Arc::new(filter));
+    }
+
+    /// Keep known Linux leaves whose type is in the provided set.
+    /// Directories, followed links, and unknown entries use normal traversal.
+    #[cfg(target_os = "linux")]
+    pub fn filter_linux_leaf_types(
+        &mut self,
+        types: impl IntoIterator<Item = rustix::fs::FileType>,
+    ) {
+        self.leaf_type_mask = types
+            .into_iter()
+            .map(linux_leaf_type_bit)
+            .fold(0, |mask, bit| mask | bit);
     }
 
     /// Allow a leaf visitor to consume the directory prefix and name as slices.
@@ -1809,6 +1833,8 @@ impl WalkParallel {
                 serial_frontier: self.serial_frontier,
                 #[cfg(target_os = "linux")]
                 leaf_filter: self.leaf_filter.clone(),
+                #[cfg(target_os = "linux")]
+                leaf_type_mask: self.leaf_type_mask,
                 #[cfg(target_os = "linux")]
                 leaf_parts: self.leaf_parts,
                 streaming: self.streaming,
@@ -2166,6 +2192,8 @@ struct Worker<'s> {
     serial_frontier: Option<Option<usize>>,
     #[cfg(target_os = "linux")]
     leaf_filter: Option<LinuxLeafFilter>,
+    #[cfg(target_os = "linux")]
+    leaf_type_mask: u16,
     #[cfg(target_os = "linux")]
     leaf_parts: bool,
     streaming: bool,
@@ -2530,7 +2558,11 @@ impl<'s> Worker<'s> {
         let reuse = ty != FileType::Directory
             && ty != FileType::Unknown
             && !(self.follow_links && ty == FileType::Symlink);
-        if reuse && self.leaf_filter.as_ref().is_some_and(|matches| !matches(name, ty)) {
+        if reuse
+            && ((self.leaf_type_mask != u16::MAX
+                && self.leaf_type_mask & linux_leaf_type_bit(ty) == 0)
+                || self.leaf_filter.as_ref().is_some_and(|matches| !matches(name, ty)))
+        {
             return WalkState::Continue;
         }
         if reuse {
@@ -3037,6 +3069,8 @@ mod tests {
                 #[cfg(target_os = "linux")]
                 leaf_filter: None,
                 #[cfg(target_os = "linux")]
+                leaf_type_mask: u16::MAX,
+                #[cfg(target_os = "linux")]
                 leaf_parts: false,
                 streaming: false,
             };
@@ -3154,6 +3188,36 @@ mod tests {
         let mut paths: Vec<_> = paths.iter().map(|s| s.to_string()).collect();
         paths.sort();
         paths
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_leaf_types_keep_descent_into_unselected_directories() {
+        let temp = tmpdir();
+        let root = temp.path();
+        fs::create_dir(root.join("child")).unwrap();
+        fs::write(root.join("child/file"), []).unwrap();
+        std::os::unix::fs::symlink("file", root.join("child/link")).unwrap();
+
+        let mut builder = WalkBuilder::new(root);
+        builder.threads(2).parallel_streaming(true);
+        let mut walk = builder.build_parallel();
+        walk.filter_linux_leaf_types([rustix::fs::FileType::Symlink]);
+        let paths = Mutex::new(Vec::new());
+        walk.run(|| {
+            let paths = &paths;
+            Box::new(move |entry| {
+                let entry = entry.unwrap();
+                let relative = entry.path().strip_prefix(root).unwrap();
+                if !relative.as_os_str().is_empty() {
+                    paths.lock().unwrap().push(relative.to_path_buf());
+                }
+                WalkState::Continue
+            })
+        });
+        let mut paths = paths.into_inner().unwrap();
+        paths.sort_unstable();
+        assert_eq!(paths, ["child", "child/link"].map(|path| Path::new(path).to_path_buf()));
     }
 
     fn tmpdir() -> TempDir {

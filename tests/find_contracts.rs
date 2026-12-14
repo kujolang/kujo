@@ -220,6 +220,44 @@ fn directory_only_ignore_rules_keep_same_named_files() {
     }
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_streaming_type_filter_keeps_followed_links_and_descent() {
+    use std::os::unix::fs::symlink;
+
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::create_dir(root.join("sub")).unwrap();
+    fs::write(root.join("sub/real.rs"), []).unwrap();
+    symlink("sub/real.rs", root.join("link.rs")).unwrap();
+    symlink("missing.rs", root.join("broken.rs")).unwrap();
+
+    let binaries = [
+        env!("CARGO_BIN_EXE_kujo"),
+        #[cfg(feature = "find-fd")]
+        env!("CARGO_BIN_EXE_fd"),
+    ];
+    for binary in binaries {
+        for threads in ["1", "4"] {
+            for (flags, expected) in [
+                (&["-t", "f"][..], &["./sub/real.rs"][..]),
+                (&["-t", "l"][..], &["./broken.rs", "./link.rs"][..]),
+                (&["-L", "-t", "f"][..], &["./link.rs", "./sub/real.rs"][..]),
+            ] {
+                let args =
+                    ["-j", threads, "-0", "-e", "rs"].into_iter().chain(flags.iter().copied());
+                let output = invoke(binary, root, &args.collect::<Vec<_>>());
+                assert!(output.status.success(), "{:?}", output.stderr);
+                let listing = String::from_utf8(output.stdout).unwrap();
+                assert!(listing.is_empty() || listing.ends_with('\0'));
+                let mut actual: Vec<_> = listing.split_terminator('\0').collect();
+                actual.sort_unstable();
+                assert_eq!(actual, expected);
+            }
+        }
+    }
+}
+
 #[test]
 fn default_root_keeps_anchored_ignore_rules_from_its_parent() {
     let temp = tempfile::tempdir().unwrap();

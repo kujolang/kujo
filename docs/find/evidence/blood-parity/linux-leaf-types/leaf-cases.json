@@ -1,0 +1,146 @@
+[
+  {
+    "binary": "fd-type-visitor",
+    "workers": 1,
+    "flags": [
+      "-t",
+      "f"
+    ],
+    "paths": [
+      "./sub/real.rs"
+    ]
+  },
+  {
+    "binary": "fd-type-visitor",
+    "workers": 1,
+    "flags": [
+      "-t",
+      "l"
+    ],
+    "paths": [
+      "./broken.rs",
+      "./link.rs"
+    ]
+  },
+  {
+    "binary": "fd-type-visitor",
+    "workers": 1,
+    "flags": [
+      "-L",
+      "-t",
+      "f"
+    ],
+    "paths": [
+      "./link.rs",
+      "./sub/real.rs"
+    ]
+  },
+  {
+    "binary": "fd-type-visitor",
+    "workers": 4,
+    "flags": [
+      "-t",
+      "f"
+    ],
+    "paths": [
+      "./sub/real.rs"
+    ]
+  },
+  {
+    "binary": "fd-type-visitor",
+    "workers": 4,
+    "flags": [
+      "-t",
+      "l"
+    ],
+    "paths": [
+      "./broken.rs",
+      "./link.rs"
+    ]
+  },
+  {
+    "binary": "fd-type-visitor",
+    "workers": 4,
+    "flags": [
+      "-L",
+      "-t",
+      "f"
+    ],
+    "paths": [
+      "./link.rs",
+      "./sub/real.rs"
+    ]
+  },
+  {
+    "binary": "fd",
+    "workers": 1,
+    "flags": [
+      "-t",
+      "f"
+    ],
+    "paths": [
+      "./sub/real.rs"
+    ]
+  },
+  {
+    "binary": "fd",
+    "workers": 1,
+    "flags": [
+      "-t",
+      "l"
+    ],
+    "paths": [
+      "./broken.rs",
+      "./link.rs"
+    ]
+  },
+  {
+    "binary": "fd",
+    "workers": 1,
+    "flags": [
+      "-L",
+      "-t",
+      "f"
+    ],
+    "paths": [
+      "./link.rs",
+      "./sub/real.rs"
+    ]
+  },
+  {
+    "binary": "fd",
+    "workers": 4,
+    "flags": [
+      "-t",
+      "f"
+    ],
+    "paths": [
+      "./sub/real.rs"
+    ]
+  },
+  {
+    "binary": "fd",
+    "workers": 4,
+    "flags": [
+      "-t",
+      "l"
+    ],
+    "paths": [
+      "./broken.rs",
+      "./link.rs"
+    ]
+  },
+  {
+    "binary": "fd",
+    "workers": 4,
+    "flags": [
+      "-L",
+      "-t",
+      "f"
+    ],
+    "paths": [
+      "./link.rs",
+      "./sub/real.rs"
+    ]
+  }
+]

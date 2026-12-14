@@ -821,6 +821,21 @@ and 9.71 ms respectively. The corresponding medians for native grep were
 does not count toward the Blood gate. The experimental workflow includes
 the companion libraries in its checksum and size manifests.
 
+### Linux file-type filtering
+
+Known Linux leaves now use a type mask before the walker constructs a
+path. The direct Find visitor can then skip the second type check.
+Directories still descend, and followed links and unknown entry types
+use normal traversal.
+
+Two [mask-only runs](evidence/blood-parity/linux-leaf-types/) won 16 and 18
+of 30 warm comparisons against the previous native build. Removing the
+duplicate visitor check then won 17 of 30 against the mask-only build,
+including the 100,000-entry all-file case with eight workers (67.99 ms
+versus 72.39 ms). It won 21 of 30 against Blood bfd v3, which still led
+default Git-source discovery. The native probes passed 96 fd comparisons
+and 12 focused checks of file types, directory descent and symlinks.
+
 ### Profile-guided code generation
 
 A Linux x64 standalone probe compiled the native Find modules directly.

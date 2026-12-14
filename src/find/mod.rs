@@ -675,7 +675,7 @@ impl Filter {
         if depth < options.min_depth || depth == 0 {
             return Ok(None);
         }
-        if !self.accepts_kind(kind) {
+        if !linux_leaf && !self.accepts_kind(kind) {
             return Ok(None);
         }
         let path = entry.path();
@@ -1135,7 +1135,7 @@ where
 }
 
 enum CliPath<'a> {
-    Path(&'a Path),
+    Path(&'a Path, Kind),
     #[cfg(target_os = "linux")]
     Parts(&'a [u8], &'a [u8]),
 }
@@ -1148,7 +1148,7 @@ struct CliVisitorBuilder<'a, F> {
 impl<'a, F, V> ParallelVisitorBuilder<'a> for CliVisitorBuilder<'a, F>
 where
     F: FnMut() -> V,
-    V: FnMut(CliPath<'_>, Kind) -> bool + Send + 'a,
+    V: FnMut(CliPath<'_>) -> bool + Send + 'a,
 {
     fn build(&mut self) -> Box<dyn ParallelVisitor + 'a> {
         Box::new(CliVisitor { filter: self.filter, write: (self.make_writer)() })
@@ -1160,11 +1160,11 @@ struct CliVisitor<'a, V> {
     write: V,
 }
 
-impl<V: FnMut(CliPath<'_>, Kind) -> bool + Send> CliVisitor<'_, V> {
+impl<V: FnMut(CliPath<'_>) -> bool + Send> CliVisitor<'_, V> {
     fn write(&mut self, entry: &DirEntry) -> WalkState {
         if let Some(kind) = Filter::entry_kind(entry) {
             if matches!(self.filter.matches_candidate(entry, entry.depth(), kind), Ok(Some(_)))
-                && !(self.write)(CliPath::Path(entry.path()), kind)
+                && !(self.write)(CliPath::Path(entry.path(), kind))
             {
                 return WalkState::Quit;
             }
@@ -1173,7 +1173,7 @@ impl<V: FnMut(CliPath<'_>, Kind) -> bool + Send> CliVisitor<'_, V> {
     }
 }
 
-impl<V: FnMut(CliPath<'_>, Kind) -> bool + Send> ParallelVisitor for CliVisitor<'_, V> {
+impl<V: FnMut(CliPath<'_>) -> bool + Send> ParallelVisitor for CliVisitor<'_, V> {
     fn visit(&mut self, entry: Result<DirEntry, ignore::Error>) -> WalkState {
         entry.as_ref().map_or(WalkState::Continue, |entry| self.write(entry))
     }
@@ -1191,15 +1191,15 @@ impl<V: FnMut(CliPath<'_>, Kind) -> bool + Send> ParallelVisitor for CliVisitor<
         depth: usize,
         parent: rustix::fd::BorrowedFd<'_>,
     ) -> Option<WalkState> {
-        use rustix::fs::{statat, AtFlags};
+        use rustix::fs::{statat, AtFlags, FileType};
 
-        let kind = Kind::of_linux(kind);
         let options = &self.filter.options;
-        if depth < options.min_depth || !self.filter.accepts_kind(kind) {
+        // The walker applies the known-leaf type mask before offering parts.
+        if depth < options.min_depth {
             return Some(WalkState::Continue);
         }
         if self.filter.size_only {
-            if kind != Kind::File {
+            if kind != FileType::RegularFile {
                 return Some(WalkState::Continue);
             }
             let Ok(stat) = statat(parent, basename, AtFlags::SYMLINK_NOFOLLOW) else {
@@ -1209,7 +1209,7 @@ impl<V: FnMut(CliPath<'_>, Kind) -> bool + Send> ParallelVisitor for CliVisitor<
                 return Some(WalkState::Continue);
             }
         }
-        Some(if (self.write)(CliPath::Parts(prefix, basename.to_bytes()), kind) {
+        Some(if (self.write)(CliPath::Parts(prefix, basename.to_bytes())) {
             WalkState::Continue
         } else {
             WalkState::Quit
@@ -1226,8 +1226,8 @@ impl<V: FnMut(CliPath<'_>, Kind) -> bool + Send> ParallelVisitor for CliVisitor<
         let Some(kind) = Filter::entry_kind(&entry) else {
             return (WalkState::Continue, Some(entry.into_path()));
         };
-        // This hook runs only for known leaves after the walk's basename
-        // predicate. Full-path patterns and metadata still run here.
+        // This hook runs after the walk's type and basename filters.
+        // Full-path patterns and metadata still run here.
         let result =
             self.filter.matches_candidate_with_size(&entry, entry.depth(), kind, true, || {
                 use rustix::fs::{statat, AtFlags};
@@ -1236,7 +1236,7 @@ impl<V: FnMut(CliPath<'_>, Kind) -> bool + Send> ParallelVisitor for CliVisitor<
                     .map_err(|error| Diagnostic::from_io(error.into(), entry.path()))
             });
         let state =
-            if matches!(result, Ok(Some(_))) && !(self.write)(CliPath::Path(entry.path()), kind) {
+            if matches!(result, Ok(Some(_))) && !(self.write)(CliPath::Path(entry.path(), kind)) {
                 WalkState::Quit
             } else {
                 WalkState::Continue
@@ -1251,7 +1251,7 @@ fn visit_cli<V>(
     make_writer: impl FnMut() -> V,
 ) -> Result<(), Diagnostic>
 where
-    V: FnMut(CliPath<'_>, Kind) -> bool + Send,
+    V: FnMut(CliPath<'_>) -> bool + Send,
 {
     validate(&options)?;
     let threads = options.threads;
@@ -1277,14 +1277,26 @@ where
         {
             walk.linux_leaf_parts();
         }
-        if !filter.options.kinds.is_empty()
-            || !filter.options.extensions.is_empty()
-            || (filter.cwd.is_none() && !filter.patterns.is_empty())
+        if !filter.options.kinds.is_empty() {
+            use rustix::fs::FileType;
+            let types = [
+                FileType::RegularFile,
+                FileType::Symlink,
+                FileType::Socket,
+                FileType::Fifo,
+                FileType::BlockDevice,
+                FileType::CharacterDevice,
+            ];
+            walk.filter_linux_leaf_types(
+                types.into_iter().filter(|&kind| filter.accepts_kind(Kind::of_linux(kind))),
+            );
+        }
+        if !filter.options.extensions.is_empty()
+            || filter.cwd.is_none() && !filter.patterns.is_empty()
         {
             let filter = Arc::clone(&filter);
-            walk.filter_linux_leaves(move |name, kind| {
-                filter.accepts_kind(Kind::of_linux(kind))
-                    && filter.accepts_extension(name)
+            walk.filter_linux_leaves(move |name, _| {
+                filter.accepts_extension(name)
                     && (filter.cwd.is_some() || filter.accepts_pattern(name))
             });
         }
