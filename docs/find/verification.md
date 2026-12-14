@@ -1822,3 +1822,38 @@ candidate excludes this provider trial because its lockfile audit
 flagged `crypto-bigint 0.5.5`, `curve25519-dalek 4.1.3`, and
 `rsa 0.9.10`. [Hosted run](https://github.com/kujolang/kujo/actions/runs/49377676806).
 [Local audit and test evidence](evidence/ordinary-runtime/startup-layout/local-checks.tar.gz).
+
+The [scoped HS256 trial](evidence/ordinary-runtime/startup-layout/hs256-scores.md)
+at `1fef575f` combines the packed tables with a change in Kujo's JWT
+implementation. Kujo supplies its existing HMAC-SHA256 primitive to
+jsonwebtoken's shared parser, signature flow, and claim validation.
+Applications with an installed provider retain that provider. The
+scoped provider avoids linking AWS-LC or the full RustCrypto provider.
+The native crate publication gate remains separate from this source
+and native binary qualification.
+
+The ordinary Linux runner built both executables with
+`cargo build --locked --release --features find-fd`. The table shows
+median wall times on the one-worker Kujo-source startup fixture.
+
+| Startup | Scoped HS256 (ms) | Paired baseline (ms) | Blood bfd (ms) |
+| --- | ---: | ---: | ---: |
+| `kujo find`, warm | 1.813 | 1.874 | 0.858 |
+| `kujo find`, cold | 24.018 | 25.895 | 10.919 |
+| Kujo `fd`, warm | 0.836 | 0.859 | 0.858 |
+| Kujo `fd`, cold | 10.200 | 10.360 | 10.919 |
+
+The full executable shrank by 2,611,976 bytes and its loader trace
+counted 68,299 relative relocations. The preceding qualified full
+build had 73,951. The scoped standalone binary had 4,506 relative
+relocations, versus 5,460 in the preceding standalone build.
+
+Across the complete matrices the candidate won 65/160 synthetic,
+73/144 production, and 21/32 wide-directory comparisons against
+Blood. The paired baseline scored 63/160, 71/144, and 21/32. Both
+candidate commands won all 16 combined million-entry comparisons.
+All output checks, all 192 upstream fd comparisons, 24 Linux Find
+tests, 23 Linux grep tests, nine Kujo JWT tests, and 16 Windows runtime
+contracts passed. VM and interpreter results matched. All three strict
+speed gates failed. [Hosted run](https://github.com/kujolang/kujo/actions/runs/49378498791).
+[Raw results and logs](evidence/ordinary-runtime/startup-layout/hs256.tar.gz).
