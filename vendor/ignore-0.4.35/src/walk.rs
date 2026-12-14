@@ -1834,72 +1834,52 @@ impl WalkParallel {
             current.run();
             return;
         }
-        // Plain Find output is unordered. Walk the single-root prefix in
-        // the calling thread until there is useful work to distribute.
-        // Carry the visitor and enumeration buffers into the pool so this
-        // transition never reopens a completed directory.
-        #[cfg(target_os = "linux")]
-        let mut bootstrap = if self.streaming && self.leaf_parts && stack.len() == 1 {
-            let mut worker = make_worker(WorkerStack::Serial(stack), Arc::new(WorkerWake::new(1)), 1);
-            if !worker.bootstrap() {
-                return;
-            }
-            let WorkerStack::Serial(pending) =
-                std::mem::replace(&mut worker.stack, WorkerStack::Serial(Vec::new()))
-            else {
-                unreachable!("bootstrap uses a serial stack");
-            };
-            stack = pending;
-            Some(worker)
-        } else {
-            None
-        };
-        #[cfg(not(target_os = "linux"))]
-        let mut bootstrap: Option<Worker<'_>> = None;
-        let promoted = bootstrap.is_some();
-        let wake = Arc::new(WorkerWake::new(threads));
         #[cfg(target_os = "linux")]
         let notify_batch = if self.streaming && self.leaf_parts { 32 } else { 1 };
         #[cfg(not(target_os = "linux"))]
         let notify_batch = 1;
+        #[cfg(target_os = "linux")]
+        if self.streaming && self.leaf_parts && stack.len() == 1 {
+            let caller = make_worker(WorkerStack::Serial(stack), Arc::new(WorkerWake::new(1)), 1);
+            std::thread::scope(|scope| {
+                caller.bootstrap(&mut |caller| {
+                    let WorkerStack::Serial(pending) =
+                        std::mem::replace(&mut caller.stack, WorkerStack::Serial(Vec::new()))
+                    else {
+                        unreachable!("bootstrap uses a serial stack");
+                    };
+                    let wake = Arc::new(WorkerWake::new(threads));
+                    let mut stacks = Stack::new_for_each_thread(threads, pending);
+                    caller.stack = WorkerStack::Parallel(stacks.swap_remove(0));
+                    caller.wake = wake.clone();
+                    caller.notify_batch = notify_batch;
+                    caller.initial_notifications = 8;
+                    let workers = stacks
+                        .into_iter()
+                        .map(|stack| {
+                            make_worker(WorkerStack::Parallel(stack), wake.clone(), notify_batch)
+                        })
+                        .collect::<Vec<_>>();
+                    for worker in workers {
+                        worker.spawn(scope);
+                    }
+                });
+            });
+            return;
+        }
+        let wake = Arc::new(WorkerWake::new(threads));
         // Prepare every visitor before starting threads. A panic in the
         // builder must not strand workers waiting for peers.
         let mut workers = Stack::new_for_each_thread(threads, stack)
             .into_iter()
-            .map(|stack| {
-                let stack = WorkerStack::Parallel(stack);
-                if let Some(mut worker) = bootstrap.take() {
-                    worker.stack = stack;
-                    worker.wake = wake.clone();
-                    worker.notify_batch = notify_batch;
-                    worker
-                } else {
-                    make_worker(stack, wake.clone(), notify_batch)
-                }
-            })
+            .map(|stack| make_worker(WorkerStack::Parallel(stack), wake.clone(), notify_batch))
             .collect::<Vec<_>>();
-        // When promoting, keep the bootstrap visitor on the calling thread.
-        let current = if promoted { workers.swap_remove(0) } else { workers.pop().unwrap() };
+        let current = workers.pop().unwrap();
         std::thread::scope(|scope| {
-            let mut handles = Vec::with_capacity(workers.len());
             for worker in workers {
-                match std::thread::Builder::new()
-                    .spawn_scoped(scope, move || worker.run())
-                {
-                    Ok(handle) => handles.push(handle),
-                    Err(error) => {
-                        // The idle count includes the missing worker. Wake
-                        // every peer before the scope starts joining.
-                        let _idle = wake.lock();
-                        wake.stop();
-                        panic!("failed to spawn traversal worker: {error}");
-                    }
-                }
+                worker.spawn(scope);
             }
             current.run();
-            for handle in handles {
-                handle.join().unwrap();
-            }
         });
     }
 
@@ -2257,29 +2237,57 @@ struct ReusableLeaf<'a> {
 
 impl<'s> Worker<'s> {
     #[cfg(target_os = "linux")]
-    fn bootstrap(&mut self) -> bool {
-        // In a chain of single-child directories, a pool cannot do useful
-        // work until traversal branches. Bound the serial prefix so large
-        // searches still start their workers promptly.
-        for _ in 0..4 {
-            let Some(work) = self.get_work() else {
-                return false;
-            };
-            if self.run_one(work, None).is_quit() {
-                return false;
+    fn bootstrap(mut self, launch: &mut dyn FnMut(&mut Self)) {
+        self.wake_on_panic(|worker| {
+            // Let small walks finish on the caller. Bound the serial prefix
+            // on a chain of directories even if it has not branched yet.
+            for _ in 0..4 {
+                let Some(work) = worker.get_work() else {
+                    return;
+                };
+                if worker.run_one(work, None, Some(&mut *launch)).is_quit() {
+                    worker.quit_now();
+                    return;
+                }
+                if worker.wake.threads > 1 {
+                    worker.run_loop();
+                    return;
+                }
             }
-            if self.stack.len() > 1 {
-                return true;
+            if worker.stack.len() != 0 {
+                launch(worker);
+                worker.run_loop();
             }
-        }
-        self.stack.len() != 0
+        });
     }
 
-    /// Runs this worker until there is no more work left to do.
-    ///
-    /// The worker will call the caller's callback for all entries that aren't
-    /// skipped by the ignore matcher.
+    fn spawn<'scope>(self, scope: &'scope std::thread::Scope<'scope, '_>)
+    where
+        's: 'scope,
+    {
+        let wake = self.wake.clone();
+        if let Err(error) = std::thread::Builder::new().spawn_scoped(scope, move || self.run()) {
+            // The idle count includes the missing worker. Wake every
+            // peer before the scope starts joining.
+            let _idle = wake.lock();
+            wake.stop();
+            panic!("failed to spawn traversal worker: {error}");
+        }
+    }
+
+    fn wake_on_panic(&mut self, run: impl FnOnce(&mut Self)) {
+        if let Err(panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(self))) {
+            self.quit_now();
+            std::panic::resume_unwind(panic);
+        }
+    }
+
     fn run(mut self) {
+        self.wake_on_panic(Self::run_loop);
+    }
+
+    /// Delivers entries until the work queues are empty or the walk stops.
+    fn run_loop(&mut self) {
         while let Some(work) = self.get_work() {
             if self.notify_batch > 1 {
                 self.initial_notifications = 8;
@@ -2291,6 +2299,8 @@ impl<'s> Worker<'s> {
             };
             let state = self.run_one(
                 work,
+                #[cfg(target_os = "linux")]
+                None,
                 #[cfg(target_os = "linux")]
                 None,
             );
@@ -2312,6 +2322,7 @@ impl<'s> Worker<'s> {
         &mut self,
         mut work: Work,
         #[cfg(target_os = "linux")] origin: Option<LinuxEntryOrigin<'_>>,
+        #[cfg(target_os = "linux")] launch: Option<&mut dyn FnMut(&mut Self)>,
     ) -> WalkState {
         if self.streaming && self.stop.as_ref().is_some_and(|stop| stop()) {
             return WalkState::Quit;
@@ -2369,7 +2380,7 @@ impl<'s> Worker<'s> {
             }
             let visit_children = descend && self.max_depth.is_none_or(|m| depth < m);
             #[cfg(target_os = "linux")]
-            return self.run_linux_directory(work, should_visit, visit_children, origin);
+            return self.run_linux_directory(work, should_visit, visit_children, origin, launch);
             #[cfg(not(target_os = "linux"))]
             return self.run_streaming_directory(work, should_visit, visit_children);
         }
@@ -2447,12 +2458,13 @@ impl<'s> Worker<'s> {
         should_visit: bool,
         visit_children: bool,
         origin: Option<LinuxEntryOrigin<'_>>,
+        launch: Option<&mut dyn FnMut(&mut Self)>,
     ) -> WalkState {
         // An inline descent may need its own page. Reuse the page across
         // siblings when the worker is back at the same recursion level.
         let mut buffers = std::mem::take(&mut self.linux_buffers);
         let state = self.run_linux_directory_buffered(
-            work, should_visit, visit_children, origin, &mut buffers,
+            work, should_visit, visit_children, origin, &mut buffers, launch,
         );
         self.linux_buffers = buffers;
         state
@@ -2466,6 +2478,7 @@ impl<'s> Worker<'s> {
         visit_children: bool,
         origin: Option<LinuxEntryOrigin<'_>>,
         buffers: &mut LinuxDirectoryBuffers,
+        mut launch: Option<&mut dyn FnMut(&mut Self)>,
     ) -> WalkState {
         use rustix::fs::{Mode, OFlags, RawDir, open, openat};
         use std::{ffi::CStr, os::unix::ffi::OsStrExt};
@@ -2634,6 +2647,11 @@ impl<'s> Worker<'s> {
             );
             if state.is_quit() {
                 return state;
+            }
+            // Release the frontier while this directory is still being read.
+            // The caller retains the descriptor, visitor and raw directory page.
+            if let Some(start) = launch.take_if(|_| self.stack.len() > 1) {
+                start(self);
             }
         }
         WalkState::Continue
@@ -2923,6 +2941,8 @@ impl<'s> Worker<'s> {
                     work,
                     #[cfg(target_os = "linux")]
                     origin,
+                    #[cfg(target_os = "linux")]
+                    None,
                 );
             }
             self.send(work);

@@ -447,7 +447,7 @@ fn global_git_ignore_activates_when_discovery_enters_a_repository() {
 #[test]
 fn streaming_walker_starts_workers_only_after_the_frontier_branches() {
     use ignore::{WalkBuilder, WalkState};
-    use std::sync::Mutex;
+    use std::sync::{atomic::AtomicUsize, Mutex};
 
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
@@ -457,21 +457,26 @@ fn streaming_walker_starts_workers_only_after_the_frontier_branches() {
         builder.standard_filters(false).threads(4).parallel_streaming(true);
         let mut walker = builder.build_parallel();
         walker.linux_leaf_parts();
-        let mut visitors = 0;
+        let visitors = AtomicUsize::new(0);
+        let descendants_before_peers = AtomicUsize::new(0);
         let paths = Mutex::new(Vec::new());
         walker.run(|| {
-            visitors += 1;
+            visitors.fetch_add(1, Ordering::Relaxed);
             Box::new(|result| {
-                paths.lock().unwrap().push(result.unwrap().into_path());
+                let entry = result.unwrap();
+                if entry.depth() > 1 && visitors.load(Ordering::Relaxed) == 2 {
+                    descendants_before_peers.fetch_add(1, Ordering::Relaxed);
+                }
+                paths.lock().unwrap().push(entry.into_path());
                 WalkState::Continue
             })
         });
         let mut paths = paths.into_inner().unwrap();
         paths.sort_unstable();
-        (visitors, paths)
+        (visitors.into_inner(), descendants_before_peers.into_inner(), paths)
     };
 
-    let (visitors, paths) = visit();
+    let (visitors, _, paths) = visit();
     assert_eq!(visitors, 2); // Root validation plus the worker on the caller.
     assert_eq!(paths, [root.to_path_buf(), root.join("flat.rs")]);
 
@@ -479,7 +484,7 @@ fn streaming_walker_starts_workers_only_after_the_frontier_branches() {
         fs::create_dir(root.join(name)).unwrap();
         fs::write(root.join(name).join("branch.rs"), []).unwrap();
     }
-    let (visitors, paths) = visit();
+    let (visitors, _, paths) = visit();
     assert_eq!(visitors, 5);
     assert_eq!(
         paths,
@@ -492,6 +497,18 @@ fn streaming_walker_starts_workers_only_after_the_frontier_branches() {
             root.join("flat.rs"),
         ]
     );
+
+    // A frontier beyond the inline queue limit must be released while
+    // the caller still has directories to read, without descending inline.
+    for index in 0..96 {
+        let branch = root.join(format!("wide-{index:02}"));
+        fs::create_dir(&branch).unwrap();
+        fs::write(branch.join("branch.rs"), []).unwrap();
+    }
+    let (visitors, early_descendants, paths) = visit();
+    assert_eq!(visitors, 5);
+    assert_eq!(early_descendants, 0);
+    assert_eq!(paths.len(), 198);
 }
 
 #[cfg(target_os = "linux")]
