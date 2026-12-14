@@ -1270,3 +1270,11 @@ rename and directory replacement cases. On this runner both native
 executables won all 16 million-entry rows against Blood. They also won
 26 of 72 warm and 10 of 72 cold rows. Output checks passed and the
 ordinary layout's performance gate failed.
+
+The [ASCII suffix trial's hosted fat sibling package](evidence/blood-parity/rule-checked-leaves/ascii-suffix/hosted/)
+won all 72 warm and all 16 million-entry rows against pinned Blood bfd.
+It won 53 of 72 cold rows. All output checks passed, including 192
+upstream fd comparisons, four native CLI and language Eval checks, and
+nine Eval artifact checksums. The package's strict gate failed. Cold
+one-worker regex search on the generated corpus took 179.133 ms for
+`kujo find` and 171.608 ms for `fd`, versus 128.515 ms for Blood.
