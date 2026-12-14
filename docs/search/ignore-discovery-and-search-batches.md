@@ -142,3 +142,47 @@ oracle, pins and verifies the Blood archive, builds both Kujo entry
 points and their prior counterparts in separate release targets, then runs
 the same 26-workload suite with two warmups and 11 samples.
 [Qualification workflow](../../.github/workflows/native-search-qualification.yml)
+
+## Repeat and final qualification
+
+The revert restored the exact earlier source tree. A repeat on a separate
+runner and a qualification of the final listing change both used the
+unchanged workload definitions and the same verified references.
+Score differences across runners include hardware and storage effects.
+The original staging experiment also searched a slightly different
+repository snapshot. Comparisons within each run used identical inputs.
+
+| Run | CPU | Prior rg vs Blood | Kujo rg vs Blood | kujo grep vs Blood | Kujo rg vs ripgrep | Kujo rg vs GNU rgrep |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Retained tree repeat | AMD EPYC 9V74 80-Core Processor | 13/26 | 14/26 | 3/26 | 26/26 | 11/17 |
+| Deferred listing | INTEL(R) XEON(R) PLATINUM 8573C | 16/26 | 17/26 | 3/26 | 26/26 | 10/17 |
+
+[Retained tree repeat](https://github.com/kujolang/kujo/actions/runs/49198574846),
+[final qualification](https://github.com/kujolang/kujo/actions/runs/49199328990)
+
+The final code defers CPU-count discovery during default serial file
+listing until traversal needs to format an I/O diagnostic. A scoped Linux
+build reduced the listing trace from 218 syscalls to 191. Across 300
+paired local samples, the repository listing's median wall time moved from
+2.810 ms to 2.771 ms and median CPU time from 2.635 ms to 2.590 ms.
+These local timing controls used discarded stdout. The final build
+matched output, stderr and status for 48 pairs covering missing paths,
+permission errors, sorting, explicit worker counts, and single-CPU affinity.
+Independent review checked worker selection and diagnostic formatting.
+[Scoped listing controls](evidence/ignore-discovery-and-search-batches-deferred-listing.json)
+
+| Final CI workload | Prior rg | Kujo rg | kujo grep | Blood | ripgrep |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| common-prefixed-output | 171.980 | 171.898 | 176.086 | 175.972 | 205.765 |
+| tree-dense-four-threads | 77.684 | 77.024 | 78.677 | 78.199 | 81.915 |
+| repo-fn-output | 4.482 | 4.483 | 5.332 | 4.690 | 12.277 |
+| repo-fn-file-list | 3.087 | 2.739 | 3.956 | 2.688 | 10.228 |
+| repo-fn-line-count | 3.381 | 3.041 | 4.215 | 3.232 | 10.597 |
+| source-tree-file-list | 2.889 | 2.932 | 4.129 | 3.018 | 3.737 |
+
+Times are wall-clock medians in milliseconds. Both later runs passed the
+full five-platform matrix with zero differential failures.
+[Repeat benchmark samples](evidence/ignore-discovery-and-search-batches-confirm-linux.json),
+[repeat repository profiles](evidence/ignore-discovery-and-search-batches-confirm-profile.json),
+[final benchmark samples](evidence/ignore-discovery-and-search-batches-final-linux.json),
+[final repository profiles](evidence/ignore-discovery-and-search-batches-final-profile.json)
