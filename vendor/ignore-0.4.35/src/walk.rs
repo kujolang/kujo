@@ -2036,6 +2036,7 @@ impl<'s> Worker<'s> {
         };
 
         let mut published = 0;
+        let mut local_file = None;
         let mut submit = |entry| {
             self.generate_work(
                 &ignore,
@@ -2043,6 +2044,7 @@ impl<'s> Worker<'s> {
                 work.root_device,
                 entry,
                 &mut published,
+                &mut local_file,
             )
             .is_quit()
         };
@@ -2081,15 +2083,17 @@ impl<'s> Worker<'s> {
                 return state;
             }
         }
+        // All other children have been published. Process the one retained
+        // leaf without sending it through the worker's own deque.
+        if let Some(work) = local_file.filter(|_| !self.wake.is_stopped()) {
+            return self.run_one(work);
+        }
         WalkState::Continue
     }
 
-    /// Decides whether to submit the given directory entry as a file to
-    /// search.
-    ///
-    /// If the entry is a path that should be ignored, then this is a no-op.
-    /// Otherwise, the entry is pushed on to the queue. (The actual execution
-    /// of the callback happens in `run_one`.)
+    /// Queues a searchable entry or retains the first eligible regular file
+    /// for the current worker. Ignored entries are skipped. The callback for
+    /// a retained or queued entry runs in `run_one`.
     ///
     /// If an error occurs while reading the entry, then it is sent to the
     /// caller's callback.
@@ -2104,6 +2108,7 @@ impl<'s> Worker<'s> {
         root_device: Option<u64>,
         entry: Result<DirEntryRaw, Error>,
         published: &mut usize,
+        local_file: &mut Option<Work>,
     ) -> WalkState {
         let mut dent = match entry {
             Ok(dent) => DirEntry::new_raw(dent, None),
@@ -2162,11 +2167,16 @@ impl<'s> Worker<'s> {
                 false
             };
         if !should_skip_filesize && !should_skip_filtered {
-            self.stack.push(Work {
+            let work = Work {
                 ignore: dent.is_dir().then(|| ig.clone()),
                 dent,
                 root_device,
-            });
+            };
+            if local_file.is_none() && work.dent.file_type().is_some_and(|kind| kind.is_file()) {
+                *local_file = Some(work);
+                return WalkState::Continue;
+            }
+            self.stack.push(work);
             // Wake peers before a large directory has been fully queued.
             // The last partial batch is notified by the caller.
             const WAKE_BATCH: usize = 8;
