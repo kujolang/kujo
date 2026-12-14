@@ -1573,3 +1573,13 @@ rows versus 29 for its baseline. Output equality and all 192 differential
 checks passed. This diagnostic run ended at the old map parser. The
 final HTML lookup implementation reads the packed table directly.
 [Hosted HTML storage trial](https://github.com/kujolang/kujo/actions/runs/49324035758).
+
+The [single-producer budget trial](evidence/ordinary-runtime/budget-release/)
+at `a5a1a2b9` kept equivalent output and passed the expanded cancellation
+and budget test in serial, parallel, sorted and confined modes. The bounded
+language workload went from 15.631 to 15.308 ms in the VM and from 15.879
+to 15.949 ms in the interpreter. The CLI won 44 of 160 synthetic and 75 of
+144 production comparisons against Blood versus 49 and 66 for the paired
+baseline. These CLI workloads use the unbudgeted path. Both versions won
+all 16 million-entry comparisons. Output verification and all 192 upstream
+fd comparisons passed. [Hosted budget trial](https://github.com/kujolang/kujo/actions/runs/49322971543).

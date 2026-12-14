@@ -1,0 +1,7 @@
+     Running unittests src/lib.rs (target/debug/deps/kujo-8a61faf8a51a8a0b)
+
+running 2 tests
+test find::regex_suffix::tests::lowered_suffixes_match_the_general_engine ... ok
+test find::regex_suffix::tests::ascii_class_membership_preserves_unicode_and_malformed_boundaries ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 1300 filtered out; finished in 0.03s
