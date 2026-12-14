@@ -12,7 +12,7 @@ pub(super) struct Suffix {
 
 enum Atom {
     Literal(Box<[u8]>),
-    Scalar(ClassUnicode),
+    Scalar { ascii: u128, class: ClassUnicode },
 }
 
 impl Suffix {
@@ -41,7 +41,15 @@ impl Suffix {
             let atom = match part.into_kind() {
                 HirKind::Literal(literal) => Atom::Literal(literal.0),
                 HirKind::Class(Class::Unicode(class)) if class.ranges().len() <= 16 => {
-                    Atom::Scalar(class)
+                    // ASCII has a single-byte encoding, including after a
+                    // malformed UTF-8 prefix. Retain the full Unicode class
+                    // for suffixes that end in a multibyte scalar.
+                    let ascii = class.ranges().iter().fold(0, |mask, range| {
+                        let start = range.start() as u32;
+                        let end = (range.end() as u32).min(127);
+                        (start..=end).fold(mask, |mask, byte| mask | (1u128 << byte))
+                    });
+                    Atom::Scalar { ascii, class }
                 }
                 HirKind::Look(Look::Start) if parts.peek().is_none() => {
                     anchored = true;
@@ -61,16 +69,26 @@ impl Suffix {
                     let Some(prefix) = name.strip_suffix(literal.as_ref()) else { return false };
                     name = prefix;
                 }
-                Atom::Scalar(class) => {
-                    let (Some(scalar), bytes) = bstr::decode_last_utf8(name) else { return false };
-                    if !class
-                        .ranges()
-                        .iter()
-                        .any(|range| range.start() <= scalar && scalar <= range.end())
-                    {
-                        return false;
+                Atom::Scalar { ascii, class } => {
+                    let Some(&last) = name.last() else { return false };
+                    if last.is_ascii() {
+                        if ascii & (1u128 << last) == 0 {
+                            return false;
+                        }
+                        name = &name[..name.len() - 1];
+                    } else {
+                        let (Some(scalar), bytes) = bstr::decode_last_utf8(name) else {
+                            return false;
+                        };
+                        if !class
+                            .ranges()
+                            .iter()
+                            .any(|range| range.start() <= scalar && scalar <= range.end())
+                        {
+                            return false;
+                        }
+                        name = &name[..name.len() - bytes];
                     }
-                    name = &name[..name.len() - bytes];
                 }
             }
         }
@@ -110,6 +128,36 @@ mod tests {
         }
         for source in [r"foo.*$", r"(?m)foo$", r"[[:alpha:]]", r"\bfoo$"] {
             assert!(Suffix::compile(source, true).is_none(), "{source}");
+        }
+    }
+
+    #[test]
+    fn ascii_class_membership_preserves_unicode_and_malformed_boundaries() {
+        for source in [r"[05]\.rs$", r"\.[kś]$", r"^[^x]$"] {
+            for sensitive in [false, true] {
+                let suffix = Suffix::compile(source, sensitive).unwrap();
+                let regex = RegexBuilder::new(source)
+                    .case_insensitive(!sensitive)
+                    .dot_matches_new_line(true)
+                    .build()
+                    .unwrap();
+                for head in [0, b'0', b'k', b'x', 0xC2, 0xFF] {
+                    for tail in 0..=255 {
+                        for name in [
+                            &[tail][..],
+                            &[head, tail],
+                            &[head, b'.', b'r', tail],
+                            &[head, b'.', tail],
+                        ] {
+                            assert_eq!(
+                                suffix.matches(name),
+                                regex.is_match(name),
+                                "{source} on {name:?}"
+                            );
+                        }
+                    }
+                }
+            }
         }
     }
 }
