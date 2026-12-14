@@ -1112,6 +1112,34 @@ fn scan_lines<const COLLECT_SPANS: bool, const TRACK_LINE_NUMBERS: bool, const C
                 if candidate.is_none() {
                     break;
                 }
+                if !COALESCE && exact_prefilter && start >= 256 {
+                    // A long unmatched gap already paid for a chunk search.
+                    // Deliver its selected line directly and resume the
+                    // chunk search. Close hits keep the dense line loop.
+                    let Some(end) = memchr(options.terminator, &buffer[cursor..])
+                        .map(|index| cursor + index + 1)
+                    else {
+                        break;
+                    };
+                    if emit::<true>(
+                        &buffer[cursor..end],
+                        &[],
+                        true,
+                        line,
+                        &mut stats,
+                        options,
+                        &mut visitor,
+                    )?
+                    .is_break()
+                    {
+                        return Ok(stats);
+                    }
+                    cursor = end;
+                    if TRACK_LINE_NUMBERS {
+                        line += 1;
+                    }
+                    continue 'records;
+                }
                 // Only a literal prefilter proves the selected record. A
                 // regex prefix remains a candidate until classified.
                 exact_hit = exact_prefilter;
