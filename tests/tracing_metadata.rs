@@ -3,9 +3,9 @@ use tracing::span::{Attributes, Id, Record};
 use tracing::subscriber::Interest;
 use tracing::{Event, Metadata, Subscriber};
 
-struct Events<'a>(&'a Mutex<Vec<&'static Metadata<'static>>>);
+struct Events(&'static Mutex<Vec<&'static Metadata<'static>>>);
 
-impl Subscriber for Events<'_> {
+impl Subscriber for Events {
     fn register_callsite(&self, metadata: &'static Metadata<'static>) -> Interest {
         if self.enabled(metadata) {
             Interest::always()
