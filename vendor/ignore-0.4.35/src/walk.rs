@@ -14,6 +14,9 @@ use {
     walkdir::WalkDir,
 };
 
+#[cfg(target_os = "linux")]
+use crate::dir::LinuxLeafRules;
+
 use crate::{
     Error, PartialErrorBuilder,
     dir::{Ignore, IgnoreBuilder},
@@ -1798,33 +1801,33 @@ impl WalkParallel {
             }
         }
         let mut make_worker = |stack, wake: Arc<WorkerWake>, notify_batch| Worker {
-                #[cfg(target_os = "linux")]
-                linux_buffers: LinuxDirectoryBuffers::default(),
-                ignore_path: PathBuf::new(),
-                visitor: builder.build(),
-                stack,
-                wake,
-                pending_notifications: 0,
-                initial_notifications: 0,
-                notify_batch,
-                max_depth: self.max_depth,
-                min_depth: self.min_depth,
-                max_filesize: self.max_filesize,
-                follow_links: self.follow_links,
-                skip: self.skip.clone(),
-                filter: self.filter.clone(),
-                stop: self.stop.clone(),
-                keep_broken_links: self.keep_broken_links,
-                #[cfg(target_os = "linux")]
-                serial_frontier: self.serial_frontier,
-                #[cfg(target_os = "linux")]
-                leaf_filter: self.leaf_filter.clone(),
-                #[cfg(target_os = "linux")]
-                leaf_type_mask: self.leaf_type_mask,
-                #[cfg(target_os = "linux")]
-                leaf_parts: self.leaf_parts,
-                streaming: self.streaming,
-            };
+            #[cfg(target_os = "linux")]
+            linux_buffers: LinuxDirectoryBuffers::default(),
+            ignore_path: PathBuf::new(),
+            visitor: builder.build(),
+            stack,
+            wake,
+            pending_notifications: 0,
+            initial_notifications: 0,
+            notify_batch,
+            max_depth: self.max_depth,
+            min_depth: self.min_depth,
+            max_filesize: self.max_filesize,
+            follow_links: self.follow_links,
+            skip: self.skip.clone(),
+            filter: self.filter.clone(),
+            stop: self.stop.clone(),
+            keep_broken_links: self.keep_broken_links,
+            #[cfg(target_os = "linux")]
+            serial_frontier: self.serial_frontier,
+            #[cfg(target_os = "linux")]
+            leaf_filter: self.leaf_filter.clone(),
+            #[cfg(target_os = "linux")]
+            leaf_type_mask: self.leaf_type_mask,
+            #[cfg(target_os = "linux")]
+            leaf_parts: self.leaf_parts,
+            streaming: self.streaming,
+        };
         if threads == 1 {
             stack.reverse();
             let current = make_worker(WorkerStack::Serial(stack), Arc::new(WorkerWake::new(1)), 1);
@@ -1853,6 +1856,7 @@ impl WalkParallel {
         };
         #[cfg(not(target_os = "linux"))]
         let mut bootstrap: Option<Worker<'_>> = None;
+        let promoted = bootstrap.is_some();
         let wake = Arc::new(WorkerWake::new(threads));
         #[cfg(target_os = "linux")]
         let notify_batch = if self.streaming && self.leaf_parts { 32 } else { 1 };
@@ -1874,9 +1878,8 @@ impl WalkParallel {
                 }
             })
             .collect::<Vec<_>>();
-        // Stack zero owns the oldest pending directories and the bootstrap
-        // visitor, when it exists. Keep them on the calling thread.
-        let current = workers.swap_remove(0);
+        // When promoting, keep the bootstrap visitor on the calling thread.
+        let current = if promoted { workers.swap_remove(0) } else { workers.pop().unwrap() };
         std::thread::scope(|scope| {
             let mut handles = Vec::with_capacity(workers.len());
             for worker in workers {
@@ -2579,6 +2582,13 @@ impl<'s> Worker<'s> {
             && self.filter.is_none()
             && self.skip.is_none();
         let hidden_only = leaf_parts.then(|| work.ignore.leaf_hidden_only()).flatten();
+        let leaf_rules = if leaf_parts && hidden_only.is_none() {
+            work.ignore.linux_leaf_rules()
+        } else {
+            None
+        };
+        let hidden_only =
+            hidden_only.or_else(|| leaf_rules.as_ref().and_then(LinuxLeafRules::hidden_only));
 
         let mut prefix = prefix.iter();
         loop {
@@ -2620,7 +2630,7 @@ impl<'s> Worker<'s> {
             };
             let state = self.visit_linux_record(
                 &work.ignore, directory_prefix, depth + 1, work.root_device, leaf_path,
-                parent, name, ty, ino, leaf_parts, hidden_only,
+                parent, name, ty, ino, leaf_parts, hidden_only, leaf_rules.as_ref(),
             );
             if state.is_quit() {
                 return state;
@@ -2643,6 +2653,7 @@ impl<'s> Worker<'s> {
         ino: u64,
         leaf_parts: bool,
         hidden_only: Option<bool>,
+        leaf_rules: Option<&LinuxLeafRules<'_>>,
     ) -> WalkState {
         use rustix::fs::FileType;
         use std::os::unix::ffi::{OsStrExt, OsStringExt};
@@ -2666,7 +2677,10 @@ impl<'s> Worker<'s> {
                 let prefix_len = directory_prefix.len();
                 directory_prefix.extend_from_slice(name.as_bytes());
                 let path = Path::new(OsStr::from_bytes(directory_prefix));
-                let skipped = ignore.skips_linux_leaf(path, hidden, &mut self.ignore_path);
+                let skipped = match leaf_rules {
+                    Some(rules) => rules.skips(path, hidden),
+                    None => ignore.skips_linux_leaf(path, hidden, &mut self.ignore_path),
+                };
                 directory_prefix.truncate(prefix_len);
                 skipped
             };

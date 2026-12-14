@@ -686,6 +686,48 @@ impl Ignore {
             .then_some(self.inner.opts.hidden)
     }
 
+    /// Prepare the path matchers in precedence order once per directory.
+    /// Absolute parents, overrides and type rules use the general matcher.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn linux_leaf_rules(&self) -> Option<LinuxLeafRules<'_>> {
+        if self.inner.has_absolute_parent_rules
+            || !self.inner.overrides.is_empty()
+            || !self.inner.types.is_empty()
+        {
+            return None;
+        }
+        let mut rules = LinuxLeafRules {
+            matchers: [None; 8],
+            precedence: [0; 8],
+            len: 0,
+            hidden: self.inner.opts.hidden,
+        };
+        if !self.inner.has_file_rules {
+            return Some(rules);
+        }
+
+        let any_git = !self.inner.opts.require_git || self.inner.has_git_ancestor;
+        let mut local_git = any_git;
+        for ig in self.parents().take_while(|ig| !ig.inner.is_absolute_parent) {
+            rules.push(0, &ig.inner.custom_ignore_matcher)?;
+            rules.push(1, &ig.inner.ignore_matcher)?;
+            if local_git {
+                rules.push(2, &ig.inner.git_ignore_matcher)?;
+                rules.push(3, &ig.inner.git_exclude_matcher)?;
+                local_git = !ig.inner.has_git;
+            }
+        }
+        if any_git {
+            if let Some(global) = self.inner.git_global.matcher() {
+                rules.push(4, global)?;
+            }
+        }
+        for matcher in self.inner.explicit_ignores.iter().rev() {
+            rules.push(5, matcher)?;
+        }
+        Some(rules)
+    }
+
     /// Apply path rules to a known Linux leaf without creating an owned entry.
     #[cfg(target_os = "linux")]
     pub(crate) fn skips_linux_leaf(
@@ -905,6 +947,48 @@ impl Ignore {
     /// one exists.
     fn absolute_base(&self) -> Option<&Path> {
         self.absolute_base.as_ref().map(|p| &***p)
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) struct LinuxLeafRules<'a> {
+    matchers: [Option<&'a Gitignore>; 8],
+    precedence: [u8; 8],
+    len: usize,
+    hidden: bool,
+}
+
+#[cfg(target_os = "linux")]
+impl<'a> LinuxLeafRules<'a> {
+    fn push(&mut self, precedence: u8, matcher: &'a Gitignore) -> Option<()> {
+        if !matcher.has_file_rules() {
+            return Some(());
+        }
+        if self.len == self.matchers.len() {
+            return None;
+        }
+        let index = self.precedence[..self.len].partition_point(|&rank| rank <= precedence);
+        self.matchers.copy_within(index..self.len, index + 1);
+        self.precedence.copy_within(index..self.len, index + 1);
+        self.matchers[index] = Some(matcher);
+        self.precedence[index] = precedence;
+        self.len += 1;
+        Some(())
+    }
+
+    pub(crate) fn hidden_only(&self) -> Option<bool> {
+        (self.len == 0).then_some(self.hidden)
+    }
+
+    pub(crate) fn skips(&self, path: &Path, hidden: bool) -> bool {
+        let path = strip_prefix("./", path).unwrap_or(path);
+        for matcher in self.matchers[..self.len].iter().flatten() {
+            let matched = matcher.matched(path, false);
+            if !matched.is_none() {
+                return matched.is_ignore();
+            }
+        }
+        self.hidden && hidden
     }
 }
 
