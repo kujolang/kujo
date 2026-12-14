@@ -210,6 +210,6 @@ name = "v1_perf_benchmarks"
 harness = false
 
 [profile.release]
-lto = "thin"
+lto = "fat"
 codegen-units = 1
 strip = "symbols"
