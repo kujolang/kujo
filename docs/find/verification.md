@@ -1429,3 +1429,15 @@ relocations in the loader trace. The actual warm source startup median
 was 2.183 ms versus 2.088 ms for the prior Kujo build on this runner.
 The existing builtin dispatch coverage test passed.
 [Hosted historical run](https://github.com/kujolang/kujo/actions/runs/49305779145).
+
+With [ordinary release features](evidence/ordinary-runtime/registry-release/),
+`62b1c1ac` won 60 of 160 synthetic and 84 of 144 production comparisons
+against Blood. The paired prior release won 58 and 82 on the same host.
+The candidate won 22 of 72 synthetic warm rows, 22 of 72 synthetic cold
+rows, and all 16 million-entry rows. It won 54 of 72 production warm rows
+and 30 of 72 production cold rows. The one-worker Kujo startup median was
+2.279 ms warm and 14.665 ms cold, versus 0.842 ms and 6.125 ms for Blood.
+The VM's complete JSON workload improved from 17.873 to 13.579 ms and
+the interpreter's from 18.694 to 14.037 ms. Output parity and both
+matrix-completeness checks passed. Both strict speed gates failed.
+[Hosted release run](https://github.com/kujolang/kujo/actions/runs/49305785705).
