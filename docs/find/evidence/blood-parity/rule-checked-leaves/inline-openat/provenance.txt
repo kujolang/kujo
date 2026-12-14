@@ -1,0 +1,6 @@
+Source: 29290b93758d74ecd8735ab4f5c758e679043594
+Baseline: 2e5c9c38e5728926d81e8fb4ff62599b51b48714
+Linux cold-cache and production-tree comparison: Actions run 49215678586
+Untimed strace -f -qq -e trace=open,openat, with -j1 -u -t f and complete NUL-delimited output.
+16,384 sorted records matched, SHA-256 fa9f5feefa34b3b4878099fcfe9219c67f174e3c49eda379d2488ce9c3de7ecc.
+Basename-relative directory opens increased from 0 to 16,320.

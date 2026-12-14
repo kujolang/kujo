@@ -1140,3 +1140,21 @@ won 71 of 72 warm and 50 of 72 cold comparisons. Both commands won every
 warm Linux 6.12 row. On Kubernetes, the single warm loss was
 eight-worker default `kujo find` at 12.819 ms versus Blood's 12.719 ms.
 The previous high of 129 of 144 production-tree wins remains on record.
+
+The [inline descriptor trial](evidence/blood-parity/rule-checked-leaves/inline-openat/)
+opens a child relative to the parent descriptor during inline Linux
+descent. Inline descent already occurs when the work queue reaches its
+bound. The trial reuses the open parent for that duration and preserves
+pathname lookup for followed links and filesystem-boundary checks.
+On a wide Linux tmpfs tree, the untimed trace moved 16,320 of 16,384
+directory opens onto parent descriptors with identical sorted output.
+The trial passed 226 Linux ignore tests, 224 Intel macOS ignore tests and
+96 fd comparisons.
+
+The guest exposed two logical CPUs. On the 16,384-directory fixture,
+one-worker default discovery took 110.438 ms for this probe and 118.066
+ms for Blood v3. At eight workers, it took 359.519 ms versus 155.538 ms.
+The prior Kujo probe took 367.475 ms at eight workers. Blood's published
+design passes child directories to work-stealing workers and describes
+serial readdir ordering and 64 KiB output flushes. Its published timings
+use warm caches. [Blood bfd design and benchmarks](https://blood-lang.org/bfd).
