@@ -1329,16 +1329,26 @@ pub fn format_date(timestamp: f64, format_str: &str) -> String {
 /// Format a Unix timestamp in an IANA time zone using the same replacement
 /// tokens as `format_date`.
 pub fn format_date_tz(timestamp: f64, format_str: &str, timezone: &str) -> Result<String, String> {
+    use std::sync::{LazyLock, OnceLock};
+
+    // Cache only the zones named in the bundled database. The exact-spelling
+    // keys preserve Kujo's case-sensitive contract over a case-insensitive
+    // TZif lookup, and the raw data avoids linking pre-parsed pointer tables.
+    type ZoneCache = std::collections::HashMap<&'static str, OnceLock<Option<tz::TimeZone>>>;
+    static ZONES: LazyLock<ZoneCache> = LazyLock::new(|| {
+        tzdb::TZ_NAMES.iter().copied().map(|name| (name, OnceLock::new())).collect()
+    });
     let seconds = date_seconds(timestamp)?;
-    // Preserve case-sensitive IANA lookup over the bundled database.
-    let tz = tzdb::TZ_NAMES
-        .contains(&timezone)
-        .then_some(())
-        .and_then(|_| tzdb::tz_by_name(timezone))
-        .ok_or_else(|| format!("Invalid time zone: {timezone}"))?;
+    let cache = ZONES.get(timezone).ok_or_else(|| format!("Invalid time zone: {timezone}"))?;
     let utc = date_timestamp(seconds)?.unix_timestamp();
+    let zone = cache
+        .get_or_init(|| {
+            tzdb::raw_tz_by_name(timezone).and_then(|data| tz::TimeZone::from_tz_data(data).ok())
+        })
+        .as_ref()
+        .ok_or_else(|| format!("Invalid time zone: {timezone}"))?;
     let offset =
-        tz.find_local_time_type(utc).map_err(|_| INVALID_DATE_RANGE.to_string())?.ut_offset();
+        zone.find_local_time_type(utc).map_err(|_| INVALID_DATE_RANGE.to_string())?.ut_offset();
     let local = UtcDateTime::from_unix_timestamp(utc + i64::from(offset))
         .map_err(|_| INVALID_DATE_RANGE.to_string())?;
     Ok(format_date_tokens(local, format_str))
@@ -3304,6 +3314,41 @@ mod tests {
             .expect_err("invalid time zone must fail");
         assert!(error.contains("Invalid time zone"));
         assert!(format_date_tz(0.0, "YYYY-MM-DD", "america/detroit").is_err());
+    }
+
+    #[test]
+    fn test_format_date_tz_preserves_all_bundled_zones() {
+        let epochs = [
+            -8_000_000_000_000,
+            -2_208_988_800,
+            -85_190_400,
+            0,
+            946_684_800,
+            1_704_110_400,
+            1_719_835_200,
+            2_147_483_647,
+            316_516_291_200,
+            8_000_000_000_000,
+        ];
+        let format = "ddd YYYY-MM-DD HH:mm:ss";
+        for name in tzdb::TZ_NAMES {
+            let old = tzdb::tz_by_name(name).unwrap();
+            for epoch in epochs {
+                let expected = old
+                    .find_local_time_type(epoch)
+                    .map_err(|_| INVALID_DATE_RANGE.to_string())
+                    .and_then(|kind| {
+                        UtcDateTime::from_unix_timestamp(epoch + i64::from(kind.ut_offset()))
+                            .map(|date| format_date_tokens(date, format))
+                            .map_err(|_| INVALID_DATE_RANGE.to_string())
+                    });
+                assert_eq!(
+                    format_date_tz(epoch as f64, format, name),
+                    expected,
+                    "{name} at {epoch}"
+                );
+            }
+        }
     }
 
     #[test]

@@ -2850,6 +2850,7 @@ dependencies = [
  "tokio-util",
  "toml",
  "toml_edit 0.22.27",
+ "tz-rs",
  "tzdb",
  "url",
  "urlencoding",

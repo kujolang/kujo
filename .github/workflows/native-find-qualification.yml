@@ -101,6 +101,8 @@ jobs:
             --test find_contracts --test search_cli_contracts --test search_native_contracts 2>&1 | tee qualification/linux-runtime.log
           cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd \
             --lib builtins::json_serialize::tests 2>&1 | tee qualification/json-runtime.log
+          cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd \
+            --lib builtins::tests::test_format_date 2>&1 | tee qualification/date-runtime.log
           case "$FIND_BUILD_FEATURES" in
             release) printf '%s\n' --features find-fd > qualification/build-features.txt ;;
             historical) printf '%s\n' --no-default-features --features runtime-network,find-fd > qualification/build-features.txt ;;
@@ -253,12 +255,46 @@ jobs:
             --generate "$RUNNER_TEMP/native-find-million" --entries 1000000 --threads 1 8 --rounds 3 \
             --workload default --workload all --workload extension --workload traversal-only \
             --output qualification/linux-million-warm.json
+      - name: Compare ordinary executables on pinned production source trees
+        if: ${{ env.FIND_BUILD_FEATURES == 'release' }}
+        shell: bash
+        run: |
+          tools="$RUNNER_TEMP/native-find-tools"
+          trees="$RUNNER_TEMP/native-find-trees"
+          candidate="$RUNNER_TEMP/native-find-candidate"
+          baseline="$RUNNER_TEMP/native-find-baseline"
+          mkdir -p "$trees"
+          (
+            cd "$trees"
+            curl -fsSL --retry 3 -o linux-6.12.tar.xz https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.tar.xz
+            printf '%s\n' 'b1a2562be56e42afb3f8489d4c2a7ac472ac23098f1ef1c1e40da601f54625eb  linux-6.12.tar.xz' | sha256sum -c
+            tar -xJf linux-6.12.tar.xz
+            git clone --quiet --depth 1 --branch v1.32.0 https://github.com/kubernetes/kubernetes.git kubernetes
+            git -C kubernetes rev-parse HEAD
+            test "$(git -C kubernetes rev-parse HEAD)" = '70d3cc986aa8221cd1dfb1121852688902d3bf53'
+          ) > qualification/production-corpora.txt
+          common=(--linux-measure "$tools/linux-measure" --fd "$tools/fd" --bfd "$tools/bfd"
+                  --kujo "$candidate/kujo" --kujo-fd "$candidate/fd"
+                  --baseline-kujo "$baseline/kujo" --baseline-kujo-fd "$baseline/fd"
+                  --corpus linux-6.12 "$trees/linux-6.12" --corpus kubernetes-v1.32.0 "$trees/kubernetes"
+                  --threads 1 8 --rounds 5)
+          status=0
+          python3 scripts/native_find_benchmark.py "${common[@]}" --output qualification/real-warm.json || status=$?
+          python3 scripts/native_find_benchmark.py "${common[@]}" --cold-cache-command "$tools/cold-filesystem-cache" \
+            --output qualification/real-cold.json || status=$?
+          exit "$status"
       - name: Require both Kujo binaries to beat bfd across the matrix
         shell: bash
         run: |
           set -o pipefail
+          status=0
           python3 scripts/native_find_performance_gate.py --require-qualification-matrix qualification/linux-{warm,cold,million-warm}.json \
-            | tee qualification/performance-gate.txt
+            | tee qualification/performance-gate.txt || status=$?
+          if [[ "$FIND_BUILD_FEATURES" == release ]]; then
+            python3 scripts/native_find_performance_gate.py qualification/real-{warm,cold}.json \
+              | tee qualification/real-performance-gate.txt || status=$?
+          fi
+          exit "$status"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

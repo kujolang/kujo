@@ -67,6 +67,7 @@ itoa = "1"
 jiff = "0.2.37"
 time = { version = "0.3.55", features = ["large-dates", "parsing"] }
 tzdb = { version = "0.7.3", default-features = false }
+tz-rs = { version = "0.7.3", default-features = false, features = ["alloc"] }
 uuid = { version = "1.10", features = ["v4"] }
 regex = "1"
 regex-automata = "0.4"

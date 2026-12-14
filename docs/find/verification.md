@@ -59,6 +59,14 @@ and candidate, checks full JSON output byte for byte, and stores the raw
 wall time, CPU time and memory samples. This measures language result
 construction and serialization independently of the CLI's Blood gate.
 
+The startup work also targets runtime data in the ordinary executable.
+Time-zone formatting reads the same bundled IANA release and parses a
+zone when first requested. The parsed-zone cache is bounded by the bundled
+name list. An isolated Intel macOS release probe compared 5,980 offsets
+against the pre-parsed database and matched every one. The probe executable
+was 748,976 bytes with raw rules versus 834,624 bytes with pre-parsed
+rules. This component measurement has no weight in the Linux speed gate.
+
 Use the same pinned tree for the native, fd, bfd and platform find commands.
 The supplemental Linux bundle job also measures the kernel 6.12 release
 archive and the Kubernetes v1.32.0 Git checkout in warm and cold runs.
