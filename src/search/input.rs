@@ -20,7 +20,7 @@ const BUFFER_CAPACITY: usize = 64 * 1024;
 const SMALL_FILE_READ_AHEAD: usize = 8 * 1024;
 const BOM_PROBE: usize = 3;
 #[cfg(unix)]
-const BULK_READ_CAPACITY: usize = 4 * BUFFER_CAPACITY;
+const BULK_READ_CAPACITY: usize = 2 * BUFFER_CAPACITY;
 #[cfg(unix)]
 const MAX_COMPRESSED_INPUT: usize = 256 * 1024;
 
@@ -103,8 +103,7 @@ pub(super) fn with_cli_reader<T>(
         #[cfg(unix)]
         if max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
             if let SearchInput::AutoFile(file, length) = input {
-                let capacity = if scan_to_end && *length > BUFFER_CAPACITY as u64 + BOM_PROBE as u64
-                {
+                let capacity = if scan_to_end && *length >= (BULK_READ_CAPACITY + BOM_PROBE) as u64 {
                     BULK_READ_CAPACITY + BOM_PROBE
                 } else {
                     BUFFER_CAPACITY + BOM_PROBE

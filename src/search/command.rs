@@ -1290,7 +1290,7 @@ fn search_file(
             config.encoding.as_deref(),
             config.max_bytes,
             convert_binary,
-            options.max_matches.is_none(),
+            false,
             MatchedLineCount {
                 matcher,
                 options: &options,
@@ -1304,7 +1304,12 @@ fn search_file(
             config.encoding.as_deref(),
             config.max_bytes,
             convert_binary,
-            plain_output,
+            cfg!(target_os = "linux")
+                && plain_output
+                && !file.explicit
+                && format.show_path
+                && !format.lines
+                && !config.byte_offset,
             input::DynamicScan(|reader: &mut dyn io::BufRead| {
                 let reader = input::BinaryReader::new(reader, binary_records, &binary_offset);
                 if plain_output {
