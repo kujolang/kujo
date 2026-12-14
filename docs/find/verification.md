@@ -858,6 +858,8 @@ million-entry comparisons. Each launcher was about 111 KiB smaller
 than its thin-LTO sibling candidate. The strict gate failed. The
 [fat-LTO Eval run](evidence/blood-parity/sibling-runtime/fat-hosted/eval/)
 passed all four acceptance checks and verified its artifact manifest.
+On the [pinned production trees](evidence/blood-parity/sibling-runtime/fat-real-source/),
+the fat-LTO candidate won 65 of 72 warm and 46 of 72 cold comparisons.
 
 In the [same-host Linux warm comparison](evidence/blood-parity/sibling-runtime/lto-pair/),
 fat LTO beat thin LTO in 45 of 72 comparisons and Blood v3 in 61 of
