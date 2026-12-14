@@ -441,7 +441,7 @@ impl Ignore {
             has_git_ignore: false,
             has_git_dir: false,
             has_jj_dir: false,
-            custom_ignore_files: vec![false; custom_ignore_filenames.len()],
+            custom_ignore_files: Vec::new(),
         };
         for file_name in names {
             let file_name = file_name.as_ref();
@@ -456,6 +456,11 @@ impl Ignore {
             }
             for (i, name) in custom_ignore_filenames.iter().enumerate() {
                 if file_name == name.as_os_str() {
+                    if files.custom_ignore_files.is_empty() {
+                        // Complete listings usually contain no custom ignore
+                        // file. Allocate the presence table only on a hit.
+                        files.custom_ignore_files.resize(custom_ignore_filenames.len(), false);
+                    }
                     files.custom_ignore_files[i] = true;
                 }
             }
@@ -975,6 +980,7 @@ impl IgnoreBuilder {
     ///
     /// The matcher returned won't match anything until ignore rules from
     /// directories are added to it.
+    #[cfg(test)]
     pub(crate) fn build(&self) -> Ignore {
         self.build_with_cwd(None, true)
     }
