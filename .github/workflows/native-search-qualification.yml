@@ -96,7 +96,7 @@ jobs:
 
       - name: Verify scalar listing and wide count reader boundaries
         if: matrix.platform == 'linux-x64'
-        run: cargo +1.96.0 test --locked --features search-rg,search-pcre2 --lib scalar_file_reader_
+        run: cargo +1.96.0 test --locked --features search-rg,search-pcre2,search-worker-eof --lib scalar_file_reader_
 
       - name: Verify an append between staging and EOF dispatch
         if: env.SEARCH_WORKER_EOF == '1'

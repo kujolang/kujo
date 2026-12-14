@@ -350,14 +350,32 @@ impl<const SEQUENTIAL: bool> BufRead for AutoFileReader<'_, SEQUENTIAL> {
                 // BOM probe while keeping the usual 64 KiB logical chunks.
                 self.end = self.prefetched.min(boundary);
             } else if self.offset > 0 && self.end > 0 {
-                let wide = !SEQUENTIAL
+                let mut wide = !SEQUENTIAL
                     && self.wide_through.saturating_sub(self.offset) >= WIDE_COUNT_READ as u64;
-                let capacity = if wide { WIDE_COUNT_READ } else { BUFFER_CAPACITY };
-                let buffer = &mut self.buffer[..capacity];
                 let count = if SEQUENTIAL {
-                    read_file(self.file, buffer)?
+                    read_file(self.file, &mut self.buffer[..BUFFER_CAPACITY])?
                 } else {
-                    let count = AutoFileReader::read_at(self.file, buffer, self.offset)?;
+                    let read =
+                        |buffer: &mut [u8]| AutoFileReader::read_at(self.file, buffer, self.offset);
+                    let count = if wide {
+                        match read(&mut self.buffer[..WIDE_COUNT_READ]) {
+                            Ok(count) => {
+                                if count < WIDE_COUNT_READ {
+                                    self.wide_through = 0;
+                                }
+                                count
+                            }
+                            Err(_) => {
+                                // Preserve the ordinary error boundary when
+                                // the filesystem cannot service a wide read.
+                                self.wide_through = 0;
+                                wide = false;
+                                read(&mut self.buffer[..BUFFER_CAPACITY])?
+                            }
+                        }
+                    } else {
+                        read(&mut self.buffer[..BUFFER_CAPACITY])?
+                    };
                     self.offset += count as u64;
                     count
                 };
