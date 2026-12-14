@@ -876,6 +876,16 @@ it took 10.66 ms, down from 12.45 ms. Blood v3 still took 5.07 and
 The shared walker passed 222 unit tests and the probe passed 96 fd
 comparisons. [Intel macOS](evidence/blood-parity/git-config-prefilter/macos-runtime.txt)
 passed 18 Find contracts, including both confinement race tests.
+[Windows x64](evidence/blood-parity/git-config-prefilter/windows/windows-runtime.txt)
+passed 15 Find contracts, including directory replacement at descent.
+
+### x86-64-v3 target
+
+The [x86-64-v3 standalone probe](evidence/blood-parity/local-x86-64-v3/)
+passed 96 fd comparisons. It won 23 of 54 warm comparisons against the
+generic x64 build and 19 of 54 against the matching Blood bfd target.
+Default Git-source discovery improved at one worker and regressed at
+eight. The normal build retains the generic target.
 
 ### Profile-guided code generation
 
