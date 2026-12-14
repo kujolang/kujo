@@ -1,0 +1,24 @@
+evidence/warm.json: 72/72 Kujo medians strictly below Blood bfd
+evidence/cold.json: 51/72 Kujo medians strictly below Blood bfd
+  kujo-source / default / 1 workers: kujo_fd 15.316 ms, Blood bfd 15.228 ms
+  kujo-source / extension / 1 workers: kujo 12.571 ms, Blood bfd 11.998 ms
+  kujo-source / regex / 1 workers: kujo 13.623 ms, Blood bfd 12.789 ms
+  kujo-source / regex / 1 workers: kujo_fd 12.859 ms, Blood bfd 12.789 ms
+  kujo-source / sorted / 1 workers: kujo 18.062 ms, Blood bfd 17.787 ms
+  kujo-source / sorted / 1 workers: kujo_fd 19.099 ms, Blood bfd 17.787 ms
+  kujo-source / default / 8 workers: kujo 14.018 ms, Blood bfd 13.892 ms
+  kujo-source / default / 8 workers: kujo_fd 14.819 ms, Blood bfd 13.892 ms
+  kujo-source / regex / 8 workers: kujo_fd 11.976 ms, Blood bfd 11.191 ms
+  generated-30000 / all / 1 workers: kujo 109.991 ms, Blood bfd 109.887 ms
+  generated-30000 / all / 1 workers: kujo_fd 110.097 ms, Blood bfd 109.887 ms
+  generated-30000 / extension / 1 workers: kujo 112.225 ms, Blood bfd 109.837 ms
+  generated-30000 / extension / 1 workers: kujo_fd 110.511 ms, Blood bfd 109.837 ms
+  generated-30000 / sorted / 1 workers: kujo 124.831 ms, Blood bfd 121.201 ms
+  generated-30000 / sorted / 1 workers: kujo_fd 124.088 ms, Blood bfd 121.201 ms
+  generated-30000 / default / 8 workers: kujo 27.270 ms, Blood bfd 26.720 ms
+  generated-30000 / default / 8 workers: kujo_fd 28.679 ms, Blood bfd 26.720 ms
+  generated-30000 / all / 8 workers: kujo_fd 31.410 ms, Blood bfd 28.665 ms
+  generated-30000 / extension / 8 workers: kujo 28.949 ms, Blood bfd 28.339 ms
+  generated-30000 / extension / 8 workers: kujo_fd 28.431 ms, Blood bfd 28.339 ms
+  generated-30000 / first / 8 workers: kujo 9.455 ms, Blood bfd 9.295 ms
+evidence/million-warm.json: 16/16 Kujo medians strictly below Blood bfd

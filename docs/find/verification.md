@@ -1104,3 +1104,11 @@ engine and five of eight single-worker filesystem-remount comparisons.
 On the one-worker Git-source default row in the remount test, it took
 4.732 ms against 5.101 ms for the prior engine and 4.780 ms for Blood v3.
 The no-match row on the same corpus slowed from 3.776 to 4.888 ms.
+
+The [fat component-star package at `f0f23fc0`](evidence/blood-parity/rule-checked-leaves/io-fat/)
+passed 192 fd comparisons and won all 72 warm and all 16 million-entry
+comparisons. It won 51 of 72 cold comparisons. The separate
+[cold loss summary](evidence/blood-parity/rule-checked-leaves/io-fat/cold-loss-io.json)
+keeps wall, CPU, peak RSS, I/O operations and page faults for each
+of the 21 losses. Kujo had a lower sum of user and system CPU medians
+for 19 of those losses. The strict Blood gate still failed.
