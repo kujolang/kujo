@@ -1857,3 +1857,8 @@ tests, 23 Linux grep tests, nine Kujo JWT tests, and 16 Windows runtime
 contracts passed. VM and interpreter results matched. All three strict
 speed gates failed. [Hosted run](https://github.com/kujolang/kujo/actions/runs/49378498791).
 [Raw results and logs](evidence/ordinary-runtime/startup-layout/hs256.tar.gz).
+
+The [RunLedger receipt](evidence/ordinary-runtime/startup-layout/runledger.json)
+records partial qualification. The scoped HS256 trial is available at
+`codex/native-find-startup-hs256`. The packed-table candidate and the
+benchmark evidence are on `codex/native-find-startup`.

@@ -1,0 +1,64 @@
+{
+  "changed_files": [
+    ".github/workflows/native-find-qualification.yml",
+    "Cargo.lock",
+    "Cargo.toml",
+    "docs/find/evidence/ordinary-runtime/startup-layout/hs256-scores.md",
+    "docs/find/evidence/ordinary-runtime/startup-layout/hs256.tar.gz",
+    "docs/find/evidence/ordinary-runtime/startup-layout/local-checks.tar.gz",
+    "docs/find/evidence/ordinary-runtime/startup-layout/rustcrypto-scores.md",
+    "docs/find/evidence/ordinary-runtime/startup-layout/rustcrypto.tar.gz",
+    "docs/find/evidence/ordinary-runtime/startup-layout/tables-scores.md",
+    "docs/find/evidence/ordinary-runtime/startup-layout/tables.tar.gz",
+    "docs/find/verification.md",
+    "src/builtins.rs",
+    "tests/interpreter_tests.rs"
+  ],
+  "commands": [],
+  "correlation": {
+    "dispatch_run_id": null,
+    "eval_run_id": null,
+    "relay_run_id": null,
+    "watchdog_run_id": null,
+    "watchdog_trace_id": null
+  },
+  "cost": {
+    "cache_cost": null,
+    "currency": "USD",
+    "input_cost": null,
+    "output_cost": null,
+    "total_cost": null
+  },
+  "created_at": "2026-12-14T19:52:58Z",
+  "end_commit": "415dd618d7a475682f1ed8ee2e6fb869bb5af70a",
+  "followups": [],
+  "git_dirty_end": false,
+  "git_dirty_start": false,
+  "id": "2026-12-14-codex-ordinary-native-find-startup-qualification-001",
+  "model": "codex",
+  "notes": [
+    {
+      "at": "2026-12-14T20:49:09Z",
+      "text": "Three complete ordinary release matrices qualified against cbb37a1a. Packed tables 140/336 vs 149 paired. Full RustCrypto 153/336 vs 147 paired and rejected after three new audit advisories. Scoped HS256 159/336 vs 155 paired, full binary 2,611,976 bytes smaller, 68,299 relative relocations, and paired warm/cold full-CLI startup 1.874→1.813 ms and 25.895→24.018 ms. Neither binary meets the all-cases gate."
+    },
+    {
+      "at": "2026-12-14T20:49:09Z",
+      "text": "All three Linux and Windows runtime suites, fd oracle, and both Kujo language modes verified. Linker-map artifact matched the paired baseline SHA, so candidate loader counts come from measured binary traces. The workflow now checks exact binary bytes before attribution."
+    }
+  ],
+  "prompt_file": "/Volumes/KujoStartupEvidence/scope.md",
+  "provider": "openai",
+  "repo_path": "/private/tmp/kujo-find-next",
+  "start_commit": "8cf7934a5bf46a8402a89c6a91c79ba10ed9ab61",
+  "status": "partial",
+  "task_name": "Ordinary Native Find startup qualification",
+  "tests": [],
+  "updated_at": "2026-12-14T19:52:58Z",
+  "usage": {
+    "cache_read_tokens": null,
+    "cache_write_tokens": null,
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "verdict": "Ordinary startup improved in the scoped HS256 trial. Full paired Blood matrix remains below 336 wins."
+}
