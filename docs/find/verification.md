@@ -1418,3 +1418,14 @@ startup trace counted 88,447 relative relocations. The VM's full JSON
 collection workload went from 17.721 to 12.626 ms and the interpreter's
 from 17.141 to 13.360 ms. The strict CLI gate remained open.
 [Hosted production and synthetic run](https://github.com/kujolang/kujo/actions/runs/49302154813).
+
+The [registry candidate at `62b1c1ac`](evidence/ordinary-runtime/registry-historical/)
+won 47 of 160 historical-profile comparisons against Blood versus 48
+for its paired prior build. Both won all 16 million-entry comparisons.
+The historical candidate after both startup source changes was 128,832
+bytes smaller than the prior build. It was 7,232 bytes smaller than the
+earlier time-zone candidate and retained the 70,422 historical relative
+relocations in the loader trace. The actual warm source startup median
+was 2.183 ms versus 2.088 ms for the prior Kujo build on this runner.
+The existing builtin dispatch coverage test passed.
+[Hosted historical run](https://github.com/kujolang/kujo/actions/runs/49305779145).

@@ -8,7 +8,7 @@ This file records user-visible changes to Kujo, following
 
 - Reuse dictionary keys and move owned paths into `std.find` results. Serialize ordered, unique fixed dictionaries directly to JSON.
 - Parse and cache the existing bundled IANA time zone data on use, reducing the amount of pre-parsed data linked into the ordinary Kujo executable.
-- Store native function names in one static string so runtime startup can avoid a temporary registry allocation and the loader can avoid per-name pointers.
+- Store native function names in one static string and build their membership set without a temporary vector.
 - Check ASCII membership directly when matching a lowered filename regex suffix, with the existing Unicode class for multibyte scalars.
 - Reduce Native Find's Linux traversal overhead by batching worker wakeups, reusing parent descriptors for inline directory opens, and streaming matching leaves while ignore rules are active.
 - Evaluate short ignore-rule wildcards directly on path bytes and reuse ancestor repository marker checks in the shared Find and grep walker.

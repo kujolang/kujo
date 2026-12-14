@@ -1,0 +1,6 @@
+     Running unittests src/lib.rs (target/debug/deps/kujo-8a61faf8a51a8a0b)
+
+running 1 test
+test interpreter::native_functions::tests::test_release_hardening_builtin_dispatch_coverage_for_declared_builtins ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1300 filtered out; finished in 0.00s
