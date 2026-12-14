@@ -1,0 +1,1816 @@
+{
+  "profile": {
+    "hardware": {
+      "logical_cores": 4,
+      "model name": "AMD EPYC 9V45 96-Core Processor",
+      "flags": "fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ht syscall nx mmxext fxsr_opt pdpe1gb rdtscp lm constant_tsc rep_good nopl tsc_reliable nonstop_tsc cpuid extd_apicid aperfmperf tsc_known_freq pni pclmulqdq ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe popcnt aes xsave avx f16c rdrand hypervisor lahf_lm cmp_legacy svm cr8_legacy abm sse4a misalignsse 3dnowprefetch osvw topoext vmmcall fsgsbase bmi1 avx2 smep bmi2 erms invpcid avx512f avx512dq rdseed adx smap avx512ifma clflushopt clwb avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves user_shstk avx_vnni avx512_bf16 clzero xsaveerptr rdpru amd_ibpb_ret arat npt nrip_save tsc_scale vmcb_clean flushbyasid decodeassists pausefilter pfthreshold v_vmsave_vmload avx512vbmi umip avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg avx512_vpopcntdq rdpid fsrm avx512_vp2intersect",
+      "mem_total": "MemTotal:       16372440 kB"
+    },
+    "append_control": {
+      "ring_error": 0,
+      "groups": 3,
+      "largest_group": 1,
+      "queued_reads": 3,
+      "zero_results": 1,
+      "submit_calls": 3
+    },
+    "profiles": [
+      {
+        "threads": null,
+        "records": [
+          "204b600fbbc5668f67390071e64881953de91d48c395b8ca685994ae1706fda3",
+          593435
+        ],
+        "results": {
+          "scalar": {
+            "samples": [
+              {
+                "wall_ns": 1864556,
+                "user_seconds": 0.001956,
+                "system_seconds": 0.001304,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1941123,
+                "user_seconds": 0.0033039999999999996,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1835442,
+                "user_seconds": 0.002417,
+                "system_seconds": 0.0008049999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1891688,
+                "user_seconds": 0.0016129999999999999,
+                "system_seconds": 0.0016129999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1842213,
+                "user_seconds": 0.001593,
+                "system_seconds": 0.001593,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1934753,
+                "user_seconds": 0.000655,
+                "system_seconds": 0.0026219999999999998,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1790814,
+                "user_seconds": 0.0,
+                "system_seconds": 0.00311,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1802682,
+                "user_seconds": 0.0,
+                "system_seconds": 0.003139,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1838026,
+                "user_seconds": 0.001911,
+                "system_seconds": 0.001274,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1853018,
+                "user_seconds": 0.001273,
+                "system_seconds": 0.0019089999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1798326,
+                "user_seconds": 0.0,
+                "system_seconds": 0.00309,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1777374,
+                "user_seconds": 0.001255,
+                "system_seconds": 0.001882,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1891577,
+                "user_seconds": 0.001892,
+                "system_seconds": 0.001261,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1801271,
+                "user_seconds": 0.001021,
+                "system_seconds": 0.002042,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 4667064,
+                "user_seconds": 0.00235,
+                "system_seconds": 0.000783,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1726387,
+                "user_seconds": 0.0,
+                "system_seconds": 0.0031439999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1824315,
+                "user_seconds": 0.001593,
+                "system_seconds": 0.001593,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1831146,
+                "user_seconds": 0.002366,
+                "system_seconds": 0.000788,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1824776,
+                "user_seconds": 0.0,
+                "system_seconds": 0.003093,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1810104,
+                "user_seconds": 0.0015899999999999998,
+                "system_seconds": 0.0015899999999999998,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1841371,
+                "user_seconds": 0.00211,
+                "system_seconds": 0.001055,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1837795,
+                "user_seconds": 0.001586,
+                "system_seconds": 0.001586,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1837886,
+                "user_seconds": 0.0012929999999999999,
+                "system_seconds": 0.001939,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1819648,
+                "user_seconds": 0.001597,
+                "system_seconds": 0.001597,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1908824,
+                "user_seconds": 0.00158,
+                "system_seconds": 0.00158,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1868743,
+                "user_seconds": 0.0,
+                "system_seconds": 0.0031579999999999998,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1822693,
+                "user_seconds": 0.0,
+                "system_seconds": 0.003137,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2320758,
+                "user_seconds": 0.001573,
+                "system_seconds": 0.001573,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1931297,
+                "user_seconds": 0.001964,
+                "system_seconds": 0.0013089999999999998,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1837595,
+                "user_seconds": 0.0,
+                "system_seconds": 0.0031669999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1923466,
+                "user_seconds": 0.001591,
+                "system_seconds": 0.001591,
+                "exit_status": 0
+              }
+            ],
+            "dispatch": {
+              "ring_error": 0,
+              "groups": 0,
+              "largest_group": 0,
+              "queued_reads": 0,
+              "zero_results": 0,
+              "submit_calls": 0
+            }
+          },
+          "batch": {
+            "samples": [
+              {
+                "wall_ns": 4353549,
+                "user_seconds": 0.0,
+                "system_seconds": 0.00532,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3192760,
+                "user_seconds": 0.00518,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3082652,
+                "user_seconds": 0.002533,
+                "system_seconds": 0.002533,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3132949,
+                "user_seconds": 0.002209,
+                "system_seconds": 0.0029449999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3266380,
+                "user_seconds": 0.003178,
+                "system_seconds": 0.002119,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3160521,
+                "user_seconds": 0.00259,
+                "system_seconds": 0.00259,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3015750,
+                "user_seconds": 0.0020139999999999997,
+                "system_seconds": 0.003021,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 5669022,
+                "user_seconds": 0.001481,
+                "system_seconds": 0.0037029999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2970051,
+                "user_seconds": 0.001241,
+                "system_seconds": 0.003725,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3192539,
+                "user_seconds": 0.0008629999999999999,
+                "system_seconds": 0.004318,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3156484,
+                "user_seconds": 0.0025499999999999997,
+                "system_seconds": 0.0025499999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2934117,
+                "user_seconds": 0.001238,
+                "system_seconds": 0.003714,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2951544,
+                "user_seconds": 0.001013,
+                "system_seconds": 0.004055,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3138156,
+                "user_seconds": 0.0010249999999999999,
+                "system_seconds": 0.004103,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3088041,
+                "user_seconds": 0.001013,
+                "system_seconds": 0.004055,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3204076,
+                "user_seconds": 0.003064,
+                "system_seconds": 0.002043,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2973868,
+                "user_seconds": 0.001674,
+                "system_seconds": 0.003349,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3035060,
+                "user_seconds": 0.0017159999999999999,
+                "system_seconds": 0.0034319999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3051416,
+                "user_seconds": 0.001256,
+                "system_seconds": 0.0037679999999999996,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3107941,
+                "user_seconds": 0.001016,
+                "system_seconds": 0.004066,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3214061,
+                "user_seconds": 0.0,
+                "system_seconds": 0.005105999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3100520,
+                "user_seconds": 0.0029709999999999997,
+                "system_seconds": 0.002228,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3184737,
+                "user_seconds": 0.001728,
+                "system_seconds": 0.003457,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3098156,
+                "user_seconds": 0.00101,
+                "system_seconds": 0.00404,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3298019,
+                "user_seconds": 0.002608,
+                "system_seconds": 0.002608,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3175593,
+                "user_seconds": 0.0017209999999999999,
+                "system_seconds": 0.003443,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3290418,
+                "user_seconds": 0.002607,
+                "system_seconds": 0.002607,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3085517,
+                "user_seconds": 0.0033039999999999996,
+                "system_seconds": 0.0016519999999999998,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3108441,
+                "user_seconds": 0.0017009999999999998,
+                "system_seconds": 0.0034019999999999996,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3071025,
+                "user_seconds": 0.0,
+                "system_seconds": 0.0049689999999999995,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3152318,
+                "user_seconds": 0.000741,
+                "system_seconds": 0.004449,
+                "exit_status": 0
+              }
+            ],
+            "dispatch": {
+              "ring_error": 0,
+              "groups": 117,
+              "largest_group": 3,
+              "queued_reads": 159,
+              "zero_results": 159,
+              "submit_calls": 117
+            }
+          },
+          "blood": {
+            "samples": [
+              {
+                "wall_ns": 1851486,
+                "user_seconds": 0.0,
+                "system_seconds": 0.002889,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1821000,
+                "user_seconds": 0.00074,
+                "system_seconds": 0.0022199999999999998,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1876715,
+                "user_seconds": 0.002192,
+                "system_seconds": 0.00073,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1874882,
+                "user_seconds": 0.0014529999999999999,
+                "system_seconds": 0.0014529999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2479708,
+                "user_seconds": 0.0,
+                "system_seconds": 0.002819,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1709952,
+                "user_seconds": 0.0,
+                "system_seconds": 0.0027719999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1783192,
+                "user_seconds": 0.001413,
+                "system_seconds": 0.001413,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1731785,
+                "user_seconds": 0.001846,
+                "system_seconds": 0.000923,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1809663,
+                "user_seconds": 0.0007329999999999999,
+                "system_seconds": 0.002199,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1787470,
+                "user_seconds": 0.000721,
+                "system_seconds": 0.0021639999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1799558,
+                "user_seconds": 0.002796,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1799608,
+                "user_seconds": 0.002839,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1817585,
+                "user_seconds": 0.0,
+                "system_seconds": 0.002858,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1751785,
+                "user_seconds": 0.0007019999999999999,
+                "system_seconds": 0.002107,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3741001,
+                "user_seconds": 0.0028239999999999997,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3360173,
+                "user_seconds": 0.0,
+                "system_seconds": 0.0027519999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1820379,
+                "user_seconds": 0.0,
+                "system_seconds": 0.002835,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1717013,
+                "user_seconds": 0.001405,
+                "system_seconds": 0.001405,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1759326,
+                "user_seconds": 0.001419,
+                "system_seconds": 0.001419,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1685915,
+                "user_seconds": 0.0,
+                "system_seconds": 0.0027199999999999998,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1845468,
+                "user_seconds": 0.000968,
+                "system_seconds": 0.001936,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1829653,
+                "user_seconds": 0.0007279999999999999,
+                "system_seconds": 0.002185,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1835862,
+                "user_seconds": 0.0021999999999999997,
+                "system_seconds": 0.0007329999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1777515,
+                "user_seconds": 0.0013939999999999998,
+                "system_seconds": 0.0013939999999999998,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2752722,
+                "user_seconds": 0.002783,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1865418,
+                "user_seconds": 0.001441,
+                "system_seconds": 0.001441,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1832187,
+                "user_seconds": 0.0009299999999999999,
+                "system_seconds": 0.001861,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1724975,
+                "user_seconds": 0.0009429999999999999,
+                "system_seconds": 0.001887,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1866238,
+                "user_seconds": 0.0007239999999999999,
+                "system_seconds": 0.0021739999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1878827,
+                "user_seconds": 0.00145,
+                "system_seconds": 0.00145,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1766748,
+                "user_seconds": 0.0028109999999999997,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              }
+            ]
+          }
+        }
+      },
+      {
+        "threads": 1,
+        "records": [
+          "204b600fbbc5668f67390071e64881953de91d48c395b8ca685994ae1706fda3",
+          593435
+        ],
+        "results": {
+          "scalar": {
+            "samples": [
+              {
+                "wall_ns": 2260717,
+                "user_seconds": 0.0,
+                "system_seconds": 0.001944,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2291724,
+                "user_seconds": 0.0019529999999999999,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2297623,
+                "user_seconds": 0.0,
+                "system_seconds": 0.001997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2295119,
+                "user_seconds": 0.000995,
+                "system_seconds": 0.000995,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2264913,
+                "user_seconds": 0.001972,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2313948,
+                "user_seconds": 0.0,
+                "system_seconds": 0.002022,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2360618,
+                "user_seconds": 0.001013,
+                "system_seconds": 0.001013,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2390915,
+                "user_seconds": 0.0010429999999999999,
+                "system_seconds": 0.0010429999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2241668,
+                "user_seconds": 0.000992,
+                "system_seconds": 0.000992,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2280026,
+                "user_seconds": 0.001984,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2253856,
+                "user_seconds": 0.001967,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2256760,
+                "user_seconds": 0.0,
+                "system_seconds": 0.0019379999999999998,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2202459,
+                "user_seconds": 0.000959,
+                "system_seconds": 0.000959,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2215438,
+                "user_seconds": 0.0018989999999999999,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2189589,
+                "user_seconds": 0.0,
+                "system_seconds": 0.001926,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2352726,
+                "user_seconds": 0.0006799999999999999,
+                "system_seconds": 0.0013599999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2324724,
+                "user_seconds": 0.0010199999999999999,
+                "system_seconds": 0.0010199999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2298014,
+                "user_seconds": 0.0,
+                "system_seconds": 0.0020399999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2337343,
+                "user_seconds": 0.001021,
+                "system_seconds": 0.001021,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2354149,
+                "user_seconds": 0.0,
+                "system_seconds": 0.002051,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2288879,
+                "user_seconds": 0.002021,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2283381,
+                "user_seconds": 0.002012,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2350903,
+                "user_seconds": 0.0,
+                "system_seconds": 0.00202,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2371424,
+                "user_seconds": 0.001029,
+                "system_seconds": 0.001029,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2392797,
+                "user_seconds": 0.0,
+                "system_seconds": 0.002088,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2255639,
+                "user_seconds": 0.0010019999999999999,
+                "system_seconds": 0.0010019999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2293216,
+                "user_seconds": 0.0020009999999999997,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2408761,
+                "user_seconds": 0.001049,
+                "system_seconds": 0.001049,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2345195,
+                "user_seconds": 0.0,
+                "system_seconds": 0.002013,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2385345,
+                "user_seconds": 0.001028,
+                "system_seconds": 0.001028,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2353908,
+                "user_seconds": 0.0,
+                "system_seconds": 0.0020369999999999997,
+                "exit_status": 0
+              }
+            ],
+            "dispatch": {
+              "ring_error": 0,
+              "groups": 0,
+              "largest_group": 0,
+              "queued_reads": 0,
+              "zero_results": 0,
+              "submit_calls": 0
+            }
+          },
+          "batch": {
+            "samples": [
+              {
+                "wall_ns": 5247965,
+                "user_seconds": 0.0,
+                "system_seconds": 0.003149,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3817836,
+                "user_seconds": 0.0,
+                "system_seconds": 0.003103,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3987604,
+                "user_seconds": 0.000789,
+                "system_seconds": 0.0023669999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3813049,
+                "user_seconds": 0.0010329999999999998,
+                "system_seconds": 0.002067,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3843746,
+                "user_seconds": 0.00156,
+                "system_seconds": 0.00156,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3823646,
+                "user_seconds": 0.002062,
+                "system_seconds": 0.001031,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3939822,
+                "user_seconds": 0.001054,
+                "system_seconds": 0.002108,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3951890,
+                "user_seconds": 0.0031579999999999998,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 4050039,
+                "user_seconds": 0.003214,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 4113505,
+                "user_seconds": 0.0,
+                "system_seconds": 0.003143,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3839911,
+                "user_seconds": 0.0,
+                "system_seconds": 0.0029809999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3914253,
+                "user_seconds": 0.001511,
+                "system_seconds": 0.001511,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3788182,
+                "user_seconds": 0.001478,
+                "system_seconds": 0.001478,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3760510,
+                "user_seconds": 0.000982,
+                "system_seconds": 0.0019649999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3843806,
+                "user_seconds": 0.001003,
+                "system_seconds": 0.002007,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3943397,
+                "user_seconds": 0.002052,
+                "system_seconds": 0.001026,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3988425,
+                "user_seconds": 0.0,
+                "system_seconds": 0.003104,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 4648125,
+                "user_seconds": 0.0,
+                "system_seconds": 0.003123,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3946362,
+                "user_seconds": 0.002382,
+                "system_seconds": 0.000794,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 4008666,
+                "user_seconds": 0.002149,
+                "system_seconds": 0.0010739999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3876696,
+                "user_seconds": 0.003175,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3882014,
+                "user_seconds": 0.0015849999999999998,
+                "system_seconds": 0.0015849999999999998,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 4010509,
+                "user_seconds": 0.001601,
+                "system_seconds": 0.001601,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 4409173,
+                "user_seconds": 0.002381,
+                "system_seconds": 0.0011899999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 4296782,
+                "user_seconds": 0.000857,
+                "system_seconds": 0.002572,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 4201388,
+                "user_seconds": 0.0016589999999999999,
+                "system_seconds": 0.0016589999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 5188144,
+                "user_seconds": 0.00213,
+                "system_seconds": 0.001065,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 4364475,
+                "user_seconds": 0.0017929999999999999,
+                "system_seconds": 0.0017929999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3983147,
+                "user_seconds": 0.003068,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 4261319,
+                "user_seconds": 0.001076,
+                "system_seconds": 0.002153,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 4324595,
+                "user_seconds": 0.001132,
+                "system_seconds": 0.002264,
+                "exit_status": 0
+              }
+            ],
+            "dispatch": {
+              "ring_error": 0,
+              "groups": 159,
+              "largest_group": 1,
+              "queued_reads": 159,
+              "zero_results": 159,
+              "submit_calls": 159
+            }
+          },
+          "blood": {
+            "samples": [
+              {
+                "wall_ns": 4381271,
+                "user_seconds": 0.0009159999999999999,
+                "system_seconds": 0.0009159999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2139553,
+                "user_seconds": 0.0,
+                "system_seconds": 0.0018039999999999998,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2053863,
+                "user_seconds": 0.0017599999999999998,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2134966,
+                "user_seconds": 0.0,
+                "system_seconds": 0.001805,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2135767,
+                "user_seconds": 0.001859,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2073974,
+                "user_seconds": 0.001797,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2236960,
+                "user_seconds": 0.001941,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2129297,
+                "user_seconds": 0.001818,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2297803,
+                "user_seconds": 0.0009939999999999999,
+                "system_seconds": 0.0009939999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2133473,
+                "user_seconds": 0.0,
+                "system_seconds": 0.001862,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2117219,
+                "user_seconds": 0.0,
+                "system_seconds": 0.001805,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2091279,
+                "user_seconds": 0.000882,
+                "system_seconds": 0.000882,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2057218,
+                "user_seconds": 0.0008719999999999999,
+                "system_seconds": 0.0008719999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2066002,
+                "user_seconds": 0.0008669999999999999,
+                "system_seconds": 0.0008669999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2046963,
+                "user_seconds": 0.0,
+                "system_seconds": 0.001723,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2033963,
+                "user_seconds": 0.001754,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2152363,
+                "user_seconds": 0.0,
+                "system_seconds": 0.0018859999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2151902,
+                "user_seconds": 0.0018349999999999998,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2122386,
+                "user_seconds": 0.0,
+                "system_seconds": 0.001861,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2121796,
+                "user_seconds": 0.000927,
+                "system_seconds": 0.000927,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2304854,
+                "user_seconds": 0.000959,
+                "system_seconds": 0.000959,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2122918,
+                "user_seconds": 0.001854,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2165092,
+                "user_seconds": 0.0009329999999999999,
+                "system_seconds": 0.0009329999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2127805,
+                "user_seconds": 0.0009239999999999999,
+                "system_seconds": 0.0009239999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2088426,
+                "user_seconds": 0.001812,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 5313955,
+                "user_seconds": 0.0,
+                "system_seconds": 0.0018139999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2128176,
+                "user_seconds": 0.000923,
+                "system_seconds": 0.000923,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2222920,
+                "user_seconds": 0.000941,
+                "system_seconds": 0.000941,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2186735,
+                "user_seconds": 0.0018219999999999998,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2176619,
+                "user_seconds": 0.0018809999999999999,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2273075,
+                "user_seconds": 0.0018479999999999998,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              }
+            ]
+          }
+        }
+      },
+      {
+        "threads": 4,
+        "records": [
+          "204b600fbbc5668f67390071e64881953de91d48c395b8ca685994ae1706fda3",
+          593435
+        ],
+        "results": {
+          "scalar": {
+            "samples": [
+              {
+                "wall_ns": 2011970,
+                "user_seconds": 0.0,
+                "system_seconds": 0.003472,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2020472,
+                "user_seconds": 0.002101,
+                "system_seconds": 0.001401,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2018260,
+                "user_seconds": 0.000704,
+                "system_seconds": 0.002817,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2032781,
+                "user_seconds": 0.000723,
+                "system_seconds": 0.0028929999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2010708,
+                "user_seconds": 0.001784,
+                "system_seconds": 0.001784,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1975684,
+                "user_seconds": 0.001707,
+                "system_seconds": 0.001707,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1976065,
+                "user_seconds": 0.001731,
+                "system_seconds": 0.001731,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2056598,
+                "user_seconds": 0.001459,
+                "system_seconds": 0.002189,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2019371,
+                "user_seconds": 0.002466,
+                "system_seconds": 0.001233,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1998719,
+                "user_seconds": 0.001416,
+                "system_seconds": 0.0021249999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2042886,
+                "user_seconds": 0.002937,
+                "system_seconds": 0.000734,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1994744,
+                "user_seconds": 0.001723,
+                "system_seconds": 0.001723,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2019120,
+                "user_seconds": 0.001413,
+                "system_seconds": 0.002119,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2028285,
+                "user_seconds": 0.001794,
+                "system_seconds": 0.001794,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2142577,
+                "user_seconds": 0.002607,
+                "system_seconds": 0.000869,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2078371,
+                "user_seconds": 0.00293,
+                "system_seconds": 0.000732,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2028605,
+                "user_seconds": 0.0018009999999999999,
+                "system_seconds": 0.0018009999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1958649,
+                "user_seconds": 0.0,
+                "system_seconds": 0.003509,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1983376,
+                "user_seconds": 0.001736,
+                "system_seconds": 0.001736,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2009045,
+                "user_seconds": 0.00172,
+                "system_seconds": 0.00172,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2131601,
+                "user_seconds": 0.001014,
+                "system_seconds": 0.003042,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2192564,
+                "user_seconds": 0.002482,
+                "system_seconds": 0.001655,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2165313,
+                "user_seconds": 0.002394,
+                "system_seconds": 0.001596,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2076627,
+                "user_seconds": 0.0,
+                "system_seconds": 0.003591,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2001104,
+                "user_seconds": 0.001713,
+                "system_seconds": 0.001713,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1975154,
+                "user_seconds": 0.001125,
+                "system_seconds": 0.002251,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1902343,
+                "user_seconds": 0.0,
+                "system_seconds": 0.003294,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1809483,
+                "user_seconds": 0.003217,
+                "system_seconds": 0.0,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2007092,
+                "user_seconds": 0.001763,
+                "system_seconds": 0.001763,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1915573,
+                "user_seconds": 0.0008719999999999999,
+                "system_seconds": 0.0026179999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2435983,
+                "user_seconds": 0.000868,
+                "system_seconds": 0.002606,
+                "exit_status": 0
+              }
+            ],
+            "dispatch": {
+              "ring_error": 0,
+              "groups": 0,
+              "largest_group": 0,
+              "queued_reads": 0,
+              "zero_results": 0,
+              "submit_calls": 0
+            }
+          },
+          "batch": {
+            "samples": [
+              {
+                "wall_ns": 4301640,
+                "user_seconds": 0.001096,
+                "system_seconds": 0.004386,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3391570,
+                "user_seconds": 0.001124,
+                "system_seconds": 0.004497,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3621048,
+                "user_seconds": 0.00145,
+                "system_seconds": 0.004352,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3285701,
+                "user_seconds": 0.0,
+                "system_seconds": 0.005468,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3345611,
+                "user_seconds": 0.0,
+                "system_seconds": 0.005345,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3373263,
+                "user_seconds": 0.0027719999999999997,
+                "system_seconds": 0.0027719999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3310047,
+                "user_seconds": 0.001096,
+                "system_seconds": 0.004385,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3486785,
+                "user_seconds": 0.0007949999999999999,
+                "system_seconds": 0.004775,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3207571,
+                "user_seconds": 0.0027429999999999998,
+                "system_seconds": 0.0027429999999999998,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3269566,
+                "user_seconds": 0.00323,
+                "system_seconds": 0.0024219999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3244949,
+                "user_seconds": 0.0026249999999999997,
+                "system_seconds": 0.0026249999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3335115,
+                "user_seconds": 0.0,
+                "system_seconds": 0.0055179999999999995,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3354024,
+                "user_seconds": 0.000909,
+                "system_seconds": 0.004546,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 6337536,
+                "user_seconds": 0.00225,
+                "system_seconds": 0.003375,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3372021,
+                "user_seconds": 0.0026869999999999997,
+                "system_seconds": 0.0026869999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3315986,
+                "user_seconds": 0.0037129999999999997,
+                "system_seconds": 0.001856,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3244568,
+                "user_seconds": 0.00156,
+                "system_seconds": 0.003901,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 4340309,
+                "user_seconds": 0.0,
+                "system_seconds": 0.00548,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3420424,
+                "user_seconds": 0.002085,
+                "system_seconds": 0.003476,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3312912,
+                "user_seconds": 0.002705,
+                "system_seconds": 0.002705,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3270627,
+                "user_seconds": 0.00077,
+                "system_seconds": 0.004621999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3548498,
+                "user_seconds": 0.001939,
+                "system_seconds": 0.003878,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3447746,
+                "user_seconds": 0.002754,
+                "system_seconds": 0.002754,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3483821,
+                "user_seconds": 0.00164,
+                "system_seconds": 0.0040999999999999995,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3293662,
+                "user_seconds": 0.004331,
+                "system_seconds": 0.0010819999999999998,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3279751,
+                "user_seconds": 0.0,
+                "system_seconds": 0.005438999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3240132,
+                "user_seconds": 0.0,
+                "system_seconds": 0.00541,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3431521,
+                "user_seconds": 0.002094,
+                "system_seconds": 0.0031409999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3165638,
+                "user_seconds": 0.0017419999999999998,
+                "system_seconds": 0.0034839999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3152939,
+                "user_seconds": 0.002131,
+                "system_seconds": 0.003196,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 3244237,
+                "user_seconds": 0.0010919999999999999,
+                "system_seconds": 0.004371,
+                "exit_status": 0
+              }
+            ],
+            "dispatch": {
+              "ring_error": 0,
+              "groups": 105,
+              "largest_group": 4,
+              "queued_reads": 159,
+              "zero_results": 159,
+              "submit_calls": 105
+            }
+          },
+          "blood": {
+            "samples": [
+              {
+                "wall_ns": 2113864,
+                "user_seconds": 0.0016129999999999999,
+                "system_seconds": 0.0016129999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2044069,
+                "user_seconds": 0.001591,
+                "system_seconds": 0.001591,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2068285,
+                "user_seconds": 0.001335,
+                "system_seconds": 0.002003,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2113945,
+                "user_seconds": 0.0,
+                "system_seconds": 0.0034059999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2076207,
+                "user_seconds": 0.002081,
+                "system_seconds": 0.00104,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1973872,
+                "user_seconds": 0.0,
+                "system_seconds": 0.003139,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2029876,
+                "user_seconds": 0.0,
+                "system_seconds": 0.003214,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1994924,
+                "user_seconds": 0.0007869999999999999,
+                "system_seconds": 0.002363,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2205392,
+                "user_seconds": 0.002508,
+                "system_seconds": 0.0008359999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2115837,
+                "user_seconds": 0.002198,
+                "system_seconds": 0.001099,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2066612,
+                "user_seconds": 0.0016879999999999998,
+                "system_seconds": 0.0016879999999999998,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2028094,
+                "user_seconds": 0.001542,
+                "system_seconds": 0.001542,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2021994,
+                "user_seconds": 0.001284,
+                "system_seconds": 0.001927,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2091160,
+                "user_seconds": 0.0,
+                "system_seconds": 0.003293,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1991579,
+                "user_seconds": 0.001557,
+                "system_seconds": 0.001557,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2147525,
+                "user_seconds": 0.0,
+                "system_seconds": 0.00327,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2037738,
+                "user_seconds": 0.0008139999999999999,
+                "system_seconds": 0.002444,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1974543,
+                "user_seconds": 0.0,
+                "system_seconds": 0.003289,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1974152,
+                "user_seconds": 0.0015819999999999999,
+                "system_seconds": 0.0015819999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1912159,
+                "user_seconds": 0.000784,
+                "system_seconds": 0.002353,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2016357,
+                "user_seconds": 0.001054,
+                "system_seconds": 0.0021089999999999998,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2245354,
+                "user_seconds": 0.001251,
+                "system_seconds": 0.002502,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2123649,
+                "user_seconds": 0.0011409999999999999,
+                "system_seconds": 0.0022819999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1980902,
+                "user_seconds": 0.0,
+                "system_seconds": 0.003127,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1988253,
+                "user_seconds": 0.0,
+                "system_seconds": 0.0030819999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 2082787,
+                "user_seconds": 0.0016179999999999999,
+                "system_seconds": 0.0016179999999999999,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1950336,
+                "user_seconds": 0.001536,
+                "system_seconds": 0.001536,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1977468,
+                "user_seconds": 0.001586,
+                "system_seconds": 0.001586,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1964938,
+                "user_seconds": 0.0007729999999999999,
+                "system_seconds": 0.0023209999999999997,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1940632,
+                "user_seconds": 0.000776,
+                "system_seconds": 0.00233,
+                "exit_status": 0
+              },
+              {
+                "wall_ns": 1834270,
+                "user_seconds": 0.000744,
+                "system_seconds": 0.002232,
+                "exit_status": 0
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "binary_sha256": "ab82583fd7c62ebd688ee67968081cb85d34ad8a1e156dfe3217c9e310ea6ea3",
+    "ci_commit": "cf519bce159260ff8ab2af30667d731b8b04fcf8",
+    "scope": "The experiment is configured for batching; only observed groups prove dispatch."
+  },
+  "traces": {
+    "repo-1-batch.strace.txt": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 80.44    0.013829           7      1824       467 futex\n  5.08    0.000874           3       224           pread64\n  4.13    0.000710           4       159           io_uring_enter\n  3.41    0.000587           3       185         2 openat\n  2.75    0.000472           2       184           close\n  2.41    0.000414           2       160           fstat\n  0.91    0.000157          14        11           write\n  0.64    0.000110           3        28           getdents64\n  0.23    0.000039           1        21           newfstatat\n  0.00    0.000000           0        14           read\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0         1           lseek\n  0.00    0.000000           0        24           mmap\n  0.00    0.000000           0         9           mprotect\n  0.00    0.000000           0         4           munmap\n  0.00    0.000000           0         6           brk\n  0.00    0.000000           0         6           rt_sigaction\n  0.00    0.000000           0         5           rt_sigprocmask\n  0.00    0.000000           0         1         1 ioctl\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           madvise\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           getcwd\n  0.00    0.000000           0         7         6 readlink\n  0.00    0.000000           0         3           sigaltstack\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           gettid\n  0.00    0.000000           0         1           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         2           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0        38        28 statx\n  0.00    0.000000           0         2           rseq\n  0.00    0.000000           0         1           io_uring_setup\n  0.00    0.000000           0         1           clone3\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.017192           5      2933       506 total\n",
+    "repo-1-scalar.strace.txt": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 40.44    0.001108           2       383           pread64\n 19.23    0.000527           2       185         2 openat\n 15.51    0.000425           2       183           close\n 14.09    0.000386           2       160           fstat\n  5.73    0.000157          14        11           write\n  2.99    0.000082           2        28           getdents64\n  1.24    0.000034           1        21           newfstatat\n  0.33    0.000009           1         7         6 readlink\n  0.18    0.000005           2         2           munmap\n  0.15    0.000004           0         6           brk\n  0.07    0.000002           2         1           futex\n  0.04    0.000001           0         3           sigaltstack\n  0.00    0.000000           0        14           read\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0         1           lseek\n  0.00    0.000000           0        21           mmap\n  0.00    0.000000           0         8           mprotect\n  0.00    0.000000           0         5           rt_sigaction\n  0.00    0.000000           0         1         1 ioctl\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           getcwd\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           gettid\n  0.00    0.000000           0         1           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0        38        28 statx\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.002740           2      1092        39 total\n",
+    "repo-4-batch.strace.txt": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 66.21    0.027839          21      1313       262 futex\n  7.63    0.003208          14       224           pread64\n  6.60    0.002777          14       186         2 openat\n  4.82    0.002028          10       185           close\n  4.80    0.002020          12       160           fstat\n  3.01    0.001264          12       105           io_uring_enter\n  1.22    0.000512          18        28           getdents64\n  1.10    0.000464          38        12           write\n  0.73    0.000305          11        27           mprotect\n  0.54    0.000229           6        33           mmap\n  0.43    0.000181           8        21           newfstatat\n  0.39    0.000162           4        36        28 statx\n  0.30    0.000127          21         6           madvise\n  0.29    0.000121           7        17           rt_sigprocmask\n  0.27    0.000115          28         4           clone3\n  0.27    0.000113          16         7         6 readlink\n  0.24    0.000102           8        12           sigaltstack\n  0.24    0.000100          10        10           munmap\n  0.21    0.000087           5        15           read\n  0.14    0.000060          15         4           sched_getaffinity\n  0.12    0.000052          10         5           set_robust_list\n  0.11    0.000045          45         1           io_uring_setup\n  0.09    0.000038           9         4           gettid\n  0.09    0.000037           7         5           rseq\n  0.05    0.000019           3         5           brk\n  0.04    0.000016           2         6           rt_sigaction\n  0.01    0.000006           3         2           prlimit64\n  0.01    0.000004           4         1           poll\n  0.01    0.000004           4         1           getrandom\n  0.01    0.000003           3         1           lseek\n  0.01    0.000003           3         1         1 ioctl\n  0.00    0.000002           2         1           getcwd\n  0.00    0.000002           1         2         1 arch_prctl\n  0.00    0.000002           2         1           set_tid_address\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.042047          17      2443       301 total\n",
+    "repo-4-scalar.strace.txt": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 37.63    0.003994          10       383           pread64\n 16.72    0.001775           9       186         2 openat\n 14.25    0.001513           8       184           close\n 12.97    0.001377           8       160           fstat\n  8.54    0.000906          30        30         2 futex\n  4.52    0.000480          40        12           write\n  2.01    0.000213           7        28           getdents64\n  1.19    0.000126          25         5           madvise\n  0.58    0.000062           7         8           munmap\n  0.58    0.000062           2        21           newfstatat\n  0.52    0.000055           1        28           mprotect\n  0.24    0.000026           2        12           sigaltstack\n  0.17    0.000018           1        15           read\n  0.08    0.000008           0        13           rt_sigprocmask\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0         1           lseek\n  0.00    0.000000           0        30           mmap\n  0.00    0.000000           0         5           brk\n  0.00    0.000000           0         6           rt_sigaction\n  0.00    0.000000           0         1         1 ioctl\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           getcwd\n  0.00    0.000000           0         7         6 readlink\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         4           gettid\n  0.00    0.000000           0         4           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         4           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0        36        28 statx\n  0.00    0.000000           0         4           rseq\n  0.00    0.000000           0         3           clone3\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.010615           8      1200        41 total\n",
+    "repo-default-batch.strace.txt": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 64.36    0.025123          17      1396       331 futex\n  8.34    0.003255          14       224           pread64\n  6.39    0.002496          13       189         3 openat\n  5.52    0.002153          11       187           close\n  4.73    0.001846          11       160           fstat\n  3.72    0.001453          12       117           io_uring_enter\n  1.15    0.000447          37        12           write\n  1.06    0.000414          14        28           getdents64\n  0.69    0.000268           9        27           mprotect\n  0.48    0.000189           5        33           mmap\n  0.48    0.000186           8        21           newfstatat\n  0.42    0.000163           4        40        28 statx\n  0.34    0.000133          33         4           clone3\n  0.31    0.000120          12        10           munmap\n  0.29    0.000114           6        17           rt_sigprocmask\n  0.25    0.000099          99         1           execve\n  0.24    0.000093           7        12           sigaltstack\n  0.22    0.000084          12         7         6 readlink\n  0.20    0.000077           3        20           read\n  0.19    0.000076          19         4           madvise\n  0.14    0.000053          10         5           brk\n  0.09    0.000036           7         5           sched_getaffinity\n  0.08    0.000032           8         4           gettid\n  0.07    0.000026           5         5           rseq\n  0.06    0.000024           4         5           set_robust_list\n  0.06    0.000022          22         1           io_uring_setup\n  0.04    0.000015           2         6           rt_sigaction\n  0.03    0.000011           2         4           lseek\n  0.01    0.000005           2         2         1 arch_prctl\n  0.01    0.000004           2         2           prlimit64\n  0.01    0.000003           3         1           poll\n  0.01    0.000003           3         1         1 ioctl\n  0.01    0.000003           3         1         1 access\n  0.01    0.000003           3         1           set_tid_address\n  0.01    0.000003           3         1           getrandom\n  0.01    0.000002           2         1           getcwd\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.039034          15      2554       371 total\n",
+    "repo-default-scalar.strace.txt": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 35.25    0.004599          12       383           pread64\n 17.80    0.002322          12       190         3 openat\n 14.23    0.001856           9       187           close\n 13.76    0.001795          11       160           fstat\n  9.16    0.001195          22        52         9 futex\n  3.23    0.000422          15        28           getdents64\n  2.23    0.000291          24        12           write\n  1.47    0.000192           6        28           mprotect\n  1.07    0.000140           6        21           newfstatat\n  0.42    0.000055          13         4           madvise\n  0.35    0.000046           5         8           munmap\n  0.35    0.000046           6         7         6 readlink\n  0.25    0.000033           2        12           sigaltstack\n  0.18    0.000024           1        21           read\n  0.13    0.000017           1        13           rt_sigprocmask\n  0.11    0.000014           2         5           brk\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0         4           lseek\n  0.00    0.000000           0        30           mmap\n  0.00    0.000000           0         6           rt_sigaction\n  0.00    0.000000           0         1         1 ioctl\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           getcwd\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         4           gettid\n  0.00    0.000000           0         5           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         4           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0        40        28 statx\n  0.00    0.000000           0         4           rseq\n  0.00    0.000000           0         3           clone3\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.013047          10      1242        49 total\n"
+  }
+}
