@@ -16,21 +16,11 @@ pub(crate) fn open_regular_file(path: &Path) -> io::Result<(File, Metadata)> {
     Ok((file, metadata))
 }
 
-#[derive(Debug)]
-pub(crate) struct RegularSearchInput {
-    pub(crate) file: File,
-    pub(crate) len: u64,
-    pub(crate) unique_mount: Option<u64>,
-}
-
-/// Open and validate a regular input and collect the requested descriptor facts.
-pub(crate) fn open_regular_search_input(
-    path: &Path,
-    inspect_mount: bool,
-) -> io::Result<RegularSearchInput> {
+/// Open and validate a regular input, returning only the size needed by readers.
+pub(crate) fn open_regular_file_with_len(path: &Path) -> io::Result<(File, u64)> {
     #[cfg(target_os = "linux")]
     {
-        use rustix::fs::{fstat, openat, statx, AtFlags, FileType, Mode, OFlags, StatxFlags, CWD};
+        use rustix::fs::{fstat, openat, FileType, Mode, OFlags, CWD};
 
         let fd = openat(
             CWD,
@@ -38,40 +28,15 @@ pub(crate) fn open_regular_search_input(
             OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOCTTY,
             Mode::empty(),
         )?;
-        let required = StatxFlags::TYPE | StatxFlags::SIZE;
-        // Linux 6.8 STATX_MNT_ID_UNIQUE. Unlike the older mount number,
-        // this identifier is not recycled when a mount goes away.
-        let unique = StatxFlags::from_bits_retain(0x4000);
-        let metadata = if inspect_mount {
-            statx(&fd, c"", AtFlags::EMPTY_PATH, required | unique)
-                .ok()
-                .filter(|stat| StatxFlags::from_bits_retain(stat.stx_mask).contains(required))
-        } else {
-            None
-        };
-        let (kind, len, unique_mount) = if let Some(stat) = metadata {
-            (
-                FileType::from_raw_mode(stat.stx_mode.into()),
-                stat.stx_size,
-                (stat.stx_mask & unique.bits() != 0).then_some(stat.stx_mnt_id),
-            )
-        } else {
-            let stat = fstat(&fd)?;
-            (FileType::from_raw_mode(stat.st_mode), u64::try_from(stat.st_size).unwrap_or(0), None)
-        };
-        if kind != FileType::RegularFile {
+        let stat = fstat(&fd)?;
+        if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "Input must be a regular file"));
         }
-        Ok(RegularSearchInput { file: File::from(fd), len, unique_mount })
+        Ok((File::from(fd), u64::try_from(stat.st_size).unwrap_or(0)))
     }
     #[cfg(not(target_os = "linux"))]
     {
-        let _ = inspect_mount;
-        open_regular_file(path).map(|(file, metadata)| RegularSearchInput {
-            file,
-            len: metadata.len(),
-            unique_mount: None,
-        })
+        open_regular_file(path).map(|(file, metadata)| (file, metadata.len()))
     }
 }
 
@@ -319,7 +284,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("input");
         std::fs::File::create(&path).unwrap();
-        assert_eq!(open_regular_search_input(&path, true).unwrap().len, 0);
+        assert_eq!(open_regular_file_with_len(&path).unwrap().1, 0);
         std::fs::write(&path, b"search input").unwrap();
         #[cfg(unix)]
         let path = {
@@ -327,21 +292,20 @@ mod tests {
             std::os::unix::fs::symlink(&path, &link).unwrap();
             link
         };
-        let RegularSearchInput { file: mut opened, len: length, .. } =
-            open_regular_search_input(&path, true).unwrap();
+        let (mut opened, length) = open_regular_file_with_len(&path).unwrap();
         let mut input = Vec::new();
         opened.read_to_end(&mut input).unwrap();
         assert_eq!(input, b"search input");
         assert_eq!(length, input.len() as u64);
         assert_eq!(
-            open_regular_search_input(directory.path().join("missing").as_path(), true)
+            open_regular_file_with_len(directory.path().join("missing").as_path())
                 .unwrap_err()
                 .kind(),
             io::ErrorKind::NotFound
         );
         #[cfg(unix)]
         assert_eq!(
-            open_regular_search_input(directory.path(), true).unwrap_err().kind(),
+            open_regular_file_with_len(directory.path()).unwrap_err().kind(),
             io::ErrorKind::InvalidData
         );
     }
