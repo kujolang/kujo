@@ -4,4 +4,5 @@ license. The registry archive SHA-256 is
 
 The Kujo patch extends DefaultCallsite with a deferred metadata constructor
 for the matching vendored tracing macros. Both constructors use the same
-interest cache and registration path.
+interest cache and registration path. After first use, the callsite reads
+a cached reference to its static metadata without calling its initializer.

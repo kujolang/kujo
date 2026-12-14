@@ -192,15 +192,13 @@ pub struct Identifier(
 pub struct DefaultCallsite {
     interest: AtomicU8,
     registration: AtomicU8,
-    meta: CallsiteMetadata,
-    next: AtomicPtr<Self>,
-}
-
-#[derive(Debug)]
-enum CallsiteMetadata {
-    Static(&'static Metadata<'static>),
+    #[cfg(not(feature = "std"))]
+    meta: &'static Metadata<'static>,
     #[cfg(feature = "std")]
-    Lazy(fn() -> &'static Metadata<'static>),
+    meta: AtomicPtr<Metadata<'static>>,
+    #[cfg(feature = "std")]
+    load_meta: Option<fn() -> &'static Metadata<'static>>,
+    next: AtomicPtr<Self>,
 }
 
 /// Clear and reregister interest on every [`Callsite`]
@@ -286,22 +284,46 @@ impl DefaultCallsite {
 
     /// Returns a new `DefaultCallsite` with the specified `Metadata`.
     pub const fn new(meta: &'static Metadata<'static>) -> Self {
-        Self::with_metadata(CallsiteMetadata::Static(meta))
+        Self {
+            interest: AtomicU8::new(0xFF),
+            #[cfg(not(feature = "std"))]
+            meta,
+            #[cfg(feature = "std")]
+            meta: AtomicPtr::new(meta as *const Metadata<'static> as *mut Metadata<'static>),
+            #[cfg(feature = "std")]
+            load_meta: None,
+            next: AtomicPtr::new(ptr::null_mut()),
+            registration: AtomicU8::new(Self::UNREGISTERED),
+        }
     }
 
     /// Constructs a callsite with a function returning its stable metadata.
     #[doc(hidden)]
     #[cfg(feature = "std")]
     pub const fn new_lazy(meta: fn() -> &'static Metadata<'static>) -> Self {
-        Self::with_metadata(CallsiteMetadata::Lazy(meta))
-    }
-
-    const fn with_metadata(meta: CallsiteMetadata) -> Self {
         Self {
             interest: AtomicU8::new(0xFF),
-            meta,
+            meta: AtomicPtr::new(ptr::null_mut()),
+            load_meta: Some(meta),
             next: AtomicPtr::new(ptr::null_mut()),
             registration: AtomicU8::new(Self::UNREGISTERED),
+        }
+    }
+
+    #[cfg(feature = "std")]
+    #[cold]
+    #[inline(never)]
+    fn initialize_metadata(&self) -> *mut Metadata<'static> {
+        let metadata = self.load_meta.expect("deferred callsite has an initializer")();
+        let address = metadata as *const Metadata<'static> as *mut Metadata<'static>;
+        match self.meta.compare_exchange(
+            ptr::null_mut(),
+            address,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        ) {
+            Ok(_) => address,
+            Err(published) => published,
         }
     }
 
@@ -384,10 +406,18 @@ impl Callsite for DefaultCallsite {
 
     #[inline(always)]
     fn metadata(&self) -> &Metadata<'static> {
-        match self.meta {
-            CallsiteMetadata::Static(meta) => meta,
-            #[cfg(feature = "std")]
-            CallsiteMetadata::Lazy(load) => load(),
+        #[cfg(not(feature = "std"))]
+        {
+            self.meta
+        }
+        #[cfg(feature = "std")]
+        {
+            let address = self.meta.load(Ordering::Acquire);
+            let address = if address.is_null() { self.initialize_metadata() } else { address };
+            // SAFETY: Both initializers produce references to immutable
+            // static metadata. The address is published once and stays valid
+            // for the lifetime of the process.
+            unsafe { &*address }
         }
     }
 }
