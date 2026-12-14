@@ -1320,3 +1320,9 @@ later package won 59. Both passed 192 upstream fd comparisons, and all
 benchmark outputs matched. The serial-order package's earlier 67 cold
 wins did not recur in this paired run. The strict gate remains open.
 [Hosted comparison](https://github.com/kujolang/kujo/actions/runs/49226874253).
+
+The follow-up [RunLedger receipt](evidence/blood-parity/rule-checked-leaves/factory/runledger.json)
+binds the tests and paired reruns to the final evidence revision. The
+integrated branch also passed [strict Spec validation](evidence/blood-parity/rule-checked-leaves/factory/spec-integrated.json)
+and the [ShipCheck gate](evidence/blood-parity/rule-checked-leaves/factory/shipcheck-integrated.json),
+which reported four warnings.
