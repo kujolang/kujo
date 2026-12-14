@@ -1321,6 +1321,7 @@ fn search_source(
         && !config.quiet
         && !config.passthru
         && !config.stop_on_nonmatch;
+    let mut plain_printed = false;
     let scanned = if count_only {
         input::with_cli_reader(
             &mut source,
@@ -1382,14 +1383,20 @@ fn search_source(
                             } else {
                                 &[terminator]
                             };
+                            // Plain output does not report byte statistics.
+                            // Keep only the state used for publishing the spool.
+                            let out = &mut *printer.out.out;
                             if prefix.is_empty() {
-                                printer.out.write_all(record.bytes)?;
-                                printer.out.write_all(end)?;
+                                out.write_all(record.bytes)?;
+                                if !end.is_empty() {
+                                    out.write_all(end)?;
+                                }
                             } else if end.is_empty() {
-                                printer.out.write_record([prefix, record.bytes])?;
+                                out.write_record([prefix, record.bytes])?;
                             } else {
-                                printer.out.write_record([prefix, record.bytes, end])?;
+                                out.write_record([prefix, record.bytes, end])?;
                             }
+                            plain_printed = true;
                         }
                         Ok(Continue(()))
                     };
@@ -1464,7 +1471,7 @@ fn search_source(
     let scanned = match scanned {
         Ok(stats) => stats,
         Err(error) if error.get_ref().is_some_and(|cause| cause.is::<input::TransformError>()) => {
-            return Ok(failed_transform(error, printer.out.bytes != 0));
+            return Ok(failed_transform(error, plain_printed || printer.out.bytes != 0));
         }
         Err(error) => return Err(error),
     };
@@ -1545,7 +1552,7 @@ fn search_source(
             }),
         )?;
     }
-    let printed = printer.out.bytes != 0;
+    let printed = plain_printed || printer.out.bytes != 0;
     let completion = source.finish();
     if input::termination_status().is_some() {
         return Ok(Outcome::default());
