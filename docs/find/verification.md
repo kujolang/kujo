@@ -892,6 +892,13 @@ cold and all 16 million-entry comparisons against Blood. Both native
 commands improved on all 72 warm comparisons against the prior Kujo
 build measured on the same host. The strict Blood gate failed.
 
+The [packed Linux build](evidence/blood-parity/git-config-prefilter/hosted-packed/)
+of the same revision passed 192 fd comparisons and won 135 of 160
+against Blood. It won 66 of 72 warm, 53 of 72 cold and all 16
+million-entry comparisons. The strict gate failed. Warm
+`kujo run --help` took 12.25 ms versus 1.76 ms for ordinary Kujo on
+that host.
+
 The [ignore-source allocation trial](evidence/blood-parity/local-ignore-provenance/)
 deferred source path ownership until a rule compiled successfully. The
 candidate passed 223 shared ignore tests and 96 fd comparisons. It won
