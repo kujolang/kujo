@@ -1,0 +1,137 @@
+diff --git a/src/find/mod.rs b/src/find/mod.rs
+index 7e7ec203..8df8f6c5 100644
+--- a/src/find/mod.rs
++++ b/src/find/mod.rs
+@@ -1279,6 +1279,9 @@ where
+         }
+         if !filter.options.kinds.is_empty() {
+             use rustix::fs::FileType;
++            if !filter.accepts_kind(Kind::Directory) {
++                walk.hide_linux_directory_entries();
++            }
+             let types = [
+                 FileType::RegularFile,
+                 FileType::Symlink,
+diff --git a/vendor/ignore-0.4.35/src/walk.rs b/vendor/ignore-0.4.35/src/walk.rs
+index 8697c56a..454b43fe 100644
+--- a/vendor/ignore-0.4.35/src/walk.rs
++++ b/vendor/ignore-0.4.35/src/walk.rs
+@@ -822,6 +822,8 @@ impl WalkBuilder {
+             leaf_type_mask: u16::MAX,
+             #[cfg(target_os = "linux")]
+             leaf_parts: false,
++            #[cfg(target_os = "linux")]
++            emit_linux_directories: true,
+             streaming: self.streaming,
+         }
+     }
+@@ -1661,6 +1663,8 @@ pub struct WalkParallel {
+     leaf_type_mask: u16,
+     #[cfg(target_os = "linux")]
+     leaf_parts: bool,
++    #[cfg(target_os = "linux")]
++    emit_linux_directories: bool,
+     streaming: bool,
+ }
+ 
+@@ -1719,6 +1723,13 @@ impl WalkParallel {
+         self.leaf_parts = true;
+     }
+ 
++    /// Omit directory entries and their attached ignore diagnostics from the
++    /// Linux streaming visitor while continuing to descend into them.
++    #[cfg(target_os = "linux")]
++    pub fn hide_linux_directory_entries(&mut self) {
++        self.emit_linux_directories = false;
++    }
++
+     /// Execute the parallel recursive directory iterator. `mkf` is called
+     /// for each thread used for iteration. The function produced by `mkf`
+     /// is then in turn called for each visited file path.
+@@ -1844,6 +1855,8 @@ impl WalkParallel {
+                 leaf_type_mask: self.leaf_type_mask,
+                 #[cfg(target_os = "linux")]
+                 leaf_parts: self.leaf_parts,
++                #[cfg(target_os = "linux")]
++                emit_linux_directories: self.emit_linux_directories,
+                 streaming: self.streaming,
+             })
+             .collect();
+@@ -2209,6 +2222,8 @@ struct Worker<'s> {
+     leaf_type_mask: u16,
+     #[cfg(target_os = "linux")]
+     leaf_parts: bool,
++    #[cfg(target_os = "linux")]
++    emit_linux_directories: bool,
+     streaming: bool,
+ }
+ 
+@@ -2384,9 +2399,11 @@ impl<'s> Worker<'s> {
+                 }
+                 entry
+             });
+-            if !result.as_ref().is_ok_and(|entry| self.min_depth.is_some_and(|min| entry.depth() < min))
+-                && self.visitor.visit(result).is_quit()
+-            {
++            let skipped = result.as_ref().is_ok_and(|entry| {
++                !self.emit_linux_directories && entry.is_dir()
++                    || self.min_depth.is_some_and(|min| entry.depth() < min)
++            });
++            if !skipped && self.visitor.visit(result).is_quit() {
+                 return WalkState::Quit;
+             }
+         }
+@@ -2508,7 +2525,7 @@ impl<'s> Worker<'s> {
+             Path::new(OsStr::from_bytes(&prefix[..length]))
+         }
+ 
+-        if should_visit {
++        if should_visit && self.emit_linux_directories {
+             let state = self.visitor.visit(Ok(work.dent));
+             if !state.is_continue() {
+                 return state;
+@@ -3164,6 +3181,8 @@ mod tests {
+                 leaf_type_mask: u16::MAX,
+                 #[cfg(target_os = "linux")]
+                 leaf_parts: false,
++                #[cfg(target_os = "linux")]
++                emit_linux_directories: true,
+                 streaming: false,
+             };
+             let mut stacks = Stack::new_for_each_thread(2, vec![]).into_iter();
+@@ -3313,6 +3332,35 @@ mod tests {
+         assert_eq!(paths, ["child", "child/link"].map(|path| Path::new(path).to_path_buf()));
+     }
+ 
++    #[cfg(target_os = "linux")]
++    #[test]
++    fn hiding_linux_directory_entries_keeps_descendants() {
++        let temp = tmpdir();
++        let root = temp.path();
++        mkdirp(root.join("parent/child"));
++        wfile(root.join("parent/child/file"), "");
++
++        for frontier in [false, true] {
++            let mut builder = WalkBuilder::new(root);
++            builder.threads(1).parallel_streaming(true);
++            if frontier {
++                builder.max_depth(Some(1));
++            }
++            let mut walk = builder.build_parallel();
++            if frontier {
++                walk.linux_serial_frontier(None);
++            }
++            walk.hide_linux_directory_entries();
++
++            let paths = Mutex::new(Vec::new());
++            walk.run(|| Box::new(|entry| {
++                paths.lock().unwrap().push(entry.unwrap().into_path());
++                WalkState::Continue
++            }));
++            assert_eq!(paths.into_inner().unwrap(), [root.join("parent/child/file")]);
++        }
++    }
++
+     #[cfg(target_os = "linux")]
+     #[test]
+     fn inline_linux_descent_keeps_all_wide_directory_entries() {

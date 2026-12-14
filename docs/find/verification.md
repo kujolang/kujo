@@ -1195,3 +1195,15 @@ comparisons. On the [pinned production trees](evidence/blood-parity/rule-checked
 it set a new high of **136 of 144**, with **71 of 72 warm** and **65 of
 72 cold** wins. All eight remaining production-tree losses were within
 1.1% of Blood. Output verification passed and both strict gates failed.
+
+The [hosted four-job wake package](evidence/blood-parity/rule-checked-leaves/queue-wake/hosted/)
+swept all 72 warm rows, won 50 of 72 cold rows and won 15 of 16
+million-entry rows. The strict gate failed. The larger wake-batch
+candidate also matched all 16,384 sorted paths on three consecutive
+runs with 32 workers, each bounded to ten seconds.
+
+[Suppressing callbacks for filtered directories](evidence/blood-parity/rule-checked-leaves/queue-wake/filtered-directories/)
+won nine of 18 paired local rows against the large-batch candidate.
+The cutoff test confirmed that matching descendants still reached the
+visitor through the serial frontier. The selected trial retains the
+existing callback behavior.
