@@ -786,3 +786,16 @@ lost to Blood and slowed against the prior Kujo. The
 had mixed results. The [filesystem trace](evidence/blood-parity/deferred-global-rules/non-git-filesystem-probes.json)
 confirmed that the non-Git source tree no longer opens Git configuration
 or global ignore files, with matching output in both configurations.
+The [hosted Windows run](evidence/blood-parity/deferred-global-rules/windows-runtime.txt)
+passed all 15 Find contracts, including nested global Git rules and confined
+directory replacement.
+
+### Profile-guided code generation
+
+A Linux x64 standalone probe compiled the native Find modules directly.
+Rust 1.96 generated profiles from 21 searches on a separate corpus and
+merged them with its bundled `llvm-profdata`. Each build passed 96 fd
+comparisons. The [profile-guided build](evidence/blood-parity/local-throughput-pgo/warm.json)
+was 62,656 bytes smaller and won 25 of 54 warm comparisons against the
+unprofiled build. It won 21 of 54 against Blood v3. Both local Git-source
+default comparisons regressed, so the release profile stayed unchanged.
