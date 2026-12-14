@@ -802,6 +802,12 @@ warm million-entry comparisons. The strict gate failed. Its warm
 `kujo run --help` median was 14.14 ms, compared with 1.74 ms for the
 ordinary build on that runner.
 
+The [production-tree run](evidence/blood-parity/deferred-global-rules/real-source/)
+won 66 of 72 warm and 45 of 72 cold comparisons. Both native commands
+beat Blood on warm Linux 6.12 default discovery at one and eight workers.
+Blood still led default Kubernetes v1.32.0 discovery at both worker counts
+and cache states.
+
 ### Same-package Linux runtime experiment
 
 The packed candidate's embedded runtime pays to copy and relocate its
