@@ -105,6 +105,13 @@ jobs:
             --rgrep "$(command -v grep)" --bgrep "$blood/bgrep" --repeat 11 --warmup 2 \
             --candidate-profile 'Rust 1.96.0 profile-guided release versus same-commit ordinary release' \
             --report target/pgo-evidence/benchmark.json
+          jq -e --slurpfile reference docs/search/evidence/scalar-loss-profiles-linux.json '
+            (.scenarios | map(.name)) == ($reference[0].scenarios | map(.name)) and
+            all(.scenarios[]; (.skipped | not) and
+              (.deviations | all(.[]; not)) and
+              (.summary | has("bgrep") and has("upstream") and has("kujo_rg")
+                        and has("kujo_grep") and has("before_kujo_rg") and has("before_kujo_grep")))
+          ' target/pgo-evidence/benchmark.json
 
       - name: Preserve PGO evidence
         if: always()

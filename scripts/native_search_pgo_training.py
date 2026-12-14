@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Train the optimized search build on data separate from the timing suite."""
+import gzip
 import hashlib
 import json
 import os
@@ -35,6 +36,10 @@ def main():
             encoding="utf-8",
         )
     (records / "delimited.bin").write_bytes(b"alpha\0trace\0beta\0")
+    log_content = (records / "metrics.log").read_bytes()
+    (records / "compressed.log.gz").write_bytes(gzip.compress(log_content, mtime=0))
+    zstd_compressed = subprocess.check_output(["zstd", "-q", "-c"], input=log_content)
+    (records / "compressed.log.zst").write_bytes(zstd_compressed)
     scenarios = [
         ("--files", str(training)),
         ("-Fi", "FUNCTION", str(training / "LANGUAGE_SPEC.md")),
@@ -43,7 +48,10 @@ def main():
         ("-Fc", "barometer", str(records)),
         ("-nC1", "-F", "pascal", str(records / "metrics.log")),
         ("--json", "-i", "CAFÉ", str(records)),
-        ("-z", "-F", "barometer", str(records / "metrics.log")),
+        ("-z", "-F", "barometer", str(records / "compressed.log.gz")),
+        ("-z", "-F", "thermometer", str(records / "compressed.log.zst")),
+        ("-F", "-e", "coefficient", "-e", "pascal", str(records)),
+        ("-j2", "-F", "segment", str(records)),
         ("--null-data", "-Fa", "alpha", str(records / "delimited.bin")),
         ("-F", "symbol-free sentinel", str(training)),
     ]
