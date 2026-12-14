@@ -1049,3 +1049,11 @@ versions. The strict real-tree gate failed for both packages.
 
 [Windows x64 on `847c3531`](evidence/blood-parity/rule-checked-leaves/factory/windows-component-stars/)
 passed all 16 Find contracts, including directory replacement at descent.
+
+The [short-wildcard fat package](evidence/blood-parity/rule-checked-leaves/byte-fat/)
+won 145 of 160 synthetic comparisons, including all 16 million-entry
+comparisons. The [component-star thin package](evidence/blood-parity/rule-checked-leaves/component-thin/)
+won 70 of 72 warm, 60 of 72 cold and 14 of 16 million-entry comparisons.
+Its standalone `fd` won every warm row. On the two remaining warm source
+default rows, `kujo find` trailed by 0.023 ms and 0.000105 ms. Both packages
+passed 192 fd comparisons and both strict performance gates failed.

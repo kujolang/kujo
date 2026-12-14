@@ -1,0 +1,3055 @@
+{
+  "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+  "cache": "warm after verification",
+  "cache_command": null,
+  "process_launcher": "/home/runner/work/_temp/native-find-bundle/linux-measure",
+  "binary_bytes": {
+    "kujo": 2467552,
+    "kujo_fd": 6265368,
+    "fd": 4163896,
+    "bfd": 1805328,
+    "find": 204264,
+    "baseline_kujo": 30146464,
+    "baseline_kujo_fd": 3920448
+  },
+  "comparators": {
+    "kujo": "/home/runner/work/_temp/native-find-bundle/kujo",
+    "kujo_fd": "/home/runner/work/_temp/native-find-bundle/fd",
+    "fd": "/home/runner/work/_temp/native-find-bundle/upstream/fd",
+    "bfd": "/home/runner/work/_temp/native-find-bundle/upstream/bfd",
+    "find": "/usr/bin/find",
+    "baseline_kujo": "/home/runner/work/_temp/native-find-bundle/monolithic-kujo",
+    "baseline_kujo_fd": "/home/runner/work/_temp/native-find-bundle/monolithic-fd"
+  },
+  "notes": [
+    "Peak RSS for sorted pipelines is OS shell rusage.",
+    "Quiet first-match approximates traversal and matching without output.",
+    "For allocator profiling, run the recorded exact command under heaptrack, Instruments Allocations, or another platform profiler outside timed runs."
+  ],
+  "reports": [
+    {
+      "corpus": "generated-1000000",
+      "path": "/home/runner/work/_temp/native-find-bundle/million",
+      "threads": 1,
+      "workload": "default",
+      "results": {
+        "kujo": {
+          "median": {
+            "wall_s": 0.110825918,
+            "cpu_user_s": 0.015096,
+            "cpu_sys_s": 0.095613,
+            "peak_rss_bytes": 3223552,
+            "results_per_second": 1804632.0175755278
+          },
+          "samples": [
+            {
+              "wall_s": 0.110840825,
+              "cpu_user_s": 0.01995,
+              "cpu_sys_s": 0.090773,
+              "peak_rss_bytes": 3121152
+            },
+            {
+              "wall_s": 0.110613458,
+              "cpu_user_s": 0.007966,
+              "cpu_sys_s": 0.102564,
+              "peak_rss_bytes": 3301376
+            },
+            {
+              "wall_s": 0.110706715,
+              "cpu_user_s": 0.015946,
+              "cpu_sys_s": 0.094683,
+              "peak_rss_bytes": 3231744
+            },
+            {
+              "wall_s": 0.110900047,
+              "cpu_user_s": 0.013092,
+              "cpu_sys_s": 0.09769,
+              "peak_rss_bytes": 3117056
+            },
+            {
+              "wall_s": 0.110825918,
+              "cpu_user_s": 0.015096,
+              "cpu_sys_s": 0.095613,
+              "peak_rss_bytes": 3223552
+            }
+          ],
+          "output": [
+            200000,
+            "c20d48d963494e776d44e8178a805de37ed496040a8b580cdfe9f7cead1c1f30"
+          ],
+          "allocation_probe": null
+        },
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.110834854,
+            "cpu_user_s": 0.010959,
+            "cpu_sys_s": 0.099635,
+            "peak_rss_bytes": 3284992,
+            "results_per_second": 1804486.5200977302
+          },
+          "samples": [
+            {
+              "wall_s": 0.110597199,
+              "cpu_user_s": 0.006028,
+              "cpu_sys_s": 0.104494,
+              "peak_rss_bytes": 3182592
+            },
+            {
+              "wall_s": 0.110834854,
+              "cpu_user_s": 0.010068,
+              "cpu_sys_s": 0.100681,
+              "peak_rss_bytes": 3317760
+            },
+            {
+              "wall_s": 0.1114949,
+              "cpu_user_s": 0.018899,
+              "cpu_sys_s": 0.092509,
+              "peak_rss_bytes": 3284992
+            },
+            {
+              "wall_s": 0.110678672,
+              "cpu_user_s": 0.010959,
+              "cpu_sys_s": 0.099635,
+              "peak_rss_bytes": 3235840
+            },
+            {
+              "wall_s": 0.111317318,
+              "cpu_user_s": 0.012021,
+              "cpu_sys_s": 0.099178,
+              "peak_rss_bytes": 3284992
+            }
+          ],
+          "output": [
+            200000,
+            "c20d48d963494e776d44e8178a805de37ed496040a8b580cdfe9f7cead1c1f30"
+          ],
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.212360499,
+            "cpu_user_s": 0.101881,
+            "cpu_sys_s": 0.156656,
+            "peak_rss_bytes": 8368128,
+            "results_per_second": 941794.7355642633
+          },
+          "samples": [
+            {
+              "wall_s": 0.225846298,
+              "cpu_user_s": 0.151875,
+              "cpu_sys_s": 0.130179,
+              "peak_rss_bytes": 8241152
+            },
+            {
+              "wall_s": 0.211027723,
+              "cpu_user_s": 0.094059,
+              "cpu_sys_s": 0.164333,
+              "peak_rss_bytes": 8372224
+            },
+            {
+              "wall_s": 0.214004498,
+              "cpu_user_s": 0.101881,
+              "cpu_sys_s": 0.161937,
+              "peak_rss_bytes": 8241152
+            },
+            {
+              "wall_s": 0.210530212,
+              "cpu_user_s": 0.10124,
+              "cpu_sys_s": 0.156656,
+              "peak_rss_bytes": 8368128
+            },
+            {
+              "wall_s": 0.212360499,
+              "cpu_user_s": 0.121426,
+              "cpu_sys_s": 0.138773,
+              "peak_rss_bytes": 8372224
+            }
+          ],
+          "output": [
+            200000,
+            "c20d48d963494e776d44e8178a805de37ed496040a8b580cdfe9f7cead1c1f30"
+          ],
+          "allocation_probe": null
+        },
+        "bfd": {
+          "median": {
+            "wall_s": 0.122206395,
+            "cpu_user_s": 0.02608,
+            "cpu_sys_s": 0.096295,
+            "peak_rss_bytes": 3792896,
+            "results_per_second": 1636575.5654603837
+          },
+          "samples": [
+            {
+              "wall_s": 0.122206395,
+              "cpu_user_s": 0.02501,
+              "cpu_sys_s": 0.097042,
+              "peak_rss_bytes": 3862528
+            },
+            {
+              "wall_s": 0.122040314,
+              "cpu_user_s": 0.030982,
+              "cpu_sys_s": 0.090947,
+              "peak_rss_bytes": 3690496
+            },
+            {
+              "wall_s": 0.121847142,
+              "cpu_user_s": 0.030186,
+              "cpu_sys_s": 0.091565,
+              "peak_rss_bytes": 3792896
+            },
+            {
+              "wall_s": 0.12247108,
+              "cpu_user_s": 0.02608,
+              "cpu_sys_s": 0.096295,
+              "peak_rss_bytes": 3694592
+            },
+            {
+              "wall_s": 0.122996745,
+              "cpu_user_s": 0.021986,
+              "cpu_sys_s": 0.100937,
+              "peak_rss_bytes": 3842048
+            }
+          ],
+          "output": [
+            200000,
+            "c20d48d963494e776d44e8178a805de37ed496040a8b580cdfe9f7cead1c1f30"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo": {
+          "median": {
+            "wall_s": 0.112397179,
+            "cpu_user_s": 0.01107,
+            "cpu_sys_s": 0.100636,
+            "peak_rss_bytes": 8425472,
+            "results_per_second": 1779404.089848198
+          },
+          "samples": [
+            {
+              "wall_s": 0.112047605,
+              "cpu_user_s": 0.015992,
+              "cpu_sys_s": 0.095954,
+              "peak_rss_bytes": 8454144
+            },
+            {
+              "wall_s": 0.111842501,
+              "cpu_user_s": 0.01107,
+              "cpu_sys_s": 0.100636,
+              "peak_rss_bytes": 8265728
+            },
+            {
+              "wall_s": 0.112513788,
+              "cpu_user_s": 0.009033,
+              "cpu_sys_s": 0.103385,
+              "peak_rss_bytes": 8425472
+            },
+            {
+              "wall_s": 0.112397179,
+              "cpu_user_s": 0.013032,
+              "cpu_sys_s": 0.099248,
+              "peak_rss_bytes": 8486912
+            },
+            {
+              "wall_s": 0.113088373,
+              "cpu_user_s": 0.010996,
+              "cpu_sys_s": 0.101967,
+              "peak_rss_bytes": 8347648
+            }
+          ],
+          "output": [
+            200000,
+            "c20d48d963494e776d44e8178a805de37ed496040a8b580cdfe9f7cead1c1f30"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo_fd": {
+          "median": {
+            "wall_s": 0.111451268,
+            "cpu_user_s": 0.013026,
+            "cpu_sys_s": 0.098196,
+            "peak_rss_bytes": 3866624,
+            "results_per_second": 1794506.2769496709
+          },
+          "samples": [
+            {
+              "wall_s": 0.111451268,
+              "cpu_user_s": 0.022069,
+              "cpu_sys_s": 0.08928,
+              "peak_rss_bytes": 3956736
+            },
+            {
+              "wall_s": 0.111078701,
+              "cpu_user_s": 0.013997,
+              "cpu_sys_s": 0.096983,
+              "peak_rss_bytes": 3854336
+            },
+            {
+              "wall_s": 0.11150049,
+              "cpu_user_s": 0.009031,
+              "cpu_sys_s": 0.102355,
+              "peak_rss_bytes": 4096000
+            },
+            {
+              "wall_s": 0.111323358,
+              "cpu_user_s": 0.013026,
+              "cpu_sys_s": 0.098196,
+              "peak_rss_bytes": 3842048
+            },
+            {
+              "wall_s": 0.111522061,
+              "cpu_user_s": 0.010942,
+              "cpu_sys_s": 0.100472,
+              "peak_rss_bytes": 3866624
+            }
+          ],
+          "output": [
+            200000,
+            "c20d48d963494e776d44e8178a805de37ed496040a8b580cdfe9f7cead1c1f30"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "allocation_failures": {},
+      "commands": {
+        "kujo": [
+          "/home/runner/work/_temp/native-find-bundle/kujo",
+          "find",
+          "-j",
+          "1",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "kujo_fd": [
+          "/home/runner/work/_temp/native-find-bundle/fd",
+          "-j",
+          "1",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/home/runner/work/_temp/native-find-bundle/upstream/fd",
+          "-j",
+          "1",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "bfd": [
+          "/home/runner/work/_temp/native-find-bundle/upstream/bfd",
+          "-j",
+          "1",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "baseline_kujo": [
+          "/home/runner/work/_temp/native-find-bundle/monolithic-kujo",
+          "find",
+          "-j",
+          "1",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "baseline_kujo_fd": [
+          "/home/runner/work/_temp/native-find-bundle/monolithic-fd",
+          "-j",
+          "1",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "generated-1000000",
+      "path": "/home/runner/work/_temp/native-find-bundle/million",
+      "threads": 1,
+      "workload": "all",
+      "results": {
+        "kujo": {
+          "median": {
+            "wall_s": 0.518034466,
+            "cpu_user_s": 0.030994,
+            "cpu_sys_s": 0.485911,
+            "peak_rss_bytes": 2887680,
+            "results_per_second": 1930381.2113536089
+          },
+          "samples": [
+            {
+              "wall_s": 0.518487052,
+              "cpu_user_s": 0.031012,
+              "cpu_sys_s": 0.487196,
+              "peak_rss_bytes": 2883584
+            },
+            {
+              "wall_s": 0.518387287,
+              "cpu_user_s": 0.036013,
+              "cpu_sys_s": 0.482181,
+              "peak_rss_bytes": 2887680
+            },
+            {
+              "wall_s": 0.518034466,
+              "cpu_user_s": 0.030994,
+              "cpu_sys_s": 0.486906,
+              "peak_rss_bytes": 2883584
+            },
+            {
+              "wall_s": 0.516050755,
+              "cpu_user_s": 0.029994,
+              "cpu_sys_s": 0.485911,
+              "peak_rss_bytes": 2920448
+            },
+            {
+              "wall_s": 0.515722572,
+              "cpu_user_s": 0.030974,
+              "cpu_sys_s": 0.484598,
+              "peak_rss_bytes": 2977792
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        },
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.517953726,
+            "cpu_user_s": 0.035948,
+            "cpu_sys_s": 0.485046,
+            "peak_rss_bytes": 3018752,
+            "results_per_second": 1930682.1242946323
+          },
+          "samples": [
+            {
+              "wall_s": 0.517920662,
+              "cpu_user_s": 0.032986,
+              "cpu_sys_s": 0.484808,
+              "peak_rss_bytes": 2887680
+            },
+            {
+              "wall_s": 0.521171191,
+              "cpu_user_s": 0.036003,
+              "cpu_sys_s": 0.485046,
+              "peak_rss_bytes": 2985984
+            },
+            {
+              "wall_s": 0.517953726,
+              "cpu_user_s": 0.035987,
+              "cpu_sys_s": 0.481826,
+              "peak_rss_bytes": 3018752
+            },
+            {
+              "wall_s": 0.516696996,
+              "cpu_user_s": 0.031031,
+              "cpu_sys_s": 0.485492,
+              "peak_rss_bytes": 3055616
+            },
+            {
+              "wall_s": 0.53111309,
+              "cpu_user_s": 0.035948,
+              "cpu_sys_s": 0.493289,
+              "peak_rss_bytes": 3018752
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.951615991,
+            "cpu_user_s": 0.491746,
+            "cpu_sys_s": 0.682276,
+            "peak_rss_bytes": 7802880,
+            "results_per_second": 1050848.2512459166
+          },
+          "samples": [
+            {
+              "wall_s": 1.295161624,
+              "cpu_user_s": 0.491746,
+              "cpu_sys_s": 0.71086,
+              "peak_rss_bytes": 7802880
+            },
+            {
+              "wall_s": 0.951615991,
+              "cpu_user_s": 0.542811,
+              "cpu_sys_s": 0.682276,
+              "peak_rss_bytes": 7802880
+            },
+            {
+              "wall_s": 0.857188653,
+              "cpu_user_s": 0.456321,
+              "cpu_sys_s": 0.646884,
+              "peak_rss_bytes": 7671808
+            },
+            {
+              "wall_s": 0.879927216,
+              "cpu_user_s": 0.4796,
+              "cpu_sys_s": 0.658315,
+              "peak_rss_bytes": 7802880
+            },
+            {
+              "wall_s": 0.997649409,
+              "cpu_user_s": 0.56483,
+              "cpu_sys_s": 0.755845,
+              "peak_rss_bytes": 7671808
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        },
+        "bfd": {
+          "median": {
+            "wall_s": 0.559461425,
+            "cpu_user_s": 0.080033,
+            "cpu_sys_s": 0.479333,
+            "peak_rss_bytes": 3624960,
+            "results_per_second": 1787440.483497142
+          },
+          "samples": [
+            {
+              "wall_s": 0.563150512,
+              "cpu_user_s": 0.085002,
+              "cpu_sys_s": 0.478014,
+              "peak_rss_bytes": 3727360
+            },
+            {
+              "wall_s": 0.559461425,
+              "cpu_user_s": 0.078902,
+              "cpu_sys_s": 0.480404,
+              "peak_rss_bytes": 3710976
+            },
+            {
+              "wall_s": 0.556519814,
+              "cpu_user_s": 0.077053,
+              "cpu_sys_s": 0.479333,
+              "peak_rss_bytes": 3579904
+            },
+            {
+              "wall_s": 0.562367919,
+              "cpu_user_s": 0.080033,
+              "cpu_sys_s": 0.482201,
+              "peak_rss_bytes": 3600384
+            },
+            {
+              "wall_s": 0.557493706,
+              "cpu_user_s": 0.084902,
+              "cpu_sys_s": 0.472457,
+              "peak_rss_bytes": 3624960
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        },
+        "find": {
+          "median": {
+            "wall_s": 0.71875282,
+            "cpu_user_s": 0.12994,
+            "cpu_sys_s": 0.589728,
+            "peak_rss_bytes": 2646016,
+            "results_per_second": 1391304.4542906976
+          },
+          "samples": [
+            {
+              "wall_s": 0.719837164,
+              "cpu_user_s": 0.12994,
+              "cpu_sys_s": 0.589728,
+              "peak_rss_bytes": 2723840
+            },
+            {
+              "wall_s": 0.729992339,
+              "cpu_user_s": 0.14596,
+              "cpu_sys_s": 0.583841,
+              "peak_rss_bytes": 2646016
+            },
+            {
+              "wall_s": 0.712692793,
+              "cpu_user_s": 0.131106,
+              "cpu_sys_s": 0.58147,
+              "peak_rss_bytes": 2646016
+            },
+            {
+              "wall_s": 0.71875282,
+              "cpu_user_s": 0.127113,
+              "cpu_sys_s": 0.591527,
+              "peak_rss_bytes": 2580480
+            },
+            {
+              "wall_s": 0.717534976,
+              "cpu_user_s": 0.116907,
+              "cpu_sys_s": 0.600526,
+              "peak_rss_bytes": 2646016
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo": {
+          "median": {
+            "wall_s": 0.520758541,
+            "cpu_user_s": 0.030045,
+            "cpu_sys_s": 0.488735,
+            "peak_rss_bytes": 7868416,
+            "results_per_second": 1920283.4351592518
+          },
+          "samples": [
+            {
+              "wall_s": 0.518950382,
+              "cpu_user_s": 0.030045,
+              "cpu_sys_s": 0.488735,
+              "peak_rss_bytes": 7868416
+            },
+            {
+              "wall_s": 0.522165203,
+              "cpu_user_s": 0.03,
+              "cpu_sys_s": 0.492013,
+              "peak_rss_bytes": 7839744
+            },
+            {
+              "wall_s": 0.516285947,
+              "cpu_user_s": 0.035011,
+              "cpu_sys_s": 0.481163,
+              "peak_rss_bytes": 7815168
+            },
+            {
+              "wall_s": 0.520758541,
+              "cpu_user_s": 0.02598,
+              "cpu_sys_s": 0.494625,
+              "peak_rss_bytes": 7876608
+            },
+            {
+              "wall_s": 0.520800726,
+              "cpu_user_s": 0.038047,
+              "cpu_sys_s": 0.482607,
+              "peak_rss_bytes": 7925760
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo_fd": {
+          "median": {
+            "wall_s": 0.522095457,
+            "cpu_user_s": 0.034994,
+            "cpu_sys_s": 0.486509,
+            "peak_rss_bytes": 3657728,
+            "results_per_second": 1915366.2162588018
+          },
+          "samples": [
+            {
+              "wall_s": 0.521599243,
+              "cpu_user_s": 0.034964,
+              "cpu_sys_s": 0.486509,
+              "peak_rss_bytes": 3719168
+            },
+            {
+              "wall_s": 0.522388632,
+              "cpu_user_s": 0.040019,
+              "cpu_sys_s": 0.482239,
+              "peak_rss_bytes": 3653632
+            },
+            {
+              "wall_s": 0.55488594,
+              "cpu_user_s": 0.050943,
+              "cpu_sys_s": 0.495449,
+              "peak_rss_bytes": 3784704
+            },
+            {
+              "wall_s": 0.518056311,
+              "cpu_user_s": 0.034994,
+              "cpu_sys_s": 0.482922,
+              "peak_rss_bytes": 3616768
+            },
+            {
+              "wall_s": 0.522095457,
+              "cpu_user_s": 0.033029,
+              "cpu_sys_s": 0.487432,
+              "peak_rss_bytes": 3657728
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "allocation_failures": {},
+      "commands": {
+        "kujo": [
+          "/home/runner/work/_temp/native-find-bundle/kujo",
+          "find",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "kujo_fd": [
+          "/home/runner/work/_temp/native-find-bundle/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/home/runner/work/_temp/native-find-bundle/upstream/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "bfd": [
+          "/home/runner/work/_temp/native-find-bundle/upstream/bfd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "find": [
+          "/usr/bin/find",
+          ".",
+          "-type",
+          "f",
+          "-print0"
+        ],
+        "baseline_kujo": [
+          "/home/runner/work/_temp/native-find-bundle/monolithic-kujo",
+          "find",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "baseline_kujo_fd": [
+          "/home/runner/work/_temp/native-find-bundle/monolithic-fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "generated-1000000",
+      "path": "/home/runner/work/_temp/native-find-bundle/million",
+      "threads": 1,
+      "workload": "extension",
+      "results": {
+        "kujo": {
+          "median": {
+            "wall_s": 0.492466639,
+            "cpu_user_s": 0.030022,
+            "cpu_sys_s": 0.46134,
+            "peak_rss_bytes": 2940928,
+            "results_per_second": 406118.8802679485
+          },
+          "samples": [
+            {
+              "wall_s": 0.494801084,
+              "cpu_user_s": 0.048064,
+              "cpu_sys_s": 0.446596,
+              "peak_rss_bytes": 2940928
+            },
+            {
+              "wall_s": 0.491397483,
+              "cpu_user_s": 0.027014,
+              "cpu_sys_s": 0.464248,
+              "peak_rss_bytes": 3043328
+            },
+            {
+              "wall_s": 0.491499554,
+              "cpu_user_s": 0.030022,
+              "cpu_sys_s": 0.46134,
+              "peak_rss_bytes": 3018752
+            },
+            {
+              "wall_s": 0.492466639,
+              "cpu_user_s": 0.037947,
+              "cpu_sys_s": 0.454372,
+              "peak_rss_bytes": 2813952
+            },
+            {
+              "wall_s": 0.493918217,
+              "cpu_user_s": 0.028989,
+              "cpu_sys_s": 0.46483,
+              "peak_rss_bytes": 2883584
+            }
+          ],
+          "output": [
+            200000,
+            "71ca3a27f22d24e9b0fc9434d24f8f45ae77d42a30296a86a4c72d7741adfc91"
+          ],
+          "allocation_probe": null
+        },
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.492004171,
+            "cpu_user_s": 0.029002,
+            "cpu_sys_s": 0.46204,
+            "peak_rss_bytes": 2928640,
+            "results_per_second": 406500.6188738185
+          },
+          "samples": [
+            {
+              "wall_s": 0.491198215,
+              "cpu_user_s": 0.029002,
+              "cpu_sys_s": 0.46204,
+              "peak_rss_bytes": 2887680
+            },
+            {
+              "wall_s": 0.492004171,
+              "cpu_user_s": 0.042985,
+              "cpu_sys_s": 0.448852,
+              "peak_rss_bytes": 2920448
+            },
+            {
+              "wall_s": 0.495712442,
+              "cpu_user_s": 0.024979,
+              "cpu_sys_s": 0.470606,
+              "peak_rss_bytes": 2985984
+            },
+            {
+              "wall_s": 0.491597261,
+              "cpu_user_s": 0.027024,
+              "cpu_sys_s": 0.464418,
+              "peak_rss_bytes": 2928640
+            },
+            {
+              "wall_s": 0.494809696,
+              "cpu_user_s": 0.037048,
+              "cpu_sys_s": 0.457601,
+              "peak_rss_bytes": 3047424
+            }
+          ],
+          "output": [
+            200000,
+            "71ca3a27f22d24e9b0fc9434d24f8f45ae77d42a30296a86a4c72d7741adfc91"
+          ],
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.860437795,
+            "cpu_user_s": 0.408567,
+            "cpu_sys_s": 0.683461,
+            "peak_rss_bytes": 7839744,
+            "results_per_second": 232439.8128048292
+          },
+          "samples": [
+            {
+              "wall_s": 0.911339454,
+              "cpu_user_s": 0.413228,
+              "cpu_sys_s": 0.74634,
+              "peak_rss_bytes": 7839744
+            },
+            {
+              "wall_s": 0.858215116,
+              "cpu_user_s": 0.404308,
+              "cpu_sys_s": 0.673847,
+              "peak_rss_bytes": 7839744
+            },
+            {
+              "wall_s": 0.860437795,
+              "cpu_user_s": 0.408567,
+              "cpu_sys_s": 0.675158,
+              "peak_rss_bytes": 7970816
+            },
+            {
+              "wall_s": 0.880081502,
+              "cpu_user_s": 0.432414,
+              "cpu_sys_s": 0.683461,
+              "peak_rss_bytes": 7839744
+            },
+            {
+              "wall_s": 0.855531863,
+              "cpu_user_s": 0.378922,
+              "cpu_sys_s": 0.695727,
+              "peak_rss_bytes": 7831552
+            }
+          ],
+          "output": [
+            200000,
+            "71ca3a27f22d24e9b0fc9434d24f8f45ae77d42a30296a86a4c72d7741adfc91"
+          ],
+          "allocation_probe": null
+        },
+        "bfd": {
+          "median": {
+            "wall_s": 0.518507204,
+            "cpu_user_s": 0.06898,
+            "cpu_sys_s": 0.448966,
+            "peak_rss_bytes": 3653632,
+            "results_per_second": 385722.702514274
+          },
+          "samples": [
+            {
+              "wall_s": 0.520174636,
+              "cpu_user_s": 0.070994,
+              "cpu_sys_s": 0.448966,
+              "peak_rss_bytes": 3653632
+            },
+            {
+              "wall_s": 0.518507204,
+              "cpu_user_s": 0.059042,
+              "cpu_sys_s": 0.459332,
+              "peak_rss_bytes": 3579904
+            },
+            {
+              "wall_s": 0.517969255,
+              "cpu_user_s": 0.06898,
+              "cpu_sys_s": 0.448876,
+              "peak_rss_bytes": 3653632
+            },
+            {
+              "wall_s": 0.517380825,
+              "cpu_user_s": 0.069896,
+              "cpu_sys_s": 0.447339,
+              "peak_rss_bytes": 3702784
+            },
+            {
+              "wall_s": 0.522549394,
+              "cpu_user_s": 0.068053,
+              "cpu_sys_s": 0.454358,
+              "peak_rss_bytes": 3731456
+            }
+          ],
+          "output": [
+            200000,
+            "71ca3a27f22d24e9b0fc9434d24f8f45ae77d42a30296a86a4c72d7741adfc91"
+          ],
+          "allocation_probe": null
+        },
+        "find": {
+          "median": {
+            "wall_s": 0.939371706,
+            "cpu_user_s": 0.390093,
+            "cpu_sys_s": 0.549131,
+            "peak_rss_bytes": 3039232,
+            "results_per_second": 212908.2648780567
+          },
+          "samples": [
+            {
+              "wall_s": 0.947131376,
+              "cpu_user_s": 0.384981,
+              "cpu_sys_s": 0.561972,
+              "peak_rss_bytes": 3137536
+            },
+            {
+              "wall_s": 0.939371706,
+              "cpu_user_s": 0.390093,
+              "cpu_sys_s": 0.549131,
+              "peak_rss_bytes": 3137536
+            },
+            {
+              "wall_s": 0.946963957,
+              "cpu_user_s": 0.407894,
+              "cpu_sys_s": 0.53886,
+              "peak_rss_bytes": 2969600
+            },
+            {
+              "wall_s": 0.933611867,
+              "cpu_user_s": 0.377777,
+              "cpu_sys_s": 0.555672,
+              "peak_rss_bytes": 3039232
+            },
+            {
+              "wall_s": 0.937690523,
+              "cpu_user_s": 0.395215,
+              "cpu_sys_s": 0.542295,
+              "peak_rss_bytes": 3035136
+            }
+          ],
+          "output": [
+            200000,
+            "71ca3a27f22d24e9b0fc9434d24f8f45ae77d42a30296a86a4c72d7741adfc91"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo": {
+          "median": {
+            "wall_s": 0.496426486,
+            "cpu_user_s": 0.033939,
+            "cpu_sys_s": 0.46218,
+            "peak_rss_bytes": 7933952,
+            "results_per_second": 402879.39028297534
+          },
+          "samples": [
+            {
+              "wall_s": 0.496723783,
+              "cpu_user_s": 0.035969,
+              "cpu_sys_s": 0.460608,
+              "peak_rss_bytes": 7704576
+            },
+            {
+              "wall_s": 0.496426486,
+              "cpu_user_s": 0.033939,
+              "cpu_sys_s": 0.46218,
+              "peak_rss_bytes": 8077312
+            },
+            {
+              "wall_s": 0.494154575,
+              "cpu_user_s": 0.029001,
+              "cpu_sys_s": 0.465022,
+              "peak_rss_bytes": 7933952
+            },
+            {
+              "wall_s": 0.496805519,
+              "cpu_user_s": 0.02998,
+              "cpu_sys_s": 0.466695,
+              "peak_rss_bytes": 7794688
+            },
+            {
+              "wall_s": 0.495907591,
+              "cpu_user_s": 0.03598,
+              "cpu_sys_s": 0.459746,
+              "peak_rss_bytes": 8060928
+            }
+          ],
+          "output": [
+            200000,
+            "71ca3a27f22d24e9b0fc9434d24f8f45ae77d42a30296a86a4c72d7741adfc91"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo_fd": {
+          "median": {
+            "wall_s": 0.495716086,
+            "cpu_user_s": 0.033956,
+            "cpu_sys_s": 0.463492,
+            "peak_rss_bytes": 3649536,
+            "results_per_second": 403456.74802249606
+          },
+          "samples": [
+            {
+              "wall_s": 0.495716086,
+              "cpu_user_s": 0.031964,
+              "cpu_sys_s": 0.463492,
+              "peak_rss_bytes": 3710976
+            },
+            {
+              "wall_s": 0.495530478,
+              "cpu_user_s": 0.033956,
+              "cpu_sys_s": 0.461412,
+              "peak_rss_bytes": 3694592
+            },
+            {
+              "wall_s": 0.497476846,
+              "cpu_user_s": 0.037947,
+              "cpu_sys_s": 0.459363,
+              "peak_rss_bytes": 3649536
+            },
+            {
+              "wall_s": 0.494655383,
+              "cpu_user_s": 0.023976,
+              "cpu_sys_s": 0.470547,
+              "peak_rss_bytes": 3616768
+            },
+            {
+              "wall_s": 0.499076474,
+              "cpu_user_s": 0.034996,
+              "cpu_sys_s": 0.463956,
+              "peak_rss_bytes": 3616768
+            }
+          ],
+          "output": [
+            200000,
+            "71ca3a27f22d24e9b0fc9434d24f8f45ae77d42a30296a86a4c72d7741adfc91"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "allocation_failures": {},
+      "commands": {
+        "kujo": [
+          "/home/runner/work/_temp/native-find-bundle/kujo",
+          "find",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "kujo_fd": [
+          "/home/runner/work/_temp/native-find-bundle/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/home/runner/work/_temp/native-find-bundle/upstream/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "bfd": [
+          "/home/runner/work/_temp/native-find-bundle/upstream/bfd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "find": [
+          "/usr/bin/find",
+          ".",
+          "-type",
+          "f",
+          "-iname",
+          "*.rs",
+          "-print0"
+        ],
+        "baseline_kujo": [
+          "/home/runner/work/_temp/native-find-bundle/monolithic-kujo",
+          "find",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "baseline_kujo_fd": [
+          "/home/runner/work/_temp/native-find-bundle/monolithic-fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "generated-1000000",
+      "path": "/home/runner/work/_temp/native-find-bundle/million",
+      "threads": 1,
+      "workload": "traversal-only",
+      "results": {
+        "kujo": {
+          "median": {
+            "wall_s": 0.477883421,
+            "cpu_user_s": 0.025015,
+            "cpu_sys_s": 0.45228,
+            "peak_rss_bytes": 2854912,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.478689227,
+              "cpu_user_s": 0.021023,
+              "cpu_sys_s": 0.457502,
+              "peak_rss_bytes": 2854912
+            },
+            {
+              "wall_s": 0.478234007,
+              "cpu_user_s": 0.028006,
+              "cpu_sys_s": 0.450104,
+              "peak_rss_bytes": 2785280
+            },
+            {
+              "wall_s": 0.477883421,
+              "cpu_user_s": 0.021986,
+              "cpu_sys_s": 0.455727,
+              "peak_rss_bytes": 2842624
+            },
+            {
+              "wall_s": 0.475681382,
+              "cpu_user_s": 0.025975,
+              "cpu_sys_s": 0.449579,
+              "peak_rss_bytes": 2859008
+            },
+            {
+              "wall_s": 0.477443621,
+              "cpu_user_s": 0.025015,
+              "cpu_sys_s": 0.45228,
+              "peak_rss_bytes": 2891776
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        },
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.479332383,
+            "cpu_user_s": 0.021002,
+            "cpu_sys_s": 0.457147,
+            "peak_rss_bytes": 2859008,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.481137933,
+              "cpu_user_s": 0.021002,
+              "cpu_sys_s": 0.46005,
+              "peak_rss_bytes": 2842624
+            },
+            {
+              "wall_s": 0.48230045,
+              "cpu_user_s": 0.018004,
+              "cpu_sys_s": 0.464116,
+              "peak_rss_bytes": 2859008
+            },
+            {
+              "wall_s": 0.479332383,
+              "cpu_user_s": 0.026012,
+              "cpu_sys_s": 0.45322,
+              "peak_rss_bytes": 2908160
+            },
+            {
+              "wall_s": 0.476306602,
+              "cpu_user_s": 0.019006,
+              "cpu_sys_s": 0.457147,
+              "peak_rss_bytes": 2891776
+            },
+            {
+              "wall_s": 0.475846511,
+              "cpu_user_s": 0.022985,
+              "cpu_sys_s": 0.452721,
+              "peak_rss_bytes": 2785280
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.725514582,
+            "cpu_user_s": 0.266339,
+            "cpu_sys_s": 0.464591,
+            "peak_rss_bytes": 6524928,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.725006736,
+              "cpu_user_s": 0.256021,
+              "cpu_sys_s": 0.469039,
+              "peak_rss_bytes": 6397952
+            },
+            {
+              "wall_s": 0.725514582,
+              "cpu_user_s": 0.278211,
+              "cpu_sys_s": 0.447339,
+              "peak_rss_bytes": 6529024
+            },
+            {
+              "wall_s": 0.726586412,
+              "cpu_user_s": 0.304849,
+              "cpu_sys_s": 0.421792,
+              "peak_rss_bytes": 6397952
+            },
+            {
+              "wall_s": 0.723081622,
+              "cpu_user_s": 0.231036,
+              "cpu_sys_s": 0.492077,
+              "peak_rss_bytes": 6529024
+            },
+            {
+              "wall_s": 0.730840917,
+              "cpu_user_s": 0.266339,
+              "cpu_sys_s": 0.464591,
+              "peak_rss_bytes": 6524928
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        },
+        "bfd": {
+          "median": {
+            "wall_s": 0.532096045,
+            "cpu_user_s": 0.078997,
+            "cpu_sys_s": 0.452823,
+            "peak_rss_bytes": 3661824,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.53312508,
+              "cpu_user_s": 0.074001,
+              "cpu_sys_s": 0.459009,
+              "peak_rss_bytes": 3682304
+            },
+            {
+              "wall_s": 0.533848584,
+              "cpu_user_s": 0.100949,
+              "cpu_sys_s": 0.432782,
+              "peak_rss_bytes": 3649536
+            },
+            {
+              "wall_s": 0.531838654,
+              "cpu_user_s": 0.103142,
+              "cpu_sys_s": 0.42859,
+              "peak_rss_bytes": 3661824
+            },
+            {
+              "wall_s": 0.532096045,
+              "cpu_user_s": 0.078997,
+              "cpu_sys_s": 0.452986,
+              "peak_rss_bytes": 3645440
+            },
+            {
+              "wall_s": 0.528904662,
+              "cpu_user_s": 0.07597,
+              "cpu_sys_s": 0.452823,
+              "peak_rss_bytes": 3813376
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        },
+        "find": {
+          "median": {
+            "wall_s": 0.838748744,
+            "cpu_user_s": 0.299093,
+            "cpu_sys_s": 0.535167,
+            "peak_rss_bytes": 2961408,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.839239268,
+              "cpu_user_s": 0.283023,
+              "cpu_sys_s": 0.556046,
+              "peak_rss_bytes": 2957312
+            },
+            {
+              "wall_s": 0.834421127,
+              "cpu_user_s": 0.299093,
+              "cpu_sys_s": 0.535167,
+              "peak_rss_bytes": 2973696
+            },
+            {
+              "wall_s": 0.83942682,
+              "cpu_user_s": 0.265763,
+              "cpu_sys_s": 0.573489,
+              "peak_rss_bytes": 3047424
+            },
+            {
+              "wall_s": 0.835599584,
+              "cpu_user_s": 0.311163,
+              "cpu_sys_s": 0.524275,
+              "peak_rss_bytes": 2961408
+            },
+            {
+              "wall_s": 0.838748744,
+              "cpu_user_s": 0.337826,
+              "cpu_sys_s": 0.500742,
+              "peak_rss_bytes": 2908160
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo": {
+          "median": {
+            "wall_s": 0.480104489,
+            "cpu_user_s": 0.024008,
+            "cpu_sys_s": 0.453673,
+            "peak_rss_bytes": 8171520,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.479835674,
+              "cpu_user_s": 0.025981,
+              "cpu_sys_s": 0.453673,
+              "peak_rss_bytes": 7942144
+            },
+            {
+              "wall_s": 0.480569488,
+              "cpu_user_s": 0.022974,
+              "cpu_sys_s": 0.457482,
+              "peak_rss_bytes": 8237056
+            },
+            {
+              "wall_s": 0.480104489,
+              "cpu_user_s": 0.029998,
+              "cpu_sys_s": 0.449981,
+              "peak_rss_bytes": 8171520
+            },
+            {
+              "wall_s": 0.48059605,
+              "cpu_user_s": 0.022975,
+              "cpu_sys_s": 0.457509,
+              "peak_rss_bytes": 8151040
+            },
+            {
+              "wall_s": 0.477337493,
+              "cpu_user_s": 0.024008,
+              "cpu_sys_s": 0.453168,
+              "peak_rss_bytes": 8216576
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo_fd": {
+          "median": {
+            "wall_s": 0.479730538,
+            "cpu_user_s": 0.025016,
+            "cpu_sys_s": 0.455567,
+            "peak_rss_bytes": 3837952,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.481435339,
+              "cpu_user_s": 0.025016,
+              "cpu_sys_s": 0.4563,
+              "peak_rss_bytes": 3821568
+            },
+            {
+              "wall_s": 0.480309111,
+              "cpu_user_s": 0.027006,
+              "cpu_sys_s": 0.453108,
+              "peak_rss_bytes": 3837952
+            },
+            {
+              "wall_s": 0.479730538,
+              "cpu_user_s": 0.024029,
+              "cpu_sys_s": 0.455567,
+              "peak_rss_bytes": 4046848
+            },
+            {
+              "wall_s": 0.479385973,
+              "cpu_user_s": 0.027012,
+              "cpu_sys_s": 0.452201,
+              "peak_rss_bytes": 3985408
+            },
+            {
+              "wall_s": 0.477873656,
+              "cpu_user_s": 0.021988,
+              "cpu_sys_s": 0.455765,
+              "peak_rss_bytes": 3817472
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "allocation_failures": {},
+      "commands": {
+        "kujo": [
+          "/home/runner/work/_temp/native-find-bundle/kujo",
+          "find",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "kujo_fd": [
+          "/home/runner/work/_temp/native-find-bundle/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/home/runner/work/_temp/native-find-bundle/upstream/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "bfd": [
+          "/home/runner/work/_temp/native-find-bundle/upstream/bfd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "find": [
+          "/usr/bin/find",
+          ".",
+          "-type",
+          "f",
+          "-name",
+          "__KUJO_FIND_NO_MATCH__",
+          "-print0"
+        ],
+        "baseline_kujo": [
+          "/home/runner/work/_temp/native-find-bundle/monolithic-kujo",
+          "find",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "baseline_kujo_fd": [
+          "/home/runner/work/_temp/native-find-bundle/monolithic-fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "generated-1000000",
+      "path": "/home/runner/work/_temp/native-find-bundle/million",
+      "threads": 8,
+      "workload": "default",
+      "results": {
+        "kujo": {
+          "median": {
+            "wall_s": 0.043324275,
+            "cpu_user_s": 0.019958,
+            "cpu_sys_s": 0.141703,
+            "peak_rss_bytes": 4009984,
+            "results_per_second": 4616349.610005015
+          },
+          "samples": [
+            {
+              "wall_s": 0.043452589,
+              "cpu_user_s": 0.014099,
+              "cpu_sys_s": 0.148049,
+              "peak_rss_bytes": 4009984
+            },
+            {
+              "wall_s": 0.042769385,
+              "cpu_user_s": 0.009123,
+              "cpu_sys_s": 0.151051,
+              "peak_rss_bytes": 4071424
+            },
+            {
+              "wall_s": 0.043324275,
+              "cpu_user_s": 0.027993,
+              "cpu_sys_s": 0.129968,
+              "peak_rss_bytes": 4141056
+            },
+            {
+              "wall_s": 0.042076807,
+              "cpu_user_s": 0.021146,
+              "cpu_sys_s": 0.138962,
+              "peak_rss_bytes": 3801088
+            },
+            {
+              "wall_s": 0.043339723,
+              "cpu_user_s": 0.019958,
+              "cpu_sys_s": 0.141703,
+              "peak_rss_bytes": 3735552
+            }
+          ],
+          "output": [
+            200000,
+            "c20d48d963494e776d44e8178a805de37ed496040a8b580cdfe9f7cead1c1f30"
+          ],
+          "allocation_probe": null
+        },
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.042317299,
+            "cpu_user_s": 0.023885,
+            "cpu_sys_s": 0.13538,
+            "peak_rss_bytes": 4009984,
+            "results_per_second": 4726199.562027813
+          },
+          "samples": [
+            {
+              "wall_s": 0.042317299,
+              "cpu_user_s": 0.026393,
+              "cpu_sys_s": 0.132984,
+              "peak_rss_bytes": 4145152
+            },
+            {
+              "wall_s": 0.042017628,
+              "cpu_user_s": 0.02389,
+              "cpu_sys_s": 0.13538,
+              "peak_rss_bytes": 3805184
+            },
+            {
+              "wall_s": 0.041754095,
+              "cpu_user_s": 0.020052,
+              "cpu_sys_s": 0.139365,
+              "peak_rss_bytes": 4075520
+            },
+            {
+              "wall_s": 0.044431649,
+              "cpu_user_s": 0.013711,
+              "cpu_sys_s": 0.146907,
+              "peak_rss_bytes": 4009984
+            },
+            {
+              "wall_s": 0.042859865,
+              "cpu_user_s": 0.023885,
+              "cpu_sys_s": 0.133361,
+              "peak_rss_bytes": 3936256
+            }
+          ],
+          "output": [
+            200000,
+            "c20d48d963494e776d44e8178a805de37ed496040a8b580cdfe9f7cead1c1f30"
+          ],
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.098561536,
+            "cpu_user_s": 0.204013,
+            "cpu_sys_s": 0.165823,
+            "peak_rss_bytes": 16105472,
+            "results_per_second": 2029189.1554936806
+          },
+          "samples": [
+            {
+              "wall_s": 0.098519297,
+              "cpu_user_s": 0.197908,
+              "cpu_sys_s": 0.171788,
+              "peak_rss_bytes": 16629760
+            },
+            {
+              "wall_s": 0.0989371,
+              "cpu_user_s": 0.225372,
+              "cpu_sys_s": 0.144156,
+              "peak_rss_bytes": 16105472
+            },
+            {
+              "wall_s": 0.098561536,
+              "cpu_user_s": 0.204013,
+              "cpu_sys_s": 0.165823,
+              "peak_rss_bytes": 17022976
+            },
+            {
+              "wall_s": 0.097247185,
+              "cpu_user_s": 0.19874,
+              "cpu_sys_s": 0.168475,
+              "peak_rss_bytes": 16105472
+            },
+            {
+              "wall_s": 0.098729831,
+              "cpu_user_s": 0.21148,
+              "cpu_sys_s": 0.15588,
+              "peak_rss_bytes": 15712256
+            }
+          ],
+          "output": [
+            200000,
+            "c20d48d963494e776d44e8178a805de37ed496040a8b580cdfe9f7cead1c1f30"
+          ],
+          "allocation_probe": null
+        },
+        "bfd": {
+          "median": {
+            "wall_s": 0.049010832,
+            "cpu_user_s": 0.042889,
+            "cpu_sys_s": 0.140636,
+            "peak_rss_bytes": 5926912,
+            "results_per_second": 4080730.5617664275
+          },
+          "samples": [
+            {
+              "wall_s": 0.049010832,
+              "cpu_user_s": 0.036058,
+              "cpu_sys_s": 0.147238,
+              "peak_rss_bytes": 5971968
+            },
+            {
+              "wall_s": 0.048513151,
+              "cpu_user_s": 0.039206,
+              "cpu_sys_s": 0.144761,
+              "peak_rss_bytes": 5922816
+            },
+            {
+              "wall_s": 0.049316245,
+              "cpu_user_s": 0.047793,
+              "cpu_sys_s": 0.138296,
+              "peak_rss_bytes": 5926912
+            },
+            {
+              "wall_s": 0.048773759,
+              "cpu_user_s": 0.042889,
+              "cpu_sys_s": 0.140636,
+              "peak_rss_bytes": 6012928
+            },
+            {
+              "wall_s": 0.050010023,
+              "cpu_user_s": 0.046655,
+              "cpu_sys_s": 0.138951,
+              "peak_rss_bytes": 5881856
+            }
+          ],
+          "output": [
+            200000,
+            "c20d48d963494e776d44e8178a805de37ed496040a8b580cdfe9f7cead1c1f30"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo": {
+          "median": {
+            "wall_s": 0.044111559,
+            "cpu_user_s": 0.022197,
+            "cpu_sys_s": 0.139238,
+            "peak_rss_bytes": 9281536,
+            "results_per_second": 4533959.00153971
+          },
+          "samples": [
+            {
+              "wall_s": 0.045894027,
+              "cpu_user_s": 0.019937,
+              "cpu_sys_s": 0.140559,
+              "peak_rss_bytes": 9297920
+            },
+            {
+              "wall_s": 0.043331075,
+              "cpu_user_s": 0.025139,
+              "cpu_sys_s": 0.135755,
+              "peak_rss_bytes": 9158656
+            },
+            {
+              "wall_s": 0.044121067,
+              "cpu_user_s": 0.023987,
+              "cpu_sys_s": 0.137926,
+              "peak_rss_bytes": 9224192
+            },
+            {
+              "wall_s": 0.043078264,
+              "cpu_user_s": 0.019054,
+              "cpu_sys_s": 0.141405,
+              "peak_rss_bytes": 9437184
+            },
+            {
+              "wall_s": 0.044111559,
+              "cpu_user_s": 0.022197,
+              "cpu_sys_s": 0.139238,
+              "peak_rss_bytes": 9281536
+            }
+          ],
+          "output": [
+            200000,
+            "c20d48d963494e776d44e8178a805de37ed496040a8b580cdfe9f7cead1c1f30"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo_fd": {
+          "median": {
+            "wall_s": 0.042358196,
+            "cpu_user_s": 0.023765,
+            "cpu_sys_s": 0.136653,
+            "peak_rss_bytes": 4898816,
+            "results_per_second": 4721636.39830176
+          },
+          "samples": [
+            {
+              "wall_s": 0.042164703,
+              "cpu_user_s": 0.026145,
+              "cpu_sys_s": 0.133746,
+              "peak_rss_bytes": 4898816
+            },
+            {
+              "wall_s": 0.042285028,
+              "cpu_user_s": 0.024189,
+              "cpu_sys_s": 0.136065,
+              "peak_rss_bytes": 4837376
+            },
+            {
+              "wall_s": 0.042358196,
+              "cpu_user_s": 0.023765,
+              "cpu_sys_s": 0.136653,
+              "peak_rss_bytes": 4874240
+            },
+            {
+              "wall_s": 0.043415227,
+              "cpu_user_s": 0.021078,
+              "cpu_sys_s": 0.138513,
+              "peak_rss_bytes": 4947968
+            },
+            {
+              "wall_s": 0.043001971,
+              "cpu_user_s": 0.020266,
+              "cpu_sys_s": 0.140849,
+              "peak_rss_bytes": 4919296
+            }
+          ],
+          "output": [
+            200000,
+            "c20d48d963494e776d44e8178a805de37ed496040a8b580cdfe9f7cead1c1f30"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "allocation_failures": {},
+      "commands": {
+        "kujo": [
+          "/home/runner/work/_temp/native-find-bundle/kujo",
+          "find",
+          "-j",
+          "8",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "kujo_fd": [
+          "/home/runner/work/_temp/native-find-bundle/fd",
+          "-j",
+          "8",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/home/runner/work/_temp/native-find-bundle/upstream/fd",
+          "-j",
+          "8",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "bfd": [
+          "/home/runner/work/_temp/native-find-bundle/upstream/bfd",
+          "-j",
+          "8",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "baseline_kujo": [
+          "/home/runner/work/_temp/native-find-bundle/monolithic-kujo",
+          "find",
+          "-j",
+          "8",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "baseline_kujo_fd": [
+          "/home/runner/work/_temp/native-find-bundle/monolithic-fd",
+          "-j",
+          "8",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "generated-1000000",
+      "path": "/home/runner/work/_temp/native-find-bundle/million",
+      "threads": 8,
+      "workload": "all",
+      "results": {
+        "kujo": {
+          "median": {
+            "wall_s": 0.192138463,
+            "cpu_user_s": 0.051887,
+            "cpu_sys_s": 0.693495,
+            "peak_rss_bytes": 3936256,
+            "results_per_second": 5204600.809157092
+          },
+          "samples": [
+            {
+              "wall_s": 0.192138463,
+              "cpu_user_s": 0.051887,
+              "cpu_sys_s": 0.693495,
+              "peak_rss_bytes": 3829760
+            },
+            {
+              "wall_s": 0.193666274,
+              "cpu_user_s": 0.045689,
+              "cpu_sys_s": 0.696275,
+              "peak_rss_bytes": 3936256
+            },
+            {
+              "wall_s": 0.216788058,
+              "cpu_user_s": 0.045113,
+              "cpu_sys_s": 0.702772,
+              "peak_rss_bytes": 3936256
+            },
+            {
+              "wall_s": 0.19109179,
+              "cpu_user_s": 0.059012,
+              "cpu_sys_s": 0.682142,
+              "peak_rss_bytes": 3936256
+            },
+            {
+              "wall_s": 0.191389695,
+              "cpu_user_s": 0.057347,
+              "cpu_sys_s": 0.682134,
+              "peak_rss_bytes": 3723264
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        },
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.192777877,
+            "cpu_user_s": 0.053068,
+            "cpu_sys_s": 0.690893,
+            "peak_rss_bytes": 3964928,
+            "results_per_second": 5187337.964096368
+          },
+          "samples": [
+            {
+              "wall_s": 0.191432263,
+              "cpu_user_s": 0.048879,
+              "cpu_sys_s": 0.693285,
+              "peak_rss_bytes": 4001792
+            },
+            {
+              "wall_s": 0.192850105,
+              "cpu_user_s": 0.038936,
+              "cpu_sys_s": 0.69986,
+              "peak_rss_bytes": 3842048
+            },
+            {
+              "wall_s": 0.191062175,
+              "cpu_user_s": 0.05889,
+              "cpu_sys_s": 0.680728,
+              "peak_rss_bytes": 4001792
+            },
+            {
+              "wall_s": 0.192777877,
+              "cpu_user_s": 0.053068,
+              "cpu_sys_s": 0.690893,
+              "peak_rss_bytes": 3739648
+            },
+            {
+              "wall_s": 0.194205441,
+              "cpu_user_s": 0.061878,
+              "cpu_sys_s": 0.67867,
+              "peak_rss_bytes": 3964928
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.336247566,
+            "cpu_user_s": 0.500585,
+            "cpu_sys_s": 0.780611,
+            "peak_rss_bytes": 17764352,
+            "results_per_second": 2974011.1189384786
+          },
+          "samples": [
+            {
+              "wall_s": 0.338137846,
+              "cpu_user_s": 0.500585,
+              "cpu_sys_s": 0.778247,
+              "peak_rss_bytes": 18550784
+            },
+            {
+              "wall_s": 0.33411267,
+              "cpu_user_s": 0.492609,
+              "cpu_sys_s": 0.781967,
+              "peak_rss_bytes": 17502208
+            },
+            {
+              "wall_s": 0.336247566,
+              "cpu_user_s": 0.502462,
+              "cpu_sys_s": 0.780611,
+              "peak_rss_bytes": 17657856
+            },
+            {
+              "wall_s": 0.340461359,
+              "cpu_user_s": 0.483848,
+              "cpu_sys_s": 0.806749,
+              "peak_rss_bytes": 17764352
+            },
+            {
+              "wall_s": 0.3350193,
+              "cpu_user_s": 0.511506,
+              "cpu_sys_s": 0.766752,
+              "peak_rss_bytes": 18284544
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        },
+        "bfd": {
+          "median": {
+            "wall_s": 0.218080476,
+            "cpu_user_s": 0.139562,
+            "cpu_sys_s": 0.695817,
+            "peak_rss_bytes": 8470528,
+            "results_per_second": 4585481.554066307
+          },
+          "samples": [
+            {
+              "wall_s": 0.218080476,
+              "cpu_user_s": 0.139562,
+              "cpu_sys_s": 0.695817,
+              "peak_rss_bytes": 8470528
+            },
+            {
+              "wall_s": 0.216992731,
+              "cpu_user_s": 0.14571,
+              "cpu_sys_s": 0.690626,
+              "peak_rss_bytes": 7950336
+            },
+            {
+              "wall_s": 0.217595057,
+              "cpu_user_s": 0.13865,
+              "cpu_sys_s": 0.698278,
+              "peak_rss_bytes": 9474048
+            },
+            {
+              "wall_s": 0.218326424,
+              "cpu_user_s": 0.134745,
+              "cpu_sys_s": 0.703669,
+              "peak_rss_bytes": 8142848
+            },
+            {
+              "wall_s": 0.218942473,
+              "cpu_user_s": 0.153054,
+              "cpu_sys_s": 0.685761,
+              "peak_rss_bytes": 9621504
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo": {
+          "median": {
+            "wall_s": 0.193318735,
+            "cpu_user_s": 0.049983,
+            "cpu_sys_s": 0.691773,
+            "peak_rss_bytes": 8982528,
+            "results_per_second": 5172825.075645152
+          },
+          "samples": [
+            {
+              "wall_s": 0.192448596,
+              "cpu_user_s": 0.049983,
+              "cpu_sys_s": 0.691773,
+              "peak_rss_bytes": 8982528
+            },
+            {
+              "wall_s": 0.194564326,
+              "cpu_user_s": 0.042751,
+              "cpu_sys_s": 0.699934,
+              "peak_rss_bytes": 8896512
+            },
+            {
+              "wall_s": 0.193318735,
+              "cpu_user_s": 0.047975,
+              "cpu_sys_s": 0.695645,
+              "peak_rss_bytes": 8818688
+            },
+            {
+              "wall_s": 0.1935964,
+              "cpu_user_s": 0.060033,
+              "cpu_sys_s": 0.68238,
+              "peak_rss_bytes": 9015296
+            },
+            {
+              "wall_s": 0.192720971,
+              "cpu_user_s": 0.066194,
+              "cpu_sys_s": 0.674985,
+              "peak_rss_bytes": 9011200
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo_fd": {
+          "median": {
+            "wall_s": 0.194196945,
+            "cpu_user_s": 0.053098,
+            "cpu_sys_s": 0.690278,
+            "peak_rss_bytes": 4661248,
+            "results_per_second": 5149432.191119175
+          },
+          "samples": [
+            {
+              "wall_s": 0.196581734,
+              "cpu_user_s": 0.038838,
+              "cpu_sys_s": 0.70607,
+              "peak_rss_bytes": 4784128
+            },
+            {
+              "wall_s": 0.192602251,
+              "cpu_user_s": 0.058138,
+              "cpu_sys_s": 0.684629,
+              "peak_rss_bytes": 4661248
+            },
+            {
+              "wall_s": 0.191581686,
+              "cpu_user_s": 0.045904,
+              "cpu_sys_s": 0.697543,
+              "peak_rss_bytes": 4648960
+            },
+            {
+              "wall_s": 0.194196945,
+              "cpu_user_s": 0.053098,
+              "cpu_sys_s": 0.690278,
+              "peak_rss_bytes": 4653056
+            },
+            {
+              "wall_s": 0.194370569,
+              "cpu_user_s": 0.054813,
+              "cpu_sys_s": 0.689651,
+              "peak_rss_bytes": 4841472
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "allocation_failures": {},
+      "commands": {
+        "kujo": [
+          "/home/runner/work/_temp/native-find-bundle/kujo",
+          "find",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "kujo_fd": [
+          "/home/runner/work/_temp/native-find-bundle/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/home/runner/work/_temp/native-find-bundle/upstream/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "bfd": [
+          "/home/runner/work/_temp/native-find-bundle/upstream/bfd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "baseline_kujo": [
+          "/home/runner/work/_temp/native-find-bundle/monolithic-kujo",
+          "find",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "baseline_kujo_fd": [
+          "/home/runner/work/_temp/native-find-bundle/monolithic-fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "generated-1000000",
+      "path": "/home/runner/work/_temp/native-find-bundle/million",
+      "threads": 8,
+      "workload": "extension",
+      "results": {
+        "kujo": {
+          "median": {
+            "wall_s": 0.180674036,
+            "cpu_user_s": 0.059991,
+            "cpu_sys_s": 0.651789,
+            "peak_rss_bytes": 4050944,
+            "results_per_second": 1106965.9173385599
+          },
+          "samples": [
+            {
+              "wall_s": 0.180626805,
+              "cpu_user_s": 0.075831,
+              "cpu_sys_s": 0.637586,
+              "peak_rss_bytes": 4050944
+            },
+            {
+              "wall_s": 0.180674036,
+              "cpu_user_s": 0.059888,
+              "cpu_sys_s": 0.651789,
+              "peak_rss_bytes": 4067328
+            },
+            {
+              "wall_s": 0.180505398,
+              "cpu_user_s": 0.057017,
+              "cpu_sys_s": 0.655195,
+              "peak_rss_bytes": 3866624
+            },
+            {
+              "wall_s": 0.181733383,
+              "cpu_user_s": 0.059991,
+              "cpu_sys_s": 0.652904,
+              "peak_rss_bytes": 3870720
+            },
+            {
+              "wall_s": 0.180846202,
+              "cpu_user_s": 0.06923,
+              "cpu_sys_s": 0.643141,
+              "peak_rss_bytes": 4128768
+            }
+          ],
+          "output": [
+            200000,
+            "71ca3a27f22d24e9b0fc9434d24f8f45ae77d42a30296a86a4c72d7741adfc91"
+          ],
+          "allocation_probe": null
+        },
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.182109195,
+            "cpu_user_s": 0.056976,
+            "cpu_sys_s": 0.654735,
+            "peak_rss_bytes": 3928064,
+            "results_per_second": 1098242.18376233
+          },
+          "samples": [
+            {
+              "wall_s": 0.182768616,
+              "cpu_user_s": 0.055713,
+              "cpu_sys_s": 0.655628,
+              "peak_rss_bytes": 3936256
+            },
+            {
+              "wall_s": 0.182109195,
+              "cpu_user_s": 0.056976,
+              "cpu_sys_s": 0.654735,
+              "peak_rss_bytes": 4030464
+            },
+            {
+              "wall_s": 0.180510691,
+              "cpu_user_s": 0.060975,
+              "cpu_sys_s": 0.650742,
+              "peak_rss_bytes": 3858432
+            },
+            {
+              "wall_s": 0.18041885,
+              "cpu_user_s": 0.060041,
+              "cpu_sys_s": 0.651447,
+              "peak_rss_bytes": 3928064
+            },
+            {
+              "wall_s": 0.182316174,
+              "cpu_user_s": 0.052956,
+              "cpu_sys_s": 0.657461,
+              "peak_rss_bytes": 3874816
+            }
+          ],
+          "output": [
+            200000,
+            "71ca3a27f22d24e9b0fc9434d24f8f45ae77d42a30296a86a4c72d7741adfc91"
+          ],
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.310572536,
+            "cpu_user_s": 0.494458,
+            "cpu_sys_s": 0.727553,
+            "peak_rss_bytes": 16883712,
+            "results_per_second": 643971.9447697719
+          },
+          "samples": [
+            {
+              "wall_s": 0.310572536,
+              "cpu_user_s": 0.461247,
+              "cpu_sys_s": 0.746017,
+              "peak_rss_bytes": 17276928
+            },
+            {
+              "wall_s": 0.310322688,
+              "cpu_user_s": 0.504747,
+              "cpu_sys_s": 0.706046,
+              "peak_rss_bytes": 16756736
+            },
+            {
+              "wall_s": 0.311404563,
+              "cpu_user_s": 0.494696,
+              "cpu_sys_s": 0.727553,
+              "peak_rss_bytes": 17801216
+            },
+            {
+              "wall_s": 0.30763297,
+              "cpu_user_s": 0.494458,
+              "cpu_sys_s": 0.708656,
+              "peak_rss_bytes": 16424960
+            },
+            {
+              "wall_s": 0.311029369,
+              "cpu_user_s": 0.482823,
+              "cpu_sys_s": 0.733251,
+              "peak_rss_bytes": 16883712
+            }
+          ],
+          "output": [
+            200000,
+            "71ca3a27f22d24e9b0fc9434d24f8f45ae77d42a30296a86a4c72d7741adfc91"
+          ],
+          "allocation_probe": null
+        },
+        "bfd": {
+          "median": {
+            "wall_s": 0.1978155,
+            "cpu_user_s": 0.132221,
+            "cpu_sys_s": 0.643125,
+            "peak_rss_bytes": 9179136,
+            "results_per_second": 1011043.1184613946
+          },
+          "samples": [
+            {
+              "wall_s": 0.1978155,
+              "cpu_user_s": 0.141773,
+              "cpu_sys_s": 0.634983,
+              "peak_rss_bytes": 8560640
+            },
+            {
+              "wall_s": 0.197347629,
+              "cpu_user_s": 0.132221,
+              "cpu_sys_s": 0.643079,
+              "peak_rss_bytes": 9322496
+            },
+            {
+              "wall_s": 0.203729834,
+              "cpu_user_s": 0.107614,
+              "cpu_sys_s": 0.670597,
+              "peak_rss_bytes": 8654848
+            },
+            {
+              "wall_s": 0.197990195,
+              "cpu_user_s": 0.134026,
+              "cpu_sys_s": 0.643125,
+              "peak_rss_bytes": 9469952
+            },
+            {
+              "wall_s": 0.197793604,
+              "cpu_user_s": 0.108639,
+              "cpu_sys_s": 0.666926,
+              "peak_rss_bytes": 9179136
+            }
+          ],
+          "output": [
+            200000,
+            "71ca3a27f22d24e9b0fc9434d24f8f45ae77d42a30296a86a4c72d7741adfc91"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo": {
+          "median": {
+            "wall_s": 0.18212979,
+            "cpu_user_s": 0.057829,
+            "cpu_sys_s": 0.656064,
+            "peak_rss_bytes": 9027584,
+            "results_per_second": 1098117.9959632084
+          },
+          "samples": [
+            {
+              "wall_s": 0.182323161,
+              "cpu_user_s": 0.053054,
+              "cpu_sys_s": 0.661676,
+              "peak_rss_bytes": 8970240
+            },
+            {
+              "wall_s": 0.18212979,
+              "cpu_user_s": 0.062379,
+              "cpu_sys_s": 0.65197,
+              "peak_rss_bytes": 8765440
+            },
+            {
+              "wall_s": 0.181988249,
+              "cpu_user_s": 0.057829,
+              "cpu_sys_s": 0.656064,
+              "peak_rss_bytes": 9150464
+            },
+            {
+              "wall_s": 0.182509976,
+              "cpu_user_s": 0.067201,
+              "cpu_sys_s": 0.646943,
+              "peak_rss_bytes": 9064448
+            },
+            {
+              "wall_s": 0.181829984,
+              "cpu_user_s": 0.05494,
+              "cpu_sys_s": 0.65829,
+              "peak_rss_bytes": 9027584
+            }
+          ],
+          "output": [
+            200000,
+            "71ca3a27f22d24e9b0fc9434d24f8f45ae77d42a30296a86a4c72d7741adfc91"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo_fd": {
+          "median": {
+            "wall_s": 0.181664934,
+            "cpu_user_s": 0.048855,
+            "cpu_sys_s": 0.665031,
+            "peak_rss_bytes": 4677632,
+            "results_per_second": 1100927.9314190596
+          },
+          "samples": [
+            {
+              "wall_s": 0.181839667,
+              "cpu_user_s": 0.048855,
+              "cpu_sys_s": 0.665031,
+              "peak_rss_bytes": 4587520
+            },
+            {
+              "wall_s": 0.18305388,
+              "cpu_user_s": 0.049975,
+              "cpu_sys_s": 0.66367,
+              "peak_rss_bytes": 4677632
+            },
+            {
+              "wall_s": 0.180623103,
+              "cpu_user_s": 0.045059,
+              "cpu_sys_s": 0.667876,
+              "peak_rss_bytes": 4616192
+            },
+            {
+              "wall_s": 0.181664934,
+              "cpu_user_s": 0.047199,
+              "cpu_sys_s": 0.665815,
+              "peak_rss_bytes": 4898816
+            },
+            {
+              "wall_s": 0.180849833,
+              "cpu_user_s": 0.054332,
+              "cpu_sys_s": 0.658024,
+              "peak_rss_bytes": 4833280
+            }
+          ],
+          "output": [
+            200000,
+            "71ca3a27f22d24e9b0fc9434d24f8f45ae77d42a30296a86a4c72d7741adfc91"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "allocation_failures": {},
+      "commands": {
+        "kujo": [
+          "/home/runner/work/_temp/native-find-bundle/kujo",
+          "find",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "kujo_fd": [
+          "/home/runner/work/_temp/native-find-bundle/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/home/runner/work/_temp/native-find-bundle/upstream/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "bfd": [
+          "/home/runner/work/_temp/native-find-bundle/upstream/bfd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "baseline_kujo": [
+          "/home/runner/work/_temp/native-find-bundle/monolithic-kujo",
+          "find",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "baseline_kujo_fd": [
+          "/home/runner/work/_temp/native-find-bundle/monolithic-fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "generated-1000000",
+      "path": "/home/runner/work/_temp/native-find-bundle/million",
+      "threads": 8,
+      "workload": "traversal-only",
+      "results": {
+        "kujo": {
+          "median": {
+            "wall_s": 0.173776043,
+            "cpu_user_s": 0.038945,
+            "cpu_sys_s": 0.648989,
+            "peak_rss_bytes": 3252224,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.173776043,
+              "cpu_user_s": 0.032912,
+              "cpu_sys_s": 0.65625,
+              "peak_rss_bytes": 3354624
+            },
+            {
+              "wall_s": 0.174085403,
+              "cpu_user_s": 0.050082,
+              "cpu_sys_s": 0.638045,
+              "peak_rss_bytes": 3227648
+            },
+            {
+              "wall_s": 0.174881212,
+              "cpu_user_s": 0.038945,
+              "cpu_sys_s": 0.649084,
+              "peak_rss_bytes": 3284992
+            },
+            {
+              "wall_s": 0.173031116,
+              "cpu_user_s": 0.038888,
+              "cpu_sys_s": 0.648136,
+              "peak_rss_bytes": 3219456
+            },
+            {
+              "wall_s": 0.173667761,
+              "cpu_user_s": 0.039937,
+              "cpu_sys_s": 0.648989,
+              "peak_rss_bytes": 3252224
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        },
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.173360413,
+            "cpu_user_s": 0.044863,
+            "cpu_sys_s": 0.642053,
+            "peak_rss_bytes": 3194880,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.173298899,
+              "cpu_user_s": 0.034014,
+              "cpu_sys_s": 0.654278,
+              "peak_rss_bytes": 3231744
+            },
+            {
+              "wall_s": 0.173269574,
+              "cpu_user_s": 0.048912,
+              "cpu_sys_s": 0.638862,
+              "peak_rss_bytes": 3223552
+            },
+            {
+              "wall_s": 0.173585927,
+              "cpu_user_s": 0.043942,
+              "cpu_sys_s": 0.644159,
+              "peak_rss_bytes": 3153920
+            },
+            {
+              "wall_s": 0.173360413,
+              "cpu_user_s": 0.044863,
+              "cpu_sys_s": 0.642053,
+              "peak_rss_bytes": 3121152
+            },
+            {
+              "wall_s": 0.175764754,
+              "cpu_user_s": 0.047191,
+              "cpu_sys_s": 0.64161,
+              "peak_rss_bytes": 3194880
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.272508612,
+            "cpu_user_s": 0.39215,
+            "cpu_sys_s": 0.679528,
+            "peak_rss_bytes": 13512704,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.272508612,
+              "cpu_user_s": 0.39215,
+              "cpu_sys_s": 0.679528,
+              "peak_rss_bytes": 13512704
+            },
+            {
+              "wall_s": 0.274629133,
+              "cpu_user_s": 0.388629,
+              "cpu_sys_s": 0.683106,
+              "peak_rss_bytes": 13869056
+            },
+            {
+              "wall_s": 0.271463275,
+              "cpu_user_s": 0.392724,
+              "cpu_sys_s": 0.676525,
+              "peak_rss_bytes": 11902976
+            },
+            {
+              "wall_s": 0.27039965,
+              "cpu_user_s": 0.380901,
+              "cpu_sys_s": 0.686821,
+              "peak_rss_bytes": 12165120
+            },
+            {
+              "wall_s": 0.273077765,
+              "cpu_user_s": 0.397271,
+              "cpu_sys_s": 0.677756,
+              "peak_rss_bytes": 16621568
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        },
+        "bfd": {
+          "median": {
+            "wall_s": 0.19983791,
+            "cpu_user_s": 0.11957,
+            "cpu_sys_s": 0.664614,
+            "peak_rss_bytes": 8507392,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.199131149,
+              "cpu_user_s": 0.140365,
+              "cpu_sys_s": 0.645083,
+              "peak_rss_bytes": 8830976
+            },
+            {
+              "wall_s": 0.198244571,
+              "cpu_user_s": 0.11957,
+              "cpu_sys_s": 0.664614,
+              "peak_rss_bytes": 7606272
+            },
+            {
+              "wall_s": 0.200830511,
+              "cpu_user_s": 0.16505,
+              "cpu_sys_s": 0.62019,
+              "peak_rss_bytes": 8806400
+            },
+            {
+              "wall_s": 0.201951469,
+              "cpu_user_s": 0.113899,
+              "cpu_sys_s": 0.672405,
+              "peak_rss_bytes": 7692288
+            },
+            {
+              "wall_s": 0.19983791,
+              "cpu_user_s": 0.097972,
+              "cpu_sys_s": 0.688804,
+              "peak_rss_bytes": 8507392
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo": {
+          "median": {
+            "wall_s": 0.175202294,
+            "cpu_user_s": 0.050154,
+            "cpu_sys_s": 0.640118,
+            "peak_rss_bytes": 8458240,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.177201297,
+              "cpu_user_s": 0.055708,
+              "cpu_sys_s": 0.632694,
+              "peak_rss_bytes": 8351744
+            },
+            {
+              "wall_s": 0.180173241,
+              "cpu_user_s": 0.040985,
+              "cpu_sys_s": 0.649775,
+              "peak_rss_bytes": 8458240
+            },
+            {
+              "wall_s": 0.17484271,
+              "cpu_user_s": 0.050154,
+              "cpu_sys_s": 0.639972,
+              "peak_rss_bytes": 8495104
+            },
+            {
+              "wall_s": 0.175202294,
+              "cpu_user_s": 0.051089,
+              "cpu_sys_s": 0.640118,
+              "peak_rss_bytes": 8179712
+            },
+            {
+              "wall_s": 0.174959828,
+              "cpu_user_s": 0.042995,
+              "cpu_sys_s": 0.646924,
+              "peak_rss_bytes": 8531968
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo_fd": {
+          "median": {
+            "wall_s": 0.174062769,
+            "cpu_user_s": 0.042954,
+            "cpu_sys_s": 0.644317,
+            "peak_rss_bytes": 4292608,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.173492652,
+              "cpu_user_s": 0.039957,
+              "cpu_sys_s": 0.647307,
+              "peak_rss_bytes": 4292608
+            },
+            {
+              "wall_s": 0.173436928,
+              "cpu_user_s": 0.042954,
+              "cpu_sys_s": 0.644317,
+              "peak_rss_bytes": 4341760
+            },
+            {
+              "wall_s": 0.174349637,
+              "cpu_user_s": 0.047908,
+              "cpu_sys_s": 0.640782,
+              "peak_rss_bytes": 4259840
+            },
+            {
+              "wall_s": 0.174611418,
+              "cpu_user_s": 0.035991,
+              "cpu_sys_s": 0.65384,
+              "peak_rss_bytes": 4399104
+            },
+            {
+              "wall_s": 0.174062769,
+              "cpu_user_s": 0.046931,
+              "cpu_sys_s": 0.643057,
+              "peak_rss_bytes": 4214784
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "allocation_failures": {},
+      "commands": {
+        "kujo": [
+          "/home/runner/work/_temp/native-find-bundle/kujo",
+          "find",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "kujo_fd": [
+          "/home/runner/work/_temp/native-find-bundle/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/home/runner/work/_temp/native-find-bundle/upstream/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "bfd": [
+          "/home/runner/work/_temp/native-find-bundle/upstream/bfd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "baseline_kujo": [
+          "/home/runner/work/_temp/native-find-bundle/monolithic-kujo",
+          "find",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "baseline_kujo_fd": [
+          "/home/runner/work/_temp/native-find-bundle/monolithic-fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ]
+      }
+    }
+  ],
+  "complete": true
+}
