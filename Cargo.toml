@@ -189,6 +189,8 @@ regex-syntax = { path = "vendor/regex-syntax-0.8.11" }
 # Defer tracing callsite metadata until the callsite is used.
 tracing = { path = "vendor/tracing-0.1.44" }
 tracing-core = { path = "vendor/tracing-core-0.1.36" }
+# Keep OpenSSL's builtin object database free of loader relocations.
+openssl-src = { path = "vendor/openssl-src-300.6.1+3.6.3" }
 
 [dev-dependencies]
 criterion = "0.5"

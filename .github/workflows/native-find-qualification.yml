@@ -36,6 +36,8 @@ on:
       - 'vendor/tracing-*/**'
       - 'vendor/tracing-core-*/**'
       - 'tests/tracing_metadata.rs'
+      - 'vendor/openssl-src-*/**'
+      - 'tests/openssl_oid_compatibility.c'
 
 permissions:
   contents: read
@@ -151,6 +153,19 @@ jobs:
           cmp "$candidate" target/release/kujo
           python3 scripts/native_find_relocations.py target/release/kujo "$map" \
             --output qualification/relocation-profile.json
+      - name: Compare packed OpenSSL object identifiers with the upstream table
+        shell: bash
+        run: |
+          shopt -s nullglob
+          libs=(target/release/build/openssl-sys-*/out/openssl-build/install/*/libcrypto.a)
+          sources=(target/release/build/openssl-src-*/out/openssl-src-*/openssl/crypto/objects)
+          test "${#libs[@]}" -eq 1
+          test "${#sources[@]}" -eq 1
+          include="$(dirname "$(dirname "${libs[0]}")")/include"
+          cc -std=c11 -O2 -Wall -Wextra -Wno-missing-field-initializers \
+            -I "$include" -I "${sources[0]}" tests/openssl_oid_compatibility.c \
+            "${libs[0]}" -ldl -pthread -lm -o "$RUNNER_TEMP/kujo-oid-compatibility"
+          "$RUNNER_TEMP/kujo-oid-compatibility" | tee qualification/openssl-oid-runtime.log
       - name: Verify ZIP compatibility with the release compression backend
         if: ${{ env.FIND_BUILD_FEATURES == 'release' }}
         shell: bash
