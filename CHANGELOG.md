@@ -6,7 +6,7 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
-- Store Unicode simple case folding data in compact static arrays while preserving every mapping.
+- Store Unicode simple case folding and property alias data in compact static arrays while preserving every mapping.
 - Look up HTML named entities directly in compact static data without per-key pointers or first-use allocation.
 - Avoid locked atomic increments for visit budgets when discovery has a single traversal producer.
 - Share immutable `std.find` result type labels across entries. On Linux, size-only CLI discovery can request just the size of known leaves relative to their open parent directory.

@@ -1528,3 +1528,11 @@ produced identical parser output for four representative Unicode regexes.
 The packed version took 950.545 ms versus 1,012.730 ms for 4,000
 compilations in 17 paired rounds. The probe executable shrank by 306,608
 bytes. These numbers cover regex compilation only.
+
+Packing the generated Unicode property aliases removes another set of
+per-string relocations from the regex parser. All 149 regex-syntax unit
+tests passed, including equality for every upstream property name and
+alias. The isolated case-fold-only and alias-inclusive builds produced
+identical parser output. Their 4,000-compilation medians in the same
+17-round Intel macOS comparison were 493.470 and 490.464 ms. The upstream
+build took 514.284 ms. These component timings do not establish a CLI win.

@@ -577,7 +577,32 @@ pub fn is_word_character(c: char) -> Result<bool, UnicodeWordError> {
 /// The first element of each tuple is a normalized property value while the
 /// second element of each tuple is the corresponding canonical property
 /// value.
-type PropertyValues = &'static [(&'static str, &'static str)];
+#[derive(Clone, Copy)]
+struct NameSpan {
+    start: u16,
+    end: u16,
+}
+
+impl NameSpan {
+    fn bytes(self, names: &[u8]) -> &[u8] {
+        &names[usize::from(self.start)..usize::from(self.end)]
+    }
+}
+
+struct PropertyValues {
+    names: &'static [u8],
+    aliases: &'static [(NameSpan, NameSpan)],
+}
+
+#[cfg(any(
+    feature = "unicode-age",
+    feature = "unicode-bool",
+    feature = "unicode-gencat",
+    feature = "unicode-perl",
+    feature = "unicode-script",
+    feature = "unicode-segment",
+))]
+mod packed_aliases;
 
 fn canonical_gencat(
     normalized_value: &str,
@@ -632,12 +657,7 @@ fn canonical_prop(
         feature = "unicode-segment",
     ))]
     fn imp(name: &str) -> Result<Option<&'static str>, Error> {
-        use crate::unicode_tables::property_names::PROPERTY_NAMES;
-
-        Ok(PROPERTY_NAMES
-            .binary_search_by_key(&name, |&(n, _)| n)
-            .ok()
-            .map(|i| PROPERTY_NAMES[i].1))
+        Ok(canonical_value(packed_aliases::property_names(), name))
     }
 
     imp(normalized_name)
@@ -657,9 +677,15 @@ fn canonical_value(
     vals: PropertyValues,
     normalized_value: &str,
 ) -> Option<&'static str> {
-    vals.binary_search_by_key(&normalized_value, |&(n, _)| n)
+    vals.aliases
+        .binary_search_by(|&(name, _)| {
+            name.bytes(vals.names).cmp(normalized_value.as_bytes())
+        })
         .ok()
-        .map(|i| vals[i].1)
+        .map(|i| {
+            core::str::from_utf8(vals.aliases[i].1.bytes(vals.names))
+                .expect("Unicode property names are generated from UTF-8 strings")
+        })
 }
 
 /// Return the table of property values for the given property name.
@@ -689,12 +715,7 @@ fn property_values(
         feature = "unicode-segment",
     ))]
     fn imp(name: &'static str) -> Result<Option<PropertyValues>, Error> {
-        use crate::unicode_tables::property_values::PROPERTY_VALUES;
-
-        Ok(PROPERTY_VALUES
-            .binary_search_by_key(&name, |&(n, _)| n)
-            .ok()
-            .map(|i| PROPERTY_VALUES[i].1))
+        Ok(packed_aliases::property_values(name))
     }
 
     imp(canonical_property_name)
