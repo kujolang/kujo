@@ -1032,6 +1032,67 @@ fn search_file(
     let terminator = if config.null_data { 0 } else { b'\n' };
     let binary = !config.text && !config.null_data;
     let convert_binary = binary && (file.explicit || config.binary);
+    let existence_only = config.quiet && !config.stats && config.output != Output::Json
+        || matches!(config.output, Output::FilesWithMatches | Output::FilesWithoutMatch);
+    let needs_matches = matches!(config.output, Output::Json | Output::CountMatches)
+        || config.stats
+        || format.color
+        || config.column
+        || config.vimgrep
+        || config.only_matching
+        || config.replace.is_some()
+        || config.max_columns.is_some();
+    let literal_existence = if existence_only
+        && !needs_matches
+        && !convert_binary
+        && !config.invert
+        && !config.null_data
+        && !config.crlf
+        && !config.stop_on_nonmatch
+        && !config.passthru
+    {
+        matcher.short_literal()
+    } else {
+        None
+    };
+    if let Some(finder) = literal_existence {
+        let scanned = input::with_cli_reader(
+            &mut source,
+            config.encoding.as_deref(),
+            config.max_bytes,
+            false,
+            |reader| scan_literal_existence(reader, finder, binary),
+        );
+        if input::termination_status().is_some() {
+            return Ok(Outcome::default());
+        }
+        let scanned = match scanned {
+            Ok(scanned) => scanned,
+            Err(error)
+                if error.get_ref().is_some_and(|cause| cause.is::<input::TransformError>()) =>
+            {
+                return Ok(failed_transform(error, false));
+            }
+            Err(error) => return Err(error),
+        };
+        let found = if config.output == Output::FilesWithoutMatch {
+            scanned.matched_lines == 0 && scanned.binary_offset.is_none()
+        } else {
+            scanned.matched_lines != 0
+        };
+        let printed = found && !config.quiet;
+        if printed {
+            write_path(out, file, config, format.color)?;
+        }
+        let completion = source.finish();
+        if input::termination_status().is_some() {
+            return Ok(Outcome::default());
+        }
+        if let Err(error) = completion {
+            return Ok(failed_transform(error, printed));
+        }
+        return Ok(Outcome { found, printed, ..Outcome::default() });
+    }
     let preserve_binary_layout = convert_binary
         && config.output == Output::Json
         && (mapped_layout || matcher.may_match_across_records());
@@ -1044,8 +1105,6 @@ fn search_file(
         input::BinaryRecords::AsText
     };
     let counts_only = !matches!(config.output, Output::Normal | Output::Json);
-    let existence_only = config.quiet && !config.stats && config.output != Output::Json
-        || matches!(config.output, Output::FilesWithMatches | Output::FilesWithoutMatch);
     let options = ScanOptions {
         invert: config.invert,
         terminator,
@@ -1090,14 +1149,6 @@ fn search_file(
     let mut matched_records = 0;
     let mut last_match_end = 0;
     let mut seen_selected = false;
-    let needs_matches = matches!(config.output, Output::Json | Output::CountMatches)
-        || config.stats
-        || format.color
-        || config.column
-        || config.vimgrep
-        || config.only_matching
-        || config.replace.is_some()
-        || config.max_columns.is_some();
     // This output only needs the selected record, not its match spans or
     // context. Keep the generic visitor for modes that report either.
     let plain_output = config.output == Output::Normal
@@ -1113,28 +1164,12 @@ fn search_file(
         && !config.trim
         && !format.heading
         && !format.line_buffered;
-    let literal_existence = if existence_only
-        && !needs_matches
-        && !convert_binary
-        && !config.invert
-        && !config.null_data
-        && !config.crlf
-        && !config.stop_on_nonmatch
-        && !config.passthru
-    {
-        matcher.short_literal()
-    } else {
-        None
-    };
     let scanned = input::with_cli_reader(
         &mut source,
         config.encoding.as_deref(),
         config.max_bytes,
         convert_binary,
         |reader| {
-            if let Some(finder) = literal_existence {
-                return scan_literal_existence(reader, finder, options.skip_binary);
-            }
             let reader = input::BinaryReader::new(reader, binary_records, &binary_offset);
             if plain_output {
                 use std::ops::ControlFlow::{Break, Continue};
@@ -1265,7 +1300,7 @@ fn search_file(
         }
         Err(error) => return Err(error),
     };
-    if literal_existence.is_some() || counts_only && !existence_only && !config.passthru {
+    if counts_only && !existence_only && !config.passthru {
         matched_lines = scanned.matched_lines;
         matches = scanned.matches;
     }

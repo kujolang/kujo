@@ -1010,9 +1010,22 @@ pub(super) fn scan_literal_existence(
             stats.matched_lines = u64::from(partial_match);
             return Ok(stats);
         }
+        let start = if skip_binary && trailing == 0 && !partial_match {
+            // No overlap to finish. One scan can reject chunks containing
+            // neither a binary marker nor the start of the literal.
+            let Some(start) = memchr::memchr2(0, finder.needle()[0], bytes) else {
+                stats.bytes += bytes.len() as u64;
+                let length = bytes.len();
+                reader.consume(length);
+                continue;
+            };
+            start
+        } else {
+            0
+        };
         if skip_binary {
-            if let Some(index) = memchr(0, bytes) {
-                stats.binary_offset = Some(stats.bytes + index as u64);
+            if let Some(index) = memchr(0, &bytes[start..]) {
+                stats.binary_offset = Some(stats.bytes + (start + index) as u64);
                 return Ok(stats);
             }
         }
@@ -1021,7 +1034,11 @@ pub(super) fn scan_literal_existence(
             overlap[trailing..trailing + head].copy_from_slice(&bytes[..head]);
             partial_match |= finder.find(&overlap[..trailing + head]).is_some();
         }
-        let search_from = if partial_match { Some(0) } else { finder.find(bytes) };
+        let search_from = if partial_match {
+            Some(0)
+        } else {
+            finder.find(&bytes[start..]).map(|hit| start + hit)
+        };
         if let Some(start) = search_from {
             if let Some(end) = memchr(b'\n', &bytes[start..]) {
                 stats.matched_lines = 1;
@@ -1053,11 +1070,29 @@ fn scan_lines<const COLLECT_SPANS: bool, const TRACK_LINE_NUMBERS: bool, const C
     mut visitor: impl FnMut(Record<'_>) -> io::Result<ControlFlow<()>>,
     max_run_len: usize,
 ) -> io::Result<ScanStats> {
-    let classify = |bytes: &[u8], spans: &mut Vec<_>| -> io::Result<bool> {
+    let literal = match &matcher.engine {
+        Engine::Literals { matcher: LiteralFinder::Single(finder), .. } if !COLLECT_SPANS => {
+            Some(finder)
+        }
+        _ => None,
+    };
+    let mut previous_column = None;
+    let mut classify = |bytes: &[u8], spans: &mut Vec<_>| -> io::Result<bool> {
         let bytes = content(bytes, options);
         if COLLECT_SPANS {
             matcher.matches(bytes, spans, options.max_submatches_per_record)?;
             Ok(!spans.is_empty())
+        } else if let Some(finder) = literal {
+            let needle = finder.needle();
+            // Adjacent matching records often repeat the literal at the
+            // same column. A miss still uses the complete substring search.
+            if previous_column
+                .is_some_and(|start| bytes.get(start..start + needle.len()) == Some(needle))
+            {
+                return Ok(true);
+            }
+            previous_column = finder.find(bytes);
+            Ok(previous_column.is_some())
         } else {
             Ok(matcher.line_matches(bytes))
         }
