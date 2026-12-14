@@ -1812,6 +1812,10 @@ impl WalkParallel {
         // `builder.build()` panics, we want that to happen and
         // propagate before we actually start to run any of the
         // workers.
+        #[cfg(target_os = "linux")]
+        let notify_batch = if threads > 1 && self.streaming && self.leaf_parts { 4 } else { 1 };
+        #[cfg(not(target_os = "linux"))]
+        let notify_batch = 1;
         let mut workers: Vec<_> = stacks
             .into_iter()
             .map(|stack| Worker {
@@ -1821,6 +1825,8 @@ impl WalkParallel {
                 visitor: builder.build(),
                 stack,
                 wake: wake.clone(),
+                pending_notifications: 0,
+                notify_batch,
                 max_depth: self.max_depth,
                 min_depth: self.min_depth,
                 max_filesize: self.max_filesize,
@@ -2169,6 +2175,10 @@ struct Worker<'s> {
     stack: WorkerStack,
     /// Coordinates sleeping workers and traversal completion.
     wake: Arc<WorkerWake>,
+    /// Number of submissions since the last wakeup.
+    pending_notifications: usize,
+    /// Notify a peer after this many submissions, or at the end of a directory.
+    notify_batch: usize,
     /// The maximum depth of directories to descend. A value of `0` means no
     /// descension at all.
     max_depth: Option<usize>,
@@ -2239,6 +2249,8 @@ impl<'s> Worker<'s> {
             }
             if state.is_quit() {
                 self.quit_now();
+            } else if self.notify_batch > 1 {
+                self.notify_pending();
             }
         }
     }
@@ -2857,7 +2869,9 @@ impl<'s> Worker<'s> {
                 .unwrap_or_else(PoisonError::into_inner);
         };
         let was_idle = self.wake.idle_count.fetch_sub(1, AtomicOrdering::AcqRel);
-        if result.is_some() && was_idle > 1 {
+        if result.is_some() && was_idle > 1
+            && (self.notify_batch == 1 || self.stack.len() != 0)
+        {
             // A batch steal may have made more work available here.
             self.wake.available.notify_one();
         }
@@ -2871,12 +2885,24 @@ impl<'s> Worker<'s> {
 
     fn send(&mut self, work: Work) {
         self.stack.push(work);
-        // The read-modify-write publishes the push to a worker that marks
+        if self.wake.threads == 1 {
+            return;
+        }
+        self.pending_notifications += 1;
+        if self.pending_notifications >= self.notify_batch {
+            self.notify_pending();
+        }
+    }
+
+    fn notify_pending(&mut self) {
+        if self.pending_notifications == 0 {
+            return;
+        }
+        self.pending_notifications = 0;
+        // The read-modify-write publishes the pushes to a worker that marks
         // itself idle afterward. If a worker is already idle, acquiring the
         // lock prevents a notification between its queue check and sleep.
-        if self.wake.threads > 1
-            && self.wake.idle_count.fetch_or(0, AtomicOrdering::AcqRel) != 0
-        {
+        if self.wake.idle_count.fetch_or(0, AtomicOrdering::AcqRel) != 0 {
             let _idle = self.wake.lock();
             if self.wake.idle_count.load(AtomicOrdering::Relaxed) != 0 {
                 self.wake.available.notify_one();
@@ -3097,7 +3123,9 @@ mod tests {
         let transitions = [(true, true), (false, true)]
             .into_iter()
             .chain(std::iter::repeat_n((true, false), 16));
-        for (publish, wait_until_idle) in transitions {
+        for (notify_batch, publish, wait_until_idle) in [1, 4].into_iter().flat_map(|batch| {
+            transitions.clone().map(move |(publish, wait)| (batch, publish, wait))
+        }) {
             let wake = Arc::new(WorkerWake::new(2));
             let make_worker = |stack| Worker {
                 ignore_path: Default::default(),
@@ -3108,6 +3136,8 @@ mod tests {
                 }),
                 stack: super::WorkerStack::Parallel(stack),
                 wake: wake.clone(),
+                pending_notifications: 0,
+                notify_batch,
                 max_depth: None,
                 min_depth: None,
                 max_filesize: None,
@@ -3152,6 +3182,7 @@ mod tests {
                         ignore: IgnoreBuilder::new().build(),
                         root_device: None,
                     });
+                    producer.notify_pending();
                 } else {
                     producer.quit_now();
                 }
