@@ -1359,7 +1359,8 @@ fn prepare_ambient(
         globs: options.exclusions.iter().map(|glob| (format!("!{glob}"), false)).collect(),
         ..WalkOptions::default()
     };
-    let (mut builder, _) = prepare_walk_for(
+    // Find filters entry kinds and extensions without grep's named type catalog.
+    let mut builder = prepare_walk_for(
         &options.roots,
         &walk,
         ".fdignore",
