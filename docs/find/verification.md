@@ -817,9 +817,9 @@ output for help, grep, VM and interpreter commands and matching grep
 failure statuses. The [13-sample run](evidence/blood-parity/sibling-runtime/local-runtime-probe.json)
 measured ordinary, embedded and sibling `kujo run --help` at 7.83, 50.46
 and 9.71 ms respectively. The corresponding medians for native grep were
-7.35, 11.61 and 5.10 ms. This prototype measured runtime dispatch and
-does not count toward the Blood gate. The experimental workflow includes
-the companion libraries in its checksum and size manifests.
+7.35, 11.61 and 5.10 ms. The Blood gate uses the hosted discovery runs.
+The experimental workflow includes the companion libraries in its
+checksum and size manifests.
 
 The [hosted sibling run](evidence/blood-parity/sibling-runtime/hosted/)
 passed 192 fd comparisons and verified both runtimes, native grep, launch
@@ -868,7 +868,8 @@ and reduced allocation requests from 3,668 to 1,756. With eight workers,
 it took 10.66 ms, down from 12.45 ms. Blood v3 still took 5.07 and
 7.62 ms. Measurements outside Git or with ignores disabled were mixed.
 The shared walker passed 222 unit tests and the probe passed 96 fd
-comparisons.
+comparisons. [Intel macOS](evidence/blood-parity/git-config-prefilter/macos-runtime.txt)
+passed 18 Find contracts, including both confinement race tests.
 
 ### Profile-guided code generation
 
