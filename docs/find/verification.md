@@ -1645,3 +1645,13 @@ Blood. The byte-verified language workload improved from 10.831 to 10.058
 ms in the VM and from 11.351 to 10.978 ms in the interpreter. Both matrices,
 all 192 fd comparisons and the Windows runtime contracts verified. Both
 strict speed gates failed. [Hosted alias trial](https://github.com/kujolang/kujo/actions/runs/49330337568).
+
+The [startup pass RunLedger](evidence/ordinary-runtime/factory-startup/runledger.json)
+
+records partial qualification and binds the raw evidence to the archived
+
+revision. The [strict Spec check](evidence/ordinary-runtime/factory-startup/spec.json)
+
+and [ShipCheck gate](evidence/ordinary-runtime/factory-startup/shipcheck.json)
+
+passed. ShipCheck reported four warnings.
