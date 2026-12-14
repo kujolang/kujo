@@ -183,6 +183,8 @@ tiny_http = { path = "vendor/tiny_http-0.12.0" }
 hyphenation = { path = "vendor/hyphenation-0.8.4" }
 # Keep the HTML entity table in read-only packed data until parsing needs it.
 web_atoms = { path = "vendor/web_atoms-0.2.6" }
+# Store Unicode simple case folding keys as offsets into static data.
+regex-syntax = { path = "vendor/regex-syntax-0.8.11" }
 
 [dev-dependencies]
 criterion = "0.5"
