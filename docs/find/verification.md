@@ -1493,7 +1493,7 @@ input object. Likely Rust source locations are labeled as estimates.
 
 | Priority | Observed cost | Source change and check |
 | --- | --- | --- |
-| P1 | Legacy Linux Kujo contains 9,853 pointer relocations for HTML entity keys. | Keep the same upstream entity names, values and PHF ordering in compact static data. Initialize the ordinary map on first use and exercise every entity and prefix plus the language tokenizer. |
+| P1 | Legacy Linux Kujo contains 9,853 pointer relocations for HTML entity keys. | Keep the same upstream entity names, values and PHF ordering in compact static data. Exercise direct lookup and PHF indexing for every entity and prefix, and verify the language tokenizer. |
 | P1 | The legacy binary also carries a 2,938-entry Unicode simple case folding table with per-key pointers. It is linked by both native commands. | Keep the original generated Unicode data and use compile-time offsets into a shared scalar array. Compare every folded mapping and run the upstream regex-syntax tests. |
 | P2 | Size-only Linux discovery asks for the full metadata structure, and each `std.find` result constructs its own runtime type string. | Request the size relative to the open parent and keep a `statat` fallback. Share the immutable result labels and verify equivalent CLI and runtime output. |
 | P2 | Bounded serial traversal performs a locked atomic increment on every visit. | Use one writer in serial, sorted and confined traversal. Keep the existing atomic increment for parallel workers and exercise cancellation and budget exhaustion in all modes. |
@@ -1503,3 +1503,12 @@ CLI arguments and result formats. The scope is native discovery and startup
 data reached by the same executable. Other language subsystems and service
 integrations are outside this pass except for tokenizer and regex tests that
 exercise the changed tables.
+
+The first entity-table implementation rebuilt a PHF map on first use. A
+21-round paired Intel macOS component probe measured first lookups at
+8.527 microseconds for upstream and 335.222 microseconds for the lazy map.
+Direct packed lookup took 10.453 microseconds. The same 700,000 warmed
+lookups took 39.059, 37.931 and 37.821 ms, with matching sums of codepoints.
+The direct lookup probe executable was 167,736 bytes smaller than the
+upstream probe. This isolates the HTML lookup tradeoff and has no weight in
+the ordinary Linux benchmark gate.

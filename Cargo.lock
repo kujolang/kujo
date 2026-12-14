@@ -5746,6 +5746,7 @@ version = "0.2.6"
 dependencies = [
  "phf",
  "phf_generator",
+ "phf_shared",
  "string_cache",
  "string_cache_codegen",
 ]

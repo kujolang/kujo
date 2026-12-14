@@ -113,6 +113,7 @@ fn named_entities_to_phf(to: &Path) {
     let hash = phf_generator::generate_hash(&keys);
 
     let mut file = File::create(to).unwrap();
+    writeln!(file, "const ENTITY_KEY: u64 = {};", hash.key).unwrap();
     writeln!(file, "static ENTITY_NAMES: &str = {names:?};").unwrap();
     writeln!(file, "static ENTITY_DISPS: &[(u32, u32)] = &{:?};", hash.disps).unwrap();
     writeln!(file, "static ENTITY_SPANS: &[(u16, u16, (u32, u32))] = &[").unwrap();
@@ -136,5 +137,5 @@ fn named_entities_to_phf(to: &Path) {
 "#
     )
     .unwrap();
-    writeln!(file, "pub static NAMED_ENTITIES: LazyLock<Map<&'static str, (u32, u32)>> = LazyLock::new(|| Map {{ key: {}, disps: ENTITY_DISPS, entries: &ENTITY_ENTRIES }});", hash.key).unwrap();
+    writeln!(file, "pub static NAMED_ENTITIES: NamedEntities = NamedEntities;").unwrap();
 }

@@ -12,6 +12,7 @@
 #![allow(clippy::empty_line_after_doc_comments)]
 
 use phf::Map;
+use std::ops::Deref;
 use std::sync::LazyLock;
 
 type EntityEntry = (&'static str, (u32, u32));
@@ -22,6 +23,43 @@ static ENTITY_ENTRIES: LazyLock<Box<[EntityEntry]>> = LazyLock::new(|| {
         .map(|&(start, end, codepoints)| (&ENTITY_NAMES[start as usize..end as usize], codepoints))
         .collect()
 });
+
+static ENTITY_MAP: LazyLock<Map<&'static str, (u32, u32)>> =
+    LazyLock::new(|| Map { key: ENTITY_KEY, disps: ENTITY_DISPS, entries: &ENTITY_ENTRIES });
+
+/// A lookup table for HTML named entities in their original PHF order.
+pub struct NamedEntities;
+
+impl NamedEntities {
+    /// Look up a name or prefix directly in the packed table.
+    #[inline]
+    pub fn get(&self, name: &str) -> Option<&'static (u32, u32)> {
+        let hashes = phf_shared::hash(name, &ENTITY_KEY);
+        let index = phf_shared::get_index(&hashes, ENTITY_DISPS, ENTITY_SPANS.len()) as usize;
+        let (start, end, value) = &ENTITY_SPANS[index];
+        let key = &ENTITY_NAMES.as_bytes()[usize::from(*start)..usize::from(*end)];
+        (key == name.as_bytes()).then_some(value)
+    }
+
+    /// Return the number of names and prefixes in the table.
+    pub fn len(&self) -> usize {
+        ENTITY_SPANS.len()
+    }
+
+    /// Return whether the table contains any keys.
+    pub fn is_empty(&self) -> bool {
+        ENTITY_SPANS.is_empty()
+    }
+}
+
+impl Deref for NamedEntities {
+    type Target = Map<&'static str, (u32, u32)>;
+
+    fn deref(&self) -> &Self::Target {
+        // Callers needing PHF iteration or indexing still see the usual map.
+        &ENTITY_MAP
+    }
+}
 
 /// The spec replaces most characters in the ISO-2022 C1 control code range
 /// (U+0080 through U+009F) with these characters, based on Windows 8-bit
@@ -81,6 +119,7 @@ fn compact_entity_map_preserves_every_entity_and_prefix() {
     assert_eq!(NAMED_ENTITIES.len(), expected.len());
     for (key, value) in expected {
         assert_eq!(NAMED_ENTITIES.get(key), Some(&value), "{key:?}");
+        assert_eq!(NAMED_ENTITIES[key], value, "{key:?}");
     }
     assert_eq!(NAMED_ENTITIES.get("notAValidEntityName;"), None);
 }

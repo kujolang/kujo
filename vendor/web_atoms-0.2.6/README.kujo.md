@@ -6,7 +6,7 @@ licensed under MIT or Apache-2.0. The entity list, generated atom names and
 license files come from that release.
 
 Build the same entity table and perfect hash, then store entity names as
-offsets into one string in the executable. Materialize the normal PHF map
-on demand in a process-wide `LazyLock`. The HTML tokenizer still performs
-the same map lookup after initialization. This avoids thousands of dynamic
-loader relocations for commands that never parse entity references.
+offsets into one string in the executable. The tokenizer's lookup uses the
+original PHF hash and checks the packed key directly. The standard PHF map
+remains available on demand to use its remaining operations. This keeps
+entity lookup allocation-free and avoids thousands of loader relocations.

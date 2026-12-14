@@ -38,6 +38,9 @@ path = "lib.rs"
 [dependencies.phf]
 version = "0.13"
 
+[dependencies.phf_shared]
+version = "0.13"
+
 [dependencies.string_cache]
 version = "0.9.0"
 default-features = false
