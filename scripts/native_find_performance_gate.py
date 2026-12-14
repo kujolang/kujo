@@ -33,6 +33,14 @@ def require_production_matrix(paths):
     ], "provide the warm and cold production-tree qualification reports in order")
 
 
+def require_wide_frontier_matrix(paths):
+    wide = {"generated-wide-16384"}
+    require_matrix(paths, [
+        (WARM, wide, QUALIFICATION_THROUGHPUT),
+        (COLD, wide, QUALIFICATION_THROUGHPUT),
+    ], "provide the warm and cold wide-frontier qualification reports in order")
+
+
 def require_matrix(paths, specs, count_error):
     if len(paths) != len(specs):
         raise ValueError(count_error)
@@ -91,12 +99,16 @@ def main():
                         help="Require the complete warm, cold, and million-entry CI reports in order")
     matrix.add_argument("--require-production-matrix", action="store_true",
                         help="Require the complete warm and cold Linux and Kubernetes reports in order")
+    matrix.add_argument("--require-wide-frontier-matrix", action="store_true",
+                        help="Require the complete warm and cold wide-frontier reports in order")
     args = parser.parse_args()
     try:
         if args.require_qualification_matrix:
             require_qualification_matrix(args.reports)
         elif args.require_production_matrix:
             require_production_matrix(args.reports)
+        elif args.require_wide_frontier_matrix:
+            require_wide_frontier_matrix(args.reports)
     except (OSError, ValueError, TypeError, KeyError) as error:
         parser.error(str(error))
     failed = False

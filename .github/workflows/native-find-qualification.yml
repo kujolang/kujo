@@ -344,7 +344,8 @@ jobs:
           if [[ "$FIND_BUILD_FEATURES" == release ]]; then
             python3 scripts/native_find_performance_gate.py --require-production-matrix qualification/real-{warm,cold}.json \
               | tee qualification/real-performance-gate.txt || status=$?
-            python3 scripts/native_find_performance_gate.py qualification/wide-frontier-{warm,cold}.json \
+            python3 scripts/native_find_performance_gate.py --require-wide-frontier-matrix \
+              qualification/wide-frontier-{warm,cold}.json \
               | tee qualification/wide-frontier-performance-gate.txt || status=$?
           fi
           exit "$status"
