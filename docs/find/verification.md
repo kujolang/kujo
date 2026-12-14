@@ -1125,3 +1125,12 @@ process input operations in 16 of the 18 cold losses and a lower sum
 of CPU medians in 11. The two warm losses were standalone fd, by
 0.071 ms for Linux 6.12 extension discovery with one worker and
 0.019 ms for Kubernetes default discovery with eight workers.
+
+The [hosted serial directory-order package](evidence/blood-parity/rule-checked-leaves/native-order/hosted/)
+won **152 of 160** synthetic comparisons, including **67 of 72 cold**
+comparisons. It won 71 of 72 warm and 14 of 16 million-entry comparisons.
+The remaining warm row was standalone fd default discovery on Kujo
+source with eight workers. Both remaining million-entry rows were
+eight-worker full output. The package passed 192 fd comparisons, four
+Kujo Eval checks and the nine-file Eval artifact manifest verification.
+Its strict Blood gate remains open.
