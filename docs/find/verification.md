@@ -1799,3 +1799,14 @@ claim validation. The dependency graph drops AWS-LC. The Linux qualification
 exercises Kujo's JWT contracts, including a fixed interoperable HS256 token.
 This measures the effect of linked authentication code on an ordinary
 full-feature process that starts a filesystem search.
+
+The full RustCrypto provider stays on its measurement branch. The
+lockfile audit identified three vulnerable dependencies added by the trial.
+The original lockfile and the scoped HS256 candidate had zero vulnerability
+findings against the same local advisory database.
+
+| Dependency | Audit finding |
+| --- | --- |
+| `crypto-bigint 0.5.5` | [RUSTSEC-2026-0387](https://rustsec.org/advisories/RUSTSEC-2026-0387.html) |
+| `curve25519-dalek 4.1.3` | [RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620.html) |
+| `rsa 0.9.10` | [RUSTSEC-2023-0071](https://rustsec.org/advisories/RUSTSEC-2023-0071.html) |
