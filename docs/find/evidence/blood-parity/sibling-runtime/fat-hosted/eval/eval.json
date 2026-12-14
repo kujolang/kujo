@@ -1,0 +1,266 @@
+{
+    "data": {
+        "active_policy_stage": "",
+        "cache_metric_bytes_reused": 0,
+        "cache_metric_candidates": 0,
+        "cache_metric_hits": 0,
+        "cache_metric_misses": 0,
+        "cache_metric_unique_files": 0,
+        "cancelled": false,
+        "comparison_context": {},
+        "coverage": {
+            "executed": 4,
+            "execution_percent": 100,
+            "mandatory": 4,
+            "mandatory_pass_percent": 100,
+            "mandatory_passed": 4,
+            "planned": 4,
+            "required_groups": {}
+        },
+        "definition_sha256": "7c8c1175caf13cbe3dc129cc97cbb7e0f65b56acbe76181ce5ab05c9bf819c1a",
+        "duration_ms": 71,
+        "evidence_verified": false,
+        "execution_errors": 0,
+        "failed": 0,
+        "gate": {
+            "mode": "standard",
+            "reason": "assessment completed",
+            "verdict": "pass"
+        },
+        "gate_failures": 0,
+        "identity": {},
+        "lifecycle": [],
+        "outcomes": {
+            "blocked": 0,
+            "cancelled": 0,
+            "evaluator_error": 0,
+            "failed": 0,
+            "inconclusive": 0,
+            "invalid_input": 0,
+            "not_executed": 0,
+            "passed": 4,
+            "skipped": 0,
+            "timed_out": 0
+        },
+        "parallel_fallback_reason": "unsupported check type in parallel fast path: output_contains",
+        "parallel_mode": "serial",
+        "parallel_prefetch_duration_ms": 0,
+        "parallel_prefetched_files": 0,
+        "parallel_requested": false,
+        "parallel_used": false,
+        "parallel_workers": 1,
+        "passed": 4,
+        "policy": {
+            "allow_retry_recovery": false,
+            "minimum_execution_percent": 0,
+            "minimum_trials": 1,
+            "mode": "standard",
+            "required_groups": []
+        },
+        "recovered_cases": 0,
+        "run_id": "eval-19554fb2-6e74-42c9-bec2-94b49d03c9c8",
+        "selection": {
+            "exclude_pattern": "",
+            "filter_pattern": "",
+            "only_failed_list": [],
+            "only_failed_requested": false,
+            "skip_tags_list": [],
+            "tags_list": []
+        },
+        "skipped": 0,
+        "suite_description": "Check main CLI, compatibility binary, and both std.find runtimes from a built checkout.",
+        "suite_id": "kujo-native-find",
+        "suite_name": "kujo-native-find",
+        "suite_version": "0.1.0",
+        "test_results": [
+            {
+                "attempts": [
+                    {
+                        "attempt": 1,
+                        "details": {
+                            "allowed_command_patterns": [],
+                            "allowed_commands": [],
+                            "blocked_arg_patterns": [],
+                            "command": "${KUJO_NATIVE_FIND_TARGET:-./target/debug}/kujo find --sort -F native-find docs/find",
+                            "command_pattern_match_mode": "substring",
+                            "exit_code": 0,
+                            "expected": "native-find.spec.yml",
+                            "found": true,
+                            "stdout": "docs/find/native-find.eval.json\ndocs/find/native-find.spec.yml\n"
+                        },
+                        "duration_ms": 18,
+                        "message": "Output contains expected text",
+                        "outcome": "passed",
+                        "retry_reason": ""
+                    }
+                ],
+                "check": "output_contains",
+                "definition_sha256": "8adfce5663cfface1665c0531743ce079c933e051b5a406c15634d2fcefa1fce",
+                "description": "",
+                "details": {
+                    "allowed_command_patterns": [],
+                    "allowed_commands": [],
+                    "blocked_arg_patterns": [],
+                    "command": "${KUJO_NATIVE_FIND_TARGET:-./target/debug}/kujo find --sort -F native-find docs/find",
+                    "command_pattern_match_mode": "substring",
+                    "exit_code": 0,
+                    "expected": "native-find.spec.yml",
+                    "found": true,
+                    "stdout": "docs/find/native-find.eval.json\ndocs/find/native-find.spec.yml\n"
+                },
+                "groups": [],
+                "id": "main CLI filters repository fixtures",
+                "message": "Output contains expected text",
+                "name": "main CLI filters repository fixtures",
+                "outcome": "passed",
+                "passed": true,
+                "recovered_after_retry": false,
+                "requirement": "mandatory",
+                "requirements": [],
+                "skipped": false
+            },
+            {
+                "attempts": [
+                    {
+                        "attempt": 1,
+                        "details": {
+                            "allowed_command_patterns": [],
+                            "allowed_commands": [],
+                            "blocked_arg_patterns": [],
+                            "command": "${KUJO_NATIVE_FIND_TARGET:-./target/debug}/fd -j 1 -F native-find docs/find",
+                            "command_pattern_match_mode": "substring",
+                            "exit_code": 0,
+                            "expected": "native-find.spec.yml",
+                            "found": true,
+                            "stdout": "docs/find/native-find.spec.yml\ndocs/find/native-find.eval.json\n"
+                        },
+                        "duration_ms": 15,
+                        "message": "Output contains expected text",
+                        "outcome": "passed",
+                        "retry_reason": ""
+                    }
+                ],
+                "check": "output_contains",
+                "definition_sha256": "b2218a32aa2cbaace74ffb7098eac2f81110cd1b715055c6081a3e5cf333991f",
+                "description": "",
+                "details": {
+                    "allowed_command_patterns": [],
+                    "allowed_commands": [],
+                    "blocked_arg_patterns": [],
+                    "command": "${KUJO_NATIVE_FIND_TARGET:-./target/debug}/fd -j 1 -F native-find docs/find",
+                    "command_pattern_match_mode": "substring",
+                    "exit_code": 0,
+                    "expected": "native-find.spec.yml",
+                    "found": true,
+                    "stdout": "docs/find/native-find.spec.yml\ndocs/find/native-find.eval.json\n"
+                },
+                "groups": [],
+                "id": "compatibility binary filters repository fixtures",
+                "message": "Output contains expected text",
+                "name": "compatibility binary filters repository fixtures",
+                "outcome": "passed",
+                "passed": true,
+                "recovered_after_retry": false,
+                "requirement": "mandatory",
+                "requirements": [],
+                "skipped": false
+            },
+            {
+                "attempts": [
+                    {
+                        "attempt": 1,
+                        "details": {
+                            "allowed_command_patterns": [],
+                            "allowed_commands": [],
+                            "blocked_arg_patterns": [],
+                            "command": "${KUJO_NATIVE_FIND_TARGET:-./target/debug}/kujo run --untrusted --allow-fs-read examples/native_find_workspace.kujo",
+                            "command_pattern_match_mode": "substring",
+                            "exit_code": 0,
+                            "expected": "file_type",
+                            "found": true,
+                            "stdout": "{\"events\":[{\"depth\":2,\"file_type\":\"file\",\"kind\":\"entry\",\"metadata\":null,\"path\":\"/dev/shm/kujo-native-find-lto-pair-20261214/checkout/examples/native_find_workspace.kujo\",\"symlink\":false}],\"truncated\":false}\n"
+                        },
+                        "duration_ms": 16,
+                        "message": "Output contains expected text",
+                        "outcome": "passed",
+                        "retry_reason": ""
+                    }
+                ],
+                "check": "output_contains",
+                "definition_sha256": "21e7fb82ab8f8d0b57c85bdf6a0ec8cd699d327991b5f3596b4d3770d59b6528",
+                "description": "",
+                "details": {
+                    "allowed_command_patterns": [],
+                    "allowed_commands": [],
+                    "blocked_arg_patterns": [],
+                    "command": "${KUJO_NATIVE_FIND_TARGET:-./target/debug}/kujo run --untrusted --allow-fs-read examples/native_find_workspace.kujo",
+                    "command_pattern_match_mode": "substring",
+                    "exit_code": 0,
+                    "expected": "file_type",
+                    "found": true,
+                    "stdout": "{\"events\":[{\"depth\":2,\"file_type\":\"file\",\"kind\":\"entry\",\"metadata\":null,\"path\":\"/dev/shm/kujo-native-find-lto-pair-20261214/checkout/examples/native_find_workspace.kujo\",\"symlink\":false}],\"truncated\":false}\n"
+                },
+                "groups": [],
+                "id": "VM confined workspace discovery",
+                "message": "Output contains expected text",
+                "name": "VM confined workspace discovery",
+                "outcome": "passed",
+                "passed": true,
+                "recovered_after_retry": false,
+                "requirement": "mandatory",
+                "requirements": [],
+                "skipped": false
+            },
+            {
+                "attempts": [
+                    {
+                        "attempt": 1,
+                        "details": {
+                            "allowed_command_patterns": [],
+                            "allowed_commands": [],
+                            "blocked_arg_patterns": [],
+                            "command": "${KUJO_NATIVE_FIND_TARGET:-./target/debug}/kujo run --interpreter --untrusted --allow-fs-read examples/native_find_workspace.kujo",
+                            "command_pattern_match_mode": "substring",
+                            "exit_code": 0,
+                            "expected": "file_type",
+                            "found": true,
+                            "stdout": "{\"events\":[{\"depth\":2,\"file_type\":\"file\",\"kind\":\"entry\",\"metadata\":null,\"path\":\"/dev/shm/kujo-native-find-lto-pair-20261214/checkout/examples/native_find_workspace.kujo\",\"symlink\":false}],\"truncated\":false}\n"
+                        },
+                        "duration_ms": 18,
+                        "message": "Output contains expected text",
+                        "outcome": "passed",
+                        "retry_reason": ""
+                    }
+                ],
+                "check": "output_contains",
+                "definition_sha256": "0c917b8924ad3a51b1f519e06a5845054c9ea322abf59813972c4baebb0c1c62",
+                "description": "",
+                "details": {
+                    "allowed_command_patterns": [],
+                    "allowed_commands": [],
+                    "blocked_arg_patterns": [],
+                    "command": "${KUJO_NATIVE_FIND_TARGET:-./target/debug}/kujo run --interpreter --untrusted --allow-fs-read examples/native_find_workspace.kujo",
+                    "command_pattern_match_mode": "substring",
+                    "exit_code": 0,
+                    "expected": "file_type",
+                    "found": true,
+                    "stdout": "{\"events\":[{\"depth\":2,\"file_type\":\"file\",\"kind\":\"entry\",\"metadata\":null,\"path\":\"/dev/shm/kujo-native-find-lto-pair-20261214/checkout/examples/native_find_workspace.kujo\",\"symlink\":false}],\"truncated\":false}\n"
+                },
+                "groups": [],
+                "id": "interpreter confined workspace discovery",
+                "message": "Output contains expected text",
+                "name": "interpreter confined workspace discovery",
+                "outcome": "passed",
+                "passed": true,
+                "recovered_after_retry": false,
+                "requirement": "mandatory",
+                "requirements": [],
+                "skipped": false
+            }
+        ],
+        "timestamp": "",
+        "total": 4
+    },
+    "error": "",
+    "ok": true
+}

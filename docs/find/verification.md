@@ -855,7 +855,9 @@ The [fat-LTO sibling trial](evidence/blood-parity/sibling-runtime/fat-hosted/)
 passed all 192 fd comparisons and won 139 of 160 against Blood on a
 separate runner. It won 66 of 72 warm, 57 of 72 cold and all 16
 million-entry comparisons. Each launcher was about 111 KiB smaller
-than its thin-LTO sibling candidate. The strict gate failed.
+than its thin-LTO sibling candidate. The strict gate failed. The
+[fat-LTO Eval run](evidence/blood-parity/sibling-runtime/fat-hosted/eval/)
+passed all four acceptance checks and verified its artifact manifest.
 
 In the [same-host Linux warm comparison](evidence/blood-parity/sibling-runtime/lto-pair/),
 fat LTO beat thin LTO in 45 of 72 comparisons and Blood v3 in 61 of
