@@ -19,7 +19,7 @@ use std::{
     fs::{self, File, FileType},
     io::{self, BufRead},
     path::{Path, PathBuf},
-    sync::{Arc, RwLock, Weak},
+    sync::{Arc, OnceLock, RwLock, Weak},
 };
 
 use crate::{
@@ -171,7 +171,7 @@ struct IgnoreInner {
     /// The matcher for .ignore files.
     ignore_matcher: Gitignore,
     /// A global gitignore matcher, usually from $XDG_CONFIG_HOME/git/ignore.
-    git_global_matcher: Arc<Gitignore>,
+    git_global: GlobalIgnore,
     /// The matcher for .gitignore files.
     git_ignore_matcher: Gitignore,
     /// Special matcher for `.git/info/exclude` files.
@@ -520,6 +520,16 @@ impl Ignore {
             && (git_type.is_some()
                 || ignore_files_list.is_none_or(|i| i.has_jj_dir)
                     && dir.join(".jj").exists());
+        let has_git_ancestor = has_git || self.inner.has_git_ancestor;
+        let git_global = if has_git {
+            self.inner.git_global.activate(
+                self.inner.global_gitignores_relative_to.as_deref(),
+                self.inner.opts,
+            )
+        } else {
+            self.inner.git_global.clone()
+        };
+        let git_global_matcher = git_global.matcher();
 
         // A nested repository starts a new Git-rule scope, so a rule
         // above its marker cannot become active later during descent.
@@ -619,6 +629,7 @@ impl Ignore {
             }
         };
         let has_loaded_rules = self.inner.has_loaded_rules
+            || git_global_matcher.is_some_and(|matcher| !matcher.is_empty())
             || [&custom_ig_matcher, &ig_matcher, &gi_matcher, &gi_exclude_matcher]
                 .into_iter()
                 .any(|matcher| !matcher.is_empty());
@@ -629,6 +640,7 @@ impl Ignore {
             types: self.inner.types.clone(),
             parent: Some(self.inner.clone()),
             has_file_rules: self.inner.has_file_rules
+                || git_global_matcher.is_some_and(Gitignore::has_file_rules)
                 || [&custom_ig_matcher, &ig_matcher, &gi_matcher, &gi_exclude_matcher]
                     .into_iter()
                     .any(Gitignore::has_file_rules),
@@ -645,11 +657,11 @@ impl Ignore {
                 .clone(),
             custom_ignore_matcher: custom_ig_matcher,
             ignore_matcher: ig_matcher,
-            git_global_matcher: self.inner.git_global_matcher.clone(),
+            git_global,
             git_ignore_matcher: gi_matcher,
             git_exclude_matcher: gi_exclude_matcher,
             has_git,
-            has_git_ancestor: has_git || self.inner.has_git_ancestor,
+            has_git_ancestor,
             has_loaded_rules,
             opts: self.inner.opts,
         };
@@ -889,10 +901,9 @@ impl Ignore {
             m_explicit = gi.matched(&path, is_dir).map(IgnoreMatch::gitignore);
         }
         let m_global = if any_git {
-            self.inner
-                .git_global_matcher
-                .matched(&path, is_dir)
-                .map(IgnoreMatch::gitignore)
+            self.inner.git_global.matcher().map_or(Match::None, |matcher| {
+                matcher.matched(&path, is_dir).map(IgnoreMatch::gitignore)
+            })
         } else {
             Match::None
         };
@@ -915,6 +926,48 @@ impl Ignore {
     fn absolute_base(&self) -> Option<&Path> {
         self.absolute_base.as_ref().map(|p| &***p)
     }
+}
+
+#[derive(Clone, Debug)]
+enum GlobalIgnore {
+    Ready(Arc<Gitignore>),
+    Deferred(Arc<OnceLock<Arc<Gitignore>>>),
+}
+
+impl GlobalIgnore {
+    fn activate(&self, root: Option<&Path>, options: IgnoreOptions) -> Self {
+        match self {
+            Self::Ready(_) => self.clone(),
+            Self::Deferred(matcher) => Self::Ready(
+                matcher.get_or_init(|| Arc::new(build_global_ignore(root, options))).clone(),
+            ),
+        }
+    }
+
+    fn matcher(&self) -> Option<&Gitignore> {
+        match self {
+            Self::Ready(matcher) => Some(matcher),
+            Self::Deferred(_) => None,
+        }
+    }
+}
+
+fn build_global_ignore(root: Option<&Path>, options: IgnoreOptions) -> Gitignore {
+    if !options.git_global {
+        return Gitignore::empty();
+    }
+    let Some(root) = root else {
+        log::debug!("ignoring global gitignore file because CWD is not known");
+        return Gitignore::empty();
+    };
+    let mut builder = GitignoreBuilder::new(root);
+    builder.pool_capacity(options.pool_capacity);
+    builder.case_insensitive(options.ignore_case_insensitive).unwrap();
+    let (matcher, error) = builder.build_global();
+    if let Some(error) = error {
+        log::debug!("{}", error);
+    }
+    matcher
 }
 
 /// State for tracking what kinds of files ripgrep is interested in for a
@@ -1047,25 +1100,21 @@ impl IgnoreBuilder {
     pub(crate) fn build_with_cwd(&self, cwd: Option<PathBuf>) -> Ignore {
         let global_gitignores_relative_to =
             cwd.or_else(|| self.global_gitignores_relative_to.clone());
-        let git_global_matcher = if !self.opts.git_global {
-            Gitignore::empty()
-        } else if let Some(ref cwd) = global_gitignores_relative_to {
-            let mut builder = GitignoreBuilder::new(cwd);
-            builder.pool_capacity(self.opts.pool_capacity);
-            builder
-                .case_insensitive(self.opts.ignore_case_insensitive)
-                .unwrap();
-            let (gi, err) = builder.build_global();
-            if let Some(err) = err {
-                log::debug!("{}", err);
-            }
-            gi
+        // With repository-required streaming, global rules cannot match
+        // until the walker reaches a repository.
+        let defer = self.opts.git_global
+            && self.opts.require_git
+            && self.opts.skip_inactive_git_rules
+            && !self.opts.follow_links;
+        let git_global = if defer {
+            GlobalIgnore::Deferred(Arc::new(OnceLock::new()))
         } else {
-            log::debug!(
-                "ignoring global gitignore file because CWD is not known"
-            );
-            Gitignore::empty()
+            GlobalIgnore::Ready(Arc::new(build_global_ignore(
+                global_gitignores_relative_to.as_deref(),
+                self.opts,
+            )))
         };
+        let git_global_matcher = git_global.matcher();
 
         Ignore {
             inner: Arc::new(IgnoreInner {
@@ -1074,9 +1123,9 @@ impl IgnoreBuilder {
                 overrides: self.overrides.clone(),
                 types: self.types.clone(),
                 parent: None,
-                has_loaded_rules: !git_global_matcher.is_empty()
+                has_loaded_rules: git_global_matcher.is_some_and(|matcher| !matcher.is_empty())
                     || self.explicit_ignores.iter().any(|matcher| !matcher.is_empty()),
-                has_file_rules: git_global_matcher.has_file_rules()
+                has_file_rules: git_global_matcher.is_some_and(Gitignore::has_file_rules)
                     || self.explicit_ignores.iter().any(Gitignore::has_file_rules),
                 is_absolute_parent: true,
                 has_absolute_parent_rules: false,
@@ -1087,7 +1136,7 @@ impl IgnoreBuilder {
                 ),
                 custom_ignore_matcher: Gitignore::empty(),
                 ignore_matcher: Gitignore::empty(),
-                git_global_matcher: Arc::new(git_global_matcher),
+                git_global,
                 git_ignore_matcher: Gitignore::empty(),
                 git_exclude_matcher: Gitignore::empty(),
                 has_git: false,
@@ -1899,6 +1948,32 @@ mod tests {
             "parent .rgignore must apply for the beta root regardless of \
              which root was set up first"
         );
+    }
+
+    #[test]
+    fn deferred_global_rules_wait_for_a_repository() {
+        let td = tmpdir();
+        let outside = td.path().join("outside");
+        let repo = outside.join("repo");
+        mkdirp(repo.join(".git"));
+
+        let mut builder = IgnoreBuilder::new();
+        builder.skip_inactive_git_rules();
+        let root = builder.build_with_cwd(Some(td.path().to_path_buf()));
+        let super::GlobalIgnore::Deferred(pending) = &root.inner.git_global else {
+            panic!("expect global ignore rules to be deferred");
+        };
+        assert!(pending.get().is_none());
+        let (outside, err) = root.add_child(outside);
+        assert!(err.is_none());
+        assert!(pending.get().is_none());
+
+        let (repo, err) = outside.add_child(repo);
+        assert!(err.is_none());
+        assert!(std::ptr::eq(
+            pending.get().unwrap().as_ref(),
+            repo.inner.git_global.matcher().unwrap(),
+        ));
     }
 
     #[test]

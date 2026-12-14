@@ -314,6 +314,43 @@ fn nested_repositories_activate_only_their_own_git_rules() {
     }
 }
 
+#[test]
+fn global_git_ignore_activates_when_discovery_enters_a_repository() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("outside");
+    let repo = root.join("repo");
+    let config = temp.path().join("gitconfig");
+    fs::create_dir_all(repo.join(".git")).unwrap();
+    fs::write(&config, "[core]\nexcludesfile = ../rules\n").unwrap();
+    fs::write(temp.path().join("rules"), "global.rs\n").unwrap();
+    for dir in [&root, &repo] {
+        fs::write(dir.join("global.rs"), []).unwrap();
+        fs::write(dir.join("keep.rs"), []).unwrap();
+    }
+
+    let commands: &[(&str, &[&str])] = &[
+        (env!("CARGO_BIN_EXE_kujo"), &["find"]),
+        #[cfg(feature = "find-fd")]
+        (env!("CARGO_BIN_EXE_fd"), &[]),
+    ];
+    for &(binary, prefix) in commands {
+        for threads in ["1", "4"] {
+            let output = Command::new(binary)
+                .current_dir(&root)
+                .env("GIT_CONFIG_GLOBAL", &config)
+                .args(prefix)
+                .args(["-0", "-j", threads, "-e", "rs"])
+                .output()
+                .unwrap();
+            assert!(output.status.success(), "{output:?}");
+            let actual = String::from_utf8(output.stdout).unwrap().replace('\\', "/");
+            let mut paths: Vec<_> = actual.split_terminator('\0').collect();
+            paths.sort_unstable();
+            assert_eq!(paths, ["./global.rs", "./keep.rs", "./repo/keep.rs"]);
+        }
+    }
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn streamed_ignore_loading_preserves_late_rules_in_wide_directories() {
