@@ -1813,7 +1813,7 @@ impl WalkParallel {
         // propagate before we actually start to run any of the
         // workers.
         #[cfg(target_os = "linux")]
-        let notify_batch = if threads > 1 && self.streaming && self.leaf_parts { 16 } else { 1 };
+        let notify_batch = if threads > 1 && self.streaming && self.leaf_parts { 32 } else { 1 };
         #[cfg(not(target_os = "linux"))]
         let notify_batch = 1;
         let mut workers: Vec<_> = stacks
@@ -2235,7 +2235,7 @@ impl<'s> Worker<'s> {
     fn run(mut self) {
         while let Some(work) = self.get_work() {
             if self.notify_batch > 1 {
-                self.initial_notifications = 2;
+                self.initial_notifications = 8;
             }
             #[cfg(target_os = "linux")]
             let pending = match &self.stack {
@@ -3132,7 +3132,7 @@ mod tests {
         let transitions = [(true, true), (false, true)]
             .into_iter()
             .chain(std::iter::repeat_n((true, false), 16));
-        for (notify_batch, publish, wait_until_idle) in [1, 16].into_iter().flat_map(|batch| {
+        for (notify_batch, publish, wait_until_idle) in [1, 32].into_iter().flat_map(|batch| {
             transitions.clone().map(move |(publish, wait)| (batch, publish, wait))
         }) {
             let wake = Arc::new(WorkerWake::new(2));
