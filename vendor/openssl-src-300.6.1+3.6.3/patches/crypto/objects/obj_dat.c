@@ -9,6 +9,7 @@
 
 #include <stdio.h>
 #include <stddef.h>
+#include <stdint.h>
 #include "crypto/ctype.h"
 #include <limits.h>
 #include "internal/cryptlib.h"
@@ -24,18 +25,9 @@
 /* obj_dat.h is generated from objects.txt and obj_mac.{num,h} by obj_dat.pl */
 #include "obj_dat.h"
 
-static ossl_inline const char *object_short_name(const ASN1_OBJECT *obj)
+static ossl_inline int is_builtin_nid(int nid)
 {
-    if ((obj->flags & ASN1_OBJECT_FLAG_PACKED) == 0)
-        return obj->sn;
-    return (const char *)&builtin_oid_names + builtin_oid_offsets[obj->nid].sn;
-}
-
-static ossl_inline const char *object_long_name(const ASN1_OBJECT *obj)
-{
-    if ((obj->flags & ASN1_OBJECT_FLAG_PACKED) == 0)
-        return obj->ln;
-    return (const char *)&builtin_oid_names + builtin_oid_offsets[obj->nid].ln;
+    return nid >= 0 && nid < NUM_NID && builtin_oid_short[nid] != 0;
 }
 
 static ossl_inline const unsigned char *object_data(const ASN1_OBJECT *obj)
@@ -44,12 +36,12 @@ static ossl_inline const unsigned char *object_data(const ASN1_OBJECT *obj)
 
     if ((obj->flags & ASN1_OBJECT_FLAG_PACKED) == 0)
         return obj->data_ptr;
-    offset = builtin_oid_offsets[obj->nid].der;
+    offset = builtin_oid_der[obj->nid];
     return offset == 0 ? NULL : so + (offset - 1);
 }
 
-DECLARE_OBJ_BSEARCH_CMP_FN(const ASN1_OBJECT *, unsigned int, sn);
-DECLARE_OBJ_BSEARCH_CMP_FN(const ASN1_OBJECT *, unsigned int, ln);
+DECLARE_OBJ_BSEARCH_CMP_FN(const char *, unsigned int, sn);
+DECLARE_OBJ_BSEARCH_CMP_FN(const char *, unsigned int, ln);
 DECLARE_OBJ_BSEARCH_CMP_FN(const ASN1_OBJECT *, unsigned int, obj);
 
 #define ADDED_DATA 0
@@ -134,19 +126,19 @@ static ossl_inline void ossl_obj_unlock(void)
     CRYPTO_THREAD_unlock(ossl_obj_lock);
 }
 
-static int sn_cmp(const ASN1_OBJECT *const *a, const unsigned int *b)
+static int sn_cmp(const char *const *a, const unsigned int *b)
 {
-    return strcmp(object_short_name(*a), object_short_name(&nid_objs[*b]));
+    return strcmp(*a, (const char *)&builtin_oid_names + builtin_oid_short[*b]);
 }
 
-IMPLEMENT_OBJ_BSEARCH_CMP_FN(const ASN1_OBJECT *, unsigned int, sn);
+IMPLEMENT_OBJ_BSEARCH_CMP_FN(const char *, unsigned int, sn);
 
-static int ln_cmp(const ASN1_OBJECT *const *a, const unsigned int *b)
+static int ln_cmp(const char *const *a, const unsigned int *b)
 {
-    return strcmp(object_long_name(*a), object_long_name(&nid_objs[*b]));
+    return strcmp(*a, (const char *)&builtin_oid_names + builtin_oid_long[*b]);
 }
 
-IMPLEMENT_OBJ_BSEARCH_CMP_FN(const ASN1_OBJECT *, unsigned int, ln);
+IMPLEMENT_OBJ_BSEARCH_CMP_FN(const char *, unsigned int, ln);
 
 static unsigned long added_obj_hash(const ADDED_OBJ *ca)
 {
@@ -284,8 +276,7 @@ ASN1_OBJECT *OBJ_nid2obj(int n)
     ADDED_OBJ ad, *adp = NULL;
     ASN1_OBJECT ob;
 
-    if (n == NID_undef
-        || (n > 0 && n < NUM_NID && nid_objs[n].nid != NID_undef))
+    if (is_builtin_nid(n))
         return (ASN1_OBJECT *)&(nid_objs[n]);
 
     ad.type = ADDED_NID;
@@ -306,16 +297,22 @@ ASN1_OBJECT *OBJ_nid2obj(int n)
 
 const char *OBJ_nid2sn(int n)
 {
-    ASN1_OBJECT *ob = OBJ_nid2obj(n);
+    ASN1_OBJECT *ob;
 
-    return ob == NULL ? NULL : object_short_name(ob);
+    if (is_builtin_nid(n))
+        return (const char *)&builtin_oid_names + builtin_oid_short[n];
+    ob = OBJ_nid2obj(n);
+    return ob == NULL ? NULL : ob->sn;
 }
 
 const char *OBJ_nid2ln(int n)
 {
-    ASN1_OBJECT *ob = OBJ_nid2obj(n);
+    ASN1_OBJECT *ob;
 
-    return ob == NULL ? NULL : object_long_name(ob);
+    if (is_builtin_nid(n))
+        return (const char *)&builtin_oid_names + builtin_oid_long[n];
+    ob = OBJ_nid2obj(n);
+    return ob == NULL ? NULL : ob->ln;
 }
 
 static int obj_cmp(const ASN1_OBJECT *const *ap, const unsigned int *bp)
@@ -584,14 +581,13 @@ int OBJ_txt2nid(const char *s)
 
 int OBJ_ln2nid(const char *s)
 {
-    ASN1_OBJECT o = { 0 };
-    const ASN1_OBJECT *oo = &o;
+    ASN1_OBJECT o;
     ADDED_OBJ ad, *adp;
     const unsigned int *op;
     int nid = NID_undef;
 
     o.ln = s;
-    op = OBJ_bsearch_ln(&oo, ln_objs, NUM_LN);
+    op = OBJ_bsearch_ln(&s, ln_objs, NUM_LN);
     if (op != NULL)
         return nid_objs[*op].nid;
     if (!ossl_obj_read_lock()) {
@@ -609,14 +605,13 @@ int OBJ_ln2nid(const char *s)
 
 int OBJ_sn2nid(const char *s)
 {
-    ASN1_OBJECT o = { 0 };
-    const ASN1_OBJECT *oo = &o;
+    ASN1_OBJECT o;
     ADDED_OBJ ad, *adp;
     const unsigned int *op;
     int nid = NID_undef;
 
     o.sn = s;
-    op = OBJ_bsearch_sn(&oo, sn_objs, NUM_SN);
+    op = OBJ_bsearch_sn(&s, sn_objs, NUM_SN);
     if (op != NULL)
         return nid_objs[*op].nid;
     if (!ossl_obj_read_lock()) {
@@ -791,6 +786,7 @@ const unsigned char *OBJ_get0_data(const ASN1_OBJECT *obj)
 static int add_object(const ASN1_OBJECT *obj, int indirect)
 {
     ASN1_OBJECT *o = NULL, *dup = NULL;
+    const char *sn = obj->sn, *ln = obj->ln;
     ADDED_OBJ *ao[4] = { NULL, NULL, NULL, NULL }, *aop[4];
     int i, ret = NID_undef, nid = obj->nid;
 
@@ -809,10 +805,8 @@ static int add_object(const ASN1_OBJECT *obj, int indirect)
     } else if (nid < NUM_NID
         || (object_data(obj) != NULL
             && OBJ_bsearch_obj(&obj, obj_objs, NUM_OBJ) != NULL)
-        || (obj->sn != NULL
-            && OBJ_bsearch_sn(&obj, sn_objs, NUM_SN) != NULL)
-        || (obj->ln != NULL
-            && OBJ_bsearch_ln(&obj, ln_objs, NUM_LN) != NULL)
+        || (sn != NULL && OBJ_bsearch_sn(&sn, sn_objs, NUM_SN) != NULL)
+        || (ln != NULL && OBJ_bsearch_ln(&ln, ln_objs, NUM_LN) != NULL)
         || (o = OBJ_dup(obj)) == NULL) {
         return ret;
     }

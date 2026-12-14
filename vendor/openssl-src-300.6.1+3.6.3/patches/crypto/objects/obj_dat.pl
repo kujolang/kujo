@@ -109,7 +109,9 @@ my $lvalues = 0;
 # %obj_der holds the DER encoding as an array of bytes, and %obj_len
 # holds the length in bytes.
 my @out;
-my @offsets;
+my @short_offsets;
+my @long_offsets;
+my @der_offsets;
 my @name_declarations;
 my @name_values;
 my %name_fields;
@@ -130,7 +132,9 @@ sub name_offset
 for (my $i = 0; $i < $n; $i++) {
     if (!defined $nid{$i}) {
         push(@out, "    { NULL, NULL, NID_undef },\n");
-        push(@offsets, "    { 0, 0, 0 },\n");
+        push(@short_offsets, "    0,\n");
+        push(@long_offsets, "    0,\n");
+        push(@der_offsets, "    0,\n");
         next;
     }
 
@@ -168,9 +172,9 @@ for (my $i = 0; $i < $n; $i++) {
         $der_offset = $lvalues + 1;
         $lvalues += $length;
     }
-    my $short_offset = name_offset($sn);
-    my $long_offset = name_offset($ln);
-    push(@offsets, "    {$short_offset, $long_offset, $der_offset},\n");
+    push(@short_offsets, "    " . name_offset($sn) . ",\n");
+    push(@long_offsets, "    " . name_offset($ln) . ",\n");
+    push(@der_offsets, "    $der_offset,\n");
     push(@out, "    {NULL, NULL, NID_$nid{$i}, $length, NULL, ASN1_OBJECT_FLAG_PACKED},\n");
 }
 
@@ -196,14 +200,24 @@ print "};\n\n";
 
 printf "#define NUM_NID %d\n", $n;
 print "struct packed_oid_names {\n";
+print "    char reserved;\n";
 print @name_declarations;
 print "};\n";
 print "static const struct packed_oid_names builtin_oid_names = {\n";
+print "    0,\n";
 print @name_values;
 print "};\n\n";
-print "static const struct { unsigned int sn, ln, der; } builtin_oid_offsets[NUM_NID] = {\n";
-print @offsets;
-print "};\n\n";
+print "typedef char packed_oid_names_fit_uint16[sizeof(builtin_oid_names) <= UINT16_MAX ? 1 : -1];\n";
+print "typedef char packed_oid_der_fit_uint16[sizeof(so) <= UINT16_MAX ? 1 : -1];\n\n";
+foreach my $table (
+    ["builtin_oid_short", \@short_offsets],
+    ["builtin_oid_long", \@long_offsets],
+    ["builtin_oid_der", \@der_offsets],
+) {
+    print "static const uint16_t $table->[0]\[NUM_NID\] = {\n";
+    print @{$table->[1]};
+    print "};\n\n";
+}
 printf "static const ASN1_OBJECT nid_objs[NUM_NID] = {\n";
 print @out;
 print  "};\n\n";
