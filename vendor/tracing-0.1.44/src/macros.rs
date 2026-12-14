@@ -44,7 +44,7 @@ macro_rules! span {
                     &$crate::valueset_all!(meta.fields(), $($fields)*),
                 )
             } else {
-                let span = $crate::__macro_support::__disabled_span(__CALLSITE.metadata());
+                let span = $crate::__disabled_span!(__CALLSITE);
                 $crate::if_log_enabled! { $lvl, {
                     span.record_all(&$crate::valueset_all!(__CALLSITE.metadata().fields(), $($fields)*));
                 }};
@@ -74,7 +74,7 @@ macro_rules! span {
                     &$crate::valueset_all!(meta.fields(), $($fields)*),
                 )
             } else {
-                let span = $crate::__macro_support::__disabled_span(__CALLSITE.metadata());
+                let span = $crate::__disabled_span!(__CALLSITE);
                 $crate::if_log_enabled! { $lvl, {
                     span.record_all(&$crate::valueset_all!(__CALLSITE.metadata().fields(), $($fields)*));
                 }};
@@ -127,6 +127,24 @@ macro_rules! span {
             $lvl,
             $name,
         )
+    };
+}
+
+#[doc(hidden)]
+#[cfg(feature = "log")]
+#[macro_export]
+macro_rules! __disabled_span {
+    ($callsite:ident) => {
+        $crate::__macro_support::__disabled_span($callsite.metadata())
+    };
+}
+
+#[doc(hidden)]
+#[cfg(not(feature = "log"))]
+#[macro_export]
+macro_rules! __disabled_span {
+    ($callsite:ident) => {
+        $crate::Span::none()
     };
 }
 

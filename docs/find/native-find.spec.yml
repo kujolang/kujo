@@ -1,5 +1,5 @@
 name: "Kujo Native Find"
-version: "0.2.5"
+version: "0.2.6"
 goal: "Discover filesystem entries using one native engine from Rust, kujo find, fd and std.find."
 scope: "Matching, traversal, filters, output, confined workflow use, argv execution and measurements."
 acceptance_criteria:
@@ -10,6 +10,8 @@ acceptance_criteria:
   - "Reject qualification reports with missing or duplicate scheduled scenarios."
   - "Measure both language engines with equivalent structured discovery output and report their scores independently of the CLI gate."
   - "Exercise the source data preserved by startup changes through the original language entry points and upstream unit tests."
+  - "Compare startup of both ordinary executables with their paired baseline, including loader relocations and page faults."
+  - "Preserve tracing subscriber registration, metadata and callsite identity when moving static data to first use."
   - "Check cancellation, resource limits and confined root handling."
   - "Verify lazy worker startup, early frontier release, ignore precedence, complete batched output, and prompt exit on a closed output pipe."
 review_expectations:
