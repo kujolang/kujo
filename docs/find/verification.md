@@ -1118,3 +1118,10 @@ won 69 of 72 warm and 56 of 72 cold comparisons. Both commands won all
 four cold Linux 6.12 default rows. The later full warm and million-entry
 sweep package also passed [all four Kujo Eval checks](evidence/blood-parity/rule-checked-leaves/io-fat/eval/)
 and verification of its nine-file artifact manifest.
+
+The [same fat package with I/O measurements on production trees](evidence/blood-parity/rule-checked-leaves/io-real/)
+won 70 of 72 warm and 54 of 72 cold comparisons. Kujo recorded fewer
+process input operations in 16 of the 18 cold losses and a lower sum
+of CPU medians in 11. The two warm losses were standalone fd, by
+0.071 ms for Linux 6.12 extension discovery with one worker and
+0.019 ms for Kubernetes default discovery with eight workers.
