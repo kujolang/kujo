@@ -333,22 +333,9 @@ impl<const SEQUENTIAL: bool> BufRead for AutoFileReader<'_, SEQUENTIAL> {
                 if self.wide_window && termination_status().is_some() {
                     return Err(io::Error::other("search interrupted"));
                 }
-                let boundary = self.end + BUFFER_CAPACITY;
-                if self.wide_window && boundary > self.prefetched {
-                    // A truncation can leave a short cached tail. Complete
-                    // its logical read here so appends made while previously
-                    // cached records were scanned can still join this chunk.
-                    let count = AutoFileReader::read_at(
-                        self.file,
-                        &mut self.buffer[self.prefetched..boundary],
-                        self.offset,
-                    )?;
-                    self.prefetched += count;
-                    self.offset += count as u64;
-                }
                 // This also exposes the data after a separate three-byte
                 // BOM probe while keeping the usual 64 KiB logical chunks.
-                self.end = self.prefetched.min(boundary);
+                self.end = self.prefetched.min(self.end + BUFFER_CAPACITY);
             } else if self.offset > 0 && self.end > 0 {
                 let mut wide = !SEQUENTIAL
                     && self.wide_through.saturating_sub(self.offset) >= WIDE_COUNT_READ as u64;
@@ -362,8 +349,17 @@ impl<const SEQUENTIAL: bool> BufRead for AutoFileReader<'_, SEQUENTIAL> {
                             Ok(count) => {
                                 if count < WIDE_COUNT_READ {
                                     self.wide_through = 0;
+                                    // An incomplete future chunk is reread
+                                    // when requested, including any changes
+                                    // since this short read-ahead.
+                                    if count > BUFFER_CAPACITY {
+                                        count - count % BUFFER_CAPACITY
+                                    } else {
+                                        count
+                                    }
+                                } else {
+                                    count
                                 }
-                                count
                             }
                             Err(_) => {
                                 // Preserve the ordinary error boundary when
