@@ -1112,3 +1112,9 @@ comparisons. It won 51 of 72 cold comparisons. The separate
 keeps wall, CPU, peak RSS, I/O operations and page faults for each
 of the 21 losses. Kujo had a lower sum of user and system CPU medians
 for 19 of those losses. The strict Blood gate still failed.
+
+The [short-wildcard fat package on production trees](evidence/blood-parity/rule-checked-leaves/byte-real/)
+won 69 of 72 warm and 56 of 72 cold comparisons. Both commands won all
+four cold Linux 6.12 default rows. The later full warm and million-entry
+sweep package also passed [all four Kujo Eval checks](evidence/blood-parity/rule-checked-leaves/io-fat/eval/)
+and verification of its nine-file artifact manifest.
