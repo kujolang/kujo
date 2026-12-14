@@ -862,7 +862,7 @@ pub(super) fn scan_literal_runs(
 
 /// Count complete matched records without constructing a Record per line.
 pub(super) fn scan_count(
-    mut reader: impl BufRead,
+    mut reader: super::input::BinaryReader<'_, impl BufRead>,
     matcher: &Matcher,
     options: &ScanOptions,
 ) -> io::Result<ScanStats> {
@@ -888,10 +888,16 @@ pub(super) fn scan_count(
     {
         return scan_selection(reader, matcher, options, false, |_| Ok(ControlFlow::Continue(())));
     }
+    let anchor = match &matcher.engine {
+        Engine::Literals { matcher: LiteralFinder::Single(finder), .. } => {
+            finder.needle().first().copied().filter(u8::is_ascii_uppercase)
+        }
+        _ => None,
+    };
     let mut stats = ScanStats::default();
     let mut pending = Vec::new();
     loop {
-        let mut bytes = reader.fill_buf()?;
+        let (mut bytes, may_match) = reader.fill_count_buf(anchor)?;
         let length = bytes.len();
         if length == 0 {
             stats.matched_lines += u64::from(first_end(&pending).is_some());
@@ -919,6 +925,7 @@ pub(super) fn scan_count(
         if let Some(end) = memchr::memrchr(b'\n', bytes).map(|end| end + 1) {
             let complete = &bytes[..end];
             stats.matched_lines += match &matcher.engine {
+                _ if !may_match => 0,
                 Engine::Literals { matcher: LiteralFinder::Single(literal), .. } => {
                     count_fixed_lines(literal, complete)
                 }
@@ -1398,7 +1405,9 @@ mod prefix_tests {
                             Ok(ControlFlow::Continue(()))
                         })
                         .unwrap();
-                        let actual = scan_count(reader(), &matcher, &options).unwrap();
+                        let offset = std::cell::Cell::new(None);
+                        let actual =
+                            scan_count(binary_text(reader(), &offset), &matcher, &options).unwrap();
                         assert_eq!(
                             actual, expected,
                             "{patterns:?}, capacity {capacity}, binary {skip_binary}"
@@ -1433,12 +1442,63 @@ mod prefix_tests {
             })
             .unwrap();
             assert_eq!(expected.matched_lines, 2);
-            assert_eq!(scan_count(reader(), &matcher, &options).unwrap(), expected);
+            let offset = std::cell::Cell::new(None);
+            assert_eq!(
+                scan_count(binary_text(reader(), &offset), &matcher, &options).unwrap(),
+                expected
+            );
         }
     }
 
     use super::*;
     use std::io::BufReader;
+
+    fn binary_text<'a, R: BufRead>(
+        reader: R,
+        offset: &'a std::cell::Cell<Option<u64>>,
+    ) -> crate::search::input::BinaryReader<'a, R> {
+        use crate::search::input::{BinaryReader, BinaryRecords};
+
+        BinaryReader::new(reader, BinaryRecords::AsText, offset)
+    }
+
+    #[test]
+    fn fused_count_preserves_a_split_match_and_binary_offsets() {
+        use crate::search::input::{BinaryReader, BinaryRecords};
+        use std::cell::Cell;
+
+        const BLOCK: usize = 16 * 1024;
+        let matcher = Matcher::compile(&["Needle".to_owned()], &PatternOptions::default()).unwrap();
+        for nul in [None, Some(2), Some(2 * BLOCK - 2)] {
+            let mut input = vec![b'x'; 2 * BLOCK + 5];
+            input[0] = b'N';
+            input[BLOCK - 2..BLOCK + 5].copy_from_slice(b"Needle\n");
+            input[2 * BLOCK..].copy_from_slice(b"last\n");
+            if let Some(offset) = nul {
+                input[offset] = 0;
+            }
+            let options = ScanOptions::default();
+            let binary = |offset| {
+                BinaryReader::new(
+                    BufReader::with_capacity(BLOCK, input.as_slice()),
+                    BinaryRecords::SplitAtNul,
+                    offset,
+                )
+            };
+            let expected_offset = Cell::new(None);
+            let expected =
+                scan_selection(binary(&expected_offset), &matcher, &options, false, |_| {
+                    Ok(ControlFlow::Continue(()))
+                })
+                .unwrap();
+            let actual_offset = Cell::new(None);
+            let actual = scan_count(binary(&actual_offset), &matcher, &options).unwrap();
+            assert_eq!(actual, expected);
+            assert_eq!(actual.matched_lines, 1);
+            assert_eq!(actual_offset.get(), expected_offset.get());
+            assert_eq!(actual_offset.get(), nul.map(|offset| offset as u64));
+        }
+    }
 
     #[test]
     fn small_literal_matches_streaming_records_at_binary_boundaries() {

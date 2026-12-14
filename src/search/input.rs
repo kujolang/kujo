@@ -255,36 +255,59 @@ impl<R: BufRead> Read for BinaryReader<'_, R> {
     }
 }
 
-impl<R: BufRead> BufRead for BinaryReader<'_, R> {
-    fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+impl<R: BufRead> BinaryReader<'_, R> {
+    pub(super) fn fill_count_buf(&mut self, anchor: Option<u8>) -> io::Result<(&[u8], bool)> {
         if self.records == BinaryRecords::AsText {
-            return self.inner.fill_buf();
+            return Ok((self.inner.fill_buf()?, true));
         }
         if self.consumed < self.buffer.len() {
-            return Ok(&self.buffer[self.consumed..]);
+            return Ok((&self.buffer[self.consumed..], true));
         }
         self.buffer.clear();
         self.consumed = 0;
         let slice = self.inner.fill_buf()?;
         if self.records == BinaryRecords::PreserveNul && self.offset >= BUFFER_CAPACITY as u64 {
-            return Ok(slice);
+            return Ok((slice, true));
         }
         let inspected = if self.records == BinaryRecords::PreserveNul {
             &slice[..slice.len().min(BUFFER_CAPACITY - self.offset as usize)]
         } else {
             slice
         };
-        let Some(index) = memchr::memchr(0, inspected) else {
-            return Ok(slice);
+        let index = if let Some(anchor) = anchor
+            .filter(|_| self.records == BinaryRecords::SplitAtNul && inspected.len() >= 16 * 1024)
+        {
+            let Some(first) = memchr::memchr2(0, anchor, inspected) else {
+                // There is neither a NUL to rewrite nor a possible match
+                // in a complete record wholly inside this block.
+                return Ok((slice, false));
+            };
+            if inspected[first] == 0 {
+                Some(first)
+            } else {
+                let rest = first + 1;
+                memchr::memchr(0, &inspected[rest..]).map(|index| rest + index)
+            }
+        } else {
+            memchr::memchr(0, inspected)
+        };
+        let Some(index) = index else {
+            return Ok((slice, true));
         };
         if self.binary_offset.get().is_none() {
             self.binary_offset.set(Some(self.offset + index as u64));
         }
         if self.records == BinaryRecords::PreserveNul {
-            return Ok(slice);
+            return Ok((slice, true));
         }
         self.buffer.extend(slice.iter().map(|byte| if *byte == 0 { b'\n' } else { *byte }));
-        Ok(&self.buffer)
+        Ok((&self.buffer, true))
+    }
+}
+
+impl<R: BufRead> BufRead for BinaryReader<'_, R> {
+    fn fill_buf(&mut self) -> io::Result<&[u8]> {
+        self.fill_count_buf(None).map(|(bytes, _)| bytes)
     }
 
     fn consume(&mut self, amount: usize) {
