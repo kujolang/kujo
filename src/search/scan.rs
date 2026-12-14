@@ -1098,6 +1098,7 @@ fn scan_lines<const COLLECT_SPANS: bool, const TRACK_LINE_NUMBERS: bool, const C
         'records: loop {
             let mut exact_hit = false;
             if can_skip {
+                let before_skip = cursor;
                 let remainder = &buffer[cursor..];
                 let candidate = matcher.candidate_start(remainder);
                 let start = candidate.unwrap_or(remainder.len());
@@ -1112,7 +1113,7 @@ fn scan_lines<const COLLECT_SPANS: bool, const TRACK_LINE_NUMBERS: bool, const C
                 if candidate.is_none() {
                     break;
                 }
-                if !COALESCE && exact_prefilter && start >= 256 {
+                if !COALESCE && exact_prefilter && cursor - before_skip >= 256 {
                     // A long unmatched gap already paid for a chunk search.
                     // Deliver its selected line directly and resume the
                     // chunk search. Close hits keep the dense line loop.

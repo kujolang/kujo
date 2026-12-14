@@ -114,15 +114,37 @@ struct SearchStdout {
     regular: bool,
 }
 
+#[cfg(unix)]
+struct StdoutFd<'a>(&'a io::Stdout);
+
+#[cfg(unix)]
+impl Write for StdoutFd<'_> {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        rustix::io::write(self.0, bytes).map_err(io::Error::from)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 impl Write for SearchStdout {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         #[cfg(unix)]
         if self.regular {
             // This stream is owned by the outer bulk buffer and the CLI
             // serializes its writes. Skip Stdout's inner line buffer.
-            return rustix::io::write(&self.stdout, bytes).map_err(io::Error::from);
+            return StdoutFd(&self.stdout).write(bytes);
         }
         self.stdout.write(bytes)
+    }
+
+    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
+        #[cfg(unix)]
+        if self.regular {
+            return StdoutFd(&self.stdout).write_all(bytes);
+        }
+        self.stdout.write_all(bytes)
     }
 
     fn flush(&mut self) -> io::Result<()> {
