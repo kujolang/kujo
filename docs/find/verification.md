@@ -762,3 +762,10 @@ improved the one-worker basename workload from 19.90 to 18.59 ms, while
 Blood took 14.98 ms. Its eight-worker run and both source-tree runs were
 slower than the existing Kujo build. Both probes passed 96 upstream fd
 comparisons, including output checks before timing. Neither was adopted.
+
+An [optimistic single-steal trial](evidence/blood-parity/local-steal-active-warm.json)
+let active workers take one directory before entering the idle lock.
+It passed 219 traversal tests and 96 fd comparisons. It improved two
+directory-heavy cases but lost six of nine warm comparisons to the existing
+scheduler, including all three 100,000-entry cases. The existing scheduler
+was retained.
