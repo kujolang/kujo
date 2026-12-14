@@ -147,7 +147,7 @@ pub(super) fn scan_regular_file<T>(path: &Path, scan: impl CliScan<T>) -> io::Re
     CLI_BUFFERS.with(|buffers| {
         let mut buffers = buffers.borrow_mut();
         let CliBuffers { scan_output, decoder_input } = buffers.get_or_insert_with(CliBuffers::new);
-        let count = match read_file(&file, scan_output) {
+        let count = match read_file(&file, &mut scan_output[..BUFFER_CAPACITY + BOM_PROBE]) {
             Ok(count) => count,
             Err(error) if termination_status().is_some() => return Err(error),
             Err(_) => {
@@ -1460,6 +1460,19 @@ mod tests {
             Ok(())
         });
         scan_regular_file(&path, scan).unwrap();
+
+        CLI_BUFFERS.with(|buffers| {
+            buffers.borrow_mut().as_mut().unwrap().scan_output.resize(WIDE_COUNT_READ, 0);
+        });
+        std::fs::write(&path, vec![b'a'; WIDE_COUNT_READ]).unwrap();
+        scan_regular_file(
+            &path,
+            DynamicScan(|reader: &mut dyn BufRead| {
+                assert_eq!(reader.fill_buf()?.len(), BUFFER_CAPACITY + BOM_PROBE);
+                Ok(())
+            }),
+        )
+        .unwrap();
 
         for (raw, expected) in [
             (&b"x"[..], &b"x"[..]),
