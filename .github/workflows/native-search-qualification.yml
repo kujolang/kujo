@@ -2,6 +2,11 @@ name: native-search-qualification
 
 on:
   workflow_dispatch:
+    inputs:
+      eof_experiment:
+        description: Profile experimental Linux EOF batching
+        type: boolean
+        default: false
   push:
     branches: [codex/native-search]
     paths:
@@ -162,7 +167,7 @@ jobs:
             "$RUNNER_TEMP/kujo-before-target/release/rg"
 
       - name: Compare batched EOF reads with the ordinary reader
-        if: matrix.platform == 'linux-x64'
+        if: matrix.platform == 'linux-x64' && github.event_name == 'workflow_dispatch' && inputs.eof_experiment
         shell: bash
         run: |
           if ! pkg-config --exists liburing; then
