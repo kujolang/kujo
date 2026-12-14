@@ -6,7 +6,7 @@
 //
 // ucd-generate 0.3.1 is available on crates.io.
 
-pub const BY_NAME: &'static [(&'static str, &'static [(char, char)])] = &[
+super::range_table::range_table! {
     ("ASCII_Hex_Digit", ASCII_HEX_DIGIT),
     ("Alphabetic", ALPHABETIC),
     ("Bidi_Control", BIDI_CONTROL),
@@ -72,7 +72,7 @@ pub const BY_NAME: &'static [(&'static str, &'static [(char, char)])] = &[
     ("White_Space", WHITE_SPACE),
     ("XID_Continue", XID_CONTINUE),
     ("XID_Start", XID_START),
-];
+}
 
 pub const ASCII_HEX_DIGIT: &'static [(char, char)] =
     &[('0', '9'), ('A', 'F'), ('a', 'f')];

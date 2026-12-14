@@ -91,7 +91,7 @@ use {
     regex_automata::util::pool::Pool,
 };
 
-use crate::{Error, Match, default_types::DEFAULT_TYPES, pathutil::file_name};
+use crate::{Error, Match, default_types::default_types, pathutil::file_name};
 
 /// Glob represents a single glob in a set of file type definitions.
 ///
@@ -485,9 +485,9 @@ impl TypesBuilder {
     /// Add a set of default file type definitions.
     pub fn add_defaults(&mut self) -> &mut TypesBuilder {
         static MSG: &'static str = "adding a default type should never fail";
-        for &(names, exts) in DEFAULT_TYPES {
-            for name in names {
-                for ext in exts {
+        for (aliases, globs) in default_types() {
+            for name in aliases.split_terminator('\0') {
+                for ext in globs.split_terminator('\0') {
                     self.add(name, ext).expect(MSG);
                 }
             }

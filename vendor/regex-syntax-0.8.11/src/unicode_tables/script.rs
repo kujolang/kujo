@@ -6,7 +6,7 @@
 //
 // ucd-generate 0.3.1 is available on crates.io.
 
-pub const BY_NAME: &'static [(&'static str, &'static [(char, char)])] = &[
+super::range_table::range_table! {
     ("Adlam", ADLAM),
     ("Ahom", AHOM),
     ("Anatolian_Hieroglyphs", ANATOLIAN_HIEROGLYPHS),
@@ -177,7 +177,7 @@ pub const BY_NAME: &'static [(&'static str, &'static [(char, char)])] = &[
     ("Yezidi", YEZIDI),
     ("Yi", YI),
     ("Zanabazar_Square", ZANABAZAR_SQUARE),
-];
+}
 
 pub const ADLAM: &'static [(char, char)] =
     &[('𞤀', '𞥋'), ('𞥐', '𞥙'), ('𞥞', '𞥟')];

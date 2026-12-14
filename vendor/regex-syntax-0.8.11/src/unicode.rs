@@ -721,19 +721,6 @@ fn property_values(
     imp(canonical_property_name)
 }
 
-// This is only used in some cases, but small enough to just let it be dead
-// instead of figuring out (and maintaining) the right set of features.
-#[allow(dead_code)]
-fn property_set(
-    name_map: &'static [(&'static str, Range)],
-    canonical: &'static str,
-) -> Option<Range> {
-    name_map
-        .binary_search_by_key(&canonical, |x| x.0)
-        .ok()
-        .map(|i| name_map[i].1)
-}
-
 /// Returns an iterator over Unicode Age sets. Each item corresponds to a set
 /// of codepoints that were added in a particular revision of Unicode. The
 /// iterator yields items in chronological order.
@@ -815,7 +802,7 @@ fn gencat(canonical_name: &'static str) -> Result<hir::ClassUnicode, Error> {
                 cls.negate();
                 Ok(cls)
             }
-            name => property_set(BY_NAME, name)
+            name => BY_NAME.get(name)
                 .map(hir_class)
                 .ok_or(Error::PropertyValueNotFound),
         }
@@ -842,7 +829,7 @@ fn script(canonical_name: &'static str) -> Result<hir::ClassUnicode, Error> {
     #[cfg(feature = "unicode-script")]
     fn imp(name: &'static str) -> Result<hir::ClassUnicode, Error> {
         use crate::unicode_tables::script::BY_NAME;
-        property_set(BY_NAME, name)
+        BY_NAME.get(name)
             .map(hir_class)
             .ok_or(Error::PropertyValueNotFound)
     }
@@ -867,7 +854,7 @@ fn script_extension(
     #[cfg(feature = "unicode-script")]
     fn imp(name: &'static str) -> Result<hir::ClassUnicode, Error> {
         use crate::unicode_tables::script_extension::BY_NAME;
-        property_set(BY_NAME, name)
+        BY_NAME.get(name)
             .map(hir_class)
             .ok_or(Error::PropertyValueNotFound)
     }
@@ -893,7 +880,7 @@ fn bool_property(
     #[cfg(feature = "unicode-bool")]
     fn imp(name: &'static str) -> Result<hir::ClassUnicode, Error> {
         use crate::unicode_tables::property_bool::BY_NAME;
-        property_set(BY_NAME, name)
+        BY_NAME.get(name)
             .map(hir_class)
             .ok_or(Error::PropertyNotFound)
     }
@@ -921,7 +908,7 @@ fn gcb(canonical_name: &'static str) -> Result<hir::ClassUnicode, Error> {
     #[cfg(feature = "unicode-segment")]
     fn imp(name: &'static str) -> Result<hir::ClassUnicode, Error> {
         use crate::unicode_tables::grapheme_cluster_break::BY_NAME;
-        property_set(BY_NAME, name)
+        BY_NAME.get(name)
             .map(hir_class)
             .ok_or(Error::PropertyValueNotFound)
     }
@@ -945,7 +932,7 @@ fn wb(canonical_name: &'static str) -> Result<hir::ClassUnicode, Error> {
     #[cfg(feature = "unicode-segment")]
     fn imp(name: &'static str) -> Result<hir::ClassUnicode, Error> {
         use crate::unicode_tables::word_break::BY_NAME;
-        property_set(BY_NAME, name)
+        BY_NAME.get(name)
             .map(hir_class)
             .ok_or(Error::PropertyValueNotFound)
     }
@@ -969,7 +956,7 @@ fn sb(canonical_name: &'static str) -> Result<hir::ClassUnicode, Error> {
     #[cfg(feature = "unicode-segment")]
     fn imp(name: &'static str) -> Result<hir::ClassUnicode, Error> {
         use crate::unicode_tables::sentence_break::BY_NAME;
-        property_set(BY_NAME, name)
+        BY_NAME.get(name)
             .map(hir_class)
             .ok_or(Error::PropertyValueNotFound)
     }

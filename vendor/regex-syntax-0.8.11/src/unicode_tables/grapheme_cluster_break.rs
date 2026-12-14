@@ -6,7 +6,7 @@
 //
 // ucd-generate 0.3.1 is available on crates.io.
 
-pub const BY_NAME: &'static [(&'static str, &'static [(char, char)])] = &[
+super::range_table::range_table! {
     ("CR", CR),
     ("Control", CONTROL),
     ("Extend", EXTEND),
@@ -20,7 +20,7 @@ pub const BY_NAME: &'static [(&'static str, &'static [(char, char)])] = &[
     ("T", T),
     ("V", V),
     ("ZWJ", ZWJ),
-];
+}
 
 pub const CR: &'static [(char, char)] = &[('\r', '\r')];
 

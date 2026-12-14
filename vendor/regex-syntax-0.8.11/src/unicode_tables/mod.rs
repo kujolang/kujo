@@ -1,3 +1,11 @@
+#[cfg(any(
+    feature = "unicode-bool",
+    feature = "unicode-gencat",
+    feature = "unicode-script",
+    feature = "unicode-segment",
+))]
+pub(crate) mod range_table;
+
 #[cfg(feature = "unicode-age")]
 pub mod age;
 

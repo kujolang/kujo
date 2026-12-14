@@ -1775,3 +1775,20 @@ The [RunLedger receipt](evidence/ordinary-runtime/architecture/frontier-runledge
 records partial qualification. The [Factory and macOS test evidence](evidence/ordinary-runtime/architecture/frontier-factory-checks.tar.gz)
 contains the strict Spec pass, ShipCheck gate pass with four warnings,
 and both macOS dependency suites.
+
+## Startup data layout trial
+
+The paired ordinary release baseline is `cbb37a1a51a1899621e2ce3d45ca270a723f8e78`.
+Its warm one-worker source startup took 1.331 ms through `kujo find` and
+0.666 ms through Kujo `fd`. Blood bfd 0.1.2 took 0.645 ms. Loader
+diagnostics reported 73,951 and 5,460 relative relocations for those Kujo
+executables and 1,205 for Blood.
+
+This trial uses compile-time offsets into static storage for Unicode class
+range lookup. The parser retains binary search and borrowed ranges. The
+shared file-type catalog stores names, aliases, and globs as a single
+static string and reads them when grep requests type definitions. Tests
+compare every generated Unicode class, alias, and glob with its source
+definition. The ordinary release feature set and Linux loader floor apply
+to both builds. The qualification workflow compares both executables on the
+complete synthetic, production, and wide-directory matrices.

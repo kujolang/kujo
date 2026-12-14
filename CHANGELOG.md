@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Store Unicode character classes and the shared file-type catalog in compact static data to reduce Linux startup relocations.
+
 - Start Linux Find traversal on the caller and release work to peers as the frontier grows. Match basename-only ignore scopes against borrowed directory records.
 
 - Store Unicode simple case folding and property alias data in compact static arrays while preserving every mapping.

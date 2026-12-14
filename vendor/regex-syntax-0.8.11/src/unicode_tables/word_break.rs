@@ -6,7 +6,7 @@
 //
 // ucd-generate 0.3.1 is available on crates.io.
 
-pub const BY_NAME: &'static [(&'static str, &'static [(char, char)])] = &[
+super::range_table::range_table! {
     ("ALetter", ALETTER),
     ("CR", CR),
     ("Double_Quote", DOUBLE_QUOTE),
@@ -25,7 +25,7 @@ pub const BY_NAME: &'static [(&'static str, &'static [(char, char)])] = &[
     ("Single_Quote", SINGLE_QUOTE),
     ("WSegSpace", WSEGSPACE),
     ("ZWJ", ZWJ),
-];
+}
 
 pub const ALETTER: &'static [(char, char)] = &[
     ('A', 'Z'),

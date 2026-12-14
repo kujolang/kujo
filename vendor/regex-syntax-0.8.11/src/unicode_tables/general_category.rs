@@ -6,7 +6,7 @@
 //
 // ucd-generate 0.3.1 is available on crates.io.
 
-pub const BY_NAME: &'static [(&'static str, &'static [(char, char)])] = &[
+super::range_table::range_table! {
     ("Cased_Letter", CASED_LETTER),
     ("Close_Punctuation", CLOSE_PUNCTUATION),
     ("Connector_Punctuation", CONNECTOR_PUNCTUATION),
@@ -44,7 +44,7 @@ pub const BY_NAME: &'static [(&'static str, &'static [(char, char)])] = &[
     ("Titlecase_Letter", TITLECASE_LETTER),
     ("Unassigned", UNASSIGNED),
     ("Uppercase_Letter", UPPERCASE_LETTER),
-];
+}
 
 pub const CASED_LETTER: &'static [(char, char)] = &[
     ('A', 'Z'),

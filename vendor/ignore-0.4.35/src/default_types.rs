@@ -1,15 +1,35 @@
-/// This list represents the default file types that ripgrep ships with. In
-/// general, any file format is fair game, although it should generally be
-/// limited to reasonably popular open formats. For other cases, you can add
-/// types to each invocation of ripgrep with the '--type-add' flag.
-///
-/// If you would like to add or improve this list, please file a PR:
-/// <https://github.com/BurntSushi/ripgrep>.
-///
-/// Please try to keep this list sorted lexicographically and wrapped to 79
-/// columns (inclusive).
+// Store names and globs as one ASCII-delimited UTF-8 string so the loader
+// does not need to relocate a pointer for every type, alias, and glob.
+macro_rules! packed_types {
+    ($( (&[$($name:literal),+ $(,)?], &[$($glob:literal),+ $(,)?]), )+) => {
+        const DEFAULT_TYPES: &str = concat!(
+            $($($name, "\0",)+ "\x01", $($glob, "\0",)+ "\x02",)+
+        );
+        #[cfg(test)]
+        const REFERENCE: &[(&[&str], &[&str])] = &[
+            $((&[$($name),+], &[$($glob),+]),)+
+        ];
+    };
+}
+
+pub(crate) fn default_types() -> impl Iterator<Item = (&'static str, &'static str)> {
+    DEFAULT_TYPES.split_terminator('\x02').map(|group| {
+        group.split_once('\x01').expect("packed type must contain a separator")
+    })
+}
+
+// This list represents the default file types that ripgrep ships with. In
+// general, any file format is fair game, although it should generally be
+// limited to reasonably popular open formats. For other cases, you can add
+// types to each invocation of ripgrep with the '--type-add' flag.
+//
+// If you would like to add or improve this list, please file a PR:
+// <https://github.com/BurntSushi/ripgrep>.
+//
+// Please try to keep this list sorted lexicographically and wrapped to 79
+// columns (inclusive).
 #[rustfmt::skip]
-pub(crate) const DEFAULT_TYPES: &[(&[&str], &[&str])] = &[
+packed_types! {
     (&["ada"], &["*.adb", "*.ads"]),
     (&["agda"], &["*.agda", "*.lagda"]),
     (&["aidl"], &["*.aidl"]),
@@ -358,15 +378,29 @@ pub(crate) const DEFAULT_TYPES: &[(&[&str], &[&str])] = &[
         "*.zsh",
     ]),
     (&["zstd"], &["*.zst", "*.zstd"]),
-];
+}
 
 #[cfg(test)]
 mod tests {
-    use super::DEFAULT_TYPES;
+    use super::{default_types, REFERENCE};
+
+    #[test]
+    fn packed_types_preserve_every_alias_and_glob() {
+        let actual = default_types()
+            .map(|(aliases, globs)| (
+                aliases.split_terminator('\0').collect::<Vec<_>>(),
+                globs.split_terminator('\0').collect::<Vec<_>>(),
+            ))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            actual,
+            REFERENCE.iter().map(|&(aliases, globs)| (aliases.to_vec(), globs.to_vec())).collect::<Vec<_>>()
+        );
+    }
 
     #[test]
     fn default_types_are_sorted() {
-        let mut names = DEFAULT_TYPES.iter().map(|(aliases, _)| aliases[0]);
+        let mut names = REFERENCE.iter().map(|(aliases, _)| aliases[0]);
         let Some(mut previous_name) = names.next() else {
             return;
         };
@@ -383,7 +417,7 @@ mod tests {
 
     #[test]
     fn default_types_aliases_are_sorted() {
-        for (aliases, _) in DEFAULT_TYPES.iter() {
+        for (aliases, _) in REFERENCE.iter() {
             assert!(
                 aliases.is_sorted(),
                 "this alias list is not sorted: {aliases:?}",
