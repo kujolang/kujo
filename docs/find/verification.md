@@ -2164,3 +2164,33 @@ converted objects contained zero. The ten compression reasons were outside
 the compiled OpenSSL feature set. The separate packed static OpenSSL build
 passed the TLS context, invalid PEM, and dynamic error-registration probe.
 [Local checks](evidence/ordinary-runtime/packed-errors/local-checks.tar.gz).
+
+### Ordinary output contention qualification
+
+Run `49571798326` compared `3ca675c4` with `26449819`. The
+full CLI won 71 of 168 comparisons against Blood, and standalone
+Kujo fd won 135. The paired baseline won 73 and 137. Both builds
+won every million-entry comparison. All 336 outputs matched the
+fd oracle. The strict wall-time gate failed.
+
+| Eight-worker million-entry listing | kujo find | Paired kujo find | Kujo fd | Paired Kujo fd | Blood bfd |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Median wall time (ms) | 319.811 | 319.088 | 314.898 | 313.880 | 338.392 |
+| Median child CPU time (ms) | 545.245 | 546.162 | 542.702 | 546.060 | 622.607 |
+| Median voluntary context switches | 117 | 194 | 85 | 194 | 239 |
+
+The parallel writer reduced voluntary context switches in the
+full qualification too. The same-host wall medians remained within
+about 1 ms of their paired baseline. The full CLI's warm source
+startup was 1.502 ms versus 1.476 ms for the baseline, 0.751 ms
+for standalone Kujo fd, and 0.811 ms for Blood. This trial isolated
+output contention while leaving startup as the larger gap.
+
+Linux passed 24 Find and 23 grep tests and all 192 upstream fd
+comparisons. Windows passed all 16 Find contracts, including confined
+directory replacement. The VM and interpreter emitted the same
+structured results.
+[Hosted run](https://github.com/kujolang/kujo/actions/runs/49571798326).
+[Complete scorecard](evidence/ordinary-runtime/output-contention/scores.md).
+[Raw evidence](evidence/ordinary-runtime/output-contention/run-49571798326.tar.gz).
+[RunLedger receipt](evidence/ordinary-runtime/output-contention/runledger.json).
