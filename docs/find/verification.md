@@ -1935,6 +1935,16 @@ whole-program LTO as its default release profile. Both the whole-program
 and thin-LTO builds keep the full runtime feature set, Linux loader
 requirements, and executable interface.
 
+The [initial packed-table build](evidence/ordinary-runtime/loader-tables/oid-tables-scores.md)
+at `ffbfd5d3` won 69 of 168 full CLI comparisons and 124 of 168
+standalone comparisons. Its paired baselines won 64 and 116. Warm
+source startup improved from 2.120 to 2.031 ms through the full CLI,
+against Blood's 0.980 ms. Cold startup rose from 16.591 to 17.865 ms,
+against Blood's 8.406 ms. Linux verified all 1,492 OIDs. All scheduled
+outputs verified and the strict speed gate failed.
+[Hosted run](https://github.com/kujolang/kujo/actions/runs/49417053136).
+[Raw results](evidence/ordinary-runtime/loader-tables/oid-tables.tar.gz).
+
 The [thin-LTO compact-index build](evidence/ordinary-runtime/loader-tables/oid-split-scores.md)
 at `44c8c6e6` had 61,744 executable-relative relocations, down from
 66,072 in its paired baseline. The loader diagnostic recorded 439
