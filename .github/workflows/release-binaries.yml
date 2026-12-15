@@ -180,7 +180,7 @@ jobs:
       # Cargo enables openssl/vendored; a separate vcpkg build is unused.
 
       - name: Verify native upgrade and running executable replacement
-        run: cargo test --locked --bin kujo upgrade::tests
+        run: cargo test --locked --lib upgrade::tests
 
       - name: Build release binary
         run: cargo build --release --locked

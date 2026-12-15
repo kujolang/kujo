@@ -46,7 +46,7 @@ jobs:
         run: cargo check --locked --no-default-features
 
       - name: Test native upgrades and running executable replacement
-        run: cargo test --locked --bin kujo upgrade::tests
+        run: cargo test --locked --lib upgrade::tests
 
       - name: Repeat Linux upgrades under parallel test execution
         if: runner.os == 'Linux'
@@ -55,7 +55,7 @@ jobs:
           set -euo pipefail
           for iteration in $(seq 1 20); do
             echo "Parallel upgrade iteration ${iteration}/20"
-            cargo test --locked --bin kujo upgrade::tests -- --test-threads=16
+            cargo test --locked --lib upgrade::tests -- --test-threads=16
           done
 
       - name: Test database lifecycle in both engines
