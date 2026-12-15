@@ -1409,11 +1409,13 @@ fn search_source(
     {
         let path = path_bytes(file, config);
         let delimiter = config.field_match_separator.as_deref().unwrap_or(b":");
-        let path_end = if config.null { 1 } else { delimiter.len() };
+        let delimiter_reserve = delimiter.len().min(64);
+        let path_end = if config.null { 1 } else { delimiter_reserve };
         let counters = usize::from(format.lines) + usize::from(config.byte_offset);
-        // Allocate the path, its separator and decimal counters together.
+        // Size the usual path and counters together. Large custom separators
+        // grow the prefix as needed, avoiding large speculative allocations.
         let mut prefix =
-            Vec::with_capacity(path.len() + path_end + counters * (20 + delimiter.len()));
+            Vec::with_capacity(path.len() + path_end + counters * (20 + delimiter_reserve));
         prefix.extend_from_slice(&path);
         prefix
     } else {
