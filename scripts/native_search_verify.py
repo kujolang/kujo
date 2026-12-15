@@ -445,7 +445,7 @@ def generated_cases():
 def base_environment(root):
     env = os.environ.copy()
     for key in list(env):
-        if key.startswith(("RIPGREP_", "BGREP_", "GIT_CONFIG_")) or key in ("NO_COLOR", "GREP_COLORS", "KUJO_EXPERIMENT_WORKER_EOF"):
+        if key.startswith(("RIPGREP_", "BGREP_", "GIT_CONFIG_")) or key in ("NO_COLOR", "GREP_COLORS", "KUJO_EXPERIMENT_WORKER_EOF", "KUJO_EXPERIMENT_RAW_DIRECTORY_WALK"):
             env.pop(key)
     env.update(
         HOME=str(root), USERPROFILE=str(root), XDG_CONFIG_HOME=str(root),
@@ -964,6 +964,7 @@ def main():
     parser.add_argument("--warmup", type=int, default=2)
     parser.add_argument("--candidate-profile", default="unspecified", help="record candidate build flags/profile")
     parser.add_argument("--worker-eof", action="store_true", help="enable the worker EOF experiment for candidate Kujo commands")
+    parser.add_argument("--raw-walk", action="store_true", help="enable experimental Linux rule-free traversal")
     options = parser.parse_args()
     if options.repeat < 1 or options.warmup < 0:
         parser.error("--repeat must be positive and --warmup must be nonnegative")
@@ -989,7 +990,12 @@ def main():
     for name, path, arguments in optional_tools:
         if path is not None:
             commands[name] = [str(path.absolute()), *arguments]
-    overlay = {name: {"KUJO_EXPERIMENT_WORKER_EOF": "1"} for name in ("kujo_rg", "kujo_grep")} if options.worker_eof else {}
+    candidate_env = {}
+    if options.worker_eof:
+        candidate_env["KUJO_EXPERIMENT_WORKER_EOF"] = "1"
+    if options.raw_walk:
+        candidate_env["KUJO_EXPERIMENT_RAW_DIRECTORY_WALK"] = "1"
+    overlay = {name: candidate_env for name in ("kujo_rg", "kujo_grep")} if candidate_env else {}
     rgrep_version = None
     bgrep = None
     with tempfile.TemporaryDirectory(prefix="kujo-native-search-") as directory:
