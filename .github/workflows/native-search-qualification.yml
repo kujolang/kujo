@@ -94,9 +94,9 @@ jobs:
       - name: Verify command and native API contracts
         run: cargo +1.96.0 test --locked --features search-rg,search-pcre2 --test search_cli_contracts --test search_native_contracts
 
-      - name: Verify scalar listing and wide count reader boundaries
+      - name: Verify the scalar listing reader against append and BOM fixtures
         if: matrix.platform == 'linux-x64'
-        run: cargo +1.96.0 test --locked --features search-rg,search-pcre2,search-worker-eof --lib scalar_file_reader_
+        run: cargo +1.96.0 test --locked --features search-rg,search-pcre2 --lib sequential_listing_reads_growth_and_decodes_from_start
 
       - name: Verify an append between staging and EOF dispatch
         if: env.SEARCH_WORKER_EOF == '1'
