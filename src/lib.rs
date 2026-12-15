@@ -46,11 +46,27 @@ pub mod parser;
 pub mod path_security;
 pub mod repl;
 pub mod reserved_names;
+#[doc(hidden)]
+#[cfg(feature = "runtime-network")]
+pub mod runtime_cli;
 pub mod runtime_limits;
 pub mod search;
 pub mod serve_http;
 pub mod type_checker;
+#[cfg(feature = "runtime-network")]
+mod upgrade;
 pub mod vm;
 pub mod workflow_pack;
 #[cfg(feature = "runtime-archive")]
 mod zip_compat;
+
+#[cfg(kujo_runtime_image)]
+#[no_mangle]
+extern "C" fn kujo_runtime_cli_v1() -> u8 {
+    // Keep a Rust unwind within the runtime image and return the usual
+    // process status for an uncaught Rust panic.
+    match std::panic::catch_unwind(runtime_cli::run) {
+        Ok(()) => 0,
+        Err(_) => 101,
+    }
+}

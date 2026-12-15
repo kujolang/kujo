@@ -20,6 +20,10 @@ on:
     branches: [codex/native-find]
     paths:
       - '.github/workflows/native-find-qualification.yml'
+      - 'build.rs'
+      - 'src/main.rs'
+      - 'src/runtime_cli.rs'
+      - 'src/runtime_image.rs'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - 'scripts/native_find_*.py'
@@ -93,7 +97,7 @@ jobs:
   linux:
     name: Linux x64 bfd and cold filesystem caches
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       FIND_BUILD_FEATURES: ${{ inputs.build_features || 'release' }}
     steps:
@@ -142,6 +146,29 @@ jobs:
           cargo +1.96.0 build --locked --release "${features[@]}" --bin kujo --bin fd
           mkdir -p "$RUNNER_TEMP/native-find-candidate"
           cp target/release/{kujo,fd} "$RUNNER_TEMP/native-find-candidate/"
+      - name: Verify that the ordinary Linux binary loads its runtime on demand
+        shell: bash
+        run: |
+          candidate="$RUNNER_TEMP/native-find-candidate"
+          readelf -SW "$candidate/kujo" > qualification/deferred-runtime-sections.txt
+          grep -F '.kujo.runtime' qualification/deferred-runtime-sections.txt
+          test ! -e "$candidate/libkujo.so"
+          fixture="$RUNNER_TEMP/deferred-runtime-smoke"
+          mkdir -p "$fixture"
+          cp "$candidate/kujo" "$fixture/renamed-kujo"
+          printf 'print("runtime-ready")\n' > "$fixture/probe.kujo"
+          printf 'runtime-ready\n' > "$fixture/expected.txt"
+          native="$fixture/renamed-kujo"
+          command -v strace >/dev/null || { sudo apt-get update && sudo apt-get install -y strace; }
+          strace -qq -e trace=memfd_create -o qualification/deferred-runtime-find.trace \
+            "$native" find --version > qualification/deferred-runtime-find.out
+          test ! -s qualification/deferred-runtime-find.trace
+          strace -qq -e trace=memfd_create -o qualification/deferred-runtime-run.trace \
+            "$native" run "$fixture/probe.kujo" > qualification/deferred-runtime-run.out
+          grep -F 'memfd_create("kujo-runtime"' qualification/deferred-runtime-run.trace
+          cmp "$fixture/expected.txt" qualification/deferred-runtime-run.out
+          "$native" run --interpreter "$fixture/probe.kujo" > qualification/deferred-runtime-interpreter.out
+          cmp "$fixture/expected.txt" qualification/deferred-runtime-interpreter.out
       - name: Attribute the ordinary executable's startup relocations
         if: ${{ !cancelled() && inputs.profile_relocations }}
         continue-on-error: true

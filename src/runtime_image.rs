@@ -1,0 +1,86 @@
+// Loaded only on the language CLI path. The build embeds the image in
+// the ordinary executable so it can be moved or installed as one file.
+use rustix::fs::{fcntl_add_seals, memfd_create, MemfdFlags, SealFlags};
+use std::{
+    ffi::{c_void, CStr, CString},
+    fs::File,
+    io::{self, Write},
+    os::{fd::AsRawFd, unix::ffi::OsStrExt},
+};
+
+#[link_section = ".kujo.runtime"]
+static IMAGE: [u8; include_bytes!(env!("KUJO_RUNTIME_IMAGE")).len()] =
+    *include_bytes!(env!("KUJO_RUNTIME_IMAGE"));
+
+pub(super) fn run() -> io::Result<u8> {
+    let entry = match load_from_memory() {
+        Ok(entry) => entry,
+        Err(error)
+            if matches!(error.kind(), io::ErrorKind::Unsupported | io::ErrorKind::NotFound) =>
+        {
+            load_from_disk()?
+        }
+        Err(error) => return Err(error),
+    };
+    // SAFETY: the image is compiled with this entry point and neither
+    // unwinding nor Rust-owned data cross the C ABI.
+    let entry = unsafe { std::mem::transmute::<*mut c_void, extern "C" fn() -> u8>(entry) };
+    Ok(entry())
+}
+
+fn load_from_memory() -> io::Result<*mut c_void> {
+    let flags = MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING;
+    let image = match memfd_create("kujo-runtime", flags | MemfdFlags::EXEC) {
+        Err(rustix::io::Errno::INVAL) => memfd_create("kujo-runtime", flags),
+        result => result,
+    }?;
+    let mut image = File::from(image);
+    image.write_all(&IMAGE)?;
+    fcntl_add_seals(
+        &image,
+        SealFlags::SEAL | SealFlags::GROW | SealFlags::SHRINK | SealFlags::WRITE,
+    )?;
+    let path = format!("/proc/self/fd/{}", image.as_raw_fd());
+    if !std::path::Path::new(&path).try_exists()? {
+        return Err(io::Error::from(io::ErrorKind::NotFound));
+    }
+    load_symbol(&CString::new(path).expect("descriptor path contains no NUL"))
+}
+
+fn load_from_disk() -> io::Result<*mut c_void> {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("runtime.so");
+    let mut image = std::fs::OpenOptions::new().create_new(true).write(true).open(&path)?;
+    image.write_all(&IMAGE)?;
+    drop(image);
+    let path = CString::new(path.as_os_str().as_bytes())?;
+    // dlopen retains the mapping. Drop the file and directory before
+    // entering the runtime, which can exit without running our destructors.
+    load_symbol(&path)
+}
+
+fn load_symbol(path: &CStr) -> io::Result<*mut c_void> {
+    // SAFETY: Both callers pass their own embedded runtime image, through
+    // a sealed descriptor or a file in a private temporary directory.
+    // Keep the handle alive because the runtime can start background work.
+    unsafe {
+        let handle = libc::dlopen(path.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL);
+        if handle.is_null() {
+            return Err(loader_error());
+        }
+        let entry = libc::dlsym(handle, c"kujo_runtime_cli_v1".as_ptr());
+        if entry.is_null() {
+            return Err(loader_error());
+        }
+        Ok(entry)
+    }
+}
+
+unsafe fn loader_error() -> io::Error {
+    // SAFETY: dlerror's result is valid until the next loader call on this thread.
+    let message = unsafe { libc::dlerror() };
+    if message.is_null() {
+        return io::Error::other("unknown dynamic loader error");
+    }
+    io::Error::other(unsafe { CStr::from_ptr(message) }.to_string_lossy().into_owned())
+}
