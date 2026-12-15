@@ -223,6 +223,12 @@ fn recursive_fixed_counts_preserve_binary_bom_and_include_zero_output() {
         }
     }
     assert_eq!(records, expected.each_ref().map(Vec::as_slice));
+
+    let stats = search(root, &["-j1", "-Fc", "--stats", "needle", "tree"], None);
+    assert!(stats.status.success(), "{stats:?}");
+    let stats = std::str::from_utf8(&stats.stdout).unwrap();
+    assert!(stats.contains("\n4 files searched\n"), "{stats}");
+    assert!(!stats.contains("binary"), "{stats}");
 }
 
 #[cfg(unix)]

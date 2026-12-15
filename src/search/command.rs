@@ -1588,13 +1588,10 @@ fn search_source(
         matched_lines = scanned.matched_lines;
         matches = scanned.matches;
     }
-    if matches!(config.output, Output::Count | Output::CountMatches)
-        && scanned.binary_offset.is_some()
-    {
-        return Ok(Outcome::default());
-    }
+    let skipped_binary_count = matches!(config.output, Output::Count | Output::CountMatches)
+        && scanned.binary_offset.is_some();
     let binary_offset = binary_offset.get();
-    let mut found = matched_lines != 0;
+    let mut found = matched_lines != 0 && !skipped_binary_count;
     if config.output == Output::FilesWithoutMatch {
         found = !found && scanned.binary_offset.is_none();
     }
@@ -1612,7 +1609,9 @@ fn search_source(
                     binary_offset.unwrap_or_default()
                 )?;
             }
-            Output::Count | Output::CountMatches if found || config.include_zero => {
+            Output::Count | Output::CountMatches
+                if !skipped_binary_count && (found || config.include_zero) =>
+            {
                 let count = if config.output == Output::CountMatches && !config.invert {
                     matches
                 } else {
