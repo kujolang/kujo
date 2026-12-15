@@ -2056,3 +2056,12 @@ PDF libraries. Both programs keep the default release capabilities
 and the same Linux package shape. The optional syscall diagnostic
 runs after timing and records startup, default discovery, and
 unrestricted listing on the same source fixture.
+
+A [local matcher diagnostic](evidence/ordinary-runtime/literal-loader/local-checks.tar.gz)
+compared the Rust pattern code extracted from the two revisions on an
+Intel Mac. In ten alternating samples per implementation, its short
+case-insensitive literal took 81.749 ns per name through the previous
+matcher and 30.241 ns through the candidate. Both arms matched 450,000
+names per sample. The differential test compared the shortcuts against
+Unicode regex behavior, including Kelvin sign, long s, and malformed
+native path bytes.

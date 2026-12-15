@@ -6,6 +6,7 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Use bounded byte searches for supported short literal Find patterns. Preserve Unicode regex behavior for patterns with wider case folds.
 - Pack OpenSSL's builtin object identifiers into read-only offsets. Preserve object lookups, DER data, and runtime registration.
 - Initialize tracing metadata when a callsite first needs it and reuse the published metadata for later events.
 - Share the Rust zlib implementation between ZIP and MySQL protocol compression.
