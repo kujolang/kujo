@@ -2327,3 +2327,14 @@ for both Kujo binaries despite lower median CPU time than Blood.
 [Hosted run](https://github.com/kujolang/kujo/actions/runs/49595385317).
 [Full scorecard](evidence/ordinary-runtime/deferred-cli/initial-scores.md).
 [Raw qualification evidence](evidence/ordinary-runtime/deferred-cli/initial-linux-windows.tar.gz).
+
+An isolated linker probe moved the 40 MiB stand-in image after `.bss`
+and aligned it to the linker's maximum page size. GNU ld and LLD both
+placed the image in its own read-only segment and produced the expected
+output. In a guest ext4 volume backed by RAM, evicting only the test
+executable's pages gave LLD medians of 2.538 ms for the original layout
+and 2.531 ms for the tail layout, but median input blocks rose from 688
+to 768. GNU ld medians were 2.446 and 2.395 ms, with median input
+blocks falling from 824 to 808. This mixed result did not justify a
+production linker change.
+[Linker placement probe](evidence/ordinary-runtime/deferred-cli/tail-layout-probe.tar.gz).
