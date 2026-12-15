@@ -182,6 +182,10 @@ jobs:
           strace -qq -e trace=memfd_create -o qualification/deferred-runtime-find.trace \
             "$native" find --version > qualification/deferred-runtime-find.out
           test ! -s qualification/deferred-runtime-find.trace
+          strace -qq -e trace=memfd_create -o qualification/deferred-runtime-version.trace \
+            "$native" --version > qualification/deferred-runtime-version.out
+          test ! -s qualification/deferred-runtime-version.trace
+          grep -E '^kujo [0-9]+\.[0-9]+\.[0-9]+' qualification/deferred-runtime-version.out
           strace -qq -e trace=memfd_create -o qualification/deferred-runtime-run.trace \
             "$native" run "$fixture/probe.kujo" > qualification/deferred-runtime-run.out
           grep -F 'memfd_create("kujo-runtime"' qualification/deferred-runtime-run.trace

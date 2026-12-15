@@ -298,11 +298,13 @@ components using the enabled Cargo features and the locked dependency
 graph. There is one installable executable, and the Rust library remains
 available to Cargo dependents.
 
-The bootstrap routes native `find` and `grep` before loading the image.
+The bootstrap handles version queries and routes native `find` and `grep`
+before loading the image.
 The native engine and its language API use the same repository sources.
 Other commands enter the CLI in `src/runtime_cli.rs` across a versioned C ABI.
 The bootstrap normally writes the embedded image to a sealed memory file
-and loads it through its open descriptor. Older kernels can use the
+and drops copied executable pages from the process working set as it goes.
+It loads the image through the open descriptor. Older kernels can use the
 compatible memory-file flags. When memory files are unavailable it can
 load a private temporary image. On a system without procfs, the fallback
 requires a trusted `/tmp` path. An explicit permission error from the

@@ -32,6 +32,40 @@ pub(super) fn run() -> io::Result<u8> {
     Ok(entry())
 }
 
+fn write_image(image: &mut File) -> io::Result<()> {
+    // SAFETY: sysconf only reads the process page size for this option.
+    let page_size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
+    let Ok(page_size) = usize::try_from(page_size) else {
+        return image.write_all(&IMAGE);
+    };
+    if page_size == 0 {
+        return image.write_all(&IMAGE);
+    }
+
+    let start = IMAGE.as_ptr() as usize;
+    let mut written = 0;
+    let mut discarded = start.next_multiple_of(page_size);
+    for bytes in IMAGE.chunks(1024 * 1024) {
+        image.write_all(bytes)?;
+        written += bytes.len();
+        let end = (start + written) / page_size * page_size;
+        if end > discarded {
+            // SAFETY: the range contains only whole, already-copied pages
+            // inside the read-only embedded image. The bytes remain backed
+            // by the executable if this advisory call is ignored.
+            unsafe {
+                libc::madvise(
+                    IMAGE.as_ptr().add(discarded - start).cast_mut().cast(),
+                    end - discarded,
+                    libc::MADV_DONTNEED,
+                );
+            }
+            discarded = end;
+        }
+    }
+    Ok(())
+}
+
 fn load_from_memory() -> io::Result<*mut c_void> {
     let flags = MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING;
     let image = match memfd_create("kujo-runtime", flags | MemfdFlags::EXEC) {
@@ -43,7 +77,7 @@ fn load_from_memory() -> io::Result<*mut c_void> {
         _ => error.into(),
     })?;
     let mut image = File::from(image);
-    image.write_all(&IMAGE)?;
+    write_image(&mut image)?;
     fcntl_add_seals(
         &image,
         SealFlags::SEAL | SealFlags::GROW | SealFlags::SHRINK | SealFlags::WRITE,
@@ -64,7 +98,7 @@ fn load_from_disk() -> io::Result<*mut c_void> {
         // The file is unlinked as soon as it is created. The loader
         // opens the same inode through the descriptor.
         let mut image = tempfile::tempfile()?;
-        image.write_all(&IMAGE)?;
+        write_image(&mut image)?;
         return load_descriptor(&image);
     }
 
@@ -86,7 +120,7 @@ fn load_from_disk() -> io::Result<*mut c_void> {
     let directory = tempfile::tempdir_in("/tmp")?;
     let path = directory.path().join("runtime.so");
     let mut image = std::fs::OpenOptions::new().create_new(true).write(true).open(&path)?;
-    image.write_all(&IMAGE)?;
+    write_image(&mut image)?;
     drop(image);
     let path = CString::new(path.as_os_str().as_bytes())?;
     // dlopen retains the mapping. Drop the file and directory before

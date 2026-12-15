@@ -4,7 +4,7 @@
 #[cfg(kujo_deferred_cli)]
 mod runtime_image;
 
-use std::process::ExitCode;
+use std::{io::Write, process::ExitCode};
 
 fn main() -> ExitCode {
     let mut args = std::env::args_os().skip(1);
@@ -12,6 +12,11 @@ fn main() -> ExitCode {
         Some(command) if command == "grep" => return kujo::search::cli(args, "kujo grep"),
         Some(command) if command == "find" => {
             return kujo::find::cli_from_process_args(args, 2, "kujo find");
+        }
+        Some(command) if (command == "--version" || command == "-V") && args.next().is_none() => {
+            let version = concat!("kujo ", env!("CARGO_PKG_VERSION"), "\n");
+            let _ = std::io::stdout().lock().write_all(version.as_bytes());
+            return ExitCode::SUCCESS;
         }
         _ => {}
     }
