@@ -156,6 +156,14 @@ impl Build {
 
         let perl_program =
             env::var("OPENSSL_SRC_PERL").unwrap_or(env::var("PERL").unwrap_or("perl".to_string()));
+        if target.contains("-linux-") && !target.contains("android") {
+            let generator = inner_dir.join("kujo_pack_error_strings.pl");
+            fs::write(&generator, include_str!("../pack_error_strings.pl"))
+                .map_err(|error| format!("{}: {error}", generator.display()))?;
+            let mut pack = Command::new(&perl_program);
+            pack.arg("kujo_pack_error_strings.pl").current_dir(&inner_dir);
+            self.run_command(pack, "packing OpenSSL error strings")?;
+        }
         let mut configure = Command::new(perl_program);
         configure.arg("./Configure");
 
