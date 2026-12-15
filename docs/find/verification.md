@@ -2065,3 +2065,64 @@ matcher and 30.241 ns through the candidate. Both arms matched 450,000
 names per sample. The differential test compared the shortcuts against
 Unicode regex behavior, including Kelvin sign, long s, and malformed
 native path bytes.
+
+### Ordinary release results
+
+Run `49432299222` tested `26449819` against the paired `dd9d4adc`
+baseline with the ordinary Linux release feature set. All 336 comparisons
+verified their outputs against fd 10.5.2. Full Kujo won 53 of 168
+comparisons against Blood bfd 0.1.2, and standalone Kujo fd won 138.
+The paired baseline won 54 and 125. Standalone won all 16 startup rows.
+Full Kujo lost all 16 startup and all 16 first-match rows. The wall-time
+gate failed.
+
+| Workload, median in ms | kujo find | Paired kujo find | Kujo fd | Paired Kujo fd | Blood bfd | Upstream fd |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Warm source startup, one worker | 1.070 | 1.062 | 0.588 | 0.627 | 0.625 | 0.968 |
+| Cold source startup, one worker | 12.361 | 13.254 | 8.596 | 7.487 | 8.703 | 13.377 |
+| Warm default discovery, one worker | 1.809 | 1.687 | 1.079 | 1.029 | 0.999 | 3.394 |
+| Warm unrestricted listing, one worker | 1.323 | 1.283 | 0.780 | 0.753 | 0.775 | 1.785 |
+| Warm 30,000-entry literal, one worker | 9.349 | 10.300 | 8.626 | 9.294 | 9.596 | 20.166 |
+| Warm 30,000-entry literal, eight workers | 5.506 | 6.510 | 4.819 | 5.689 | 5.406 | 12.460 |
+| Warm million-entry unrestricted listing, eight workers | 220.596 | 106.023 | 192.961 | 105.617 | 119.743 | 207.479 |
+
+The literal rows are a separate diagnostic. They verified the same outputs
+and improved for both candidate commands versus their same-host baselines.
+For the eight-worker million-entry listing, both candidate commands and
+Blood had individual samples near 220 ms. Fast samples were 105 ms in both
+Kujo commands and 118 ms in Blood. Median total child CPU time was 383 ms
+for full Kujo, 386 ms for standalone, and 438 ms for Blood. The median
+wall-time loss is reproducible across consecutive runs. The spread
+justifies tracing worker progress and output writes before assigning the
+loss to a particular part of the walker.
+
+The full binary shrank from 46,263,944 to 44,969,096 bytes. Executable-relative
+relocations increased from 49,259 to 49,620 and touched 248 pages. The
+standalone binary had 2,732 relocations, and Blood had 1,205. The full
+binary's warm version invocation incurred 373 minor faults, compared
+with 104 for standalone and 144 for Blood. Size optimization of these
+compiler and PDF libraries delivered no source-tree warm startup gain
+on the paired run. The JIT and PDF probes verified functionality.
+Their runtime throughput was outside this benchmark.
+
+The syscall profiles made 30 `getdents64` calls per tool in both source
+walks. Enabling default ignore rules added 35 calls to each Kujo
+command and 33 to Blood. In standalone Kujo this included 17 additional
+`open` and six `statx` calls. Blood added 15 `openat` and six
+`readlink` calls. These counts do not explain the default-run margin
+by themselves. A targeted follow-up can time ignore file loading and
+rule matching separately. Full Kujo's startup penalty persists on
+`--version`, before the filesystem walk. Closing that gap requires
+reducing the loader work tied to unrelated runtime features or moving
+it behind those features' first use while keeping the ordinary release
+interface and support floor.
+
+Linux passed 24 Find tests, 23 grep tests, 192 fd differential cases,
+five ZIP tests, the OpenSSL object comparison, and the JIT and PDF
+probes. Windows passed all 16 Find contracts. Both platforms passed the
+directory replacement regression during confined descent. The VM and
+interpreter emitted identical structured results.
+[Hosted run](https://github.com/kujolang/kujo/actions/runs/49432299222).
+[Complete scorecard](evidence/ordinary-runtime/literal-loader/scores.md).
+[Raw evidence](evidence/ordinary-runtime/literal-loader/run-49432299222.tar.gz).
+[RunLedger receipt](evidence/ordinary-runtime/literal-loader/runledger.json).
