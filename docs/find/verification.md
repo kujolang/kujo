@@ -2254,3 +2254,14 @@ It verified runtime dispatch by syscall trace and verified the native
 path without a runtime memory file.
 [Loader review](evidence/ordinary-runtime/deferred-cli/loader-review.md).
 [Local loader probe](evidence/ordinary-runtime/deferred-cli/loader-probe.tar.gz).
+
+The shared Linux walk was also tested with a 32 KiB directory page
+and with growth from 8 KiB to 32 KiB after draining two pages. On an
+isolated Linux guest, both candidates preserved the complete fd output.
+On a flat 65,536-entry directory their one-worker listing traces used
+82 and 83 `getdents64` calls, compared with 323 at 8 KiB. Median wall-time
+changes varied by workload. The adaptive trial improved eight-worker
+wide listing from 32.647 to 31.558 ms and regressed one-worker wide
+listing from 24.415 to 25.600 ms in the same series. Both trials are
+recorded separately from the ordinary release.
+[Directory page probes](evidence/ordinary-runtime/deferred-cli/directory-page-probe.tar.gz).
