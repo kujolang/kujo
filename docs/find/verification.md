@@ -1934,3 +1934,19 @@ The same ordinary Cargo build command also tests a source revision with
 whole-program LTO as its default release profile. Both the whole-program
 and thin-LTO builds keep the full runtime feature set, Linux loader
 requirements, and executable interface.
+
+The [thin-LTO compact-index build](evidence/ordinary-runtime/loader-tables/oid-split-scores.md)
+at `44c8c6e6` had 61,744 executable-relative relocations, down from
+66,072 in its paired baseline. The loader diagnostic recorded 439
+warm minor faults, down from 460. The measured `kujo find` executable
+was 88,832 bytes smaller.
+
+Warm source startup improved from 1.225 to 1.182 ms for the full
+CLI. Blood took 0.636 ms. Cold source startup improved from 11.855 to
+11.608 ms, against Blood's 7.687 ms. The full CLI won 48 of 168
+comparisons and Kujo fd won 110 of 168. Their paired baselines won 50
+and 115. Output equivalence passed for all work. The speed gate failed.
+Linux verified all 1,492 OIDs, and the separate [provider checks](https://github.com/kujolang/kujo/actions/runs/49418743540)
+passed for MySQL, MariaDB, and PostgreSQL TLS.
+[Hosted run](https://github.com/kujolang/kujo/actions/runs/49418737461).
+[Raw results](evidence/ordinary-runtime/loader-tables/oid-split.tar.gz).
