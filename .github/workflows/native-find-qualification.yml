@@ -437,6 +437,35 @@ jobs:
               | tee qualification/wide-frontier-performance-gate.txt || status=$?
           fi
           exit "$status"
+      - name: Compare system call counts outside timed trials
+        if: ${{ !cancelled() && inputs.profile_relocations }}
+        continue-on-error: true
+        shell: bash
+        run: |
+          if ! command -v strace >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y strace
+          fi
+          root="$PWD/qualification"
+          candidate="$RUNNER_TEMP/native-find-candidate"
+          blood="$RUNNER_TEMP/native-find-tools/bfd"
+          cd src
+          for tool in kujo kujo-fd bfd; do
+            case "$tool" in
+              kujo) command=("$candidate/kujo" find) ;;
+              kujo-fd) command=("$candidate/fd") ;;
+              bfd) command=("$blood") ;;
+            esac
+            for workload in startup default all; do
+              case "$workload" in
+                startup) args=(--version) ;;
+                default) args=(-j 1 -t f -0 '' .) ;;
+                all) args=(-j 1 -u -t f -0 '' .) ;;
+              esac
+              strace -f -qq -c -S calls -o "$root/syscalls-$tool-$workload.txt" \
+                "${command[@]}" "${args[@]}" >/dev/null
+            done
+          done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
