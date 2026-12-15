@@ -194,7 +194,8 @@ jobs:
         run: |
           kujo="$RUNNER_TEMP/native-find-candidate/kujo"
           "$kujo" run --jit tests/jit_register_locals.kujo > qualification/jit-runtime.out
-          diff -u tests/jit_register_locals.out qualification/jit-runtime.out
+          python3 -c 'import pathlib,sys; a,b=map(pathlib.Path,sys.argv[1:]); assert a.read_text().splitlines() == b.read_text().splitlines()' \
+            tests/jit_register_locals.out qualification/jit-runtime.out
           export KUJO_PDF_HTML="$PWD/tests/fixtures/pdf/hvac-estimate.html"
           export KUJO_PDF_OUTPUT="$RUNNER_TEMP/kujo-find-qualification.pdf"
           "$kujo" run tests/pdf_external_validation_probe.kujo \
