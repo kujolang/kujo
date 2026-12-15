@@ -51,10 +51,13 @@ def main():
 
 # Workloads where Blood led on the previous qualified same-runner comparison.
 PREVIOUS_LOSSES = {
-    "large-literal", "common-prefixed-output", "tree-one-thread", "tree-sparse-one-thread",
-    "tree-sparse-four-threads", "tree-sparse-line-count", "kujo-source-tree",
+    "tree-sparse-one-thread", "tree-dense-one-thread", "tree-dense-four-threads",
+    "repo-fn-output", "kujo-source-tree",
 }
-PROFILE_WORKLOADS = PREVIOUS_LOSSES | {"tree-dense-four-threads", "repo-fn-file-list", "source-tree-file-list"}
+PROFILE_WORKLOADS = PREVIOUS_LOSSES | {
+    "common-output", "common-prefixed-output", "repo-fn-file-list",
+    "tree-sparse-line-count", "source-tree-file-list",
+}
 
 
 def profile_losses(binaries, output, scratch):
@@ -75,7 +78,7 @@ def profile_losses(binaries, output, scratch):
             run([tool, *args], stdout, trace=trace, stdin_path=stdin_path, env=env)
             records = stdout.read_bytes()
             output_bytes = len(records)
-            if name not in ("large-literal", "common-prefixed-output"):
+            if name not in ("common-output", "common-prefixed-output"):
                 records = b"".join(sorted(records.splitlines(keepends=True)))
             digest = hashlib.sha256(records).hexdigest()
             if expected is not None and digest != expected:

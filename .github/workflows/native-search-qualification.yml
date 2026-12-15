@@ -98,6 +98,10 @@ jobs:
         if: matrix.platform == 'linux-x64'
         run: cargo +1.96.0 test --locked --features search-rg,search-pcre2 --lib sequential_listing_reads_growth_and_decodes_from_start
 
+      - name: Verify the spool copy and spill boundary
+        if: matrix.platform == 'linux-x64'
+        run: cargo +1.96.0 test --locked --features search-rg,search-pcre2 --lib spool_record_copies_match_across_widths_and_spill_boundary
+
       - name: Verify an append between staging and EOF dispatch
         if: env.SEARCH_WORKER_EOF == '1'
         run: cargo +1.96.0 test --locked --features search-rg,search-pcre2,search-worker-eof --lib append_after_staging_replaces_tentative_unterminated_match
@@ -134,7 +138,7 @@ jobs:
         shell: bash
         if: matrix.platform == 'linux-x64'
         run: |
-          baseline=b6317af9fbcc130e83007f3290f5e65899d843bf
+          baseline=e6089e4051787b092f8d0b310607227e4c30eb8c
           before="$RUNNER_TEMP/kujo-search-before"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/kujo-search-release"
           git fetch --no-tags --depth 1 origin "$baseline"
