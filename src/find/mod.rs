@@ -327,6 +327,7 @@ enum Pattern {
     AnyScalar,
     All,
     Fixed(memchr::memmem::Finder<'static>),
+    FoldedAscii(Box<[u8]>),
     Exact(String),
     Suffix(regex_suffix::Suffix),
     Regex(meta::Regex),
@@ -353,6 +354,22 @@ impl Pattern {
             Case::Insensitive => false,
             Case::Smart => has_uppercase(source, kind),
         };
+        let short_literal = !source.is_empty()
+            && source.len() <= 32
+            && (kind == PatternKind::Fixed
+                || kind == PatternKind::Regex
+                    && !source.chars().any(regex_syntax::is_meta_character));
+        if short_literal {
+            let bytes = source.as_bytes();
+            if sensitive {
+                return Ok(Self::Fixed(memchr::memmem::Finder::new(bytes).into_owned()));
+            }
+            // K and S have non-ASCII Unicode simple folds. Keep those on the
+            // Unicode matcher, even when the query itself is written in ASCII.
+            if bytes.iter().all(|byte| byte.is_ascii() && !matches!(byte | 0x20, b'k' | b's')) {
+                return Ok(Self::FoldedAscii(bytes.into()));
+            }
+        }
         if kind == PatternKind::Regex && sensitive {
             if let Some(literal) = source.strip_prefix('^').and_then(|body| body.strip_suffix('$'))
             {
@@ -423,6 +440,17 @@ impl Pattern {
             }
             Self::All => true,
             Self::Fixed(needle) => needle.find(path.as_encoded_bytes()).is_some(),
+            Self::FoldedAscii(needle) => {
+                let haystack = path.as_encoded_bytes();
+                let Some(last) = haystack.len().checked_sub(needle.len()) else { return false };
+                let head = needle[0];
+                memchr::memchr2_iter(
+                    head.to_ascii_lowercase(),
+                    head.to_ascii_uppercase(),
+                    &haystack[..=last],
+                )
+                .any(|index| haystack[index..index + needle.len()].eq_ignore_ascii_case(needle))
+            }
             Self::Exact(literal) => path.as_encoded_bytes() == literal.as_bytes(),
             Self::Suffix(suffix) => suffix.matches(path.as_encoded_bytes()),
             Self::Regex(regex) => regex.is_match(path.as_encoded_bytes()),
@@ -1382,6 +1410,55 @@ fn prepare_ambient(
 mod tests {
     use super::*;
     use regex::bytes::RegexBuilder;
+
+    #[cfg(unix)]
+    #[test]
+    fn literal_shortcuts_match_unicode_regex_on_native_paths() {
+        use std::os::unix::ffi::OsStrExt;
+
+        let names: &[&[u8]] = &[
+            b"",
+            b"abc",
+            b"xxAbC",
+            b"ABABC\n",
+            b"abc/AbCd",
+            b"\xffAbC",
+            b"\xff",
+            "Kſ ABC".as_bytes(),
+            "CAFÉ".as_bytes(),
+            b".ABC",
+            b"AABBCCDD",
+        ];
+        for kind in [PatternKind::Regex, PatternKind::Fixed] {
+            for source in ["abc", "AbC", "ABC", "k", "S", "café", ".ABC", "a+b", "abc/"] {
+                let expression = if kind == PatternKind::Fixed {
+                    regex::escape(source)
+                } else {
+                    source.to_owned()
+                };
+                for case in [Case::Sensitive, Case::Insensitive, Case::Smart] {
+                    let insensitive = match case {
+                        Case::Sensitive => false,
+                        Case::Insensitive => true,
+                        Case::Smart => !has_uppercase(source, kind),
+                    };
+                    let canonical = RegexBuilder::new(&expression)
+                        .case_insensitive(insensitive)
+                        .dot_matches_new_line(true)
+                        .build()
+                        .unwrap();
+                    let pattern = Pattern::compile(source, kind, case, 1 << 20, 1).unwrap();
+                    for name in names {
+                        assert_eq!(
+                            pattern.matches(OsStr::from_bytes(name)),
+                            canonical.is_match(name),
+                            "{source:?} {case:?} {name:?}",
+                        );
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn matcher_handles_newlines_and_unicode_smart_case() {

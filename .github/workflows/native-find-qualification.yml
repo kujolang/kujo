@@ -124,6 +124,8 @@ jobs:
           cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd \
             --lib find::regex_suffix::tests 2>&1 | tee qualification/find-regex-runtime.log
           cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd \
+            --lib literal_shortcuts_match_unicode_regex_on_native_paths 2>&1 | tee qualification/find-literal-runtime.log
+          cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd \
             --test tracing_metadata \
             2>&1 | tee qualification/tracing-metadata-runtime.log
           cargo +1.96.0 test --color never --locked -p regex-syntax -p web_atoms --lib \
@@ -347,6 +349,18 @@ jobs:
             --generate "$RUNNER_TEMP/native-find-million" --entries 1000000 --threads 1 8 --rounds 3 \
             --workload default --workload all --workload extension --workload traversal-only \
             --output qualification/linux-million-warm.json
+      - name: Verify and measure ordinary literal queries
+        shell: bash
+        run: |
+          tools="$RUNNER_TEMP/native-find-tools"
+          candidate="$RUNNER_TEMP/native-find-candidate"
+          baseline="$RUNNER_TEMP/native-find-baseline"
+          python3 scripts/native_find_benchmark.py --linux-measure "$tools/linux-measure" \
+            --fd "$tools/fd" --bfd "$tools/bfd" \
+            --kujo "$candidate/kujo" --kujo-fd "$candidate/fd" \
+            --baseline-kujo "$baseline/kujo" --baseline-kujo-fd "$baseline/fd" \
+            --generate "$RUNNER_TEMP/native-find-literal" --entries 30000 \
+            --threads 1 8 --rounds 5 --workload literal --output qualification/linux-literal-warm.json
       - name: Verify wide sibling frontier throughput
         if: ${{ env.FIND_BUILD_FEATURES == 'release' }}
         shell: bash

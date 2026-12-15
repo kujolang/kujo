@@ -81,7 +81,7 @@ def fingerprint(output, ordered):
     return len(records), hashlib.sha256(b"\0".join(records)).hexdigest()
 
 
-def commands(tools, thread_count):
+def commands(tools, thread_count, include_literal=False):
     # Required conventional find cases use file-only output, since fd adds a
     # trailing path separator to directories. Regex is portable in fd/bfd.
     jobs = [
@@ -96,6 +96,10 @@ def commands(tools, thread_count):
         ("first", ["-q", "-u", "-t", "f", ""], None, False, False),
         ("startup", ["--version"], None, False, False),
     ]
+    if include_literal:
+        jobs.append(
+            ("literal", ["-u", "-t", "f", "-i", "entry"], ["-type", "f", "-iname", "*entry*"], False, True)
+        )
     for name, options, posix, sorted_output, listing in jobs:
         variants = {}
         for tool, binary in tools.items():
@@ -165,7 +169,9 @@ def benchmark(args):
         output = Path(scratch) / "output"
         for label, location in corpus.items():
             for threads in args.threads:
-                for workload, variants, sorted_output, listing in commands(tools, threads):
+                for workload, variants, sorted_output, listing in commands(
+                    tools, threads, include_literal="literal" in (args.workload or ())
+                ):
                     if args.workload and workload not in args.workload:
                         continue
                     samples = {tool: [] for tool in variants}
@@ -255,7 +261,8 @@ def main():
     parser.add_argument("--threads", nargs="+", type=int, default=[1, 8])
     parser.add_argument("--rounds", type=int, default=7)
     parser.add_argument("--workload", action="append", choices=[
-        "default", "all", "extension", "regex", "metadata", "sorted", "traversal-only", "first", "startup"
+        "default", "all", "extension", "regex", "metadata", "sorted", "traversal-only", "first", "startup",
+        "literal",
     ], help="Limit this run to selected workloads. Repeat to select more.")
     parser.add_argument("--scratch", type=Path)
     parser.add_argument("--linux-measure", type=Path, help="Optional static launcher built from benchmarks/native-find/linux_measure.c")
