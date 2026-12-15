@@ -6,6 +6,7 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Start Native Find and grep before loading the language runtime in ordinary dynamically linked GNU/Linux builds. The executable embeds the runtime and loads it on demand for language commands.
 - Pack vendored OpenSSL's Linux diagnostic strings into offsets and initialize the original records when the library first registers them.
 - Allow parallel Find workers to keep scanning while another worker writes a bounded output chunk.
 - Use bounded byte searches for supported short literal Find patterns. Preserve Unicode regex behavior for patterns with wider case folds.
