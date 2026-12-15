@@ -847,6 +847,19 @@ fn spool_memory_limit(files: usize) -> usize {
     (PARALLEL_OUTPUT_MEMORY / files).min(MAX_IN_MEMORY_FILE_OUTPUT)
 }
 
+// Once the spool has grown well beyond the normal small-file buffer, reserve
+// its worker's existing budget in one step. The allocator does not need to
+// copy or remap the already formatted output at every subsequent doubling.
+#[inline]
+fn reserve_dense_spool(bytes: &mut Vec<u8>, limit: usize, incoming: usize) {
+    const DENSE_SPOOL_THRESHOLD: usize = 128 * 1024;
+    let capacity = bytes.capacity();
+    let needed = bytes.len() + incoming;
+    if needed > capacity && capacity >= DENSE_SPOOL_THRESHOLD && capacity < limit {
+        let _ = bytes.try_reserve_exact(limit - bytes.len());
+    }
+}
+
 enum FileOutput {
     Memory { bytes: Vec<u8>, limit: usize },
     Disk(BufWriter<File>),
@@ -887,6 +900,7 @@ impl Write for FileOutput {
     fn write_all(&mut self, incoming: &[u8]) -> io::Result<()> {
         match self {
             Self::Memory { bytes, limit } if incoming.len() <= *limit - bytes.len() => {
+                reserve_dense_spool(bytes, *limit, incoming.len());
                 bytes.extend_from_slice(incoming);
                 Ok(())
             }
@@ -1931,10 +1945,50 @@ impl RecordWrite for FileOutput {
     ) -> io::Result<()> {
         match self {
             Self::Memory { bytes, limit } if length <= *limit - bytes.len() => {
-                bytes.write_record_sized(parts, length)
+                reserve_dense_spool(bytes, *limit, length);
+                bytes.reserve(length);
+                let end = bytes.len() + length;
+                let mut space = &mut bytes.spare_capacity_mut()[..length];
+                for part in parts {
+                    let (destination, rest) = space.split_at_mut(part.len());
+                    copy_spool_part(destination, part);
+                    space = rest;
+                }
+                assert!(space.is_empty());
+                // SAFETY: reserve provides the space, and the loop has
+                // initialized every byte in the exact appended range.
+                unsafe { bytes.set_len(end) };
+                Ok(())
             }
             Self::Disk(file) => file.write_record_sized(parts, length),
             _ => write_record_parts(self, parts, 0),
+        }
+    }
+}
+
+#[inline(always)]
+fn copy_spool_part(destination: &mut [std::mem::MaybeUninit<u8>], source: &[u8]) {
+    let len = destination.len();
+    let out = destination.as_mut_ptr().cast::<u8>();
+    let input = source.as_ptr();
+    assert_eq!(len, source.len());
+    // SAFETY: the slices have equal lengths and distinct storage. In the
+    // fixed-width cases both copies fit and cover the entire destination.
+    unsafe {
+        match len {
+            16..=31 => {
+                std::ptr::copy_nonoverlapping(input, out, 16);
+                std::ptr::copy_nonoverlapping(input.add(len - 16), out.add(len - 16), 16);
+            }
+            32..=63 => {
+                std::ptr::copy_nonoverlapping(input, out, 32);
+                std::ptr::copy_nonoverlapping(input.add(len - 32), out.add(len - 32), 32);
+            }
+            64..=127 => {
+                std::ptr::copy_nonoverlapping(input, out, 64);
+                std::ptr::copy_nonoverlapping(input.add(len - 64), out.add(len - 64), 64);
+            }
+            _ => std::ptr::copy_nonoverlapping(input, out, len),
         }
     }
 }
@@ -2621,6 +2675,28 @@ fn pcre_version(_: &mut impl Write) -> io::Result<u8> {
 mod tests {
     use super::*;
     use std::fs::{File, FileTimes};
+
+    #[test]
+    fn spool_record_copies_match_across_widths_and_spill_boundary() -> io::Result<()> {
+        let backing: Vec<_> = (0..512).map(|offset| (offset * 29 + 7) as u8).collect();
+        for size in [0, 1, 15, 16, 31, 32, 63, 64, 127, 128, 255] {
+            let parts = [&backing[1..1 + size], &[][..], &backing[256..256 + size]];
+            let limit = size * 2;
+            let mut spool = FileOutput::new(limit);
+            spool.write_record(parts)?;
+            assert!(matches!(&spool, FileOutput::Memory { bytes, .. } if bytes == &parts.concat()));
+
+            spool.write_record([&b"spill"[..], &[]])?;
+            assert!(matches!(spool, FileOutput::Disk(_)));
+            spool.flush()?;
+            let mut actual = Vec::new();
+            spool.drain(&mut actual)?;
+            let mut expected = parts.concat();
+            expected.extend_from_slice(b"spill");
+            assert_eq!(actual, expected);
+        }
+        Ok(())
+    }
 
     #[test]
     fn line_prefix_matches_decimal_formatting_for_dense_and_sparse_selections() {
