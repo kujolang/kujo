@@ -2274,3 +2274,23 @@ samples returned the same output. Median child peak RSS went from
 copy and 42.604 ms with the bounded copy. The stand-in measures the
 mapping behavior separately from the ordinary Kujo qualification.
 [Mapping probe](evidence/ordinary-runtime/deferred-cli/mapping-probe.tar.gz).
+
+The Ubuntu 22.04 release-performance comparison exercised the locked
+one-file build against the previous ordinary CLI. The runtime and static
+analysis outputs matched. In the initial deferred-loader candidate,
+the process-inclusive language startup median rose from 3.061 ms to
+32.741 ms. A 10,000-call workload rose from 14.723 ms to 44.418 ms,
+and 200,000 sustained calls rose from 222.468 ms to 249.435 ms. The
+instrumented peak RSS for the smaller call workload rose from 11.75
+MiB in the separate A/A reference to 55.50 MiB in the candidate.
+These measurements precede the bounded image-copy follow-up.
+[Ubuntu 22.04 hosted run](https://github.com/kujolang/kujo/actions/runs/49597151114).
+[Ubuntu 22.04 runtime evidence](evidence/ordinary-runtime/deferred-cli/ubuntu-22.04-runtime.tar.gz).
+
+A separate 40 MiB stand-in test copied the embedded image from the
+running executable to a memory file with Linux `sendfile`. In 21
+paired samples its wall median was 45.409 ms, compared with
+50.867 ms for the bounded userspace copy in that series. Both
+arms verified their runtime output. The copy probe measures the
+loader in isolation and did not enter the release candidate.
+[File-copy probe](evidence/ordinary-runtime/deferred-cli/file-copy-probe.tar.gz).
