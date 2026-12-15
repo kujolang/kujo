@@ -1,10 +1,10 @@
 use crate::interpreter::RuntimeCapabilityPolicy;
 use crate::{
-    agent_project, analyzed_program, ast, benchmarks, builtins, cli_output, compiler,
-    doc_generator, docgen, errors, find, formatter, interpreter, lexer, linter, lsp_code_actions,
+    agent_project, analyzed_program, ast, benchmarks, cli_output, compiler, docgen,
+    ecosystem_golden_path, errors, find, formatter, interpreter, lexer, linter, lsp_code_actions,
     lsp_completion, lsp_definition, lsp_diagnostics, lsp_hover, lsp_references, lsp_rename,
-    lsp_server, mcp_make, module, network_policy, package_workflow, parser, process_lifetime, repl,
-    reserved_names, runtime_limits, search, serve_http, type_checker, upgrade, vm, workflow_pack,
+    lsp_server, mcp_make, module, package_workflow, parser, process_lifetime, repl, reserved_names,
+    search, serve_http, type_checker, upgrade, vm, workflow_pack,
 };
 use clap::{Args, Parser as ClapParser, Subcommand, ValueEnum};
 use std::collections::BTreeSet;

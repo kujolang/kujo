@@ -34,6 +34,8 @@ pub mod lsp_hover;
 pub mod lsp_references;
 pub mod lsp_rename;
 pub mod lsp_server;
+#[cfg(feature = "runtime-network")]
+mod mcp_make;
 pub mod module;
 #[cfg(feature = "runtime-jit")]
 mod native_owned;
@@ -44,6 +46,8 @@ pub mod optimizer;
 pub mod package_workflow;
 pub mod parser;
 pub mod path_security;
+#[cfg(feature = "runtime-network")]
+mod process_lifetime;
 pub mod repl;
 pub mod reserved_names;
 #[doc(hidden)]
