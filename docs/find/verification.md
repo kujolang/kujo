@@ -1960,3 +1960,28 @@ Linux verified all 1,492 OIDs, and the separate [provider checks](https://github
 passed for MySQL, MariaDB, and PostgreSQL TLS.
 [Hosted run](https://github.com/kujolang/kujo/actions/runs/49418737461).
 [Raw results](evidence/ordinary-runtime/loader-tables/oid-split.tar.gz).
+
+The [combined build](evidence/ordinary-runtime/loader-tables/oid-combined-scores.md)
+at `dd9d4adc` uses the compact indices and whole-program LTO through
+the default Cargo release profile. Its exact-byte linker maps record
+49,259 executable-relative relocations for `kujo` and 2,730 for Kujo
+fd, down from 66,072 and 4,504 in the paired baseline. The relocation
+destinations occupy 247 and 16 pages. The full binary is 2,950,528
+bytes smaller. Its warm loader diagnostic recorded 372 minor faults,
+down from 459.
+
+| Kujo-source startup | kujo find | Paired kujo find | Kujo fd | Paired Kujo fd | Blood bfd | Upstream fd |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Warm median (ms) | 1.215 | 1.373 | 0.591 | 0.648 | 0.643 | 1.040 |
+| Cold median (ms) | 11.519 | 12.528 | 7.653 | 8.031 | 8.223 | 12.445 |
+
+The full CLI won 49 of 168 comparisons and Kujo fd won 122 of 168.
+The paired scores were 50 and 107. Both commands lost one
+million-entry comparison. All 336 comparisons had verified results.
+The strict gate failed on wall time. Linux passed 24 Find, 23 grep,
+192 upstream fd comparisons, five ZIP checks, and the 1,492-object
+comparison. Both Kujo runtimes produced the same structured data.
+Windows passed all 16 runtime contracts, including directory
+replacement during confined descent.
+[Hosted run](https://github.com/kujolang/kujo/actions/runs/49419678334).
+[Raw results and both linker maps](evidence/ordinary-runtime/loader-tables/oid-combined.tar.gz).
