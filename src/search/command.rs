@@ -659,8 +659,14 @@ impl<W: Write> TreePublisher<'_, W> {
     fn publish_file(&mut self, spool: &mut FileOutput, limit: usize) -> WalkState {
         if let FileOutput::Memory { bytes, .. } = spool {
             if bytes.len() < TREE_OUTPUT_BATCH {
-                self.output.bytes.extend_from_slice(bytes);
-                bytes.clear();
+                if self.output.bytes.is_empty() {
+                    // The first file of a batch already owns the complete
+                    // formatted records. Keep that allocation as the batch.
+                    std::mem::swap(&mut self.output.bytes, bytes);
+                } else {
+                    self.output.bytes.extend_from_slice(bytes);
+                    bytes.clear();
+                }
                 return if self.output.bytes.len() >= TREE_OUTPUT_BATCH {
                     self.flush()
                 } else {
@@ -1401,7 +1407,15 @@ fn search_source(
         && !format.heading
         && !format.color
     {
-        path_bytes(file, config).into_owned()
+        let path = path_bytes(file, config);
+        let delimiter = config.field_match_separator.as_deref().unwrap_or(b":");
+        let path_end = if config.null { 1 } else { delimiter.len() };
+        let counters = usize::from(format.lines) + usize::from(config.byte_offset);
+        // Allocate the path, its separator and decimal counters together.
+        let mut prefix =
+            Vec::with_capacity(path.len() + path_end + counters * (20 + delimiter.len()));
+        prefix.extend_from_slice(&path);
+        prefix
     } else {
         Vec::new()
     };
@@ -1833,7 +1847,7 @@ fn record_lines(bytes: &[u8], terminator: u8) -> u64 {
 
 #[derive(Default)]
 struct LinePrefix {
-    previous: Option<u64>,
+    next: u64,
     observed: u8,
     adjacent: u8,
     sparse: bool,
@@ -1849,9 +1863,10 @@ impl LinePrefix {
         digits: &mut itoa::Buffer,
     ) {
         if !self.sparse {
-            let adjacent =
-                self.previous.is_some_and(|previous| previous.checked_add(1) == Some(line));
-            self.previous = Some(line);
+            // Line numbers start at one. Zero is a sentinel before the
+            // first line and after the largest representable number.
+            let adjacent = line != 0 && self.next == line;
+            self.next = line.wrapping_add(1);
             if self.observed < 16 {
                 self.observed += 1;
                 self.adjacent += u8::from(adjacent);
