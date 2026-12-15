@@ -2237,3 +2237,20 @@ Both language runtimes returned the same structured results.
 [Complete scorecard](evidence/ordinary-runtime/packed-errors/scores.md).
 [Raw evidence](evidence/ordinary-runtime/packed-errors/run-49577271403.tar.gz).
 [RunLedger receipt](evidence/ordinary-runtime/packed-errors/runledger.json).
+
+## Deferred language CLI in the ordinary GNU/Linux release
+
+The normal locked release build embeds the language runtime in a
+read-only ELF load segment. Native Find and grep dispatch before the
+runtime is opened. Linux loads the image on the language CLI path in the
+same process, and Cargo still installs one executable. The original
+bundled launcher experiments remain reproducible from their recorded
+revisions.
+
+A stand-in runtime built with the same build script and image loader
+exercised installation, executable relocation, exit statuses, the older
+memory-file flags, and the private-file fallback with and without procfs.
+It verified runtime dispatch by syscall trace and verified the native
+path without a runtime memory file.
+[Loader review](evidence/ordinary-runtime/deferred-cli/loader-review.md).
+[Local loader probe](evidence/ordinary-runtime/deferred-cli/loader-probe.tar.gz).
