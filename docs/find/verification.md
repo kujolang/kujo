@@ -2194,3 +2194,46 @@ structured results.
 [Complete scorecard](evidence/ordinary-runtime/output-contention/scores.md).
 [Raw evidence](evidence/ordinary-runtime/output-contention/run-49571798326.tar.gz).
 [RunLedger receipt](evidence/ordinary-runtime/output-contention/runledger.json).
+
+### Ordinary packed diagnostics qualification
+
+Run `49577271403` compared `6a5f87ea` against `3ca675c4` on the
+ordinary release. The full CLI won 57 of 168 comparisons against
+Blood and standalone Kujo fd won 124. The paired baseline won 51
+and 132. All 336 outputs matched the upstream fd oracle. Both
+candidate commands won all eight million-entry comparisons. The
+strict wall-time gate failed.
+
+| Median in ms | kujo find | Paired kujo find | Kujo fd | Paired Kujo fd | Blood bfd | Upstream fd |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Warm source startup, one worker | 1.022 | 1.044 | 0.606 | 0.579 | 0.621 | 0.970 |
+| Cold source startup, one worker | 10.591 | 11.214 | 6.894 | 6.980 | 7.676 | 11.888 |
+| Warm source first result, one worker | 1.109 | 1.129 | 0.618 | 0.628 | 0.659 | 1.442 |
+| Warm source default discovery, one worker | 1.599 | 1.566 | 1.007 | 1.019 | 0.974 | 3.291 |
+| Warm million-entry unrestricted listing, eight workers | 222.728 | 222.577 | 222.465 | 101.391 | 223.196 | 220.811 |
+
+The full executable's relative relocations fell from 49,621 to 47,812.
+The linker maps match the timed executable hashes for both commands.
+The full binary shrank by 49,408 bytes, and warm minor faults in the
+separate version diagnostic fell from 374 to 362. Standalone's count
+was 2,733 in both builds. The full binary's remaining loader work
+still precedes the first filesystem access.
+
+The isolated pinned OpenSSL check alternated 31 first-initialization
+samples per library. Median initialization went from 1.139 ms before
+packing to 1.313 ms after packing. Each sample verified an error
+lookup after initialization. This cost belongs to OpenSSL's first
+use. The same Linux guest separately attributed the largest SQLite
+object relocation groups to the extension API (274), opcode names
+(191), and builtin functions (181).
+[Runtime probes](evidence/ordinary-runtime/packed-errors/runtime-probes.tar.gz).
+
+Linux passed 24 Find and 23 grep tests, 192 fd comparisons, five ZIP
+tests, the 1,492-object OpenSSL comparison, the error registration
+and TLS probe, and the PDF and JIT checks. Windows passed all 16
+Find contracts. Both platforms verified confined directory replacement.
+Both language runtimes returned the same structured results.
+[Hosted run](https://github.com/kujolang/kujo/actions/runs/49577271403).
+[Complete scorecard](evidence/ordinary-runtime/packed-errors/scores.md).
+[Raw evidence](evidence/ordinary-runtime/packed-errors/run-49577271403.tar.gz).
+[RunLedger receipt](evidence/ordinary-runtime/packed-errors/runledger.json).

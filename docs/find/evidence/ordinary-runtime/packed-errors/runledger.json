@@ -1,0 +1,59 @@
+{
+  "changed_files": [
+    "docs/find/evidence/ordinary-runtime/output-contention/local-probes.tar.gz",
+    "docs/find/evidence/ordinary-runtime/output-contention/run-49571798326.tar.gz",
+    "docs/find/evidence/ordinary-runtime/output-contention/runledger.json",
+    "docs/find/evidence/ordinary-runtime/output-contention/scores.md",
+    "docs/find/evidence/ordinary-runtime/packed-errors/local-checks.tar.gz",
+    "docs/find/verification.md",
+    "vendor/openssl-src-300.6.1+3.6.3/build.rs",
+    "vendor/openssl-src-300.6.1+3.6.3/src/lib.rs"
+  ],
+  "commands": [],
+  "correlation": {
+    "dispatch_run_id": null,
+    "eval_run_id": null,
+    "relay_run_id": null,
+    "watchdog_run_id": null,
+    "watchdog_trace_id": null
+  },
+  "cost": {
+    "cache_cost": null,
+    "currency": "USD",
+    "input_cost": null,
+    "output_cost": null,
+    "total_cost": null
+  },
+  "created_at": "2026-12-15T15:32:03Z",
+  "end_commit": "65a58818a9770c704484b58e5342db51a90f05f2",
+  "followups": [],
+  "git_dirty_end": false,
+  "git_dirty_start": false,
+  "id": "2026-12-15-codex-qualify-deferred-openssl-error-strings-in-ordinary-linux-find-001",
+  "model": "codex",
+  "notes": [
+    {
+      "at": "2026-12-15T15:34:11Z",
+      "text": "Object verification compared 1,815 compiled OpenSSL diagnostic codes and strings concurrently and found 1,815 upstream absolute data relocations versus zero after packing. Ten strings were disabled by the release compression flags. The host-OS selection run 49576710562 was canceled before benchmarking. Exact runtime-target selection is under ordinary release qualification at 49577271403."
+    },
+    {
+      "at": "2026-12-15T16:29:33Z",
+      "text": "Run 49577271403 compared 6a5f87ea to 3ca675c4, verified 336 outputs, and won 57/168 full and 124/168 standalone versus 51 and 132 paired. Relative relocations fell from 49,621 to 47,812 and paired source warm/cold startup improved from 1.044/11.214 to 1.022/10.591 ms. Local upstream versus packed OpenSSL first initialization measured 1.139 versus 1.313 ms over 31 samples per build. Linux and Windows passed runtime, error registration and confinement tests on their applicable platforms."
+    }
+  ],
+  "prompt_file": "/Users/robertdevore/2026/Kujolang/kujo-repos/artifacts/kujo-native-find-runtime-startup-20261214/checkout/../evidence/output-contention/error-tables/scope.md",
+  "provider": "openai",
+  "repo_path": "/Users/robertdevore/2026/Kujolang/kujo-repos/artifacts/kujo-native-find-runtime-startup-20261214/checkout",
+  "start_commit": "6fea6780175709c71706be1ec215fd65387174c1",
+  "status": "partial",
+  "task_name": "Qualify deferred OpenSSL error strings in ordinary Linux Find",
+  "tests": [],
+  "updated_at": "2026-12-15T15:32:03Z",
+  "usage": {
+    "cache_read_tokens": null,
+    "cache_write_tokens": null,
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "verdict": "The full ordinary Linux executable did less loader work and improved paired startup; both executables missed the complete Blood wall-time gate."
+}
