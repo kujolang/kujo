@@ -2294,3 +2294,36 @@ paired samples its wall median was 45.409 ms, compared with
 arms verified their runtime output. The copy probe measures the
 loader in isolation and did not enter the release candidate.
 [File-copy probe](evidence/ordinary-runtime/deferred-cli/file-copy-probe.tar.gz).
+
+The first full ordinary Linux and Windows qualification compared
+`e923e4b3` with monolithic `6a5f87ea` on the same hosted Linux runner.
+The linker map was byte-verified against the measured executable.
+The executable's relative relocations fell from 47,812 to 3,879, and
+4 KiB pages targeted by those relocations fell from 241 to 21. Strace
+confirmed that `kujo find --version` did not stage the runtime. The
+relocated executable ran both language engines, including the fallback
+when `memfd_create` returned `ENOSYS`.
+
+| One-worker startup on the Kujo source tree | Paired `kujo find` | Deferred `kujo find` | Kujo `fd` | Blood `bfd` | Upstream `fd` |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Warm median | 1.230 ms | 0.647 ms | 0.657 ms | 0.651 ms | 1.061 ms |
+| Cold median | 11.904 ms | 7.892 ms | 7.545 ms | 8.025 ms | 12.755 ms |
+
+Both Kujo binaries matched the reference output in all 336 scored
+comparisons. Strict wins against Blood were 100/168 for `kujo find`
+and 121/168 for Kujo `fd`, compared with 55/168 and 125/168 for the
+paired baseline. The gate failed. The Linux tests passed (24 engine,
+17 Find CLI, six grep CLI) and all 16 Windows Find CLI tests passed,
+including the directory replacement tests on both hosts. The 192-case
+`fd` parity test and structured VM and interpreter results passed.
+
+The remaining losses include warm default ignore processing and cold
+I/O. For a one-worker warm Kujo-source default search, medians were
+1.195 ms for `kujo find`, 1.110 ms for Kujo `fd`, and 1.042 ms for
+Blood. The first-result cold Linux source search reported 6,368 input
+blocks for `kujo find`, compared with 4,632 for both standalones.
+One million unfiltered entries with eight workers also lost on wall time
+for both Kujo binaries despite lower median CPU time than Blood.
+[Hosted run](https://github.com/kujolang/kujo/actions/runs/49595385317).
+[Full scorecard](evidence/ordinary-runtime/deferred-cli/initial-scores.md).
+[Raw qualification evidence](evidence/ordinary-runtime/deferred-cli/initial-linux-windows.tar.gz).
