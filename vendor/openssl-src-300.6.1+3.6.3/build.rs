@@ -15,6 +15,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!("cargo:rerun-if-changed=upstream.crate");
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=pack_error_strings.pl");
     println!("cargo:rerun-if-env-changed=OPENSSL_SRC_PERL");
     println!("cargo:rerun-if-env-changed=PERL");
 
@@ -34,8 +35,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         fs::copy(patch, source.join(file))?;
     }
 
-    let perl = env::var_os("OPENSSL_SRC_PERL").or_else(|| env::var_os("PERL"));
-    let header = Command::new(perl.unwrap_or_else(|| "perl".into()))
+    let perl = env::var_os("OPENSSL_SRC_PERL")
+        .or_else(|| env::var_os("PERL"))
+        .unwrap_or_else(|| "perl".into());
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
+        let generator = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("pack_error_strings.pl");
+        let result = Command::new(&perl).arg(generator).current_dir(&source).output()?;
+        if !result.status.success() {
+            return Err(format!(
+                "packing OpenSSL error strings failed: {}",
+                String::from_utf8_lossy(&result.stderr)
+            )
+            .into());
+        }
+    }
+    let header = Command::new(&perl)
         .args(["crypto/objects/obj_dat.pl", "include/openssl/obj_mac.h"])
         .current_dir(&source)
         .output()?;

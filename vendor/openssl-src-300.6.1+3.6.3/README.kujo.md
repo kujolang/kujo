@@ -18,3 +18,10 @@ The qualification workflow links `tests/openssl_oid_compatibility.c`
 against the candidate's own static library. The test compares every
 builtin object with the original generated header in the same source
 archive and exercises lookup, encoding, decoding, and registration.
+
+On Linux, the build also packs the generated error reason strings into
+read-only text and integer offsets. An OpenSSL once primitive populates
+the public error records when OpenSSL first registers each table. Error
+codes, messages, and subsequent dynamic registrations retain their
+upstream behavior. The packed form avoids executable-relative relocations
+for OpenSSL diagnostic strings before unrelated commands start.
