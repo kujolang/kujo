@@ -202,7 +202,8 @@ arbitrary user-created cyclic value graphs.
 
 ### 4.4 Tooling and service surfaces
 
-- `src/main.rs`: CLI command parsing + dispatch.
+- `src/main.rs`: Native command dispatch.
+- `src/runtime_cli.rs`: Language CLI command parsing and dispatch.
 - `src/lsp_*`: LSP command/service surfaces.
 - `src/serve_http.rs`: static server path.
 - `src/docgen/*`: universal doc generation pipeline.

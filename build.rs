@@ -71,7 +71,7 @@ fn main() {
     let layout = out.join("runtime-image.ld");
     std::fs::write(
         &layout,
-        "SECTIONS { .kujo.runtime : { KEEP(*(.kujo.runtime)) } } INSERT AFTER .bss;\n",
+        "SECTIONS { .kujo.runtime : { KEEP(*(.kujo.runtime)) } } INSERT AFTER .rodata;\n",
     )
     .expect("write the Kujo runtime image section layout");
     println!("cargo:rustc-link-arg-bin=kujo=-Wl,-T,{}", layout.display());

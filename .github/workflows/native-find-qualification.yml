@@ -151,7 +151,26 @@ jobs:
         run: |
           candidate="$RUNNER_TEMP/native-find-candidate"
           readelf -SW "$candidate/kujo" > qualification/deferred-runtime-sections.txt
-          grep -F '.kujo.runtime' qualification/deferred-runtime-sections.txt
+          readelf -lW "$candidate/kujo" > qualification/deferred-runtime-segments.txt
+          python3 - qualification/deferred-runtime-sections.txt qualification/deferred-runtime-segments.txt <<'PYCODE'
+          import pathlib
+          import re
+          import sys
+
+          sections, segments = [pathlib.Path(path).read_text() for path in sys.argv[1:]]
+          section = re.search(r"\.kujo\.runtime\s+PROGBITS\s+(\w+)\s+(\w+)\s+(\w+)", sections)
+          assert section, "missing embedded runtime section"
+          address, _, length = (int(field, 16) for field in section.groups())
+          containing_segments = []
+          for line in segments.splitlines():
+              fields = line.split()
+              if not fields or fields[0] != "LOAD":
+                  continue
+              first = int(fields[2], 16)
+              if first <= address and address + length <= first + int(fields[5], 16):
+                  containing_segments.append("".join(fields[6:-1]))
+          assert containing_segments == ["R"], containing_segments
+          PYCODE
           test ! -e "$candidate/libkujo.so"
           fixture="$RUNNER_TEMP/deferred-runtime-smoke"
           mkdir -p "$fixture"
