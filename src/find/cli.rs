@@ -1,6 +1,6 @@
 use super::{
-    visit_cli, Case, CliPath, Diagnostic, Discovery, Entry, ErrorCode, Kind, Options, PatternKind,
-    Size,
+    Case, CliPath, Diagnostic, Discovery, Entry, ErrorCode, Kind, Options, PatternKind, Size,
+    visit_cli,
 };
 use clap::{Parser, ValueEnum};
 use lexopt::Arg;
@@ -11,8 +11,8 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, ExitCode},
     sync::{
-        atomic::{AtomicBool, Ordering::Relaxed},
         Mutex,
+        atomic::{AtomicBool, Ordering::Relaxed},
     },
     time::{Duration, SystemTime},
 };
@@ -585,7 +585,7 @@ fn run<const STREAM_ONLY: bool>(
         let writer = Mutex::new((output, None));
         let found = AtomicBool::new(false);
         let result = visit_cli(options, !strip_prefix && !color, || {
-            let mut chunk = PathOutput { writer: &writer, bytes: Vec::new() };
+            let mut chunk = PathOutput::new(&writer);
             let found = &found;
             move |path| {
                 if args.quiet {
@@ -604,7 +604,7 @@ fn run<const STREAM_ONLY: bool>(
                         chunk.bytes.push(if args.print0 { 0 } else { b'\n' });
                     }
                 }
-                chunk.bytes.len() < 64 * 1024 || chunk.flush()
+                chunk.flush_when_ready()
             }
         });
         if let Err(error) = result {
@@ -777,19 +777,56 @@ impl Write for FindStdout {
 struct PathOutput<'a, 'out, W: Write> {
     writer: &'a Mutex<(&'out mut W, Option<io::Error>)>,
     bytes: Vec<u8>,
+    threshold: usize,
 }
 
-impl<W: Write> PathOutput<'_, '_, W> {
+impl<'a, 'out, W: Write> PathOutput<'a, 'out, W> {
+    const CHUNK_BYTES: usize = 64 * 1024;
+    const MAX_PENDING_BYTES: usize = 2 * Self::CHUNK_BYTES;
+
+    fn new(writer: &'a Mutex<(&'out mut W, Option<io::Error>)>) -> Self {
+        Self { writer, bytes: Vec::new(), threshold: Self::CHUNK_BYTES }
+    }
+
+    fn flush_when_ready(&mut self) -> bool {
+        if self.bytes.len() < self.threshold {
+            return true;
+        }
+        if self.bytes.len() >= Self::MAX_PENDING_BYTES {
+            self.threshold = Self::CHUNK_BYTES;
+            return self.flush();
+        }
+        match self.writer.try_lock() {
+            Ok(mut shared) => {
+                self.threshold = Self::CHUNK_BYTES;
+                Self::write_pending(&mut self.bytes, &mut shared)
+            }
+            // Keep traversing during an overlapping write. Block at the
+            // upper limit to bound memory and propagate output failures.
+            Err(std::sync::TryLockError::WouldBlock) => {
+                self.threshold = Self::MAX_PENDING_BYTES;
+                true
+            }
+            Err(std::sync::TryLockError::Poisoned(error)) => panic!("{error}"),
+        }
+    }
+
     fn flush(&mut self) -> bool {
         if self.bytes.is_empty() {
             return true;
         }
         let mut shared = self.writer.lock().unwrap();
-        let (output, error) = &mut *shared;
+        Self::write_pending(&mut self.bytes, &mut shared)
+    }
+
+    fn write_pending(
+        bytes: &mut Vec<u8>,
+        (output, error): &mut (&mut W, Option<io::Error>),
+    ) -> bool {
         if error.is_none() {
-            *error = output.write_all(&self.bytes).err();
+            *error = output.write_all(bytes).err();
         }
-        self.bytes.clear();
+        bytes.clear();
         error.is_none()
     }
 }
