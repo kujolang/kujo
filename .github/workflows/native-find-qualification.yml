@@ -38,6 +38,7 @@ on:
       - 'tests/tracing_metadata.rs'
       - 'vendor/openssl-src-*/**'
       - 'tests/openssl_oid_compatibility.c'
+      - 'tests/openssl_error_compatibility.c'
 
 permissions:
   contents: read
@@ -180,6 +181,11 @@ jobs:
             -I "$include" -I "${sources[0]}" tests/openssl_oid_compatibility.c \
             "${libs[0]}" -ldl -pthread -lm -o "$RUNNER_TEMP/kujo-oid-compatibility"
           "$RUNNER_TEMP/kujo-oid-compatibility" | tee qualification/openssl-oid-runtime.log
+          cc -std=c11 -O2 -Wall -Wextra -Werror \
+            -I "$include" tests/openssl_error_compatibility.c \
+            "$(dirname "${libs[0]}")/libssl.a" "${libs[0]}" -ldl -pthread -lm \
+            -o "$RUNNER_TEMP/kujo-error-compatibility"
+          "$RUNNER_TEMP/kujo-error-compatibility" | tee qualification/openssl-error-runtime.log
       - name: Verify ZIP compatibility with the release compression backend
         if: ${{ env.FIND_BUILD_FEATURES == 'release' }}
         shell: bash
