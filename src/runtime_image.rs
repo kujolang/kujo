@@ -5,7 +5,11 @@ use std::{
     ffi::{c_void, CStr, CString},
     fs::File,
     io::{self, Write},
-    os::{fd::AsRawFd, unix::ffi::OsStrExt},
+    os::{
+        fd::AsRawFd,
+        unix::{ffi::OsStrExt, fs::MetadataExt},
+    },
+    path::Path,
 };
 
 #[link_section = ".kujo.runtime"]
@@ -44,15 +48,42 @@ fn load_from_memory() -> io::Result<*mut c_void> {
         &image,
         SealFlags::SEAL | SealFlags::GROW | SealFlags::SHRINK | SealFlags::WRITE,
     )?;
+    load_descriptor(&image)
+}
+
+fn load_descriptor(image: &File) -> io::Result<*mut c_void> {
     let path = format!("/proc/self/fd/{}", image.as_raw_fd());
-    if !std::path::Path::new(&path).try_exists()? {
+    if !Path::new(&path).try_exists()? {
         return Err(io::Error::from(io::ErrorKind::NotFound));
     }
     load_symbol(&CString::new(path).expect("descriptor path contains no NUL"))
 }
 
 fn load_from_disk() -> io::Result<*mut c_void> {
-    let directory = tempfile::tempdir()?;
+    if Path::new("/proc/self/fd").is_dir() {
+        // The file is unlinked as soon as it is created. The loader
+        // opens the same inode through the descriptor.
+        let mut image = tempfile::tempfile()?;
+        image.write_all(&IMAGE)?;
+        return load_descriptor(&image);
+    }
+
+    // Without procfs, the loader must reopen a pathname. Only a trusted
+    // parent can protect the temporary directory from renames.
+    let root = std::fs::symlink_metadata("/")?;
+    let temporary = std::fs::symlink_metadata("/tmp")?;
+    if root.uid() != 0
+        || root.mode() & 0o022 != 0
+        || !temporary.is_dir()
+        || temporary.uid() != 0
+        || (temporary.mode() & 0o022 != 0 && temporary.mode() & 0o1000 == 0)
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "loading the runtime without procfs needs a trusted /tmp",
+        ));
+    }
+    let directory = tempfile::tempdir_in("/tmp")?;
     let path = directory.path().join("runtime.so");
     let mut image = std::fs::OpenOptions::new().create_new(true).write(true).open(&path)?;
     image.write_all(&IMAGE)?;
