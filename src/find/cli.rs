@@ -943,6 +943,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn output_contention_defers_once_then_flushes_complete_records() {
+        let mut output = Vec::new();
+        let writer = Mutex::new((&mut output, None));
+        let mut chunk = PathOutput::new(&writer);
+        let blocked = writer.lock().unwrap();
+        let record = b"path with a newline\ninside\0";
+        while chunk.bytes.len() < PathOutput::<Vec<u8>>::CHUNK_BYTES {
+            chunk.bytes.extend_from_slice(record);
+        }
+        assert!(chunk.flush_when_ready());
+        assert_eq!(chunk.threshold, PathOutput::<Vec<u8>>::MAX_PENDING_BYTES);
+        assert!(blocked.0.is_empty());
+        drop(blocked);
+
+        while chunk.bytes.len() < chunk.threshold {
+            chunk.bytes.extend_from_slice(record);
+        }
+        let expected = chunk.bytes.clone();
+        assert!(chunk.flush_when_ready());
+        assert!(chunk.bytes.is_empty());
+        assert_eq!(chunk.threshold, PathOutput::<Vec<u8>>::CHUNK_BYTES);
+        drop(chunk);
+        assert_eq!(output, expected);
+    }
+
+    #[test]
     fn simple_search_parser_matches_clap_and_defers_conflicts() {
         for input in [
             vec![],
