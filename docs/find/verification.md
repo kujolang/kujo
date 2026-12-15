@@ -2265,3 +2265,12 @@ wide listing from 32.647 to 31.558 ms and regressed one-worker wide
 listing from 24.415 to 25.600 ms in the same series. Both trials are
 recorded separately from the ordinary release.
 [Directory page probes](evidence/ordinary-runtime/deferred-cli/directory-page-probe.tar.gz).
+
+The loader's bounded-copy follow-up writes the image in 1 MiB chunks
+and discards each copied range of whole source pages from the process
+mapping. In a stand-in executable with a 40 MiB image, fifteen paired
+samples returned the same output. Median child peak RSS went from
+42.70 MiB to 2.99 MiB. Wall time was 46.394 ms with the original
+copy and 42.604 ms with the bounded copy. The stand-in measures the
+mapping behavior separately from the ordinary Kujo qualification.
+[Mapping probe](evidence/ordinary-runtime/deferred-cli/mapping-probe.tar.gz).
