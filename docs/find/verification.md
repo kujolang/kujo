@@ -2003,3 +2003,56 @@ standalone profile's remaining Rust source locations are led by
 regex-automata, regex-syntax, and aho-corasick. The full executable
 still has large relocation groups from the merged Rust link and
 OpenSSL's provider code.
+
+## What separates Blood bfd and ordinary Kujo
+
+Blood describes directory work stealing, buffered output, and a direct
+search for regex patterns that contain only literal characters. Kujo's
+shared walk already schedules directory work across workers and publishes
+buffered output. The Find engine also lowered some anchored expressions,
+but short unanchored literals still reached the general regex compiler.
+Blood documents ASCII-only case folding and a fixed depth limit. Kujo
+keeps Unicode folding and its own depth and confinement contracts.
+[Blood's implementation and compatibility notes](https://blood-lang.org/bfd).
+
+The paired combined build above gives a control for the startup
+difference. Both Kujo commands enter the same Find engine. At one
+worker on the source tree, standalone startup was 0.591 ms and the
+full CLI took 1.215 ms. Blood took 0.643 ms. The executables were
+4,169,104, 46,263,944, and 1,805,328 bytes, respectively. Linux applied
+2,730, 49,259, and 1,205 executable-relative relocations. The full
+executable incurred 372 warm minor faults in the separate startup
+diagnostic, against 105 for standalone and 142 for Blood. Its early
+dispatch avoids VM and Tokio initialization. The loader still prepares
+the full executable before dispatch.
+
+| Warm source fixture, one worker | kujo find (ms) | Kujo fd (ms) | Blood bfd (ms) |
+| --- | ---: | ---: | ---: |
+| Version | 1.215 | 0.591 | 0.643 |
+| First result | 1.320 | 0.654 | 0.677 |
+| Default discovery | 1.902 | 1.105 | 1.015 |
+| Unrestricted listing | 1.513 | 0.800 | 0.797 |
+| Extension filter | 1.480 | 0.785 | 0.828 |
+| Regex filter | 1.407 | 0.780 | 0.834 |
+
+Standalone has a residual default-walk gap even on a host where its
+startup is faster. The unrestricted listing is within 0.003 ms on
+that warm fixture. The difference warrants tracing repository and
+ignore setup before revising the worker scheduler. The million-entry,
+eight-worker unrestricted wall times also require caution. The
+candidate's full CLI rounds were 108, 224, and 226 ms. Blood took
+120, 119, and 223 ms. Candidate median CPU time was about 383 ms
+and Blood's was about 440 ms. The published wall medians remain
+the acceptance result, and the per-round data show why a single
+ratio cannot identify a traversal bottleneck.
+[Matched timings and loader evidence](evidence/ordinary-runtime/loader-tables/oid-combined.tar.gz).
+
+The literal trial lowers short, unanchored case-sensitive literals
+to byte search. Its ASCII folded matcher keeps expressions with
+non-ASCII simple folds on the Unicode regex path. The literal workload
+runs separately from the established 336 comparisons. The ordinary
+release also tests size optimization for selected JIT compiler and
+PDF libraries. Both programs keep the default release capabilities
+and the same Linux package shape. The optional syscall diagnostic
+runs after timing and records startup, default discovery, and
+unrestricted listing on the same source fixture.
