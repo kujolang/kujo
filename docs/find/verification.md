@@ -2343,8 +2343,7 @@ production linker change.
 
 The second full qualification measured `318ecf2b` against the initial
 loader `e923e4b3`. Both builds used the ordinary locked release features.
-The signature of the measured standalone `fd` was identical between
-arms. The score difference for that binary is measurement variation.
+The measured standalone `fd` had the same SHA-256 in both arms. The score difference for that binary is measurement variation.
 The integrated executable retained 3,879 relative relocations across
 21 target pages. Traces for both `kujo find --version` and `kujo --version`
 were empty, while the relocated language commands loaded the runtime.
@@ -2353,7 +2352,7 @@ were empty, while the relocated language commands loaded the runtime.
 | --- | ---: | ---: | ---: | ---: |
 | Warm startup median | 0.604 ms | 0.598 ms | 0.627 ms | 0.984 ms |
 | Cold startup median | 7.482 ms | 6.982 ms | 7.577 ms | 11.497 ms |
-| Strict wall-time wins against Blood | 112/168 | 137/168 | 168 cases | 2/168 |
+| Strict wall-time wins against Blood | 112/168 | 137/168 | — | 2/168 |
 
 The strict gate failed again. All 336 compared outputs matched, and
 both executables swept the wide sibling matrix in both cache states.
