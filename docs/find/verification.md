@@ -2312,16 +2312,18 @@ when `memfd_create` returned `ENOSYS`.
 Both Kujo binaries matched the reference output in all 336 scored
 comparisons. Strict wins against Blood were 100/168 for `kujo find`
 and 121/168 for Kujo `fd`, compared with 55/168 and 125/168 for the
-paired baseline. The gate failed. The Linux tests passed (24 engine,
-17 Find CLI, six grep CLI) and all 16 Windows Find CLI tests passed,
+paired baseline. The gate failed. The Linux tests passed (24 Find,
+17 grep CLI, and six native grep contracts) and all 16 Windows Find
+tests passed,
 including the directory replacement tests on both hosts. The 192-case
 `fd` parity test and structured VM and interpreter results passed.
 
 The remaining losses include warm default ignore processing and cold
 I/O. For a one-worker warm Kujo-source default search, medians were
 1.195 ms for `kujo find`, 1.110 ms for Kujo `fd`, and 1.042 ms for
-Blood. The first-result cold Linux source search reported 6,368 input
-blocks for `kujo find`, compared with 4,632 for both standalones.
+Blood. The cold first-result query on the Linux 6.12 source tree reported
+6,368 filesystem input operations for `kujo find`, compared with 4,632
+for both standalones.
 One million unfiltered entries with eight workers also lost on wall time
 for both Kujo binaries despite lower median CPU time than Blood.
 [Hosted run](https://github.com/kujolang/kujo/actions/runs/49595385317).
@@ -2338,3 +2340,44 @@ to 768. GNU ld medians were 2.446 and 2.395 ms, with median input
 blocks falling from 824 to 808. This mixed result did not justify a
 production linker change.
 [Linker placement probe](evidence/ordinary-runtime/deferred-cli/tail-layout-probe.tar.gz).
+
+The second full qualification measured `318ecf2b` against the initial
+loader `e923e4b3`. Both builds used the ordinary locked release features.
+The signature of the measured standalone `fd` was identical between
+arms. The score difference for that binary is measurement variation.
+The integrated executable retained 3,879 relative relocations across
+21 target pages. Traces for both `kujo find --version` and `kujo --version`
+were empty, while the relocated language commands loaded the runtime.
+
+| Kujo source tree, one worker | `kujo find` | Kujo `fd` | Blood `bfd` | Upstream `fd` |
+| --- | ---: | ---: | ---: | ---: |
+| Warm startup median | 0.604 ms | 0.598 ms | 0.627 ms | 0.984 ms |
+| Cold startup median | 7.482 ms | 6.982 ms | 7.577 ms | 11.497 ms |
+| Strict wall-time wins against Blood | 112/168 | 137/168 | 168 cases | 2/168 |
+
+The strict gate failed again. All 336 compared outputs matched, and
+both executables swept the wide sibling matrix in both cache states.
+The largest group of remaining losses was the cold synthetic and production
+matrix. On the warm one-worker repository default search, `kujo find`
+took 1.092 ms and Kujo `fd` took 1.032 ms versus 0.964 ms for Blood.
+The one-million-entry eight-worker plain listing also failed for both Kujo
+binaries on wall time. Median CPU time remained below Blood's in that run.
+
+In the same paired run, the unchanged `std.find` benchmark output matched
+through both language engines. The bounded loader reduced median child peak
+RSS from 61.90 to 19.21 MiB for the VM and 62.41 to 19.74 MiB for the
+interpreter. Median process-inclusive wall time was 24.845 versus 25.460 ms
+for the VM and 24.569 versus 24.553 ms for the interpreter. Bounded loading
+addresses the observed working-set cost. First-use staging still takes
+roughly the same time in this paired comparison.
+
+The Linux Find and grep contracts, VM and interpreter parity, 192-case
+`fd` differential, OpenSSL, ZIP, PDF and JIT tests passed. All 16 Windows
+Find contracts passed. The directory-replacement test passed on both hosts,
+and the Linux open-anchor rename test passed. Spec validation passed and
+the ShipCheck metadata gate passed with four warnings. The Blood
+performance gate remains the release blocker for this candidate. The
+ordinary language startup regression also remains open.
+[Hosted run](https://github.com/kujolang/kujo/actions/runs/49602913128).
+[Full scorecard](evidence/ordinary-runtime/deferred-cli/bounded-scores.md).
+[Raw qualification evidence](evidence/ordinary-runtime/deferred-cli/bounded-linux-windows.tar.gz).
