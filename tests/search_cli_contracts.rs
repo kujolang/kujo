@@ -150,6 +150,42 @@ fn literal_chunk_prefilter_keeps_offsets_after_split_records() {
     assert_eq!(result.stdout, format!("60001:{offset}:literal-hit\n").as_bytes());
 }
 
+#[test]
+fn recursive_fixed_counts_preserve_binary_bom_and_include_zero_output() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let tree = root.join("tree");
+    std::fs::create_dir(&tree).unwrap();
+    std::fs::write(tree.join("ascii"), b"needle needle\nother\nneedle").unwrap();
+    std::fs::write(tree.join("binary"), b"needle\nno\0text\n").unwrap();
+    let utf16: Vec<_> = [0xff, 0xfe]
+        .into_iter()
+        .chain("needle\n".encode_utf16().flat_map(u16::to_le_bytes))
+        .collect();
+    std::fs::write(tree.join("bom"), utf16).unwrap();
+    std::fs::write(tree.join("empty"), b"").unwrap();
+
+    let result = search(
+        root,
+        &["-j1", "-Fc", "--null", "--include-zero", "--sort", "path", "needle", "tree"],
+        None,
+    );
+    assert!(result.status.success(), "{result:?}");
+    let records: Vec<_> = result.stdout.split_inclusive(|&b| b == b'\n').collect();
+    let mut expected = [
+        b"tree/ascii\x002\n".to_vec(),
+        b"tree/binary\x000\n".to_vec(),
+        b"tree/bom\x001\n".to_vec(),
+        b"tree/empty\x000\n".to_vec(),
+    ];
+    if cfg!(windows) {
+        for line in &mut expected {
+            line[4] = b'\\';
+        }
+    }
+    assert_eq!(records, expected.each_ref().map(Vec::as_slice));
+}
+
 #[cfg(unix)]
 #[test]
 fn explicit_preprocessor_receives_literal_path_and_open_input() {

@@ -1049,6 +1049,8 @@ struct SearchPlan<'a> {
     matcher: &'a Matcher,
     #[cfg(unix)]
     literal_listing: Option<LiteralExistence<'a>>,
+    #[cfg(unix)]
+    line_count: Option<ScanOptions>,
 }
 
 impl<'a> SearchPlan<'a> {
@@ -1079,6 +1081,30 @@ impl<'a> SearchPlan<'a> {
             } else {
                 None
             };
+        #[cfg(unix)]
+        let line_count = (config.output == Output::Count
+            && direct_inputs
+            && !config.search_zip
+            && !config.binary
+            && !config.quiet
+            && !config.passthru
+            && !config.stop_on_nonmatch
+            && !config.multiline
+            && !config.null_data
+            && !config.invert
+            && !config.crlf
+            && config.before == 0
+            && config.after == 0
+            && config.max_count.is_none()
+            && config.max_bytes.is_none()
+            && matches!(config.encoding.as_deref(), None | Some("auto"))
+            && !needs_match_spans(config, format)
+            && matcher.short_literal().is_some())
+        .then(|| ScanOptions {
+            skip_binary: !config.text,
+            skip_unmatched_records: true,
+            ..ScanOptions::default()
+        });
         Self {
             config,
             inputs,
@@ -1086,6 +1112,8 @@ impl<'a> SearchPlan<'a> {
             matcher,
             #[cfg(unix)]
             literal_listing,
+            #[cfg(unix)]
+            line_count,
         }
     }
 
@@ -1102,9 +1130,45 @@ impl<'a> SearchPlan<'a> {
                 }
                 return print_literal_selection(result?, file, self.config, self.format, out);
             }
+            if let Some(options) = &self.line_count {
+                let scanned = input::scan_regular_file(
+                    &file.path,
+                    MatchedLineCount {
+                        matcher: self.matcher,
+                        options,
+                        records: input::BinaryRecords::AsText,
+                        binary_offset: &std::cell::Cell::new(None),
+                    },
+                );
+                if input::termination_status().is_some() {
+                    return Ok(Outcome::default());
+                }
+                let count = scanned?.matched_lines;
+                let found = count != 0;
+                let printed = found || self.config.include_zero;
+                if printed {
+                    write_count(out, file, self.config, self.format, count)?;
+                }
+                return Ok(Outcome { found, printed, ..Outcome::default() });
+            }
         }
         search_file(file, self.config, self.inputs, self.format, self.matcher, out)
     }
+}
+
+fn write_count(
+    out: &mut impl RecordWrite,
+    file: &SearchFile,
+    config: &Config,
+    format: Format,
+    count: u64,
+) -> io::Result<()> {
+    if format.show_path {
+        write_painted_path(out, file, config, format.color)?;
+        out.write_all(if config.null { b"\0" } else { b":" })?;
+    }
+    let mut digits = itoa::Buffer::new();
+    out.write_record([digits.format(count).as_bytes(), summary_terminator(config), &[]])
 }
 
 fn print_literal_selection(
@@ -1499,21 +1563,12 @@ fn search_source(
                 )?;
             }
             Output::Count | Output::CountMatches if found || config.include_zero => {
-                if format.show_path {
-                    write_painted_path(out, file, config, format.color)?;
-                    out.write_all(if config.null { b"\0" } else { b":" })?;
-                }
                 let count = if config.output == Output::CountMatches && !config.invert {
                     matches
                 } else {
                     matched_lines
                 };
-                let mut digits = itoa::Buffer::new();
-                out.write_record([
-                    digits.format(count).as_bytes(),
-                    summary_terminator(config),
-                    &[],
-                ])?;
+                write_count(out, file, config, format, count)?;
             }
             Output::FilesWithMatches | Output::FilesWithoutMatch if found => {
                 write_path(out, file, config, format.color)?
