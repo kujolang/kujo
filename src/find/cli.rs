@@ -1,6 +1,6 @@
 use super::{
-    Case, CliPath, Diagnostic, Discovery, Entry, ErrorCode, Kind, Options, PatternKind, Size,
-    visit_cli,
+    visit_cli, Case, CliPath, Diagnostic, Discovery, Entry, ErrorCode, Kind, Options, PatternKind,
+    Size,
 };
 use clap::{Parser, ValueEnum};
 use lexopt::Arg;
@@ -11,8 +11,8 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, ExitCode},
     sync::{
-        Mutex,
         atomic::{AtomicBool, Ordering::Relaxed},
+        Mutex,
     },
     time::{Duration, SystemTime},
 };
