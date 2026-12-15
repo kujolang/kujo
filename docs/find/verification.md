@@ -1961,6 +1961,17 @@ passed for MySQL, MariaDB, and PostgreSQL TLS.
 [Hosted run](https://github.com/kujolang/kujo/actions/runs/49418737461).
 [Raw results](evidence/ordinary-runtime/loader-tables/oid-split.tar.gz).
 
+The [whole-program LTO control](evidence/ordinary-runtime/loader-tables/oid-fat-lto-scores.md)
+at `19426a70` used the initial packed table in both arms. The full CLI
+went from 61,744 to 49,259 executable-relative relocations. Its warm
+source startup went from 1.879 to 1.701 ms and cold startup from
+19.039 to 15.442 ms. Blood took 0.938 and 10.255 ms. On both startup
+cases standalone Kujo fd beat Blood. The full CLI won 53 of 168
+comparisons and standalone won 117 of 168. The paired baselines won
+51 and 113. All outputs verified and the strict speed gate failed.
+[Hosted run](https://github.com/kujolang/kujo/actions/runs/49417331639).
+[Raw results](evidence/ordinary-runtime/loader-tables/oid-fat-lto.tar.gz).
+
 The [combined build](evidence/ordinary-runtime/loader-tables/oid-combined-scores.md)
 at `dd9d4adc` uses the compact indices and whole-program LTO through
 the default Cargo release profile. Its exact-byte linker maps record
@@ -1985,3 +1996,10 @@ Windows passed all 16 runtime contracts, including directory
 replacement during confined descent.
 [Hosted run](https://github.com/kujolang/kujo/actions/runs/49419678334).
 [Raw results and both linker maps](evidence/ordinary-runtime/loader-tables/oid-combined.tar.gz).
+
+The [RunLedger receipt](evidence/ordinary-runtime/loader-tables/runledger.json)
+records partial qualification across four complete paired runs. The
+standalone profile's remaining Rust source locations are led by
+regex-automata, regex-syntax, and aho-corasick. The full executable
+still has large relocation groups from the merged Rust link and
+OpenSSL's provider code.

@@ -1,0 +1,79 @@
+{
+  "changed_files": [
+    ".github/workflows/native-find-qualification.yml",
+    "CHANGELOG.md",
+    "Cargo.lock",
+    "Cargo.toml",
+    "docs/find/evidence/ordinary-runtime/loader-tables/oid-combined-scores.md",
+    "docs/find/evidence/ordinary-runtime/loader-tables/oid-combined.tar.gz",
+    "docs/find/evidence/ordinary-runtime/loader-tables/oid-split-scores.md",
+    "docs/find/evidence/ordinary-runtime/loader-tables/oid-split.tar.gz",
+    "docs/find/evidence/ordinary-runtime/loader-tables/oid-tables-scores.md",
+    "docs/find/evidence/ordinary-runtime/loader-tables/oid-tables.tar.gz",
+    "docs/find/evidence/ordinary-runtime/loader-tables/openssl-local.tar.gz",
+    "docs/find/native-find.spec.yml",
+    "docs/find/verification.md",
+    "tests/openssl_oid_compatibility.c",
+    "vendor/openssl-src-300.6.1+3.6.3/Cargo.toml",
+    "vendor/openssl-src-300.6.1+3.6.3/LICENSE-APACHE",
+    "vendor/openssl-src-300.6.1+3.6.3/LICENSE-MIT",
+    "vendor/openssl-src-300.6.1+3.6.3/README.kujo.md",
+    "vendor/openssl-src-300.6.1+3.6.3/README.md",
+    "vendor/openssl-src-300.6.1+3.6.3/build.rs",
+    "vendor/openssl-src-300.6.1+3.6.3/patches/crypto/asn1/a_object.c",
+    "vendor/openssl-src-300.6.1+3.6.3/patches/crypto/asn1/tasn_enc.c",
+    "vendor/openssl-src-300.6.1+3.6.3/patches/crypto/objects/obj_dat.c",
+    "vendor/openssl-src-300.6.1+3.6.3/patches/crypto/objects/obj_dat.pl",
+    "vendor/openssl-src-300.6.1+3.6.3/patches/crypto/objects/obj_lib.c",
+    "vendor/openssl-src-300.6.1+3.6.3/patches/include/crypto/asn1.h",
+    "vendor/openssl-src-300.6.1+3.6.3/src/lib.rs",
+    "vendor/openssl-src-300.6.1+3.6.3/upstream.crate"
+  ],
+  "commands": [],
+  "correlation": {
+    "dispatch_run_id": null,
+    "eval_run_id": null,
+    "relay_run_id": null,
+    "watchdog_run_id": null,
+    "watchdog_trace_id": null
+  },
+  "cost": {
+    "cache_cost": null,
+    "currency": "USD",
+    "input_cost": null,
+    "output_cost": null,
+    "total_cost": null
+  },
+  "created_at": "2026-12-14T23:07:37Z",
+  "end_commit": "432fc4b617859a0a6d91bb662b473c815b471e4b",
+  "followups": [],
+  "git_dirty_end": true,
+  "git_dirty_start": false,
+  "id": "2026-12-14-codex-qualify-immutable-openssl-object-tables-in-ordinary-kujo-001",
+  "model": "codex",
+  "notes": [
+    {
+      "at": "2026-12-14T23:24:43Z",
+      "text": "On Intel macOS the exact generated table verified all 1492 builtin objects and dynamic registration. The original OpenSSL object file had 4326 data relocations and the packed file had none. The compact-index follow-up restored comparable short-name lookup performance and improved the record access diagnostic. Hosted database-provider run 49417060786 passed."
+    },
+    {
+      "at": "2026-12-15T00:32:49Z",
+      "text": "Ran all four ordinary Linux matrices. Candidates won 193/336 (49417053136), 158/336 (49418737461), 170/336 (49417331639), and 171/336 (49419678334). Each matrix was complete and all scheduled outputs verified. Exact combined linker attribution measured 49,259 and 2,730 relocations. Both database provider workflows and all Windows runtime contracts passed."
+    }
+  ],
+  "prompt_file": "../evidence/oid-pass/scope.md",
+  "provider": "openai",
+  "repo_path": "/Users/robertdevore/2026/Kujolang/kujo-repos/artifacts/kujo-native-find-runtime-startup-20261214/checkout",
+  "start_commit": "583ed933ec40a0ea084de9c877935e25485a7df0",
+  "status": "partial",
+  "task_name": "Qualify immutable OpenSSL object tables in ordinary Kujo",
+  "tests": [],
+  "updated_at": "2026-12-14T23:07:37Z",
+  "usage": {
+    "cache_read_tokens": null,
+    "cache_write_tokens": null,
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "verdict": "Packed OpenSSL object data and whole-program LTO reduced startup overhead. Both Find executables still lost rows to Blood bfd on the complete ordinary Linux comparison."
+}
