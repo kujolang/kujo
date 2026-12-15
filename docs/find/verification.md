@@ -2126,3 +2126,41 @@ interpreter emitted identical structured results.
 [Complete scorecard](evidence/ordinary-runtime/literal-loader/scores.md).
 [Raw evidence](evidence/ordinary-runtime/literal-loader/run-49432299222.tar.gz).
 [RunLedger receipt](evidence/ordinary-runtime/literal-loader/runledger.json).
+
+## Output contention and deferred OpenSSL diagnostics
+
+The output trial keeps each parallel worker's pending records in a bounded
+buffer. If another worker is writing at the normal 64 KiB threshold, the
+worker can keep traversing until its pending buffer reaches 128 KiB, then
+wait. Each write still runs under the shared output lock. The new unit test
+holds that lock while exercising the first threshold and then verifies that
+the second flush emits all complete NUL-delimited records. The Linux
+measurement launcher also records both kinds of child context switch from
+the existing `wait4` call.
+
+A Linux guest probe compared isolated builds of the shared Find source,
+with the same compiler and output destination for each arm. In eleven
+Rust 2021 samples, the eight-worker full listing took 307.130 ms with the
+baseline and 315.433 ms with the trial. Blood took 345.750 ms. The trial's
+median voluntary context switches fell from 168 to 125. An earlier probe
+built with Rust 2024 took 296.926 ms before and 282.564 ms after. The
+wall-time improvement did not repeat. In separate Rust 2021 syscall
+traces, the number of futex calls fell from 484 to 134, writes fell from
+856 to 744, and the directory calls stayed at 30,164. Both probe builds
+verified complete output against upstream fd. The twelve isolated Find
+unit tests passed. An optimistic work-stealing trial also passed output
+verification and took longer than its paired baseline in both the listing
+and traversal-only workloads. It was left out of the candidate.
+[Local probes](evidence/ordinary-runtime/output-contention/local-probes.tar.gz).
+
+The OpenSSL trial packs the pinned generated diagnostic strings and their
+reason codes into immutable text and offset tables. Each table publishes
+the original records through OpenSSL's once primitive on first registration.
+This removes ELF pointer fixups tied to diagnostics without changing the
+supported messages. In a Linux x64 translation-unit comparison, all 1,815
+enabled reasons matched by code and string across concurrent registration.
+The original objects contained 1,815 absolute data relocations. The
+converted objects contained zero. The ten compression reasons were outside
+the compiled OpenSSL feature set. The separate packed static OpenSSL build
+passed the TLS context, invalid PEM, and dynamic error-registration probe.
+[Local checks](evidence/ordinary-runtime/packed-errors/local-checks.tar.gz).
