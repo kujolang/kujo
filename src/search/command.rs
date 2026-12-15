@@ -659,9 +659,9 @@ impl<W: Write> TreePublisher<'_, W> {
     fn publish_file(&mut self, spool: &mut FileOutput, limit: usize) -> WalkState {
         if let FileOutput::Memory { bytes, .. } = spool {
             if bytes.len() < TREE_OUTPUT_BATCH {
-                if self.output.bytes.is_empty() {
-                    // The first file of a batch already owns the complete
-                    // formatted records. Keep that allocation as the batch.
+                if self.output.bytes.is_empty() && bytes.capacity() <= TREE_OUTPUT_BATCH {
+                    // Reuse a small file buffer as the batch. Leave larger
+                    // allocations with the spool that reserved them.
                     std::mem::swap(&mut self.output.bytes, bytes);
                 } else {
                     self.output.bytes.extend_from_slice(bytes);
