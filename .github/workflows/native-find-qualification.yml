@@ -453,6 +453,7 @@ jobs:
             --output qualification/wide-frontier-cold.json || status=1
           exit "$status"
       - name: Compare ordinary executables on pinned production source trees
+        id: find-matrix
         if: ${{ env.FIND_BUILD_FEATURES == 'release' }}
         shell: bash
         run: |
@@ -496,7 +497,7 @@ jobs:
           fi
           exit "$status"
       - name: Compare system call counts outside timed trials
-        if: ${{ !cancelled() && inputs.profile_relocations }}
+        if: ${{ !cancelled() && inputs.profile_relocations && steps.find-matrix.outcome == 'success' }}
         continue-on-error: true
         shell: bash
         run: |

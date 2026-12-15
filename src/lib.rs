@@ -14,6 +14,8 @@ pub mod cli_output;
 pub mod compiler;
 pub mod doc_generator;
 pub mod docgen;
+#[cfg(feature = "runtime-network")]
+mod ecosystem_golden_path;
 pub mod errors;
 pub mod find;
 pub mod formatter;
