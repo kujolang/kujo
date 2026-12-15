@@ -1,5 +1,5 @@
 name: "Kujo Native Find"
-version: "0.2.8"
+version: "0.2.9"
 goal: "Discover filesystem entries using one native engine from Rust, kujo find, fd and std.find."
 scope: "Matching, traversal, filters, output, confined workflow use, argv execution and measurements."
 acceptance_criteria:
@@ -13,6 +13,8 @@ acceptance_criteria:
   - "Compare startup of both ordinary executables with their paired baseline, including loader relocations and page faults."
   - "Preserve tracing subscriber registration, metadata and callsite identity when moving static data to first use."
   - "Compare immutable OpenSSL object data against every object in the pinned upstream table. Exercise dynamic registration and TLS provider checks."
+  - "Validate packed OpenSSL diagnostic codes, messages and runtime registration against the pinned upstream tables."
+  - "Retain complete output records with bounded buffering during writer contention and record child context switches alongside wall and CPU time."
   - "Compare literal shortcuts with the Unicode regex engine on native path bytes, preserving Unicode folds and metacharacters."
   - "Check cancellation, resource limits and confined root handling."
   - "Verify lazy worker startup, early frontier release, ignore precedence, complete batched output, and prompt exit on a closed output pipe."
