@@ -12,7 +12,11 @@ fn main() {
         return;
     }
 
+    let static_crt = env::var("CARGO_CFG_TARGET_FEATURE")
+        .is_ok_and(|features| features.split(',').any(|feature| feature == "crt-static"));
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("linux")
+        || env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("gnu")
+        || static_crt
         || env::var("PROFILE").as_deref() != Ok("release")
         || env::var_os("CARGO_FEATURE_RUNTIME_NETWORK").is_none()
     {

@@ -33,7 +33,11 @@ fn load_from_memory() -> io::Result<*mut c_void> {
     let image = match memfd_create("kujo-runtime", flags | MemfdFlags::EXEC) {
         Err(rustix::io::Errno::INVAL) => memfd_create("kujo-runtime", flags),
         result => result,
-    }?;
+    }
+    .map_err(|error| match error {
+        rustix::io::Errno::NOSYS => io::Error::new(io::ErrorKind::Unsupported, error),
+        _ => error.into(),
+    })?;
     let mut image = File::from(image);
     image.write_all(&IMAGE)?;
     fcntl_add_seals(

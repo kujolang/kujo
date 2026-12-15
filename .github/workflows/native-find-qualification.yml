@@ -169,6 +169,12 @@ jobs:
           cmp "$fixture/expected.txt" qualification/deferred-runtime-run.out
           "$native" run --interpreter "$fixture/probe.kujo" > qualification/deferred-runtime-interpreter.out
           cmp "$fixture/expected.txt" qualification/deferred-runtime-interpreter.out
+          mkdir "$fixture/tmp"
+          TMPDIR="$fixture/tmp" strace -qq -e trace=memfd_create \
+            -e inject=memfd_create:error=ENOSYS -o qualification/deferred-runtime-fallback.trace \
+            "$native" run "$fixture/probe.kujo" > qualification/deferred-runtime-fallback.out
+          cmp "$fixture/expected.txt" qualification/deferred-runtime-fallback.out
+          test -z "$(ls -A "$fixture/tmp")"
       - name: Attribute the ordinary executable's startup relocations
         if: ${{ !cancelled() && inputs.profile_relocations }}
         continue-on-error: true
