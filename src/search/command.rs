@@ -1184,7 +1184,11 @@ impl<'a> SearchPlan<'a> {
                 if input::termination_status().is_some() {
                     return Ok(Outcome::default());
                 }
-                let count = scanned?.matched_lines;
+                let scanned = scanned?;
+                if scanned.binary_offset.is_some() {
+                    return Ok(Outcome::default());
+                }
+                let count = scanned.matched_lines;
                 let found = count != 0;
                 let printed = found || self.config.include_zero;
                 if printed {
@@ -1583,6 +1587,11 @@ fn search_source(
     if plain_output || counts_only && !existence_only && !config.passthru {
         matched_lines = scanned.matched_lines;
         matches = scanned.matches;
+    }
+    if matches!(config.output, Output::Count | Output::CountMatches)
+        && scanned.binary_offset.is_some()
+    {
+        return Ok(Outcome::default());
     }
     let binary_offset = binary_offset.get();
     let mut found = matched_lines != 0;

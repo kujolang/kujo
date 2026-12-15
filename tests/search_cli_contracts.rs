@@ -215,12 +215,8 @@ fn recursive_fixed_counts_preserve_binary_bom_and_include_zero_output() {
     );
     assert!(result.status.success(), "{result:?}");
     let records: Vec<_> = result.stdout.split_inclusive(|&b| b == b'\n').collect();
-    let mut expected = [
-        b"tree/ascii\x002\n".to_vec(),
-        b"tree/binary\x000\n".to_vec(),
-        b"tree/bom\x001\n".to_vec(),
-        b"tree/empty\x000\n".to_vec(),
-    ];
+    let mut expected =
+        [b"tree/ascii\x002\n".to_vec(), b"tree/bom\x001\n".to_vec(), b"tree/empty\x000\n".to_vec()];
     if cfg!(windows) {
         for line in &mut expected {
             line[4] = b'\\';

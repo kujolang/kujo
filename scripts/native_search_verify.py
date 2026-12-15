@@ -151,6 +151,8 @@ def examples():
         Case("parallel-tree-count", ("-j4", "-c", "--include-zero", "TODO", "src"), unordered_separator=b"\n"),
         Case("parallel-tree-files-with-match", ("-j4", "-Fl0", "TODO", "src"), unordered_separator=b"\0"),
         Case("parallel-tree-files-without-match", ("-j4", "--files-without-match", "missing", "src"), unordered_separator=b"\n"),
+        Case("recursive-fixed-count-binary-and-bom", ("-j1", "-Fc", "--null", "--include-zero", "--sort", "path", "a", "small")),
+        Case("recursive-fixed-count-binary-as-text", ("-j1", "-Fca", "--null", "--include-zero", "--sort", "path", "a", "small")),
         Case("small-file-encoding-and-binary", ("-j4", "-Fl", "a", "small"), unordered_separator=b"\n"),
         Case("small-file-literal-text-override", ("-j1", "-aFl", "a", "small"), unordered_separator=b"\n"),
         Case("small-file-literal-excluded", ("-j4", "-F", "--files-without-match", "a", "small"), unordered_separator=b"\n"),
