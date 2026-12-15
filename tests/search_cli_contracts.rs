@@ -150,6 +150,49 @@ fn literal_chunk_prefilter_keeps_offsets_after_split_records() {
     assert_eq!(result.stdout, format!("60001:{offset}:literal-hit\n").as_bytes());
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn serial_raw_walk_matches_the_standard_walk_and_skips_stdout_aliases() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let tree = root.join("tree");
+    std::fs::create_dir_all(tree.join("nested")).unwrap();
+    std::fs::write(tree.join("nested/data"), b"needle\nother\n").unwrap();
+    std::fs::write(tree.join(".hidden"), b"needle\n").unwrap();
+    std::fs::write(tree.join("empty"), b"").unwrap();
+    std::os::unix::fs::symlink("nested", tree.join("link")).unwrap();
+
+    for mode in ["-Fl", "-Fc"] {
+        let args = ["-j1", "--no-ignore", mode, "needle", tree.to_str().unwrap()];
+        let mut ordinary = Command::new(env!("CARGO_BIN_EXE_rg"));
+        ordinary.env_remove("KUJO_EXPERIMENT_RAW_DIRECTORY_WALK");
+        let mut raw = Command::new(env!("CARGO_BIN_EXE_rg"));
+        raw.env("KUJO_EXPERIMENT_RAW_DIRECTORY_WALK", "1");
+        let ordinary = run(ordinary, root, &args, None);
+        let raw = run(raw, root, &args, None);
+        assert_eq!(raw.status, ordinary.status);
+        assert_eq!(raw.stdout, ordinary.stdout);
+        assert_eq!(raw.stderr, ordinary.stderr);
+    }
+
+    let destination = root.join("output");
+    let output =
+        std::fs::OpenOptions::new().create_new(true).append(true).open(&destination).unwrap();
+    std::fs::write(&destination, b"needle\n").unwrap();
+    std::fs::hard_link(&destination, tree.join("alias")).unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_rg"))
+        .env("KUJO_EXPERIMENT_RAW_DIRECTORY_WALK", "1")
+        .args(["-j1", "--no-ignore", "-Fl", "needle", tree.to_str().unwrap()])
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(output))
+        .stderr(Stdio::piped())
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{result:?}");
+    let expected = format!("needle\n{}\n", tree.join("nested/data").display());
+    assert_eq!(std::fs::read(&destination).unwrap(), expected.as_bytes());
+}
+
 #[test]
 fn recursive_fixed_counts_preserve_binary_bom_and_include_zero_output() {
     let temp = tempfile::tempdir().unwrap();

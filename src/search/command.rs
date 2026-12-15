@@ -388,6 +388,47 @@ fn run(
         return finish_run(&config, totals, start, out);
     }
 
+    #[cfg(target_os = "linux")]
+    if let [root] = config.roots.as_slice() {
+        if threads == 1
+            && root.is_absolute()
+            && single_root_type.is_some_and(|kind| kind.is_dir())
+            && config.no_ignore
+            && config.sort.is_none()
+            && !config.quiet
+            && !config.stats
+            && !format.line_buffered
+            && !walk_options.follow
+            && !walk_options.one_file_system
+            && walk_options.max_depth.is_none()
+            && walk_options.max_filesize.is_none()
+            && walk_options.globs.is_empty()
+            && walk_options.type_changes.is_empty()
+            && (!walk_options.ignore_explicit_files || walk_options.ignore_files.is_empty())
+            && !debug
+            && (search.literal_listing.is_some() || search.line_count.is_some())
+            && std::env::var_os("KUJO_EXPERIMENT_RAW_DIRECTORY_WALK")
+                .is_some_and(|value| value == "1")
+        {
+            let mut file = SearchFile { path: root.clone(), explicit: false, stdin: false };
+            let mut totals = Outcome::default();
+            super::raw_walk::visit(&mut file, &walk_options, |entry| {
+                match entry {
+                    Ok(file) => {
+                        let outcome = search.file(file, out);
+                        if input::termination_status().is_some() {
+                            return Ok(std::ops::ControlFlow::Break(()));
+                        }
+                        integrate(file, &config, outcome, &mut totals)?;
+                    }
+                    Err(error) => record_walk_error(&config, error, &mut totals),
+                }
+                Ok(std::ops::ControlFlow::Continue(()))
+            })?;
+            return finish_run(&config, totals, start, out);
+        }
+    }
+
     let default_parallel_diagnostics =
         deferred_listing_workers && many_inputs && config.sort.is_none();
     let terse = walk_options.terse_io_errors;

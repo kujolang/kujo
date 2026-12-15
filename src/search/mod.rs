@@ -6,6 +6,8 @@ mod context;
 mod generate;
 mod input;
 mod presentation;
+#[cfg(target_os = "linux")]
+mod raw_walk;
 mod scan;
 pub mod walk;
 
