@@ -188,6 +188,18 @@ jobs:
           cargo +1.96.0 test --color never --locked --release "${features[@]}" \
             --test zip_migration_compatibility --test zip_payload_integrity 2>&1 \
             | tee qualification/archive-backend-runtime.log
+      - name: Exercise PDF rendering and JIT in the measured release
+        if: ${{ env.FIND_BUILD_FEATURES == 'release' }}
+        shell: bash
+        run: |
+          kujo="$RUNNER_TEMP/native-find-candidate/kujo"
+          "$kujo" run --jit tests/jit_register_locals.kujo > qualification/jit-runtime.out
+          diff -u tests/jit_register_locals.out qualification/jit-runtime.out
+          export KUJO_PDF_HTML="$PWD/tests/fixtures/pdf/hvac-estimate.html"
+          export KUJO_PDF_OUTPUT="$RUNNER_TEMP/kujo-find-qualification.pdf"
+          "$kujo" run tests/pdf_external_validation_probe.kujo \
+            --allow-fs-read --allow-fs-write --allow-env-read > qualification/pdf-runtime.json
+          jq -e '.ok and .pages == 1 and .bytes > 1000' qualification/pdf-runtime.json
       - name: Build the integrated Native Find baseline with the same features
         shell: bash
         env:

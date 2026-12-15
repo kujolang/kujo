@@ -213,3 +213,20 @@ harness = false
 lto = "fat"
 codegen-units = 1
 strip = "symbols"
+
+# These libraries enter through PDF rendering or native code generation.
+# Their host code is linked into the full executable even for native Find.
+[profile.release.package.cranelift-codegen]
+opt-level = "s"
+
+[profile.release.package.regalloc2]
+opt-level = "s"
+
+[profile.release.package.printpdf]
+opt-level = "s"
+
+[profile.release.package.azul-layout]
+opt-level = "s"
+
+[profile.release.package.allsorts-azul]
+opt-level = "s"
