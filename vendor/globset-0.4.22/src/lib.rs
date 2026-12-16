@@ -379,6 +379,11 @@ impl GlobSet {
         self.strats.iter().all(|strategy| match strategy {
             GlobSetMatchStrategy::BasenameLiteral(_) | GlobSetMatchStrategy::Extension(_) => true,
             GlobSetMatchStrategy::Regex(strategy) => strategy.basename,
+            GlobSetMatchStrategy::RequiredExtension(strategy) => {
+                strategy.0.values().flatten().all(|(_, matcher)| {
+                    matches!(matcher, ExtensionMatcher::Wildcard(glob) if glob.uses_basename())
+                })
+            }
             GlobSetMatchStrategy::Wildcard(globs) => {
                 globs.iter().all(|(_, glob)| glob.uses_basename())
             }

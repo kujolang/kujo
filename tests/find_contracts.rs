@@ -521,10 +521,10 @@ fn inherited_leaf_rules_respect_source_precedence_and_repository_boundaries() {
     fs::create_dir(root.join(".git")).unwrap();
     fs::write(root.join(".gitignore"), "*.gitfile\n").unwrap();
     fs::write(root.join(".ignore"), "*.tmp\n").unwrap();
-    fs::write(root.join(".fdignore"), "!keep.tmp\n").unwrap();
+    fs::write(root.join(".fdignore"), "!keep*.tmp\n").unwrap();
     fs::write(scope.join(".ignore"), "keep.tmp\n").unwrap();
     for dir in [&scope, &scope.join("nested")] {
-        for name in ["keep.tmp", "skip.tmp", "other.gitfile", "plain.rs"] {
+        for name in ["keep.tmp", "keep2.tmp", "skip.tmp", "other.gitfile", "plain.rs"] {
             fs::write(dir.join(name), []).unwrap();
         }
     }
@@ -543,7 +543,9 @@ fn inherited_leaf_rules_respect_source_precedence_and_repository_boundaries() {
                 paths,
                 [
                     "./keep.tmp",
+                    "./keep2.tmp",
                     "./nested/keep.tmp",
+                    "./nested/keep2.tmp",
                     "./nested/other.gitfile",
                     "./nested/plain.rs",
                     "./plain.rs",
