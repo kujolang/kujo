@@ -2562,3 +2562,14 @@ exception table. No profile input, post-link rewrite or alternate
 executable is needed by Cargo. On the reduced probe with only executable
 pages evicted, first match fell from 461 to 222 cached pages versus 416
 for bfd. This diagnostic does not qualify the production build.
+
+Run `python3 scripts/native_find_page_report.py QUALIFICATION_DIRECTORY`
+on a Linux artifact with page traces to reproduce the page table.
+Present and cached totals refer to the executable file. New pages are
+a set difference between two independently launched processes, so the
+totals can vary with address randomization. Section columns count cached
+pages touching just that allocated section. Pages crossing sections and
+other sections are included in the totals only. The final column sums
+present offsets for other file mappings. All offsets are in bytes in
+the raw JSON. A single trace describes residency, separate from the
+timing medians.
