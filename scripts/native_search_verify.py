@@ -397,6 +397,19 @@ def write_external_fixtures(root):
 def additional_cases(root):
     cases, skips = [], []
     if sys.platform.startswith("linux"):
+        rules = root / ".directory-only"
+        for child in ("skip", "keep", "nested"):
+            (rules / child).mkdir(parents=True)
+            (rules / child / "item").write_bytes(b"TODO\n")
+        (rules / ".ignore").write_text("skip/\nkeep/\n!keep/\nitem/\n")
+        (rules / "nested/.ignore").write_text("item\n!other\n")
+        (rules / "nested/other").write_bytes(b"TODO\n")
+        cases.append(Case("directory-only-and-nested-file-rules", ("-j1", "-Fl", "TODO", str(rules))))
+        output = root / ".publication"
+        output.mkdir()
+        for index, size in enumerate((1, 16384, 32768, 65535, 65536, 65537, 131072)):
+            (output / str(index)).write_bytes(b"TODO " + b"x" * size + b"\n")
+        cases.append(Case("parallel-publication-boundaries", ("-j4", "-F", "TODO", str(output)), unordered_separator=b"\n"))
         wide = root / ".wide-search"
         wide.mkdir()
         (wide / "root.txt").write_bytes(b"TODO\n")
