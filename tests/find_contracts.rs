@@ -958,3 +958,43 @@ fn confined_walk_applies_file_filters_and_exclusions() {
     assert!(found[0].path.ends_with("match.rs"));
     assert_eq!(found[0].metadata.as_ref().unwrap().len(), 4);
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn streaming_workers_wait_for_parallel_work_and_keep_all_entries() {
+    use std::sync::atomic::AtomicUsize;
+
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let check = |expected, visitors| {
+        let count = AtomicUsize::new(0);
+        let mut builds = 0;
+        let mut walk = ignore::WalkBuilder::new(root)
+            .standard_filters(false)
+            .threads(4)
+            .parallel_streaming(true)
+            .build_parallel();
+        walk.linux_leaf_parts();
+        walk.run(|| {
+            builds += 1;
+            Box::new(|entry| {
+                entry.unwrap();
+                count.fetch_add(1, Ordering::Relaxed);
+                ignore::WalkState::Continue
+            })
+        });
+        assert_eq!(count.load(Ordering::Relaxed), expected);
+        // The first visitor handles root errors, then one per active worker.
+        assert_eq!(builds, visitors);
+    };
+    let mut leaf = root.to_path_buf();
+    for _ in 0..48 {
+        leaf.push("d");
+        fs::create_dir(&leaf).unwrap();
+    }
+    check(49, 2);
+    for n in 0..8 {
+        fs::create_dir(leaf.join(n.to_string())).unwrap();
+    }
+    check(57, 5);
+}

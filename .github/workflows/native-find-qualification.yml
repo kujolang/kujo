@@ -517,10 +517,11 @@ jobs:
               bfd) command=("$tools/bfd") ;;
             esac
             readelf -SW "${command[0]}" > "$root/pages-$tool.sections"
-            for workload in startup first default all regex; do
+            for workload in startup first default all regex parallel; do
               case "$workload" in
                 startup) args=(--version) ;;
                 first) args=(-j 1 -q -u -t f '' .) ;;
+                parallel) args=(-j 8 -u -t f -0 '' .) ;;
                 default) args=(-j 1 -t f -0 '' .) ;;
                 all) args=(-j 1 -u -t f -0 '' .) ;;
                 regex) args=(-j 1 -u -t f -0 '[05]\.rs$' .) ;;

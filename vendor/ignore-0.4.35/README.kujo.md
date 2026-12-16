@@ -19,3 +19,10 @@ that traversal and is excluded from the shared ancestor cache.
 - Upstream source [crates/ignore](https://github.com/BurntSushi/ripgrep/tree/669cb4c755db20b26c3af3d923c042ae224c7496/crates/ignore)
 - Crates.io archive SHA-256 `df0a7d5f105e76bda602bed0a44af048542d3c9af12ec35aaf16f106c6f34270`
 - License and attribution in `COPYING`, `LICENSE-MIT`, and `UNLICENSE`
+
+For single-root Linux streaming leaf visitors, the caller starts with
+a serial stack. It promotes the same pending work to the worker pool
+when two directories per requested worker are queued (at most 32), or
+after 512 records as soon as two directories are available. A single
+chain can finish without launching idle peers. This changes scheduling
+only. Cancellation, bounds, and visitor error handling remain active.

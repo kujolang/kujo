@@ -1842,7 +1842,7 @@ impl WalkParallel {
         if self.streaming && self.leaf_parts && stack.len() == 1 {
             let caller = make_worker(WorkerStack::Serial(stack), Arc::new(WorkerWake::new(1)), 1);
             std::thread::scope(|scope| {
-                caller.bootstrap(&mut |caller| {
+                caller.bootstrap(threads, &mut |caller| {
                     let WorkerStack::Serial(pending) =
                         std::mem::replace(&mut caller.stack, WorkerStack::Serial(Vec::new()))
                     else {
@@ -2235,17 +2235,28 @@ struct ReusableLeaf<'a> {
     name: &'a std::ffi::CStr,
 }
 
+// Let small walks finish without faulting in the thread and work-stealing
+// machinery. Bound the delay independently for wide, dense and deep trees.
+#[cfg(target_os = "linux")]
+struct Bootstrap<'a, 's> {
+    frontier: usize,
+    remaining: usize,
+    launch: &'a mut dyn FnMut(&mut Worker<'s>),
+}
+
 impl<'s> Worker<'s> {
     #[cfg(target_os = "linux")]
-    fn bootstrap(mut self, launch: &mut dyn FnMut(&mut Self)) {
+    fn bootstrap(mut self, threads: usize, launch: &mut dyn FnMut(&mut Self)) {
         self.wake_on_panic(|worker| {
-            // Let small walks finish on the caller. Bound the serial prefix
-            // on a chain of directories even if it has not branched yet.
-            for _ in 0..4 {
-                let Some(work) = worker.get_work() else {
-                    return;
-                };
-                if worker.run_one(work, None, Some(&mut *launch)).is_quit() {
+            let mut bootstrap = Bootstrap {
+                frontier: threads.min(16) * 2,
+                remaining: 512,
+                launch,
+            };
+            // A chain of single children has no parallel work to steal.
+            // Every queued child consumes at least one record of the budget.
+            while let Some(work) = worker.get_work() {
+                if worker.run_one(work, None, Some(&mut bootstrap)).is_quit() {
                     worker.quit_now();
                     return;
                 }
@@ -2253,10 +2264,6 @@ impl<'s> Worker<'s> {
                     worker.run_loop();
                     return;
                 }
-            }
-            if worker.stack.len() != 0 {
-                launch(worker);
-                worker.run_loop();
             }
         });
     }
@@ -2322,7 +2329,7 @@ impl<'s> Worker<'s> {
         &mut self,
         mut work: Work,
         #[cfg(target_os = "linux")] origin: Option<LinuxEntryOrigin<'_>>,
-        #[cfg(target_os = "linux")] launch: Option<&mut dyn FnMut(&mut Self)>,
+        #[cfg(target_os = "linux")] launch: Option<&mut Bootstrap<'_, 's>>,
     ) -> WalkState {
         if self.streaming && self.stop.as_ref().is_some_and(|stop| stop()) {
             return WalkState::Quit;
@@ -2458,7 +2465,7 @@ impl<'s> Worker<'s> {
         should_visit: bool,
         visit_children: bool,
         origin: Option<LinuxEntryOrigin<'_>>,
-        launch: Option<&mut dyn FnMut(&mut Self)>,
+        launch: Option<&mut Bootstrap<'_, 's>>,
     ) -> WalkState {
         // An inline descent may need its own page. Reuse the page across
         // siblings when the worker is back at the same recursion level.
@@ -2478,7 +2485,7 @@ impl<'s> Worker<'s> {
         visit_children: bool,
         origin: Option<LinuxEntryOrigin<'_>>,
         buffers: &mut LinuxDirectoryBuffers,
-        mut launch: Option<&mut dyn FnMut(&mut Self)>,
+        mut launch: Option<&mut Bootstrap<'_, 's>>,
     ) -> WalkState {
         use rustix::fs::{Mode, OFlags, RawDir, open, openat};
         use std::{ffi::CStr, os::unix::ffi::OsStrExt};
@@ -2650,8 +2657,12 @@ impl<'s> Worker<'s> {
             }
             // Release the frontier while this directory is still being read.
             // The caller retains the descriptor, visitor and raw directory page.
-            if let Some(start) = launch.take_if(|_| self.stack.len() > 1) {
-                start(self);
+            if let Some(start) = launch.take_if(|state| {
+                state.remaining = state.remaining.saturating_sub(1);
+                let pending = self.stack.len();
+                pending >= state.frontier || (pending > 1 && state.remaining == 0)
+            }) {
+                (start.launch)(self);
             }
         }
         WalkState::Continue
