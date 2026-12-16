@@ -591,10 +591,10 @@ impl GlobSet {
             strats.push(GlobSetMatchStrategy::Literal(lits));
         }
         if !suffixes.is_empty() {
-            strats.push(GlobSetMatchStrategy::Suffix(suffixes.suffix()));
+            strats.push(suffixes.affix(false));
         }
         if !prefixes.is_empty() {
-            strats.push(GlobSetMatchStrategy::Prefix(prefixes.prefix()));
+            strats.push(prefixes.affix(true));
         }
         if !required_exts.extensions.is_empty() {
             strats.push(GlobSetMatchStrategy::RequiredExtension(
@@ -1146,19 +1146,22 @@ impl MultiStrategyBuilder {
         self.literals.push(literal);
     }
 
-    fn prefix(self) -> PrefixStrategy {
-        PrefixStrategy {
-            matcher: AhoCorasick::new(&self.literals).unwrap(),
-            map: self.map,
-            longest: self.longest,
+    fn affix(self, prefix: bool) -> GlobSetMatchStrategy {
+        // A few short anchored literals need only a bounded slice
+        // comparison each. Keep the automaton for larger dictionaries.
+        if self.literals.len() <= 4 && self.longest <= 128 {
+            let checks = self.map.into_iter().zip(self.literals)
+                .map(|(index, literal)| (index, DirectGlob::affix(literal, prefix)))
+                .collect();
+            return GlobSetMatchStrategy::Wildcard(checks);
         }
-    }
-
-    fn suffix(self) -> SuffixStrategy {
-        SuffixStrategy {
-            matcher: AhoCorasick::new(&self.literals).unwrap(),
-            map: self.map,
-            longest: self.longest,
+        let matcher = AhoCorasick::new(&self.literals).unwrap();
+        let map = self.map;
+        let longest = self.longest;
+        if prefix {
+            GlobSetMatchStrategy::Prefix(PrefixStrategy { matcher, map, longest })
+        } else {
+            GlobSetMatchStrategy::Suffix(SuffixStrategy { matcher, map, longest })
         }
     }
 
@@ -1298,6 +1301,33 @@ mod tests {
             builder.add(Glob::new(glob).unwrap());
         }
         builder.build().unwrap()
+    }
+
+    #[test]
+    fn bounded_affix_sets_keep_overlaps_duplicates_and_order() {
+        use super::Candidate;
+
+        for n in 1..=5 {
+            let patterns = ["src*", "*main", "src/*", "*main", "s*", "*ain",
+                            "src*", "*in", "src/m*", "*n"];
+            let patterns = &patterns[..2 * n];
+            let set = build_glob_set(patterns);
+            let oracle: Vec<_> = patterns.iter()
+                .map(|p| Glob::new(p).unwrap().compile_matcher())
+                .collect();
+            for path in ["src/main", "src/main/", "main", "s", "x/main", ""] {
+                let hits: Vec<_> = oracle.iter().enumerate()
+                    .filter_map(|(i, glob)| glob.is_match(path).then_some(i))
+                    .collect();
+                assert_eq!(set.matches(path), hits);
+                assert_eq!(set.is_match(path), !hits.is_empty());
+                assert_eq!(set.matches_all(path), hits.len() == patterns.len());
+                assert_eq!(
+                    set.last_candidate_match(&Candidate::new(path), |i| i % 2 == 0),
+                    hits.into_iter().rev().find(|i| i % 2 == 0),
+                );
+            }
+        }
     }
 
     #[test]

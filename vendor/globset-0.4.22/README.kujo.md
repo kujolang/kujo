@@ -34,3 +34,8 @@ oracle before dropping or updating this patch.
 Short ASCII globs with literals and isolated wildcards build their tokens
 in a single pre-sized buffer. The token-parity test compares this path
 with the general parser.
+
+Up to four literal prefixes or suffixes of at most 128 bytes per group
+use direct byte comparisons. Larger groups retain Aho-Corasick. The
+affix test compares overlapping and duplicate globs with individually
+compiled matchers on both sides of the cutoff.

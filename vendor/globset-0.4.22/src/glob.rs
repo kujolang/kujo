@@ -103,6 +103,22 @@ pub(crate) enum DirectGlob {
 }
 
 impl DirectGlob {
+    // The strategy classifier already proved the remaining path can
+    // contain arbitrary bytes, including separators.
+    pub(crate) fn affix(literal: String, prefix: bool) -> Self {
+        let (prefix, suffix) = if prefix {
+            (literal, String::new())
+        } else {
+            (String::new(), literal)
+        };
+        Self::Single(SingleWildcard {
+            prefix,
+            suffix,
+            literal_separator: false,
+            basename: false,
+        })
+    }
+
     pub(crate) fn is_match(&self, candidate: &Candidate<'_>) -> bool {
         match self {
             Self::Single(pattern) => pattern.is_match(candidate),
