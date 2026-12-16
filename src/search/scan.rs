@@ -979,6 +979,23 @@ pub(super) fn scan_count(
         _ => None,
     };
     let mut stats = ScanStats::default();
+    // A binary rejection can invalidate the unfinished record, so
+    // keep that case on the ordinary scanner until the record closes.
+    if !options.skip_binary {
+        if let Some(finder) = matcher.short_literal().filter(|f| !f.needle().contains(&b'\n')) {
+            let mut carry = LiteralCount::default();
+            loop {
+                let (bytes, candidate) = reader.fill_prefiltered_buf(anchor)?;
+                let length = bytes.len();
+                if length == 0 {
+                    return Ok(stats);
+                }
+                stats.matched_lines += carry.push(finder, bytes, candidate);
+                stats.bytes += length as u64;
+                reader.consume(length);
+            }
+        }
+    }
     let mut pending = Vec::new();
     loop {
         let (mut bytes, mut may_match) = reader.fill_prefiltered_buf(anchor)?;
@@ -1063,6 +1080,61 @@ pub(super) fn scan_count(
         }
         pending.extend_from_slice(bytes);
         reader.consume(length);
+    }
+}
+
+// At most 63 bytes on either side of a boundary can contribute to a
+// split short literal. A hit is counted immediately, once per record.
+#[derive(Default)]
+struct LiteralCount {
+    suffix: Vec<u8>,
+    counted: bool,
+}
+
+impl LiteralCount {
+    fn push(&mut self, finder: &memmem::Finder<'_>, mut bytes: &[u8], candidate: bool) -> u64 {
+        if !candidate && self.suffix.is_empty() && !self.counted {
+            // The probe excluded the literal's first byte throughout this
+            // block. Even an unterminated tail cannot start a future hit.
+            return 0;
+        }
+        let keep = finder.needle().len() - 1;
+        let mut count = 0;
+        if !self.suffix.is_empty() {
+            let head = keep.min(bytes.len());
+            self.suffix.extend_from_slice(&bytes[..head]);
+            if finder.find(&self.suffix).is_some() {
+                self.counted = true;
+                count = 1;
+            } else if bytes.len() < keep && !bytes.contains(&b'\n') {
+                let discard = self.suffix.len().saturating_sub(keep);
+                self.suffix.drain(..discard);
+                return 0;
+            }
+            self.suffix.clear();
+        }
+        if self.counted {
+            let Some(end) = memchr(b'\n', bytes) else { return count };
+            self.counted = false;
+            bytes = &bytes[end + 1..];
+        }
+        if !candidate {
+            return count;
+        }
+        if let Some(end) = memchr::memrchr(b'\n', bytes) {
+            count += count_fixed_lines(finder, &bytes[..=end]);
+            bytes = &bytes[end + 1..];
+        }
+        if finder.find(bytes).is_some() {
+            self.counted = true;
+            count += 1;
+        } else {
+            let tail = &bytes[bytes.len().saturating_sub(keep)..];
+            if let Some(start) = memchr(finder.needle()[0], tail) {
+                self.suffix.extend_from_slice(&tail[start..]);
+            }
+        }
+        count
     }
 }
 
@@ -1752,6 +1824,60 @@ mod prefix_tests {
                 assert_eq!(scan_count(input(&b), &matcher, &opts).unwrap(), expected);
                 assert_eq!(a.get(), b.get());
             }
+        }
+    }
+
+    #[test]
+    fn fused_count_bounds_unterminated_records_and_counts_once() {
+        for needle in [b"N".as_slice(), b"Needle", b"aaaa", &[b'x'; 64]] {
+            let finder = memmem::Finder::new(needle);
+            let mut bytes = vec![b'.'; 2300];
+            for middle in [511, 1024, 2047] {
+                bytes[middle..middle + needle.len()].copy_from_slice(needle);
+            }
+            bytes[1120] = b'\n';
+            bytes.extend_from_slice(b"\n\n");
+            bytes.extend_from_slice(needle);
+            for width in [1, 2, 3, 5, 31, 63, 64, 65, 127, 256, 512, 1024, 4096] {
+                for probe in [false, true] {
+                    let mut carry = LiteralCount::default();
+                    let mut hits = 0;
+                    for chunk in bytes.chunks(width) {
+                        let candidate = !probe || chunk.contains(&needle[0]);
+                        hits += carry.push(&finder, chunk, candidate);
+                        assert!(carry.suffix.len() < needle.len());
+                    }
+                    assert_eq!(hits, 3, "width={width}, probe={probe}, needle={needle:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn fused_count_random_chunks_match_independent_line_selection() {
+        let mut seed = 6123u32;
+        let mut roll = || {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            (seed >> 12) as usize
+        };
+        for _ in 0..1024 {
+            let needle: Vec<_> = (0..1 + roll() % 64).map(|_| b"ab"[roll() % 2]).collect();
+            let mut src: Vec<_> = (0..roll() % 1000).map(|_| b"aaabbb\n"[roll() % 7]).collect();
+            let pos = roll() % (src.len() + 1);
+            src.splice(pos..pos, needle.iter().copied());
+            let f = memmem::Finder::new(&needle);
+            let expected =
+                src.split(|&x| x == 10).filter(|line| f.find(line).is_some()).count() as u64;
+            let mut state = LiteralCount::default();
+            let mut got = 0;
+            let mut rest = &src[..];
+            while !rest.is_empty() {
+                let n = (1 + roll() % 70).min(rest.len());
+                let b = &rest[..n];
+                got += state.push(&f, b, roll() % 2 == 0 || b.contains(&needle[0]));
+                rest = &rest[n..];
+            }
+            assert_eq!(expected, got);
         }
     }
 
