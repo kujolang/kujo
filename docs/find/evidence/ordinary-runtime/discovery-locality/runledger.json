@@ -1,0 +1,78 @@
+{
+  "changed_files": [
+    "build.rs",
+    "docs/find/evidence/ordinary-runtime/discovery-locality/layout-scores.md",
+    "docs/find/evidence/ordinary-runtime/discovery-locality/layout-wildcard-scores.md",
+    "docs/find/evidence/ordinary-runtime/discovery-locality/layout-wildcard.tar.gz",
+    "docs/find/evidence/ordinary-runtime/discovery-locality/layout.tar.gz",
+    "docs/find/evidence/ordinary-runtime/discovery-locality/linux-ignore-probes.tar.gz",
+    "docs/find/evidence/ordinary-runtime/discovery-locality/shipcheck.json",
+    "docs/find/evidence/ordinary-runtime/discovery-locality/walker-scores.md",
+    "docs/find/evidence/ordinary-runtime/discovery-locality/walker.tar.gz",
+    "docs/find/verification.md",
+    "tests/find_contracts.rs",
+    "vendor/globset-0.4.22/src/lib.rs"
+  ],
+  "commands": [],
+  "correlation": {
+    "dispatch_run_id": null,
+    "eval_run_id": null,
+    "relay_run_id": null,
+    "watchdog_run_id": null,
+    "watchdog_trace_id": null
+  },
+  "cost": {
+    "cache_cost": null,
+    "currency": "USD",
+    "input_cost": null,
+    "output_cost": null,
+    "total_cost": null
+  },
+  "created_at": "2026-12-16T13:16:50Z",
+  "end_commit": "ececc60820a136e709a96255e2ff4003ea10593d",
+  "followups": [],
+  "git_dirty_end": false,
+  "git_dirty_start": false,
+  "id": "2026-12-16-codex-qualify-native-find-linux-discovery-locality-001",
+  "model": "codex",
+  "notes": [
+    {
+      "at": "2026-12-16T15:55:42Z",
+      "text": "Pretrial baseline 87e28635. Runs 49805463221 and 49806752286 measured 110/120 and 104/119 integrated/standalone wins respectively out of 168 each. Removed linker grouping. Walker-only 49820153933 won 104/168 and 137/168 versus 109/168 and 130/168 paired. Source c315a757. First-use runtime staging remains open."
+    }
+  ],
+  "prompt_file": null,
+  "provider": "openai",
+  "repo_path": ".",
+  "start_commit": "c327b0c19a4edc08cde2fb0b2f6cbe7a93df8d84",
+  "status": "partial",
+  "task_name": "Qualify Native Find Linux discovery locality",
+  "tests": [
+    {
+      "at": "2026-12-16T15:55:41Z",
+      "details": null,
+      "name": "240 differential Linux ignore comparisons, cargo fmt, and ShipCheck metadata",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-16T15:55:41Z",
+      "details": null,
+      "name": "All three ordinary matrices verified output and Linux and Windows contracts",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-16T15:55:41Z",
+      "details": null,
+      "name": "Every median beats Blood in both tools",
+      "status": "fail"
+    }
+  ],
+  "updated_at": "2026-12-16T13:16:50Z",
+  "usage": {
+    "cache_read_tokens": null,
+    "cache_write_tokens": null,
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "verdict": "Inherited Linux basename matching improved on the isolated workload. The ordinary full speed gate failed with 95 remaining losses."
+}
