@@ -51,7 +51,7 @@ def main():
 
 # Workloads where Blood led on the previous qualified same-runner comparison.
 PREVIOUS_LOSSES = {
-    "large-literal", "large-regex", "common-prefixed-output", "tree-one-thread", "tree-sparse-one-thread",
+    "large-literal", "large-no-match", "large-regex", "common-prefixed-output", "tree-one-thread", "tree-sparse-one-thread",
     "tree-sparse-four-threads", "tree-sparse-line-count", "repo-fn-output",
     "repo-fn-file-list", "kujo-source-tree", "source-tree-file-list",
 }
@@ -69,14 +69,15 @@ def profile_losses(binaries, output, scratch):
     for name, args, stdin_path, _, _ in workloads:
         if name not in PROFILE_WORKLOADS:
             continue
+        status = 1 if name == "large-no-match" else 0
         expected = None
         output_bytes = 0
         for label, tool in binaries.items():
             trace = output / f"loss-{name}-{label}.strace.txt"
-            run([tool, *args], stdout, trace=trace, stdin_path=stdin_path, env=env)
+            run([tool, *args], stdout, trace=trace, stdin_path=stdin_path, env=env, status=status)
             records = stdout.read_bytes()
             output_bytes = len(records)
-            if name not in ("large-literal", "large-regex", "common-prefixed-output"):
+            if name not in ("large-literal", "large-no-match", "large-regex", "common-prefixed-output"):
                 records = b"".join(sorted(records.splitlines(keepends=True)))
             digest = hashlib.sha256(records).hexdigest()
             if expected is not None and digest != expected:
@@ -88,7 +89,7 @@ def profile_losses(binaries, output, scratch):
             rng.shuffle(order)
             for label, tool in order:
                 sample = measure([str(tool)], args, stdin_path, env, stdout)
-                if sample["exit_status"] != 0 or stdout.stat().st_size != output_bytes:
+                if sample["exit_status"] != status or stdout.stat().st_size != output_bytes:
                     raise RuntimeError(f"prior loss {name}: timed result differs for {label}")
                 if repetition >= 2:
                     samples[label].append(sample)
