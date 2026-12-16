@@ -630,7 +630,7 @@ impl NativeCompression {
             } else {
                 false
             };
-            if result && decoded.len() <= MAX_OUTPUT && !super::probe::contains_nul(&decoded) {
+            if result && decoded.len() <= MAX_OUTPUT && memchr::memchr(0, &decoded).is_none() {
                 return Some(decoded);
             }
             release_decompressed(decoded);
