@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Group optional engine code separately from common GNU/Linux Find traversal code in ordinary release builds.
+
 - Compile simple end-anchored Find regexes directly from ASCII literals and alphanumeric classes, preserving Unicode case folds.
 
 - Start Native Find and grep before loading the language runtime in ordinary dynamically linked GNU/Linux builds. The executable embeds the runtime and loads it on demand for language commands.

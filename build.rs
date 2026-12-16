@@ -68,6 +68,28 @@ fn main() {
     assert!(status.success(), "Kujo runtime image build failed: {status}");
     let image = dir.join(target).join("release/libkujo.so");
     assert!(image.is_file(), "Kujo runtime image is missing");
+    // Keep optional engines out of the run of pages containing startup,
+    // directory traversal and the standard library. Fat LTO otherwise
+    // interleaves these with regex compilation, grep and decompression.
+    // Unmatched sections retain the linker's normal layout.
+    let optional = out.join("optional-code.ld");
+    std::fs::write(
+        &optional,
+        r#"SECTIONS {
+  .kujo.optional : {
+    *(.text.*regex_* .text.*aho_corasick* .text.*clap_builder* .text.*4kujo6search*)
+    *(.text.*jiff* .text.*serde* .text.*rayon* .text.*crossbeam* .text.*backtrace*)
+    *(.text.*rustc_demangle* .text.*addr2line* .text.*gimli* .text.*miniz_oxide*)
+    *(.text.*ZSTD* .text.*HUF_* .text.*FSE_* .text.unlikely.*)
+  }
+} INSERT BEFORE .text;
+"#,
+    )
+    .expect("write optional engine layout");
+    println!("cargo:rustc-link-arg-bin=kujo=-Wl,-T,{}", optional.display());
+    if env::var_os("CARGO_FEATURE_FIND_FD").is_some() {
+        println!("cargo:rustc-link-arg-bin=fd=-Wl,-T,{}", optional.display());
+    }
     let layout = out.join("runtime-image.ld");
     std::fs::write(
         &layout,
