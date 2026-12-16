@@ -2422,3 +2422,13 @@ trial did not establish a cold startup gain, so the final walker-only
 candidate restores the original linker layout.
 [Full results](evidence/ordinary-runtime/discovery-locality/layout-scores.md).
 [Raw evidence](evidence/ordinary-runtime/discovery-locality/layout.tar.gz).
+
+The [second hosted run](https://github.com/kujolang/kujo/actions/runs/49806752286)
+tested the wildcard eligibility change with the grouped code layout at
+`c4202065`. All 336 outputs matched. Integrated and standalone strict
+wins were 104 and 119 versus 105 and 142 for the same-host baseline.
+The largest standalone regression was in the synthetic cold group,
+with 11 versus 24 wins out of 36. Both runs passed 25 Linux Find,
+17 grep CLI, six native grep and 16 Windows Find contracts.
+[Full results](evidence/ordinary-runtime/discovery-locality/layout-wildcard-scores.md).
+[Raw evidence](evidence/ordinary-runtime/discovery-locality/layout-wildcard.tar.gz).
