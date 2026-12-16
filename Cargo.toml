@@ -230,3 +230,20 @@ opt-level = "s"
 
 [profile.release.package.allsorts-azul]
 opt-level = "s"
+
+# Reduce the executable pages occupied by option parsing, date parsing,
+# and pattern compilation in the ordinary release binaries.
+[profile.release.package.clap_builder]
+opt-level = "s"
+
+[profile.release.package.jiff]
+opt-level = "s"
+
+[profile.release.package.regex-syntax]
+opt-level = "s"
+
+[profile.release.package.regex-automata]
+opt-level = "s"
+
+[profile.release.package.aho-corasick]
+opt-level = "s"
