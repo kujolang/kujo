@@ -1014,12 +1014,13 @@ pub(super) fn scan_count(
                 }
                 // A pending suffix or an already counted line still needs
                 // the beginning of this block to resolve its boundary.
-                let start = if carry.suffix.is_empty() && !carry.counted {
-                    candidate.unwrap_or(length)
+                if carry.suffix.is_empty() && !carry.counted {
+                    if let Some(start) = candidate {
+                        stats.matched_lines += carry.push(finder, &bytes[start..], true);
+                    }
                 } else {
-                    0
-                };
-                stats.matched_lines += carry.push(finder, &bytes[start..], candidate.is_some());
+                    stats.matched_lines += carry.push(finder, bytes, candidate.is_some());
+                }
                 stats.bytes += length as u64;
                 reader.consume(length);
             }
@@ -1254,9 +1255,6 @@ pub(super) fn scan_literal_existence(
         }
         let search_from = if partial_match {
             Some(0)
-        } else if skip_binary && trailing == 0 && same_literal_at(bytes, start, finder.needle()) {
-            // The binary probe already located the first possible match.
-            Some(start)
         } else {
             finder.find(&bytes[start..]).map(|hit| start + hit)
         };
@@ -1310,16 +1308,6 @@ fn repeated_records(bytes: &[u8], width: usize) -> usize {
             break;
         }
         verified += next;
-        // Once four copies agree, check the remaining complete records
-        // against the same data shifted by one period. Equality proves
-        // every successive record equal, even when the slices overlap.
-        // A mismatch proves nothing about where the run stopped.
-        if verified == 4 * width && bytes.len() >= 1024 && bytes.len() / width >= 16 {
-            let end = bytes.len() - bytes.len() % width;
-            if bytes[verified..end] == bytes[verified - width..end - width] {
-                return end / width;
-            }
-        }
     }
     verified / width
 }
