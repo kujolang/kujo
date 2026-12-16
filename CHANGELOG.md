@@ -6,7 +6,7 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
-- Group optional engine code separately from common GNU/Linux Find traversal code in ordinary release builds.
+- Group startup, traversal code and frequently used constants in ordinary GNU/Linux x86-64 Find release builds.
 
 - Compile simple end-anchored Find regexes directly from ASCII literals and alphanumeric classes, preserving Unicode case folds.
 

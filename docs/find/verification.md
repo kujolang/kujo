@@ -2551,3 +2551,14 @@ Present pages include neighboring translations and relocated private
 copies. Cached pages also include speculative reads. Neither proves
 which individual instructions ran. The comparison keeps all timed
 commands, ordinary build flags and strict gates unchanged.
+
+The second layout candidate follows translated basic blocks from an
+untimed x86-64 QEMU trace of the reduced Find probe. A single-worker
+first-match query entered 93 distinct input text sections including
+Rust startup, allocation, iterator and drop helpers. The earlier
+module-only ordering missed these helpers. The linker now orders these
+families with traversal and places small constants ahead of LLD's
+exception table. No profile input, post-link rewrite or alternate
+executable is needed by Cargo. On the reduced probe with only executable
+pages evicted, first match fell from 461 to 222 cached pages versus 416
+for bfd. This diagnostic does not qualify the production build.

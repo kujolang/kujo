@@ -22,6 +22,7 @@ on:
       - '.github/workflows/native-find-qualification.yml'
       - 'build.rs'
       - 'src/main.rs'
+      - 'src/native_entry.ld'
       - 'src/runtime_cli.rs'
       - 'src/runtime_image.rs'
       - 'Cargo.toml'

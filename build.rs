@@ -68,27 +68,19 @@ fn main() {
     assert!(status.success(), "Kujo runtime image build failed: {status}");
     let image = dir.join(target).join("release/libkujo.so");
     assert!(image.is_file(), "Kujo runtime image is missing");
-    // Keep optional engines out of the run of pages containing startup,
-    // directory traversal and the standard library. Fat LTO otherwise
-    // interleaves these with regex compilation, grep and decompression.
-    // Unmatched sections retain the linker's normal layout.
-    let optional = out.join("optional-code.ld");
-    std::fs::write(
-        &optional,
-        r#"SECTIONS {
-  .kujo.optional : {
-    *(.text.*regex_* .text.*aho_corasick* .text.*clap_builder* .text.*4kujo6search*)
-    *(.text.*jiff* .text.*serde* .text.*rayon* .text.*crossbeam* .text.*backtrace*)
-    *(.text.*rustc_demangle* .text.*addr2line* .text.*gimli* .text.*miniz_oxide*)
-    *(.text.*ZSTD* .text.*HUF_* .text.*FSE_* .text.unlikely.*)
-  }
-} INSERT BEFORE .text;
-"#,
-    )
-    .expect("write optional engine layout");
-    println!("cargo:rustc-link-arg-bin=kujo=-Wl,-T,{}", optional.display());
-    if env::var_os("CARGO_FEATURE_FIND_FD").is_some() {
-        println!("cargo:rustc-link-arg-bin=fd=-Wl,-T,{}", optional.display());
+    // Place the startup, argument parsing, allocation and walk families
+    // together. LTO otherwise scatters these paths among large parsers.
+    // Keep small constants near loader data, ahead of exception tables on
+    // LLD. These are ordering hints only. A mangling change leaves any
+    // unmatched input sections in their normal linker-defined positions.
+    if env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("x86_64") {
+        let entry = out.join("native-entry.ld");
+        std::fs::write(&entry, include_str!("src/native_entry.ld"))
+            .expect("write native command layout");
+        println!("cargo:rustc-link-arg-bin=kujo=-Wl,-T,{}", entry.display());
+        if env::var_os("CARGO_FEATURE_FIND_FD").is_some() {
+            println!("cargo:rustc-link-arg-bin=fd=-Wl,-T,{}", entry.display());
+        }
     }
     let layout = out.join("runtime-image.ld");
     std::fs::write(
