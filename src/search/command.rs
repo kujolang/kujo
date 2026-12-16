@@ -672,12 +672,9 @@ impl<W: Write> TreePublisher<'_, W> {
     }
 
     fn publish_file(&mut self, spool: &mut FileOutput, limit: usize) -> WalkState {
-        // Publish normal output in stdout-sized groups when the worker
-        // budget permits. Listings keep their smaller latency bound.
-        let batch = limit.clamp(TREE_OUTPUT_BATCH, OUTPUT_BUFFER_CAPACITY);
         if let FileOutput::Memory { bytes, .. } = spool {
-            if bytes.len() < batch {
-                if self.output.bytes.is_empty() && bytes.capacity() <= batch {
+            if bytes.len() < TREE_OUTPUT_BATCH {
+                if self.output.bytes.is_empty() && bytes.capacity() <= TREE_OUTPUT_BATCH {
                     // Reuse a small file buffer as the batch. Leave larger
                     // allocations with the spool that reserved them.
                     std::mem::swap(&mut self.output.bytes, bytes);
@@ -685,7 +682,7 @@ impl<W: Write> TreePublisher<'_, W> {
                     self.output.bytes.extend_from_slice(bytes);
                     bytes.clear();
                 }
-                return if self.output.bytes.len() >= batch {
+                return if self.output.bytes.len() >= TREE_OUTPUT_BATCH {
                     self.flush()
                 } else {
                     WalkState::Continue
