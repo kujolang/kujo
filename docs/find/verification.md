@@ -2456,3 +2456,18 @@ Both hosts passed the directory replacement test. ShipCheck's metadata
 gate passed with four warnings.
 [Full scorecard](evidence/ordinary-runtime/discovery-locality/walker-scores.md).
 [Raw evidence](evidence/ordinary-runtime/discovery-locality/walker.tar.gz).
+
+## Cold executable I/O
+
+At `ef3ccc9e`, cold synthetic unrestricted searches recorded a median
+of eight additional major page faults and 1,968 additional filesystem
+input operations for the integrated command relative to Blood. The
+standalone had one fewer major fault and 224 additional input operations.
+For the same cold regex cases, the corresponding excesses were 11 faults
+and 2,496 operations integrated, 4.5 faults and 788 operations standalone.
+These are medians of per-case differences from the preceding walker
+scorecard. The source-tree unrestricted syscall summaries recorded 30
+directory reads for all three commands. These observations motivate
+testing asynchronous read hints for native executable pages and reducing
+the regex compiler code needed for short queries. Keep both the measured
+I/O costs and the original all-row wall-time gate.
