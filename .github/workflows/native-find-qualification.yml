@@ -519,6 +519,9 @@ jobs:
               kujo-fd) command=("$candidate/fd") ;;
               bfd) command=("$blood") ;;
             esac
+            # Capture actual paging advice outside every timed workload.
+            strace -f -qq -e trace=madvise,fadvise64,readahead -o "$root/paging-$tool.txt" \
+              "${command[@]}" -j 1 -u -t f -0 '' . >/dev/null
             for workload in startup default all; do
               case "$workload" in
                 startup) args=(--version) ;;
