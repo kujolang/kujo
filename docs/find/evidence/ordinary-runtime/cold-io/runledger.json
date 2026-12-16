@@ -1,0 +1,84 @@
+{
+  "changed_files": [
+    ".github/workflows/native-find-qualification.yml",
+    "CHANGELOG.md",
+    "docs/find/evidence/ordinary-runtime/cold-io/combined-cold.md",
+    "docs/find/evidence/ordinary-runtime/cold-io/combined-scores.md",
+    "docs/find/evidence/ordinary-runtime/cold-io/combined.tar.gz",
+    "docs/find/evidence/ordinary-runtime/cold-io/prefetch-cold.md",
+    "docs/find/evidence/ordinary-runtime/cold-io/prefetch-scores.md",
+    "docs/find/evidence/ordinary-runtime/cold-io/prefetch.tar.gz",
+    "docs/find/evidence/ordinary-runtime/cold-io/previous-cold.md",
+    "docs/find/evidence/ordinary-runtime/cold-io/shipcheck.json",
+    "docs/find/evidence/ordinary-runtime/cold-io/size-cold.md",
+    "docs/find/evidence/ordinary-runtime/cold-io/size-scores.md",
+    "docs/find/evidence/ordinary-runtime/cold-io/size.tar.gz",
+    "docs/find/evidence/ordinary-runtime/cold-io/suffix-cold.md",
+    "docs/find/evidence/ordinary-runtime/cold-io/suffix-scores.md",
+    "docs/find/evidence/ordinary-runtime/cold-io/suffix.tar.gz",
+    "docs/find/verification.md",
+    "src/find/regex_suffix.rs"
+  ],
+  "commands": [],
+  "correlation": {
+    "dispatch_run_id": null,
+    "eval_run_id": null,
+    "relay_run_id": null,
+    "watchdog_run_id": null,
+    "watchdog_trace_id": null
+  },
+  "cost": {
+    "cache_cost": null,
+    "currency": "USD",
+    "input_cost": null,
+    "output_cost": null,
+    "total_cost": null
+  },
+  "created_at": "2026-12-16T15:59:51Z",
+  "end_commit": "9983dcbcb7e3bc6bbcb645e5dd2f9de28cda3212",
+  "followups": [],
+  "git_dirty_end": false,
+  "git_dirty_start": false,
+  "id": "2026-12-16-codex-measure-native-find-cold-executable-io-001",
+  "model": "codex",
+  "notes": [
+    {
+      "at": "2026-12-16T18:38:08Z",
+      "text": "Runs 49840126347, 49840407210, 49840467775, 49859016628. Dropped broad readahead and size profile. Retained 447b567e source and profile, verified by git diff. Paired cold regex changes -4 major faults per arm, -1.215 ms integrated and -1.679 ms standalone. Total 102/168 and 126/168 vs paired 106 and 131."
+    }
+  ],
+  "prompt_file": null,
+  "provider": "openai",
+  "repo_path": ".",
+  "start_commit": "ef3ccc9e5c21fc5f51e0a027bad56a502d45e164",
+  "status": "partial",
+  "task_name": "Measure Native Find cold executable IO",
+  "tests": [
+    {
+      "at": "2026-12-16T18:38:08Z",
+      "details": null,
+      "name": "All four ordinary matrices verified 336 outputs each, Linux and Windows contracts including directory replacement",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-16T18:38:08Z",
+      "details": null,
+      "name": "19 local isolated Linux tests including three suffix tests, cargo fmt and ShipCheck metadata",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-16T18:38:08Z",
+      "details": null,
+      "name": "All strict medians beat bfd for both commands",
+      "status": "fail"
+    }
+  ],
+  "updated_at": "2026-12-16T15:59:51Z",
+  "usage": {
+    "cache_read_tokens": null,
+    "cache_write_tokens": null,
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "verdict": "Cold regex cost reduced. Full speed requirement remains unmet including all eight integrated cold first-match cases."
+}
