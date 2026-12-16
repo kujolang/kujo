@@ -17,6 +17,8 @@ use encoding_rs_io::DecodeReaderBytesBuilder;
 use ignore::overrides::{Override, OverrideBuilder};
 
 pub(super) const BUFFER_CAPACITY: usize = 64 * 1024;
+#[cfg(unix)]
+const BULK_CAPACITY: usize = 4 * BUFFER_CAPACITY;
 const SMALL_FILE_READ_AHEAD: usize = 8 * 1024;
 pub(super) const BOM_PROBE: usize = 3;
 #[cfg(unix)]
@@ -52,11 +54,18 @@ thread_local! {
 struct CliBuffers {
     scan_output: Vec<u8>,
     decoder_input: Vec<u8>,
+    #[cfg(unix)]
+    bulk: Vec<u8>,
 }
 
 impl CliBuffers {
     fn new() -> Self {
-        Self { scan_output: vec![0; BUFFER_CAPACITY + BOM_PROBE], decoder_input: vec![0; 8 * 1024] }
+        Self {
+            scan_output: vec![0; BUFFER_CAPACITY + BOM_PROBE],
+            decoder_input: vec![0; 8 * 1024],
+            #[cfg(unix)]
+            bulk: Vec::new(),
+        }
     }
 }
 
@@ -94,12 +103,19 @@ pub(super) fn with_cli_reader<T>(
     let _ = preserve_binary_probe;
     CLI_BUFFERS.with(|buffers| {
         let mut buffers = buffers.borrow_mut();
-        let CliBuffers { scan_output, decoder_input } = buffers.get_or_insert_with(CliBuffers::new);
+        let buffers = buffers.get_or_insert_with(CliBuffers::new);
+        let CliBuffers { scan_output, decoder_input, .. } = buffers;
         #[cfg(unix)]
         if max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
-            if let SearchInput::AutoFile(file) = input {
-                if let Some(reader) = AutoFileReader::new(file, scan_output, preserve_binary_probe)
-                {
+            if let SearchInput::AutoFile(file, length) = input {
+                // Size is only a scheduling hint. Never use it to infer EOF.
+                let window = if *length >= (2 * BUFFER_CAPACITY) as u64 {
+                    buffers.bulk.resize(BULK_CAPACITY + BOM_PROBE, 0);
+                    &mut buffers.bulk
+                } else {
+                    &mut *scan_output
+                };
+                if let Some(reader) = AutoFileReader::new(file, window, preserve_binary_probe) {
                     return scan.scan(reader);
                 }
             }
@@ -122,7 +138,8 @@ pub(super) fn with_cli_reader<T>(
 pub(super) fn scan_regular_file<T>(mut file: File, scan: impl CliScan<T>) -> io::Result<T> {
     CLI_BUFFERS.with(|buffers| {
         let mut buffers = buffers.borrow_mut();
-        let CliBuffers { scan_output, decoder_input } = buffers.get_or_insert_with(CliBuffers::new);
+        let buffers = buffers.get_or_insert_with(CliBuffers::new);
+        let CliBuffers { scan_output, decoder_input, .. } = buffers;
         let count = match read_file(&file, scan_output) {
             Ok(count) => count,
             Err(error) if termination_status().is_some() => return Err(error),
@@ -229,9 +246,25 @@ impl<'a> AutoFileReader<'a> {
     fn new(file: &'a File, buffer: &'a mut [u8], preserve_binary_probe: bool) -> Option<Self> {
         // A positional read lets the existing transcoder start from byte zero
         // on a BOM or a short initial read that cannot settle the encoding.
-        let count = Self::read_at(file, buffer, 0).ok()?;
+        let count = Self::window(file, buffer, 0, BOM_PROBE).ok()?;
         Self::can_use_prefix(&buffer[..count])
             .then(|| Self::from_prefix(file, buffer, count, preserve_binary_probe))
+    }
+
+    // Keep a partial future window live. Re-read it at the original
+    // boundary so an append can still join it, including a binary marker.
+    fn window(file: &File, buffer: &mut [u8], offset: u64, probe: usize) -> io::Result<usize> {
+        let ordinary = BUFFER_CAPACITY + probe;
+        if buffer.len() >= BULK_CAPACITY + probe {
+            match Self::read_at(file, &mut buffer[..BULK_CAPACITY + probe], offset) {
+                Ok(n) if n > ordinary => return Ok(n - (n - probe) % BUFFER_CAPACITY),
+                Ok(n) => return Ok(n),
+                Err(error) if termination_status().is_some() => return Err(error),
+                // Surface errors at the original read boundary.
+                Err(_) => {}
+            }
+        }
+        Self::read_at(file, &mut buffer[..ordinary], offset)
     }
 
     pub(super) fn read_at(file: &File, buffer: &mut [u8], offset: u64) -> io::Result<usize> {
@@ -263,10 +296,11 @@ impl<'a, const SEQUENTIAL: bool> AutoFileReader<'a, SEQUENTIAL> {
         // probe only changes the result if it contains a complete line or
         // the caller converts NUL bytes into record terminators.
         let keep_probe = preserve_binary_probe || buffer[..count.min(BOM_PROBE)].contains(&b'\n');
-        let end = if keep_probe && memchr::memchr(0, &buffer[..count]).is_some() {
+        let first = count.min(BUFFER_CAPACITY + BOM_PROBE);
+        let end = if keep_probe && memchr::memchr(0, &buffer[..first]).is_some() {
             BOM_PROBE
         } else {
-            count
+            first
         };
         Self { file, buffer, start: 0, end, prefetched: count, offset: count as u64 }
     }
@@ -288,19 +322,21 @@ impl<const SEQUENTIAL: bool> BufRead for AutoFileReader<'_, SEQUENTIAL> {
     fn fill_buf(&mut self) -> io::Result<&[u8]> {
         if self.start == self.end {
             if self.end < self.prefetched {
-                // Expose the three probe bytes separately, like the decoder.
-                self.end = self.prefetched;
+                if termination_status().is_some() {
+                    return Err(io::Error::other("search interrupted"));
+                }
+                self.end = self.prefetched.min(self.end + BUFFER_CAPACITY);
             } else if self.offset > 0 && self.end > 0 {
                 self.start = 0;
-                let buffer = &mut self.buffer[..BUFFER_CAPACITY];
-                self.end = if SEQUENTIAL {
-                    read_file(self.file, buffer)?
+                let count = if SEQUENTIAL {
+                    read_file(self.file, &mut self.buffer[..BUFFER_CAPACITY])?
                 } else {
-                    let count = AutoFileReader::read_at(self.file, buffer, self.offset)?;
+                    let count = AutoFileReader::window(self.file, self.buffer, self.offset, 0)?;
                     self.offset += count as u64;
                     count
                 };
-                self.prefetched = 0;
+                self.prefetched = count;
+                self.end = count.min(BUFFER_CAPACITY);
             }
         }
         Ok(&self.buffer[self.start..self.end])
@@ -536,7 +572,7 @@ impl SearchInputs {
             && !self.compressed
             && allow_read_ahead
         {
-            SearchInput::AutoFile(file)
+            SearchInput::AutoFile(file, length)
         } else if allow_read_ahead
             && self.sniff_bom
             && !self.preserve_binary_layout
@@ -858,7 +894,7 @@ pub(super) enum SearchInput<'a> {
     Decoded(DecodedFile),
     File(File),
     SmallFile(File),
-    AutoFile(File),
+    AutoFile(File, u64),
     ReadAhead(BufReader<File>),
     Transform(ProcessInput),
 }
@@ -944,7 +980,7 @@ impl SearchInput<'_> {
             Self::Plain(_)
             | Self::File(_)
             | Self::SmallFile(_)
-            | Self::AutoFile(_)
+            | Self::AutoFile(..)
             | Self::ReadAhead(_) => Ok(()),
             #[cfg(unix)]
             Self::Decoded(_) => Ok(()),
@@ -976,7 +1012,7 @@ impl Read for SearchInput<'_> {
             Self::Positioned(reader) => reader.read(output),
             #[cfg(unix)]
             Self::Decoded(decoded) => decoded.0.read(output),
-            Self::File(file) | Self::SmallFile(file) | Self::AutoFile(file) => file.read(output),
+            Self::File(file) | Self::SmallFile(file) | Self::AutoFile(file, _) => file.read(output),
             Self::ReadAhead(file) => file.read(output),
             Self::Transform(process) => process.read(output),
         }
@@ -1339,6 +1375,44 @@ impl Drop for ProcessInput {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn prefetched_file_preserves_bulk_windows_and_live_tail() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bulk");
+        let mut large = vec![0; BULK_CAPACITY + BOM_PROBE];
+        let mut small = vec![0; BUFFER_CAPACITY + BOM_PROBE];
+        for nul in [0, 3, BUFFER_CAPACITY + 2, BUFFER_CAPACITY + 3, BULK_CAPACITY + 4] {
+            let mut data = vec![b'x'; 2 * BULK_CAPACITY + 79];
+            data[nul] = 0;
+            std::fs::write(&path, &data).unwrap();
+            let file = File::open(&path).unwrap();
+            let mut a = AutoFileReader::new(&file, &mut small, true).unwrap();
+            let mut b = AutoFileReader::new(&file, &mut large, true).unwrap();
+            assert_eq!(b.prefetched, BULK_CAPACITY + BOM_PROBE);
+            loop {
+                let chunk = a.fill_buf().unwrap();
+                assert_eq!(chunk, b.fill_buf().unwrap());
+                if chunk.is_empty() {
+                    break;
+                }
+                let n = chunk.len().min(13001);
+                a.consume(n);
+                b.consume(n);
+            }
+        }
+        let first = BUFFER_CAPACITY + BOM_PROBE;
+        std::fs::write(&path, vec![b'a'; first + 4]).unwrap();
+        let file = File::open(&path).unwrap();
+        let mut reader = AutoFileReader::new(&file, &mut large, true).unwrap();
+        reader.consume(first);
+        std::fs::OpenOptions::new().append(true).open(&path).unwrap().write_all(b"new\0").unwrap();
+        assert_eq!(reader.fill_buf().unwrap(), b"aaaanew\0");
+        reader.consume(8);
+        assert!(reader.fill_buf().unwrap().is_empty());
+    }
 
     #[cfg(unix)]
     #[test]

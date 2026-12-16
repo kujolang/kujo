@@ -2973,7 +2973,8 @@ mod tests {
                 data.push(10);
                 data.extend_from_slice(hit);
                 std::fs::write(&path, &data).unwrap();
-                let mut source = SearchInput::AutoFile(File::open(&path).unwrap());
+                let mut source =
+                    SearchInput::AutoFile(File::open(&path).unwrap(), data.len() as u64);
                 let offset = Cell::new(None);
                 let scan = MatchedLineCount {
                     matcher: &matcher,
