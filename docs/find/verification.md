@@ -2471,3 +2471,34 @@ directory reads for all three commands. These observations motivate
 testing asynchronous read hints for native executable pages and reducing
 the regex compiler code needed for short queries. Keep both the measured
 I/O costs and the original all-row wall-time gate.
+
+The [previous cold breakdown](evidence/ordinary-runtime/cold-io/previous-cold.md)
+groups the 73 losses by query. Each delta is the median of per-case
+differences between tool medians. Positive values indicate more time,
+faults or input operations for Kujo. The input counters are process
+resource usage, so they include libraries and filesystem reads.
+
+The [read-ahead trial](https://github.com/kujolang/kujo/actions/runs/49840126347)
+at `b6a428ff` advised the kernel to read the main executable code segment
+during query setup. It won 92/168 integrated and 113/168 standalone
+versus 101 and 117 for its paired baseline. Across cold cases the
+integrated command still incurred eight additional major faults relative
+to Blood. All 336 comparisons passed output verification.
+[Scorecard](evidence/ordinary-runtime/cold-io/prefetch-scores.md),
+[cold deltas](evidence/ordinary-runtime/cold-io/prefetch-cold.md),
+[raw evidence](evidence/ordinary-runtime/cold-io/prefetch.tar.gz).
+
+The [combined trial](https://github.com/kujolang/kujo/actions/runs/49840407210)
+at `130d60f4` added direct compilation of simple end-anchored regexes.
+It won 107/168 and 138/168 versus 109 and 137 paired. All 336 output
+comparisons passed. The cold regex medians improved by 1.013 ms and
+0.600 ms relative to the respective baseline arms. Outside timing,
+the one-worker unrestricted listing traced `MADV_WILLNEED` for
+3,547,248 and 2,537,664 bytes respectively. Blood 0.1.2 issued only
+two 16 KiB `MADV_DONTNEED` calls among the three paging calls traced.
+These traces cover this invocation and do not establish internal design.
+The original executable paging policy was restored for the isolated
+regex trial.
+[Scorecard](evidence/ordinary-runtime/cold-io/combined-scores.md),
+[cold deltas](evidence/ordinary-runtime/cold-io/combined-cold.md),
+[raw evidence](evidence/ordinary-runtime/cold-io/combined.tar.gz).
