@@ -20,7 +20,7 @@ that traversal and is excluded from the shared ancestor cache.
 - Crates.io archive SHA-256 `df0a7d5f105e76bda602bed0a44af048542d3c9af12ec35aaf16f106c6f34270`
 - License and attribution in `COPYING`, `LICENSE-MIT`, and `UNLICENSE`
 
-For single-root Linux streaming leaf visitors, the caller starts with
+For single-root Linux streaming leaf visitors opting into worker batching, the caller starts with
 a serial stack. It promotes the same pending work to the worker pool
 when two directories per requested worker are queued (at most 32), or
 after 512 records as soon as two directories are available. A single

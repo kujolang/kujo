@@ -975,6 +975,7 @@ fn streaming_workers_wait_for_parallel_work_and_keep_all_entries() {
             .parallel_streaming(true)
             .build_parallel();
         walk.linux_leaf_parts();
+        walk.linux_batch_workers();
         walk.run(|| {
             builds += 1;
             Box::new(|entry| {

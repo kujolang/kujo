@@ -825,6 +825,8 @@ impl WalkBuilder {
             leaf_type_mask: u16::MAX,
             #[cfg(target_os = "linux")]
             leaf_parts: false,
+            #[cfg(target_os = "linux")]
+            batch_workers: false,
             streaming: self.streaming,
         }
     }
@@ -1664,6 +1666,8 @@ pub struct WalkParallel {
     leaf_type_mask: u16,
     #[cfg(target_os = "linux")]
     leaf_parts: bool,
+    #[cfg(target_os = "linux")]
+    batch_workers: bool,
     streaming: bool,
 }
 
@@ -1720,6 +1724,13 @@ impl WalkParallel {
     #[cfg(target_os = "linux")]
     pub fn linux_leaf_parts(&mut self) {
         self.leaf_parts = true;
+    }
+
+    /// Defer peers for streaming consumers that can process small branches
+    /// entirely on the caller. Other visitors retain immediate branching.
+    #[cfg(target_os = "linux")]
+    pub fn linux_batch_workers(&mut self) {
+        self.batch_workers = true;
     }
 
     /// Execute the parallel recursive directory iterator. `mkf` is called
@@ -1842,7 +1853,7 @@ impl WalkParallel {
         if self.streaming && self.leaf_parts && stack.len() == 1 {
             let caller = make_worker(WorkerStack::Serial(stack), Arc::new(WorkerWake::new(1)), 1);
             std::thread::scope(|scope| {
-                caller.bootstrap(threads, &mut |caller| {
+                caller.bootstrap(if self.batch_workers { Some(threads) } else { None }, &mut |caller| {
                     let WorkerStack::Serial(pending) =
                         std::mem::replace(&mut caller.stack, WorkerStack::Serial(Vec::new()))
                     else {
@@ -2246,19 +2257,26 @@ struct Bootstrap<'a, 's> {
 
 impl<'s> Worker<'s> {
     #[cfg(target_os = "linux")]
-    fn bootstrap(mut self, threads: usize, launch: &mut dyn FnMut(&mut Self)) {
+    fn bootstrap(mut self, threads: Option<usize>, launch: &mut dyn FnMut(&mut Self)) {
         self.wake_on_panic(|worker| {
             let mut bootstrap = Bootstrap {
-                frontier: threads.min(16) * 2,
+                frontier: threads.unwrap_or(1).min(16) * 2,
                 remaining: 512,
                 launch,
             };
             // A chain of single children has no parallel work to steal.
             // Every queued child consumes at least one record of the budget.
+            let mut prefix = 0;
             while let Some(work) = worker.get_work() {
+                prefix += 1;
                 if worker.run_one(work, None, Some(&mut bootstrap)).is_quit() {
                     worker.quit_now();
                     return;
+                }
+                if threads.is_none() && prefix == 4 && worker.wake.threads == 1
+                    && worker.stack.len() != 0
+                {
+                    (bootstrap.launch)(worker);
                 }
                 if worker.wake.threads > 1 {
                     worker.run_loop();

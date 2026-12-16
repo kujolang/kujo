@@ -1313,6 +1313,7 @@ where
             && filter.options.modified_after.is_none()
         {
             walk.linux_leaf_parts();
+            walk.linux_batch_workers();
         }
         if !filter.options.kinds.is_empty() {
             use rustix::fs::FileType;
