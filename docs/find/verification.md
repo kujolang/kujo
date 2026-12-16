@@ -2588,3 +2588,22 @@ include the incomplete attempts, full measured losses and paired
 controls. On cb80f01b the two commands beat Blood in 135 and 142 of
 168 comparisons. All cold startup and first-match cases won. The
 strict speed gate remains open.
+
+### Directory latency and scheduling v1
+
+Baseline 660ab47e, ordinary matrix 49894139324, had 59 strict losses.
+The unrestricted cold 4,096-directory sibling walk with one worker
+took 835.112 ms integrated, 845.162 ms standalone and 833.306 ms for
+Blood. Median voluntary context switches were 4,192, 4,185 and 4,198.
+These include other blocking operations. The small source walk with
+eight requested workers still incurred almost the same switches as
+its serial counterpart. The initial worker policy released work on
+queue depth or record count alone.
+
+Test a bounded startup delay for the existing opt-in walker. Keep the
+single-worker policy, caller-only single-child chains and default
+shared walker contracts. Compare with the original release flags, all
+outputs and strict gates. Collect wall time inside system calls only
+after all benchmark timings. Traced calls include instrumentation
+overhead and overlapping worker waits, so never add them to wall time
+or substitute them for trial medians.

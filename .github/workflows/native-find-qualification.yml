@@ -501,6 +501,35 @@ jobs:
               | tee qualification/wide-frontier-performance-gate.txt || status=$?
           fi
           exit "$status"
+      - name: Attribute directory reads and scheduling after timed trials
+        if: ${{ !cancelled() && inputs.profile_relocations && steps.find-matrix.outcome == 'success' }}
+        shell: bash
+        run: |
+          root="$PWD/qualification"
+          tools="$RUNNER_TEMP/native-find-tools"
+          for tool in kujo kujo-fd baseline-kujo baseline-kujo-fd bfd; do
+            case "$tool" in
+              kujo) command=("$RUNNER_TEMP/native-find-candidate/kujo" find) ;;
+              kujo-fd) command=("$RUNNER_TEMP/native-find-candidate/fd") ;;
+              baseline-kujo) command=("$RUNNER_TEMP/native-find-baseline/kujo" find) ;;
+              baseline-kujo-fd) command=("$RUNNER_TEMP/native-find-baseline/fd") ;;
+              bfd) command=("$tools/bfd") ;;
+            esac
+            for corpus in source wide; do
+              case "$corpus" in
+                source) cd "$GITHUB_WORKSPACE/src" ;;
+                wide) cd "$RUNNER_TEMP/native-find-wide-frontier" ;;
+              esac
+              for workers in 1 8; do
+                for cache in cold warm; do
+                  if [[ "$cache" == cold ]]; then "$tools/cold-filesystem-cache"; fi
+                  strace -f -qq -c -w -e trace=getdents64,open,openat,close,statx,newfstatat,futex,clone,clone3,write \
+                    -o "$root/waits-$tool-$corpus-$workers-$cache.txt" \
+                    "${command[@]}" -j "$workers" -u -t f -0 '' . >/dev/null
+                done
+              done
+            done
+          done
       - name: Attribute cold file pages after timed trials
         if: ${{ !cancelled() && inputs.profile_relocations && steps.find-matrix.outcome == 'success' }}
         shell: bash
