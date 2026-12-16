@@ -2259,6 +2259,10 @@ impl<'s> Worker<'s> {
     #[cfg(target_os = "linux")]
     fn bootstrap(mut self, threads: Option<usize>, launch: &mut dyn FnMut(&mut Self)) {
         self.wake_on_panic(|worker| {
+            // A short queue can still hide expensive directory reads. Sample
+            // elapsed time only between directories in the serial prefix,
+            // never per record or in the steady-state worker loop.
+            let started = threads.map(|_| std::time::Instant::now());
             let mut bootstrap = Bootstrap {
                 frontier: threads.unwrap_or(1).min(16) * 2,
                 remaining: 512,
@@ -2273,10 +2277,17 @@ impl<'s> Worker<'s> {
                     worker.quit_now();
                     return;
                 }
-                if threads.is_none() && prefix == 4 && worker.wake.threads == 1
-                    && worker.stack.len() != 0
-                {
-                    (bootstrap.launch)(worker);
+                if worker.wake.threads == 1 {
+                    if let Some(start) = started {
+                        if start.elapsed() >= std::time::Duration::from_micros(150) {
+                            bootstrap.frontier = 2;
+                            if worker.stack.len() >= 2 {
+                                (bootstrap.launch)(worker);
+                            }
+                        }
+                    } else if prefix == 4 && worker.stack.len() != 0 {
+                        (bootstrap.launch)(worker);
+                    }
                 }
                 if worker.wake.threads > 1 {
                     worker.run_loop();

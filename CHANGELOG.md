@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Let Linux Find workers start earlier when a small directory queue is slow to scan.
+
 - Group startup, traversal code and frequently used constants in ordinary GNU/Linux x86-64 Find release builds.
 
 - Compile simple end-anchored Find regexes directly from ASCII literals and alphanumeric classes, preserving Unicode case folds.

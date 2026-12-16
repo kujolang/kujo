@@ -999,3 +999,30 @@ fn streaming_workers_wait_for_parallel_work_and_keep_all_entries() {
     }
     check(57, 5);
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn slow_streaming_prefix_releases_a_short_queue() {
+    let temp = tempfile::tempdir().unwrap();
+    for name in ["left", "right"] {
+        fs::create_dir(temp.path().join(name)).unwrap();
+    }
+    let mut walk = ignore::WalkBuilder::new(temp.path())
+        .standard_filters(false)
+        .threads(4)
+        .parallel_streaming(true)
+        .build_parallel();
+    walk.linux_leaf_parts();
+    walk.linux_batch_workers();
+    let mut builds = 0;
+    walk.run(|| {
+        builds += 1;
+        Box::new(|entry| {
+            if entry.unwrap().depth() == 0 {
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+            ignore::WalkState::Continue
+        })
+    });
+    assert_eq!(builds, 5);
+}
