@@ -159,17 +159,8 @@ fn visit_file(
             return Ok(ControlFlow::Continue(()))
         }
         Ok((input, _)) => Ok(input),
-        // A write-only output file may be impossible to open for reading.
-        Err(_)
-            if stdout.is_some_and(|out| {
-                use std::os::unix::fs::MetadataExt;
-                file.path
-                    .metadata()
-                    .is_ok_and(|info| info.ino() == out.st_ino && info.dev() == out.st_dev)
-            }) =>
-        {
-            return Ok(ControlFlow::Continue(()))
-        }
+        // A second lookup by the display path could see a different
+        // parent after a rename. Never suppress a failed descriptor open.
         Err(error) => Err(error),
     };
     callback(Ok((file, input)))
@@ -282,7 +273,8 @@ fn leaf_open_pins_parent_checks_stdout_and_rejects_replaced_links() {
     .is_continue());
     fs::remove_file(moved.join("item")).unwrap();
     symlink(&file.path, moved.join("item")).unwrap();
-    let state = visit_file(&file, None, &directory, "item", &mut |entry| {
+    let replacement = fstat(File::open(&file.path).unwrap()).unwrap();
+    let state = visit_file(&file, Some(&replacement), &directory, "item", &mut |entry| {
         assert_eq!(entry.unwrap().1.unwrap_err().raw_os_error(), Some(libc::ELOOP));
         Ok(ControlFlow::Break(()))
     })
