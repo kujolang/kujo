@@ -1329,9 +1329,11 @@ fn print_literal_selection(
     let found = match selected {
         LiteralSelection::Matched => config.output != Output::FilesWithoutMatch,
         LiteralSelection::NoMatch => config.output == Output::FilesWithoutMatch,
-        LiteralSelection::Binary => false,
+        LiteralSelection::Binary => config.output == Output::FilesWithoutMatch,
     };
-    let printed = found && !config.quiet;
+    // ripgrep inverts the search result for status, but suppresses
+    // filenames rejected by binary detection even in this mode.
+    let printed = found && selected != LiteralSelection::Binary && !config.quiet;
     if printed {
         write_path(out, file, config, format.color)?;
     }
@@ -1400,12 +1402,14 @@ fn search_source(
                 if input::termination_status().is_some() {
                     return Ok(Outcome::default());
                 }
-                let found = !binary && (matched != (config.output == Output::FilesWithoutMatch));
-                let printed = found && !config.quiet;
-                if printed {
-                    write_path(out, file, config, format.color)?;
-                }
-                return Ok(Outcome { found, printed, ..Outcome::default() });
+                let selected = if binary {
+                    LiteralSelection::Binary
+                } else if matched {
+                    LiteralSelection::Matched
+                } else {
+                    LiteralSelection::NoMatch
+                };
+                return print_literal_selection(selected, file, config, format, out);
             }
         }
     }
@@ -1708,7 +1712,7 @@ fn search_source(
     let binary_offset = binary_offset.get();
     let mut found = matched_lines != 0 && !skipped_binary_count;
     if config.output == Output::FilesWithoutMatch {
-        found = !found && scanned.binary_offset.is_none();
+        found = !found;
     }
     if !config.quiet {
         let out = &mut printer.out;
@@ -1734,7 +1738,11 @@ fn search_source(
                 };
                 write_count(out, file, config, format, count)?;
             }
-            Output::FilesWithMatches | Output::FilesWithoutMatch if found => {
+            Output::FilesWithMatches | Output::FilesWithoutMatch
+                if found
+                    && (config.output == Output::FilesWithMatches
+                        || scanned.binary_offset.is_none()) =>
+            {
                 write_path(out, file, config, format.color)?
             }
             _ => {}
