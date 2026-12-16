@@ -180,6 +180,8 @@ struct IgnoreInner {
     has_git_ancestor: bool,
     /// Whether any matcher in this chain has rules.
     has_rules: bool,
+    /// Includes inherited, explicit and global file rules of either sign.
+    has_file_rules: bool,
     /// Ignore config.
     opts: IgnoreOptions,
 }
@@ -613,6 +615,11 @@ impl Ignore {
                 }
             }
         };
+        let has_file_rules = self.inner.has_file_rules
+            || custom_ig_matcher.has_file_rules()
+            || ig_matcher.has_file_rules()
+            || gi_matcher.has_file_rules()
+            || gi_exclude_matcher.has_file_rules();
         let has_rules = self.inner.has_rules
             || !custom_ig_matcher.is_empty()
             || !ig_matcher.is_empty()
@@ -643,6 +650,7 @@ impl Ignore {
             has_git,
             has_git_ancestor: has_git || self.inner.has_git_ancestor,
             has_rules,
+            has_file_rules,
             opts: self.inner.opts,
         };
         (ig, errs.into_error_option())
@@ -671,7 +679,12 @@ impl Ignore {
     ) -> Match<IgnoreMatch<'a>> {
         let overrides = !self.inner.overrides.is_empty();
         let types = !self.inner.types.is_empty();
-        if !overrides && !self.inner.has_rules && !types {
+        let has_rules = if is_dir {
+            self.inner.has_rules
+        } else {
+            self.inner.has_file_rules
+        };
+        if !overrides && !has_rules && !types {
             return Match::None;
         }
         // We need to be careful with our path. If it has a leading ./, then
@@ -695,7 +708,7 @@ impl Ignore {
             }
         }
         let mut whitelisted = Match::None;
-        if self.inner.has_rules {
+        if has_rules {
             let mat = self.matched_ignore(path, is_dir);
             if mat.is_ignore() {
                 return mat;
@@ -1032,6 +1045,8 @@ impl IgnoreBuilder {
                 ),
                 custom_ignore_matcher: Gitignore::empty(),
                 ignore_matcher: Gitignore::empty(),
+                has_file_rules: git_global_matcher.has_file_rules()
+                    || self.explicit_ignores.iter().any(|ig| ig.has_file_rules()),
                 has_rules: !git_global_matcher.is_empty()
                     || !self.explicit_ignores.is_empty(),
                 git_global_matcher: Arc::new(git_global_matcher),

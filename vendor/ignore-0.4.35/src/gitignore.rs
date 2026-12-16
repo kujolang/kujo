@@ -79,6 +79,12 @@ pub struct Gitignore {
 }
 
 impl Gitignore {
+    // Directory-only globs are never candidates for file entries, even
+    // when negated. Compute this once per rule set, outside the walk.
+    pub(crate) fn has_file_rules(&self) -> bool {
+        self.globs.iter().any(|glob| !glob.is_only_dir())
+    }
+
     /// Creates a new gitignore matcher from the gitignore file path given.
     ///
     /// If it's desirable to include multiple gitignore files in a single
