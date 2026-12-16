@@ -901,7 +901,7 @@ pub(super) fn scan_literal_runs(
                 }
             }
             seen_chunk = true;
-            Ok((chunk, may_match))
+            Ok((chunk, may_match.is_some()))
         },
         matcher,
         options,
@@ -954,7 +954,9 @@ pub(super) fn scan_count(
     let mut stats = ScanStats::default();
     let mut pending = Vec::new();
     loop {
-        let (mut bytes, mut may_match) = reader.fill_prefiltered_buf(anchor)?;
+        let (mut bytes, candidate) = reader.fill_prefiltered_buf(anchor)?;
+        let mut may_match = candidate.is_some();
+        let mut first_candidate = candidate.unwrap_or(0);
         let length = bytes.len();
         if length == 0 {
             stats.matched_lines += u64::from(first_end(&pending).is_some());
@@ -966,6 +968,7 @@ pub(super) fn scan_count(
                 Some(anchor) => match memchr::memchr2(0, anchor, bytes) {
                     Some(first) if bytes[first] == 0 => Some(first),
                     Some(first) => {
+                        first_candidate = first;
                         let rest = first + 1;
                         memchr(0, &bytes[rest..]).map(|offset| rest + offset)
                     }
@@ -992,6 +995,7 @@ pub(super) fn scan_count(
             stats.bytes += pending.len() as u64;
             pending.clear();
             bytes = &bytes[end..];
+            first_candidate = first_candidate.saturating_sub(end);
         }
         if !may_match && bytes.ends_with(b"\n") {
             // The pending record was settled above. Commit only complete
@@ -1005,7 +1009,10 @@ pub(super) fn scan_count(
             stats.matched_lines += match &matcher.engine {
                 _ if !may_match => 0,
                 Engine::Literals { matcher: LiteralFinder::Single(literal), .. } => {
-                    count_fixed_lines(literal, complete)
+                    // The binary probe already ruled out the literal's
+                    // first byte before this point. Never trim the tail
+                    // carried into the next read or a regex input.
+                    count_fixed_lines(literal, &complete[first_candidate.min(end)..])
                 }
                 _ => {
                     let mut count = 0;
@@ -1616,6 +1623,34 @@ mod prefix_tests {
         use crate::search::input::{BinaryReader, BinaryRecords};
 
         BinaryReader::new(reader, BinaryRecords::AsText, offset)
+    }
+
+    #[test]
+    fn fused_count_skips_only_proven_literal_prefixes() {
+        use crate::search::input::{BinaryReader, BinaryRecords};
+        use std::cell::Cell;
+
+        let matcher = Matcher::compile(&["Needle".to_owned()], &PatternOptions::default()).unwrap();
+        let mut input = b"base\n".repeat(4000);
+        input.extend_from_slice(b"Needle Needle\nNeedle\n");
+        input.extend(b"none\n".repeat(4000));
+        input.extend_from_slice(b"Needle");
+        for capacity in [16384, 20001, 20006, 20014, 40020, 65536] {
+            for skip_binary in [false, true] {
+                let mode =
+                    if skip_binary { BinaryRecords::AsText } else { BinaryRecords::SplitAtNul };
+                let offset = Cell::new(None);
+                let reader = BinaryReader::new(
+                    BufReader::with_capacity(capacity, input.as_slice()),
+                    mode,
+                    &offset,
+                );
+                let options = ScanOptions { skip_binary, ..ScanOptions::default() };
+                let result = scan_count(reader, &matcher, &options).unwrap();
+                assert_eq!(result.matched_lines, 3);
+                assert_eq!(result.bytes, input.len() as u64);
+            }
+        }
     }
 
     #[test]
