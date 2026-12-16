@@ -1,0 +1,21 @@
+  [13] .rodata           PROGBITS        000000000004c480 04c480 050b3c 00   A  0   0 64
+  [18] .kujo.entry       PROGBITS        00000000000d76a0 0d66a0 06f49a 00  AX  0   0 16
+  [19] .text             PROGBITS        0000000000146b40 145b40 1f6dfe 00  AX  0   0 16
+startup plain 187 299
+startup bfd 289 358
+startup entry 107 178
+startup plain {'wall_s': 0.002710807, 'major_page_faults': 7, 'fs_input_ops': 2392}
+startup entry {'wall_s': 0.002329514, 'major_page_faults': 4, 'fs_input_ops': 1424}
+startup bfd {'wall_s': 0.003511847, 'major_page_faults': 16, 'fs_input_ops': 2864}
+first bfd 386 416
+first plain 310 461
+first entry 186 222
+first plain {'wall_s': 0.003588679, 'major_page_faults': 21, 'fs_input_ops': 3688}
+first entry {'wall_s': 0.002477512, 'major_page_faults': 9, 'fs_input_ops': 1776}
+first bfd {'wall_s': 0.003509049, 'major_page_faults': 21, 'fs_input_ops': 3328}
+all plain 295 494
+all bfd 376 416
+all entry 178 222
+all plain {'wall_s': 0.013013339, 'major_page_faults': 23, 'fs_input_ops': 3952}
+all entry {'wall_s': 0.011678274, 'major_page_faults': 9, 'fs_input_ops': 1776}
+all bfd {'wall_s': 0.014109873, 'major_page_faults': 21, 'fs_input_ops': 3328}
