@@ -34,7 +34,3 @@ oracle before dropping or updating this patch.
 Short ASCII globs with literals and isolated wildcards build their tokens
 in a single pre-sized buffer. The token-parity test compares this path
 with the general parser.
-
-For short byte automata ending in a literal, class or single-byte wildcard,
-the final transition mask can reject an impossible last byte before the
-automaton scans the path. Optional and repeating tails skip this check.

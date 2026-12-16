@@ -121,7 +121,6 @@ pub(crate) struct ShortGlob {
     repeat_any: u64,
     repeat_component: u64,
     accept: u64,
-    required_last: u64,
     basename: bool,
 }
 
@@ -143,13 +142,6 @@ impl ShortGlob {
         } else {
             candidate.path.as_ref()
         };
-        // A fixed-width final token must consume the final byte. Reject
-        // impossible suffixes before running a leading star over the path.
-        if self.required_last != 0
-            && !bytes.last().is_some_and(|&b| self.advance[b as usize] & self.required_last != 0)
-        {
-            return false;
-        }
         let mut states = self.epsilon(1);
         for &byte in bytes {
             let repeat = if byte == b'/' {
@@ -621,10 +613,6 @@ impl Glob {
             repeat_any,
             repeat_component,
             accept: 1 << index,
-            required_last: match tokens.last() {
-                Some(Token::Literal(_) | Token::Any | Token::Class { .. }) => 1 << (index - 1),
-                _ => 0,
-            },
             basename: basename.is_some(),
         }))
     }
