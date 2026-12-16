@@ -740,14 +740,29 @@ fn unescape(value: &str) -> Vec<u8> {
 }
 
 fn read_patterns(sources: Vec<PatternSource>) -> Result<(Vec<String>, bool), String> {
-    let mut patterns = Vec::new();
-    let mut seen = HashSet::new();
+    let mut patterns = Vec::<String>::new();
+    let mut seen = None::<HashSet<String>>;
     let mut stdin_consumed = false;
     let mut add = |pattern: String| {
-        if !seen.contains(&pattern) {
-            seen.insert(pattern.clone());
-            patterns.push(pattern);
+        // A sorted word list needs no second owning copy or hash table.
+        // At the first inversion seed the ordinary membership index with
+        // every previous unique entry, including earlier -e/-f sources.
+        if seen.is_none() {
+            match patterns.last().map(|last| last.cmp(&pattern)) {
+                Some(std::cmp::Ordering::Equal) => return,
+                Some(std::cmp::Ordering::Greater) => {
+                    seen = Some(patterns.iter().cloned().collect());
+                }
+                _ => {}
+            }
         }
+        if let Some(index) = &mut seen {
+            if index.contains(&pattern) {
+                return;
+            }
+            index.insert(pattern.clone());
+        }
+        patterns.push(pattern);
     };
 
     for source in sources {
@@ -1060,6 +1075,21 @@ mod tests {
             )
             .is_ok());
         }
+    }
+
+    #[test]
+    fn ordered_pattern_sources_preserve_first_occurrence_after_inversion() {
+        let mut f = tempfile::NamedTempFile::new().unwrap();
+        f.write_all(b"alpha\r\nalpha\nbeta\ndelta\n").unwrap();
+        let (patterns, _) = read_patterns(vec![
+            PatternSource::Argument(String::new()),
+            PatternSource::File(f.path().to_owned()),
+            PatternSource::Argument("alpha".into()),
+            PatternSource::Argument("charlie".into()),
+            PatternSource::File(f.path().to_owned()),
+        ])
+        .unwrap();
+        assert_eq!(patterns, ["", "alpha", "beta", "delta", "charlie"]);
     }
 
     #[test]
