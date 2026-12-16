@@ -2502,3 +2502,19 @@ regex trial.
 [Scorecard](evidence/ordinary-runtime/cold-io/combined-scores.md),
 [cold deltas](evidence/ordinary-runtime/cold-io/combined-cold.md),
 [raw evidence](evidence/ordinary-runtime/cold-io/combined.tar.gz).
+
+The [isolated suffix run](https://github.com/kujolang/kujo/actions/runs/49840467775)
+at `447b567e` retained the ordinary release linker and paging behavior.
+For the eight cold regex cases, the median paired reduction was four
+major faults for each binary, 336 and 288 input operations, and 1.215
+and 1.679 ms respectively. The new matcher handles simple ASCII suffix
+literals and alphanumeric classes, with Unicode simple folds for Kelvin
+sign and long s. Other syntax retains the general compiler. The three
+suffix tests and all 336 output comparisons passed. Both tools won
+all eight cold startup comparisons. The integrated executable lost all
+eight cold first-match comparisons, with a median excess of 5.5 major
+faults and 1,744 input operations versus Blood. Strict totals were
+102 and 126 wins compared with 106 and 131 for the paired builds.
+[Scorecard](evidence/ordinary-runtime/cold-io/suffix-scores.md),
+[cold deltas](evidence/ordinary-runtime/cold-io/suffix-cold.md),
+[raw evidence](evidence/ordinary-runtime/cold-io/suffix.tar.gz).
