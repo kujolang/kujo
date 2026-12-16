@@ -2607,3 +2607,14 @@ outputs and strict gates. Collect wall time inside system calls only
 after all benchmark timings. Traced calls include instrumentation
 overhead and overlapping worker waits, so never add them to wall time
 or substitute them for trial medians.
+
+The first trial used total elapsed time at directory boundaries. It
+improved small cold parallel walks but the eight-worker warm default
+source walk rose from 1.008 to 1.382 ms integrated and 0.965 to 1.326 ms
+standalone. The second trial subtracts thread CPU time, leaving blocking
+and descheduling as the signal. If the thread clock fails the original
+queue and record budgets still apply. An untimed reduced QEMU trace of
+default versus unrestricted discovery with the repository ignore file
+also identified byte search, environment and parser helpers outside the
+entry section. The second trial groups those functions as well, so its
+wall deltas measure both changes together.
