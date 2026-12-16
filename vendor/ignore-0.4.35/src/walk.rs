@@ -2255,6 +2255,39 @@ struct Bootstrap<'a, 's> {
     launch: &'a mut dyn FnMut(&mut Worker<'s>),
 }
 
+#[cfg(target_os = "linux")]
+struct PrefixTimer {
+    wall: std::time::Instant,
+    cpu: rustix::time::Timespec,
+}
+
+#[cfg(target_os = "linux")]
+impl PrefixTimer {
+    fn thread_cpu() -> Option<rustix::time::Timespec> {
+        use rustix::time::{ClockId, DynamicClockId, clock_gettime_dynamic};
+        clock_gettime_dynamic(DynamicClockId::Known(ClockId::ThreadCPUTime)).ok()
+    }
+
+    fn start() -> Option<Self> {
+        Some(Self { cpu: Self::thread_cpu()?, wall: std::time::Instant::now() })
+    }
+
+    fn waited(&self) -> bool {
+        use std::time::Duration;
+        const DELAY: Duration = Duration::from_micros(150);
+        let elapsed = self.wall.elapsed();
+        if elapsed < DELAY {
+            return false;
+        }
+        // Charging CPU work (notably ignore compilation) as I/O would
+        // launch idle peers on small, already cached walks.
+        Self::thread_cpu()
+            .and_then(|now| now.checked_sub(self.cpu))
+            .and_then(|cpu| Duration::try_from(cpu).ok())
+            .is_some_and(|cpu| elapsed.saturating_sub(cpu) >= DELAY)
+    }
+}
+
 impl<'s> Worker<'s> {
     #[cfg(target_os = "linux")]
     fn bootstrap(mut self, threads: Option<usize>, launch: &mut dyn FnMut(&mut Self)) {
@@ -2262,7 +2295,7 @@ impl<'s> Worker<'s> {
             // A short queue can still hide expensive directory reads. Sample
             // elapsed time only between directories in the serial prefix,
             // never per record or in the steady-state worker loop.
-            let started = threads.map(|_| std::time::Instant::now());
+            let mut timer = threads.and_then(|_| PrefixTimer::start());
             let mut bootstrap = Bootstrap {
                 frontier: threads.unwrap_or(1).min(16) * 2,
                 remaining: 512,
@@ -2278,14 +2311,13 @@ impl<'s> Worker<'s> {
                     return;
                 }
                 if worker.wake.threads == 1 {
-                    if let Some(start) = started {
-                        if start.elapsed() >= std::time::Duration::from_micros(150) {
-                            bootstrap.frontier = 2;
-                            if worker.stack.len() >= 2 {
-                                (bootstrap.launch)(worker);
-                            }
+                    if timer.as_ref().is_some_and(PrefixTimer::waited) {
+                        timer = None;
+                        bootstrap.frontier = 2;
+                        if worker.stack.len() >= 2 {
+                            (bootstrap.launch)(worker);
                         }
-                    } else if prefix == 4 && worker.stack.len() != 0 {
+                    } else if threads.is_none() && prefix == 4 && worker.stack.len() != 0 {
                         (bootstrap.launch)(worker);
                     }
                 }
