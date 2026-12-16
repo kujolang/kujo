@@ -396,6 +396,18 @@ def write_external_fixtures(root):
 
 def additional_cases(root):
     cases, skips = [], []
+    if sys.platform.startswith("linux"):
+        base = root / ".serial-rule-free"
+        for depth in range(12):
+            parent = base.joinpath(*(["child"] * depth))
+            parent.mkdir(parents=True, exist_ok=True)
+            for name in ("test.rs", ".hidden.rs", "data.txt", "skip.rs"):
+                (parent / name).write_bytes(b"TODO\nTODO")
+        cases.extend([
+            Case("serial-sparse-spelling", ("-j1", "-Fl", "--no-ignore", "TODO", str(base) + "/.//")),
+            Case("serial-sparse-globs", ("-j1", "-Fc", "--no-ignore", "-g*.rs", "-g!skip.rs", "TODO", str(base))),
+            Case("serial-sparse-hidden", ("-j1", "-Fl0", "--no-ignore", "--hidden", "-g!*.txt", "TODO", str(base))),
+        ])
     try:
         (root / "linked.kujo").symlink_to("src/main.kujo")
         (root / "src" / "cycle").symlink_to(".", target_is_directory=True)
@@ -966,7 +978,9 @@ def main():
     parser.add_argument("--warmup", type=int, default=2)
     parser.add_argument("--candidate-profile", default="unspecified", help="record candidate build flags/profile")
     parser.add_argument("--worker-eof", action="store_true", help="enable the worker EOF experiment for candidate Kujo commands")
-    parser.add_argument("--raw-walk", action="store_true", help="enable experimental Linux rule-free traversal")
+    walk_mode = parser.add_mutually_exclusive_group()
+    walk_mode.add_argument("--standard-walk", action="store_true", help="use the general walker on Linux")
+    walk_mode.add_argument("--raw-walk", action="store_true", help="enable Linux rule-free traversal")
     options = parser.parse_args()
     if options.repeat < 1 or options.warmup < 0:
         parser.error("--repeat must be positive and --warmup must be nonnegative")
@@ -995,6 +1009,8 @@ def main():
     candidate_env = {}
     if options.worker_eof:
         candidate_env["KUJO_EXPERIMENT_WORKER_EOF"] = "1"
+    if options.standard_walk:
+        candidate_env["KUJO_EXPERIMENT_RAW_DIRECTORY_WALK"] = "0"
     if options.raw_walk:
         candidate_env["KUJO_EXPERIMENT_RAW_DIRECTORY_WALK"] = "1"
     overlay = {name: candidate_env for name in ("kujo_rg", "kujo_grep")} if candidate_env else {}
