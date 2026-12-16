@@ -20,24 +20,34 @@ pub(crate) fn open_regular_file(path: &Path) -> io::Result<(File, Metadata)> {
 pub(crate) fn open_regular_file_with_len(path: &Path) -> io::Result<(File, u64)> {
     #[cfg(target_os = "linux")]
     {
-        use rustix::fs::{fstat, openat, FileType, Mode, OFlags, CWD};
-
-        let fd = openat(
-            CWD,
-            path,
-            OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOCTTY,
-            Mode::empty(),
-        )?;
-        let stat = fstat(&fd)?;
-        if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile {
-            return Err(io::Error::new(io::ErrorKind::InvalidData, "Input must be a regular file"));
-        }
-        Ok((File::from(fd), u64::try_from(stat.st_size).unwrap_or(0)))
+        let (file, stat) = open_regular_at(rustix::fs::CWD, path, false)?;
+        Ok((file, u64::try_from(stat.st_size).unwrap_or(0)))
     }
     #[cfg(not(target_os = "linux"))]
     {
         open_regular_file(path).map(|(file, metadata)| (file, metadata.len()))
     }
+}
+
+/// Validate the opened descriptor even when a directory entry advertised
+/// a regular file. Callers walking without link following reject a swapped link.
+#[cfg(target_os = "linux")]
+pub(crate) fn open_regular_at(
+    directory: impl std::os::fd::AsFd,
+    name: impl rustix::path::Arg,
+    nofollow: bool,
+) -> io::Result<(File, rustix::fs::Stat)> {
+    use rustix::fs::{fstat, openat, FileType, Mode, OFlags};
+    let mut flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOCTTY;
+    if nofollow {
+        flags |= OFlags::NOFOLLOW;
+    }
+    let fd = openat(directory, name, flags, Mode::empty())?;
+    let stat = fstat(&fd)?;
+    if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "Input must be a regular file"));
+    }
+    Ok((File::from(fd), stat))
 }
 
 fn unsafe_path_message(context: &str, raw_path: &str, reason: &str) -> String {

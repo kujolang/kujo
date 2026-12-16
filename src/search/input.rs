@@ -125,8 +125,7 @@ pub(super) fn with_cli_reader<T>(
 }
 
 #[cfg(unix)]
-pub(super) fn scan_regular_file<T>(path: &Path, scan: impl CliScan<T>) -> io::Result<T> {
-    let (mut file, _) = crate::path_security::open_regular_file_with_len(path)?;
+pub(super) fn scan_regular_file<T>(mut file: File, scan: impl CliScan<T>) -> io::Result<T> {
     CLI_BUFFERS.with(|buffers| {
         let mut buffers = buffers.borrow_mut();
         let CliBuffers { scan_output, decoder_input } = buffers.get_or_insert_with(CliBuffers::new);
@@ -1390,7 +1389,7 @@ mod tests {
             assert_eq!(tail, b"appended\n");
             Ok(())
         });
-        scan_regular_file(&path, scan).unwrap();
+        scan_regular_file(File::open(&path).unwrap(), scan).unwrap();
 
         for (raw, expected) in [
             (&b"x"[..], &b"x"[..]),
@@ -1403,7 +1402,7 @@ mod tests {
                 reader.read_to_end(&mut bytes)?;
                 Ok(bytes)
             });
-            assert_eq!(scan_regular_file(&path, read).unwrap(), expected);
+            assert_eq!(scan_regular_file(File::open(&path).unwrap(), read).unwrap(), expected);
         }
     }
 

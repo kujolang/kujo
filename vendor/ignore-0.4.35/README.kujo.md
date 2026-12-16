@@ -41,3 +41,8 @@ matcher handles them by byte comparison.
 Parallel traversal can reuse the parent matcher for a complete child
 listing that contains no rule files or repository markers. It retains the
 walk-root node and the directory chain when following symlinks.
+
+The serial Linux search walker can resume a rule-free subtree through
+`build_descendants`. This continuation reserves the caller's open directory
+budget, skips the boundary entry, and disables following links at that
+boundary. Ordinary explicit roots retain their original behavior.

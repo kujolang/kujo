@@ -615,6 +615,17 @@ impl WalkBuilder {
 
     /// Build a new `Walk` iterator.
     pub fn build(&self) -> Walk {
+        self.build_inner(None)
+    }
+
+    /// Continue an existing no-follow traversal below a discovered child.
+    /// The child itself is not an explicit search root. Reserve descriptors
+    /// for the caller's live ancestors.
+    pub fn build_descendants(&self, max_open: usize) -> Walk {
+        self.build_inner(Some(max_open))
+    }
+
+    fn build_inner(&self, descendant_limit: Option<usize>) -> Walk {
         let follow_links = self.follow_links;
         let max_depth = self.max_depth;
         let min_depth = self.min_depth;
@@ -627,7 +638,11 @@ impl WalkBuilder {
                     (p.to_path_buf(), None)
                 } else {
                     let mut wd = WalkDir::new(p);
-                    wd = wd.follow_links(follow_links || p.is_file());
+                    if let Some(limit) = descendant_limit {
+                        wd = wd.follow_root_links(false).max_open(limit).min_depth(1);
+                    } else {
+                        wd = wd.follow_links(follow_links || p.is_file());
+                    }
                     wd = wd.same_file_system(self.same_file_system);
                     if let Some(max_depth) = max_depth {
                         wd = wd.max_depth(max_depth);

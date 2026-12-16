@@ -91,7 +91,7 @@ impl WalkDiagnostic {
         Self { message: error.to_string(), ignore }
     }
 
-    fn traversal_error(error: ignore::Error, terse: bool) -> Self {
+    pub(super) fn traversal_error(error: ignore::Error, terse: bool) -> Self {
         if terse {
             if let ignore::Error::WithPath { path, err } = &error {
                 if let Some(cause) = err
@@ -141,22 +141,29 @@ pub fn type_definitions(options: &WalkOptions) -> Result<Vec<FileTypeDef>, Strin
     Ok(types(options)?.definitions().to_vec())
 }
 
-fn prepare_walk(
-    roots: &[PathBuf],
+pub(super) fn prepare_overrides(
+    cwd: &Path,
     options: &WalkOptions,
-) -> Result<(WalkBuilder, Vec<WalkDiagnostic>), String> {
-    let cwd = std::env::current_dir()
-        .map_err(|error| format!("cannot get current directory: {error}"))?;
-    let overrides = if options.globs.is_empty() {
+) -> Result<Option<ignore::overrides::Override>, String> {
+    Ok(if options.globs.is_empty() {
         None
     } else {
-        let mut overrides = OverrideBuilder::new(&cwd);
+        let mut overrides = OverrideBuilder::new(cwd);
         for (glob, case_insensitive) in &options.globs {
             overrides.case_insensitive(*case_insensitive).map_err(|error| error.to_string())?;
             overrides.add(glob).map_err(|error| error.to_string())?;
         }
         Some(overrides.build().map_err(|error| error.to_string())?)
-    };
+    })
+}
+
+pub(super) fn prepare_walk(
+    roots: &[PathBuf],
+    options: &WalkOptions,
+) -> Result<(WalkBuilder, Vec<WalkDiagnostic>), String> {
+    let cwd = std::env::current_dir()
+        .map_err(|error| format!("cannot get current directory: {error}"))?;
+    let overrides = prepare_overrides(&cwd, options)?;
     let paths = roots.iter().map(|path| {
         if !options.stdin && path.as_os_str() == "-" {
             Path::new("./-")

@@ -391,6 +391,7 @@ fn run(
     #[cfg(target_os = "linux")]
     if let [root] = config.roots.as_slice() {
         if threads == 1
+            && config.action == Action::Search
             && root.is_absolute()
             && single_root_type.is_some_and(|kind| kind.is_dir())
             && config.no_ignore
@@ -402,20 +403,20 @@ fn run(
             && !walk_options.one_file_system
             && walk_options.max_depth.is_none()
             && walk_options.max_filesize.is_none()
-            && walk_options.globs.is_empty()
             && walk_options.type_changes.is_empty()
             && (!walk_options.ignore_explicit_files || walk_options.ignore_files.is_empty())
             && !debug
             && (search.literal_listing.is_some() || search.line_count.is_some())
             && std::env::var_os("KUJO_EXPERIMENT_RAW_DIRECTORY_WALK")
-                .is_some_and(|value| value == "1")
+                .is_none_or(|value| value != "0")
         {
             let mut file = SearchFile { path: root.clone(), explicit: false, stdin: false };
             let mut totals = Outcome::default();
             super::raw_walk::visit(&mut file, &walk_options, |entry| {
                 match entry {
-                    Ok(file) => {
-                        let outcome = search.file(file, out);
+                    Ok((file, opened)) => {
+                        let outcome =
+                            opened.and_then(|input| search.scan_open_file(file, input, out));
                         if input::termination_status().is_some() {
                             return Ok(std::ops::ControlFlow::Break(()));
                         }
@@ -1181,43 +1182,60 @@ impl<'a> SearchPlan<'a> {
     fn file(&self, file: &SearchFile, out: &mut impl RecordWrite) -> io::Result<Outcome> {
         #[cfg(unix)]
         if !file.explicit && !file.stdin {
-            if let Some(scan) = self.literal_listing {
+            if self.literal_listing.is_some() || self.line_count.is_some() {
                 if input::termination_status().is_some() {
                     return Ok(Outcome::default());
                 }
-                let result = input::scan_regular_file(&file.path, scan);
-                if input::termination_status().is_some() {
-                    return Ok(Outcome::default());
-                }
-                return print_literal_selection(result?, file, self.config, self.format, out);
-            }
-            if let Some(options) = &self.line_count {
-                let scanned = input::scan_regular_file(
-                    &file.path,
-                    MatchedLineCount {
-                        matcher: self.matcher,
-                        options,
-                        records: input::BinaryRecords::AsText,
-                        binary_offset: &std::cell::Cell::new(None),
-                    },
-                );
-                if input::termination_status().is_some() {
-                    return Ok(Outcome::default());
-                }
-                let scanned = scanned?;
-                if scanned.binary_offset.is_some() {
-                    return Ok(Outcome::default());
-                }
-                let count = scanned.matched_lines;
-                let found = count != 0;
-                let printed = found || self.config.include_zero;
-                if printed {
-                    write_count(out, file, self.config, self.format, count)?;
-                }
-                return Ok(Outcome { found, printed, ..Outcome::default() });
+                let (input, _) = crate::path_security::open_regular_file_with_len(&file.path)?;
+                return self.scan_open_file(file, input, out);
             }
         }
         search_file(file, self.config, self.inputs, self.format, self.matcher, out)
+    }
+
+    #[cfg(unix)]
+    fn scan_open_file(
+        &self,
+        file: &SearchFile,
+        input: File,
+        out: &mut impl RecordWrite,
+    ) -> io::Result<Outcome> {
+        if let Some(scan) = self.literal_listing {
+            if input::termination_status().is_some() {
+                return Ok(Outcome::default());
+            }
+            let result = input::scan_regular_file(input, scan);
+            if input::termination_status().is_some() {
+                return Ok(Outcome::default());
+            }
+            return print_literal_selection(result?, file, self.config, self.format, out);
+        }
+        if let Some(options) = &self.line_count {
+            let scanned = input::scan_regular_file(
+                input,
+                MatchedLineCount {
+                    matcher: self.matcher,
+                    options,
+                    records: input::BinaryRecords::AsText,
+                    binary_offset: &std::cell::Cell::new(None),
+                },
+            );
+            if input::termination_status().is_some() {
+                return Ok(Outcome::default());
+            }
+            let scanned = scanned?;
+            if scanned.binary_offset.is_some() {
+                return Ok(Outcome::default());
+            }
+            let count = scanned.matched_lines;
+            let found = count != 0;
+            let printed = found || self.config.include_zero;
+            if printed {
+                write_count(out, file, self.config, self.format, count)?;
+            }
+            return Ok(Outcome { found, printed, ..Outcome::default() });
+        }
+        unreachable!("only prepared file searches accept an open input")
     }
 }
 
