@@ -56,7 +56,20 @@ struct CliBuffers {
 
 impl CliBuffers {
     fn new() -> Self {
-        Self { scan_output: vec![0; BUFFER_CAPACITY + BOM_PROBE], decoder_input: vec![0; 8 * 1024] }
+        Self {
+            scan_output: vec![0; BUFFER_CAPACITY + BOM_PROBE + Self::ALIGN - 1],
+            decoder_input: vec![0; 8 * 1024],
+        }
+    }
+
+    // Keep the hot scan window aligned without changing the decoder's
+    // probe or the logical record boundaries. The backing Vec owns all
+    // padding, and the window is borrowed only while the worker scans.
+    const ALIGN: usize = if cfg!(target_os = "linux") { 4096 } else { 1 };
+
+    fn windows(&mut self) -> (&mut [u8], &mut Vec<u8>) {
+        let start = self.scan_output.as_ptr().align_offset(Self::ALIGN);
+        (&mut self.scan_output[start..start + BUFFER_CAPACITY + BOM_PROBE], &mut self.decoder_input)
     }
 }
 
@@ -100,7 +113,7 @@ pub(super) fn with_cli_reader<T>(
     let _ = preserve_binary_probe;
     CLI_BUFFERS.with(|buffers| {
         let mut buffers = buffers.borrow_mut();
-        let CliBuffers { scan_output, decoder_input } = buffers.get_or_insert_with(CliBuffers::new);
+        let (scan_output, decoder_input) = buffers.get_or_insert_with(CliBuffers::new).windows();
         #[cfg(unix)]
         if max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
             if let SearchInput::AutoFile(file) = input {
@@ -128,7 +141,7 @@ pub(super) fn with_cli_reader<T>(
 pub(super) fn scan_regular_file<T>(mut file: File, scan: impl CliScan<T>) -> io::Result<T> {
     CLI_BUFFERS.with(|buffers| {
         let mut buffers = buffers.borrow_mut();
-        let CliBuffers { scan_output, decoder_input } = buffers.get_or_insert_with(CliBuffers::new);
+        let (scan_output, decoder_input) = buffers.get_or_insert_with(CliBuffers::new).windows();
         let count = match read_file(&file, scan_output) {
             Ok(count) => count,
             Err(error) if termination_status().is_some() => return Err(error),
@@ -1404,6 +1417,17 @@ mod tests {
             });
             assert_eq!(scan_regular_file(File::open(&path).unwrap(), read).unwrap(), expected);
         }
+    }
+
+    #[test]
+    fn aligned_scan_window_keeps_probe_and_reuses_storage() {
+        let mut buffers = CliBuffers::new();
+        let (bytes, _) = buffers.windows();
+        assert_eq!(bytes.len(), BUFFER_CAPACITY + BOM_PROBE);
+        assert_eq!(bytes.as_ptr().align_offset(CliBuffers::ALIGN), 0);
+        let address = bytes.as_ptr();
+        bytes.fill(1);
+        assert_eq!(buffers.windows().0.as_ptr(), address);
     }
 
     #[test]
