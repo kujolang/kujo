@@ -106,7 +106,7 @@ jobs:
         if: matrix.platform == 'linux-x64'
         run: |
           cargo +1.96.0 test --locked --features search-rg,search-pcre2 --lib -- \
-            record_parts_preserve_stdout larger_stdout_buffer aligned_scan_window reused_cli_buffers fused_count_ raw_walk::
+            record_parts_preserve_stdout larger_stdout_buffer nul_or_anchor_matches_ordered_byte_search reused_cli_buffers fused_count_ raw_walk::
 
       - name: Verify an append between staging and EOF dispatch
         if: env.SEARCH_WORKER_EOF == '1'

@@ -963,7 +963,7 @@ pub(super) fn scan_count(
         }
         if options.skip_binary {
             let nul = match anchor {
-                Some(anchor) => match memchr::memchr2(0, anchor, bytes) {
+                Some(anchor) => match super::probe::nul_or_anchor(anchor, bytes) {
                     Some(first) if bytes[first] == 0 => Some(first),
                     Some(first) => {
                         let rest = first + 1;

@@ -6,6 +6,7 @@ mod context;
 mod generate;
 mod input;
 mod presentation;
+mod probe;
 #[cfg(target_os = "linux")]
 mod raw_walk;
 mod scan;

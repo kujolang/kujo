@@ -381,7 +381,7 @@ impl<R: BufRead> BinaryReader<'_, R> {
         let index = if let Some(anchor) = anchor
             .filter(|_| self.records == BinaryRecords::SplitAtNul && inspected.len() >= 16 * 1024)
         {
-            let Some(first) = memchr::memchr2(0, anchor, inspected) else {
+            let Some(first) = super::probe::nul_or_anchor(anchor, inspected) else {
                 // There is neither a NUL to rewrite nor a possible match
                 // in a complete record wholly inside this block.
                 return Ok((slice, false));
