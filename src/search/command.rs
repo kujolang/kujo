@@ -92,7 +92,7 @@ fn output_capacity(config: &Config, terminal: bool, is_regular: impl FnOnce() ->
         if config.line_number == Some(true) || config.byte_offset {
             PREFIXED_FILE_BUFFER_CAPACITY
         } else {
-            OUTPUT_BUFFER_CAPACITY
+            256 * 1024
         }
     } else {
         OUTPUT_BUFFER_CAPACITY
@@ -1582,12 +1582,27 @@ fn search_source(
                     let path_len = prefix.len();
                     let mut digits = itoa::Buffer::new();
                     let mut line_prefix = LinePrefix::default();
-                    let visit_plain = |record: Record<'_>| {
+                    let mut visit_plain = |record: Record<'_>, copies: usize| {
                         if record.selected {
                             if convert_binary && binary_offset.get().is_some() {
                                 return Ok(Break(()));
                             }
                             if format.lines && !config.byte_offset {
+                                if copies > 1 {
+                                    write_numbered_run(
+                                        printer.out.out,
+                                        prefix,
+                                        path_len,
+                                        record.line,
+                                        delimiter,
+                                        record.bytes,
+                                        copies,
+                                    )?;
+                                    // The template has been truncated to the path.
+                                    line_prefix = LinePrefix::default();
+                                    plain_printed = true;
+                                    return Ok(Continue(()));
+                                }
                                 line_prefix.render(
                                     prefix,
                                     path_len,
@@ -1636,13 +1651,15 @@ fn search_source(
                             matcher,
                             &options,
                             OUTPUT_BUFFER_CAPACITY - 1,
-                            visit_plain,
+                            |r| visit_plain(r, 1),
                         );
                     }
                     if format.lines && !config.byte_offset {
                         return scan_numbered_selection(reader, matcher, &options, visit_plain);
                     }
-                    return scan_selection(reader, matcher, &options, format.lines, visit_plain);
+                    return scan_selection(reader, matcher, &options, format.lines, |r| {
+                        visit_plain(r, 1)
+                    });
                 }
                 let visit = |record: Record<'_>| {
                     use std::ops::ControlFlow::{Break, Continue};
@@ -1986,9 +2003,50 @@ impl LinePrefix {
     }
 }
 
+// Reuse the entire encoded line for identical input, updating only the
+// decimal suffix that changes. The scanner supplies complete records only.
+fn write_numbered_run(
+    out: &mut impl RecordWrite,
+    template: &mut Vec<u8>,
+    path_len: usize,
+    line: u64,
+    delimiter: &[u8],
+    bytes: &[u8],
+    copies: usize,
+) -> io::Result<()> {
+    template.truncate(path_len);
+    template.extend_from_slice(itoa::Buffer::new().format(line).as_bytes());
+    let mut end = template.len();
+    template.extend_from_slice(delimiter);
+    template.extend_from_slice(bytes);
+    for i in 0..copies {
+        if i != 0 {
+            let mut pos = end;
+            while pos > path_len && template[pos - 1] == b'9' {
+                pos -= 1;
+                template[pos] = b'0';
+            }
+            if pos == path_len {
+                template.insert(path_len, b'1');
+                end += 1;
+            } else {
+                template[pos - 1] += 1;
+            }
+        }
+        out.write_joined(template, end + delimiter.len())?;
+    }
+    template.truncate(path_len);
+    Ok(())
+}
+
 // A record's slices can share a write when they fit in the current
 // buffer. At a flush or spill boundary retain the original write order.
 trait RecordWrite: Write {
+    fn write_joined(&mut self, record: &[u8], split: usize) -> io::Result<()> {
+        let (prefix, body) = record.split_at(split);
+        self.write_record([prefix, body])
+    }
+
     fn write_record<const N: usize>(&mut self, parts: [&[u8]; N]) -> io::Result<()> {
         let length = parts.iter().map(|part| part.len()).sum();
         self.write_record_sized(parts, length)
@@ -2017,6 +2075,14 @@ fn write_record_parts<const N: usize>(
 }
 
 impl<W: Write> RecordWrite for BufWriter<W> {
+    fn write_joined(&mut self, record: &[u8], split: usize) -> io::Result<()> {
+        if record.len() < self.capacity() && record.len() <= self.capacity() - self.buffer().len() {
+            return self.write_all(record);
+        }
+        let (prefix, body) = record.split_at(split);
+        write_record_parts(self, [prefix, body], 0)
+    }
+
     fn write_record_sized<const N: usize>(
         &mut self,
         parts: [&[u8]; N],
@@ -2048,6 +2114,18 @@ impl RecordWrite for Vec<u8> {
 }
 
 impl RecordWrite for FileOutput {
+    fn write_joined(&mut self, record: &[u8], split: usize) -> io::Result<()> {
+        match self {
+            Self::Memory { bytes, limit } if record.len() <= *limit - bytes.len() => {
+                reserve_dense_spool(bytes, *limit, record.len());
+                bytes.extend_from_slice(record);
+                Ok(())
+            }
+            Self::Disk(file) => file.write_joined(record, split),
+            _ => write_record_parts(self, [&record[..split], &record[split..]], 0),
+        }
+    }
+
     fn write_record_sized<const N: usize>(
         &mut self,
         parts: [&[u8]; N],
@@ -2155,6 +2233,13 @@ impl<W: Write> Write for HeadedWriter<'_, W> {
 }
 
 impl<W: RecordWrite> RecordWrite for HeadedWriter<'_, W> {
+    fn write_joined(&mut self, record: &[u8], split: usize) -> io::Result<()> {
+        if self.separator.is_some() {
+            return self.write_record([&record[..split], &record[split..]]);
+        }
+        self.out.write_joined(record, split)
+    }
+
     fn write_record_sized<const N: usize>(
         &mut self,
         parts: [&[u8]; N],
@@ -2829,19 +2914,50 @@ mod tests {
     }
 
     #[test]
-    fn larger_stdout_buffer_requires_prefixed_regular_file_output() {
+    fn larger_stdout_buffer_requires_regular_file_output() {
         let config = Config { line_number: Some(true), ..Config::default() };
         assert_eq!(output_capacity(&config, false, || true), 512 * 1024);
         assert_eq!(output_capacity(&config, false, || false), OUTPUT_BUFFER_CAPACITY);
         assert_eq!(output_capacity(&config, true, || panic!("line-buffered")), 0);
         let plain = Config::default();
-        assert_eq!(output_capacity(&plain, false, || true), OUTPUT_BUFFER_CAPACITY);
+        assert_eq!(output_capacity(&plain, false, || true), 256 * 1024);
         assert_eq!(output_capacity(&plain, false, || false), OUTPUT_BUFFER_CAPACITY);
         let listing = Config { output: Output::FilesWithMatches, ..Config::default() };
         assert_eq!(
             output_capacity(&listing, false, || panic!("filename listing")),
             OUTPUT_BUFFER_CAPACITY
         );
+    }
+
+    #[test]
+    fn record_parts_preserve_stdout_numbered_runs() {
+        for (path, sep, body) in
+            [(b"src\0".as_slice(), b"::".as_slice(), b"\xff\r\n".as_slice()), (b"", b"", b"hi\0")]
+        {
+            for start in [8, 98, 998, 9998] {
+                let mut template = path.to_vec();
+                for cap in 0..32 {
+                    let mut a = BufWriter::with_capacity(cap, Vec::new());
+                    let mut b = BufWriter::with_capacity(cap, Vec::new());
+                    for n in start..start + 15 {
+                        let prefix = [path, n.to_string().as_bytes(), sep].concat();
+                        write_record_parts(&mut a, [&prefix, body], 0).unwrap();
+                    }
+                    write_numbered_run(&mut b, &mut template, path.len(), start, sep, body, 15)
+                        .unwrap();
+                    assert_eq!(template, path);
+                    assert_eq!(a.buffer(), b.buffer());
+                    assert_eq!(a.get_ref(), b.get_ref());
+                    let mut spool = FileOutput::new(cap);
+                    write_numbered_run(&mut spool, &mut template, path.len(), start, sep, body, 15)
+                        .unwrap();
+                    let mut output = Vec::new();
+                    spool.flush().unwrap();
+                    spool.drain(&mut output).unwrap();
+                    assert_eq!(output, a.into_inner().unwrap());
+                }
+            }
+        }
     }
 
     #[test]

@@ -833,7 +833,7 @@ pub fn scan(
     reader: impl BufRead,
     matcher: &Matcher,
     options: &ScanOptions,
-    visitor: impl FnMut(Record<'_>) -> io::Result<ControlFlow<()>>,
+    mut visitor: impl FnMut(Record<'_>) -> io::Result<ControlFlow<()>>,
 ) -> io::Result<ScanStats> {
     if options.max_matches == Some(0) {
         return Ok(ScanStats::default());
@@ -841,7 +841,14 @@ pub fn scan(
     if matcher.multiline {
         return scan_multiline(reader, matcher, options, visitor);
     }
-    scan_lines::<true, true, false, false, _>(reader, scan_buf, matcher, options, visitor, 0)
+    scan_lines::<true, true, false, false, _>(
+        reader,
+        scan_buf,
+        matcher,
+        options,
+        |r, _| visitor(r),
+        0,
+    )
 }
 
 /// An internal CLI path for outputs that need record selection without spans
@@ -851,7 +858,7 @@ pub(super) fn scan_selection(
     matcher: &Matcher,
     options: &ScanOptions,
     track_line_numbers: bool,
-    visitor: impl FnMut(Record<'_>) -> io::Result<ControlFlow<()>>,
+    mut visitor: impl FnMut(Record<'_>) -> io::Result<ControlFlow<()>>,
 ) -> io::Result<ScanStats> {
     if !matcher.supports_line_selection() || options.max_submatches_per_record.is_some() {
         return scan(reader, matcher, options, visitor);
@@ -860,25 +867,40 @@ pub(super) fn scan_selection(
         return Ok(ScanStats::default());
     }
     if track_line_numbers {
-        scan_lines::<false, true, false, false, _>(reader, scan_buf, matcher, options, visitor, 0)
+        scan_lines::<false, true, false, false, _>(
+            reader,
+            scan_buf,
+            matcher,
+            options,
+            |r, _| visitor(r),
+            0,
+        )
     } else {
-        scan_lines::<false, false, false, false, _>(reader, scan_buf, matcher, options, visitor, 0)
+        scan_lines::<false, false, false, false, _>(
+            reader,
+            scan_buf,
+            matcher,
+            options,
+            |r, _| visitor(r),
+            0,
+        )
     }
 }
 
 /// Plain numbered output only consumes selected lines. It has no record or
 /// submatch limit.
+/// The second argument counts identical complete records starting at this line.
 pub(super) fn scan_numbered_selection(
     reader: impl BufRead,
     matcher: &Matcher,
     options: &ScanOptions,
-    visitor: impl FnMut(Record<'_>) -> io::Result<ControlFlow<()>>,
+    mut visitor: impl FnMut(Record<'_>, usize) -> io::Result<ControlFlow<()>>,
 ) -> io::Result<ScanStats> {
     debug_assert!(options.max_matches.is_none() && options.max_submatches_per_record.is_none());
     if matcher.supports_line_selection() {
         scan_lines::<false, true, false, true, _>(reader, scan_buf, matcher, options, visitor, 0)
     } else {
-        scan(reader, matcher, options, visitor)
+        scan(reader, matcher, options, |r| visitor(r, 1))
     }
 }
 
@@ -890,7 +912,7 @@ pub(super) fn scan_literal_runs(
     matcher: &Matcher,
     options: &ScanOptions,
     max_run_len: usize,
-    visitor: impl FnMut(Record<'_>) -> io::Result<ControlFlow<()>>,
+    mut visitor: impl FnMut(Record<'_>) -> io::Result<ControlFlow<()>>,
 ) -> io::Result<ScanStats> {
     if !matches!(matcher.engine, Engine::Literals { .. })
         || matcher.multiline
@@ -932,7 +954,7 @@ pub(super) fn scan_literal_runs(
         },
         matcher,
         options,
-        visitor,
+        |r, _| visitor(r),
         max_run_len,
     )
 }
@@ -1289,7 +1311,7 @@ fn scan_lines<
     mut fill: impl for<'a> FnMut(&'a mut R, bool) -> io::Result<(&'a [u8], bool)>,
     matcher: &Matcher,
     options: &ScanOptions,
-    mut visitor: impl FnMut(Record<'_>) -> io::Result<ControlFlow<()>>,
+    mut visitor: impl FnMut(Record<'_>, usize) -> io::Result<ControlFlow<()>>,
     max_run_len: usize,
 ) -> io::Result<ScanStats> {
     let literal = match &matcher.engine {
@@ -1353,8 +1375,10 @@ fn scan_lines<
             };
             pending.extend_from_slice(&buffer[..end]);
             let matched = classify(&pending, &mut spans)?;
-            if emit::<true>(&pending, &spans, matched, line, &mut stats, options, &mut visitor)?
-                .is_break()
+            if emit::<true>(&pending, &spans, matched, line, &mut stats, options, &mut |r| {
+                visitor(r, 1)
+            })?
+            .is_break()
             {
                 return Ok(stats);
             }
@@ -1401,7 +1425,7 @@ fn scan_lines<
                         line,
                         &mut stats,
                         options,
-                        &mut visitor,
+                        &mut |r| visitor(r, 1),
                     )?
                     .is_break()
                     {
@@ -1430,22 +1454,25 @@ fn scan_lines<
                                 let offset = stats.bytes;
                                 stats.bytes += block.len() as u64;
                                 stats.matched_lines += (block.len() / width) as u64;
-                                if emit_run(block, offset, &mut visitor)?.is_break() {
+                                if emit_run(block, offset, &mut |r| visitor(r, 1))?.is_break() {
                                     return Ok(stats);
                                 }
                             }
                         } else {
-                            for bytes in run.chunks_exact(width) {
-                                let offset = stats.bytes;
-                                stats.bytes += width as u64;
-                                stats.matched_lines += 1;
-                                let record =
-                                    Record { line, offset, bytes, matches: &[], selected: true };
-                                if visitor(record)?.is_break() {
-                                    return Ok(stats);
-                                }
-                                line += 1;
+                            let offset = stats.bytes;
+                            stats.bytes += run.len() as u64;
+                            stats.matched_lines += copies as u64;
+                            let record = Record {
+                                line,
+                                offset,
+                                bytes: &rest[..width],
+                                matches: &[],
+                                selected: true,
+                            };
+                            if visitor(record, copies)?.is_break() {
+                                return Ok(stats);
                             }
+                            line += copies as u64;
                         }
                         cursor += run.len();
                         continue 'records;
@@ -1465,7 +1492,9 @@ fn scan_lines<
                     if let Some(first) = run_start {
                         if !matched || end - first > max_run_len {
                             let offset = stats.bytes - (cursor - first) as u64;
-                            if emit_run(&buffer[first..cursor], offset, &mut visitor)?.is_break() {
+                            if emit_run(&buffer[first..cursor], offset, &mut |r| visitor(r, 1))?
+                                .is_break()
+                            {
                                 return Ok(stats);
                             }
                             run_start = None;
@@ -1482,7 +1511,7 @@ fn scan_lines<
                     if matched != options.invert {
                         stats.matched_lines += 1;
                         let record = Record { line, offset, bytes, matches: &[], selected: true };
-                        if visitor(record)?.is_break() {
+                        if visitor(record, 1)?.is_break() {
                             return Ok(stats);
                         }
                     }
@@ -1493,7 +1522,7 @@ fn scan_lines<
                     line,
                     &mut stats,
                     options,
-                    &mut visitor,
+                    &mut |r| visitor(r, 1),
                 )?
                 .is_break()
                 {
@@ -1515,7 +1544,8 @@ fn scan_lines<
             if COALESCE {
                 if let Some(first) = run_start {
                     let offset = stats.bytes - (cursor - first) as u64;
-                    if emit_run(&buffer[first..cursor], offset, &mut visitor)?.is_break() {
+                    if emit_run(&buffer[first..cursor], offset, &mut |r| visitor(r, 1))?.is_break()
+                    {
                         return Ok(stats);
                     }
                 }
@@ -1525,15 +1555,10 @@ fn scan_lines<
         if buffer.is_empty() {
             if !pending.is_empty() {
                 let matched = classify(&pending, &mut spans)?;
-                let _ = emit::<true>(
-                    &pending,
-                    &spans,
-                    matched,
-                    line,
-                    &mut stats,
-                    options,
-                    &mut visitor,
-                )?;
+                let _ =
+                    emit::<true>(&pending, &spans, matched, line, &mut stats, options, &mut |r| {
+                        visitor(r, 1)
+                    })?;
             }
             break;
         }
@@ -1993,16 +2018,22 @@ mod prefix_tests {
             let input = || BufReader::with_capacity(capacity, data.as_slice());
             let numbered = |fast| {
                 let mut records = Vec::new();
-                let visit = |r: Record<'_>| {
+                let mut visit = |r: Record<'_>, copies: usize| {
                     if r.selected {
-                        records.push((r.line, r.offset, r.bytes.to_vec()));
+                        for i in 0..copies as u64 {
+                            records.push((
+                                r.line + i,
+                                r.offset + i * r.bytes.len() as u64,
+                                r.bytes.to_vec(),
+                            ));
+                        }
                     }
                     Ok(ControlFlow::Continue(()))
                 };
                 let stats = if fast {
                     scan_numbered_selection(input(), &matcher, &options, visit)
                 } else {
-                    scan_selection(input(), &matcher, &options, true, visit)
+                    scan_selection(input(), &matcher, &options, true, |r| visit(r, 1))
                 }
                 .unwrap();
                 (records, stats)
