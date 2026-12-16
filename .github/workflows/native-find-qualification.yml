@@ -500,6 +500,34 @@ jobs:
               | tee qualification/wide-frontier-performance-gate.txt || status=$?
           fi
           exit "$status"
+      - name: Attribute cold file pages after timed trials
+        if: ${{ !cancelled() && inputs.profile_relocations && steps.find-matrix.outcome == 'success' }}
+        shell: bash
+        run: |
+          root="$PWD/qualification"
+          tools="$RUNNER_TEMP/native-find-tools"
+          cd src
+          for tool in kujo kujo-fd baseline-kujo baseline-kujo-fd bfd; do
+            case "$tool" in
+              kujo) command=("$RUNNER_TEMP/native-find-candidate/kujo" find) ;;
+              kujo-fd) command=("$RUNNER_TEMP/native-find-candidate/fd") ;;
+              baseline-kujo) command=("$RUNNER_TEMP/native-find-baseline/kujo" find) ;;
+              baseline-kujo-fd) command=("$RUNNER_TEMP/native-find-baseline/fd") ;;
+              bfd) command=("$tools/bfd") ;;
+            esac
+            readelf -SW "${command[0]}" > "$root/pages-$tool.sections"
+            for workload in startup first default all regex; do
+              case "$workload" in
+                startup) args=(--version) ;;
+                first) args=(-j 1 -q -u -t f '' .) ;;
+                default) args=(-j 1 -t f -0 '' .) ;;
+                all) args=(-j 1 -u -t f -0 '' .) ;;
+                regex) args=(-j 1 -u -t f -0 '[05]\.rs$' .) ;;
+              esac
+              "$tools/cold-filesystem-cache"
+              python3 ../scripts/native_find_pages.py "${command[@]}" "${args[@]}" > "$root/pages-$tool-$workload.json"
+            done
+          done
       - name: Compare system call counts outside timed trials
         if: ${{ !cancelled() && inputs.profile_relocations && steps.find-matrix.outcome == 'success' }}
         continue-on-error: true

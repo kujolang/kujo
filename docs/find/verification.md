@@ -2537,3 +2537,17 @@ Find, 23 Linux grep and 16 Windows Find contracts, including directory
 replacement on both hosts. The retained build passed the 192-case
 differential and VM/interpreter parity checks. The speed gate remains
 open with 90 cold and 18 warm losses in its direct qualification.
+
+### Linux file page attribution
+
+The ordinary release at b21aaf2d won 27 and 43 of 80 cold rows.
+After timed trials, the relocation diagnostic now traces its own Linux
+children at exit. It records present file offsets from pagemap for all
+mapped files and executable cache offsets from mincore after a separate
+cache reset for each command. Compare the same binary's version and
+first match against a source listing and regex query. Intersect byte
+offsets with readelf section file ranges. Shared pages can span sections.
+Present pages include neighboring translations and relocated private
+copies. Cached pages also include speculative reads. Neither proves
+which individual instructions ran. The comparison keeps all timed
+commands, ordinary build flags and strict gates unchanged.
