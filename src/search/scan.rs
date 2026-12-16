@@ -85,7 +85,30 @@ impl LiteralFinder {
 struct PrefixDictionary {
     prefix: memmem::Finder<'static>,
     width: usize,
-    suffixes: HashSet<Box<[u8]>>,
+    suffixes: Suffixes,
+}
+
+// Every lookup within one dictionary has the same byte width. Padding
+// therefore cannot alias a shorter key, even for embedded NUL bytes.
+#[derive(Clone, Debug)]
+enum Suffixes {
+    Inline(HashSet<[u8; 16]>),
+    Long(HashSet<Box<[u8]>>),
+}
+
+impl Suffixes {
+    fn key(bytes: &[u8]) -> [u8; 16] {
+        let mut key = [0; 16];
+        key[..bytes.len()].copy_from_slice(bytes);
+        key
+    }
+
+    fn contains(&self, bytes: &[u8]) -> bool {
+        match self {
+            Self::Inline(keys) => keys.contains(&Self::key(bytes)),
+            Self::Long(keys) => keys.contains(bytes),
+        }
+    }
 }
 
 impl PrefixDictionary {
@@ -121,10 +144,14 @@ impl PrefixDictionary {
         Some(Self {
             prefix: memmem::Finder::new(&first[..prefix_len]).into_owned(),
             width: first.len(),
-            suffixes: patterns
-                .iter()
-                .map(|needle| Box::from(&needle.as_bytes()[prefix_len..]))
-                .collect(),
+            suffixes: {
+                let tails = patterns.iter().map(|needle| &needle.as_bytes()[prefix_len..]);
+                if first.len() - prefix_len <= 16 {
+                    Suffixes::Inline(tails.map(Suffixes::key).collect())
+                } else {
+                    Suffixes::Long(tails.map(Box::from).collect())
+                }
+            },
         })
     }
 
@@ -158,6 +185,7 @@ enum Engine {
     Never,
     Literals {
         matcher: LiteralFinder,
+        count_probe: Option<super::probe::Anchors>,
         matches_terminator: bool,
     },
     Regex {
@@ -260,7 +288,11 @@ impl Matcher {
                     ),
                 },
             };
-            return Ok(Engine::Literals { matcher, matches_terminator });
+            return Ok(Engine::Literals {
+                matcher,
+                count_probe: super::probe::Anchors::dictionary(patterns),
+                matches_terminator,
+            });
         }
         let mut expression = patterns
             .iter()
@@ -887,7 +919,8 @@ pub(super) fn scan_literal_runs(
     scan_lines::<false, false, true, false, _>(
         reader,
         |reader, sparse| {
-            let (chunk, may_match) = reader.fill_prefiltered_buf(anchor.filter(|_| sparse))?;
+            let (chunk, may_match) = reader
+                .fill_prefiltered_buf(anchor.filter(|_| sparse).map(super::probe::Anchors::One))?;
             // After a chunk without matches, choose a required literal byte
             // absent from a bounded sample. Every rejected chunk still gets
             // checked for NUL, and a false positive uses the full matcher.
@@ -948,7 +981,13 @@ pub(super) fn scan_count(
             prefixes: Some(LiteralFinder::Single(finder)),
             record_local_count: true,
             ..
-        } => finder.needle().first().copied().filter(u8::is_ascii_uppercase),
+        } => finder
+            .needle()
+            .first()
+            .copied()
+            .filter(u8::is_ascii_uppercase)
+            .map(super::probe::Anchors::One),
+        Engine::Literals { count_probe, .. } => *count_probe,
         _ => None,
     };
     let mut stats = ScanStats::default();
@@ -963,7 +1002,7 @@ pub(super) fn scan_count(
         }
         if options.skip_binary {
             let nul = match anchor {
-                Some(anchor) => match super::probe::nul_or_anchor(anchor, bytes) {
+                Some(anchor) => match anchor.first(bytes) {
                     Some(first) if bytes[first] == 0 => Some(first),
                     Some(first) => {
                         let rest = first + 1;
@@ -1574,6 +1613,22 @@ mod prefix_tests {
     }
 
     #[test]
+    fn shared_prefix_suffix_widths_keep_binary_keys_distinct() {
+        for width in [2, 15, 16, 17, 48] {
+            let patterns: Vec<_> = (0..64)
+                .map(|i| format!("prefix__{}{}", char::from(i + 32), "\0".repeat(width - 1)))
+                .collect();
+            let dictionary = PrefixDictionary::new(&patterns).unwrap();
+            assert_eq!(matches!(dictionary.suffixes, Suffixes::Inline(_)), width <= 16);
+            let mut input = patterns[0].as_bytes().to_vec();
+            *input.last_mut().unwrap() = 1;
+            assert!(dictionary.find(&input, 0).is_none());
+            input.extend_from_slice(patterns[63].as_bytes());
+            assert_eq!(dictionary.find(&input, 0), Some(input.len() / 2..input.len()));
+        }
+    }
+
+    #[test]
     fn long_or_periodic_patterns_keep_automaton_search() {
         for prefix in ["abcdefgh".repeat(10), "a".repeat(24)] {
             let patterns: Vec<String> =
@@ -1675,6 +1730,41 @@ mod prefix_tests {
         use crate::search::input::{BinaryReader, BinaryRecords};
 
         BinaryReader::new(reader, BinaryRecords::AsText, offset)
+    }
+
+    #[test]
+    fn fused_count_dictionary_keeps_split_unicode_and_later_alternatives() {
+        use crate::search::input::{BinaryReader, BinaryRecords};
+        use std::cell::Cell;
+        let block = 16384;
+        for last in ["More", "caféine", "lowercase", "Zeta"] {
+            let patterns = ["Marker", "café", last].map(str::to_owned);
+            let matcher = Matcher::compile(&patterns, &PatternOptions::default()).unwrap();
+            for nul in [b'\n', 0] {
+                let mut bytes = b"x\n".repeat(block);
+                bytes.extend_from_slice(&vec![b'x'; block - 4]);
+                bytes.extend_from_slice("café".as_bytes());
+                bytes.push(nul);
+                bytes.extend_from_slice(last.as_bytes());
+                bytes.extend_from_slice(b"\nMarker");
+                let input = |cell| {
+                    BinaryReader::new(
+                        BufReader::with_capacity(block, bytes.as_slice()),
+                        BinaryRecords::SplitAtNul,
+                        cell,
+                    )
+                };
+                let a = Cell::new(None);
+                let b = Cell::new(None);
+                let opts = ScanOptions::default();
+                let expected = scan_selection(input(&a), &matcher, &opts, false, |_| {
+                    Ok(ControlFlow::Continue(()))
+                })
+                .unwrap();
+                assert_eq!(scan_count(input(&b), &matcher, &opts).unwrap(), expected);
+                assert_eq!(a.get(), b.get());
+            }
+        }
     }
 
     #[test]
