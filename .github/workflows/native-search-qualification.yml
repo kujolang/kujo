@@ -102,6 +102,12 @@ jobs:
         if: matrix.platform == 'linux-x64'
         run: cargo +1.96.0 test --locked --features search-rg,search-pcre2 --lib spool_record_copies_match_across_widths_and_spill_boundary
 
+      - name: Check record boundaries, literal counts and root spelling
+        if: matrix.platform == 'linux-x64'
+        run: |
+          cargo +1.96.0 test --locked --features search-rg,search-pcre2 --lib -- \
+            redirected_records_fill_blocks record_parts_preserve_stdout fused_count_ preserve_root_spelling
+
       - name: Verify an append between staging and EOF dispatch
         if: env.SEARCH_WORKER_EOF == '1'
         run: cargo +1.96.0 test --locked --features search-rg,search-pcre2,search-worker-eof --lib append_after_staging_replaces_tentative_unterminated_match
@@ -138,7 +144,7 @@ jobs:
         shell: bash
         if: matrix.platform == 'linux-x64'
         run: |
-          baseline=144e0554a7b02a94a2b27485401f8be982c7d30c
+          baseline=56513362b07259870d0d8adda59c29ebdced5751
           before="$RUNNER_TEMP/kujo-search-before"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/kujo-search-release"
           git fetch --no-tags --depth 1 origin "$baseline"
