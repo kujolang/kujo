@@ -235,15 +235,13 @@ impl<'a> AutoFileReader<'a> {
     }
 
     pub(super) fn read_at(file: &File, buffer: &mut [u8], offset: u64) -> io::Result<usize> {
-        use std::os::unix::fs::FileExt;
-
         loop {
             if termination_status().is_some() {
                 return Err(io::Error::other("search interrupted"));
             }
-            match file.read_at(buffer, offset) {
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-                result => return result,
+            match rustix::io::pread(file, &mut *buffer, offset) {
+                Err(rustix::io::Errno::INTR) => continue,
+                result => return result.map_err(io::Error::from),
             }
         }
     }
@@ -561,8 +559,6 @@ impl NativeCompression {
     }
 
     fn decode(&self, codec: &Codec, file: &File, length: u64) -> io::Result<Option<Vec<u8>>> {
-        use std::os::unix::fs::FileExt;
-
         const MAX_OUTPUT: usize = 1024 * 1024;
         if !self.enabled || length == 0 || length > MAX_COMPRESSED_INPUT as u64 {
             return Ok(None);
@@ -585,15 +581,12 @@ impl NativeCompression {
             let scratch = scratch.get_or_insert_with(CompressionBuffers::new);
             let mut used = 0;
             loop {
-                if termination_status().is_some() {
-                    return None;
+                let count =
+                    AutoFileReader::read_at(file, &mut scratch.input[used..], used as u64).ok()?;
+                if count == 0 {
+                    break;
                 }
-                match file.read_at(&mut scratch.input[used..], used as u64) {
-                    Ok(0) => break,
-                    Ok(count) => used += count,
-                    Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
-                    Err(_) => return None,
-                }
+                used += count;
                 if used == scratch.input.len() {
                     if used > MAX_COMPRESSED_INPUT {
                         return None;
