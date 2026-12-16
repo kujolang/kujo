@@ -335,46 +335,6 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &'static str) -> Exit
     ExitCode::from(cli_status(args, name))
 }
 
-/// Ask Linux to overlap executable page reads with CLI setup. Only the
-/// main binary's executable load segment is eligible. The large read-only
-/// language image lives in a different segment.
-#[cfg(kujo_deferred_cli)]
-fn prefetch_native_code() {
-    unsafe extern "C" fn advise(
-        info: *mut libc::dl_phdr_info,
-        _: usize,
-        _: *mut libc::c_void,
-    ) -> libc::c_int {
-        // SAFETY: glibc supplies the main executable first and keeps its
-        // program header table valid for the duration of the callback.
-        let info = unsafe { &*info };
-        if info.dlpi_phnum == 0 {
-            return 1;
-        }
-        let headers =
-            unsafe { std::slice::from_raw_parts(info.dlpi_phdr, usize::from(info.dlpi_phnum)) };
-        let page = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
-        if page <= 0 {
-            return 1;
-        }
-        let page = page as usize;
-        for header in headers {
-            if header.p_type != libc::PT_LOAD || header.p_flags & libc::PF_X == 0 {
-                continue;
-            }
-            let start = info.dlpi_addr as usize + header.p_vaddr as usize;
-            let aligned = start - start % page;
-            let len = (header.p_filesz as usize + start - aligned).min(4 * 1024 * 1024);
-            // SAFETY: this is an advisory read of the mapped executable,
-            // with no changes to page protections or application data.
-            unsafe { libc::madvise(aligned as *mut _, len, libc::MADV_WILLNEED) };
-        }
-        1
-    }
-    // SAFETY: the callback uses only the supplied header table, synchronously.
-    unsafe { libc::dl_iterate_phdr(Some(advise), std::ptr::null_mut()) };
-}
-
 /// Run Find with process arguments already positioned after the command name.
 /// `skipped` is the number of consumed arguments, including the executable.
 pub fn cli_from_process_args(
@@ -387,8 +347,6 @@ pub fn cli_from_process_args(
     if first.as_deref().is_some_and(is_version) && args.peek().is_none() {
         return ExitCode::from(print_version(name));
     }
-    #[cfg(kujo_deferred_cli)]
-    prefetch_native_code();
     // The lean parser can take ownership. Only the canonical fallback
     // needs to read the process arguments again.
     let status = if let Some(parsed) = parse_simple_args(first.into_iter().chain(args)) {
