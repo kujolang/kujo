@@ -2410,3 +2410,15 @@ diagnostic path. A separate deterministic differential probe compared
 newlines and invalid UTF-8 bytes. All 240 comparisons matched. These
 isolated measurements have their own fixture and exclude the Blood gate.
 [Probe data and scripts](evidence/ordinary-runtime/discovery-locality/linux-ignore-probes.tar.gz).
+
+The [first hosted run](https://github.com/kujolang/kujo/actions/runs/49805463221)
+measured `c327b0c1` against `87e28635`. Both candidates matched all 336
+outputs and won all eight million-entry cases each. Integrated and
+standalone totals fell to 110 and 120 wins against Blood, compared with
+115 and 131 in the paired baseline. On the one-worker source-tree cold
+first match, the integrated median rose from 9.454 to 13.835 ms. The
+linker grouped 352,156 bytes in the executable discovery section. The
+trial did not establish a cold startup gain, so the final walker-only
+candidate restores the original linker layout.
+[Full results](evidence/ordinary-runtime/discovery-locality/layout-scores.md).
+[Raw evidence](evidence/ordinary-runtime/discovery-locality/layout.tar.gz).
