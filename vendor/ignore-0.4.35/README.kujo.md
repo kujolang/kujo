@@ -46,3 +46,9 @@ The serial Linux search walker can resume a rule-free subtree through
 `build_descendants`. This continuation reserves the caller's open directory
 budget, skips the boundary entry, and disables following links at that
 boundary. Ordinary explicit roots retain their original behavior.
+
+`DirectoryRules` exposes the existing parent, child and path matchers for
+external no-follow directory enumeration. A bounded preview is usable only
+when the listing is complete and unambiguous. Descendant continuation
+inherits the current stack without reloading ancestors or changing the base
+for anchored rules. Kujo's search tests cover the continuation boundary.

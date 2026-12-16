@@ -23,6 +23,40 @@ use crate::{
     types::Types,
 };
 
+/// The ignore stack for an external, no-follow directory enumerator.
+/// File metadata, hidden names and traversal limits remain with the caller.
+#[derive(Clone, Debug)]
+pub struct DirectoryRules(Ignore);
+
+impl DirectoryRules {
+    /// Descend using a complete preview when available. Incomplete listings
+    /// and names with ambiguous case folding require normal file probes.
+    pub fn child(
+        &self, path: &Path, names: Option<&[&OsStr]>, reuse: bool,
+    ) -> (Self, Option<Error>) {
+        let (rules, error) = match names {
+            Some(names) if self.0.can_use_entry_names(names) =>
+                self.0.add_child_with_entry_names(path, names.iter().copied(), reuse),
+            _ => self.0.add_child(path),
+        };
+        (Self(rules), error)
+    }
+
+    /// Apply precedence and hidden-name filtering as in matched_dir_entry.
+    pub fn skips(&self, path: &Path, is_dir: bool, hidden: bool) -> bool {
+        let decision = self.0.matched(path, is_dir);
+        decision.is_ignore() || (decision.is_none() && hidden)
+    }
+
+    /// Continue a walk below this directory without rediscovering ancestors.
+    pub fn descendants(&self, builder: &WalkBuilder, max_open: usize) -> Walk {
+        let mut walk = builder.build_descendants(max_open);
+        walk.ig_root = self.0.clone();
+        walk.ig = self.0.clone();
+        walk
+    }
+}
+
 /// A directory entry with a possible error attached.
 ///
 /// The error typically refers to a problem parsing ignore files in a
@@ -611,6 +645,12 @@ impl WalkBuilder {
             builder.add(path);
         }
         builder
+    }
+
+    /// Resolve parent rules once for an externally enumerated root.
+    pub fn directory_rules(&self, root: &Path) -> (DirectoryRules, Option<Error>) {
+        let (rules, error) = self.build_ignore(false).add_parents(root);
+        (DirectoryRules(rules), error)
     }
 
     /// Build a new `Walk` iterator.
@@ -1275,7 +1315,7 @@ impl Iterator for Walk {
                             debug_assert!(self.matcher_depths.is_empty());
                             // A rule-free walk keeps its root matcher for
                             // explicit ignores, overrides and file types.
-                            if self.track_directory_rules {
+                            if self.track_directory_rules && self.ig_root.is_root() {
                                 if path.is_dir() {
                                     let (ig, err) = self.ig_root.add_parents(path);
                                     self.ig = ig;
