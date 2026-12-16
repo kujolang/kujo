@@ -58,7 +58,7 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &str) -> ExitCode {
         regular = stdout_is_regular(&stdout);
         regular
     });
-    let mut out = CliBuffer(BufWriter::with_capacity(capacity, SearchStdout { stdout, regular }));
+    let mut out = BufWriter::with_capacity(capacity, SearchStdout { stdout, regular });
     let result = run(config, name, terminal, &mut out);
     if let Some(status) = input::termination_status() {
         return ExitCode::from(status);
@@ -1923,55 +1923,6 @@ fn write_record_parts<const N: usize>(
     Ok(())
 }
 
-struct CliBuffer(BufWriter<SearchStdout>);
-
-impl Write for CliBuffer {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.0.write(bytes)
-    }
-
-    fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
-        self.0.write_all(bytes)
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        self.0.flush()
-    }
-}
-
-impl RecordWrite for CliBuffer {
-    fn write_record_sized<const N: usize>(
-        &mut self,
-        parts: [&[u8]; N],
-        length: usize,
-    ) -> io::Result<()> {
-        let out = &mut self.0;
-        if out.get_ref().regular && length > out.capacity() - out.buffer().len() {
-            return pack_file_boundary(out, parts);
-        }
-        out.write_record_sized(parts, length)
-    }
-}
-
-// Complete the block instead of flushing a short prefix or line. Keep
-// pipes on their original record boundaries for broken-pipe handling.
-#[cold]
-fn pack_file_boundary<W: Write, const N: usize>(
-    out: &mut BufWriter<W>,
-    parts: [&[u8]; N],
-) -> io::Result<()> {
-    for part in parts {
-        let remaining = out.capacity() - out.buffer().len();
-        if part.len() > remaining && remaining != 0 {
-            out.write_all(&part[..remaining])?;
-            out.write_all(&part[remaining..])?;
-        } else {
-            out.write_all(part)?;
-        }
-    }
-    Ok(())
-}
-
 impl<W: Write> RecordWrite for BufWriter<W> {
     fn write_record_sized<const N: usize>(
         &mut self,
@@ -2798,26 +2749,6 @@ mod tests {
             output_capacity(&listing, false, || panic!("filename listing")),
             OUTPUT_BUFFER_CAPACITY
         );
-    }
-
-    #[test]
-    fn redirected_records_fill_blocks_without_losing_bytes() {
-        for capacity in 1..32 {
-            for pending in 0..capacity {
-                let mut out = BufWriter::with_capacity(capacity, Vec::new());
-                let mut expected = vec![b'x'; pending];
-                out.write_all(&expected).unwrap();
-                for line in [b"short".as_slice(), &[], &[b'y'; 100], b"end"] {
-                    let parts = [b"src:42:".as_slice(), line, b"\n"];
-                    pack_file_boundary(&mut out, parts).unwrap();
-                    expected.extend(parts.concat());
-                    if capacity >= 8 && line == b"short" {
-                        assert_eq!(out.get_ref().len() % capacity, 0);
-                    }
-                }
-                assert_eq!(out.into_inner().unwrap(), expected);
-            }
-        }
     }
 
     #[test]
