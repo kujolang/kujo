@@ -1309,6 +1309,10 @@ mod tests {
             "**/.output-*",
             "video-*/snapshots",
             "**/source-?",
+            "**/*.py[cod]",
+            "**/a*b*c",
+            "**/a*b*",
+            "**/a*[!0-9]",
             "artifacts/walkthrough*",
         ];
         let paths = [
@@ -1318,6 +1322,13 @@ mod tests {
             "deep/.output-metadata",
             "video-foo/snapshots",
             "deep/source-a",
+            "nested/main.pyc",
+            "nested/main.py",
+            "abc",
+            "ab",
+            "a1",
+            "a/",
+            "",
             "unrelated",
         ];
         for literal_separator in [false, true] {
