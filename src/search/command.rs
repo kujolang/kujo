@@ -24,7 +24,8 @@ use super::scan::{
     ScanOptions, ScanStats,
 };
 use super::walk::{
-    type_definitions, walk_parallel, walk_with_preview, SearchFile, WalkDiagnostic, WalkOptions,
+    type_definitions, walk_parallel, walk_with_preview, SearchFile, TreeTask, WalkDiagnostic,
+    WalkOptions,
 };
 use super::Context;
 use super::{
@@ -81,7 +82,7 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &str) -> ExitCode {
 }
 
 fn output_capacity(config: &Config, terminal: bool, is_regular: impl FnOnce() -> bool) -> usize {
-    const PREFIXED_FILE_BUFFER_CAPACITY: usize = 256 * 1024;
+    const PREFIXED_FILE_BUFFER_CAPACITY: usize = 512 * 1024;
 
     if line_buffered(config, terminal) {
         0
@@ -391,24 +392,8 @@ fn run(
     #[cfg(target_os = "linux")]
     if let [root] = config.roots.as_slice() {
         if threads == 1
-            && config.action == Action::Search
-            && root.is_absolute()
             && single_root_type.is_some_and(|kind| kind.is_dir())
-            && config.no_ignore
-            && config.sort.is_none()
-            && !config.quiet
-            && !config.stats
-            && !format.line_buffered
-            && !walk_options.follow
-            && !walk_options.one_file_system
-            && walk_options.max_depth.is_none()
-            && walk_options.max_filesize.is_none()
-            && walk_options.type_changes.is_empty()
-            && (!walk_options.ignore_explicit_files || walk_options.ignore_files.is_empty())
-            && !debug
-            && (search.literal_listing.is_some() || search.line_count.is_some())
-            && std::env::var_os("KUJO_EXPERIMENT_RAW_DIRECTORY_WALK")
-                .is_none_or(|value| value != "0")
+            && search.directory_reader(&walk_options)
         {
             let mut file = SearchFile { path: root.clone(), explicit: false, stdin: false };
             let mut totals = Outcome::default();
@@ -657,6 +642,35 @@ impl<W: Write> TreePublisher<'_, W> {
         self.output.error |= report.error;
     }
 
+    fn record(
+        &mut self,
+        file: &SearchFile,
+        config: &Config,
+        write: impl FnOnce(&mut Vec<u8>) -> io::Result<Outcome>,
+    ) -> WalkState {
+        let bytes = &mut self.output.bytes;
+        let start = bytes.len();
+        let outcome = write(bytes);
+        match outcome {
+            Ok(report) => {
+                if !report.printed {
+                    bytes.truncate(start);
+                }
+                self.report(report);
+                if self.output.bytes.len() >= TREE_OUTPUT_BATCH {
+                    return self.flush();
+                }
+                WalkState::Continue
+            }
+            Err(error) => {
+                bytes.truncate(start);
+                self.sink.publish(|shared| {
+                    integrate(file, config, Err(error), &mut shared.totals).map(|_| ())
+                })
+            }
+        }
+    }
+
     fn publish_file(&mut self, spool: &mut FileOutput, limit: usize) -> WalkState {
         if let FileOutput::Memory { bytes, .. } = spool {
             if bytes.len() < TREE_OUTPUT_BATCH {
@@ -730,10 +744,22 @@ fn search_parallel_tree(
     let output = &sink;
     #[cfg(all(target_os = "linux", feature = "search-worker-eof"))]
     let batch_eof = worker_eof::enabled(search);
+    #[cfg(all(target_os = "linux", not(feature = "search-worker-eof")))]
+    let batch_eof = false;
+    #[cfg(target_os = "linux")]
+    let split_directories = !batch_eof
+        && config.no_ignore
+        && walk_options.globs.is_empty()
+        && search.directory_reader(walk_options)
+        && super::raw_walk::wide_root(&config.roots[0], threads, walk_options.hidden);
+    #[cfg(target_os = "linux")]
+    let stdout = split_directories.then(super::raw_walk::stdout_stat).flatten();
     let walked = walk_parallel(
         &config.roots,
         walk_options,
         threads,
+        #[cfg(target_os = "linux")]
+        split_directories,
         || output.is_stopped(),
         || {
             let mut publisher = TreePublisher { sink: output, output: TreeOutput::default() };
@@ -742,7 +768,43 @@ fn search_parallel_tree(
             let mut eof = batch_eof.then(|| worker_eof::Batch::new(search, output, memory_limit));
             move |result| {
                 let mut file = match result {
-                    Ok(file) => file,
+                    Ok(TreeTask::File(file)) => file,
+                    #[cfg(target_os = "linux")]
+                    Ok(TreeTask::Subtree(mut dir)) => {
+                        let result = super::raw_walk::visit_subtree(
+                            &mut dir,
+                            walk_options,
+                            stdout.as_ref(),
+                            &|| output.is_stopped(),
+                            |entry| {
+                                use std::ops::ControlFlow;
+                                if output.is_stopped() {
+                                    return Ok(ControlFlow::Break(()));
+                                }
+                                let state = match entry {
+                                    Ok((file, input)) => publisher.record(file, config, |bytes| {
+                                        search.scan_open_file(file, input?, bytes)
+                                    }),
+                                    Err(error) => output.publish(|shared| {
+                                        record_walk_error(config, error, &mut shared.totals);
+                                        Ok(())
+                                    }),
+                                };
+                                Ok(if state == WalkState::Quit {
+                                    ControlFlow::Break(())
+                                } else {
+                                    ControlFlow::Continue(())
+                                })
+                            },
+                        );
+                        return match result {
+                            Ok(state) if state.is_break() => WalkState::Quit,
+                            Ok(_) => WalkState::Continue,
+                            Err(error) => output.publish(|shared| {
+                                integrate(&dir, config, Err(error), &mut shared.totals).map(|_| ())
+                            }),
+                        };
+                    }
                     Err(error) => {
                         return output.publish(|shared| {
                             record_walk_error(config, error, &mut shared.totals);
@@ -778,35 +840,17 @@ fn search_parallel_tree(
                     spool.clear(memory_limit);
                     return WalkState::Continue;
                 }
-                let bytes = &mut publisher.output.bytes;
-                let start = bytes.len();
-                let outcome = if config.action == Action::Files {
-                    write_path(bytes, &file, config, search.format.color).map(|()| Outcome {
-                        found: true,
-                        printed: true,
-                        ..Outcome::default()
-                    })
-                } else {
-                    search.file(&file, bytes)
-                };
-                match outcome {
-                    Ok(report) => {
-                        if !report.printed {
-                            bytes.truncate(start);
-                        }
-                        publisher.report(report);
-                        if publisher.output.bytes.len() >= TREE_OUTPUT_BATCH {
-                            return publisher.flush();
-                        }
-                        WalkState::Continue
-                    }
-                    Err(error) => {
-                        bytes.truncate(start);
-                        output.publish(|shared| {
-                            integrate(&file, config, Err(error), &mut shared.totals).map(|_| ())
+                publisher.record(&file, config, |bytes| {
+                    if config.action == Action::Files {
+                        write_path(bytes, &file, config, search.format.color).map(|()| Outcome {
+                            found: true,
+                            printed: true,
+                            ..Outcome::default()
                         })
+                    } else {
+                        search.file(&file, bytes)
                     }
-                }
+                })
             }
         },
     );
@@ -1177,6 +1221,27 @@ impl<'a> SearchPlan<'a> {
             #[cfg(unix)]
             line_count,
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    fn directory_reader(&self, walk_options: &WalkOptions) -> bool {
+        let config = self.config;
+        config.action == Action::Search
+            && self.config.roots[0].is_absolute()
+            && config.sort.is_none()
+            && !config.quiet
+            && !config.stats
+            && !self.format.line_buffered
+            && !walk_options.follow
+            && !walk_options.one_file_system
+            && walk_options.max_depth.is_none()
+            && walk_options.max_filesize.is_none()
+            && walk_options.type_changes.is_empty()
+            && (!walk_options.ignore_explicit_files || walk_options.ignore_files.is_empty())
+            && !log::log_enabled!(log::Level::Debug)
+            && (self.literal_listing.is_some() || self.line_count.is_some())
+            && std::env::var_os("KUJO_EXPERIMENT_RAW_DIRECTORY_WALK")
+                .is_none_or(|value| value != "0")
     }
 
     fn file(&self, file: &SearchFile, out: &mut impl RecordWrite) -> io::Result<Outcome> {
@@ -2756,7 +2821,7 @@ mod tests {
     #[test]
     fn larger_stdout_buffer_requires_prefixed_regular_file_output() {
         let config = Config { line_number: Some(true), ..Config::default() };
-        assert_eq!(output_capacity(&config, false, || true), 256 * 1024);
+        assert_eq!(output_capacity(&config, false, || true), 512 * 1024);
         assert_eq!(output_capacity(&config, false, || false), OUTPUT_BUFFER_CAPACITY);
         assert_eq!(output_capacity(&config, true, || panic!("line-buffered")), 0);
         let plain = Config::default();

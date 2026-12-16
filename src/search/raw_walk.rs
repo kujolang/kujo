@@ -1,5 +1,6 @@
-//! Streaming Linux traversal for the rule-free serial search.
-use ignore::overrides::Override;
+//! Bounded Linux traversal for prepared literal searches.
+use ignore::{overrides::Override, DirectoryRules};
+use std::ffi::{CStr, OsStr};
 use std::fs::File;
 use std::io;
 use std::mem::MaybeUninit;
@@ -20,22 +21,92 @@ pub(super) fn visit(
     options: &WalkOptions,
     mut callback: impl FnMut(Entry<'_>) -> io::Result<Visit>,
 ) -> io::Result<()> {
-    let cwd = std::env::current_dir()
-        .map_err(|error| io::Error::other(format!("cannot get current directory: {error}")))?;
-    let overrides = prepare_overrides(&cwd, options).map_err(io::Error::other)?;
-    let stdout = fstat(io::stdout())
-        .ok()
-        .filter(|stat| FileType::from_raw_mode(stat.st_mode) == FileType::RegularFile);
-    let _ = descend(file, options, overrides.as_ref(), stdout.as_ref(), 0, &mut callback)?;
+    let (overrides, parents) = if options.ignore && (options.ignore_dot || options.ignore_vcs) {
+        let (builder, diagnostics) =
+            prepare_walk(std::slice::from_ref(&file.path), options).map_err(io::Error::other)?;
+        for error in diagnostics {
+            if callback(Err(error))?.is_break() {
+                return Ok(());
+            }
+        }
+        let (rules, error) = builder.directory_rules(&file.path);
+        if let Some(error) = error {
+            if callback(Err(WalkDiagnostic::traversal_error(error, false)))?.is_break() {
+                return Ok(());
+            }
+        }
+        (None, Some(rules))
+    } else {
+        let cwd = std::env::current_dir()
+            .map_err(|error| io::Error::other(format!("cannot get current directory: {error}")))?;
+        (prepare_overrides(&cwd, options).map_err(io::Error::other)?, None)
+    };
+    let stdout = stdout_stat();
+    let _ = descend(
+        file,
+        options,
+        overrides.as_ref(),
+        parents.as_ref(),
+        stdout.as_ref(),
+        0,
+        &|| false,
+        &mut callback,
+    )?;
     Ok(())
 }
 
+pub(super) fn stdout_stat() -> Option<Stat> {
+    fstat(io::stdout())
+        .ok()
+        .filter(|stat| FileType::from_raw_mode(stat.st_mode) == FileType::RegularFile)
+}
+
+// A directory job keeps the descriptor with the worker enumerating it.
+// Require enough independent subtrees to keep file-heavy flat roots on
+// the ordinary work-stealing path. This sample never selects files.
+pub(super) fn wide_root(root: &Path, threads: usize, hidden: bool) -> bool {
+    let Ok(entries) = std::fs::read_dir(root) else { return false };
+    entries
+        .take(64)
+        .flatten()
+        .filter(|entry| {
+            entry.file_type().is_ok_and(|kind| kind.is_dir())
+                && (hidden || !entry.file_name().as_bytes().starts_with(b"."))
+        })
+        .take(threads * 2)
+        .count()
+        == threads * 2
+}
+
+pub(super) fn visit_subtree(
+    file: &mut SearchFile,
+    options: &WalkOptions,
+    stdout: Option<&Stat>,
+    stopped: &impl Fn() -> bool,
+    mut callback: impl FnMut(Entry<'_>) -> io::Result<Visit>,
+) -> io::Result<Visit> {
+    descend(file, options, None, None, stdout, 1, stopped, &mut callback)
+}
+
+fn report_rule_error(
+    error: Option<ignore::Error>,
+    callback: &mut impl FnMut(Entry<'_>) -> io::Result<Visit>,
+) -> io::Result<Visit> {
+    match error {
+        None => Ok(ControlFlow::Continue(())),
+        Some(error) => callback(Err(WalkDiagnostic { message: error.to_string(), ignore: true })),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn descend(
     file: &mut SearchFile,
     options: &WalkOptions,
     overrides: Option<&Override>,
+    parents: Option<&DirectoryRules>,
     stdout: Option<&Stat>,
     depth: usize,
+    stopped: &impl Fn() -> bool,
     callback: &mut impl FnMut(Entry<'_>) -> io::Result<Visit>,
 ) -> io::Result<Visit> {
     if depth == 4 {
@@ -48,9 +119,30 @@ fn descend(
                 return Ok(ControlFlow::Break(()));
             }
         }
-        for entry in builder.build_descendants(6) {
-            if termination_status().is_some() {
+        let walk = if let Some(parents) = parents {
+            // Do not load ignore files through a replacement link at the
+            // continuation boundary.
+            match file.path.symlink_metadata() {
+                Ok(info) if info.is_dir() => {}
+                Ok(_) => return Ok(ControlFlow::Continue(())),
+                Err(error) => return callback(Err(directory_error(&file.path, error, false))),
+            }
+            let (rules, error) = parents.child(&file.path, None, false);
+            if report_rule_error(error, callback)?.is_break() {
                 return Ok(ControlFlow::Break(()));
+            }
+            rules.descendants(&builder, 6)
+        } else {
+            builder.build_descendants(6)
+        };
+        for entry in walk {
+            if stopped() || termination_status().is_some() {
+                return Ok(ControlFlow::Break(()));
+            }
+            if let Ok(entry) = &entry {
+                if report_rule_error(entry.error().cloned(), callback)?.is_break() {
+                    return Ok(ControlFlow::Break(()));
+                }
             }
             let state = match entry {
                 Ok(entry) if entry.file_type().is_some_and(|kind| kind.is_file()) => {
@@ -59,7 +151,9 @@ fn descend(
                     visit_file(&entry, stdout, CWD, entry.path.as_path(), callback)?
                 }
                 Ok(_) => continue,
-                Err(error) => callback(Err(WalkDiagnostic::traversal_error(error, false)))?,
+                Err(error) => {
+                    callback(Err(WalkDiagnostic::traversal_error(error, options.terse_io_errors)))?
+                }
             };
             if state.is_break() {
                 return Ok(state);
@@ -75,27 +169,100 @@ fn descend(
         Mode::empty(),
     ) {
         Ok(descriptor) => descriptor,
-        Err(error) => return callback(Err(directory_error(&file.path, error.into()))),
+        Err(error) => {
+            return callback(Err(directory_error(
+                &file.path,
+                error.into(),
+                options.terse_io_errors,
+            )))
+        }
     };
     let mut buffer = [MaybeUninit::uninit(); 4096];
     let mut directory = RawDir::new(&descriptor, &mut buffer);
-    while let Some(entry) = directory.next() {
-        if termination_status().is_some() {
+    // Keep at most 64 names in one packed allocation. Even when the
+    // preview is incomplete, replay each consumed entry exactly once.
+    let mut packed = Vec::new();
+    let mut preview = Vec::new();
+    let mut complete = false;
+    let mut listing_error = None;
+    let rules = if let Some(parents) = parents {
+        packed.reserve(1024);
+        preview.reserve(64);
+        while preview.len() < 64 {
+            match directory.next() {
+                None => {
+                    complete = true;
+                    break;
+                }
+                Some(Err(rustix::io::Errno::INTR)) => continue,
+                Some(Err(error)) => {
+                    listing_error = Some(error);
+                    break;
+                }
+                Some(Ok(entry)) => {
+                    let name = entry.file_name();
+                    if matches!(name.to_bytes(), b"." | b"..") {
+                        continue;
+                    }
+                    let start = packed.len();
+                    packed.extend_from_slice(name.to_bytes_with_nul());
+                    preview.push((start..packed.len(), entry.file_type()));
+                }
+            }
+        }
+        let mut names = [OsStr::new(""); 64];
+        for (slot, (range, _)) in names.iter_mut().zip(&preview) {
+            *slot = OsStr::from_bytes(&packed[range.start..range.end - 1]);
+        }
+        let (rules, error) =
+            parents.child(&file.path, complete.then_some(&names[..preview.len()]), depth != 0);
+        if report_rule_error(error, callback)?.is_break() {
             return Ok(ControlFlow::Break(()));
         }
-        let entry = match entry {
-            Ok(entry) => entry,
-            Err(rustix::io::Errno::INTR) => continue,
-            Err(error) => return callback(Err(directory_error(&file.path, error.into()))),
+        Some(rules)
+    } else {
+        None
+    };
+    let mut replay = preview.into_iter();
+    loop {
+        if stopped() || termination_status().is_some() {
+            return Ok(ControlFlow::Break(()));
+        }
+        let live;
+        let (leaf, kind) = if let Some((range, kind)) = replay.next() {
+            (CStr::from_bytes_with_nul(&packed[range]).expect("directory name"), kind)
+        } else if let Some(error) = listing_error.take() {
+            return callback(Err(directory_error(
+                &file.path,
+                error.into(),
+                options.terse_io_errors,
+            )));
+        } else if complete {
+            break;
+        } else {
+            match directory.next() {
+                None => break,
+                Some(Ok(entry)) => {
+                    live = entry;
+                    (live.file_name(), live.file_type())
+                }
+                Some(Err(rustix::io::Errno::INTR)) => continue,
+                Some(Err(error)) => {
+                    return callback(Err(directory_error(
+                        &file.path,
+                        error.into(),
+                        options.terse_io_errors,
+                    )))
+                }
+            }
         };
-        let name = entry.file_name().to_bytes();
+        let name = leaf.to_bytes();
         if name == b"."
             || name == b".."
-            || (overrides.is_none() && !options.hidden && name.starts_with(b"."))
+            || (rules.is_none() && overrides.is_none() && !options.hidden && name.starts_with(b"."))
         {
             continue;
         }
-        let kind = entry.file_type();
         if !matches!(kind, FileType::Directory | FileType::RegularFile | FileType::Unknown) {
             continue;
         }
@@ -109,7 +276,9 @@ fn descend(
         };
         let state = match directory {
             Ok(Some(is_dir)) => {
-                let skip = overrides.is_some_and(|rules| {
+                let skip = rules.as_ref().is_some_and(|rules| {
+                    rules.skips(&file.path, is_dir, !options.hidden && name.starts_with(b"."))
+                }) || overrides.is_some_and(|rules| {
                     let decision = rules.matched(&file.path, is_dir);
                     decision.is_ignore()
                         || (decision.is_none() && !options.hidden && name.starts_with(b"."))
@@ -117,13 +286,24 @@ fn descend(
                 if skip {
                     Ok(ControlFlow::Continue(()))
                 } else if is_dir {
-                    descend(file, options, overrides, stdout, depth + 1, callback)
+                    descend(
+                        file,
+                        options,
+                        overrides,
+                        rules.as_ref(),
+                        stdout,
+                        depth + 1,
+                        stopped,
+                        callback,
+                    )
                 } else {
-                    visit_file(file, stdout, &descriptor, entry.file_name(), callback)
+                    visit_file(file, stdout, &descriptor, leaf, callback)
                 }
             }
             Ok(None) => Ok(ControlFlow::Continue(())),
-            Err(error) => callback(Err(directory_error(&file.path, error))),
+            Err(error) => {
+                callback(Err(directory_error(&file.path, error, options.terse_io_errors)))
+            }
         };
         // PathBuf::pop normalizes trailing separators and dot components.
         // Keep the exact root spelling for every sibling and reuse storage.
@@ -166,7 +346,10 @@ fn visit_file(
     callback(Ok((file, input)))
 }
 
-fn directory_error(path: &Path, error: io::Error) -> WalkDiagnostic {
+fn directory_error(path: &Path, error: io::Error, terse: bool) -> WalkDiagnostic {
+    if terse {
+        return WalkDiagnostic { message: format!("{}: {error}", path.display()), ignore: false };
+    }
     WalkDiagnostic {
         message: format!(
             "{}: IO error for operation on {}: {error}",
@@ -232,7 +415,7 @@ fn descendants_keep_hidden_link_and_descriptor_rules() {
     assert_eq!(seen, expected);
     for replacement in ["link", "visible"] {
         file.path = parent.join(replacement);
-        assert!(descend(&mut file, &options, None, None, 4, &mut |_| {
+        assert!(descend(&mut file, &options, None, None, None, 4, &|| false, &mut |_| {
             panic!("a replacement at the fallback boundary must not be searched")
         })
         .unwrap()
@@ -280,4 +463,52 @@ fn leaf_open_pins_parent_checks_stdout_and_rejects_replaced_links() {
     })
     .unwrap();
     assert!(state.is_break());
+}
+
+#[cfg(test)]
+#[test]
+fn inherited_rules_and_diagnostics_survive_the_depth_boundary() {
+    use std::fs;
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let deep = root.join("a/b/c/d/e/f");
+    fs::create_dir_all(&deep).unwrap();
+    fs::write(root.join(".ignore"), b"*.tmp\n").unwrap();
+    fs::write(deep.join(".ignore"), b"!keep.tmp\n[z-a]\n").unwrap();
+    fs::write(deep.join("keep.tmp"), b"found").unwrap();
+    fs::write(deep.join("skip.tmp"), b"ignored").unwrap();
+    let mut file = SearchFile { path: root.to_owned(), explicit: false, stdin: false };
+    let mut files = Vec::new();
+    let mut errors = Vec::new();
+    let options = WalkOptions { ignore_parent: false, ..Default::default() };
+    visit(&mut file, &options, |entry| {
+        match entry {
+            Ok((entry, input)) => {
+                input.unwrap();
+                files.push(entry.path.clone());
+            }
+            Err(error) => errors.push(error),
+        }
+        Ok(ControlFlow::Continue(()))
+    })
+    .unwrap();
+    assert_eq!(files, [deep.join("keep.tmp")]);
+    assert_eq!(errors.len(), 1);
+    assert!(errors[0].ignore && errors[0].message.contains(".ignore"));
+    let (builder, _) = prepare_walk(&[root.to_owned()], &options).unwrap();
+    let (parents, _) = builder.directory_rules(root);
+    file.path = root.join("replacement");
+    std::os::unix::fs::symlink(&deep, &file.path).unwrap();
+    assert!(descend(
+        &mut file,
+        &options,
+        None,
+        Some(&parents),
+        None,
+        4,
+        &|| false,
+        &mut |_| panic!("a replaced directory must not expose its rules")
+    )
+    .unwrap()
+    .is_continue());
 }

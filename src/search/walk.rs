@@ -307,15 +307,22 @@ fn single_explicit_entry(
     None
 }
 
+pub(super) enum TreeTask {
+    File(SearchFile),
+    #[cfg(target_os = "linux")]
+    Subtree(SearchFile),
+}
+
 pub(super) fn walk_parallel<V>(
     roots: &[PathBuf],
     options: &WalkOptions,
     threads: usize,
+    #[cfg(target_os = "linux")] split_directories: bool,
     should_stop: impl Fn() -> bool + Sync,
     mut make_visitor: impl FnMut() -> V,
 ) -> Result<(), String>
 where
-    V: FnMut(Result<SearchFile, WalkDiagnostic>) -> WalkState + Send,
+    V: FnMut(Result<TreeTask, WalkDiagnostic>) -> WalkState + Send,
 {
     let (mut builder, diagnostics) = prepare_walk(roots, options)?;
     if !diagnostics.is_empty() {
@@ -325,6 +332,10 @@ where
                 return Ok(());
             }
         }
+    }
+    #[cfg(target_os = "linux")]
+    if split_directories {
+        builder.max_depth(Some(1));
     }
     builder.threads(threads).build_parallel().run_with_caller(|| {
         let mut visitor = make_visitor();
@@ -342,13 +353,19 @@ where
                     )));
                 }
             };
+            #[cfg(target_os = "linux")]
+            if split_directories && entry.depth() == 1 && entry.file_type().is_some_and(|ty| ty.is_dir()) {
+                return visitor(Ok(TreeTask::Subtree(SearchFile {
+                    path: entry.into_path(), explicit: false, stdin: false,
+                })));
+            }
             let (file, diagnostic) = selected_entry(entry);
             if let Some(error) = diagnostic {
                 if visitor(Err(error)) == WalkState::Quit {
                     return WalkState::Quit;
                 }
             }
-            file.map_or(WalkState::Continue, |file| visitor(Ok(file)))
+            file.map_or(WalkState::Continue, |file| visitor(Ok(TreeTask::File(file))))
         })
     });
     Ok(())
