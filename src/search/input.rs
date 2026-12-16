@@ -360,10 +360,7 @@ impl<R: BufRead> BinaryReader<'_, R> {
         self.records == BinaryRecords::SplitAtNul
     }
 
-    pub(super) fn fill_prefiltered_buf(
-        &mut self,
-        anchor: Option<super::probe::Anchors>,
-    ) -> io::Result<(&[u8], bool)> {
+    pub(super) fn fill_prefiltered_buf(&mut self, anchor: Option<u8>) -> io::Result<(&[u8], bool)> {
         if self.records == BinaryRecords::AsText {
             return Ok((self.inner.fill_buf()?, true));
         }
@@ -384,7 +381,7 @@ impl<R: BufRead> BinaryReader<'_, R> {
         let index = if let Some(anchor) = anchor
             .filter(|_| self.records == BinaryRecords::SplitAtNul && inspected.len() >= 16 * 1024)
         {
-            let Some(first) = anchor.first(inspected) else {
+            let Some(first) = super::probe::nul_or_anchor(anchor, inspected) else {
                 // There is neither a NUL to rewrite nor a possible match
                 // in a complete record wholly inside this block.
                 return Ok((slice, false));

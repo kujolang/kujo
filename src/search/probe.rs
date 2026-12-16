@@ -1,53 +1,6 @@
 //! Find the first NUL or literal anchor. Long negative spans dominate
 //! sparse counts. Keep short probes and exact position recovery in memchr.
 
-/// Every literal covered by a probe must contain at least one of its
-/// bytes. A positive probe always falls back to the full matcher.
-#[derive(Clone, Copy, Debug)]
-pub(super) enum Anchors {
-    One(u8),
-    Two(u8, u8),
-}
-
-impl Anchors {
-    pub(super) fn dictionary(patterns: &[String]) -> Option<Self> {
-        if !(2..=8).contains(&patterns.len()) {
-            return None;
-        }
-        let mut anchors = None;
-        for pattern in patterns {
-            let bytes = pattern.as_bytes();
-            if let Some(Self::Two(a, b)) = anchors {
-                if memchr::memchr2(a, b, bytes).is_none() {
-                    return None;
-                }
-                continue;
-            }
-            if let Some(Self::One(a)) = anchors {
-                if bytes.contains(&a) {
-                    continue;
-                }
-            }
-            // Prefer a sparse marker to a common ASCII word character.
-            let key = pattern.bytes().find(|b| b.is_ascii_uppercase() || !b.is_ascii())?;
-            anchors = Some(match anchors {
-                None => Self::One(key),
-                Some(Self::One(a)) => Self::Two(a, key),
-                Some(Self::Two(..)) => unreachable!(),
-            });
-        }
-        anchors
-    }
-
-    #[inline]
-    pub(super) fn first(self, bytes: &[u8]) -> Option<usize> {
-        match self {
-            Self::One(key) => nul_or_anchor(key, bytes),
-            Self::Two(a, b) => memchr::memchr3(0, a, b, bytes),
-        }
-    }
-}
-
 #[inline]
 pub(super) fn nul_or_anchor(anchor: u8, bytes: &[u8]) -> Option<usize> {
     #[cfg(target_arch = "x86_64")]

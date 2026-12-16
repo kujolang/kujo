@@ -185,7 +185,6 @@ enum Engine {
     Never,
     Literals {
         matcher: LiteralFinder,
-        count_probe: Option<super::probe::Anchors>,
         matches_terminator: bool,
     },
     Regex {
@@ -288,11 +287,7 @@ impl Matcher {
                     ),
                 },
             };
-            return Ok(Engine::Literals {
-                matcher,
-                count_probe: super::probe::Anchors::dictionary(patterns),
-                matches_terminator,
-            });
+            return Ok(Engine::Literals { matcher, matches_terminator });
         }
         let mut expression = patterns
             .iter()
@@ -919,8 +914,7 @@ pub(super) fn scan_literal_runs(
     scan_lines::<false, false, true, false, _>(
         reader,
         |reader, sparse| {
-            let (chunk, may_match) = reader
-                .fill_prefiltered_buf(anchor.filter(|_| sparse).map(super::probe::Anchors::One))?;
+            let (chunk, may_match) = reader.fill_prefiltered_buf(anchor.filter(|_| sparse))?;
             // After a chunk without matches, choose a required literal byte
             // absent from a bounded sample. Every rejected chunk still gets
             // checked for NUL, and a false positive uses the full matcher.
@@ -981,13 +975,7 @@ pub(super) fn scan_count(
             prefixes: Some(LiteralFinder::Single(finder)),
             record_local_count: true,
             ..
-        } => finder
-            .needle()
-            .first()
-            .copied()
-            .filter(u8::is_ascii_uppercase)
-            .map(super::probe::Anchors::One),
-        Engine::Literals { count_probe, .. } => *count_probe,
+        } => finder.needle().first().copied().filter(u8::is_ascii_uppercase),
         _ => None,
     };
     let mut stats = ScanStats::default();
@@ -1002,7 +990,7 @@ pub(super) fn scan_count(
         }
         if options.skip_binary {
             let nul = match anchor {
-                Some(anchor) => match anchor.first(bytes) {
+                Some(anchor) => match super::probe::nul_or_anchor(anchor, bytes) {
                     Some(first) if bytes[first] == 0 => Some(first),
                     Some(first) => {
                         let rest = first + 1;
