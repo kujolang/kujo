@@ -2380,3 +2380,13 @@ ordinary language startup regression also remains open.
 [Hosted run](https://github.com/kujolang/kujo/actions/runs/49602913128).
 [Full scorecard](evidence/ordinary-runtime/deferred-cli/bounded-scores.md).
 [Raw qualification evidence](evidence/ordinary-runtime/deferred-cli/bounded-linux-windows.tar.gz).
+
+## Linux discovery locality trial
+
+The ordinary baseline is `87e28635`, with 112/168 integrated and 137/168
+standalone wins in the preceding qualification. This trial groups startup,
+Find, traversal and I/O functions in both GNU/Linux binaries. It also
+lets the shared walker evaluate inherited basename-only ignore rules
+directly on directory records. Path-sensitive ancestor rules still use
+canonical rewriting. The existing matrix, pinned tools, cold-cache policy
+and strict per-row comparison apply.

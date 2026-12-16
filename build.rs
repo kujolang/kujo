@@ -68,6 +68,27 @@ fn main() {
     assert!(status.success(), "Kujo runtime image build failed: {status}");
     let image = dir.join(target).join("release/libkujo.so");
     assert!(image.is_file(), "Kujo runtime image is missing");
+    // Cluster startup, directory traversal and output code so filesystem
+    // readahead covers the next functions instead of unrelated codecs.
+    // Other symbol mangling schemes simply leave their sections in .text.
+    let discovery = out.join("discovery.ld");
+    std::fs::write(
+        &discovery,
+        r#"SECTIONS {
+            .kujo.discovery : {
+                *(.text.main .text._start .text.*4kujo4main* .text.*2fd4main*)
+                *(.text.*4kujo4find* .text.*6lexopt*)
+                *(.text.*6ignore4walk* .text.*6ignore3dir* .text.*6rustix*)
+                *(.text.*3std2io* .text.*3std3sys* .text.*3std4path*)
+            }
+        } INSERT BEFORE .text;
+"#,
+    )
+    .expect("write the native discovery section layout");
+    println!("cargo:rustc-link-arg-bin=kujo=-Wl,-T,{}", discovery.display());
+    if env::var_os("CARGO_FEATURE_FIND_FD").is_some() {
+        println!("cargo:rustc-link-arg-bin=fd=-Wl,-T,{}", discovery.display());
+    }
     let layout = out.join("runtime-image.ld");
     std::fs::write(
         &layout,
