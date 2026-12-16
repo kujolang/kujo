@@ -1,7 +1,7 @@
 //! Bounded backwards matching for fixed-width, end-anchored regexes.
 
 use regex_syntax::{
-    hir::{Class, ClassUnicode, HirKind, Look},
+    hir::{Class, ClassUnicode, ClassUnicodeRange, HirKind, Look},
     ParserBuilder,
 };
 
@@ -16,12 +16,70 @@ enum Atom {
 }
 
 impl Suffix {
+    // Common filename suffixes need only literal scalars and simple
+    // positive classes. Reject anything ambiguous before interpreting it
+    // and leave all other syntax and diagnostics to regex-syntax.
+    fn simple(source: &str, sensitive: bool) -> Option<Self> {
+        let body = source.strip_suffix('$').or_else(|| source.strip_suffix(r"\z"))?;
+        let anchored = body.starts_with('^');
+        let mut rest = body.strip_prefix('^').unwrap_or(body).as_bytes();
+        let mut reversed = Vec::with_capacity(rest.len());
+        while let Some((&first, tail)) = rest.split_first() {
+            let members = match first {
+                b'[' => {
+                    let end = tail.iter().position(|&byte| byte == b']')?;
+                    let members = &tail[..end];
+                    if members.is_empty() || !members.iter().all(u8::is_ascii_alphanumeric) {
+                        return None;
+                    }
+                    rest = &tail[end + 1..];
+                    members
+                }
+                b'\\' if tail.first() == Some(&b'.') => {
+                    rest = &tail[1..];
+                    b"."
+                }
+                b'_' | b'-' | b' ' | b'0'..=b'9' | b'a'..=b'z' | b'A'..=b'Z' => {
+                    rest = tail;
+                    std::slice::from_ref(&first)
+                }
+                _ => return None,
+            };
+            let mut ascii = 0u128;
+            for &byte in members {
+                ascii |= 1u128 << byte;
+                if !sensitive && byte.is_ascii_alphabetic() {
+                    ascii |= 1u128 << (byte ^ 0x20);
+                }
+            }
+            // Kelvin sign and long s are the non-ASCII simple folds of
+            // ASCII letters. Keep the existing scalar path for both.
+            let mut ranges = Vec::new();
+            if !sensitive {
+                for (byte, scalar) in [(b'k', 'K'), (b's', 'ſ')] {
+                    if ascii & (1u128 << byte) != 0 {
+                        ranges.push(ClassUnicodeRange::new(scalar, scalar));
+                    }
+                }
+            }
+            reversed.push(Atom::Scalar { ascii, class: ClassUnicode::new(ranges) });
+        }
+        if reversed.is_empty() {
+            return None;
+        }
+        reversed.reverse();
+        Some(Self { reversed, anchored })
+    }
+
     pub(super) fn compile(source: &str, sensitive: bool) -> Option<Self> {
         // Keep the extra parsing work bounded when an expression falls back
         // to the general regex engine. Only lower shapes whose matching
         // cost is linear in the length of the short suffix.
         if source.len() > 128 || !(source.ends_with('$') || source.ends_with(r"\z")) {
             return None;
+        }
+        if let Some(suffix) = Self::simple(source, sensitive) {
+            return Some(suffix);
         }
         let hir = ParserBuilder::new()
             .utf8(false)
@@ -100,6 +158,23 @@ impl Suffix {
 mod tests {
     use super::*;
     use regex::bytes::RegexBuilder;
+
+    #[test]
+    fn simple_suffixes_preserve_unicode_folds_and_reject_ambiguous_syntax() {
+        for source in [r"^a[Sk]\.txt$", r"[ks]\z", r"file-1\.RS$", r"[aZ07]_$"] {
+            for sensitive in [true, false] {
+                let suffix = Suffix::simple(source, sensitive).unwrap();
+                let regex = RegexBuilder::new(source).case_insensitive(!sensitive).build().unwrap();
+                for name in ["aK.txt", "aſ.TXT", "K", "ſ", "K", "file-1.rs", "0_", "xA_", "7_\n"]
+                {
+                    assert_eq!(suffix.matches(name.as_bytes()), regex.is_match(name.as_bytes()));
+                }
+            }
+        }
+        for source in [r"\$", r"\\z", r"[]$", r"[a-z]$", r"[a&&b]$", r"(?i)a$", r".txt$", r"é$"] {
+            assert!(Suffix::simple(source, false).is_none(), "{source}");
+        }
+    }
 
     #[test]
     fn lowered_suffixes_match_the_general_engine() {
