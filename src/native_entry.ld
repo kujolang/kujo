@@ -13,6 +13,11 @@ SECTIONS {
     *(.text.*4find8validate* .text.*CliVisitor* .text.*drop_in_place*..find..* .text.*WalkOptions*)
     *(.text.*6search4walk16prepare_walk_for* .text.*6rustix4path* .text.*WalkDiagnostic*)
     *(.text.*6ignore4walk* .text.*6ignore3dir* .text.*drop_in_place*ignore..*)
+    /* Promoting a directory queue needs the deque, epoch and thread
+       lifecycle together, including the erased worker callbacks. */
+    *(.text.*crossbeam_deque* .text.*crossbeam_epoch* .text.*3std3sys12thread_local*)
+    *(.text.*3std6thread* .text.*3std3sys6thread* .text.*std..thread..lifecycle*)
+    *(.text.*6FnOnce40call_once* .text.*5boxed3BoxD*)
     *(.text.*6memchr*memchr_raw* .text.*6memchr*6memchr3One* .text.*std_detect* .text.*xgetbv*)
     *(.text.*3std2fs* .text.*4core3ffi* .text.*4core3str7pattern* .text.*drop_in_place*hashbrown*)
     *(.text.*6ignore9gitignore* .text.*7globset* .text.*globset..* .text.*9hashbrown*)

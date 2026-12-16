@@ -2618,3 +2618,11 @@ default versus unrestricted discovery with the repository ignore file
 also identified byte search, environment and parser helpers outside the
 entry section. The second trial groups those functions as well, so its
 wall deltas measure both changes together.
+
+The second trial reduced warm default eight-worker source walks to 1.037
+and 1.004 ms. Its parallel cold source trace cached 461 executable pages
+integrated and 350 standalone. A separate translated block trace on a
+wide directory showed deque operations, epoch management, thread-local
+storage, spawn hooks and erased callbacks outside the startup region.
+The third trial groups those worker lifecycle functions without changing
+worker count or timing methodology.
