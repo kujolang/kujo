@@ -397,6 +397,36 @@ def write_external_fixtures(root):
 def additional_cases(root):
     cases, skips = [], []
     if sys.platform.startswith("linux"):
+        wide = root / ".wide-search"
+        wide.mkdir()
+        (wide / "root.txt").write_bytes(b"TODO\n")
+        (wide / ".ignore").write_text("*.tmp\n")
+        (wide / ".git").mkdir()
+        (wide / ".gitignore").write_text("*.generated\n")
+        for index in range(18):
+            child = wide / f"sub-{index}"
+            child.mkdir()
+            (child / ".ignore").write_text("!show.tmp\n")
+            for name in ("keep.txt", "show.tmp", "skip.tmp", ".hidden", "skip.generated"):
+                (child / name).write_bytes(b"TODO\nTODO")
+        many = wide / "many"
+        many.mkdir()
+        for index in range(82):
+            (many / f"file-{index}.txt").write_bytes(b"TODO\n")
+        (many / ".rgignore").write_text("file-*.txt\n!file-76.txt\n")
+        deep = wide / "a/b/c/d/e/f"
+        deep.mkdir(parents=True)
+        (deep / "skip.tmp").write_bytes(b"TODO\n")
+        (deep.parent / ".rgignore").write_text("!visible.tmp\n")
+        (deep / "visible.tmp").write_bytes(b"TODO\n")
+        cases.extend([
+            Case("serial-directory-rules", ("-j1", "-Fl", "TODO", str(wide))),
+            Case("serial-directory-rules-count", ("-j1", "-Fc", "-g*.tmp", "TODO", str(wide))),
+            Case("serial-directory-rules-no-parent", ("-j1", "-Fl", "--no-ignore-parent", "TODO", str(wide))),
+            Case("serial-directory-rules-parent", ("-j1", "-Fl", "TODO", str(wide / "sub-1"))),
+            Case("parallel-directory-list", ("-j4", "-Fl", "--no-ignore", "TODO", str(wide)), unordered_separator=b"\n"),
+            Case("parallel-directory-count", ("-j4", "-Fc", "--no-ignore", "--hidden", "TODO", str(wide)), unordered_separator=b"\n"),
+        ])
         base = root / ".serial-rule-free"
         for depth in range(12):
             parent = base.joinpath(*(["child"] * depth))
