@@ -352,35 +352,42 @@ impl<R: BufRead> BinaryReader<'_, R> {
         self.records == BinaryRecords::SplitAtNul
     }
 
-    pub(super) fn fill_prefiltered_buf(&mut self, anchor: Option<u8>) -> io::Result<(&[u8], bool)> {
+    /// The second value is a lower bound on the first possible anchor.
+    /// None rules out the anchor in this slice, not a cross-buffer match.
+    pub(super) fn fill_prefiltered_buf(
+        &mut self,
+        anchor: Option<u8>,
+    ) -> io::Result<(&[u8], Option<usize>)> {
         if self.records == BinaryRecords::AsText {
-            return Ok((self.inner.fill_buf()?, true));
+            return Ok((self.inner.fill_buf()?, Some(0)));
         }
         if self.consumed < self.buffer.len() {
-            return Ok((&self.buffer[self.consumed..], true));
+            return Ok((&self.buffer[self.consumed..], Some(0)));
         }
         self.buffer.clear();
         self.consumed = 0;
         let slice = self.inner.fill_buf()?;
         if self.records == BinaryRecords::PreserveNul && self.offset >= BUFFER_CAPACITY as u64 {
-            return Ok((slice, true));
+            return Ok((slice, Some(0)));
         }
         let inspected = if self.records == BinaryRecords::PreserveNul {
             &slice[..slice.len().min(BUFFER_CAPACITY - self.offset as usize)]
         } else {
             slice
         };
+        let mut start = 0;
         let index = if let Some(anchor) = anchor
             .filter(|_| self.records == BinaryRecords::SplitAtNul && inspected.len() >= 16 * 1024)
         {
             let Some(first) = super::probe::nul_or_anchor(anchor, inspected) else {
                 // There is neither a NUL to rewrite nor a possible match
                 // in a complete record wholly inside this block.
-                return Ok((slice, false));
+                return Ok((slice, None));
             };
             if inspected[first] == 0 {
                 Some(first)
             } else {
+                start = first;
                 let rest = first + 1;
                 memchr::memchr(0, &inspected[rest..]).map(|index| rest + index)
             }
@@ -388,16 +395,16 @@ impl<R: BufRead> BinaryReader<'_, R> {
             memchr::memchr(0, inspected)
         };
         let Some(index) = index else {
-            return Ok((slice, true));
+            return Ok((slice, Some(start)));
         };
         if self.binary_offset.get().is_none() {
             self.binary_offset.set(Some(self.offset + index as u64));
         }
         if self.records == BinaryRecords::PreserveNul {
-            return Ok((slice, true));
+            return Ok((slice, Some(0)));
         }
         self.buffer.extend(slice.iter().map(|byte| if *byte == 0 { b'\n' } else { *byte }));
-        Ok((&self.buffer, true))
+        Ok((&self.buffer, Some(0)))
     }
 }
 

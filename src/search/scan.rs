@@ -950,7 +950,7 @@ pub(super) fn scan_literal_runs(
                 }
             }
             seen_chunk = true;
-            Ok((chunk, may_match))
+            Ok((chunk, may_match.is_some()))
         },
         matcher,
         options,
@@ -1012,7 +1012,14 @@ pub(super) fn scan_count(
                 if length == 0 {
                     return Ok(stats);
                 }
-                stats.matched_lines += carry.push(finder, bytes, candidate);
+                // A pending suffix or an already counted line still needs
+                // the beginning of this block to resolve its boundary.
+                let start = if carry.suffix.is_empty() && !carry.counted {
+                    candidate.unwrap_or(length)
+                } else {
+                    0
+                };
+                stats.matched_lines += carry.push(finder, &bytes[start..], candidate.is_some());
                 stats.bytes += length as u64;
                 reader.consume(length);
             }
@@ -1020,7 +1027,7 @@ pub(super) fn scan_count(
     }
     let mut pending = Vec::new();
     loop {
-        let (mut bytes, mut may_match) = reader.fill_prefiltered_buf(anchor)?;
+        let (mut bytes, mut candidate) = reader.fill_prefiltered_buf(anchor)?;
         let length = bytes.len();
         if length == 0 {
             stats.matched_lines += u64::from(first_end(&pending).is_some());
@@ -1032,11 +1039,12 @@ pub(super) fn scan_count(
                 Some(anchor) => match super::probe::nul_or_anchor(anchor, bytes) {
                     Some(first) if bytes[first] == 0 => Some(first),
                     Some(first) => {
+                        candidate = Some(first);
                         let rest = first + 1;
                         memchr(0, &bytes[rest..]).map(|offset| rest + offset)
                     }
                     None => {
-                        may_match = false;
+                        candidate = None;
                         None
                     }
                 },
@@ -1059,7 +1067,10 @@ pub(super) fn scan_count(
             pending.clear();
             bytes = &bytes[end..];
         }
-        if !may_match && bytes.ends_with(b"\n") {
+        // Resolve the pending line before pruning. Never drop an
+        // unfinished tail, which can contain a split prefix.
+        let start = candidate.unwrap_or(length).saturating_sub(length - bytes.len());
+        if candidate.is_none() && bytes.ends_with(b"\n") {
             // The pending record was settled above. Commit only complete
             // records so an unterminated tail remains provisional at a NUL.
             stats.bytes += bytes.len() as u64;
@@ -1069,9 +1080,9 @@ pub(super) fn scan_count(
         if let Some(end) = memchr::memrchr(b'\n', bytes).map(|end| end + 1) {
             let complete = &bytes[..end];
             stats.matched_lines += match &matcher.engine {
-                _ if !may_match => 0,
+                _ if start >= complete.len() => 0,
                 Engine::Literals { matcher: LiteralFinder::Single(literal), .. } => {
-                    count_fixed_lines(literal, complete)
+                    count_fixed_lines(literal, &complete[start..])
                 }
                 _ => {
                     let mut count = 0;
@@ -1082,9 +1093,9 @@ pub(super) fn scan_count(
                             // A file with no verified matches stays on the
                             // regex engine's own prefilter. Once it hits,
                             // skip later blocks missing the required prefix.
-                            prefix.find(complete).unwrap_or(complete.len())
+                            prefix.find(&complete[start..]).map_or(complete.len(), |i| start + i)
                         }
-                        _ => 0,
+                        _ => start,
                     };
                     while cursor < complete.len() {
                         let Some(found_end) = first_end(&complete[cursor..]) else { break };
@@ -1224,7 +1235,7 @@ pub(super) fn scan_literal_existence(
         let start = if skip_binary && trailing == 0 && !partial_match {
             // No overlap to finish. One scan can reject chunks containing
             // neither a binary marker nor the start of the literal.
-            let Some(start) = memchr::memchr2(0, finder.needle()[0], bytes) else {
+            let Some(start) = super::probe::nul_or_anchor(finder.needle()[0], bytes) else {
                 let length = bytes.len();
                 reader.consume(length);
                 continue;
@@ -1903,6 +1914,45 @@ mod prefix_tests {
                 rest = &rest[n..];
             }
             assert_eq!(expected, got);
+        }
+    }
+
+    #[test]
+    fn fused_count_late_anchor_preserves_pending_line_and_offsets() {
+        use crate::search::input::{BinaryReader, BinaryRecords};
+        use std::cell::Cell;
+        const BLOCK: usize = 32768;
+        for pattern in ["Needle", "Needl[A-Za-z]+"] {
+            let matcher = Matcher::compile(&[pattern.into()], &PatternOptions::default()).unwrap();
+            for split in 0..=6 {
+                let mut data = vec![b'x'; BLOCK * 3];
+                data[BLOCK - split..BLOCK - split + 7].copy_from_slice(b"Needle\n");
+                data[BLOCK + 8191..BLOCK + 8198].copy_from_slice(b"Needle\n");
+                data[2 * BLOCK - 1] = b'N';
+                data[2 * BLOCK..2 * BLOCK + 6].copy_from_slice(b"eedle\n");
+                data[3 * BLOCK - 6..].copy_from_slice(b"Needle");
+                for skip_binary in [true, false] {
+                    let opts = ScanOptions { skip_binary, ..Default::default() };
+                    let offset = Cell::new(None);
+                    let input = || {
+                        BinaryReader::new(
+                            BufReader::with_capacity(BLOCK, data.as_slice()),
+                            if skip_binary {
+                                BinaryRecords::AsText
+                            } else {
+                                BinaryRecords::SplitAtNul
+                            },
+                            &offset,
+                        )
+                    };
+                    let expected = scan_selection(input(), &matcher, &opts, false, |_| {
+                        Ok(ControlFlow::Continue(()))
+                    })
+                    .unwrap();
+                    assert_eq!(expected.matched_lines, 4);
+                    assert_eq!(scan_count(input(), &matcher, &opts).unwrap(), expected);
+                }
+            }
         }
     }
 
