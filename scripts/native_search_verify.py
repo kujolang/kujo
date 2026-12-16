@@ -396,6 +396,21 @@ def write_external_fixtures(root):
 
 def additional_cases(root):
     cases, skips = [], []
+    lists = root / ".pattern-lists"
+    lists.mkdir()
+    keys = [f"prefix__{index:04}" for index in range(80)]
+    ordered = lists / "ordered"
+    ordered.write_bytes(("\r\n".join(keys + keys[-1:]) + "\r\n").encode())
+    inputs = lists / "data"
+    inputs.write_bytes(b"prefix__0003 prefix__0080\nprefix__0079\nother\n")
+    split = lists / "split"
+    split.write_bytes(b"x\n" * 65536 + "café\nMarker\n".encode())
+    cases.extend([
+        Case("ordered-pattern-dictionary", ("-Fo", "-f", str(ordered), str(inputs))),
+        Case("pattern-list-inversion", ("-Fo", "-f", str(ordered), "-eprefix__000", "-eother", str(inputs))),
+        Case("two-anchor-unicode-count", ("-Fc", "-eMarker", "-ecafé", str(split))),
+        Case("recursive-affix-precedence", ("--files", "--sort=path", "-gsrc/**", "-g!**/src/main.kujo", "-g**/src/main.kujo", "src")),
+    ])
     if sys.platform.startswith("linux"):
         rules = root / ".directory-only"
         for child in ("skip", "keep", "nested"):
