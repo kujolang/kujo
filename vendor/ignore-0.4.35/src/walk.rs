@@ -1698,7 +1698,11 @@ impl WalkParallel {
             .collect();
         let mut workers = workers.into_iter();
         let caller = caller_participates.then(|| {
-            workers.next().expect("traversal has at least one worker")
+            // Stack zero owns the initial root. Start it on the first
+            // spawned worker so parent rules and directory enumeration
+            // can overlap creation of the remaining workers. A one-worker
+            // walk still executes entirely on the caller.
+            workers.next_back().expect("traversal has at least one worker")
         });
         std::thread::scope(|scope| {
             let mut handles = Vec::with_capacity(workers.len());

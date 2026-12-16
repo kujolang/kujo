@@ -52,3 +52,8 @@ external no-follow directory enumeration. A bounded preview is usable only
 when the listing is complete and unambiguous. Descendant continuation
 inherits the current stack without reloading ancestors or changing the base
 for anchored rules. Kujo's search tests cover the continuation boundary.
+
+With caller participation the last worker stays on the calling thread.
+The first worker owns the initial root and can start discovery during
+thread creation. Work stealing remains enabled and may move the root.
+A single-threaded caller still creates no additional thread.
