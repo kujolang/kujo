@@ -1051,6 +1051,15 @@ fn count_fixed_lines(finder: &memmem::Finder<'_>, mut bytes: &[u8]) -> u64 {
         count += 1;
         if start <= 64 && memchr(b'\n', &bytes[..start]).is_none() {
             let needle_end = start + needle.len();
+            if bytes.len() >= 1024 {
+                let width = start + end + 1;
+                let copies = repeated_records(bytes, width);
+                if copies >= 4 {
+                    count += (copies - 1) as u64;
+                    bytes = &bytes[copies * width..];
+                    continue;
+                }
+            }
             bytes = rest;
             while same_literal_at(bytes, start, needle) {
                 let end = memchr(b'\n', bytes).expect("complete record ends in newline");
@@ -1153,6 +1162,21 @@ fn same_literal_at(bytes: &[u8], start: usize, literal: &[u8]) -> bool {
         8 => candidate[..8] == literal[..8],
         _ => candidate == literal,
     }
+}
+
+// Measure a run of identical complete records, for example a repeated
+// log message. Compare each new span against an already verified prefix.
+// A failed extension leaves all subsequent records to the normal scanner.
+fn repeated_records(bytes: &[u8], width: usize) -> usize {
+    let mut verified = width;
+    while bytes.len() - verified >= width {
+        let next = verified.min(bytes.len() - verified);
+        if bytes[..next] != bytes[verified..verified + next] {
+            break;
+        }
+        verified += next;
+    }
+    verified / width
 }
 
 fn scan_lines<
@@ -1293,6 +1317,41 @@ fn scan_lines<
                 // Only a literal prefilter proves the selected record. A
                 // regex prefix remains a candidate until classified.
                 exact_hit = exact_prefilter;
+            }
+            if (COALESCE || NUMBERED_ONLY) && exact_hit && buffer.len() - cursor >= 1024 {
+                let rest = &buffer[cursor..];
+                if let Some(end) = memchr(options.terminator, rest) {
+                    let width = end + 1;
+                    let copies = repeated_records(rest, width);
+                    if copies >= 4 {
+                        let run = &rest[..copies * width];
+                        if COALESCE {
+                            let group = (max_run_len / width).max(1) * width;
+                            for block in run.chunks(group) {
+                                let offset = stats.bytes;
+                                stats.bytes += block.len() as u64;
+                                stats.matched_lines += (block.len() / width) as u64;
+                                if emit_run(block, offset, &mut visitor)?.is_break() {
+                                    return Ok(stats);
+                                }
+                            }
+                        } else {
+                            for bytes in run.chunks_exact(width) {
+                                let offset = stats.bytes;
+                                stats.bytes += width as u64;
+                                stats.matched_lines += 1;
+                                let record =
+                                    Record { line, offset, bytes, matches: &[], selected: true };
+                                if visitor(record)?.is_break() {
+                                    return Ok(stats);
+                                }
+                                line += 1;
+                            }
+                        }
+                        cursor += run.len();
+                        continue 'records;
+                    }
+                }
             }
             let start = cursor;
             let mut misses = 0;
@@ -1713,6 +1772,54 @@ mod prefix_tests {
                     }
                 }
             }
+        }
+    }
+
+    #[test]
+    fn repeated_records_preserve_gaps_offsets_and_partial_tails() {
+        use crate::search::input::{BinaryReader, BinaryRecords};
+        use std::cell::Cell;
+        let matcher = Matcher::compile(&["match".into()], &PatternOptions::default()).unwrap();
+        let options = ScanOptions { skip_unmatched_records: true, ..Default::default() };
+        let mut data = b"match me\n".repeat(1001);
+        data.extend_from_slice(b"gap\nmatch changed\n");
+        data.extend_from_slice(&b"match again\n".repeat(900));
+        data.extend_from_slice(b"match EOF");
+        for capacity in [1024, 4097, 65536] {
+            let input = || BufReader::with_capacity(capacity, data.as_slice());
+            let numbered = |fast| {
+                let mut records = Vec::new();
+                let visit = |r: Record<'_>| {
+                    if r.selected {
+                        records.push((r.line, r.offset, r.bytes.to_vec()));
+                    }
+                    Ok(ControlFlow::Continue(()))
+                };
+                let stats = if fast {
+                    scan_numbered_selection(input(), &matcher, &options, visit)
+                } else {
+                    scan_selection(input(), &matcher, &options, true, visit)
+                }
+                .unwrap();
+                (records, stats)
+            };
+            let (records, stats) = numbered(false);
+            let expected: Vec<_> = records.iter().flat_map(|r| r.2.iter().copied()).collect();
+            assert_eq!(numbered(true), (records, stats));
+            let finder = memmem::Finder::new(b"match");
+            let complete = &data[..data.len() - b"match EOF".len()];
+            assert_eq!(count_fixed_lines(&finder, complete), stats.matched_lines - 1);
+            let nul = Cell::new(None);
+            let reader = BinaryReader::new(input(), BinaryRecords::AsText, &nul);
+            let mut output = Vec::new();
+            let actual = scan_literal_runs(reader, &matcher, &options, 97, |r| {
+                assert!(r.bytes.len() <= 97);
+                output.extend_from_slice(r.bytes);
+                Ok(ControlFlow::Continue(()))
+            })
+            .unwrap();
+            assert_eq!(output, expected);
+            assert_eq!(actual, stats);
         }
     }
 
