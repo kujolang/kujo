@@ -2432,3 +2432,27 @@ with 11 versus 24 wins out of 36. Both runs passed 25 Linux Find,
 17 grep CLI, six native grep and 16 Windows Find contracts.
 [Full results](evidence/ordinary-runtime/discovery-locality/layout-wildcard-scores.md).
 [Raw evidence](evidence/ordinary-runtime/discovery-locality/layout-wildcard.tar.gz).
+
+The [walker-only qualification](https://github.com/kujolang/kujo/actions/runs/49820153933)
+tested `c315a757` against `87e28635` with the original release linker
+layout. The normal locked Linux build used default features and the
+optional `find-fd` target. Both binaries won all eight million-entry
+workloads. The per-case speed requirement failed.
+
+| Strict median wins against Blood | Integrated | Standalone | Paired integrated | Paired standalone |
+| --- | ---: | ---: | ---: | ---: |
+| Warm including million entries | 72/88 | 82/88 | 75/88 | 84/88 |
+| Cold | 32/80 | 55/80 | 34/80 | 46/80 |
+| Total | 104/168 | 137/168 | 109/168 | 130/168 |
+
+The one-worker Kujo-source default search took 1.622 ms warm and
+19.204 ms cold for the integrated command, versus 1.597 and 21.641 ms
+for its paired baseline. Blood took 1.512 and 16.055 ms. The narrower
+ignore-rule improvement on the local fixture did not translate into a
+consistent whole-matrix improvement. All 336 output checks and 192
+differential cases passed. VM and interpreter output matched. Linux
+passed 25 Find and 23 grep contracts and Windows passed 16 Find contracts.
+Both hosts passed the directory replacement test. ShipCheck's metadata
+gate passed with four warnings.
+[Full scorecard](evidence/ordinary-runtime/discovery-locality/walker-scores.md).
+[Raw evidence](evidence/ordinary-runtime/discovery-locality/walker.tar.gz).
