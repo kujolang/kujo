@@ -687,11 +687,10 @@ impl Ignore {
     }
 
     /// Prepare the path matchers in precedence order once per directory.
-    /// Absolute parents, overrides and type rules use the general matcher.
+    /// Absolute parents can share the leaf fast path for basename rules.
     #[cfg(target_os = "linux")]
     pub(crate) fn linux_leaf_rules(&self) -> Option<LinuxLeafRules<'_>> {
-        if self.inner.has_absolute_parent_rules
-            || !self.inner.overrides.is_empty()
+        if !self.inner.overrides.is_empty()
             || !self.inner.types.is_empty()
         {
             return None;
@@ -709,7 +708,12 @@ impl Ignore {
 
         let any_git = !self.inner.opts.require_git || self.inner.has_git_ancestor;
         let mut local_git = any_git;
-        for ig in self.parents().take_while(|ig| !ig.inner.is_absolute_parent) {
+        for ig in self.parents() {
+            if ig.inner.is_absolute_parent
+                && !(self.inner.opts.parents && self.inner.has_absolute_parent_rules)
+            {
+                break;
+            }
             rules.push(0, &ig.inner.custom_ignore_matcher)?;
             rules.push(1, &ig.inner.ignore_matcher)?;
             if local_git {
@@ -725,6 +729,11 @@ impl Ignore {
         }
         for matcher in self.inner.explicit_ignores.iter().rev() {
             rules.push(5, matcher)?;
+        }
+        // Path-sensitive parent rules need the canonical root rewrite in
+        // matched_ignore. Never run those matchers against a lexical path.
+        if self.inner.has_absolute_parent_rules && !rules.basename_only {
+            return None;
         }
         Some(rules)
     }

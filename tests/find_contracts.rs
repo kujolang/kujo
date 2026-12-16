@@ -513,6 +513,48 @@ fn streaming_walker_starts_workers_only_after_the_frontier_branches() {
 
 #[cfg(target_os = "linux")]
 #[test]
+fn inherited_leaf_rules_respect_source_precedence_and_repository_boundaries() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let scope = root.join("scope");
+    fs::create_dir_all(scope.join("nested/.git")).unwrap();
+    fs::create_dir(root.join(".git")).unwrap();
+    fs::write(root.join(".gitignore"), "*.gitfile\n").unwrap();
+    fs::write(root.join(".ignore"), "*.tmp\n").unwrap();
+    fs::write(root.join(".fdignore"), "!keep.tmp\n").unwrap();
+    fs::write(scope.join(".ignore"), "keep.tmp\n").unwrap();
+    for dir in [&scope, &scope.join("nested")] {
+        for name in ["keep.tmp", "skip.tmp", "other.gitfile", "plain.rs"] {
+            fs::write(dir.join(name), []).unwrap();
+        }
+    }
+    for threads in ["1", "4"] {
+        for binary in [
+            env!("CARGO_BIN_EXE_kujo"),
+            #[cfg(feature = "find-fd")]
+            env!("CARGO_BIN_EXE_fd"),
+        ] {
+            let output = invoke(binary, &scope, &["-j", threads, "-0", "-t", "f", "", "."]);
+            assert!(output.status.success(), "{:?}", output.stderr);
+            let listing = String::from_utf8(output.stdout).unwrap();
+            let mut paths = listing.split_terminator('\0').collect::<Vec<_>>();
+            paths.sort_unstable();
+            assert_eq!(
+                paths,
+                [
+                    "./keep.tmp",
+                    "./nested/keep.tmp",
+                    "./nested/other.gitfile",
+                    "./nested/plain.rs",
+                    "./plain.rs",
+                ]
+            );
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn basename_ignore_rules_preserve_precedence_and_anchored_fallback() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
