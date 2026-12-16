@@ -2573,3 +2573,12 @@ other sections are included in the totals only. The final column sums
 present offsets for other file mappings. All offsets are in bytes in
 the raw JSON. A single trace describes residency, separate from the
 timing medians.
+
+The next layout uses the production linker map and page offsets from
+run 49879412170. The Rust allocator shared a fault neighborhood with
+Aho-Corasick, shared walk setup with grep type parsing, and OpenSSL CPU
+initialization with Zstandard code. Its string constants were near the
+embedded image. The layout keeps initialization and the allocator near
+startup and places shared walk setup and CPU detection for byte searches
+near discovery. Neighboring file offsets establish page sharing and
+read-ahead exposure. They do not show that Find ran a decompressor.
