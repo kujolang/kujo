@@ -2518,3 +2518,22 @@ faults and 1,744 input operations versus Blood. Strict totals were
 [Scorecard](evidence/ordinary-runtime/cold-io/suffix-scores.md),
 [cold deltas](evidence/ordinary-runtime/cold-io/suffix-cold.md),
 [raw evidence](evidence/ordinary-runtime/cold-io/suffix.tar.gz).
+
+The [size optimization trial](https://github.com/kujolang/kujo/actions/runs/49859016628)
+compared `19a45819` to `447b567e`. Compiling the argument, time and
+regex dependencies for size reduced the integrated executable from
+50,535,856 to 49,773,016 bytes and standalone from 4,170,888 to
+3,779,848 bytes. Relative relocations rose from 3,879 to 3,977 and
+2,733 to 2,840. Median paired cold first-match wall time increased
+by 0.372 and 0.205 ms. The smaller builds won 92 and 120 cases versus
+103 and 128 paired. The dependency profile was restored.
+[Scorecard](evidence/ordinary-runtime/cold-io/size-scores.md),
+[cold deltas](evidence/ordinary-runtime/cold-io/size-cold.md),
+[raw evidence](evidence/ordinary-runtime/cold-io/size.tar.gz).
+
+The retained production code and build profile match `447b567e`.
+All four matrices passed output verification. Each run passed 25 Linux
+Find, 23 Linux grep and 16 Windows Find contracts, including directory
+replacement on both hosts. The retained build passed the 192-case
+differential and VM/interpreter parity checks. The speed gate remains
+open with 90 cold and 18 warm losses in its direct qualification.

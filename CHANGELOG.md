@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Compile simple end-anchored Find regexes directly from ASCII literals and alphanumeric classes, preserving Unicode case folds.
+
 - Start Native Find and grep before loading the language runtime in ordinary dynamically linked GNU/Linux builds. The executable embeds the runtime and loads it on demand for language commands.
 - Pack vendored OpenSSL's Linux diagnostic strings into offsets and initialize the original records when the library first registers them.
 - Allow parallel Find workers to keep scanning while another worker writes a bounded output chunk.
