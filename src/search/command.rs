@@ -92,7 +92,7 @@ fn output_capacity(config: &Config, terminal: bool, is_regular: impl FnOnce() ->
         if config.line_number == Some(true) || config.byte_offset {
             PREFIXED_FILE_BUFFER_CAPACITY
         } else {
-            256 * 1024
+            OUTPUT_BUFFER_CAPACITY
         }
     } else {
         OUTPUT_BUFFER_CAPACITY
@@ -2005,6 +2005,7 @@ impl LinePrefix {
 
 // Reuse the entire encoded line for identical input, updating only the
 // decimal suffix that changes. The scanner supplies complete records only.
+#[inline(never)]
 fn write_numbered_run(
     out: &mut impl RecordWrite,
     template: &mut Vec<u8>,
@@ -2019,6 +2020,9 @@ fn write_numbered_run(
     let mut end = template.len();
     template.extend_from_slice(delimiter);
     template.extend_from_slice(bytes);
+    // A decimal rollover can increase this lower bound. The ordinary
+    // per-record spill check remains authoritative.
+    out.reserve_run(template.len().saturating_mul(copies));
     for i in 0..copies {
         if i != 0 {
             let mut pos = end;
@@ -2042,6 +2046,8 @@ fn write_numbered_run(
 // A record's slices can share a write when they fit in the current
 // buffer. At a flush or spill boundary retain the original write order.
 trait RecordWrite: Write {
+    fn reserve_run(&mut self, _size: usize) {}
+
     fn write_joined(&mut self, record: &[u8], split: usize) -> io::Result<()> {
         let (prefix, body) = record.split_at(split);
         self.write_record([prefix, body])
@@ -2114,6 +2120,19 @@ impl RecordWrite for Vec<u8> {
 }
 
 impl RecordWrite for FileOutput {
+    fn reserve_run(&mut self, size: usize) {
+        if let Self::Memory { bytes, limit } = self {
+            // A proven large run can skip the spool's small-file growth
+            // steps. Keep the same budget and fallback on allocation failure.
+            if size >= 64 * 1024
+                && size > bytes.capacity() - bytes.len()
+                && bytes.capacity() < *limit
+            {
+                let _ = bytes.try_reserve_exact(*limit - bytes.len());
+            }
+        }
+    }
+
     fn write_joined(&mut self, record: &[u8], split: usize) -> io::Result<()> {
         match self {
             Self::Memory { bytes, limit } if record.len() <= *limit - bytes.len() => {
@@ -2233,6 +2252,10 @@ impl<W: Write> Write for HeadedWriter<'_, W> {
 }
 
 impl<W: RecordWrite> RecordWrite for HeadedWriter<'_, W> {
+    fn reserve_run(&mut self, size: usize) {
+        self.out.reserve_run(size);
+    }
+
     fn write_joined(&mut self, record: &[u8], split: usize) -> io::Result<()> {
         if self.separator.is_some() {
             return self.write_record([&record[..split], &record[split..]]);
@@ -2914,19 +2937,37 @@ mod tests {
     }
 
     #[test]
-    fn larger_stdout_buffer_requires_regular_file_output() {
+    fn larger_stdout_buffer_requires_prefixed_regular_file_output() {
         let config = Config { line_number: Some(true), ..Config::default() };
         assert_eq!(output_capacity(&config, false, || true), 512 * 1024);
         assert_eq!(output_capacity(&config, false, || false), OUTPUT_BUFFER_CAPACITY);
         assert_eq!(output_capacity(&config, true, || panic!("line-buffered")), 0);
         let plain = Config::default();
-        assert_eq!(output_capacity(&plain, false, || true), 256 * 1024);
+        assert_eq!(output_capacity(&plain, false, || true), OUTPUT_BUFFER_CAPACITY);
         assert_eq!(output_capacity(&plain, false, || false), OUTPUT_BUFFER_CAPACITY);
         let listing = Config { output: Output::FilesWithMatches, ..Config::default() };
         assert_eq!(
             output_capacity(&listing, false, || panic!("filename listing")),
             OUTPUT_BUFFER_CAPACITY
         );
+    }
+
+    #[test]
+    fn record_parts_preserve_stdout_run_budget() {
+        let mut spool = FileOutput::new(128 * 1024);
+        let mut path = b"path:".to_vec();
+        write_numbered_run(&mut spool, &mut path, 5, 1, b":", b"matching record\n", 4096).unwrap();
+        assert!(
+            matches!(&spool, FileOutput::Memory { bytes, limit } if bytes.len() <= *limit && bytes.capacity() >= *limit)
+        );
+        write_numbered_run(&mut spool, &mut path, 5, 4097, b":", b"matching record\n", 4096)
+            .unwrap();
+        spool.flush().unwrap();
+        assert!(matches!(&spool, FileOutput::Disk(_)));
+        let mut output = Vec::new();
+        spool.drain(&mut output).unwrap();
+        let expected: String = (1..=8192).map(|n| format!("path:{n}:matching record\n")).collect();
+        assert_eq!(output, expected.as_bytes());
     }
 
     #[test]
