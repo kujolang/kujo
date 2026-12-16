@@ -2390,3 +2390,23 @@ lets the shared walker evaluate inherited basename-only ignore rules
 directly on directory records. Path-sensitive ancestor rules still use
 canonical rewriting. The existing matrix, pinned tools, cold-cache policy
 and strict per-row comparison apply.
+
+The local Linux traversal probe used the previous standalone probe
+manifest and the shared Find, search walker, ignore and globset sources.
+On a 32,768-file fixture with inherited extension rules and a
+`!keep*.tmp` exception, the first change alone still required path
+reconstruction. The extension-indexed wildcard matcher now reports
+basename eligibility when every entry is a basename wildcard. General
+regexes and path-dependent patterns retain the existing matcher.
+
+| Local Linux median, 21 samples | Prior walker | Grouped code and inherited rules | Plus extension wildcard recognition |
+| --- | ---: | ---: | ---: |
+| One worker | 31.730 ms | 30.208 ms | 18.679 ms |
+| Four workers | 91.435 ms | 88.416 ms | 57.324 ms |
+
+Every timed invocation produced the same 24,576 records as the
+diagnostic path. A separate deterministic differential probe compared
+120 randomized ignore configurations with one and four workers, including
+newlines and invalid UTF-8 bytes. All 240 comparisons matched. These
+isolated measurements have their own fixture and exclude the Blood gate.
+[Probe data and scripts](evidence/ordinary-runtime/discovery-locality/linux-ignore-probes.tar.gz).
