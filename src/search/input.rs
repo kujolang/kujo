@@ -87,14 +87,8 @@ pub(super) fn with_cli_reader<T>(
     if let SearchInput::Positioned(reader) = input {
         return scan.scan(reader);
     }
-    #[cfg(unix)]
-    if max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
-        if let SearchInput::Decoded(decoded) = input {
-            let bytes = decoded.0.get_ref();
-            if Encoding::for_bom(bytes).is_none() {
-                return scan.scan(bytes.as_slice());
-            }
-        }
+    if let Some(bytes) = input.verified_text(encoding, max_bytes) {
+        return scan.scan(bytes);
     }
     #[cfg(not(unix))]
     let _ = preserve_binary_probe;
@@ -636,7 +630,7 @@ impl NativeCompression {
             } else {
                 false
             };
-            if result && decoded.len() <= MAX_OUTPUT && memchr::memchr(0, &decoded).is_none() {
+            if result && decoded.len() <= MAX_OUTPUT && !super::probe::contains_nul(&decoded) {
                 return Some(decoded);
             }
             release_decompressed(decoded);
@@ -870,6 +864,25 @@ pub(super) enum SearchInput<'a> {
 }
 
 impl SearchInput<'_> {
+    // Only native decompression validates the entire payload for NUL.
+    // Transcoding (including BOM detection) could change those bytes.
+    pub(super) fn verified_text(
+        &self,
+        encoding: Option<&str>,
+        limit: Option<u64>,
+    ) -> Option<&[u8]> {
+        #[cfg(unix)]
+        if let Self::Decoded(decoded) = self {
+            let bytes = decoded.0.get_ref();
+            return (limit.is_none()
+                && matches!(encoding, None | Some("auto"))
+                && Encoding::for_bom(bytes).is_none())
+            .then_some(bytes.as_slice());
+        }
+        let _ = (encoding, limit);
+        None
+    }
+
     pub(super) fn small_literal_match<T>(
         &mut self,
         search: impl FnOnce(&[u8]) -> T,
@@ -1479,6 +1492,20 @@ mod tests {
             assert!(compression.decode(&CODECS[0], &file, encoded.len() as u64).unwrap().is_none());
             assert_eq!(file.stream_position().unwrap(), 0);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn verified_text_requires_unchanged_decoded_bytes() {
+        let source =
+            |bytes: &[u8]| SearchInput::Decoded(DecodedFile(io::Cursor::new(bytes.to_vec())));
+        let text = source(b"read me");
+        assert_eq!(text.verified_text(None, None), Some(&b"read me"[..]));
+        assert!(text.verified_text(Some("auto"), None).is_some());
+        assert!(text.verified_text(Some("utf-16le"), None).is_none());
+        assert!(text.verified_text(None, Some(4)).is_none());
+        assert!(source(b"\xff\xfeab").verified_text(None, None).is_none());
+        assert!(source(b"\xef\xbb\xbfabc").verified_text(None, None).is_none());
     }
 
     #[cfg(unix)]

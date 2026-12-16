@@ -1417,7 +1417,9 @@ fn search_source(
         Outcome { error: true, printed, ..Outcome::default() }
     };
     let terminator = if config.null_data { 0 } else { b'\n' };
-    let binary = !config.text && !config.null_data;
+    let binary = !config.text
+        && !config.null_data
+        && source.verified_text(config.encoding.as_deref(), config.max_bytes).is_none();
     let convert_binary = binary && (file.explicit || config.binary);
     let existence_only = config.quiet && !config.stats && config.output != Output::Json
         || matches!(config.output, Output::FilesWithMatches | Output::FilesWithoutMatch);
