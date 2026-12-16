@@ -1235,7 +1235,7 @@ pub(super) fn scan_literal_existence(
         let start = if skip_binary && trailing == 0 && !partial_match {
             // No overlap to finish. One scan can reject chunks containing
             // neither a binary marker nor the start of the literal.
-            let Some(start) = super::probe::nul_or_anchor(finder.needle()[0], bytes) else {
+            let Some(start) = memchr::memchr2(0, finder.needle()[0], bytes) else {
                 let length = bytes.len();
                 reader.consume(length);
                 continue;
@@ -1254,6 +1254,9 @@ pub(super) fn scan_literal_existence(
         }
         let search_from = if partial_match {
             Some(0)
+        } else if skip_binary && trailing == 0 && same_literal_at(bytes, start, finder.needle()) {
+            // The binary probe already located the first possible match.
+            Some(start)
         } else {
             finder.find(&bytes[start..]).map(|hit| start + hit)
         };

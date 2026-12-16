@@ -1348,6 +1348,13 @@ struct MatchedLineCount<'a> {
 }
 
 impl input::CliScan<ScanStats> for MatchedLineCount<'_> {
+    #[cfg(unix)]
+    fn aligned_windows(&self) -> bool {
+        self.records == input::BinaryRecords::SplitAtNul
+            && self.options.max_matches.is_none()
+            && !self.matcher.may_match_across_records()
+    }
+
     fn scan(self, reader: impl io::BufRead) -> io::Result<ScanStats> {
         let reader = input::BinaryReader::new(reader, self.records, self.binary_offset);
         scan_count(reader, self.matcher, self.options)
@@ -2950,6 +2957,43 @@ mod tests {
             output_capacity(&listing, false, || panic!("filename listing")),
             OUTPUT_BUFFER_CAPACITY
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn fused_count_file_windows_preserve_split_hits_and_nuls() {
+        use super::input::{BinaryRecords, SearchInput, BUFFER_CAPACITY};
+        use std::cell::Cell;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("input");
+        let options = ScanOptions::default();
+        for pattern in ["Needle", "Needl[A-Z]+e"] {
+            let matcher = Matcher::compile(&[pattern.into()], &PatternOptions::default()).unwrap();
+            let hit = if pattern == "Needle" { b"Needle".as_slice() } else { b"NeedlAe" };
+            for split in 0..=hit.len() {
+                let mut data = vec![b'x'; BUFFER_CAPACITY - split];
+                data.extend_from_slice(hit);
+                let nul = data.len();
+                data.push(0);
+                data.extend_from_slice(hit);
+                data.resize(2 * BUFFER_CAPACITY - split, b'x');
+                data.push(10);
+                data.extend_from_slice(hit);
+                std::fs::write(&path, &data).unwrap();
+                let mut source = SearchInput::AutoFile(File::open(&path).unwrap());
+                let offset = Cell::new(None);
+                let scan = MatchedLineCount {
+                    matcher: &matcher,
+                    options: &options,
+                    records: BinaryRecords::SplitAtNul,
+                    binary_offset: &offset,
+                };
+                let stats = input::with_cli_reader(&mut source, None, None, true, scan).unwrap();
+                assert_eq!(stats.matched_lines, 3);
+                assert_eq!(stats.bytes, data.len() as u64);
+                assert_eq!(offset.get(), Some(nul as u64));
+            }
+        }
     }
 
     #[test]

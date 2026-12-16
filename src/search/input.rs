@@ -61,6 +61,12 @@ impl CliBuffers {
 }
 
 pub(super) trait CliScan<T> {
+    // Most scans must preserve the decoder's three extra probe bytes.
+    #[cfg(unix)]
+    fn aligned_windows(&self) -> bool {
+        false
+    }
+
     fn scan(self, reader: impl BufRead) -> io::Result<T>;
 }
 
@@ -98,8 +104,15 @@ pub(super) fn with_cli_reader<T>(
         #[cfg(unix)]
         if max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
             if let SearchInput::AutoFile(file) = input {
-                if let Some(reader) = AutoFileReader::new(file, scan_output, preserve_binary_probe)
-                {
+                // A complete, NUL-converting count has no observable chunk
+                // boundaries. Avoid shifting every positioned read by three
+                // bytes and touching an extra file page per full window.
+                let window = if scan.aligned_windows() {
+                    &mut scan_output[..BUFFER_CAPACITY]
+                } else {
+                    scan_output.as_mut_slice()
+                };
+                if let Some(reader) = AutoFileReader::new(file, window, preserve_binary_probe) {
                     return scan.scan(reader);
                 }
             }
