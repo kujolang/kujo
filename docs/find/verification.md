@@ -2582,3 +2582,9 @@ embedded image. The layout keeps initialization and the allocator near
 startup and places shared walk setup and CPU detection for byte searches
 near discovery. Neighboring file offsets establish page sharing and
 read-ahead exposure. They do not show that Find ran a decompressor.
+
+[Retained ordinary build evidence and reproduction tables](evidence/ordinary-runtime/pages/README.md)
+include the incomplete attempts, full measured losses and paired
+controls. On cb80f01b the two commands beat Blood in 135 and 142 of
+168 comparisons. All cold startup and first-match cases won. The
+strict speed gate remains open.
