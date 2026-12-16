@@ -1,0 +1,91 @@
+{
+  "changed_files": [
+    ".github/workflows/native-find-qualification.yml",
+    "docs/find/evidence/ordinary-runtime/pages/README.md",
+    "docs/find/evidence/ordinary-runtime/pages/batched-cold.md",
+    "docs/find/evidence/ordinary-runtime/pages/batched-pages.md",
+    "docs/find/evidence/ordinary-runtime/pages/batched-scores.md",
+    "docs/find/evidence/ordinary-runtime/pages/batched.tar.gz",
+    "docs/find/evidence/ordinary-runtime/pages/entry-narrow.log",
+    "docs/find/evidence/ordinary-runtime/pages/helpers-cold.md",
+    "docs/find/evidence/ordinary-runtime/pages/helpers-pages.md",
+    "docs/find/evidence/ordinary-runtime/pages/helpers-scores.md",
+    "docs/find/evidence/ordinary-runtime/pages/helpers.tar.gz",
+    "docs/find/evidence/ordinary-runtime/pages/optional-cold.md",
+    "docs/find/evidence/ordinary-runtime/pages/optional-pages.md",
+    "docs/find/evidence/ordinary-runtime/pages/optional-scores.md",
+    "docs/find/evidence/ordinary-runtime/pages/optional.tar.gz",
+    "docs/find/evidence/ordinary-runtime/pages/shipcheck.json",
+    "docs/find/evidence/ordinary-runtime/pages/tests-final.log",
+    "docs/find/evidence/ordinary-runtime/pages/workers-final.log",
+    "docs/find/verification.md",
+    "scripts/native_find_page_report.py",
+    "src/find/mod.rs",
+    "src/native_entry.ld",
+    "tests/find_contracts.rs",
+    "vendor/ignore-0.4.35/README.kujo.md",
+    "vendor/ignore-0.4.35/src/walk.rs"
+  ],
+  "commands": [],
+  "correlation": {
+    "dispatch_run_id": null,
+    "eval_run_id": null,
+    "relay_run_id": null,
+    "watchdog_run_id": null,
+    "watchdog_trace_id": null
+  },
+  "cost": {
+    "cache_cost": null,
+    "currency": "USD",
+    "input_cost": null,
+    "output_cost": null,
+    "total_cost": null
+  },
+  "created_at": "2026-12-16T18:49:57Z",
+  "end_commit": "6cb5ea786d55c6d619bde6c27595f304ab3b33ce",
+  "followups": [],
+  "git_dirty_end": false,
+  "git_dirty_start": true,
+  "id": "2026-12-16-codex-qualify-native-find-traced-linux-page-layout-001",
+  "model": "codex",
+  "notes": [
+    {
+      "at": "2026-12-16T21:26:12Z",
+      "text": "Qualification receipt started after initial link probes. Control b21aaf2d. Retained cb80f01b, GitHub Actions 49894139324. Complete runs and incomplete attempts in docs/find/evidence/ordinary-runtime/pages."
+    }
+  ],
+  "prompt_file": null,
+  "provider": "openai",
+  "repo_path": "/Users/robertdevore/2026/Kujolang/kujo-repos/artifacts/kujo-native-find-runtime-startup-20261214/checkout",
+  "start_commit": "30c1b74ec149312253f3c524fd5ea5449ec138b0",
+  "status": "partial",
+  "task_name": "Qualify Native Find traced Linux page layout",
+  "tests": [
+    {
+      "at": "2026-12-16T21:26:12Z",
+      "details": null,
+      "name": "Linux Find 26 and grep 23, Windows Find 16, fd parity 192, output comparisons 336",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-16T21:26:12Z",
+      "details": null,
+      "name": "ShipCheck metadata with four warnings, formatting and reproducible scorecards",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-16T21:26:12Z",
+      "details": null,
+      "name": "All 336 ordinary Linux medians faster than bfd",
+      "status": "fail"
+    }
+  ],
+  "updated_at": "2026-12-16T18:49:57Z",
+  "usage": {
+    "cache_read_tokens": null,
+    "cache_write_tokens": null,
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "verdict": "Cold losses fell to 48 of 160. Integrated 135 and standalone 142 wins of 168. Strict performance gate remains unmet."
+}
