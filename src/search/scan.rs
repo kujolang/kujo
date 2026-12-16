@@ -1310,6 +1310,16 @@ fn repeated_records(bytes: &[u8], width: usize) -> usize {
             break;
         }
         verified += next;
+        // Once four copies agree, check the remaining complete records
+        // against the same data shifted by one period. Equality proves
+        // every successive record equal, even when the slices overlap.
+        // A mismatch proves nothing about where the run stopped.
+        if verified == 4 * width && bytes.len() >= 1024 && bytes.len() / width >= 16 {
+            let end = bytes.len() - bytes.len() % width;
+            if bytes[verified..end] == bytes[verified - width..end - width] {
+                return end / width;
+            }
+        }
     }
     verified / width
 }
@@ -2053,6 +2063,21 @@ mod prefix_tests {
                         );
                     }
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn repeated_records_preserve_first_changed_record_and_trailing_bytes() {
+        for width in [1, 3, 17, 54, 127, 1024] {
+            let mut bytes = vec![b'x'; 2048 * width + width - 1];
+            assert_eq!(repeated_records(&bytes, width), 2048);
+            for changed in [4, 5, 15, 16, 511, 1024, 2047] {
+                let index = (changed + 1) * width - 1;
+                bytes[index] = b'y';
+                let verified = repeated_records(&bytes, width);
+                assert!(verified >= 4 && verified <= changed);
+                bytes[index] = b'x';
             }
         }
     }
