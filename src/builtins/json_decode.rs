@@ -69,6 +69,23 @@ impl<'de> Visitor<'de> for Node {
         // semantics, including for escaped spellings of the same key.
         let mut fields = Vec::new();
         while let Some(key) = entries.next_key::<String>()? {
+            // Bound temporary storage even for a wide object with many
+            // repeated names. BTreeMap collapses duplicates as they arrive.
+            if fields.len() == 16 {
+                let mut ordered = std::collections::BTreeMap::new();
+                for (name, value) in fields {
+                    ordered.insert(name, value);
+                }
+                ordered.insert(key, entries.next_value_seed(Node(self.0 + 1))?);
+                while let Some(name) = entries.next_key::<String>()? {
+                    ordered.insert(name, entries.next_value_seed(Node(self.0 + 1))?);
+                }
+                let mut dict = DictMap::default();
+                for (name, value) in ordered {
+                    dict.insert(name.into(), value);
+                }
+                return Ok(Value::Dict(Arc::new(dict)));
+            }
             fields.push((key, entries.next_value_seed(Node(self.0 + 1))?));
         }
         fields.sort_by(|a, b| a.0.cmp(&b.0));
@@ -87,7 +104,9 @@ mod tests {
     #[test]
     fn direct_decode_matches_reference() {
         let deep = format!("{}0{}", "[".repeat(65), "]".repeat(65));
+        let wide = (0..50).map(|i| format!(r#""k{}":{i}"#, i % 19)).collect::<Vec<_>>().join(",");
         for text in [
+            &format!("{{{wide}}}")[..],
             r#"[true,null,false,-0.0,3.25,9223372036854775808,18446744073709551616]"#,
             r#"{"z":0,"a":"日本語","\u007a":2,"arr":[{},[],{"s":"a\nb"}]}"#,
             "[] true",
