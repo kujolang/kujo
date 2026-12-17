@@ -6,6 +6,10 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Fix Linux Find returning ignored files when an inline directory listing
+  used the last available file descriptor. The streaming walker retries
+  rule loading once and checks the reopened directory's identity.
+
 - Let Linux Find workers start earlier when a small directory queue is slow to scan.
 
 - Group startup, traversal code and frequently used constants in ordinary GNU/Linux x86-64 Find release builds.
