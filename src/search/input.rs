@@ -1708,12 +1708,16 @@ mod tests {
         assert!(zstd_output_plan(&mixed, mix.len()).unwrap().unknown);
         assert!(zstd_output_plan(&trailing_wide, usize::MAX).is_none());
 
+        // Exercise the unknown-size retry before a larger decoded file
+        // can leave behind enough capacity to hide it.
+        DECOMPRESSED_OUTPUT.with(|scratch| scratch.set(Vec::new()));
+        assert!(zstd_output_plan(&encoded_medium, medium.len()).unwrap().initial < medium.len());
         for (encoded, expected) in [
+            (encoded_medium.as_slice(), Some(medium.as_slice())),
             (empty.as_slice(), Some(&b""[..])),
             (pair.as_slice(), Some(both.as_slice())),
             (mixed.as_slice(), Some(mix.as_slice())),
             (parts.as_slice(), Some(&b"first\nsecond\n"[..])),
-            (encoded_medium.as_slice(), Some(medium.as_slice())),
             (&parts[..parts.len() - 1], None),
             (binary.as_slice(), None),
             (oversized.as_slice(), None),
