@@ -1220,6 +1220,11 @@ impl<V: FnMut(CliPath<'_>) -> bool + Send> ParallelVisitor for CliVisitor<'_, V>
     }
 
     #[cfg(target_os = "linux")]
+    fn visit_linux_directory(&mut self, entry: DirEntry) -> (WalkState, Option<PathBuf>) {
+        (self.write(&entry), Some(entry.into_path()))
+    }
+
+    #[cfg(target_os = "linux")]
     fn visit_linux_leaf_parts(
         &mut self,
         prefix: &[u8],

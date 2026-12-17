@@ -1585,6 +1585,13 @@ pub trait ParallelVisitor: Send {
         (self.visit(Ok(entry)), None)
     }
 
+    /// Streaming visitors may return the directory path after processing
+    /// the entry. Visitors retaining ownership use the normal callback.
+    #[cfg(target_os = "linux")]
+    fn visit_linux_directory(&mut self, entry: DirEntry) -> (WalkState, Option<PathBuf>) {
+        (self.visit(Ok(entry)), None)
+    }
+
     /// Receive a known leaf after the walker has applied its path policy.
     /// Returning `None` requests the normal visitor with a complete path.
     #[cfg(target_os = "linux")]
@@ -1813,7 +1820,9 @@ impl WalkParallel {
         }
         let mut make_worker = |stack, wake: Arc<WorkerWake>, notify_batch| Worker {
             #[cfg(target_os = "linux")]
-            linux_buffers: Vec::new(),
+            linux_buffers: LinuxDirectoryBuffers::default(),
+            #[cfg(target_os = "linux")]
+            directory_paths: Vec::new(),
             ignore_path: PathBuf::new(),
             visitor: builder.build(),
             stack,
@@ -2183,7 +2192,9 @@ struct LinuxDirectoryBuffers {
 struct Worker<'s> {
     ignore_path: PathBuf,
     #[cfg(target_os = "linux")]
-    linux_buffers: Vec<LinuxDirectoryBuffers>,
+    linux_buffers: LinuxDirectoryBuffers,
+    #[cfg(target_os = "linux")]
+    directory_paths: Vec<PathBuf>,
     /// The caller's callback.
     visitor: Box<dyn ParallelVisitor + 's>,
     /// A work-stealing stack of work to do.
@@ -2506,16 +2517,13 @@ impl<'s> Worker<'s> {
         origin: Option<LinuxEntryOrigin<'_>>,
         launch: Option<&mut Bootstrap<'_, 's>>,
     ) -> WalkState {
-        // Each active listing owns its page until RawDir is dropped. Keep
-        // a bounded set of idle pages for inline siblings when the work
-        // stack fills, even when the parent still has unread records.
-        let mut buffers = self.linux_buffers.pop().unwrap_or_default();
+        // An inline descent may need its own page. Reuse the page across
+        // siblings when the worker is back at the same recursion level.
+        let mut buffers = std::mem::take(&mut self.linux_buffers);
         let state = self.run_linux_directory_buffered(
             work, should_visit, visit_children, origin, &mut buffers, launch,
         );
-        if self.linux_buffers.len() < 4 {
-            self.linux_buffers.push(buffers);
-        }
+        self.linux_buffers = buffers;
         state
     }
 
@@ -2617,10 +2625,19 @@ impl<'s> Worker<'s> {
             Path::new(OsStr::from_bytes(&prefix[..length]))
         }
 
-        if should_visit {
-            let state = self.visitor.visit(Ok(work.dent));
-            if !state.is_continue() {
-                return state;
+        let (state, path) = if should_visit {
+            self.visitor.visit_linux_directory(work.dent)
+        } else {
+            (WalkState::Continue, Some(work.dent.into_path()))
+        };
+        if !state.is_continue() {
+            return state;
+        }
+        // Recycle only paths relinquished by the visitor. The directory
+        // prefix above remains live while this worker processes children.
+        if let Some(path) = path {
+            if self.directory_paths.len() < 64 && path.capacity() <= 4096 {
+                self.directory_paths.push(path);
             }
         }
         if let Some(error) = open_error {
@@ -2798,6 +2815,8 @@ impl<'s> Worker<'s> {
         // the prepared prefix avoids parsing the same parent for each leaf.
         let mut path = if reuse {
             std::mem::take(leaf_path).into_os_string().into_vec()
+        } else if ty == FileType::Directory {
+            self.directory_paths.pop().unwrap_or_default().into_os_string().into_vec()
         } else {
             Vec::new()
         };
@@ -3301,6 +3320,8 @@ mod tests {
                 ignore_path: Default::default(),
                 #[cfg(target_os = "linux")]
                 linux_buffers: Default::default(),
+                #[cfg(target_os = "linux")]
+                directory_paths: Vec::new(),
                 visitor: Box::new(FnVisitorImp {
                     visitor: Box::new(|_| WalkState::Continue),
                 }),

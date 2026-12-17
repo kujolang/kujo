@@ -2767,8 +2767,19 @@ running the retained code. The strict gate remains open.
 Baseline f1246601 had six recurring cold losses. Single-worker Linux
 6.12 traversal-only fd lost by 17.596 and 55.452 ms, despite fewer
 input blocks on the first host. The wide single-worker trace recorded
-4,036 openat calls. At stack capacity each inline descent replaced the
-parent's scratch space and dropped its own buffers before the next
-sibling. Reuse up to four idle listings per worker, keeping active
+4,036 openat calls. The initial hypothesis was that each inline descent dropped
+its buffers before the next sibling. Reuse up to four idle listings per worker, keeping active
 parent pages separate. Check nested ignore scope, path membership,
 allocation requests, and all strict comparisons against f1246601.
+
+### Directory path recycling v1
+
+The reduced Linux probe disproved the sibling buffer hypothesis.
+Same-depth siblings already shared scratch space. On 4,096 directories
+the pool changed 4,164 allocation requests to 4,165 for unrestricted
+file output. Restore the original scratch handling. Recycle instead
+the owned path released by Find after visiting a directory. Keep at
+most 64 paths of up to 4 KiB per worker. A visitor keeping the entry
+returns no path. Child prefixes, open descriptors and queued paths
+remain independently owned. Compare the ordinary build to f1246601,
+including the full output gate and single-worker sample residuals.
