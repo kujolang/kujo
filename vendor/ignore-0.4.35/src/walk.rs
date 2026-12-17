@@ -1715,8 +1715,7 @@ impl WalkParallel {
                     Err(error) => {
                         // The idle count includes the missing worker. Wake
                         // every peer before the scope starts joining.
-                        let _idle = wake.lock();
-                        wake.stop();
+                        wake.stop(wake.lock());
                         panic!("failed to spawn traversal worker: {error}");
                     }
                 }
@@ -1969,9 +1968,11 @@ impl WorkerWake {
         self.idle.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    // Caller holds the idle lock.
-    fn stop(&self) {
+    // Commit shutdown under the same lock as the final check before
+    // parking. Release it before waking peers so they can exit immediately.
+    fn stop(&self, idle: MutexGuard<'_, ()>) {
         self.stopped.store(true, AtomicOrdering::Release);
+        drop(idle);
         self.available.notify_all();
     }
 
@@ -2292,8 +2293,9 @@ impl<'s> Worker<'s> {
                 break Some(work);
             }
             if self.wake.waiters.load(AtomicOrdering::Relaxed) == self.wake.threads {
-                self.wake.stop();
-                break None;
+                self.wake.waiters.fetch_sub(1, AtomicOrdering::AcqRel);
+                self.wake.stop(idle);
+                return None;
             }
             idle = self
                 .wake
@@ -2302,6 +2304,7 @@ impl<'s> Worker<'s> {
                 .unwrap_or_else(PoisonError::into_inner);
         };
         let previous_waiters = self.wake.waiters.fetch_sub(1, AtomicOrdering::AcqRel);
+        drop(idle);
         if result.is_some() && previous_waiters > 1 {
             // A batch steal may have made more work available here.
             self.wake.available.notify_one();
@@ -2310,8 +2313,7 @@ impl<'s> Worker<'s> {
     }
 
     fn quit_now(&self) {
-        let _idle = self.wake.lock();
-        self.wake.stop();
+        self.wake.stop(self.wake.lock());
     }
 
     fn notify_work(&self) {
@@ -2323,8 +2325,10 @@ impl<'s> Worker<'s> {
         // before rechecking the queues. If registration happened first,
         // take the lock to serialize the notification with parking.
         if self.wake.waiters.fetch_add(0, AtomicOrdering::AcqRel) != 0 {
-            let _idle = self.wake.lock();
-            if self.wake.waiters.load(AtomicOrdering::Relaxed) != 0 {
+            let idle = self.wake.lock();
+            let waiting = self.wake.waiters.load(AtomicOrdering::Relaxed) != 0;
+            drop(idle);
+            if waiting {
                 self.wake.available.notify_one();
             }
         }

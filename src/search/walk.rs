@@ -391,6 +391,44 @@ mod tests {
     }
 
     #[test]
+    fn parallel_wake_drains_partial_batches_and_quits() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let mut expected = Vec::new();
+        for dir in 0..9 {
+            for index in 0..dir {
+                let leaf = format!("{dir}/{index}");
+                fixture(root, &leaf, "").unwrap();
+                expected.push(root.join(leaf));
+            }
+        }
+        let (mut builder, _) = prepare_walk(&[root.to_owned()], &WalkOptions::default()).unwrap();
+        for threads in [2, 4, 8] {
+            for quit in [false, true] {
+                let hits = std::sync::Mutex::new(Vec::new());
+                builder.threads(threads).build_parallel().run_with_caller(|| {
+                    Box::new(|entry| {
+                        if let Some(file) = selected_entry(entry.unwrap()).0 {
+                            hits.lock().unwrap().push(file.path);
+                            if quit {
+                                return WalkState::Quit;
+                            }
+                        }
+                        WalkState::Continue
+                    })
+                });
+                let mut found = hits.into_inner().unwrap();
+                if quit {
+                    assert!((1..=threads).contains(&found.len()));
+                } else {
+                    found.sort();
+                    assert_eq!(found, expected);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn reused_directory_buffers_isolate_sibling_rules() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
