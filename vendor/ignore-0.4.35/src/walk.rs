@@ -2179,6 +2179,8 @@ impl WorkerWake {
 #[cfg(target_os = "linux")]
 #[derive(Default)]
 struct LinuxDirectoryBuffers {
+    // Parent descriptor and stack length before its children were queued.
+    serial_parent: Option<(rustix::fd::OwnedFd, usize)>,
     page: Vec<u8>,
     names: Vec<u8>,
     prefix: Vec<(std::ops::Range<usize>, rustix::fs::FileType, u64)>,
@@ -2541,10 +2543,24 @@ impl<'s> Worker<'s> {
         use std::{ffi::CStr, os::unix::ffi::OsStrExt};
 
         let depth = work.dent.depth();
+        // Only the serial stack keeps siblings contiguous and cannot be
+        // stolen from. Take the slot so an early exit (including a partial
+        // listing error) cannot leave a stale parent for queued descendants.
+        let serial = self.serial_frontier.is_some() && self.leaf_parts && origin.is_none();
+        let queued = if serial { self.stack.len() } else { 0 };
+        let mut sibling = buffers.serial_parent.take().filter(|(_, floor)| serial && queued >= *floor);
         let fd = visit_children.then(|| {
             let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC;
             if let Some(origin) = origin {
                 openat(origin.parent, origin.basename, flags | OFlags::NOFOLLOW, Mode::empty())
+            } else if let Some((parent, _)) = &sibling {
+                match openat(parent, work.dent.file_name(), flags | OFlags::NOFOLLOW, Mode::empty()) {
+                    Err(rustix::io::Errno::MFILE | rustix::io::Errno::NFILE) => {
+                        sibling = None;
+                        open(work.dent.path(), flags, Mode::empty())
+                    }
+                    result => result,
+                }
             } else {
                 open(work.dent.path(), flags, Mode::empty())
             }
@@ -2557,7 +2573,12 @@ impl<'s> Worker<'s> {
 
         // Stage a bounded prefix only when a complete listing can replace
         // individual probes for ignore files. Large dirs keep using probes.
-        let LinuxDirectoryBuffers { page, names, prefix, leaf_path, directory_prefix } = buffers;
+        let LinuxDirectoryBuffers {
+            page, names, prefix, leaf_path, directory_prefix, serial_parent,
+        } = buffers;
+        if sibling.as_ref().is_some_and(|(_, floor)| queued == *floor) {
+            sibling = None;
+        }
         names.clear();
         prefix.clear();
         let mut entries = fd.as_ref().map(|fd| {
@@ -2593,6 +2614,14 @@ impl<'s> Worker<'s> {
                         }
                     }
                 }
+            }
+            // Release the optional descriptor before local ignore probes
+            // or inline descent can need the last available file slot.
+            if sibling.is_some() && work.ignore.has_any_ignore_rules()
+                && (!complete || !names.is_ascii()
+                    || prefix.iter().any(|(index, _, _)| names[index.start] == b'.'))
+            {
+                sibling = None;
             }
             // Case-folding filesystems can resolve a differently spelled
             // name, so ambiguous directory entries require ordinary probes.
@@ -2647,10 +2676,10 @@ impl<'s> Worker<'s> {
                     .with_depth(depth),
             ));
         }
-        let (Some(mut entries), Some(fd)) = (entries, fd.as_ref()) else {
+        let (Some(mut entries), Some(opened)) = (entries, fd.as_ref()) else {
             return WalkState::Continue;
         };
-        let parent = rustix::fd::AsFd::as_fd(fd);
+        let parent = rustix::fd::AsFd::as_fd(opened);
         if !directory_prefix.is_empty() && !directory_prefix.ends_with(b"/") {
             directory_prefix.push(b'/');
         }
@@ -2707,6 +2736,9 @@ impl<'s> Worker<'s> {
                 }
                 (name, raw.file_type(), raw.ino())
             };
+            if sibling.is_some() && ty == rustix::fs::FileType::Directory {
+                sibling = None;
+            }
             let state = self.visit_linux_record(
                 &work.ignore, directory_prefix, depth + 1, work.root_device, leaf_path,
                 parent, name, ty, ino, leaf_parts, hidden_only, leaf_rules.as_ref(),
@@ -2723,6 +2755,15 @@ impl<'s> Worker<'s> {
             }) {
                 (start.launch)(self);
             }
+        }
+        if serial {
+            *serial_parent = if self.stack.len() > queued {
+                // The lazy frontier opens paths independently.
+                fd.filter(|_| self.max_depth.is_none_or(|limit| depth + 1 < limit))
+                    .map(|parent| (parent, queued))
+            } else {
+                sibling
+            };
         }
         WalkState::Continue
     }

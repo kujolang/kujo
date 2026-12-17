@@ -2802,3 +2802,14 @@ peers. Publish normally when a second job provides parallel work.
 Check deep branching trees, wake/shutdown, all outputs and strict
 medians against the paired ordinary f3e15fd2 release. Traced wait sums
 overlap and cannot be subtracted from elapsed time.
+
+### Single-worker queued sibling descriptors v1
+
+Kubernetes cold default at one worker lost by 42.657 ms despite
+3.362 ms less median CPU time in run 50113184046. A reduced probe
+moved 739 of 820 directory opens to the parent handle without recursive
+descent or more allocations. Test retaining one descriptor for the
+current serial sibling range. Preserve ordinary lookup at a range
+boundary, on descriptor exhaustion, and outside plain serial Find.
+Check nested roots and ignored paths, and compare both binaries against
+f3e15fd2 in a full ordinary release run.

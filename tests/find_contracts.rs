@@ -339,6 +339,43 @@ fn inline_siblings_keep_independent_ignore_scopes_and_parent_records() {
 
 #[cfg(target_os = "linux")]
 #[test]
+fn queued_siblings_respect_roots_ignore_files_and_descriptor_limits() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut expected = Vec::new();
+    for root in ["left", "right"] {
+        for child in ["a", "b", "c/nested", "d"] {
+            let dir = format!("{root}/{child}");
+            let path = temp.path().join(&dir);
+            fs::create_dir_all(&path).unwrap();
+            fs::write(path.join(".ignore"), "skip.rs\n").unwrap();
+            fs::write(path.join("skip.rs"), []).unwrap();
+            fs::write(path.join(format!("{root}.rs")), []).unwrap();
+            expected.push(format!("{dir}/{root}.rs"));
+        }
+    }
+    expected.sort_unstable();
+    let kujo = env!("CARGO_BIN_EXE_kujo");
+    let args = ["-j", "1", "-t", "f", "-0", "", "left", "right"];
+    let ordinary = invoke(kujo, temp.path(), &args);
+    // With only two spare descriptors, opening a local ignore file
+    // requires releasing the previous parent while listing a child.
+    let limited = Command::new("/bin/sh")
+        .current_dir(temp.path())
+        .args(["-c", r#"ulimit -n 5 && exec "$@""#, "limit", kujo, "find"])
+        .args(args)
+        .output()
+        .unwrap();
+    for out in [ordinary, limited] {
+        assert!(out.status.success(), "{:?}", out.stderr);
+        let records = String::from_utf8(out.stdout).unwrap();
+        let mut paths = records.split_terminator('\0').collect::<Vec<_>>();
+        paths.sort_unstable();
+        assert_eq!(paths, expected);
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn parallel_chains_publish_every_branch_and_finish() {
     let temp = tempfile::tempdir().unwrap();
     let mut expected = Vec::new();
