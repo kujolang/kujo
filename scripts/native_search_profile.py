@@ -148,8 +148,9 @@ def profile_losses(binaries, output, scratch):
             workers[name] = profile_workers(
                 binaries["kujo-rg"], args, stdin_path, env, stdout, expected,
             )
-        if name == "tree-dense-four-threads":
-            profile_output_sinks(binaries, output, scratch, args, env, stdout, output_bytes, expected)
+        if name in ("tree-dense-one-thread", "tree-dense-four-threads"):
+            report = "dense-tree-sinks.json" if name == "tree-dense-four-threads" else "dense-serial-sinks.json"
+            profile_output_sinks(binaries, output / report, scratch, args, env, stdout, output_bytes, expected)
     if result.keys() != selected:
         raise RuntimeError(f"missing prior loss workloads: {selected - result.keys()}")
     (output / "workers.json").write_text(json.dumps(workers, indent=2) + "\n")
@@ -177,7 +178,7 @@ def profile_workers(tool, args, stdin_path, env, stdout, expected):
     return samples
 
 
-def profile_output_sinks(binaries, output, scratch, args, env, stdout, size, digest):
+def profile_output_sinks(binaries, report, scratch, args, env, stdout, size, digest):
     rng = random.Random(4431)
     trials = {"output_bytes": size, "record_sha256": digest}
     for name, directory in (("regular", scratch), ("discard", None), ("tmpfs", Path("/dev/shm"))):
@@ -190,7 +191,7 @@ def profile_output_sinks(binaries, output, scratch, args, env, stdout, size, dig
                 records = b"".join(sorted(destination.read_bytes().splitlines(keepends=True)))
                 if hashlib.sha256(records).hexdigest() != digest:
                     raise RuntimeError(f"dense records differ on {name}")
-    (output / "dense-tree-sinks.json").write_text(json.dumps(trials, indent=2) + "\n")
+    report.write_text(json.dumps(trials, indent=2) + "\n")
 
 
 def sample_dense_sink(binaries, args, env, destination, size, rng):
