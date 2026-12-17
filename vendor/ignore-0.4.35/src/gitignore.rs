@@ -510,37 +510,69 @@ impl GitignoreBuilder {
         let source = Arc::<Path>::from(path);
         let mut errs = PartialErrorBuilder::default();
         let mut buffer = String::new();
-        for lineno in 1.. {
-            buffer.clear();
-            match rdr.read_line(&mut buffer) {
-                Ok(0) => break,
-                Ok(_) => (),
-                Err(err) => {
-                    let kind = err.kind();
-                    errs.push(Error::Io(err).tagged(path, lineno));
-                    if kind == ErrorKind::InvalidData {
-                        continue;
-                    }
-                    break;
-                }
+        let mut lineno = 1;
+        let mut add = |mut line: &str, number, errs: &mut PartialErrorBuilder| {
+            if number == 1 {
+                line = line.trim_start_matches('\u{feff}');
             }
-            // Match the line terminators stripped by BufRead::lines.
-            let line = buffer.strip_suffix('\n').map_or(buffer.as_str(), |line| {
-                line.strip_suffix('\r').unwrap_or(line)
-            });
-            let line = if lineno == 1 {
-                line.trim_start_matches('\u{feff}')
-            } else {
-                line
-            };
+            if line.is_empty() || line.starts_with('#') {
+                return;
+            }
             if let Some(component) = first_component {
                 if !self.case_insensitive && unrelated_anchored_rule(line, component) {
-                    continue;
+                    return;
                 }
             }
             if let Err(err) = self.add_rule(Some(source.clone()), line) {
-                errs.push(err.tagged(path, lineno));
+                errs.push(err.tagged(path, number));
             }
+        };
+        let mut batch = true;
+        loop {
+            // Validate and borrow complete lines together. Never split a
+            // multibyte character or consume a partial final record.
+            if batch {
+                let bytes = match rdr.fill_buf() {
+                    Ok([]) => break,
+                    Ok(bytes) => bytes,
+                    Err(err) if err.kind() == ErrorKind::Interrupted => continue,
+                    Err(err) => {
+                        errs.push(Error::Io(err).tagged(path, lineno));
+                        break;
+                    }
+                };
+                if let Some(last) = bytes.iter().rposition(|&b| b == b'\n') {
+                    if let Ok(text) = std::str::from_utf8(&bytes[..=last]) {
+                        for line in text.lines() {
+                            add(line, lineno, &mut errs);
+                            lineno += 1;
+                        }
+                        rdr.consume(last + 1);
+                        continue;
+                    }
+                    // Let read_line diagnose the exact invalid line and
+                    // recover later rules without revalidating the block.
+                    batch = false;
+                }
+            }
+            buffer.clear();
+            match rdr.read_line(&mut buffer) {
+                Ok(0) => break,
+                Ok(_) => {
+                    let line = buffer.strip_suffix('\n').map_or(buffer.as_str(), |line| {
+                        line.strip_suffix('\r').unwrap_or(line)
+                    });
+                    add(line, lineno, &mut errs);
+                }
+                Err(err) => {
+                    let kind = err.kind();
+                    errs.push(Error::Io(err).tagged(path, lineno));
+                    if kind != ErrorKind::InvalidData {
+                        break;
+                    }
+                }
+            }
+            lineno += 1;
         }
         errs.into_error_option()
     }

@@ -479,6 +479,28 @@ mod tests {
     }
 
     #[test]
+    fn ignore_buffer_boundaries_keep_rule_order_and_line_errors() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let path = root.join(".ignore");
+        for size in [8191, 8192, 8193, 32768] {
+            let mut data = b"\xef\xbb\xbf*.tmp\r\n!keep.tmp\n#".to_vec();
+            data.resize(size, b'x');
+            data.extend_from_slice("é\r\n\nblocked\n".as_bytes());
+            data.extend_from_slice(b"\xff\n!blocked\r\nlast");
+            fs::write(&path, data).unwrap();
+            let mut builder = ignore::gitignore::GitignoreBuilder::new(root);
+            let err = builder.add(&path).unwrap().to_string();
+            assert!(err.contains("line 6:"), "{err}");
+            let rules = builder.build().unwrap();
+            assert!(rules.matched(root.join("x.tmp"), false).is_ignore());
+            assert!(rules.matched(root.join("keep.tmp"), false).is_whitelist());
+            assert!(rules.matched(root.join("blocked"), false).is_whitelist());
+            assert!(rules.matched(root.join("last"), false).is_ignore());
+        }
+    }
+
+    #[test]
     fn ignore_precedence_and_explicit_file_override() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
