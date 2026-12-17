@@ -147,6 +147,16 @@ impl Serialize for JsonView<'_> {
                 map.end()
             }
             Value::FixedDict { keys, values } => {
+                // Compiled literal keys are often already sorted. Strict ordering
+                // also proves uniqueness. Retain the tree for duplicates and
+                // out-of-order keys, including last-write-wins semantics.
+                if keys.len() == values.len() && keys.windows(2).all(|pair| pair[0] < pair[1]) {
+                    let mut map = serializer.serialize_map(Some(keys.len()))?;
+                    for (key, value) in keys.iter().zip(values.iter()) {
+                        map.serialize_entry(key.as_ref(), &JsonView(value))?;
+                    }
+                    return map.end();
+                }
                 let mut ordered = BTreeMap::new();
                 for (key, value) in keys.iter().zip(values.iter()) {
                     ordered.insert(key.as_ref(), JsonView(value));
@@ -232,6 +242,12 @@ mod tests {
             values: vec![Value::Int(1), array, Value::Int(3)].into(),
         };
         assert_matches_owned(&fixed);
+        for keys in [["a", "z"], ["a", "a"], ["z", "a"]] {
+            assert_matches_owned(&Value::FixedDict {
+                keys: Arc::new(keys.into_iter().map(Arc::from).collect()),
+                values: vec![Value::Int(1), Value::Bool(true)].into(),
+            });
+        }
         let integers: IntDictMap =
             [(2, Value::Int(2)), (10, Value::Int(10)), (-1, Value::Null)].into_iter().collect();
         assert_matches_owned(&Value::IntDict(Arc::new(integers)));
@@ -256,6 +272,12 @@ mod tests {
                 .into(),
         };
         assert_matches_owned(&fixed);
+        for keys in [["a", "z"], ["a", "a"], ["z", "a"]] {
+            assert_matches_owned(&Value::FixedDict {
+                keys: Arc::new(keys.into_iter().map(Arc::from).collect()),
+                values: vec![Value::Int(1), Value::Bool(true)].into(),
+            });
+        }
         let integers: IntDictMap =
             [(2, Value::Bytes(Arc::new(vec![2]))), (10, Value::Float(f64::NAN))]
                 .into_iter()

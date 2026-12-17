@@ -2607,21 +2607,21 @@ impl VM {
         Self::get_field_value(object, field, |name| self.globals.lock().unwrap().get(name))
     }
 
-    fn execute_named_load(&mut self) -> Result<(), String> {
+    fn execute_named_load(&mut self, debug_vm: bool) -> Result<(), String> {
         let instruction = &self.chunk.instructions[self.ip];
         self.ip += 1;
         match instruction {
             OpCode::LoadVar(name) => {
                 // Look in current call frame first - check captured variables (Arc<Mutex<Value>>) first, then locals
                 let value = if let Some(frame) = self.call_frames.last() {
-                    if std::env::var("DEBUG_VM").is_ok() {
+                    if debug_vm {
                         eprintln!("LoadVar('{}'):  checking frame captured ({} entries) and locals ({} entries)",
                         name, frame.captured.len(), frame.locals.len());
                     }
 
                     // Check captured variables first (these are shared mutable references)
                     if let Some(captured_ref) = frame.captured.get(name) {
-                        if std::env::var("DEBUG_VM").is_ok() {
+                        if debug_vm {
                             eprintln!("LoadVar('{}'): found in captured", name);
                         }
                         Some(captured_ref.lock().unwrap().clone())
@@ -2630,7 +2630,7 @@ impl VM {
                         frame.locals.get(name).cloned()
                     }
                 } else {
-                    if std::env::var("DEBUG_VM").is_ok() {
+                    if debug_vm {
                         eprintln!("LoadVar('{}'): no call frame", name);
                     }
                     None
@@ -2639,7 +2639,7 @@ impl VM {
                 let value = value
                     .or_else(|| {
                         let global_val = self.resolve_global_value(name);
-                        if std::env::var("DEBUG_VM").is_ok() {
+                        if debug_vm {
                             eprintln!(
                                 "LoadVar('{}'): checking globals -> {:?}",
                                 name,
@@ -2649,7 +2649,7 @@ impl VM {
                         global_val
                     })
                     .ok_or_else(|| {
-                        if std::env::var("DEBUG_VM").is_ok() {
+                        if debug_vm {
                             eprintln!(
                                 "LoadVar('{}'): FAILED - not in captured, locals or globals",
                                 name
@@ -2901,6 +2901,7 @@ impl VM {
             }
         }
 
+        let debug_vm = std::env::var("DEBUG_VM").is_ok();
         // Interpreter fallback or JIT disabled
         let contains_map_fusion_op = self.jit_enabled && self.chunk.call_metadata().has_map_fusion;
 
@@ -3332,7 +3333,7 @@ impl VM {
                     continue;
                 }
                 OpCode::LoadVar(_) | OpCode::LoadGlobal(_) => {
-                    self.execute_named_load()?;
+                    self.execute_named_load(debug_vm)?;
                     continue;
                 }
                 OpCode::UpdateBindingPath(_, _) | OpCode::UpdatePath(_) => {
@@ -3469,51 +3470,52 @@ impl VM {
                     }
                 }
 
-                OpCode::DefineLocal(slot) => {
-                    let value = self.stack.last().ok_or("Stack underflow")?.clone();
-                    let frame =
-                        self.call_frames.last_mut().ok_or("DefineLocal requires call frame")?;
+                OpCode::DefineLocal(slot) | OpCode::StoreLocal(slot) => {
+                    let defining = matches!(instruction, OpCode::DefineLocal(_));
+                    if self.stack.is_empty() {
+                        return Err("Stack underflow".into());
+                    }
+                    let frame = self.call_frames.last_mut().ok_or(if defining {
+                        "DefineLocal requires call frame"
+                    } else {
+                        "StoreLocal requires call frame"
+                    })?;
                     let target = frame
                         .local_slots
                         .get_mut(slot)
                         .ok_or_else(|| format!("Invalid local slot: {}", slot))?;
-                    *target = value;
-                    if let Some(initialized) = frame.local_slot_initialized.get_mut(slot) {
-                        *initialized = true;
-                    }
-                }
-
-                OpCode::StoreLocal(slot) => {
-                    let value = self.stack.last().ok_or("Stack underflow")?.clone();
-                    let binding_name = self
-                        .chunk
-                        .local_names
-                        .get(slot)
-                        .cloned()
-                        .unwrap_or_else(|| format!("<local:{}>", slot));
-                    let frame =
-                        self.call_frames.last_mut().ok_or("StoreLocal requires call frame")?;
-                    if let Some(target) = frame.local_slots.get_mut(slot) {
+                    if !defining && frame.local_slot_initialized.get(slot).copied().unwrap_or(false)
+                    {
                         let kind = frame
                             .local_slot_binding_kinds
                             .get(slot)
                             .copied()
                             .unwrap_or(BytecodeBindingKind::Mutable);
-                        let initialized =
-                            frame.local_slot_initialized.get(slot).copied().unwrap_or(false);
-                        if initialized && !matches!(kind, BytecodeBindingKind::Mutable) {
+                        if !matches!(kind, BytecodeBindingKind::Mutable) {
+                            let name = self
+                                .chunk
+                                .local_names
+                                .get(slot)
+                                .cloned()
+                                .unwrap_or_else(|| format!("<local:{}>", slot));
                             self.throw_runtime_value(Value::Error(
-                                Self::local_reassignment_error(kind, &binding_name),
+                                Self::local_reassignment_error(kind, &name),
                             ))?;
                             continue;
                         }
-
-                        *target = value;
-                        if let Some(initialized_flag) = frame.local_slot_initialized.get_mut(slot) {
-                            *initialized_flag = true;
-                        }
+                    }
+                    // Statement stores discard the expression immediately. Move the
+                    // operand only after checks, leaving error and catch stacks intact.
+                    *target = if self.interpreter.task_cancellation.is_none()
+                        && matches!(self.chunk.instructions.get(self.ip), Some(OpCode::Pop))
+                    {
+                        self.ip += 1;
+                        self.stack.pop().expect("checked stack")
                     } else {
-                        return Err(format!("Invalid local slot: {}", slot));
+                        self.stack.last().expect("checked stack").clone()
+                    };
+                    if let Some(initialized) = frame.local_slot_initialized.get_mut(slot) {
+                        *initialized = true;
                     }
                 }
 
@@ -10720,6 +10722,20 @@ mod tests {
         // lifecycle contracts; await here must finish before returning a value.
         vm.cooperative_suspend_enabled = false;
         vm.execute(chunk)
+    }
+
+    #[test]
+    fn map_bridge_local_stores_keep_aliases_and_respect_shadowing() {
+        let code = r#"func project(row) {
+            saved := row
+            row = trim(row)
+            if row != "" { local := row
+                row = local + "!" }
+            return [saved,row]
+        }
+        return to_json(map([" a "," "],project))"#;
+        let output = run_vm_code_with_natives(code, &["trim", "map", "to_json"]).unwrap();
+        assert!(matches!(output,Value::Str(s) if s.as_str()==r#"[[" a ","a!"],[" ",""]]"#));
     }
 
     #[test]
