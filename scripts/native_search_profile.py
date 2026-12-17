@@ -51,7 +51,7 @@ def main():
 
 # Workloads where Blood led on the previous qualified same-runner comparison.
 PREVIOUS_LOSSES = {
-    "large-literal", "large-no-match", "large-regex", "common-prefixed-output", "tree-one-thread", "tree-sparse-one-thread",
+    "large-literal", "large-no-match", "large-regex", "common-prefixed-output", "tree-one-thread", "tree-four-threads", "tree-sparse-one-thread",
     "tree-sparse-four-threads", "tree-sparse-line-count", "repo-fn-output",
     "repo-fn-file-list", "kujo-source-tree", "source-tree-file-list",
 }

@@ -1687,6 +1687,7 @@ impl WalkParallel {
             .map(|stack| Worker {
                 visitor: builder.build(),
                 stack,
+                scratch: Vec::new(),
                 wake: wake.clone(),
                 max_depth: self.max_depth,
                 min_depth: self.min_depth,
@@ -1803,6 +1804,7 @@ impl Work {
         &mut self,
         ignore: &mut Ignore,
         errors: &mut Vec<Error>,
+        scratch: &mut Vec<Result<DirEntryRaw, Error>>,
     ) -> Result<DirectoryEntries, Error> {
         let readdir = match fs::read_dir(self.dent.path()) {
             Ok(readdir) => readdir,
@@ -1821,7 +1823,8 @@ impl Work {
         }
 
         // Use prepared entry paths for rule discovery and traversal.
-        let mut entries = Vec::new();
+        let mut entries = std::mem::take(scratch);
+        debug_assert!(entries.is_empty());
         let mut unreadable_names = Vec::new();
         let depth = self.dent.depth() + 1;
         for entry in readdir {
@@ -1991,6 +1994,8 @@ struct Worker<'s> {
     /// memory usage by keeping both the number of file paths and gitignore
     /// matchers in memory lower.
     stack: Stack,
+    /// Empty, worker-local storage for ignore rule discovery.
+    scratch: Vec<Result<DirEntryRaw, Error>>,
     /// Coordinates sleeping workers and traversal completion.
     wake: Arc<WorkerWake>,
     /// The maximum depth of directories to descend. A value of `0` means no
@@ -2073,7 +2078,7 @@ impl<'s> Worker<'s> {
         let depth = work.dent.depth();
         let mut errors = Vec::new();
         let readdir = if descend && self.max_depth.is_none_or(|m| depth < m) {
-            Some(work.read_dir(&mut ignore, &mut errors))
+            Some(work.read_dir(&mut ignore, &mut errors, &mut self.scratch))
         } else {
             work.add_ignore(&mut ignore);
             None
@@ -2125,11 +2130,15 @@ impl<'s> Worker<'s> {
                     }
                 }
             }
-            DirectoryEntries::Buffered(entries) => {
-                for entry in entries {
+            DirectoryEntries::Buffered(mut entries) => {
+                for entry in entries.drain(..) {
                     if submit(entry) {
                         return WalkState::Quit;
                     }
+                }
+                // Never retain entry paths or an unusually large allocation.
+                if entries.capacity() <= 256 {
+                    self.scratch = entries;
                 }
             }
         }
@@ -2594,6 +2603,7 @@ mod tests {
                     visitor: Box::new(|_| WalkState::Continue),
                 }),
                 stack,
+                scratch: Vec::new(),
                 wake: wake.clone(),
                 max_depth: None,
                 min_depth: None,

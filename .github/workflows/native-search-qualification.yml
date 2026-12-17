@@ -106,7 +106,7 @@ jobs:
         if: matrix.platform == 'linux-x64'
         run: |
           cargo +1.96.0 test --locked --features search-rg,search-pcre2 --lib -- \
-            record_parts_preserve_stdout larger_stdout_buffer repeated_records_preserve literal_run_hints block_count_matches nul_or_anchor_matches_ordered_byte_search reused_cli_buffers fused_count_ raw_walk:: \
+            record_parts_preserve_stdout larger_stdout_buffer repeated_records_preserve literal_run_hints block_count_matches nul_or_anchor_matches_ordered_byte_search reused_cli_buffers reused_directory_buffers fused_count_ raw_walk:: \
             ordered_pattern_sources pattern_files_preserve shared_prefix_ verified_text_requires prefetched_file_preserves reusable_native_zstd literal_existence_preserves
 
       - name: Verify an append between staging and EOF dispatch
@@ -145,7 +145,7 @@ jobs:
         shell: bash
         if: matrix.platform == 'linux-x64'
         run: |
-          baseline=0ee6f7d0463a2700c621f972f9fd0d4c328f637c
+          baseline=68f23cf10b6c106e8d021a78d11fdd4572e51b85
           before="$RUNNER_TEMP/kujo-search-before"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/kujo-search-release"
           git fetch --no-tags --depth 1 origin "$baseline"

@@ -391,6 +391,33 @@ mod tests {
     }
 
     #[test]
+    fn reused_directory_buffers_isolate_sibling_rules() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        for (dir, excluded) in [("a", "first"), ("b", "second"), ("c", "none")] {
+            fixture(root, &format!("{dir}/.ignore"), excluded).unwrap();
+            for name in ["first", "second"] {
+                fixture(root, &format!("{dir}/{name}"), "").unwrap();
+            }
+        }
+        let (mut builder, _) = prepare_walk(&[root.to_owned()], &WalkOptions::default()).unwrap();
+        for threads in [1, 4] {
+            let found = std::sync::Mutex::new(Vec::new());
+            builder.threads(threads).build_parallel().run_with_caller(|| {
+                Box::new(|entry| {
+                    if let Some(file) = selected_entry(entry.unwrap()).0 {
+                        found.lock().unwrap().push(file.path.strip_prefix(root).unwrap().to_owned());
+                    }
+                    WalkState::Continue
+                })
+            });
+            let mut got = found.into_inner().unwrap();
+            got.sort();
+            assert_eq!(got, ["a/second", "b/first", "c/first", "c/second"].map(PathBuf::from));
+        }
+    }
+
+    #[test]
     fn ignore_precedence_and_explicit_file_override() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();

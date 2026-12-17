@@ -57,3 +57,7 @@ With caller participation the last worker stays on the calling thread.
 The first worker owns the initial root and can start discovery during
 thread creation. Work stealing remains enabled and may move the root.
 A single-threaded caller still creates no additional thread.
+
+Workers reuse the drained directory preview allocation for up to 256
+entry slots. Each worker owns its buffer. No paths, errors or ignore
+rules survive in the scratch space between directories.
