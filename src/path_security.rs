@@ -32,6 +32,7 @@ pub(crate) fn open_regular_file_with_len(path: &Path) -> io::Result<(File, u64)>
 /// Validate the opened descriptor even when a directory entry advertised
 /// a regular file. Callers walking without link following reject a swapped link.
 #[cfg(target_os = "linux")]
+#[inline]
 pub(crate) fn open_regular_at(
     directory: impl std::os::fd::AsFd,
     name: impl rustix::path::Arg,

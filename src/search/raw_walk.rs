@@ -81,11 +81,12 @@ pub(super) fn wide_root(root: &Path, threads: usize, hidden: bool) -> bool {
 pub(super) fn visit_subtree(
     file: &mut SearchFile,
     options: &WalkOptions,
+    parents: Option<&DirectoryRules>,
     stdout: Option<&Stat>,
     stopped: &impl Fn() -> bool,
     mut callback: impl FnMut(Entry<'_>) -> io::Result<Visit>,
 ) -> io::Result<Visit> {
-    descend(file, options, None, None, stdout, 1, stopped, &mut callback)
+    descend(file, options, None, parents, stdout, 1, stopped, &mut callback)
 }
 
 fn report_rule_error(
@@ -125,7 +126,11 @@ fn descend(
             match file.path.symlink_metadata() {
                 Ok(info) if info.is_dir() => {}
                 Ok(_) => return Ok(ControlFlow::Continue(())),
-                Err(error) => return callback(Err(directory_error(&file.path, error, false))),
+                Err(error) => {
+                    return callback(Err(directory_error(
+                        &file.path, error, options.terse_io_errors,
+                    )))
+                }
             }
             let (rules, error) = parents.child(&file.path, None, false);
             if report_rule_error(error, callback)?.is_break() {
@@ -422,6 +427,25 @@ fn descendants_keep_hidden_link_and_descriptor_rules() {
         .unwrap()
         .is_continue());
     }
+}
+
+#[cfg(test)]
+#[test]
+fn missing_subtree_keeps_parallel_diagnostics() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut file = SearchFile { path: dir.path().join("gone"), explicit: false, stdin: false };
+    let options = WalkOptions { terse_io_errors: true, ..Default::default() };
+    let (builder, _) = prepare_walk(&[dir.path().to_owned()], &options).unwrap();
+    let (parents, _) = builder.directory_rules(dir.path());
+    let mut errors = Vec::new();
+    let _ = descend(&mut file, &options, None, Some(&parents), None, 4, &|| false, &mut |entry| {
+        let Err(error) = entry else { panic!("missing directory yielded a file") };
+        errors.push(error.message);
+        Ok(ControlFlow::Continue(()))
+    }).unwrap();
+    assert_eq!(errors.len(), 1);
+    assert!(!errors[0].contains("IO error for operation"));
+    assert!(errors[0].starts_with(&format!("{}: ", file.path.display())));
 }
 
 #[cfg(test)]

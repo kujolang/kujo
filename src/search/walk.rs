@@ -310,7 +310,7 @@ fn single_explicit_entry(
 pub(super) enum TreeTask {
     File(SearchFile),
     #[cfg(target_os = "linux")]
-    Subtree(SearchFile),
+    Subtree(SearchFile, ignore::DirectoryRules),
 }
 
 pub(super) fn walk_parallel<V>(
@@ -337,38 +337,71 @@ where
     if split_directories {
         builder.max_depth(Some(1));
     }
-    builder.threads(threads).build_parallel().run_with_caller(|| {
-        let mut visitor = make_visitor();
-        let should_stop = &should_stop;
-        Box::new(move |result| {
-            if should_stop() {
+    let mut visitors = TreeVisitors(|| TreeVisitor {
+        callback: make_visitor(),
+        stopped: &should_stop,
+        terse: options.terse_io_errors,
+        #[cfg(target_os = "linux")]
+        split_directories,
+    });
+    builder.threads(threads).build_parallel().visit_with_caller(&mut visitors);
+    Ok(())
+}
+
+struct TreeVisitors<F>(F);
+
+impl<'s, F, V> ignore::ParallelVisitorBuilder<'s> for TreeVisitors<F>
+where
+    F: FnMut() -> V,
+    V: ignore::ParallelVisitor + 's,
+{
+    fn build(&mut self) -> Box<dyn ignore::ParallelVisitor + 's> {
+        Box::new((self.0)())
+    }
+}
+
+struct TreeVisitor<'a, V> {
+    callback: V,
+    stopped: &'a (dyn Fn() -> bool + Sync),
+    terse: bool,
+    #[cfg(target_os = "linux")]
+    split_directories: bool,
+}
+
+impl<V> ignore::ParallelVisitor for TreeVisitor<'_, V>
+where
+    V: FnMut(Result<TreeTask, WalkDiagnostic>) -> WalkState + Send,
+{
+    fn visit(&mut self, result: Result<DirEntry, ignore::Error>) -> WalkState {
+        if (self.stopped)() {
+            return WalkState::Quit;
+        }
+        let entry = match result {
+            Ok(entry) => entry,
+            Err(error) => {
+                return (self.callback)(Err(WalkDiagnostic::traversal_error(error, self.terse)));
+            }
+        };
+        let (file, diagnostic) = selected_entry(entry);
+        if let Some(error) = diagnostic {
+            if (self.callback)(Err(error)) == WalkState::Quit {
                 return WalkState::Quit;
             }
-            let entry = match result {
-                Ok(entry) => entry,
-                Err(error) => {
-                    return visitor(Err(WalkDiagnostic::traversal_error(
-                        error,
-                        options.terse_io_errors,
-                    )));
-                }
-            };
-            #[cfg(target_os = "linux")]
-            if split_directories && entry.depth() == 1 && entry.file_type().is_some_and(|ty| ty.is_dir()) {
-                return visitor(Ok(TreeTask::Subtree(SearchFile {
-                    path: entry.into_path(), explicit: false, stdin: false,
-                })));
-            }
-            let (file, diagnostic) = selected_entry(entry);
-            if let Some(error) = diagnostic {
-                if visitor(Err(error)) == WalkState::Quit {
-                    return WalkState::Quit;
-                }
-            }
-            file.map_or(WalkState::Continue, |file| visitor(Ok(TreeTask::File(file))))
-        })
-    });
-    Ok(())
+        }
+        file.map_or(WalkState::Continue, |file| (self.callback)(Ok(TreeTask::File(file))))
+    }
+
+    #[cfg(target_os = "linux")]
+    fn visit_boundary(&mut self, path: &Path, rules: ignore::DirectoryRules) -> Option<WalkState> {
+        if !self.split_directories {
+            return None;
+        }
+        if (self.stopped)() {
+            return Some(WalkState::Quit);
+        }
+        let file = SearchFile { path: path.to_owned(), explicit: false, stdin: false };
+        Some((self.callback)(Ok(TreeTask::Subtree(file, rules))))
+    }
 }
 
 #[cfg(test)]

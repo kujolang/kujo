@@ -748,7 +748,6 @@ fn search_parallel_tree(
     let batch_eof = false;
     #[cfg(target_os = "linux")]
     let split_directories = !batch_eof
-        && config.no_ignore
         && walk_options.globs.is_empty()
         && search.directory_reader(walk_options)
         && super::raw_walk::wide_root(&config.roots[0], threads, walk_options.hidden);
@@ -770,10 +769,11 @@ fn search_parallel_tree(
                 let mut file = match result {
                     Ok(TreeTask::File(file)) => file,
                     #[cfg(target_os = "linux")]
-                    Ok(TreeTask::Subtree(mut dir)) => {
+                    Ok(TreeTask::Subtree(mut dir, rules)) => {
                         let result = super::raw_walk::visit_subtree(
                             &mut dir,
                             walk_options,
+                            (!config.no_ignore).then_some(&rules),
                             stdout.as_ref(),
                             &|| output.is_stopped(),
                             |entry| {
@@ -3134,6 +3134,50 @@ mod tests {
             run(Config { roots: vec![file.path().to_owned()], ..config }, "rg", false, &mut out)
                 .unwrap();
         (status, out)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sparse_directory_scans_inherit_rules_in_parallel() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir(root.join(".git")).unwrap();
+        std::fs::write(root.join(".gitignore"), "from-git\n").unwrap();
+        std::fs::write(root.join(".ignore"), "from-parent\nignored/\n").unwrap();
+        let mut expected = Vec::new();
+        for n in 0..12 {
+            let sub = root.join(format!("dir-{n}"));
+            std::fs::create_dir_all(sub.join("a/b/c/d")).unwrap();
+            std::fs::create_dir(sub.join("ignored")).unwrap();
+            std::fs::write(sub.join(".ignore"), "!from-parent\nlocal\n").unwrap();
+            std::fs::write(sub.join(".rgignore"), "private\n").unwrap();
+            for name in ["from-git", "local", "private", "ignored/hit", ".hidden", "a/b/c/d/local"] {
+                std::fs::write(sub.join(name), "needle\n").unwrap();
+            }
+            for name in ["from-parent", "a/b/c/d/keep"] {
+                let path = sub.join(name);
+                std::fs::write(&path, "needle\n").unwrap();
+                expected.push(path);
+            }
+        }
+        expected.sort();
+        for threads in [1, 4] {
+            let config = Config {
+                roots: vec![root.to_owned()],
+                patterns: vec!["needle".into()],
+                output: Output::FilesWithMatches,
+                fixed: true,
+                no_ignore_parent: true,
+                no_ignore_global: true,
+                threads: Some(threads),
+                ..Config::default()
+            };
+            let mut out = Vec::new();
+            assert_eq!(run(config, "rg", false, &mut out).unwrap(), 0);
+            let mut found: Vec<_> = String::from_utf8(out).unwrap().lines().map(PathBuf::from).collect();
+            found.sort();
+            assert_eq!(found, expected);
+        }
     }
 
     #[cfg(unix)]
