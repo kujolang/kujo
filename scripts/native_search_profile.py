@@ -47,6 +47,46 @@ def main():
             stdout_control(compared, output, stdin_file, Path(temp))
             with tempfile.TemporaryDirectory(prefix="kujo-search-losses-") as losses:
                 profile_losses(compared, output, Path(losses))
+            profile_overheads(compared, output, Path(temp), stdin_file)
+
+
+def profile_overheads(binaries, output, scratch, large):
+    """Unscored Linux controls. None of these timings adjust benchmark scores."""
+    env = base_environment(scratch)
+    destination = scratch / "control.stdout"
+    captured = scratch / "prefixed.records"
+    run([binaries["kujo-rg"], "-j1", "-FHn", "ordinary", large], captured, env=env)
+    expected = hashlib.sha256(captured.read_bytes()).digest()
+    jobs = {
+        "spawn-true": (["/usr/bin/true"], os.devnull, 0),
+        "read-large": (["/usr/bin/dd", "bs=320K", "status=none", "of=/dev/null"], large, 0),
+        "copy-prefixed": (["/usr/bin/dd", "bs=256K", "status=none"], captured, captured.stat().st_size),
+    }
+    for label, binary in binaries.items():
+        command = [str(binary), "--version"]
+        run(command, destination, env=env)
+        jobs[f"version-{label}"] = (command, os.devnull, destination.stat().st_size)
+    samples = {name: [] for name in jobs}
+    order = list(jobs)
+    rng = random.Random(9502)
+    for i in range(13):
+        rng.shuffle(order)
+        for name in order:
+            command, stdin, length = jobs[name]
+            trial = measure(command, [], stdin, env, destination)
+            if trial["exit_status"] or destination.stat().st_size != length:
+                raise RuntimeError(f"unexpected control result for {name}")
+            if name == "copy-prefixed" and hashlib.sha256(destination.read_bytes()).digest() != expected:
+                raise RuntimeError("copy control changed prefixed bytes")
+            if i >= 2:
+                samples[name].append(trial)
+    controls = {
+        "large_bytes": large.stat().st_size,
+        "prefixed_bytes": captured.stat().st_size,
+        "prefixed_sha256": expected.hex(),
+        "samples": samples,
+    }
+    (output / "overheads.json").write_text(json.dumps(controls, indent=2) + "\n")
 
 
 # Workloads where Blood led on the previous qualified same-runner comparison.
