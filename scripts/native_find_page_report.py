@@ -3,7 +3,7 @@ from collections import Counter
 import json
 from pathlib import Path
 import re
-import sys
+import argparse
 
 
 def sections(path):
@@ -28,9 +28,29 @@ def classify(offsets, size, layout):
     return counts
 
 
-def report(root):
-    print("| Tool | Query | Present | New vs version | Cached | Cached only | Text | Entry | Optional | Constants | Read-only data | Runtime interior | Other files present |")
-    print("|---|---|" + "---:|" * 11)
+def cached_ranges(offsets, page_size):
+    """Return contiguous file offsets and page counts, not physical I/O requests."""
+    if page_size <= 0:
+        raise ValueError("invalid page size")
+    ranges = []
+    for offset in sorted(set(offsets)):
+        if offset < 0 or offset % page_size:
+            raise ValueError(f"misaligned file offset {offset}")
+        if ranges and offset == ranges[-1][0] + ranges[-1][1] * page_size:
+            start, count = ranges[-1]
+            ranges[-1] = (start, count + 1)
+        else:
+            ranges.append((offset, 1))
+    return ranges
+
+
+def report(root, regions=False):
+    if regions:
+        print("| Tool | Query | Cached pages | Ranges | File offset + pages |")
+        print("|---|---|---:|---:|---|")
+    else:
+        print("| Tool | Query | Present | New vs version | Cached | Cached only | Text | Entry | Optional | Constants | Read-only data | Runtime interior | Other files present |")
+        print("|---|---|" + "---:|" * 11)
     for path in sorted(root.glob("pages-*.sections")):
         layout = sections(path)
         base = path.stem
@@ -48,6 +68,11 @@ def report(root):
             assert exe == startup["executable"] and row["page_size"] == startup["page_size"]
             present = set(row["present"][exe])
             cached = set(row["cached"])
+            if regions:
+                ranges = cached_ranges(cached, row["page_size"])
+                spans = ", ".join(f"{start:#x} + {count}" for start, count in ranges)
+                print(f"| {base[6:]} | {query} | {len(cached)} | {len(ranges)} | {spans} |")
+                continue
             files = sum(len(v) for k, v in row["present"].items() if k != exe)
             counts = classify(cached, row["page_size"], layout)
             values = [base[6:], query, len(present), len(present - version), len(cached),
@@ -58,4 +83,8 @@ def report(root):
 
 
 if __name__ == "__main__":
-    report(Path(sys.argv[1]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("directory", type=Path)
+    parser.add_argument("--regions", action="store_true", help="show contiguous cached file ranges")
+    args = parser.parse_args()
+    report(args.directory, args.regions)
