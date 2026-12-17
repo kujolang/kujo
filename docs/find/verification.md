@@ -2709,3 +2709,16 @@ show 294/336 versus 292 for the paired control. Both targeted cold
 default gaps narrowed. Standalone lost three wins versus control and
 the strict gate failed. See the archived samples for the million-entry
 timing swing and the full paired comparison.
+
+### Cold executable regions v1
+
+Baseline 850324c4 won 294/336 with 40 cold losses. The eight-worker
+default source and generated searches lost ten integrated runs. The
+source probe cached separate 32-page ranges starting at offsets
+0x2fe7000 and 0x2f09000. A reduced Linux Find translation trace showed
+the thread-local guard key initializer outside the entry section only
+with multiple requested workers. The full checksum-matched map puts it
+at virtual address 0x2fe81f0. Both executables also have overlapping
+string cleanup and byte-search helpers on the other range's first page.
+Test clustering these small helpers. Check actual region removal and
+wall time independently against 850324c4 with unchanged release flags.

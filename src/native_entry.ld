@@ -17,6 +17,11 @@ SECTIONS {
        it completes on the caller. Keep peer-only code out of this group. */
     *(.text.*3std3sys3pal4unix4time*8Timespec* .text.*3std4time*7Instant*)
     *(.text.*3std6thread7current* .text.*3std6thread6thread*6Thread3new)
+    *(.text.*3std3sys12thread_local5guard3key6enable*)
+    /* Keep short byte searches and argument cleanup near the parser. */
+    *(.text.*6memchr*memchr2_raw* .text.*6memchr*memchr3_raw*)
+    *(.text.*6memchr*6memchr3Two* .text.*6memchr*6memchr5Three*)
+    *(.text.*drop_in_place*std..env..ArgsOs* .text.*3ptr42drop_in_place*alloc..string..String*)
     *(.text.*6memchr*memchr_raw* .text.*6memchr*6memchr3One* .text.*std_detect* .text.*xgetbv*)
     *(.text.*3std2fs* .text.*4core3ffi* .text.*4core3str7pattern* .text.*drop_in_place*hashbrown*)
     *(.text.*6ignore9gitignore* .text.*7globset* .text.*globset..* .text.*9hashbrown*)
