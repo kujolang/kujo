@@ -2761,3 +2761,14 @@ Its paired ff6f23a1 control won 312/336. Restore ff6f23a1 and retain
 the [four paired trials](evidence/ordinary-runtime/regions/README.md)
 including the regression. Six cold comparisons lost on both hosts
 running the retained code. The strict gate remains open.
+
+### Bounded inline directory buffers v1
+
+Baseline f1246601 had six recurring cold losses. Single-worker Linux
+6.12 traversal-only fd lost by 17.596 and 55.452 ms, despite fewer
+input blocks on the first host. The wide single-worker trace recorded
+4,036 openat calls. At stack capacity each inline descent replaced the
+parent's scratch space and dropped its own buffers before the next
+sibling. Reuse up to four idle listings per worker, keeping active
+parent pages separate. Check nested ignore scope, path membership,
+allocation requests, and all strict comparisons against f1246601.

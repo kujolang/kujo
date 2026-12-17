@@ -1813,7 +1813,7 @@ impl WalkParallel {
         }
         let mut make_worker = |stack, wake: Arc<WorkerWake>, notify_batch| Worker {
             #[cfg(target_os = "linux")]
-            linux_buffers: LinuxDirectoryBuffers::default(),
+            linux_buffers: Vec::new(),
             ignore_path: PathBuf::new(),
             visitor: builder.build(),
             stack,
@@ -2183,7 +2183,7 @@ struct LinuxDirectoryBuffers {
 struct Worker<'s> {
     ignore_path: PathBuf,
     #[cfg(target_os = "linux")]
-    linux_buffers: LinuxDirectoryBuffers,
+    linux_buffers: Vec<LinuxDirectoryBuffers>,
     /// The caller's callback.
     visitor: Box<dyn ParallelVisitor + 's>,
     /// A work-stealing stack of work to do.
@@ -2506,13 +2506,16 @@ impl<'s> Worker<'s> {
         origin: Option<LinuxEntryOrigin<'_>>,
         launch: Option<&mut Bootstrap<'_, 's>>,
     ) -> WalkState {
-        // An inline descent may need its own page. Reuse the page across
-        // siblings when the worker is back at the same recursion level.
-        let mut buffers = std::mem::take(&mut self.linux_buffers);
+        // Each active listing owns its page until RawDir is dropped. Keep
+        // a bounded set of idle pages for inline siblings when the work
+        // stack fills, even when the parent still has unread records.
+        let mut buffers = self.linux_buffers.pop().unwrap_or_default();
         let state = self.run_linux_directory_buffered(
             work, should_visit, visit_children, origin, &mut buffers, launch,
         );
-        self.linux_buffers = buffers;
+        if self.linux_buffers.len() < 4 {
+            self.linux_buffers.push(buffers);
+        }
         state
     }
 

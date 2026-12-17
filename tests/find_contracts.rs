@@ -314,6 +314,31 @@ fn serial_siblings_preserve_every_subtree_beyond_queue_capacity() {
 
 #[cfg(target_os = "linux")]
 #[test]
+fn inline_siblings_keep_independent_ignore_scopes_and_parent_records() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut expected = Vec::new();
+    for index in 0..120 {
+        let dir = format!("branch-{index}/a/b/c/d/e");
+        let path = temp.path().join(&dir);
+        fs::create_dir_all(&path).unwrap();
+        let skip = index % 2;
+        fs::write(path.join(".ignore"), format!("{skip}.rs\n")).unwrap();
+        for file in ["0.rs", "1.rs"] {
+            fs::write(path.join(file), []).unwrap();
+        }
+        expected.push(format!("./{dir}/{}.rs", 1 - skip));
+    }
+    let out = invoke(env!("CARGO_BIN_EXE_kujo"), temp.path(), &["-j", "1", "-e", "rs", "-0"]);
+    assert!(out.status.success(), "{:?}", out.stderr);
+    let records = String::from_utf8(out.stdout).unwrap();
+    let mut paths = records.split_terminator('\0').collect::<Vec<_>>();
+    paths.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(paths, expected);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn parent_wildcards_keep_matching_prefixes_and_negation_order() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
