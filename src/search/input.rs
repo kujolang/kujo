@@ -663,7 +663,7 @@ impl NativeCompression {
                     .take((MAX_OUTPUT + 1) as u64)
                     .read_to_end(&mut decoded)
                     .is_ok()
-            } else if bounded_zstd_windows(compressed) {
+            } else if let Some(plan) = zstd_output_plan(compressed, MAX_OUTPUT) {
                 if scratch.zstd.is_none() {
                     scratch.zstd = zstd::zstd_safe::DCtx::try_create();
                 }
@@ -671,12 +671,12 @@ impl NativeCompression {
                     decoded = Vec::new();
                 }
                 scratch.zstd.as_mut().is_some_and(|context| {
-                    const INITIAL_OUTPUT: usize = 64 * 1024;
-                    // Grow on demand and retain the larger buffer for
-                    // subsequent decodes, up to the existing output limit.
-                    decoded.try_reserve_exact(INITIAL_OUTPUT).is_ok()
+                    // Known frame sizes permit one bounded decode. An
+                    // unknown size can still need a larger destination.
+                    decoded.try_reserve_exact(plan.initial).is_ok()
                         && (context.decompress(&mut decoded, compressed).is_ok()
-                            || decoded.capacity() < MAX_OUTPUT
+                            || plan.unknown
+                                && decoded.capacity() < MAX_OUTPUT
                                 && decoded.try_reserve_exact(MAX_OUTPUT).is_ok()
                                 && context.decompress(&mut decoded, compressed).is_ok())
                 })
@@ -698,30 +698,56 @@ impl NativeCompression {
     }
 }
 
-/// The streaming decoder enforced a 4 MiB window ceiling. One-shot
-/// decompression can accept a larger declared window, which may bypass the
-/// helper's own limit. Check every frame, including concatenated streams.
 #[cfg(unix)]
-fn bounded_zstd_windows(mut frames: &[u8]) -> bool {
+struct ZstdOutputPlan {
+    initial: usize,
+    unknown: bool,
+}
+
+/// Keep the streaming decoder's 4 MiB window ceiling for every frame.
+/// Declared sizes only guide allocation. The decoder validates the data
+/// and the caller still checks the actual output length and binary marker.
+#[cfg(unix)]
+fn zstd_output_plan(mut frames: &[u8], limit: usize) -> Option<ZstdOutputPlan> {
     use zstd::zstd_safe::{find_frame_compressed_size, get_frame_content_size};
 
+    let mut known = 0usize;
+    let mut unknown = false;
     while let [0x28, 0xb5, 0x2f, 0xfd, descriptor, window, ..] = frames {
-        let bounded = if descriptor & 0x20 == 0 {
-            // Exponent 12 with mantissa zero declares 4 MiB.
-            *window <= 0x60
-        } else {
-            // A single-segment frame uses its content size as its window.
-            matches!(get_frame_content_size(frames), Ok(Some(size)) if size <= 4 * 1024 * 1024)
-        };
-        if !bounded {
-            return false;
+        let single = descriptor & 0x20 != 0;
+        // Exponent 12 with mantissa zero declares 4 MiB. Single-segment
+        // frames instead use their declared content size as the window.
+        if !single && *window > 0x60 {
+            return None;
         }
-        let Ok(size) = find_frame_compressed_size(frames) else {
-            return false;
+        // With neither a size flag nor a single segment there is no
+        // content-size field. Avoid a second header parse for streams.
+        let content_size = if !single && descriptor >> 6 == 0 {
+            None
+        } else {
+            get_frame_content_size(frames).ok()?
         };
-        frames = &frames[size..];
+        match content_size {
+            Some(size) => {
+                if single && size > 4 * 1024 * 1024 {
+                    return None;
+                }
+                known = known.checked_add(usize::try_from(size).ok()?)?;
+                if known > limit {
+                    return None;
+                }
+            }
+            None if !single => unknown = true,
+            None => return None,
+        }
+        let size = find_frame_compressed_size(frames).ok()?;
+        frames = frames.get(size..)?;
     }
-    frames.is_empty()
+    if !frames.is_empty() {
+        return None;
+    }
+    let initial = if unknown { known.saturating_add(64 * 1024).min(limit) } else { known };
+    Some(ZstdOutputPlan { initial, unknown })
 }
 
 #[cfg(unix)]
@@ -1646,6 +1672,7 @@ mod tests {
         let codec = CODECS.iter().find(|codec| codec.program == "zstd").unwrap();
         let fixture = tempfile::tempdir().unwrap();
         let path = fixture.path().join("source.zst");
+        let empty = zstd::bulk::compress(b"", 1).unwrap();
         let first = zstd::stream::encode_all(&b"first\n"[..], 1).unwrap();
         let second = zstd::stream::encode_all(&b"second\n"[..], 1).unwrap();
         let binary = zstd::stream::encode_all(&b"binary\0text"[..], 1).unwrap();
@@ -1669,8 +1696,22 @@ mod tests {
             .collect();
         let encoded_medium = zstd::stream::encode_all(medium.as_slice(), 1).unwrap();
         assert!(encoded_medium.len() > 8 * 1024);
+        let sized = zstd::bulk::compress(&medium, 1).unwrap();
+        let pair = [sized.as_slice(), sized.as_slice()].concat();
+        let both = [medium.as_slice(), medium.as_slice()].concat();
+        let plan = zstd_output_plan(&pair, both.len()).unwrap();
+        assert_eq!(plan.initial, both.len());
+        assert!(!plan.unknown);
+        assert!(zstd_output_plan(&pair, both.len() - 1).is_none());
+        let mixed = [sized.as_slice(), first.as_slice()].concat();
+        let mix = [medium.as_slice(), b"first\n"].concat();
+        assert!(zstd_output_plan(&mixed, mix.len()).unwrap().unknown);
+        assert!(zstd_output_plan(&trailing_wide, usize::MAX).is_none());
 
         for (encoded, expected) in [
+            (empty.as_slice(), Some(&b""[..])),
+            (pair.as_slice(), Some(both.as_slice())),
+            (mixed.as_slice(), Some(mix.as_slice())),
             (parts.as_slice(), Some(&b"first\nsecond\n"[..])),
             (encoded_medium.as_slice(), Some(medium.as_slice())),
             (&parts[..parts.len() - 1], None),
