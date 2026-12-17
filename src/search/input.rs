@@ -48,28 +48,33 @@ fn decoder_builder(encoding: Option<&str>) -> Result<DecodeReaderBytesBuilder, S
 }
 
 thread_local! {
-    static CLI_BUFFERS: RefCell<Option<CliBuffers>> = const { RefCell::new(None) };
+    static CLI_BUFFERS: RefCell<CliBuffers> = const { RefCell::new(CliBuffers {
+        scan_output: Vec::new(),
+        decoder_input: Vec::new(),
+    }) };
 }
 
 struct CliBuffers {
     scan_output: Vec<u8>,
     decoder_input: Vec<u8>,
-    #[cfg(unix)]
-    bulk: Vec<u8>,
 }
 
 impl CliBuffers {
-    fn new() -> Self {
-        Self {
-            scan_output: vec![0; BUFFER_CAPACITY + BOM_PROBE],
-            decoder_input: vec![0; 8 * 1024],
-            #[cfg(unix)]
-            bulk: Vec::new(),
+    fn window(&mut self, size: usize) -> (&mut [u8], &mut Vec<u8>) {
+        if self.scan_output.len() < size {
+            self.scan_output = vec![0; size];
         }
+        // A preceding large file must not change the next file's probe.
+        (&mut self.scan_output[..size], &mut self.decoder_input)
     }
 }
 
 pub(super) trait CliScan<T> {
+    #[cfg(unix)]
+    fn aligned_count(&self) -> bool {
+        false
+    }
+
     fn scan(self, reader: impl BufRead) -> io::Result<T>;
 }
 
@@ -103,27 +108,26 @@ pub(super) fn with_cli_reader<T>(
     let _ = preserve_binary_probe;
     CLI_BUFFERS.with(|buffers| {
         let mut buffers = buffers.borrow_mut();
-        let buffers = buffers.get_or_insert_with(CliBuffers::new);
-        let CliBuffers { scan_output, decoder_input, .. } = buffers;
+        let ordinary = BUFFER_CAPACITY + BOM_PROBE;
         #[cfg(unix)]
         if max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
             if let SearchInput::AutoFile(file, length) = input {
                 // Size is only a scheduling hint. Never use it to infer EOF.
-                let window = if *length >= 1024 * 1024 {
-                    // Only allocate for sustained reads. A fresh zeroed
-                    // allocation lets the system fault in pages on demand.
-                    if buffers.bulk.is_empty() {
-                        buffers.bulk = vec![0; BULK_CAPACITY + BOM_PROBE];
-                    }
-                    &mut buffers.bulk
+                let bulk = *length >= 1024 * 1024;
+                let size = if bulk { BULK_CAPACITY + BOM_PROBE } else { ordinary };
+                let (window, _) = buffers.window(size);
+                let reader = if bulk && scan.aligned_count() {
+                    AutoFileReader::new_count(file, window)
                 } else {
-                    &mut *scan_output
+                    AutoFileReader::new(file, window, preserve_binary_probe)
                 };
-                if let Some(reader) = AutoFileReader::new(file, window, preserve_binary_probe) {
+                if let Some(reader) = reader {
                     return scan.scan(reader);
                 }
             }
         }
+        let (scan_output, decoder_input) = buffers.window(ordinary);
+        decoder_input.resize(8 * 1024, 0);
         let builder = decoder_builder(encoding)
             .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
         let input = input.take(max_bytes.unwrap_or(u64::MAX));
@@ -142,8 +146,7 @@ pub(super) fn with_cli_reader<T>(
 pub(super) fn scan_regular_file<T>(mut file: File, scan: impl CliScan<T>) -> io::Result<T> {
     CLI_BUFFERS.with(|buffers| {
         let mut buffers = buffers.borrow_mut();
-        let buffers = buffers.get_or_insert_with(CliBuffers::new);
-        let CliBuffers { scan_output, decoder_input, .. } = buffers;
+        let (scan_output, decoder_input) = buffers.window(BUFFER_CAPACITY + BOM_PROBE);
         let count = match read_file(&file, scan_output) {
             Ok(count) => count,
             Err(error) if termination_status().is_some() => return Err(error),
@@ -175,9 +178,10 @@ pub(super) fn scan_regular_file<T>(mut file: File, scan: impl CliScan<T>) -> io:
 fn scan_auto_decoded<T>(
     input: impl Read,
     output: &mut [u8],
-    decoder_buffer: &mut [u8],
+    decoder_buffer: &mut Vec<u8>,
     scan: impl CliScan<T>,
 ) -> io::Result<T> {
+    decoder_buffer.resize(8 * 1024, 0);
     let input = SearchInput::Plain(Box::new(input));
     let decoder = decoder_builder(None)
         .expect("automatic encoding is valid")
@@ -253,6 +257,21 @@ impl<'a> AutoFileReader<'a> {
         let count = Self::window(file, buffer, 0, BOM_PROBE).ok()?;
         Self::can_use_prefix(&buffer[..count])
             .then(|| Self::from_prefix(file, buffer, count, preserve_binary_probe))
+    }
+
+    // Full line counts convert NULs rather than rejecting a binary block.
+    // They can inspect the BOM in place and keep subsequent physical reads
+    // on page boundaries instead of shifting every read by three bytes.
+    fn new_count(file: &'a File, buffer: &'a mut [u8]) -> Option<Self> {
+        let count = Self::window(file, buffer, 0, 0).ok()?;
+        Self::can_use_prefix(&buffer[..count]).then_some(Self {
+            file,
+            buffer,
+            start: 0,
+            end: count.min(BUFFER_CAPACITY),
+            prefetched: count,
+            offset: count as u64,
+        })
     }
 
     // Keep a partial future window live. Re-read it at the original

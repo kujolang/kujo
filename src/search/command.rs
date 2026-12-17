@@ -1348,6 +1348,13 @@ struct MatchedLineCount<'a> {
 }
 
 impl input::CliScan<ScanStats> for MatchedLineCount<'_> {
+    #[cfg(unix)]
+    fn aligned_count(&self) -> bool {
+        self.records == input::BinaryRecords::SplitAtNul
+            && self.options.max_matches.is_none()
+            && !self.matcher.may_match_across_records()
+    }
+
     fn scan(self, reader: impl io::BufRead) -> io::Result<ScanStats> {
         let reader = input::BinaryReader::new(reader, self.records, self.binary_offset);
         scan_count(reader, self.matcher, self.options)
@@ -2973,19 +2980,22 @@ mod tests {
                 data.push(10);
                 data.extend_from_slice(hit);
                 std::fs::write(&path, &data).unwrap();
-                let mut source =
-                    SearchInput::AutoFile(File::open(&path).unwrap(), data.len() as u64);
-                let offset = Cell::new(None);
-                let scan = MatchedLineCount {
-                    matcher: &matcher,
-                    options: &options,
-                    records: BinaryRecords::SplitAtNul,
-                    binary_offset: &offset,
-                };
-                let stats = input::with_cli_reader(&mut source, None, None, true, scan).unwrap();
-                assert_eq!(stats.matched_lines, 3);
-                assert_eq!(stats.bytes, data.len() as u64);
-                assert_eq!(offset.get(), Some(nul as u64));
+                // Exercise both layouts and a stale length after truncation.
+                for hint in [data.len() as u64, 1024 * 1024, data.len() as u64] {
+                    let mut source = SearchInput::AutoFile(File::open(&path).unwrap(), hint);
+                    let offset = Cell::new(None);
+                    let scan = MatchedLineCount {
+                        matcher: &matcher,
+                        options: &options,
+                        records: BinaryRecords::SplitAtNul,
+                        binary_offset: &offset,
+                    };
+                    let stats =
+                        input::with_cli_reader(&mut source, None, None, true, scan).unwrap();
+                    assert_eq!(stats.matched_lines, 3);
+                    assert_eq!(stats.bytes, data.len() as u64);
+                    assert_eq!(offset.get(), Some(nul as u64));
+                }
             }
         }
     }
