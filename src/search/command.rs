@@ -1348,13 +1348,6 @@ struct MatchedLineCount<'a> {
 }
 
 impl input::CliScan<ScanStats> for MatchedLineCount<'_> {
-    #[cfg(unix)]
-    fn aligned_count(&self) -> bool {
-        self.records == input::BinaryRecords::SplitAtNul
-            && self.options.max_matches.is_none()
-            && !self.matcher.may_match_across_records()
-    }
-
     fn scan(self, reader: impl io::BufRead) -> io::Result<ScanStats> {
         let reader = input::BinaryReader::new(reader, self.records, self.binary_offset);
         scan_count(reader, self.matcher, self.options)

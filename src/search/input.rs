@@ -70,11 +70,6 @@ impl CliBuffers {
 }
 
 pub(super) trait CliScan<T> {
-    #[cfg(unix)]
-    fn aligned_count(&self) -> bool {
-        false
-    }
-
     fn scan(self, reader: impl BufRead) -> io::Result<T>;
 }
 
@@ -116,12 +111,7 @@ pub(super) fn with_cli_reader<T>(
                 let bulk = *length >= 1024 * 1024;
                 let size = if bulk { BULK_CAPACITY + BOM_PROBE } else { ordinary };
                 let (window, _) = buffers.window(size);
-                let reader = if bulk && scan.aligned_count() {
-                    AutoFileReader::new_count(file, window)
-                } else {
-                    AutoFileReader::new(file, window, preserve_binary_probe)
-                };
-                if let Some(reader) = reader {
+                if let Some(reader) = AutoFileReader::new(file, window, preserve_binary_probe) {
                     return scan.scan(reader);
                 }
             }
@@ -254,40 +244,39 @@ impl<'a> AutoFileReader<'a> {
     fn new(file: &'a File, buffer: &'a mut [u8], preserve_binary_probe: bool) -> Option<Self> {
         // A positional read lets the existing transcoder start from byte zero
         // on a BOM or a short initial read that cannot settle the encoding.
-        let count = Self::window(file, buffer, 0, BOM_PROBE).ok()?;
+        let (_, count) = Self::window(file, buffer, 0).ok()?;
         Self::can_use_prefix(&buffer[..count])
             .then(|| Self::from_prefix(file, buffer, count, preserve_binary_probe))
     }
 
-    // Full line counts convert NULs rather than rejecting a binary block.
-    // They can inspect the BOM in place and keep subsequent physical reads
-    // on page boundaries instead of shifting every read by three bytes.
-    fn new_count(file: &'a File, buffer: &'a mut [u8]) -> Option<Self> {
-        let count = Self::window(file, buffer, 0, 0).ok()?;
-        Self::can_use_prefix(&buffer[..count]).then_some(Self {
-            file,
-            buffer,
-            start: 0,
-            end: count.min(BUFFER_CAPACITY),
-            prefetched: count,
-            offset: count as u64,
-        })
-    }
-
-    // Keep a partial future window live. Re-read it at the original
-    // boundary so an append can still join it, including a binary marker.
-    fn window(file: &File, buffer: &mut [u8], offset: u64, probe: usize) -> io::Result<usize> {
-        let ordinary = BUFFER_CAPACITY + probe;
-        if buffer.len() >= BULK_CAPACITY + probe {
-            match Self::read_at(file, &mut buffer[..BULK_CAPACITY + probe], offset) {
-                Ok(n) if n > ordinary => return Ok(n - (n - probe) % BUFFER_CAPACITY),
-                Ok(n) => return Ok(n),
+    // Include the probe bytes in the first read. Subsequent bulk reads
+    // overlap those three bytes to keep the physical offset aligned.
+    // Expose only new bytes. A short read of just the overlap cannot
+    // prove EOF, so retry at the exact logical offset in that case.
+    fn window(file: &File, buffer: &mut [u8], offset: u64) -> io::Result<(usize, usize)> {
+        let first = offset == 0;
+        let ordinary = BUFFER_CAPACITY + if first { BOM_PROBE } else { 0 };
+        if buffer.len() >= BULK_CAPACITY + BOM_PROBE
+            && (first || offset % BUFFER_CAPACITY as u64 == BOM_PROBE as u64)
+        {
+            let skip = if first { 0 } else { BOM_PROBE };
+            match Self::read_at(file, buffer, offset - skip as u64) {
+                Ok(n) if n > skip => {
+                    // Re-read a partial future window when requested so
+                    // an append can still join it, including a binary marker.
+                    let end = if n > BUFFER_CAPACITY + BOM_PROBE {
+                        n - (n - BOM_PROBE) % BUFFER_CAPACITY
+                    } else {
+                        n
+                    };
+                    return Ok((skip, end));
+                }
+                Ok(0) if first => return Ok((0, 0)),
                 Err(error) if termination_status().is_some() => return Err(error),
-                // Surface errors at the original read boundary.
-                Err(_) => {}
+                _ => {}
             }
         }
-        Self::read_at(file, &mut buffer[..ordinary], offset)
+        Self::read_at(file, &mut buffer[..ordinary], offset).map(|n| (0, n))
     }
 
     pub(super) fn read_at(file: &File, buffer: &mut [u8], offset: u64) -> io::Result<usize> {
@@ -350,16 +339,16 @@ impl<const SEQUENTIAL: bool> BufRead for AutoFileReader<'_, SEQUENTIAL> {
                 }
                 self.end = self.prefetched.min(self.end + BUFFER_CAPACITY);
             } else if self.offset > 0 && self.end > 0 {
-                self.start = 0;
-                let count = if SEQUENTIAL {
-                    read_file(self.file, &mut self.buffer[..BUFFER_CAPACITY])?
+                let (start, end) = if SEQUENTIAL {
+                    (0, read_file(self.file, &mut self.buffer[..BUFFER_CAPACITY])?)
                 } else {
-                    let count = AutoFileReader::window(self.file, self.buffer, self.offset, 0)?;
-                    self.offset += count as u64;
-                    count
+                    let (start, end) = AutoFileReader::window(self.file, self.buffer, self.offset)?;
+                    self.offset += (end - start) as u64;
+                    (start, end)
                 };
-                self.prefetched = count;
-                self.end = count.min(BUFFER_CAPACITY);
+                self.start = start;
+                self.prefetched = end;
+                self.end = end.min(start + BUFFER_CAPACITY);
             }
         }
         Ok(&self.buffer[self.start..self.end])
@@ -1426,11 +1415,34 @@ mod tests {
                 b.consume(n);
             }
         }
+        // The first bulk read sees four bytes of the next window.
+        // They must be read again alongside bytes appended afterwards.
         let first = BUFFER_CAPACITY + BOM_PROBE;
         std::fs::write(&path, vec![b'a'; first + 4]).unwrap();
         let file = File::open(&path).unwrap();
         let mut reader = AutoFileReader::new(&file, &mut large, true).unwrap();
         reader.consume(first);
+        std::fs::OpenOptions::new().append(true).open(&path).unwrap().write_all(b"new\0").unwrap();
+        assert_eq!(reader.fill_buf().unwrap(), b"aaaanew\0");
+        reader.consume(8);
+        assert!(reader.fill_buf().unwrap().is_empty());
+
+        // A later overwrite of the physical overlap must not be replayed.
+        let first = BULK_CAPACITY + BOM_PROBE;
+        std::fs::write(&path, vec![b'a'; first + 4]).unwrap();
+        let file = File::open(&path).unwrap();
+        let mut reader = AutoFileReader::new(&file, &mut large, true).unwrap();
+        let mut consumed = 0;
+        while consumed < first {
+            let n = reader.fill_buf().unwrap().len();
+            assert!(n > 0);
+            reader.consume(n);
+            consumed += n;
+        }
+        assert_eq!(consumed, first);
+        let mut writer = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+        writer.seek(std::io::SeekFrom::Start(BULK_CAPACITY as u64)).unwrap();
+        writer.write_all(b"bad").unwrap();
         std::fs::OpenOptions::new().append(true).open(&path).unwrap().write_all(b"new\0").unwrap();
         assert_eq!(reader.fill_buf().unwrap(), b"aaaanew\0");
         reader.consume(8);
