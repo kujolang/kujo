@@ -4,6 +4,7 @@ use crate::benchmarks::profiler::runtime::{self as measurement, Metric};
 // Virtual Machine for executing Kujo bytecode.
 // Stack-based VM with support for function calls, closures, and all Kujo features.
 
+mod string_map;
 use crate::ast::Pattern;
 use crate::bytecode::{BytecodeBindingKind, BytecodeChunk, CaptureSource, Constant, OpCode};
 use crate::http_request_utils;
@@ -8442,7 +8443,8 @@ impl VM {
                 // One fixed function per operation. Only full-VM fallback uses
                 // the bridge. Native promotion and scalar dispatch stay intact.
                 let mut bridge = crate::interpreter::native_functions::Callback::new(&func);
-                for element in array.iter() {
+                string_map::prefix(self, &func, &array, &mut result);
+                for element in &array[result.len()..] {
                     let func_result = match self.dispatch_callback(
                         func.clone(),
                         vec![element.clone()],

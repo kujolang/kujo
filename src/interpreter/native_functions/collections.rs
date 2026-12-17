@@ -230,7 +230,7 @@ fn parse_slice_bound(value: &Value, label: &str) -> Result<i64, Value> {
     }
 }
 
-fn normalize_slice_bounds(len: usize, start: i64, end: i64) -> (usize, usize) {
+pub(crate) fn normalize_slice_bounds(len: usize, start: i64, end: i64) -> (usize, usize) {
     let len_i64 = len as i64;
     let start_idx = if start < 0 { len_i64 + start } else { start };
     let start_idx = start_idx.max(0).min(len_i64);
