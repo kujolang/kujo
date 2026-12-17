@@ -2052,7 +2052,7 @@ impl Environment {
 
     // Only for single-scope module snapshots. Check the actual binding before
     // specializing a call, including any later source-level override.
-    pub(super) fn module_native_is_unshadowed(&self, name: &str) -> bool {
+    pub(crate) fn module_native_is_unshadowed(&self, name: &str) -> bool {
         if self.scopes.len() != 1 || self.has_live_capture() || self.pending_visible(name) {
             return false;
         }

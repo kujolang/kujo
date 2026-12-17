@@ -1854,6 +1854,18 @@ impl Value {
             | Value::Str(_)
             | Value::Secret(_)
             | Value::Bytes(_) => 0,
+            // Flat containers need no traversal stack or DAG identity map.
+            // Keep the probe bounded for wide, heterogeneous collections.
+            Value::FixedDict { values, .. }
+                if values.len() <= 16 && values.iter().all(is_capture_primitive) =>
+            {
+                usize::from(!values.is_empty())
+            }
+            Value::Array(values)
+                if values.len() <= 16 && values.iter().all(is_capture_primitive) =>
+            {
+                usize::from(!values.is_empty())
+            }
             _ => Self::walk_nesting_depth(value, || {}),
         }
     }

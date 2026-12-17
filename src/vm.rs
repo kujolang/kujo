@@ -2607,6 +2607,90 @@ impl VM {
         Self::get_field_value(object, field, |name| self.globals.lock().unwrap().get(name))
     }
 
+    // Fuse only argument-only calls. Resolve on every invocation so that
+    // shadowing in a frame, closure or global scope remains observable.
+    fn try_named_native_call(&mut self) -> Result<bool, String> {
+        let [load, OpCode::Call(argc), ..] = &self.chunk.instructions[self.ip..] else {
+            return Ok(false);
+        };
+        let name = match load {
+            OpCode::LoadVar(n)
+                if !self.call_frames.last().is_some_and(|frame| {
+                    frame.captured.contains_key(n) || frame.locals.contains_key(n)
+                }) =>
+            {
+                n
+            }
+            OpCode::LoadGlobal(n) => n,
+            _ => return Ok(false),
+        };
+        if !matches!(
+            name.as_str(),
+            "trim"
+                | "split"
+                | "join"
+                | "len"
+                | "slice"
+                | "type"
+                | "has_key"
+                | "push"
+                | "append"
+                | "__vm_for_iterable"
+        ) {
+            return Ok(false);
+        }
+        {
+            let env = self.globals.lock().unwrap();
+            if !env.module_native_is_unshadowed(name)
+                && (env.contains_binding(name) || !Interpreter::is_builtin_name(name))
+            {
+                return Ok(false);
+            }
+        }
+        let Some(start) = self.stack.len().checked_sub(*argc) else { return Ok(false) };
+        // The regular bridge handles bytecode generators specially.
+        if name == "__vm_for_iterable" && !matches!(&self.stack[start..], [Value::Array(_)]) {
+            return Ok(false);
+        }
+        self.ip += 2;
+        measurement::add(Metric::Calls, 1);
+        let value = self.interpreter.call_native_function_impl(name, &self.stack[start..]);
+        self.stack.truncate(start);
+        match value {
+            Value::Error(message) | Value::ErrorObject { message, .. } => {
+                self.throw_runtime_value(Value::Error(message))?
+            }
+            other => self.stack.push(other),
+        }
+        Ok(true)
+    }
+
+    // Borrow the array and its index directly from the frame. All malformed
+    // operands, generators and byte sequences keep normal ForNext dispatch.
+    fn try_array_step(&mut self) -> bool {
+        let [OpCode::LoadLocal(a), OpCode::LoadLocal(i), OpCode::ForNext(end), ..] =
+            &self.chunk.instructions[self.ip..]
+        else {
+            return false;
+        };
+        let Some(frame) = self.call_frames.last() else { return false };
+        let (Some(Value::Array(items)), Some(Value::Int(index))) =
+            (frame.local_slots.get(*a), frame.local_slots.get(*i))
+        else {
+            return false;
+        };
+        if *index < 0 {
+            return false;
+        }
+        if let Some(value) = items.get(*index as usize) {
+            self.stack.push(value.clone());
+            self.ip += 3;
+        } else {
+            self.ip = *end;
+        }
+        true
+    }
+
     fn execute_named_load(&mut self, debug_vm: bool) -> Result<(), String> {
         let instruction = &self.chunk.instructions[self.ip];
         self.ip += 1;
@@ -3332,7 +3416,24 @@ impl VM {
                     }
                     continue;
                 }
+                OpCode::LoadLocal(_)
+                    if self.interpreter.task_cancellation.is_none()
+                        && matches!(
+                            self.chunk.instructions.get(self.ip + 2),
+                            Some(OpCode::ForNext(_))
+                        ) =>
+                {
+                    if self.try_array_step() {
+                        continue;
+                    }
+                }
                 OpCode::LoadVar(_) | OpCode::LoadGlobal(_) => {
+                    if !debug_vm
+                        && self.interpreter.task_cancellation.is_none()
+                        && self.try_named_native_call()?
+                    {
+                        continue;
+                    }
                     self.execute_named_load(debug_vm)?;
                     continue;
                 }
@@ -10722,6 +10823,38 @@ mod tests {
         // lifecycle contracts; await here must finish before returning a value.
         vm.cooperative_suspend_enabled = false;
         vm.execute(chunk)
+    }
+
+    #[test]
+    fn map_bridge_fused_calls_follow_bindings_and_array_boundaries() {
+        let code = r#"func trim(s) { return s + "!" }
+            func transform(xs) {
+                out := []
+                for x in xs { out = push(out,trim(x)) }
+                return out
+            }
+            return to_json(map([[],[" a ","b"]],transform))"#;
+        let result =
+            run_vm_code_with_natives(code, &["map", "to_json", "push", "__vm_for_iterable"])
+                .unwrap();
+        assert!(matches!(result,Value::Str(v) if v.as_str()==r#"[[],[" a !","b!"]]"#));
+    }
+
+    #[test]
+    fn map_bridge_flat_depth_matches_the_full_walk() {
+        for values in [
+            vec![],
+            vec![Value::Int(1), Value::Str(Arc::new("ok".into()))],
+            vec![Value::array(vec![Value::Int(1)])],
+            vec![Value::Null; 17],
+        ] {
+            let keys = Arc::new((0..values.len()).map(|n| Arc::from(n.to_string())).collect());
+            for value in
+                [Value::array(values.clone()), Value::FixedDict { keys, values: values.into() }]
+            {
+                assert_eq!(Value::nesting_depth(&value), Value::walk_nesting_depth(&value, || {}));
+            }
+        }
     }
 
     #[test]
