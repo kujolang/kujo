@@ -2722,3 +2722,15 @@ at virtual address 0x2fe81f0. Both executables also have overlapping
 string cleanup and byte-search helpers on the other range's first page.
 Test clustering these small helpers. Check actual region removal and
 wall time independently against 850324c4 with unchanged release flags.
+
+### Cold documentation placement v1
+
+Run 50044770435 removed both targeted cached regions from the source
+default probe and won the integrated generated cold default for the
+first time in eleven trials. It won 298/336 versus the paired 300.
+Integrated source default still lost by 0.516 ms. The full linker map
+contains a 91,763-byte anonymous constant at 0x2d0f0, matching the grep
+option inventory included for manual and completion generation. Give
+this array a named read-only section outside the startup constant group.
+Check the full map, grep generation and both ordinary binaries against
+the original 850324c4 control. Do not change the timed commands.
