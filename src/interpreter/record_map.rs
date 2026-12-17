@@ -22,8 +22,20 @@ pub(super) fn prefix(interp: &Interpreter, func: &Value, rows: &[Value], out: &m
         return;
     }
     let code = body.get();
-    if !matches!(code.last(), Some(Stmt::Return(Some(Expr::DictLiteral(_))))) {
+    let Some(Stmt::Return(Some(Expr::DictLiteral(items)))) = code.last() else { return };
+    // Prepare only immutable literal metadata, never a row or computed result.
+    // Validate pointer identity so a different early return uses its own keys.
+    if items.len() > 32 {
         return;
+    }
+    let mut fields = Vec::with_capacity(items.len());
+    for item in items {
+        let DictElement::Pair(Expr::String(key), expr) = item else { return };
+        let constant = match expr {
+            Expr::String(s) => Some(Value::Str(Arc::new(s.clone()))),
+            _ => None,
+        };
+        fields.push((Arc::<str>::from(key.as_str()), expr, constant));
     }
     const NATIVES: [&str; 3] = ["len", "type", "has_key"];
     if NATIVES.iter().any(|name| !Interpreter::native_function_capabilities(name).is_empty()) {
@@ -46,6 +58,8 @@ pub(super) fn prefix(interp: &Interpreter, func: &Value, rows: &[Value], out: &m
             locals.push((param.as_str(), false, row.clone()));
             let mut frame = Frame {
                 interp,
+                items,
+                fields: &fields,
                 env: &env,
                 locals: &mut locals,
                 lexical: body.lexical_name.as_deref(),
@@ -58,6 +72,8 @@ pub(super) fn prefix(interp: &Interpreter, func: &Value, rows: &[Value], out: &m
 
 struct Frame<'a, 's> {
     interp: &'a Interpreter,
+    items: &'a [DictElement],
+    fields: &'a [(Arc<str>, &'a Expr, Option<Value>)],
     env: &'a Environment,
     locals: &'a mut Vec<(&'s str, bool, Value)>,
     lexical: Option<&'s str>,
@@ -190,6 +206,17 @@ impl<'s> Frame<'_, 's> {
                     _ => return None,
                 }
             }
+            Expr::DictLiteral(items) if std::ptr::eq(items.as_slice(), self.items) => {
+                let mut dict = DictMap::default();
+                for (key, expr, constant) in self.fields {
+                    let value = match constant {
+                        Some(v) => v.clone(),
+                        None => eval(expr)?,
+                    };
+                    dict.insert(key.clone(), value);
+                }
+                Value::Dict(Arc::new(dict))
+            }
             Expr::DictLiteral(items) => {
                 let mut dict = DictMap::default();
                 for item in items {
@@ -260,6 +287,25 @@ mod tests {
         let mut out = vec![];
         prefix(&interp, &f, &rows, &mut out);
         assert!(out.is_empty());
+    }
+
+    #[test]
+    fn map_bridge_record_keys_follow_the_executed_return() {
+        let f = callback(
+            r#"if row["early"] { return {"a":"early"} }
+            return {"b":"late","n":row["n"]}"#,
+        );
+        let Value::Array(rows) =
+            parse_json(r#"[{"early":true},{"early":false,"n":1},{"early":false,"n":2}]"#).unwrap()
+        else {
+            panic!()
+        };
+        let mut out = vec![];
+        prefix(&Interpreter::new(), &f, &rows, &mut out);
+        assert_eq!(
+            to_json(&Value::array(out)).unwrap(),
+            r#"[{"a":"early"},{"b":"late","n":1},{"b":"late","n":2}]"#
+        );
     }
 
     #[test]
