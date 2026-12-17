@@ -1,0 +1,266 @@
+//! Speculative, read-only path for imported record projections. No user code
+//! runs here. On a miss the ordinary interpreter starts at the first unhandled
+//! row, so earlier results stand and observable calls are never replayed.
+use super::{ControlFlow, DictMap, Interpreter, Value};
+use crate::ast::{DictElement, Expr, Pattern, Stmt};
+use crate::runtime_limits::DEFAULT_MAX_INTERPRETER_CALL_DEPTH as LIMIT;
+use std::sync::Arc;
+
+pub(super) fn prefix(interp: &Interpreter, func: &Value, rows: &[Value], out: &mut Vec<Value>) {
+    let Value::Function(params, body, Some(owner)) = func else { return };
+    let [param] = params.as_slice() else { return };
+    if !matches!(rows.first(), Some(Value::Dict(_)))
+        || interp.task_cancellation.is_some()
+        || interp.active_capture_index(owner).is_some()
+        || interp.return_value.is_some()
+        || interp.control_flow != ControlFlow::None
+        || interp.function_depth >= LIMIT
+        || interp.call_stack.len() + 1 >= LIMIT
+        || param == "null"
+        || body.lexical_name.as_ref() == Some(param)
+    {
+        return;
+    }
+    let code = body.get();
+    if !matches!(code.last(), Some(Stmt::Return(Some(Expr::DictLiteral(_))))) {
+        return;
+    }
+    const NATIVES: [&str; 3] = ["len", "type", "has_key"];
+    if NATIVES.iter().any(|name| !Interpreter::native_function_capabilities(name).is_empty()) {
+        return;
+    }
+    stacker::maybe_grow(512 * 1024, 2 * 1024 * 1024, || {
+        let mut locals = Vec::with_capacity(8);
+        for row in rows {
+            if !matches!(row, Value::Dict(_)) {
+                break;
+            }
+            // Observe the same per-call module snapshot as the normal path.
+            // No getters, mutable objects, native handlers or callbacks under this lock.
+            let Ok(env) = owner.try_lock() else { break };
+            if env.scopes.len() != 1 || env.has_live_capture() {
+                break;
+            }
+            let natives = NATIVES.map(|name| env.module_native_is_unshadowed(name));
+            drop(env);
+            locals.clear();
+            locals.push((param.as_str(), false, row.clone()));
+            let mut frame = Frame {
+                interp,
+                natives,
+                locals: &mut locals,
+                lexical: body.lexical_name.as_deref(),
+            };
+            let Some(Some(value)) = frame.block(&code, 0) else { break };
+            out.push(value);
+        }
+    });
+}
+
+struct Frame<'a, 's> {
+    interp: &'a Interpreter,
+    natives: [bool; 3],
+    locals: &'a mut Vec<(&'s str, bool, Value)>,
+    lexical: Option<&'s str>,
+}
+
+impl<'s> Frame<'_, 's> {
+    // Outer None requests fallback. Inner None is normal block fallthrough.
+    fn block(&mut self, stmts: &'s [Stmt], depth: usize) -> Option<Option<Value>> {
+        if depth > 12 {
+            return None;
+        }
+        let base = self.locals.len();
+        for stmt in stmts {
+            match stmt {
+                Stmt::Let {
+                    pattern: Pattern::Identifier(name),
+                    value,
+                    mutable,
+                    type_annotation: None,
+                } => {
+                    if self.locals.len() >= 32
+                        || self.locals.iter().any(|(n, _, _)| *n == name.as_str())
+                        || name == "null"
+                        || self.lexical == Some(name.as_str())
+                    {
+                        return None;
+                    }
+                    let val = self.expr(value, depth + 1)?;
+                    self.locals.push((name, *mutable, val));
+                }
+                Stmt::Assign { target: Expr::Identifier(name), value } => {
+                    let val = self.expr(value, depth + 1)?;
+                    let (_, true, slot) =
+                        self.locals.iter_mut().find(|(n, _, _)| *n == name.as_str())?
+                    else {
+                        return None;
+                    };
+                    *slot = val;
+                }
+                Stmt::If { condition, then_branch, else_branch } => {
+                    let branch = if self.expr(condition, depth + 1)?.is_truthy() {
+                        then_branch.as_slice()
+                    } else {
+                        else_branch.as_deref().unwrap_or_default()
+                    };
+                    if let Some(ret) = self.block(branch, depth + 1)? {
+                        return Some(Some(ret));
+                    }
+                }
+                Stmt::Return(Some(expr)) => return Some(Some(self.expr(expr, depth + 1)?)),
+                _ => return None,
+            }
+        }
+        self.locals.truncate(base);
+        Some(None)
+    }
+
+    fn expr(&self, expr: &Expr, depth: usize) -> Option<Value> {
+        if depth > 12 {
+            return None;
+        }
+        let eval = |e| self.expr(e, depth + 1);
+        let result = match expr {
+            Expr::Int(n) => Value::Int(*n),
+            Expr::Bool(b) => Value::Bool(*b),
+            Expr::String(s) => Value::Str(Arc::new(s.clone())),
+            Expr::Identifier(name) => {
+                self.locals.iter().find(|(n, _, _)| *n == name.as_str())?.2.clone()
+            }
+            Expr::IndexAccess { object, index } => {
+                let Expr::String(key) = index.as_ref() else { return None };
+                let Value::Dict(map) = eval(object)? else { return None };
+                map.get(key.as_str())?.clone()
+            }
+            Expr::BinaryOp { left, op, right } => {
+                let lhs = eval(left)?;
+                if op == "&&" && !lhs.is_truthy() {
+                    return Some(Value::Bool(false));
+                }
+                if !matches!(op.as_str(), "==" | "!=" | "<" | ">" | "<=" | ">=" | "&&") {
+                    return None;
+                }
+                let rhs = eval(right)?;
+                if matches!(lhs, Value::Dict(_)) || matches!(rhs, Value::Dict(_)) {
+                    return None;
+                }
+                self.interp.binary_op_value(&lhs, op, &rhs)
+            }
+            Expr::Call { function, args } => {
+                let Expr::Identifier(name) = function.as_ref() else { return None };
+                if !match name.as_str() {
+                    "len" => self.natives[0],
+                    "type" => self.natives[1],
+                    "has_key" => self.natives[2],
+                    _ => false,
+                } || self.locals.iter().any(|(n, _, _)| *n == name.as_str())
+                    || self.lexical == Some(name.as_str())
+                {
+                    return None;
+                }
+                match (name.as_str(), args.as_slice()) {
+                    ("has_key", [obj, Expr::String(key)]) => {
+                        let Value::Dict(dict) = eval(obj)? else { return None };
+                        Value::Int(i64::from(dict.contains_key(key.as_str())))
+                    }
+                    ("len" | "type", [obj]) => {
+                        let Value::Dict(dict) = eval(obj)? else { return None };
+                        if name == "len" {
+                            Value::Int(dict.len() as i64)
+                        } else {
+                            Value::Str(Arc::new("dict".into()))
+                        }
+                    }
+                    _ => return None,
+                }
+            }
+            Expr::DictLiteral(items) => {
+                let mut dict = DictMap::default();
+                for item in items {
+                    let DictElement::Pair(Expr::String(key), value) = item else { return None };
+                    dict.insert(Arc::from(key.as_str()), eval(value)?);
+                }
+                Value::Dict(Arc::new(dict))
+            }
+            _ => return None,
+        };
+        matches!(result, Value::Int(_) | Value::Str(_) | Value::Bool(_) | Value::Dict(_))
+            .then_some(result)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::builtins::{parse_json, to_json};
+    use crate::interpreter::{value::LeakyFunctionBody, Environment};
+    use std::sync::Mutex;
+
+    fn callback(source: &str) -> Value {
+        let mut env = Environment::new();
+        for n in ["type", "len", "has_key"] {
+            env.define(n.into(), Value::NativeFunction(n.into()));
+        }
+        env.share_module_defaults();
+        let body = crate::parser::Parser::new(crate::lexer::tokenize(source).unwrap()).parse();
+        Value::Function(
+            vec!["row".into()],
+            LeakyFunctionBody::new(body),
+            Some(Arc::new(Mutex::new(env))),
+        )
+    }
+
+    #[test]
+    fn map_bridge_record_projection_matches_interpreter_and_stops_before_effects() {
+        let f = callback(
+            r#"
+            count := 0
+            if has_key(row,"extra") && unknown(row) { return 1 }
+            if has_key(row,"items") {
+                items := row["items"]
+                if type(items) == "dict" { count = len(items) }
+            }
+            return {"count":count,"full":count >= row["config"]["limit"]}
+        "#,
+        );
+        let Value::Array(rows) = parse_json(
+            r#"[{"config":{"limit":1}},{"config":{"limit":2},"items":{"a":1,"b":2}},{"extra":1}]"#,
+        )
+        .unwrap() else {
+            panic!()
+        };
+        let mut interp = Interpreter::new();
+        let mut out = vec![];
+        prefix(&interp, &f, &rows, &mut out);
+        assert_eq!(out.len(), 2);
+        for (row, value) in rows.iter().zip(out) {
+            let expected = interp.call_user_function(&f, std::slice::from_ref(row));
+            assert_eq!(to_json(&value).unwrap(), to_json(&expected).unwrap());
+        }
+        let Value::Function(_, _, Some(owner)) = &f else { panic!() };
+        owner.lock().unwrap().define("has_key".into(), Value::Int(9));
+        let mut out = vec![];
+        prefix(&interp, &f, &rows, &mut out);
+        assert!(out.is_empty());
+    }
+
+    #[test]
+    fn map_bridge_record_projection_rejects_unsafe_operations() {
+        let rows = [parse_json(r#"{"n":3}"#).unwrap()];
+        let interp = Interpreter::new();
+        for source in [
+            r#"return {"v":row["missing"]}"#,
+            r#"return {"v":print(row)}"#,
+            r#"x = 1
+               return {"v":x}"#,
+            r#"len := 5
+               return {"v":len(row)}"#,
+            r#"return {"v":row["n"] / 0}"#,
+        ] {
+            let mut out = vec![];
+            prefix(&interp, &callback(source), &rows, &mut out);
+            assert!(out.is_empty(), "{source}");
+        }
+    }
+}

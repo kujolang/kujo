@@ -2050,6 +2050,20 @@ impl Environment {
         }
     }
 
+    // Only for single-scope module snapshots. Check the actual binding before
+    // specializing a call, including any later source-level override.
+    pub(super) fn module_native_is_unshadowed(&self, name: &str) -> bool {
+        if self.scopes.len() != 1 || self.has_live_capture() || self.pending_visible(name) {
+            return false;
+        }
+        match self.scopes[0].get(name) {
+            Some(Value::NativeFunction(actual)) => actual == name,
+            Some(_) => false,
+            None => matches!(self.module_defaults.as_ref().and_then(|m|m.get(name)),
+                Some(ModuleDefault::Native(actual)) if actual == name),
+        }
+    }
+
     fn module_default(&self, name: &str) -> Option<Value> {
         self.module_defaults.as_ref()?.get(name).map(ModuleDefault::value)
     }

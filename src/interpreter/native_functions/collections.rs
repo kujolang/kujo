@@ -631,7 +631,8 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
             };
 
             let mut result = Vec::with_capacity(array.len());
-            for element in array.iter() {
+            super::super::record_map::prefix(interp, func, array, &mut result);
+            for element in &array[result.len()..] {
                 let func_result = interp.call_user_function_owned(func, vec![element.clone()]);
                 if Interpreter::is_error_value(&func_result) {
                     return Some(func_result);
