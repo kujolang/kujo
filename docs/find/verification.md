@@ -2834,3 +2834,14 @@ stack of at most 16 ancestor handles while preserving the serial LIFO
 work order. Drop completed subtrees, release handles before ignore probes
 and at descriptor limits, and never borrow the stack for parallel walks,
 followed links or boundary checks. Compare against f3e15fd2.
+
+### Retry local ignores under descriptor pressure v1
+
+A 40-level tree with three siblings per level exceeded the 64-job
+queue. At RLIMIT_NOFILE=5 both f3e15fd2 and the ancestor trial
+returned 451 files instead of 432. Inline listings occupied the last
+descriptor and ignore file open errors were treated as absent rules.
+Preserve exhaustion errors, release the listing for one retry before
+any output, and verify the reopened directory identity. Reject the
+subtree on persistent exhaustion or replacement. Check exact membership
+under multiple limits, including nested .fdignore rules.

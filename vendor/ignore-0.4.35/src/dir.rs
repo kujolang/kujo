@@ -1472,6 +1472,11 @@ fn create_gitignore_with_scope<T: AsRef<OsStr>>(
         let file = match crate::gitignore::open_regular(&gipath) {
             Ok(file) => file,
             Err(error) => {
+                #[cfg(target_os = "linux")]
+                if crate::descriptor_exhausted(&error) {
+                    errs.push(Error::Io(error).with_path(gipath));
+                    break;
+                }
                 if error.kind() == std::io::ErrorKind::InvalidData {
                     errs.push(Error::Io(error).with_path(gipath));
                 }

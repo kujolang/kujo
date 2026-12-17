@@ -2247,6 +2247,7 @@ struct Worker<'s> {
 
 /// The parent page keeps this descriptor open during an inline descent.
 #[cfg(target_os = "linux")]
+#[derive(Clone, Copy)]
 struct LinuxEntryOrigin<'a> {
     parent: rustix::fd::BorrowedFd<'a>,
     basename: &'a std::ffi::CStr,
@@ -2529,7 +2530,7 @@ impl<'s> Worker<'s> {
         // siblings when the worker is back at the same recursion level.
         let mut buffers = std::mem::take(&mut self.linux_buffers);
         let state = self.run_linux_directory_buffered(
-            work, should_visit, visit_children, origin, &mut buffers, launch,
+            work, should_visit, visit_children, origin, &mut buffers, launch, None,
         );
         self.linux_buffers = buffers;
         state
@@ -2544,6 +2545,7 @@ impl<'s> Worker<'s> {
         origin: Option<LinuxEntryOrigin<'_>>,
         buffers: &mut LinuxDirectoryBuffers,
         mut launch: Option<&mut Bootstrap<'_, 's>>,
+        retry: Option<&rustix::fs::Stat>,
     ) -> WalkState {
         use rustix::fs::{Mode, OFlags, RawDir, open, openat};
         use std::{ffi::CStr, os::unix::ffi::OsStrExt};
@@ -2590,7 +2592,16 @@ impl<'s> Worker<'s> {
         });
         let mut complete = false;
         let mut read_error = None;
-        if let Some(entries) = entries.as_mut() {
+        if let (Some(before), Some(opened)) = (retry, fd.as_ref()) {
+            match rustix::fs::fstat(opened) {
+                Ok(after) if (before.st_dev, before.st_ino) == (after.st_dev, after.st_ino) => {}
+                result => {
+                    let err = result.err().unwrap_or(rustix::io::Errno::STALE);
+                    return self.visitor.visit(Err(Error::Io(err.into())
+                        .with_path(work.dent.path()).with_depth(depth)));
+                }
+            }
+        } else if let Some(entries) = entries.as_mut() {
             if !self.follow_links && self.stop.is_none() && work.ignore.has_any_ignore_rules() {
                 while prefix.len() < 128 && names.len() < 8192 {
                     if self.wake.is_stopped() {
@@ -2627,21 +2638,44 @@ impl<'s> Worker<'s> {
             }
             // Case-folding filesystems can resolve a differently spelled
             // name, so ambiguous directory entries require ordinary probes.
-            if complete && prefix.iter().all(|(index, _, _)| {
+            let loaded = if complete && prefix.iter().all(|(index, _, _)| {
                 let name = &names[index.start..index.end - 1];
                 name.is_ascii()
                     && !(name.starts_with(b".") && name.iter().any(u8::is_ascii_uppercase))
             }) {
-                let (ignore, error) = work.ignore.add_child_with_complete_names(
+                Some(work.ignore.add_child_with_complete_names(
                     work.dent.path(),
                     prefix.iter().map(|(index, _, _)| {
                         OsStr::from_bytes(&names[index.start..index.end - 1])
                     }),
-                );
+                ))
+            } else if self.follow_links {
+                Some(work.ignore.add_child(work.dent.path()))
+            } else if work.ignore.has_any_ignore_rules() {
+                Some(work.ignore.add_child_with_possible_reuse(work.dent.path()))
+            } else {
+                None
+            };
+            if let Some((ignore, error)) = loaded {
+                if error.as_ref().is_some_and(Error::descriptor_exhausted) {
+                    // No entries have been delivered. Release the listing so
+                    // rules can use its descriptor, then restart exactly once.
+                    let before = match rustix::fs::fstat(fd.as_ref().unwrap()) {
+                        Ok(stat) => stat,
+                        Err(err) => return self.visitor.visit(Err(Error::Io(err.into())
+                            .with_path(work.dent.path()).with_depth(depth))),
+                    };
+                    drop(fd);
+                    work.add_streaming_ignore(self.follow_links);
+                    if work.dent.err.as_ref().is_some_and(Error::descriptor_exhausted) {
+                        return self.visitor.visit(Err(work.dent.err.take().unwrap()));
+                    }
+                    return self.run_linux_directory_buffered(
+                        work, should_visit, visit_children, origin, buffers, launch, Some(&before),
+                    );
+                }
                 work.ignore = ignore;
                 work.dent.err = error;
-            } else {
-                work.add_streaming_ignore(self.follow_links);
             }
         }
         // The visitor owns the directory entry. Retain its bytes in the same

@@ -376,6 +376,46 @@ fn queued_siblings_respect_roots_ignore_files_and_descriptor_limits() {
 
 #[cfg(target_os = "linux")]
 #[test]
+fn inline_listing_releases_last_descriptor_for_ignore_rules() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut expected = Vec::new();
+    // More siblings than the streaming queue forces inline reads with
+    // both the parent and child open. Only descriptors 3 and 4 are free.
+    for index in 0..96 {
+        let name = format!("dir-{index}");
+        let dir = temp.path().join(&name);
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join(".fdignore"), "secret.rs\n").unwrap();
+        fs::write(dir.join(".ignore"), "generated.rs\n").unwrap();
+        for file in ["secret.rs", "generated.rs", "keep.rs"] {
+            fs::write(dir.join(file), []).unwrap();
+        }
+        expected.push(format!("./{name}/keep.rs"));
+    }
+    expected.sort_unstable();
+    let commands: &[(&str, &[&str])] = &[
+        (env!("CARGO_BIN_EXE_kujo"), &["find"]),
+        #[cfg(feature = "find-fd")]
+        (env!("CARGO_BIN_EXE_fd"), &[]),
+    ];
+    for &(exe, prefix) in commands {
+        let out = Command::new("/bin/sh")
+            .current_dir(temp.path())
+            .args(["-c", r#"ulimit -n 5 && exec "$@""#, "limit", exe])
+            .args(prefix)
+            .args(["-j", "1", "-e", "rs", "-0"])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{:?}", out.stderr);
+        let records = String::from_utf8(out.stdout).unwrap();
+        let mut paths = records.split_terminator('\0').collect::<Vec<_>>();
+        paths.sort_unstable();
+        assert_eq!(paths, expected);
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn parallel_chains_publish_every_branch_and_finish() {
     let temp = tempfile::tempdir().unwrap();
     let mut expected = Vec::new();
