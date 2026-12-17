@@ -2703,3 +2703,9 @@ file offset 0x2fe6000. The checksum-matched linker map places Timespec,
 Instant and current thread setup nearby. Test grouping only these helpers
 with the walker, leaving the peer-only code alone. Compare to 95521e8a
 on the same host. Residency alone does not establish execution.
+
+[Timer layout results and ten-run history](evidence/ordinary-runtime/prefix/README.md)
+show 294/336 versus 292 for the paired control. Both targeted cold
+default gaps narrowed. Standalone lost three wins versus control and
+the strict gate failed. See the archived samples for the million-entry
+timing swing and the full paired comparison.
