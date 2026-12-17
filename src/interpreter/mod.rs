@@ -7174,6 +7174,16 @@ impl Interpreter {
                 for elem in pairs {
                     match elem {
                         DictElement::Pair(key_expr, val_expr) => {
+                            // Literal keys cannot execute code. Copy them straight into
+                            // dictionary storage without two temporary Strings.
+                            if let Expr::String(key) = key_expr {
+                                let value = self.eval_expr(val_expr);
+                                if Self::is_error_value(&value) {
+                                    return value;
+                                }
+                                map.insert(Arc::from(key.as_str()), value);
+                                continue;
+                            }
                             let key = match self.eval_expr(key_expr) {
                                 error if Self::is_error_value(&error) => return error,
                                 Value::Str(s) => s.as_ref().clone(),
@@ -7267,6 +7277,12 @@ impl Interpreter {
                 let obj_val = self.eval_expr(object);
                 if Self::is_error_value(&obj_val) {
                     return obj_val;
+                }
+                if let (Value::Dict(dict), Expr::String(key)) = (&obj_val, index.as_ref()) {
+                    return dict
+                        .get(key.as_str())
+                        .cloned()
+                        .unwrap_or_else(|| Value::Error(format!("Missing map key: {key:?}")));
                 }
                 let idx_val = self.eval_expr(index);
                 if Self::is_error_value(&idx_val) {
