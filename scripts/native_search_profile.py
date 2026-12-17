@@ -68,6 +68,7 @@ def profile_losses(binaries, output, scratch):
         selected.add("tree-compressed-zstd")
     rng = random.Random(401)
     result = {}
+    workers = {}
     stdout = scratch / "loss.stdout"
     for name, args, stdin_path, _, _ in workloads:
         if name not in selected:
@@ -101,11 +102,38 @@ def profile_losses(binaries, output, scratch):
             "output_bytes": output_bytes,
             "samples": samples,
         }
+        if name in {"repo-fn-file-list", "repo-fn-line-count", "repo-fn-output",
+                    "tree-compressed-zstd", "tree-four-threads", "tree-sparse-four-threads"}:
+            workers[name] = profile_workers(
+                binaries["kujo-rg"], args, stdin_path, env, stdout, expected,
+            )
         if name == "tree-dense-four-threads":
             profile_output_sinks(binaries, output, scratch, args, env, stdout, output_bytes, expected)
     if result.keys() != selected:
         raise RuntimeError(f"missing prior loss workloads: {selected - result.keys()}")
+    (output / "workers.json").write_text(json.dumps(workers, indent=2) + "\n")
     (output / "losses.json").write_text(json.dumps(result, indent=2) + "\n")
+
+
+def profile_workers(tool, args, stdin_path, env, stdout, expected):
+    """Compare worker budgets outside the scored suite, checking every output."""
+    rng = random.Random(824)
+    base = args[1:] if args[0] == "-j4" else args
+    counts = [0, 1, 2, 3, 4, 6, 8]
+    samples = {n: [] for n in counts}
+    for iteration in range(23):
+        rng.shuffle(counts)
+        for n in counts:
+            flags = (f"-j{n}", *base) if n else base
+            if iteration == 0:
+                run([tool, *flags], stdout, stdin_path=stdin_path, env=env)
+            sample = measure([str(tool)], flags, stdin_path, env, stdout)
+            records = sorted(stdout.read_bytes().splitlines(keepends=True))
+            if sample["exit_status"] or hashlib.sha256(b"".join(records)).hexdigest() != expected:
+                raise RuntimeError(f"worker count {n} changed output for {base}")
+            if iteration >= 2:
+                samples[n].append(sample)
+    return samples
 
 
 def profile_output_sinks(binaries, output, scratch, args, env, stdout, size, digest):
