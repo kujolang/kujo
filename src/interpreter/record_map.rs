@@ -1,7 +1,7 @@
 //! Speculative, read-only path for imported record projections. No user code
 //! runs here. On a miss the ordinary interpreter starts at the first unhandled
 //! row, so earlier results stand and observable calls are never replayed.
-use super::{ControlFlow, DictMap, Interpreter, Value};
+use super::{ControlFlow, DictMap, Environment, Interpreter, Value};
 use crate::ast::{DictElement, Expr, Pattern, Stmt};
 use crate::runtime_limits::DEFAULT_MAX_INTERPRETER_CALL_DEPTH as LIMIT;
 use std::sync::Arc;
@@ -41,13 +41,12 @@ pub(super) fn prefix(interp: &Interpreter, func: &Value, rows: &[Value], out: &m
             if env.scopes.len() != 1 || env.has_live_capture() {
                 break;
             }
-            let natives = NATIVES.map(|name| env.module_native_is_unshadowed(name));
-            drop(env);
+
             locals.clear();
             locals.push((param.as_str(), false, row.clone()));
             let mut frame = Frame {
                 interp,
-                natives,
+                env: &env,
                 locals: &mut locals,
                 lexical: body.lexical_name.as_deref(),
             };
@@ -59,7 +58,7 @@ pub(super) fn prefix(interp: &Interpreter, func: &Value, rows: &[Value], out: &m
 
 struct Frame<'a, 's> {
     interp: &'a Interpreter,
-    natives: [bool; 3],
+    env: &'a Environment,
     locals: &'a mut Vec<(&'s str, bool, Value)>,
     lexical: Option<&'s str>,
 }
@@ -91,12 +90,26 @@ impl<'s> Frame<'_, 's> {
                 }
                 Stmt::Assign { target: Expr::Identifier(name), value } => {
                     let val = self.expr(value, depth + 1)?;
-                    let (_, true, slot) =
-                        self.locals.iter_mut().find(|(n, _, _)| *n == name.as_str())?
-                    else {
-                        return None;
-                    };
-                    *slot = val;
+                    // Both := and = lower to Assign. Only a fresh name creates
+                    // a mutable local. An existing outer binding must be written
+                    // through the normal capture publication machinery.
+                    if let Some((_, mutable, slot)) =
+                        self.locals.iter_mut().find(|(n, _, _)| *n == name.as_str())
+                    {
+                        if !*mutable {
+                            return None;
+                        }
+                        *slot = val;
+                    } else {
+                        if self.locals.len() >= 32
+                            || name == "null"
+                            || self.lexical == Some(name.as_str())
+                            || self.env.contains_binding(name)
+                        {
+                            return None;
+                        }
+                        self.locals.push((name, true, val));
+                    }
                 }
                 Stmt::If { condition, then_branch, else_branch } => {
                     let branch = if self.expr(condition, depth + 1)?.is_truthy() {
@@ -131,7 +144,12 @@ impl<'s> Frame<'_, 's> {
             Expr::IndexAccess { object, index } => {
                 let Expr::String(key) = index.as_ref() else { return None };
                 let Value::Dict(map) = eval(object)? else { return None };
-                map.get(key.as_str())?.clone()
+                match map.get(key.as_str())? {
+                    v @ (Value::Dict(_) | Value::Str(_) | Value::Bool(_) | Value::Int(_)) => {
+                        v.clone()
+                    }
+                    _ => return None,
+                }
             }
             Expr::BinaryOp { left, op, right } => {
                 let lhs = eval(left)?;
@@ -149,12 +167,9 @@ impl<'s> Frame<'_, 's> {
             }
             Expr::Call { function, args } => {
                 let Expr::Identifier(name) = function.as_ref() else { return None };
-                if !match name.as_str() {
-                    "len" => self.natives[0],
-                    "type" => self.natives[1],
-                    "has_key" => self.natives[2],
-                    _ => false,
-                } || self.locals.iter().any(|(n, _, _)| *n == name.as_str())
+                if !matches!(name.as_str(), "len" | "type" | "has_key")
+                    || !self.env.module_native_is_unshadowed(name)
+                    || self.locals.iter().any(|(n, _, _)| *n == name.as_str())
                     || self.lexical == Some(name.as_str())
                 {
                     return None;
@@ -194,7 +209,7 @@ impl<'s> Frame<'_, 's> {
 mod tests {
     use super::*;
     use crate::builtins::{parse_json, to_json};
-    use crate::interpreter::{value::LeakyFunctionBody, Environment};
+    use crate::interpreter::value::LeakyFunctionBody;
     use std::sync::Mutex;
 
     fn callback(source: &str) -> Value {
@@ -202,8 +217,10 @@ mod tests {
         for n in ["type", "len", "has_key"] {
             env.define(n.into(), Value::NativeFunction(n.into()));
         }
+        env.define("x".into(), Value::Int(0));
         env.share_module_defaults();
         let body = crate::parser::Parser::new(crate::lexer::tokenize(source).unwrap()).parse();
+        assert!(!body.is_empty(), "invalid test source: {source}");
         Value::Function(
             vec!["row".into()],
             LeakyFunctionBody::new(body),
