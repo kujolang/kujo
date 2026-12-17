@@ -515,9 +515,12 @@ jobs:
               baseline-kujo-fd) command=("$RUNNER_TEMP/native-find-baseline/fd") ;;
               bfd) command=("$tools/bfd") ;;
             esac
-            for corpus in source wide; do
+            for corpus in source wide source-default generated-default; do
+              flags=(-u)
+              if [[ "$corpus" == *-default ]]; then flags=(); fi
               case "$corpus" in
-                source) cd "$GITHUB_WORKSPACE/src" ;;
+                source|source-default) cd "$GITHUB_WORKSPACE/src" ;;
+                generated-default) cd "$RUNNER_TEMP/native-find-corpus" ;;
                 wide) cd "$RUNNER_TEMP/native-find-wide-frontier" ;;
               esac
               for workers in 1 8; do
@@ -525,7 +528,7 @@ jobs:
                   if [[ "$cache" == cold ]]; then "$tools/cold-filesystem-cache"; fi
                   strace -f -qq -c -w -e trace=getdents64,open,openat,close,statx,newfstatat,futex,clone,clone3,write \
                     -o "$root/waits-$tool-$corpus-$workers-$cache.txt" \
-                    "${command[@]}" -j "$workers" -u -t f -0 '' . >/dev/null
+                    "${command[@]}" -j "$workers" "${flags[@]}" -t f -0 '' . >/dev/null
                 done
               done
             done
@@ -546,17 +549,21 @@ jobs:
               bfd) command=("$tools/bfd") ;;
             esac
             readelf -SW "${command[0]}" > "$root/pages-$tool.sections"
-            for workload in startup first default all regex parallel; do
+            for workload in startup first default all regex parallel source-default generated-default; do
+              directory="$GITHUB_WORKSPACE/src"
               case "$workload" in
                 startup) args=(--version) ;;
                 first) args=(-j 1 -q -u -t f '' .) ;;
                 parallel) args=(-j 8 -u -t f -0 '' .) ;;
+                source-default) args=(-j 8 -t f -0 '' .) ;;
+                generated-default) directory="$RUNNER_TEMP/native-find-corpus"; args=(-j 8 -t f -0 '' .) ;;
                 default) args=(-j 1 -t f -0 '' .) ;;
                 all) args=(-j 1 -u -t f -0 '' .) ;;
                 regex) args=(-j 1 -u -t f -0 '[05]\.rs$' .) ;;
               esac
               "$tools/cold-filesystem-cache"
-              python3 ../scripts/native_find_pages.py "${command[@]}" "${args[@]}" > "$root/pages-$tool-$workload.json"
+              (cd "$directory" && python3 "$GITHUB_WORKSPACE/scripts/native_find_pages.py" \
+                "${command[@]}" "${args[@]}") > "$root/pages-$tool-$workload.json"
             done
           done
       - name: Compare system call counts outside timed trials

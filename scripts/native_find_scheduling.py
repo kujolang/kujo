@@ -38,7 +38,10 @@ def measurements(directory):
 
 
 def syscall_rows(directory):
-    for corpus in ("source", "wide"):
+    corpora = ["source", "wide"]
+    if any(directory.glob("waits-*-default-*.txt")):
+        corpora.extend(["source-default", "generated-default"])
+    for corpus in corpora:
         for workers in (1, 8):
             for cache in ("cold", "warm"):
                 for tool in ("kujo", "baseline-kujo", "kujo-fd", "baseline-kujo-fd", "bfd"):

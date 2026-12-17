@@ -2684,3 +2684,11 @@ The [two complete matrices and eight-run history](evidence/ordinary-runtime/pref
 record 291/336 for 95521e8a versus 273 for f51bfcbc on the same host.
 The strict speed gate remains open. All 45 remaining losses count,
 including 37 where the sample ranges overlap.
+
+### Default parallel diagnostics
+
+Repeat qualification against f51bfcbc without changing either binary's
+production sources. After timing, capture page residency for eight-worker
+source and generated default searches, and directory syscall summaries
+for one and eight workers with ignore rules enabled. Compare these with
+the unrestricted traces. Keep historical reports replayable.

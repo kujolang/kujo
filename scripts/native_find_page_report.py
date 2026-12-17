@@ -39,6 +39,8 @@ def report(root):
         queries = ["startup", "first", "all", "default", "regex"]
         if (root / f"{base}-parallel.json").exists():
             queries.append("parallel")
+        if any(any(root.glob(f"pages-*-{case}-default.json")) for case in ("source", "generated")):
+            queries.extend(["source-default", "generated-default"])
         for query in queries:
             sample = root / f"{base}-{query}.json"
             row = json.loads(sample.read_text())
