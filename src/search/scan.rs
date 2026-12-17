@@ -1223,36 +1223,6 @@ pub(super) fn scan_literal_existence(
     finder: &memmem::Finder<'_>,
     skip_binary: bool,
 ) -> io::Result<LiteralSelection> {
-    use LiteralSelection::{Binary, NoMatch};
-    // Most files in a sparse listing never reach a possible match.
-    // Defer overlap storage until a chunk can actually start a literal.
-    // A rejected chunk cannot contribute even a one-byte prefix.
-    if skip_binary {
-        loop {
-            let bytes = reader.fill_buf()?;
-            if bytes.is_empty() {
-                return Ok(NoMatch);
-            }
-            if let Some(start) = super::probe::nul_or_anchor(finder.needle()[0], bytes) {
-                if bytes[start] == 0 {
-                    return Ok(Binary);
-                }
-                reader.consume(start);
-                break;
-            }
-            let length = bytes.len();
-            reader.consume(length);
-        }
-    }
-    scan_literal_candidates(reader, finder, skip_binary)
-}
-
-#[inline(never)]
-fn scan_literal_candidates(
-    mut reader: impl BufRead,
-    finder: &memmem::Finder<'_>,
-    skip_binary: bool,
-) -> io::Result<LiteralSelection> {
     use LiteralSelection::{Binary, Matched, NoMatch};
     let mut overlap = [0; 128];
     let mut trailing = 0;
@@ -1263,7 +1233,19 @@ fn scan_literal_candidates(
         if bytes.is_empty() {
             return Ok(if partial_match { Matched } else { NoMatch });
         }
-        if skip_binary && memchr(0, bytes).is_some() {
+        let start = if skip_binary && trailing == 0 && !partial_match {
+            // No overlap to finish. One scan can reject chunks containing
+            // neither a binary marker nor the start of the literal.
+            let Some(start) = super::probe::nul_or_anchor(finder.needle()[0], bytes) else {
+                let length = bytes.len();
+                reader.consume(length);
+                continue;
+            };
+            start
+        } else {
+            0
+        };
+        if skip_binary && memchr(0, &bytes[start..]).is_some() {
             return Ok(Binary);
         }
         if trailing != 0 {
@@ -1271,7 +1253,11 @@ fn scan_literal_candidates(
             overlap[trailing..trailing + head].copy_from_slice(&bytes[..head]);
             partial_match |= finder.find(&overlap[..trailing + head]).is_some();
         }
-        let search_from = if partial_match { Some(0) } else { finder.find(bytes) };
+        let search_from = if partial_match {
+            Some(0)
+        } else {
+            finder.find(&bytes[start..]).map(|hit| start + hit)
+        };
         if let Some(start) = search_from {
             if bytes.last() == Some(&b'\n') || memchr(b'\n', &bytes[start..]).is_some() {
                 return Ok(Matched);
