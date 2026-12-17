@@ -2101,6 +2101,7 @@ impl<'s> Worker<'s> {
 
         let mut published = 0;
         let mut local_file = None;
+        let peers = self.wake.threads.saturating_sub(1);
         let mut submit = |entry| {
             self.generate_work(
                 &ignore,
@@ -2131,6 +2132,22 @@ impl<'s> Worker<'s> {
                 }
             }
             DirectoryEntries::Buffered(mut entries) => {
+                // Thieves take the oldest jobs. Give them a chance to
+                // discover deeper work before the root's leaves drain.
+                // Only reorder an already buffered, unordered root after
+                // ignore discovery. Bound both the lookahead and swaps.
+                if depth == 0 && peers > 0 {
+                    let mut front = 0;
+                    for i in 0..entries.len().min(128) {
+                        if entries[i].as_ref().is_ok_and(|e| e.file_type().is_dir()) {
+                            entries.swap(front, i);
+                            front += 1;
+                            if front == peers {
+                                break;
+                            }
+                        }
+                    }
+                }
                 for entry in entries.drain(..) {
                     if submit(entry) {
                         return WalkState::Quit;

@@ -395,6 +395,12 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
         let mut expected = Vec::new();
+        // Mix leaves with directory jobs across the root preview limit.
+        for n in 0..137 {
+            let leaf = format!("root-{n}");
+            fixture(root, &leaf, "").unwrap();
+            expected.push(root.join(leaf));
+        }
         for dir in 0..9 {
             for index in 0..dir {
                 let leaf = format!("{dir}/{index}");
@@ -403,6 +409,7 @@ mod tests {
             }
         }
         let (mut builder, _) = prepare_walk(&[root.to_owned()], &WalkOptions::default()).unwrap();
+        expected.sort();
         for threads in [2, 4, 8] {
             for quit in [false, true] {
                 let hits = std::sync::Mutex::new(Vec::new());
