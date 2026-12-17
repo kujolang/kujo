@@ -2641,3 +2641,16 @@ wildcards from immediate parent matching avoids rebuilding absolute leaf
 paths. Preserve rule order, errors and the general matcher for ambiguous
 patterns. Require equivalent path sets before timing and compare both
 ordinary binaries against the paired baseline and Blood.
+
+[Scoped parent trial](https://github.com/kujolang/kujo/actions/runs/49952613897)
+won 292/336 against Blood versus 288 for its paired control. All eight
+source default medians improved against control. The one-worker warm
+integrated default was still 0.982 ms against Blood's 0.970 ms.
+
+### Linux sibling locality trial v1
+
+At 86bf6d74 the integrated one-worker cold kernel regex search took
+642.826 ms against 595.357 for Blood. Test inode order as a locality hint
+for already queued siblings. Use only the existing 64-slot streaming
+stack, no new metadata probes or workers. Test complete path membership
+across queue overflow and compare with 86bf6d74 on the same host.

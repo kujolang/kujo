@@ -294,6 +294,26 @@ fn default_root_keeps_anchored_ignore_rules_from_its_parent() {
 
 #[cfg(target_os = "linux")]
 #[test]
+fn serial_siblings_preserve_every_subtree_across_stack_overflow() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut expected = Vec::new();
+    for index in 0..90 {
+        let dir = format!("d{index}/inner");
+        fs::create_dir_all(temp.path().join(&dir)).unwrap();
+        fs::write(temp.path().join(&dir).join("item.rs"), []).unwrap();
+        expected.push(format!("./{dir}/item.rs"));
+    }
+    let out = invoke(env!("CARGO_BIN_EXE_kujo"), temp.path(), &["-j", "1", "-u", "-t", "f", "-0"]);
+    assert!(out.status.success(), "{:?}", out.stderr);
+    let records = String::from_utf8(out.stdout).unwrap();
+    let mut paths = records.split_terminator('\0').collect::<Vec<_>>();
+    paths.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(paths, expected);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn parent_wildcards_keep_matching_prefixes_and_negation_order() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
