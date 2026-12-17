@@ -2374,12 +2374,9 @@ impl<'s> Worker<'s> {
             );
             #[cfg(target_os = "linux")]
             if let (Some(pending), WorkerStack::Serial(stack)) = (pending, &mut self.stack) {
-                // Linux directory records already carry inode numbers. Visit
-                // nearby siblings together even on hash-ordered filesystems.
-                // Only reorder the new part of the bounded LIFO stack.
-                stack[pending..].sort_unstable_by_key(|work| {
-                    std::cmp::Reverse(work.dent.ino())
-                });
+                // Consume sibling directories in the filesystem's enumeration
+                // order while keeping a bounded depth-first stack.
+                stack[pending..].reverse();
             }
             if state.is_quit() {
                 self.quit_now();

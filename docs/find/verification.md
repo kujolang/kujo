@@ -2654,3 +2654,8 @@ At 86bf6d74 the integrated one-worker cold kernel regex search took
 for already queued siblings. Use only the existing 64-slot streaming
 stack, no new metadata probes or workers. Test complete path membership
 across queue overflow and compare with 86bf6d74 on the same host.
+
+The [paired sibling trial](evidence/ordinary-runtime/parent-scope/README.md)
+won 273/336 against Blood while its control won 278. Removed inode
+sorting and kept the queue capacity regression test. Both trial archives
+include all timings and the failed strict gates.

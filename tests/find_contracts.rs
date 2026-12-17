@@ -294,7 +294,7 @@ fn default_root_keeps_anchored_ignore_rules_from_its_parent() {
 
 #[cfg(target_os = "linux")]
 #[test]
-fn serial_siblings_preserve_every_subtree_across_stack_overflow() {
+fn serial_siblings_preserve_every_subtree_beyond_queue_capacity() {
     let temp = tempfile::tempdir().unwrap();
     let mut expected = Vec::new();
     for index in 0..90 {
