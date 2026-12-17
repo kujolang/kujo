@@ -3,8 +3,7 @@
 Parallel traversal parks idle workers on a condition variable. Producers
 publish to their work-stealing deques and check for waiters after every
 eight entries and at the end of a directory. The wait check shares a lock
-with the final queue check. Workers release that lock before notifying
-peers. The last idle worker ends traversal after
+with the final queue check. The last idle worker ends traversal after
 verifying that the queues are empty. Walks without directory rules or
 link following share their matcher across directories. Cancellation,
 visitor panics, and worker launch failures wake every parked worker.
