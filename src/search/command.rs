@@ -2023,32 +2023,21 @@ fn write_numbered_run(
     // A decimal rollover can increase this lower bound. The ordinary
     // per-record spill check remains authoritative.
     out.reserve_run(template.len().saturating_mul(copies));
-    let mut remaining = copies;
-    while remaining != 0 {
-        // Stay within one decimal decade so each write changes just
-        // the units digit. Carry only between groups, never past EOF.
-        let first = template[end - 1];
-        let take = remaining.min(usize::from(b'9' - first + 1));
-        for digit in first..first + take as u8 {
-            template[end - 1] = digit;
-            out.write_joined(template, end + delimiter.len())?;
+    for i in 0..copies {
+        if i != 0 {
+            let mut pos = end;
+            while pos > path_len && template[pos - 1] == b'9' {
+                pos -= 1;
+                template[pos] = b'0';
+            }
+            if pos == path_len {
+                template.insert(path_len, b'1');
+                end += 1;
+            } else {
+                template[pos - 1] += 1;
+            }
         }
-        remaining -= take;
-        if remaining == 0 {
-            break;
-        }
-        template[end - 1] = b'0';
-        let mut pos = end - 1;
-        while pos > path_len && template[pos - 1] == b'9' {
-            pos -= 1;
-            template[pos] = b'0';
-        }
-        if pos == path_len {
-            template.insert(path_len, b'1');
-            end += 1;
-        } else {
-            template[pos - 1] += 1;
-        }
+        out.write_joined(template, end + delimiter.len())?;
     }
     template.truncate(path_len);
     Ok(())
