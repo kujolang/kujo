@@ -2302,12 +2302,8 @@ impl<'s> Worker<'s> {
                 .unwrap_or_else(PoisonError::into_inner);
         };
         let previous_waiters = self.wake.waiters.fetch_sub(1, AtomicOrdering::AcqRel);
-        // A steal may leave work in either queue. Avoid a futile wake
-        // after the last item. New publications still notify independently.
-        if result.is_some()
-            && previous_waiters > 1
-            && self.stack.stealers.iter().any(|queue| !queue.is_empty())
-        {
+        if result.is_some() && previous_waiters > 1 {
+            // A batch steal may have made more work available here.
             self.wake.available.notify_one();
         }
         result
