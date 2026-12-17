@@ -335,7 +335,8 @@ where
     }
     #[cfg(target_os = "linux")]
     let split = std::sync::atomic::AtomicBool::new(
-        split_directories && !options.ignore
+        split_directories
+            && !(options.ignore && (options.ignore_dot || options.ignore_vcs))
             && super::raw_walk::wide_root(&roots[0], threads, options.hidden),
     );
     let mut visitors = TreeVisitors(|| TreeVisitor {
@@ -436,15 +437,26 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
-    fn buffered_roots_only_delegate_directory_heavy_trees() {
+    fn buffered_and_streaming_roots_delegate_wide_trees() {
         use std::sync::atomic::{AtomicUsize, Ordering};
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
         for i in 0..8 {
             fixture(root, &format!("dir{i}/leaf"), "x").unwrap();
         }
-        let options = WalkOptions { ignore_parent: false, ..Default::default() };
-        for (extra, expected) in [(0, (8, 0)), (12, (0, 20))] {
+        // CLI --no-ignore switches off individual rule sources while
+        // leaving the API's master ignore option at its default.
+        for (rules, extra, expected) in [
+            (false, 0, (8, 0)),
+            (true, 0, (8, 0)),
+            (true, 12, (0, 20)),
+        ] {
+            let options = WalkOptions {
+                ignore_parent: false,
+                ignore_dot: rules,
+                ignore_vcs: rules,
+                ..Default::default()
+            };
             for i in 0..extra {
                 fixture(root, &format!("leaf{i}"), "x").unwrap();
             }
