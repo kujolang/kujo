@@ -659,10 +659,15 @@ impl NativeCompression {
             let compressed = &scratch.input[..used];
             let mut decoded = DECOMPRESSED_OUTPUT.with(Cell::take);
             let result = if gzip {
-                flate2::bufread::MultiGzDecoder::new(compressed)
-                    .take((MAX_OUTPUT + 1) as u64)
-                    .read_to_end(&mut decoded)
-                    .is_ok()
+                if decode_gzip_member(compressed, &mut scratch.gzip, &mut decoded, MAX_OUTPUT) {
+                    true
+                } else {
+                    decoded.clear();
+                    flate2::bufread::MultiGzDecoder::new(compressed)
+                        .take((MAX_OUTPUT + 1) as u64)
+                        .read_to_end(&mut decoded)
+                        .is_ok()
+                }
             } else if let Some(plan) = zstd_output_plan(compressed, MAX_OUTPUT) {
                 if scratch.zstd.is_none() {
                     scratch.zstd = zstd::zstd_safe::DCtx::try_create();
@@ -696,6 +701,48 @@ impl NativeCompression {
         }
         Ok(decoded)
     }
+}
+
+/// Decode a single fixed-header gzip member into worker-owned storage.
+/// ISIZE is an untrusted hint, never proof of a complete stream. Anything
+/// ambiguous (including optional headers and concatenation) is replayed
+/// by MultiGzDecoder from the original input.
+#[cfg(unix)]
+fn decode_gzip_member(
+    input: &[u8],
+    state: &mut Option<flate2::Decompress>,
+    output: &mut Vec<u8>,
+    limit: usize,
+) -> bool {
+    use flate2::{Crc, Decompress, FlushDecompress, Status};
+
+    if input.len() < 18 || !input.starts_with(&[0x1f, 0x8b, 8, 0]) {
+        return false;
+    }
+    let (member, trailer) = input.split_at(input.len() - 8);
+    let payload = &member[10..];
+    let size = u32::from_le_bytes(trailer[4..].try_into().unwrap()) as usize;
+    // Leave one spare byte to distinguish exhaustion from stream end.
+    if size > limit || output.try_reserve_exact(size + 1).is_err() {
+        return false;
+    }
+    output.resize(size + 1, 0);
+    if let Some(decoder) = state {
+        decoder.reset(false);
+    }
+    let decoder = state.get_or_insert_with(|| Decompress::new(false));
+    if !matches!(
+        decoder.decompress(payload, output, FlushDecompress::Finish),
+        Ok(Status::StreamEnd)
+    ) || decoder.total_in() != payload.len() as u64
+        || decoder.total_out() != size as u64
+    {
+        return false;
+    }
+    output.truncate(size);
+    let mut crc = Crc::new();
+    crc.update(output);
+    crc.sum().to_le_bytes() == trailer[..4]
 }
 
 #[cfg(unix)]
@@ -752,6 +799,7 @@ fn zstd_output_plan(mut frames: &[u8], limit: usize) -> Option<ZstdOutputPlan> {
 
 #[cfg(unix)]
 struct CompressionBuffers {
+    gzip: Option<flate2::Decompress>,
     input: Vec<u8>,
     zstd: Option<zstd::zstd_safe::DCtx<'static>>,
 }
@@ -759,7 +807,7 @@ struct CompressionBuffers {
 #[cfg(unix)]
 impl CompressionBuffers {
     fn new() -> Self {
-        Self { input: vec![0; 8 * 1024], zstd: None }
+        Self { input: vec![0; 8 * 1024], gzip: None, zstd: None }
     }
 }
 
@@ -1642,6 +1690,36 @@ mod tests {
                 .unwrap(),
                 expected
             );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn bounded_native_gzip_validates_single_member_before_reuse() {
+        use std::io::Write;
+
+        let mut state = None;
+        let mut out = Vec::new();
+        let mut direct = |data: &[u8]| {
+            out.clear();
+            decode_gzip_member(data, &mut state, &mut out, 65536).then(|| out.clone())
+        };
+        for n in [0, 1, 257, 32768, 65536] {
+            let text: Vec<u8> = (0..n).map(|i| (i % 251) as u8).collect();
+            let mut encoder = flate2::write::GzEncoder::new(Vec::new(), Default::default());
+            encoder.write_all(&text).unwrap();
+            let data = encoder.finish().unwrap();
+            for i in [0, 2, 3, data.len() - 8, data.len() - 4, data.len() - 1] {
+                let mut bad = data.clone();
+                bad[i] ^= 1;
+                assert!(direct(&bad).is_none());
+            }
+            assert!(direct(&[data.as_slice(), &data].concat()).is_none());
+            assert!(direct(&data[..data.len() - 1]).is_none());
+            let mut extra = data.clone();
+            extra.insert(data.len() - 8, 0);
+            assert!(direct(&extra).is_none());
+            assert_eq!(direct(&data), Some(text));
         }
     }
 
