@@ -137,31 +137,11 @@ pub(super) fn with_cli_reader<T>(
     })
 }
 
-#[cfg(all(test, unix))]
-fn scan_regular_file<T>(file: File, scan: impl CliScan<T>) -> io::Result<T> {
-    with_regular_buffers(|buffers| buffers.scan(file, scan))
-}
-
 #[cfg(unix)]
-pub(super) struct RegularBuffers<'a> {
-    scan_output: &'a mut [u8],
-    decoder_input: &'a mut Vec<u8>,
-}
-
-#[cfg(unix)]
-pub(super) fn with_regular_buffers<T>(visit: impl FnOnce(&mut RegularBuffers<'_>) -> T) -> T {
+pub(super) fn scan_regular_file<T>(mut file: File, scan: impl CliScan<T>) -> io::Result<T> {
     CLI_BUFFERS.with(|buffers| {
         let mut buffers = buffers.borrow_mut();
         let (scan_output, decoder_input) = buffers.window(BUFFER_CAPACITY + BOM_PROBE);
-        visit(&mut RegularBuffers { scan_output, decoder_input })
-    })
-}
-
-#[cfg(unix)]
-impl RegularBuffers<'_> {
-    pub(super) fn scan<T>(&mut self, mut file: File, scan: impl CliScan<T>) -> io::Result<T> {
-        let scan_output = &mut *self.scan_output;
-        let decoder_input = &mut *self.decoder_input;
         let count = match read_file(&file, scan_output) {
             Ok(count) => count,
             Err(error) if termination_status().is_some() => return Err(error),
@@ -186,7 +166,7 @@ impl RegularBuffers<'_> {
         // consumed by the probe so decoding starts from the first byte.
         let prefix = scan_output[..count].to_vec();
         scan_auto_decoded(prefix.as_slice().chain(&file), scan_output, decoder_input, scan)
-    }
+    })
 }
 
 #[cfg(unix)]
