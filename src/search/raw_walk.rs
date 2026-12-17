@@ -223,10 +223,6 @@ fn descend(
     } else {
         None
     };
-    // A directory entry is one nonempty component without a slash.
-    // Compute the exact join once, preserving repeated separators in roots.
-    let parent_len = file.path.as_os_str().len();
-    let separator = parent_len != 0 && !file.path.as_os_str().as_bytes().ends_with(b"/");
     let mut replay = preview.into_iter();
     loop {
         if stopped() || termination_status().is_some() {
@@ -270,12 +266,8 @@ fn descend(
         if !matches!(kind, FileType::Directory | FileType::RegularFile | FileType::Unknown) {
             continue;
         }
-        let mut bytes = std::mem::take(&mut file.path).into_os_string().into_vec();
-        if separator {
-            bytes.push(b'/');
-        }
-        bytes.extend_from_slice(name);
-        file.path = std::ffi::OsString::from_vec(bytes).into();
+        let parent_len = file.path.as_os_str().len();
+        file.path.push(std::ffi::OsStr::from_bytes(name));
         let directory = match kind {
             FileType::Directory => Ok(Some(true)),
             FileType::RegularFile => Ok(Some(false)),
