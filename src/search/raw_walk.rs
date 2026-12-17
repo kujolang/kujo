@@ -223,6 +223,10 @@ fn descend(
     } else {
         None
     };
+    // A directory entry is one nonempty component without a slash.
+    // Compute the exact join once, preserving repeated separators in roots.
+    let parent_len = file.path.as_os_str().len();
+    let separator = parent_len != 0 && !file.path.as_os_str().as_bytes().ends_with(b"/");
     let mut replay = preview.into_iter();
     loop {
         if stopped() || termination_status().is_some() {
@@ -266,8 +270,12 @@ fn descend(
         if !matches!(kind, FileType::Directory | FileType::RegularFile | FileType::Unknown) {
             continue;
         }
-        let parent_len = file.path.as_os_str().len();
-        file.path.push(std::ffi::OsStr::from_bytes(name));
+        let mut bytes = std::mem::take(&mut file.path).into_os_string().into_vec();
+        if separator {
+            bytes.push(b'/');
+        }
+        bytes.extend_from_slice(name);
+        file.path = std::ffi::OsString::from_vec(bytes).into();
         let directory = match kind {
             FileType::Directory => Ok(Some(true)),
             FileType::RegularFile => Ok(Some(false)),
@@ -367,6 +375,7 @@ fn preserve_root_spelling_across_siblings() {
     for name in ["first", "second", "third"] {
         std::fs::write(tmp.path().join(name), b"content").unwrap();
     }
+    std::fs::write(tmp.path().join(OsStr::from_bytes(b"raw-\xff")), b"content").unwrap();
     let root = tmp.path().join(".//");
     let mut file = SearchFile { path: root.clone(), explicit: false, stdin: false };
     let mut seen = 0;
@@ -374,12 +383,12 @@ fn preserve_root_spelling_across_siblings() {
         let (entry, input) = entry.unwrap();
         input.unwrap();
         let path = &entry.path;
-        assert!(path.as_os_str().as_bytes().starts_with(root.as_os_str().as_bytes()));
+        assert_eq!(path.as_os_str(), root.join(path.file_name().unwrap()).as_os_str());
         seen += 1;
         Ok(ControlFlow::Continue(()))
     })
     .unwrap();
-    assert_eq!(seen, 3);
+    assert_eq!(seen, 4);
     assert_eq!(file.path.as_os_str(), root.as_os_str());
 }
 

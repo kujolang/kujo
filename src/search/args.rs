@@ -600,15 +600,11 @@ impl Arguments {
             // A single positional root cannot duplicate stdin unless a
             // pattern source has already used it. Leave that diagnostic
             // and all list expansion to the general path reader.
-            if !config.stdin_consumed
-                && matches!(self.inputs.as_slice(), [InputPath::Positional(_)])
-            {
-                let Some(InputPath::Positional(path)) = self.inputs.pop() else {
-                    unreachable!()
-                };
-                config.roots = vec![path.into()];
-            } else {
-                read_paths(&mut config, self.inputs)?;
+            match self.inputs.as_mut_slice() {
+                [InputPath::Positional(path)] if !config.stdin_consumed => {
+                    config.roots = vec![std::mem::take(path).into()];
+                }
+                _ => read_paths(&mut config, self.inputs)?,
             }
         }
         Ok(config)
