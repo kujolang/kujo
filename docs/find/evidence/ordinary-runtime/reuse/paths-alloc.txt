@@ -1,0 +1,39 @@
+default
+before-reuse
+KUJO_FIND_ALLOC 4238 340247
+d38f97e478390a0046f906851ac8e6e88de8c24cc4e6370fee174dcbb14129f9  ../before-reuse.default
+pool-reuse
+KUJO_FIND_ALLOC 4239 340725
+d38f97e478390a0046f906851ac8e6e88de8c24cc4e6370fee174dcbb14129f9  ../pool-reuse.default
+target/release/native-find-probe
+KUJO_FIND_ALLOC 212 302933
+d38f97e478390a0046f906851ac8e6e88de8c24cc4e6370fee174dcbb14129f9  ../native-find-probe.default
+bfd
+KUJO_FIND_ALLOC 46 1520440
+d38f97e478390a0046f906851ac8e6e88de8c24cc4e6370fee174dcbb14129f9  ../bfd.default
+all
+before-reuse
+KUJO_FIND_ALLOC 4164 328726
+d38f97e478390a0046f906851ac8e6e88de8c24cc4e6370fee174dcbb14129f9  ../before-reuse.all
+pool-reuse
+KUJO_FIND_ALLOC 4165 329204
+d38f97e478390a0046f906851ac8e6e88de8c24cc4e6370fee174dcbb14129f9  ../pool-reuse.all
+target/release/native-find-probe
+KUJO_FIND_ALLOC 138 291412
+d38f97e478390a0046f906851ac8e6e88de8c24cc4e6370fee174dcbb14129f9  ../native-find-probe.all
+bfd
+KUJO_FIND_ALLOC 30 510888
+d38f97e478390a0046f906851ac8e6e88de8c24cc4e6370fee174dcbb14129f9  ../bfd.all
+traversal
+before-reuse
+KUJO_FIND_ALLOC 4186 150615
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ../before-reuse.traversal
+pool-reuse
+KUJO_FIND_ALLOC 4187 151093
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ../pool-reuse.traversal
+target/release/native-find-probe
+KUJO_FIND_ALLOC 160 113301
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ../native-find-probe.traversal
+bfd
+KUJO_FIND_ALLOC 59 434736
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ../bfd.traversal
