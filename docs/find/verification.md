@@ -2679,3 +2679,8 @@ The thread CPU clock still initializes on the parallel path before the
 walker knows whether it will use its timing signal. Trial a monotonic
 elapsed-time check behind the queue policy. Compare the combined changes
 to f51bfcbc again, retaining both complete results.
+
+The [two complete matrices and eight-run history](evidence/ordinary-runtime/prefix/README.md)
+record 291/336 for 95521e8a versus 273 for f51bfcbc on the same host.
+The strict speed gate remains open. All 45 remaining losses count,
+including 37 where the sample ranges overlap.
