@@ -61,11 +61,16 @@ struct CliBuffers {
 
 impl CliBuffers {
     fn window(&mut self, size: usize) -> (&mut [u8], &mut Vec<u8>) {
-        if self.scan_output.len() < size {
-            self.scan_output = vec![0; size];
+        // Keep bulk positioned reads aligned at both ends of the copy.
+        // This is an optimization only, independent of the OS page size.
+        let alignment = if size > BUFFER_CAPACITY + BOM_PROBE { 4096 } else { 1 };
+        let required = size + (alignment - 1);
+        if self.scan_output.len() < required {
+            self.scan_output = vec![0; required];
         }
+        let start = self.scan_output.as_ptr().align_offset(alignment);
         // A preceding large file must not change the next file's probe.
-        (&mut self.scan_output[..size], &mut self.decoder_input)
+        (&mut self.scan_output[start..start + size], &mut self.decoder_input)
     }
 }
 
@@ -1526,6 +1531,22 @@ mod tests {
             });
             assert_eq!(scan_regular_file(File::open(&path).unwrap(), read).unwrap(), expected);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn reused_cli_buffers_align_only_bulk_windows() {
+        let mut buffers = CliBuffers { scan_output: Vec::new(), decoder_input: Vec::new() };
+        let ordinary = BUFFER_CAPACITY + BOM_PROBE;
+        let bulk = BULK_CAPACITY + BOM_PROBE;
+        assert_eq!(buffers.window(ordinary).0.len(), ordinary);
+        assert_eq!(buffers.scan_output.len(), ordinary);
+        let (window, _) = buffers.window(bulk);
+        assert_eq!(window.len(), bulk);
+        let ptr = window.as_ptr();
+        assert_eq!(ptr.align_offset(4096), 0);
+        assert_eq!(buffers.window(ordinary).0.len(), ordinary);
+        assert_eq!(buffers.window(bulk).0.as_ptr(), ptr);
     }
 
     #[test]
