@@ -2,11 +2,15 @@
 //! diagnostics and for deep values that may be shadowed by duplicate keys.
 use super::{DictMap, Value, MAX_JSON_NESTING_DEPTH};
 use serde::de::{DeserializeSeed, Deserializer, Error, MapAccess, SeqAccess, Visitor};
-use std::{fmt, sync::Arc};
+use std::{
+    fmt,
+    hash::{Hash, Hasher},
+    sync::{Arc, Weak},
+};
 
 pub(super) fn decode(text: &str) -> Option<Value> {
     let mut input = serde_json::Deserializer::from_str(text);
-    let value = Node(0, &mut Keys::default()).deserialize(&mut input).ok()?;
+    let value = Node(0, &mut Document::default()).deserialize(&mut input).ok()?;
     input.end().ok()?;
     Some(value)
 }
@@ -46,7 +50,77 @@ impl<'de> Visitor<'de> for Key<'_> {
     }
 }
 
-struct Node<'a>(usize, &'a mut Keys);
+// Repeated small immutable records can share their backing allocation. The
+// table belongs to a single parse and weak references never retain children
+// discarded by duplicate keys. All runtime dictionary writes use copy-on-write.
+#[derive(Default)]
+struct Document {
+    keys: Keys,
+    empty: Option<Arc<DictMap>>,
+    records: Vec<Weak<DictMap>>,
+}
+
+type Field = (Arc<str>, Value);
+
+impl Document {
+    fn small_record(&mut self, fields: impl AsRef<[Field]> + IntoIterator<Item = Field>) -> Value {
+        let slot = self.slot(fields.as_ref());
+        if let Some(index) = slot {
+            if let Some(hit) = self.records[index].upgrade() {
+                if hit.len() == fields.as_ref().len()
+                    && fields.as_ref().iter().all(|(key, v)| match (hit.get(key.as_ref()), v) {
+                        (Some(Value::Dict(a)), Value::Dict(b)) => Arc::ptr_eq(a, b),
+                        (Some(Value::Int(a)), Value::Int(b)) => a == b,
+                        (Some(Value::Str(a)), Value::Str(b)) => a == b,
+                        (Some(Value::Bool(a)), Value::Bool(b)) => a == b,
+                        (Some(Value::Null), Value::Null) => true,
+                        _ => false,
+                    })
+                {
+                    return Value::Dict(hit);
+                }
+            }
+        }
+        let mut dict = DictMap::default();
+        for (key, value) in fields {
+            dict.insert(key, value);
+        }
+        let dict = Arc::new(dict);
+        if let Some(index) = slot {
+            self.records[index] = Arc::downgrade(&dict);
+        }
+        Value::Dict(dict)
+    }
+
+    fn slot(&mut self, fields: &[Field]) -> Option<usize> {
+        // Never recurse through user data for hashing or equality. A nested
+        // object matches only by the identity of an already decoded child.
+        if fields.len() > 8 || fields.windows(2).any(|w| w[0].0 == w[1].0) {
+            return None;
+        }
+        let mut hash = ahash::AHasher::default();
+        for (key, value) in fields {
+            if key.len() > 96 {
+                return None;
+            }
+            key.hash(&mut hash);
+            match value {
+                Value::Dict(child) => std::ptr::hash(Arc::as_ptr(child), &mut hash),
+                Value::Int(n) => n.hash(&mut hash),
+                Value::Str(text) if text.len() <= 96 => text.hash(&mut hash),
+                Value::Bool(b) => b.hash(&mut hash),
+                Value::Null => 0u8.hash(&mut hash),
+                _ => return None,
+            }
+        }
+        if self.records.is_empty() {
+            self.records.resize_with(256, Weak::new);
+        }
+        Some((hash.finish() as usize) & 255)
+    }
+}
+
+struct Node<'a>(usize, &'a mut Document);
 
 impl<'de> DeserializeSeed<'de> for Node<'_> {
     type Value = Value;
@@ -101,20 +175,27 @@ impl<'de> Visitor<'de> for Node<'_> {
     fn visit_map<A: MapAccess<'de>>(self, mut entries: A) -> Result<Value, A::Error> {
         // Preserve serde_json's sorted insertion order and last-key-wins
         // semantics, including for escaped spellings of the same key.
-        let mut dict = DictMap::default();
-        let Some(first) = entries.next_key_seed(Key(&mut *self.1))? else {
-            return Ok(Value::Dict(Arc::new(dict)));
+        let Some(first) = entries.next_key_seed(Key(&mut self.1.keys))? else {
+            return Ok(Value::Dict(
+                self.1.empty.get_or_insert_with(|| Arc::new(DictMap::default())).clone(),
+            ));
         };
         let value = entries.next_value_seed(Node(self.0 + 1, &mut *self.1))?;
-        let Some(second) = entries.next_key_seed(Key(&mut *self.1))? else {
-            dict.insert(first, value);
-            return Ok(Value::Dict(Arc::new(dict)));
+        let Some(second) = entries.next_key_seed(Key(&mut self.1.keys))? else {
+            return Ok(self.1.small_record([(first, value)]));
         };
-        let mut fields = vec![
-            (first, value),
-            (second, entries.next_value_seed(Node(self.0 + 1, &mut *self.1))?),
-        ];
-        while let Some(key) = entries.next_key_seed(Key(&mut *self.1))? {
+        let mut pair =
+            [(first, value), (second, entries.next_value_seed(Node(self.0 + 1, &mut *self.1))?)];
+        let Some(third) = entries.next_key_seed(Key(&mut self.1.keys))? else {
+            if pair[0].0 > pair[1].0 {
+                pair.swap(0, 1);
+            }
+            return Ok(self.1.small_record(pair));
+        };
+        let mut fields = Vec::with_capacity(4);
+        fields.extend(pair);
+        fields.push((third, entries.next_value_seed(Node(self.0 + 1, &mut *self.1))?));
+        while let Some(key) = entries.next_key_seed(Key(&mut self.1.keys))? {
             // Bound temporary storage even for a wide object with many
             // repeated names. BTreeMap collapses duplicates as they arrive.
             if fields.len() == 16 {
@@ -123,10 +204,11 @@ impl<'de> Visitor<'de> for Node<'_> {
                     ordered.insert(name, value);
                 }
                 ordered.insert(key, entries.next_value_seed(Node(self.0 + 1, &mut *self.1))?);
-                while let Some(name) = entries.next_key_seed(Key(&mut *self.1))? {
+                while let Some(name) = entries.next_key_seed(Key(&mut self.1.keys))? {
                     ordered.insert(name, entries.next_value_seed(Node(self.0 + 1, &mut *self.1))?);
                 }
 
+                let mut dict = DictMap::default();
                 for (name, value) in ordered {
                     dict.insert(name, value);
                 }
@@ -135,16 +217,27 @@ impl<'de> Visitor<'de> for Node<'_> {
             fields.push((key, entries.next_value_seed(Node(self.0 + 1, &mut *self.1))?));
         }
         fields.sort_by(|a, b| a.0.cmp(&b.0));
-        for (key, value) in fields {
-            dict.insert(key, value);
-        }
-        Ok(Value::Dict(Arc::new(dict)))
+        Ok(self.1.small_record(fields))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::{json_to_kujo_value, parse_json, to_json, validate_json_nesting_depth};
+
+    #[test]
+    fn direct_decode_shared_records_detach_and_preserve_types() {
+        use super::{Arc, Value};
+        let text = r#"[{"x":1,"y":"v"},{"y":"v","x":1},{"x":true,"y":"v"},{"x":1,"x":2},{"x":-0.0},{"x":0.0}]"#;
+        let Value::Array(rows) = super::decode(text).unwrap() else { panic!() };
+        let (Value::Dict(a), Value::Dict(b)) = (&rows[0], &rows[1]) else { panic!() };
+        assert!(Arc::ptr_eq(a, b));
+        let mut edited = a.clone();
+        Arc::make_mut(&mut edited).insert("x".into(), Value::Int(42));
+        assert!(matches!(b.get("x"), Some(Value::Int(1))));
+        let expected = serde_json::from_str(text).unwrap();
+        assert_eq!(to_json(&Value::Array(rows)), to_json(&json_to_kujo_value(expected)));
+    }
 
     #[test]
     fn direct_decode_matches_reference() {
