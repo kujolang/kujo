@@ -2594,7 +2594,7 @@ impl VM {
     /// an empty virtual stack. Callees still use the ordinary JIT hot-call policy.
     fn execute_preloaded_callback(&mut self) -> Result<Value, String> {
         stacker::maybe_grow(512 * 1024, 2 * 1024 * 1024, || {
-            self.execute_dispatch(BytecodeChunk::new(), false)
+            self.execute_dispatch(self.chunk.clone(), false)
         })
     }
 
@@ -3347,7 +3347,10 @@ impl VM {
             match instruction {
                 OpCode::LoadConst(index) => {
                     let constant = &self.chunk.constants[index];
-                    let value = self.constant_to_value(constant)?;
+                    let value = match constant {
+                        Constant::String(_) => Value::Str(self.chunk.string_literal(index)),
+                        _ => self.constant_to_value(constant)?,
+                    };
                     self.stack.push(value);
                 }
 
@@ -4223,6 +4226,41 @@ impl VM {
                     // Function is on top of stack, then arguments below it
                     // Stack layout: [... arg1, arg2, ..., argN, function]
                     let function = self.stack.pop().ok_or("Stack underflow in Call")?;
+
+                    // Only resolved, argument-only natives can borrow the VM stack.
+                    // Keep the normal dispatcher for capability checks and diagnostics.
+                    // Callback and receiver operations must own their argument buffers.
+                    if let Value::NativeFunction(name) = &function {
+                        if matches!(
+                            name.as_str(),
+                            "trim"
+                                | "split"
+                                | "join"
+                                | "len"
+                                | "slice"
+                                | "type"
+                                | "has_key"
+                                | "push"
+                                | "append"
+                        ) {
+                            let start = self
+                                .stack
+                                .len()
+                                .checked_sub(arg_count)
+                                .ok_or("Stack underflow in Call args")?;
+                            let result = self
+                                .interpreter
+                                .call_native_function_impl(name, &self.stack[start..]);
+                            self.stack.truncate(start);
+                            match result {
+                                Value::Error(message) | Value::ErrorObject { message, .. } => {
+                                    self.throw_runtime_value(Value::Error(message))?
+                                }
+                                value => self.stack.push(value),
+                            }
+                            continue;
+                        }
+                    }
 
                     // Reserve once: growing a Value vector repeatedly is costly at hot call sites.
                     let mut args = Vec::with_capacity(arg_count.min(self.stack.len()));
@@ -10682,6 +10720,30 @@ mod tests {
         // lifecycle contracts; await here must finish before returning a value.
         vm.cooperative_suspend_enabled = false;
         vm.execute(chunk)
+    }
+
+    #[test]
+    fn map_bridge_literals_are_copy_on_write_and_invalidate_on_edit() {
+        let mut code = BytecodeChunk::new();
+        code.constants.push(Constant::String("abc".into()));
+        let original = code.clone();
+        let mut value = code.string_literal(0);
+        assert!(Arc::ptr_eq(&value, &original.string_literal(0)));
+        Arc::make_mut(&mut value).push('x');
+        code.constants[0] = Constant::String("def".into());
+        assert_eq!(original.string_literal(0).as_str(), "abc");
+        assert_eq!(code.string_literal(0).as_str(), "def");
+        assert_eq!(value.as_str(), "abcx");
+    }
+
+    #[test]
+    fn map_bridge_native_arguments_preserve_stack_and_errors() {
+        let code = r#"func f(x) { return 5 + len(split(trim(x), ",")) }
+            return to_json(map([" a,b ", "c", "x,,y"], f))"#;
+        let names = &["map", "trim", "len", "split", "to_json"];
+        let value = run_vm_code_with_natives(code, names).unwrap();
+        assert!(matches!(value, Value::Str(s) if s.as_str() == "[7,6,8]"));
+        assert!(run_vm_code_with_natives("return trim(1)", names).unwrap_err().contains("string"));
     }
 
     #[test]

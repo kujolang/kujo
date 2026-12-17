@@ -369,6 +369,8 @@ pub fn count_chars(s: &str) -> i64 {
     s.chars().count() as i64
 }
 
+// Public compatibility API. The runtime collects directly into Values.
+#[allow(dead_code)]
 pub fn split(s: &str, delimiter: &str) -> Vec<String> {
     s.split(delimiter).map(|s| s.to_string()).collect()
 }

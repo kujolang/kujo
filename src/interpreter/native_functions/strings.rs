@@ -1048,9 +1048,10 @@ pub fn handle(name: &str, args: &[Value]) -> Option<Value> {
         "split" => {
             if let (Some(Value::Str(s)), Some(Value::Str(delimiter))) = (args.first(), args.get(1))
             {
-                let parts = builtins::split(&**s, &**delimiter);
-                let values: Vec<Value> =
-                    parts.into_iter().map(|s| Value::Str(Arc::new(s))).collect();
+                let values: Vec<Value> = s
+                    .split(delimiter.as_str())
+                    .map(|part| Value::Str(Arc::new(part.to_owned())))
+                    .collect();
                 Value::Array(Arc::new(values))
             } else {
                 Value::Error("split() requires string and delimiter string arguments".to_string())
