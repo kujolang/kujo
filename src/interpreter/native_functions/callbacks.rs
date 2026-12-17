@@ -9,18 +9,18 @@ fn callable(value: &Value) -> bool {
 
 /// One native operation owns a VM for its fixed synchronous bytecode callback.
 /// Interpreter-dependent callbacks borrow and return the caller's loader state.
-struct Callback<'a> {
+pub(crate) struct Callback<'a> {
     function: &'a Value,
     vm: Option<Box<crate::vm::VM>>,
     initialized: bool,
 }
 
 impl<'a> Callback<'a> {
-    fn new(function: &'a Value) -> Self {
+    pub(crate) fn new(function: &'a Value) -> Self {
         Self { function, vm: None, initialized: false }
     }
 
-    fn invoke(&mut self, interp: &mut Interpreter, args: &[Value]) -> Value {
+    pub(crate) fn invoke(&mut self, interp: &mut Interpreter, args: &[Value]) -> Value {
         if !self.initialized {
             self.initialized = true;
             if matches!(self.function, Value::BytecodeFunction { .. }) {

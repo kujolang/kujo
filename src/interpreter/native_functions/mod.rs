@@ -6,6 +6,7 @@
 
 pub mod async_ops;
 mod callbacks;
+pub(crate) use callbacks::Callback;
 pub mod collections;
 pub mod compression;
 pub mod concurrency;
@@ -250,6 +251,23 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
         if let Err(error) = interp.require_capability(*capability, canonical_name) {
             return error;
         }
+    }
+
+    // Common valid calls need neither allocated parameter names nor a scan
+    // through unrelated handlers. Keep capability checks above and let the
+    // normal dispatcher diagnose arity errors and unsupported overloads.
+    let direct = match (canonical_name, arg_values.len()) {
+        ("trim", 1) | ("split" | "join", 2) => strings::handle(canonical_name, arg_values),
+        ("len", 1) => strings::handle(canonical_name, arg_values)
+            .or_else(|| collections::handle(interp, canonical_name, arg_values)),
+        ("has_key" | "push" | "append", 2) | ("slice", 3) => {
+            collections::handle(interp, canonical_name, arg_values)
+        }
+        ("type", 1) => type_ops::handle(canonical_name, arg_values),
+        _ => None,
+    };
+    if let Some(value) = direct {
+        return value;
     }
 
     if let Some(arity) = Interpreter::native_function_arity(canonical_name) {

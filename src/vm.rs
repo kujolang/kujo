@@ -8298,12 +8298,18 @@ impl VM {
                 };
 
                 let mut result = Vec::with_capacity(array.len());
+                // One fixed function per operation. Only full-VM fallback uses
+                // the bridge. Native promotion and scalar dispatch stay intact.
+                let mut bridge = crate::interpreter::native_functions::Callback::new(&func);
                 for element in array.iter() {
-                    let func_result =
-                        match self.call_function_from_jit(func.clone(), vec![element.clone()]) {
-                            Ok(value) => value,
-                            Err(message) => return Some(Err(message)),
-                        };
+                    let func_result = match self.dispatch_callback(
+                        func.clone(),
+                        vec![element.clone()],
+                        Some(&mut bridge),
+                    ) {
+                        Ok(value) => value,
+                        Err(message) => return Some(Err(message)),
+                    };
                     result.push(func_result);
                 }
 
@@ -8697,13 +8703,42 @@ impl VM {
         function: Value,
         args: Vec<Value>,
     ) -> Result<Value, String> {
+        self.dispatch_callback(function, args, None)
+    }
+
+    fn bridge_callback(
+        &mut self,
+        function: &Value,
+        args: Vec<Value>,
+        bridge: Option<&mut crate::interpreter::native_functions::Callback<'_>>,
+    ) -> Result<Value, String> {
+        let Some(bridge) = bridge else {
+            return self.call_interpreter_callable(function, args);
+        };
+        self.interpreter.env.flush_indexed_publication();
+        self.interpreter.vm_globals = Some(Arc::clone(&self.globals));
+        let saved = self.interpreter.return_value.take();
+        let result = bridge.invoke(&mut self.interpreter, &args);
+        self.interpreter.return_value = saved;
+        match result {
+            Value::Error(message) | Value::ErrorObject { message, .. } => Err(message),
+            other => Ok(other),
+        }
+    }
+
+    fn dispatch_callback(
+        &mut self,
+        function: Value,
+        args: Vec<Value>,
+        bridge: Option<&mut crate::interpreter::native_functions::Callback<'_>>,
+    ) -> Result<Value, String> {
         match &function {
             Value::BytecodeFunction { chunk, captured: _, captured_binding_kinds: _ } => {
                 self.record_jit_dispatch(&args);
                 if Self::requires_closure_vm(chunk) || chunk.call_metadata().has_try {
                     // Creation needs the full VM dispatcher. Reuse the guarded
                     // bridge, including the caller's capabilities and output.
-                    return self.call_interpreter_callable(&function, args);
+                    return self.bridge_callback(&function, args, bridge);
                 }
                 // Native callers must contribute to the same hot-call policy as
                 // VM Call opcodes. Otherwise a parent can compile just before its
@@ -9149,7 +9184,7 @@ impl VM {
                             | OpCode::PopScope
                     )
                 }) {
-                    return self.call_interpreter_callable(&function, args);
+                    return self.bridge_callback(&function, args, bridge);
                 }
 
                 // Slow path: Execute the supported scalar subset inline.
@@ -10647,6 +10682,36 @@ mod tests {
         // lifecycle contracts; await here must finish before returning a value.
         vm.cooperative_suspend_enabled = false;
         vm.execute(chunk)
+    }
+
+    #[test]
+    fn map_bridge_keeps_order_and_isolates_nested_calls() {
+        let code = r#"
+            func row(x) {
+                values := []
+                for n in map([x, x+1], func(v) { return v * 2 }) {
+                    values = push(values, n)
+                }
+                return {"row":values}
+            }
+            return to_json(map([3,1,4], row))
+        "#;
+        let value = run_vm_code_with_natives(code, &["map", "push", "to_json"]).unwrap();
+        assert!(
+            matches!(value, Value::Str(s) if s.as_str() == r#"[{"row":[6,8]},{"row":[2,4]},{"row":[8,10]}]"#)
+        );
+    }
+
+    #[test]
+    fn map_bridge_propagates_failure_without_replaying() {
+        let code = r#"
+            func check(x) {
+                if x == 2 { throw("map_stop") }
+                return {"item":x}
+            }
+            return map([1,2,3], check)
+        "#;
+        assert!(run_vm_code_with_natives(code, &["map"]).unwrap_err().contains("map_stop"));
     }
 
     fn run_vm_code_with_natives(code: &str, native_names: &[&str]) -> Result<Value, String> {
