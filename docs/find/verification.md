@@ -2659,3 +2659,14 @@ The [paired sibling trial](evidence/ordinary-runtime/parent-scope/README.md)
 won 273/336 against Blood while its control won 278. Removed inode
 sorting and kept the queue capacity regression test. Both trial archives
 include all timings and the failed strict gates.
+
+### Leaf-heavy startup and suffix masks v1
+
+The retained f51bfcbc production sources won 292/336 and 278/336 on
+two hosts. The latter source trace includes seven clone3 calls for 30
+directory reads at eight workers. Test whether a serial prefix dominated
+by completed leaves can use the normal queue and record budgets instead
+of treating startup waits as sibling demand. Separately replace per-scalar
+Unicode range construction for simple suffixes with ASCII masks and explicit
+Unicode folding. Require differential suffix tests, branch and leaf timing
+regressions, full output validation and both ordinary release matrices.

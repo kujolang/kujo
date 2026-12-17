@@ -1,13 +1,18 @@
 //! Bounded backwards matching for fixed-width, end-anchored regexes.
 
 use regex_syntax::{
-    hir::{Class, ClassUnicode, ClassUnicodeRange, HirKind, Look},
+    hir::{Class, ClassUnicode, HirKind, Look},
     ParserBuilder,
 };
 
 pub(super) struct Suffix {
-    reversed: Vec<Atom>,
+    reversed: Reversed,
     anchored: bool,
+}
+
+enum Reversed {
+    Simple { masks: Vec<u128>, sensitive: bool },
+    General(Vec<Atom>),
 }
 
 enum Atom {
@@ -52,23 +57,13 @@ impl Suffix {
                     ascii |= 1u128 << (byte ^ 0x20);
                 }
             }
-            // Kelvin sign and long s are the non-ASCII simple folds of
-            // ASCII letters. Keep the existing scalar path for both.
-            let mut ranges = Vec::new();
-            if !sensitive {
-                for (byte, scalar) in [(b'k', 'K'), (b's', 'ſ')] {
-                    if ascii & (1u128 << byte) != 0 {
-                        ranges.push(ClassUnicodeRange::new(scalar, scalar));
-                    }
-                }
-            }
-            reversed.push(Atom::Scalar { ascii, class: ClassUnicode::new(ranges) });
+            reversed.push(ascii);
         }
         if reversed.is_empty() {
             return None;
         }
         reversed.reverse();
-        Some(Self { reversed, anchored })
+        Some(Self { reversed: Reversed::Simple { masks: reversed, sensitive }, anchored })
     }
 
     pub(super) fn compile(source: &str, sensitive: bool) -> Option<Self> {
@@ -117,11 +112,35 @@ impl Suffix {
             };
             reversed.push(atom);
         }
-        Some(Self { reversed, anchored })
+        Some(Self { reversed: Reversed::General(reversed), anchored })
     }
 
     pub(super) fn matches(&self, mut name: &[u8]) -> bool {
-        for atom in &self.reversed {
+        let atoms = match &self.reversed {
+            Reversed::Simple { masks, sensitive } => {
+                for &mask in masks {
+                    let Some(&last) = name.last() else { return false };
+                    // Only long s and Kelvin sign fold to ASCII letters from
+                    // outside ASCII. Consume their full UTF-8 encodings.
+                    let (byte, width) = if last.is_ascii() {
+                        (last, 1)
+                    } else if !sensitive && name.ends_with("ſ".as_bytes()) {
+                        (b's', 2)
+                    } else if !sensitive && name.ends_with("K".as_bytes()) {
+                        (b'k', 3)
+                    } else {
+                        return false;
+                    };
+                    if mask & (1u128 << byte) == 0 {
+                        return false;
+                    }
+                    name = &name[..name.len() - width];
+                }
+                return !self.anchored || name.is_empty();
+            }
+            Reversed::General(atoms) => atoms,
+        };
+        for atom in atoms {
             match atom {
                 Atom::Literal(literal) => {
                     let Some(prefix) = name.strip_suffix(literal.as_ref()) else { return false };
@@ -173,6 +192,26 @@ mod tests {
         }
         for source in [r"\$", r"\\z", r"[]$", r"[a-z]$", r"[a&&b]$", r"(?i)a$", r".txt$", r"é$"] {
             assert!(Suffix::simple(source, false).is_none(), "{source}");
+        }
+    }
+
+    #[test]
+    fn simple_masks_preserve_case_and_malformed_prefixes() {
+        for source in [r"[sS]$", r"^[Kk]$", r"[ks][SK]$", r"^ks$", r"ks$"] {
+            for sensitive in [false, true] {
+                let suffix = Suffix::simple(source, sensitive).unwrap();
+                let regex = RegexBuilder::new(source).case_insensitive(!sensitive).build().unwrap();
+                for prefix in [b"".as_slice(), b"\xff", b"\xc5", b"\xe2\x84"] {
+                    for tail in ["ſ", "K", "Kſ", "ſK", "Kſ", "ks", "k", "S"] {
+                        let name = [prefix, tail.as_bytes()].concat();
+                        assert_eq!(
+                            suffix.matches(&name),
+                            regex.is_match(&name),
+                            "{source} {name:?}"
+                        );
+                    }
+                }
+            }
         }
     }
 
