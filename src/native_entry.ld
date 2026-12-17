@@ -35,6 +35,11 @@ SECTIONS {
     *(.text.*6ignore19PartialErrorBuilder* .text.*4bstr9ext_slice* .text.*3std3sys3env*)
     *(.text.*6memchr*packedpair* .text.*6memchr6memmem8searcher* .text.*memchr_aligned*)
     *(.text.*4core4iter8adapters11try_process* .text.*iter..adapters..take..Take* .text.*split_once*)
+    /* Append the worker path so launching peers can reuse readahead
+       without separating the startup and ignore parsing routines. */
+    *(.text.*crossbeam_deque* .text.*crossbeam_epoch* .text.*3std3sys12thread_local*)
+    *(.text.*3std6thread* .text.*3std3sys6thread* .text.*std..thread..lifecycle*)
+    *(.text.*6FnOnce40call_once* .text.*5boxed3BoxD*)
   }
 } INSERT BEFORE .text;
 SECTIONS {

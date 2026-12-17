@@ -2745,3 +2745,13 @@ IntoIter code in the entry group. Narrow these selectors to the stdout,
 buffer, error-kind and vector iterators observed in the reduced trace.
 Leave general iterator and unrelated I/O implementations at their normal
 addresses. Check for new fault ranges against 850324c4.
+
+### Worker locality after startup v1
+
+Run 50073174664 beat Blood on integrated cold source default at eight
+workers for the first time, 13.150 ms versus 13.208 ms. Generated default
+still lost by 1.397 ms. The latter cached 401 pages versus 289 for
+source, including a separate 67-page span covering queue and callback
+code. Place these families after the startup group so serial code
+addresses remain stable. Compare with ff6f23a1. This differs from the
+earlier worker layout that inserted the families before the ignore parser.
