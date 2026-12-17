@@ -48,6 +48,7 @@ pub(super) fn visit(
         overrides.as_ref(),
         parents.as_ref(),
         stdout.as_ref(),
+        None,
         0,
         &|| false,
         &mut callback,
@@ -86,7 +87,7 @@ pub(super) fn visit_subtree(
     stopped: &impl Fn() -> bool,
     mut callback: impl FnMut(Entry<'_>) -> io::Result<Visit>,
 ) -> io::Result<Visit> {
-    descend(file, options, None, parents, stdout, 1, stopped, &mut callback)
+    descend(file, options, None, parents, stdout, None, 1, stopped, &mut callback)
 }
 
 fn report_rule_error(
@@ -106,6 +107,7 @@ fn descend(
     overrides: Option<&Override>,
     parents: Option<&DirectoryRules>,
     stdout: Option<&Stat>,
+    relative: Option<(&std::os::fd::OwnedFd, &CStr)>,
     depth: usize,
     stopped: &impl Fn() -> bool,
     callback: &mut impl FnMut(Entry<'_>) -> io::Result<Visit>,
@@ -167,12 +169,18 @@ fn descend(
         return Ok(ControlFlow::Continue(()));
     }
     let nofollow = if depth == 0 { OFlags::empty() } else { OFlags::NOFOLLOW };
-    let descriptor = match openat(
-        CWD,
-        file.path.as_path(),
-        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC | nofollow,
-        Mode::empty(),
-    ) {
+    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC | nofollow;
+    // Only pin rule-free children. Rule discovery must use the same path
+    // as the directory open, and overlong paths must still fail as before.
+    let opened = match relative {
+        Some((parent, name)) if parents.is_none()
+            && file.path.as_os_str().len() < libc::PATH_MAX as usize =>
+        {
+            openat(parent, name, flags, Mode::empty())
+        }
+        _ => openat(CWD, file.path.as_path(), flags, Mode::empty()),
+    };
+    let descriptor = match opened {
         Ok(descriptor) => descriptor,
         Err(error) => {
             return callback(Err(directory_error(
@@ -297,6 +305,7 @@ fn descend(
                         overrides,
                         rules.as_ref(),
                         stdout,
+                        Some((&descriptor, leaf)),
                         depth + 1,
                         stopped,
                         callback,
@@ -421,7 +430,7 @@ fn descendants_keep_hidden_link_and_descriptor_rules() {
     assert_eq!(seen, expected);
     for replacement in ["link", "visible"] {
         file.path = parent.join(replacement);
-        assert!(descend(&mut file, &options, None, None, None, 4, &|| false, &mut |_| {
+        assert!(descend(&mut file, &options, None, None, None, None, 4, &|| false, &mut |_| {
             panic!("a replacement at the fallback boundary must not be searched")
         })
         .unwrap()
@@ -438,7 +447,7 @@ fn missing_subtree_keeps_parallel_diagnostics() {
     let (builder, _) = prepare_walk(&[dir.path().to_owned()], &options).unwrap();
     let (parents, _) = builder.directory_rules(dir.path());
     let mut errors = Vec::new();
-    let _ = descend(&mut file, &options, None, Some(&parents), None, 4, &|| false, &mut |entry| {
+    let _ = descend(&mut file, &options, None, Some(&parents), None, None, 4, &|| false, &mut |entry| {
         let Err(error) = entry else { panic!("missing directory yielded a file") };
         errors.push(error.message);
         Ok(ControlFlow::Continue(()))
@@ -529,6 +538,7 @@ fn inherited_rules_and_diagnostics_survive_the_depth_boundary() {
         &options,
         None,
         Some(&parents),
+        None,
         None,
         4,
         &|| false,
