@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import math
 from pathlib import Path
 from statistics import median
 
@@ -60,7 +61,37 @@ def syscall_rows(directory):
                            f'{total(0, "open", "openat"):.3f}', f'{total(0, "futex"):.3f}']
 
 
-def render(previous, current, *, without_traces=False):
+def serial_times(arm):
+    """Compute residuals within samples before summarizing their distribution."""
+    wall, cpu, residual = [], [], []
+    for sample in arm["samples"]:
+        elapsed, user, system = (sample[k] for k in ("wall_s", "cpu_user_s", "cpu_sys_s"))
+        if elapsed <= 0 or any(not math.isfinite(t) or t < 0 for t in (elapsed, user, system)):
+            raise ValueError("invalid single-worker timing")
+        wall.append(elapsed)
+        cpu.append(user + system)
+        residual.append(elapsed - user - system)
+    if not wall or median(wall) != arm["median"]["wall_s"]:
+        raise ValueError("missing samples or stale wall median")
+    return median(wall), median(cpu), min(residual), median(residual), max(residual)
+
+
+def serial_rows(directory):
+    for matrix, filename in MATRICES:
+        if not matrix.endswith(" cold"):
+            continue
+        path = directory / filename
+        reports = json.loads(path.read_text())["reports"]
+        for (key, _), report in zip(read_matrix(path), reports, strict=True):
+            corpus, query, workers = key
+            if workers != 1:
+                continue
+            for tool, name in TOOLS[:5]:
+                times = serial_times(report["results"][tool])
+                yield [corpus, query, name, *(f"{v * 1000:.3f}" for v in times)]
+
+
+def render(previous, current, *, without_traces=False, serial=False):
     old, new = measurements(previous), measurements(current)
     if old.keys() != new.keys():
         raise ValueError("qualification rows differ")
@@ -79,6 +110,12 @@ def render(previous, current, *, without_traces=False):
                            *(f"{x * 1000:.6f}" for x in [old[key][0], *row[:3]]), *row[3:]])
     table(["Matrix", "Corpus", "Query", "Tool", "Workers", "Previous gap ms", "Gap ms",
            "Paired gap ms", "CPU ms", "Voluntary Δ", "Involuntary Δ", "Input blocks Δ"], detail, 4)
+    if serial:
+        print("\nCold single-worker milliseconds. Residual is wall minus user and system CPU "
+              "within each sample. It includes scheduler and process overhead as well as I/O. "
+              "Medians are independent.\n")
+        table(["Corpus", "Query", "Tool", "Wall", "CPU", "Residual min", "Residual median",
+               "Residual max"], serial_rows(current), 3)
     if without_traces:
         print("\nOptional directory trace comparison omitted.")
         return
@@ -94,5 +131,7 @@ if __name__ == "__main__":
     parser.add_argument("current", type=Path)
     parser.add_argument("--without-traces", action="store_true",
                         help="report loss transitions only for runs without syscall profiling")
+    parser.add_argument("--serial", action="store_true",
+                        help="include cold single-worker sample residuals")
     args = parser.parse_args()
-    render(args.previous, args.current, without_traces=args.without_traces)
+    render(args.previous, args.current, without_traces=args.without_traces, serial=args.serial)
