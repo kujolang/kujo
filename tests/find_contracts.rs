@@ -1072,3 +1072,43 @@ fn slow_streaming_prefix_releases_a_short_queue() {
     });
     assert_eq!(builds, 5);
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn leaf_heavy_root_uses_queue_and_record_budgets_despite_startup_wait() {
+    let temp = tempfile::tempdir().unwrap();
+    for name in ["left", "right"] {
+        fs::create_dir(temp.path().join(name)).unwrap();
+    }
+    let check = |expected_builds, expected_count| {
+        let mut walk = ignore::WalkBuilder::new(temp.path())
+            .standard_filters(false)
+            .threads(4)
+            .parallel_streaming(true)
+            .build_parallel();
+        walk.linux_leaf_parts();
+        walk.linux_batch_workers();
+        let mut builds = 0;
+        let count = std::sync::atomic::AtomicUsize::new(0);
+        walk.run(|| {
+            builds += 1;
+            Box::new(|entry| {
+                if entry.unwrap().depth() == 0 {
+                    std::thread::sleep(std::time::Duration::from_millis(2));
+                }
+                count.fetch_add(1, Ordering::Relaxed);
+                ignore::WalkState::Continue
+            })
+        });
+        assert_eq!(builds, expected_builds);
+        assert_eq!(count.load(Ordering::Relaxed), expected_count);
+    };
+    for i in 0..20 {
+        fs::write(temp.path().join(i.to_string()), []).unwrap();
+    }
+    check(2, 23);
+    for i in 20..530 {
+        fs::write(temp.path().join(i.to_string()), []).unwrap();
+    }
+    check(5, 533);
+}

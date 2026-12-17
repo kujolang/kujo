@@ -2296,9 +2296,10 @@ impl<'s> Worker<'s> {
             // elapsed time only between directories in the serial prefix,
             // never per record or in the steady-state worker loop.
             let mut timer = threads.and_then(|_| PrefixTimer::start());
+            const RECORD_BUDGET: usize = 512;
             let mut bootstrap = Bootstrap {
                 frontier: threads.unwrap_or(1).min(16) * 2,
-                remaining: 512,
+                remaining: RECORD_BUDGET,
                 launch,
             };
             // A chain of single children has no parallel work to steal.
@@ -2311,6 +2312,14 @@ impl<'s> Worker<'s> {
                     return;
                 }
                 if worker.wake.threads == 1 {
+                    // Startup faults and parent rules can dominate the first
+                    // directory. When most records did not enqueue work, let
+                    // the existing frontier and record budgets decide instead.
+                    if prefix == 1 && timer.is_some()
+                        && RECORD_BUDGET - bootstrap.remaining > 2 * worker.stack.len()
+                    {
+                        timer = None;
+                    }
                     if timer.as_ref().is_some_and(PrefixTimer::waited) {
                         timer = None;
                         bootstrap.frontier = 2;
