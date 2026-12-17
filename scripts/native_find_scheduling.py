@@ -57,7 +57,7 @@ def syscall_rows(directory):
                            f'{total(0, "open", "openat"):.3f}', f'{total(0, "futex"):.3f}']
 
 
-def render(previous, current):
+def render(previous, current, *, without_traces=False):
     old, new = measurements(previous), measurements(current)
     if old.keys() != new.keys():
         raise ValueError("qualification rows differ")
@@ -76,6 +76,9 @@ def render(previous, current):
                            *(f"{x * 1000:.6f}" for x in [old[key][0], *row[:3]]), *row[3:]])
     table(["Matrix", "Corpus", "Query", "Tool", "Workers", "Previous gap ms", "Gap ms",
            "Paired gap ms", "CPU ms", "Voluntary Δ", "Involuntary Δ", "Input blocks Δ"], detail, 4)
+    if without_traces:
+        print("\nOptional directory trace comparison omitted.")
+        return
     print("\nSeparate traced runs. Syscall times sum across threads and include tracing overhead. "
           "Clone counts include attempts. Clock-based worker promotion can itself respond to tracer delays.\n")
     table(["Corpus", "Tool", "Cache", "Workers", "Clone calls", "Directory reads",
@@ -86,5 +89,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("previous", type=Path)
     parser.add_argument("current", type=Path)
+    parser.add_argument("--without-traces", action="store_true",
+                        help="report loss transitions only for runs without syscall profiling")
     args = parser.parse_args()
-    render(args.previous, args.current)
+    render(args.previous, args.current, without_traces=args.without_traces)
