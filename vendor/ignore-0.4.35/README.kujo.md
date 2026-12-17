@@ -27,7 +27,8 @@ after 512 records as soon as two directories are available. A single
 chain can finish without launching idle peers. This changes scheduling
 only. Cancellation, bounds, and visitor error handling remain active.
 
-When the serial prefix has spent at least 150 microseconds off CPU at a directory
-boundary, the opt-in walker lowers the queue threshold to two directories.
-This lets peers overlap slower reads without adding clock checks per file.
-If the thread CPU clock is unavailable, queue and entry limits alone control startup.
+When at least half the root records enqueue directories, a serial prefix
+lasting 150 microseconds can lower the threshold to two at a directory
+boundary. This elapsed time includes CPU work. If most root records did
+not enqueue work, only the queue and record budgets govern promotion.
+The opt-in policy samples the monotonic clock outside the record loop.

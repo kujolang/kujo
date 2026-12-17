@@ -2670,3 +2670,12 @@ of treating startup waits as sibling demand. Separately replace per-scalar
 Unicode range construction for simple suffixes with ASCII masks and explicit
 Unicode folding. Require differential suffix tests, branch and leaf timing
 regressions, full output validation and both ordinary release matrices.
+
+### Monotonic prefix timing v1
+
+Run 49973336572 eliminated seven traced worker launches on the small
+source tree, but the candidate won 270/336 versus the control's 275.
+The thread CPU clock still initializes on the parallel path before the
+walker knows whether it will use its timing signal. Trial a monotonic
+elapsed-time check behind the queue policy. Compare the combined changes
+to f51bfcbc again, retaining both complete results.
