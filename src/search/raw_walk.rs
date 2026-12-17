@@ -223,6 +223,11 @@ fn descend(
     } else {
         None
     };
+    // Linux getdents names are single components. Compute the separator
+    // once per directory without normalizing the supplied root spelling.
+    let parent = file.path.as_os_str().as_bytes();
+    let parent_len = parent.len();
+    let separator = !parent.is_empty() && !parent.ends_with(b"/");
     let mut replay = preview.into_iter();
     loop {
         if stopped() || termination_status().is_some() {
@@ -266,8 +271,12 @@ fn descend(
         if !matches!(kind, FileType::Directory | FileType::RegularFile | FileType::Unknown) {
             continue;
         }
-        let parent_len = file.path.as_os_str().len();
-        file.path.push(std::ffi::OsStr::from_bytes(name));
+        let mut path = std::mem::take(&mut file.path).into_os_string().into_vec();
+        if separator {
+            path.push(b'/');
+        }
+        path.extend_from_slice(name);
+        file.path = std::ffi::OsString::from_vec(path).into();
         let directory = match kind {
             FileType::Directory => Ok(Some(true)),
             FileType::RegularFile => Ok(Some(false)),
@@ -367,20 +376,23 @@ fn preserve_root_spelling_across_siblings() {
     for name in ["first", "second", "third"] {
         std::fs::write(tmp.path().join(name), b"content").unwrap();
     }
-    let root = tmp.path().join(".//");
-    let mut file = SearchFile { path: root.clone(), explicit: false, stdin: false };
-    let mut seen = 0;
-    visit(&mut file, &WalkOptions::default(), |entry| {
-        let (entry, input) = entry.unwrap();
-        input.unwrap();
-        let path = &entry.path;
-        assert!(path.as_os_str().as_bytes().starts_with(root.as_os_str().as_bytes()));
-        seen += 1;
-        Ok(ControlFlow::Continue(()))
-    })
-    .unwrap();
-    assert_eq!(seen, 3);
-    assert_eq!(file.path.as_os_str(), root.as_os_str());
+    let raw = OsStr::from_bytes(b"raw-\xff");
+    std::fs::write(tmp.path().join(raw), b"content").unwrap();
+    for root in [tmp.path().to_owned(), tmp.path().join(".//")] {
+        let mut file = SearchFile { path: root.clone(), explicit: false, stdin: false };
+        let mut seen = 0;
+        visit(&mut file, &WalkOptions::default(), |entry| {
+            let (entry, input) = entry.unwrap();
+            input.unwrap();
+            let path = &entry.path;
+            assert_eq!(path.as_os_str(), root.join(path.file_name().unwrap()).as_os_str());
+            seen += 1;
+            Ok(ControlFlow::Continue(()))
+        })
+        .unwrap();
+        assert_eq!(seen, 4);
+        assert_eq!(file.path.as_os_str(), root.as_os_str());
+    }
 }
 
 #[cfg(test)]
