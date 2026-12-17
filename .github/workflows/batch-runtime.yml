@@ -22,9 +22,9 @@ jobs:
       - name: Exercise runtime contracts
         if: matrix.task == 'test'
         run: |
-          cargo test --locked --lib -- map_bridge direct_decode
-          cargo test --locked --lib -- vm::tests interpreter::native_functions builtins::json
-          cargo test --locked --test vm_interpreter_parity_surfaces
+          cargo test --locked --lib -- map_bridge direct_decode module_helpers_keep
+          cargo test --locked --lib -- vm::tests interpreter::native_functions builtins::json interpreter::environment module::tests
+          cargo test --locked --test vm_interpreter_parity_surfaces --test imported_native_defaults_contracts
       - name: Build Linux CLI with release defaults
         if: matrix.task == 'build'
         run: |
