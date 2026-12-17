@@ -2728,7 +2728,7 @@ wall time independently against 850324c4 with unchanged release flags.
 Run 50044770435 removed both targeted cached regions from the source
 default probe and won the integrated generated cold default for the
 first time in eleven trials. It won 298/336 versus the paired 300.
-Integrated source default still lost by 0.516 ms. The full linker map
+Integrated source default still lost by 0.517 ms. The full linker map
 contains a 91,763-byte anonymous constant at 0x2d0f0, matching the grep
 option inventory included for manual and completion generation. Give
 this array a named read-only section outside the startup constant group.
@@ -2755,3 +2755,9 @@ source, including a separate 67-page span covering queue and callback
 code. Place these families after the startup group so serial code
 addresses remain stable. Compare with ff6f23a1. This differs from the
 earlier worker layout that inserted the families before the ignore parser.
+
+Run 50088673185 grouped worker code and won 305/336 against Blood.
+Its paired ff6f23a1 control won 312/336. Restore ff6f23a1 and retain
+the [four paired trials](evidence/ordinary-runtime/regions/README.md)
+including the regression. Six cold comparisons lost on both hosts
+running the retained code. The strict gate remains open.
