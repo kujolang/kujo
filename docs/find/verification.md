@@ -2692,3 +2692,14 @@ production sources. After timing, capture page residency for eight-worker
 source and generated default searches, and directory syscall summaries
 for one and eight workers with ignore rules enabled. Compare these with
 the unrestricted traces. Keep historical reports replayable.
+
+### Prefix helper locality v1
+
+Run 49993507233 repeated the retained sources at 298/336 versus 296.
+The eight-worker default source probe cached 363 executable pages
+integrated and 301 standalone without peer launches. Compared with the
+serial default, the integrated ELF picked up a separate cached range at
+file offset 0x2fe6000. The checksum-matched linker map places Timespec,
+Instant and current thread setup nearby. Test grouping only these helpers
+with the walker, leaving the peer-only code alone. Compare to 95521e8a
+on the same host. Residency alone does not establish execution.

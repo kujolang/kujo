@@ -13,6 +13,10 @@ SECTIONS {
     *(.text.*4find8validate* .text.*CliVisitor* .text.*drop_in_place*..find..* .text.*WalkOptions*)
     *(.text.*6search4walk16prepare_walk_for* .text.*6rustix4path* .text.*WalkDiagnostic*)
     *(.text.*6ignore4walk* .text.*6ignore3dir* .text.*drop_in_place*ignore..*)
+    /* A short parallel walk enters a scope and samples time even when
+       it completes on the caller. Keep peer-only code out of this group. */
+    *(.text.*3std3sys3pal4unix4time*8Timespec* .text.*3std4time*7Instant*)
+    *(.text.*3std6thread7current* .text.*3std6thread6thread*6Thread3new)
     *(.text.*6memchr*memchr_raw* .text.*6memchr*6memchr3One* .text.*std_detect* .text.*xgetbv*)
     *(.text.*3std2fs* .text.*4core3ffi* .text.*4core3str7pattern* .text.*drop_in_place*hashbrown*)
     *(.text.*6ignore9gitignore* .text.*7globset* .text.*globset..* .text.*9hashbrown*)
