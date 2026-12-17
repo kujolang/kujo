@@ -143,36 +143,30 @@ pub(super) fn scan_regular_file<T>(mut file: File, scan: impl CliScan<T>) -> io:
         let mut buffers = buffers.borrow_mut();
         let (scan_output, decoder_input) = buffers.window(BUFFER_CAPACITY + BOM_PROBE);
         let count = match read_file(&file, scan_output) {
-            Ok(count) if AutoFileReader::<true>::can_use_prefix(&scan_output[..count]) => {
-                return scan.scan(AutoFileReader::<true>::from_prefix(
-                    &file, scan_output, count, false,
-                ));
-            }
             Ok(count) => count,
             Err(error) if termination_status().is_some() => return Err(error),
-            Err(_) => 0,
+            Err(_) => {
+                let _ = file.rewind();
+                return scan_auto_decoded(&file, scan_output, decoder_input, scan);
+            }
         };
-        decode_after_probe(&mut file, scan_output, count, decoder_input, scan)
-    })
-}
+        if AutoFileReader::<true>::can_use_prefix(&scan_output[..count]) {
+            return scan.scan(AutoFileReader::<true>::from_prefix(
+                &file,
+                scan_output,
+                count,
+                false,
+            ));
+        }
 
-// Keep rewind, prefix replay and decoder setup out of the ordinary
-// per-file scan. A failed probe consumed no bytes, so needs no replay.
-#[cfg(unix)]
-#[cold]
-fn decode_after_probe<T>(
-    file: &mut File,
-    output: &mut [u8],
-    count: usize,
-    decoder_input: &mut Vec<u8>,
-    scan: impl CliScan<T>,
-) -> io::Result<T> {
-    if file.rewind().is_ok() || count == 0 {
-        return scan_auto_decoded(&*file, output, decoder_input, scan);
-    }
-    // Some regular-looking inputs are not seekable.
-    let prefix = output[..count].to_vec();
-    scan_auto_decoded(prefix.as_slice().chain(&*file), output, decoder_input, scan)
+        if file.rewind().is_ok() {
+            return scan_auto_decoded(&file, scan_output, decoder_input, scan);
+        }
+        // Some regular-looking inputs are not seekable. Replay everything
+        // consumed by the probe so decoding starts from the first byte.
+        let prefix = scan_output[..count].to_vec();
+        scan_auto_decoded(prefix.as_slice().chain(&file), scan_output, decoder_input, scan)
+    })
 }
 
 #[cfg(unix)]

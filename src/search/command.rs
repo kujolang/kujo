@@ -82,7 +82,7 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &str) -> ExitCode {
 }
 
 fn output_capacity(config: &Config, terminal: bool, is_regular: impl FnOnce() -> bool) -> usize {
-    const PREFIXED_FILE_BUFFER_CAPACITY: usize = 128 * 1024;
+    const PREFIXED_FILE_BUFFER_CAPACITY: usize = 256 * 1024;
 
     if line_buffered(config, terminal) {
         0
@@ -2939,7 +2939,7 @@ mod tests {
     #[test]
     fn larger_stdout_buffer_requires_prefixed_regular_file_output() {
         let config = Config { line_number: Some(true), ..Config::default() };
-        assert_eq!(output_capacity(&config, false, || true), 128 * 1024);
+        assert_eq!(output_capacity(&config, false, || true), 256 * 1024);
         assert_eq!(output_capacity(&config, false, || false), OUTPUT_BUFFER_CAPACITY);
         assert_eq!(output_capacity(&config, true, || panic!("line-buffered")), 0);
         let plain = Config::default();
