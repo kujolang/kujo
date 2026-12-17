@@ -1827,7 +1827,6 @@ impl WalkParallel {
             visitor: builder.build(),
             stack,
             wake,
-            local_child: None,
             pending_notifications: 0,
             initial_notifications: 0,
             notify_batch,
@@ -2180,6 +2179,9 @@ impl WorkerWake {
 #[cfg(target_os = "linux")]
 #[derive(Default)]
 struct LinuxDirectoryBuffers {
+    // Serial depth-first traversal keeps a single active path of ancestors.
+    // Empty slots use ordinary pathname lookup after a probe or read error.
+    ancestors: Vec<Option<rustix::fd::OwnedFd>>,
     page: Vec<u8>,
     names: Vec<u8>,
     prefix: Vec<(std::ops::Range<usize>, rustix::fs::FileType, u64)>,
@@ -2208,8 +2210,6 @@ struct Worker<'s> {
     /// Coordinates sleeping workers and traversal completion.
     wake: Arc<WorkerWake>,
     /// Number of submissions since the last wakeup.
-    // A batched producer remains active until it drains this slot.
-    local_child: Option<Work>,
     pending_notifications: usize,
     /// Start distributing a new directory's work before collecting a larger batch.
     initial_notifications: usize,
@@ -2354,7 +2354,12 @@ impl<'s> Worker<'s> {
             }
             #[cfg(target_os = "linux")]
             let pending = match &self.stack {
-                WorkerStack::Serial(stack) if self.leaf_parts => Some(stack.len()),
+                WorkerStack::Serial(stack) if self.leaf_parts => {
+                    // Returning to a sibling (or a new root) invalidates
+                    // deeper handles before we load any parent rules.
+                    self.linux_buffers.ancestors.truncate(work.dent.depth());
+                    Some(stack.len())
+                }
                 _ => None,
             };
             let state = self.run_one(
@@ -2544,10 +2549,24 @@ impl<'s> Worker<'s> {
         use std::{ffi::CStr, os::unix::ffi::OsStrExt};
 
         let depth = work.dent.depth();
+        const HANDLE_LIMIT: usize = 16;
+        let serial = self.serial_frontier.is_some() && self.leaf_parts && origin.is_none();
+        let ancestors = &mut buffers.ancestors;
+        if depth >= HANDLE_LIMIT || self.max_depth == Some(depth + 1) {
+            ancestors.clear();
+        }
         let fd = visit_children.then(|| {
             let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC;
             if let Some(origin) = origin {
                 openat(origin.parent, origin.basename, flags | OFlags::NOFOLLOW, Mode::empty())
+            } else if let Some(Some(parent)) = depth.checked_sub(1).and_then(|i| ancestors.get(i)) {
+                match openat(parent, work.dent.file_name(), flags | OFlags::NOFOLLOW, Mode::empty()) {
+                    Err(rustix::io::Errno::MFILE | rustix::io::Errno::NFILE) => {
+                        ancestors.clear();
+                        open(work.dent.path(), flags | OFlags::NOFOLLOW, Mode::empty())
+                    }
+                    result => result,
+                }
             } else {
                 open(work.dent.path(), flags, Mode::empty())
             }
@@ -2560,7 +2579,9 @@ impl<'s> Worker<'s> {
 
         // Stage a bounded prefix only when a complete listing can replace
         // individual probes for ignore files. Large dirs keep using probes.
-        let LinuxDirectoryBuffers { page, names, prefix, leaf_path, directory_prefix } = buffers;
+        let LinuxDirectoryBuffers {
+            page, names, prefix, leaf_path, directory_prefix, ancestors,
+        } = buffers;
         names.clear();
         prefix.clear();
         let mut entries = fd.as_ref().map(|fd| {
@@ -2568,7 +2589,6 @@ impl<'s> Worker<'s> {
             RawDir::new(fd, page.spare_capacity_mut())
         });
         let mut complete = false;
-        let mut through_last_dot = 0;
         let mut read_error = None;
         if let Some(entries) = entries.as_mut() {
             if !self.follow_links && self.stop.is_none() && work.ignore.has_any_ignore_rules() {
@@ -2585,9 +2605,6 @@ impl<'s> Worker<'s> {
                             let start = names.len();
                             names.extend_from_slice(name.to_bytes_with_nul());
                             prefix.push((start..names.len(), entry.file_type(), entry.ino()));
-                            if name.to_bytes().starts_with(b".") {
-                                through_last_dot = prefix.len();
-                            }
                         }
                         Some(Err(rustix::io::Errno::INTR)) => continue,
                         Some(Err(error)) => {
@@ -2601,18 +2618,23 @@ impl<'s> Worker<'s> {
                     }
                 }
             }
+            // Leave the same descriptor budget for opening local rules.
+            if !ancestors.is_empty() && work.ignore.has_any_ignore_rules()
+                && (!complete || !names.is_ascii()
+                    || prefix.iter().any(|(index, _, _)| names[index.start] == b'.'))
+            {
+                ancestors.clear();
+            }
             // Case-folding filesystems can resolve a differently spelled
             // name, so ambiguous directory entries require ordinary probes.
-            // All supported marker names begin with a dot. The ignore
-            // matcher falls back to probing for other custom filenames.
-            let possible = &prefix[..through_last_dot];
-            if complete && names.is_ascii() && possible.iter().all(|(index, _, _)| {
+            if complete && prefix.iter().all(|(index, _, _)| {
                 let name = &names[index.start..index.end - 1];
-                !name.starts_with(b".") || !name.iter().any(u8::is_ascii_uppercase)
+                name.is_ascii()
+                    && !(name.starts_with(b".") && name.iter().any(u8::is_ascii_uppercase))
             }) {
                 let (ignore, error) = work.ignore.add_child_with_complete_names(
                     work.dent.path(),
-                    possible.iter().map(|(index, _, _)| {
+                    prefix.iter().map(|(index, _, _)| {
                         OsStr::from_bytes(&names[index.start..index.end - 1])
                     }),
                 );
@@ -2656,10 +2678,10 @@ impl<'s> Worker<'s> {
                     .with_depth(depth),
             ));
         }
-        let (Some(mut entries), Some(fd)) = (entries, fd.as_ref()) else {
+        let (Some(mut entries), Some(opened)) = (entries, fd.as_ref()) else {
             return WalkState::Continue;
         };
-        let parent = rustix::fd::AsFd::as_fd(fd);
+        let parent = rustix::fd::AsFd::as_fd(opened);
         if !directory_prefix.is_empty() && !directory_prefix.ends_with(b"/") {
             directory_prefix.push(b'/');
         }
@@ -2678,6 +2700,7 @@ impl<'s> Worker<'s> {
         let hidden_only =
             hidden_only.or_else(|| leaf_rules.as_ref().and_then(LinuxLeafRules::hidden_only));
 
+        let queued = if serial { self.stack.len() } else { 0 };
         let mut prefix = prefix.iter();
         loop {
             if self.wake.is_stopped() {
@@ -2716,6 +2739,10 @@ impl<'s> Worker<'s> {
                 }
                 (name, raw.file_type(), raw.ino())
             };
+            if !ancestors.is_empty() && self.stack.len() >= 64 {
+                // Inline descent owns another page and may open more files.
+                ancestors.clear();
+            }
             let state = self.visit_linux_record(
                 &work.ignore, directory_prefix, depth + 1, work.root_device, leaf_path,
                 parent, name, ty, ino, leaf_parts, hidden_only, leaf_rules.as_ref(),
@@ -2732,6 +2759,12 @@ impl<'s> Worker<'s> {
             }) {
                 (start.launch)(self);
             }
+        }
+        if serial && depth + 1 < HANDLE_LIMIT && self.stack.len() > queued
+            && self.max_depth.is_none_or(|limit| depth + 1 < limit)
+        {
+            ancestors.resize_with(depth, || None);
+            ancestors.push(fd);
         }
         WalkState::Continue
     }
@@ -3015,7 +3048,7 @@ impl<'s> Worker<'s> {
                 return self.visitor.visit(Ok(dent));
             }
             let work = Work { dent, ignore: ig.clone(), root_device };
-            if self.streaming && self.stack.len() + usize::from(self.local_child.is_some()) >= 64 {
+            if self.streaming && self.stack.len() >= 64 {
                 #[cfg(target_os = "linux")]
                 let origin = origin.filter(|_| !self.follow_links && root_device.is_none());
                 return self.run_one(
@@ -3036,7 +3069,7 @@ impl<'s> Worker<'s> {
     /// If all work has been exhausted, then this returns None. The worker
     /// should then subsequently quit.
     fn get_work(&mut self) -> Option<Work> {
-        let next = self.local_child.take().or_else(|| self.stack.pop_local());
+        let next = self.stack.pop_local();
         if self.wake.is_stopped() {
             return None;
         }
@@ -3079,12 +3112,6 @@ impl<'s> Worker<'s> {
     }
 
     fn send(&mut self, work: Work) {
-        // A chain needs no sharing. Reserve one child for the producer
-        // and publish all siblings through the usual wake protocol.
-        if self.notify_batch > 1 && self.local_child.is_none() {
-            self.local_child = Some(work);
-            return;
-        }
         self.stack.push(work);
         if self.wake.threads == 1 {
             return;
@@ -3342,7 +3369,6 @@ mod tests {
                 }),
                 stack: super::WorkerStack::Parallel(stack),
                 wake: wake.clone(),
-                local_child: None,
                 pending_notifications: 0,
                 initial_notifications: 0,
                 notify_batch,
@@ -3385,17 +3411,11 @@ mod tests {
                     thread::yield_now();
                 };
                 if registered && publish {
-                    let job = || Work {
+                    producer.send(Work {
                         dent: DirEntry::new_stdin(),
                         ignore: IgnoreBuilder::new().build(),
                         root_device: None,
-                    };
-                    producer.send(job());
-                    if notify_batch > 1 {
-                        assert!(producer.local_child.is_some());
-                        assert_eq!(producer.stack.len(), 0);
-                        producer.send(job());
-                    }
+                    });
                     producer.notify_pending();
                 } else {
                     producer.quit_now();

@@ -2824,3 +2824,13 @@ that private slot against the existing limit and check cancellation
 before processing it. For complete listings check ASCII on the
 contiguous name buffer and only inspect dot entries for ignore markers.
 Compare to f3e15fd2 on an ordinary host.
+
+### Serial ancestor handles v1
+
+Run 50151667243 won 290/336 against a 296 control. Revert the private
+child and marker changes. On a three-level Linux tree strace showed
+Blood opening siblings from descriptors 3, 4 and 5. Test a depth-indexed
+stack of at most 16 ancestor handles while preserving the serial LIFO
+work order. Drop completed subtrees, release handles before ignore probes
+and at descriptor limits, and never borrow the stack for parallel walks,
+followed links or boundary checks. Compare against f3e15fd2.
