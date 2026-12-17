@@ -14,6 +14,11 @@ Queued files have already passed ignore checks and carry no matcher reference.
 The search CLI uses the caller as one configured worker. Scoped peers
 retain the same wakeup and cancellation rules as an all-spawned walk.
 
+A parallel visitor may take over a directory at a no-follow depth limit.
+The visitor receives the inherited rule stack before child rules are read.
+Returning None keeps normal rule discovery and diagnostic handling.
+The caller-thread visitor API uses the same pool and cancellation logic.
+
 The one-shot ignore loader moves parsed rules into its matcher. It reuses
 a line buffer and shares the source path among rules from the same file.
 Callers can still build a matcher from a borrowed builder.

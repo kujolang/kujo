@@ -1531,6 +1531,13 @@ pub trait ParallelVisitor: Send {
     /// Receives files and directories for the current thread. This is called
     /// once for every directory entry visited by traversal.
     fn visit(&mut self, entry: Result<DirEntry, Error>) -> WalkState;
+
+    /// Optionally take over a no-follow directory at the depth limit.
+    /// Rules include all ancestors, but not the directory itself. Returning
+    /// None keeps the ordinary visit, including its ignore-file diagnostics.
+    fn visit_boundary(&mut self, _path: &Path, _parents: DirectoryRules) -> Option<WalkState> {
+        None
+    }
 }
 
 struct FnBuilder<F> {
@@ -1618,6 +1625,11 @@ impl WalkParallel {
     /// can be merged together into a single data structure.
     pub fn visit(self, builder: &mut dyn ParallelVisitorBuilder<'_>) {
         self.visit_workers(builder, false);
+    }
+
+    /// Like visit, with one visitor running on the calling thread.
+    pub fn visit_with_caller(self, builder: &mut dyn ParallelVisitorBuilder<'_>) {
+        self.visit_workers(builder, true);
     }
 
     fn visit_workers(
@@ -2077,6 +2089,15 @@ impl<'s> Worker<'s> {
         // entry before passing the error value.
         let depth = work.dent.depth();
         let mut errors = Vec::new();
+        if should_visit && descend && !self.follow_links && depth > 0
+            && self.max_depth == Some(depth)
+        {
+            if let Some(state) = self.visitor.visit_boundary(
+                work.dent.path(), DirectoryRules(ignore.clone()),
+            ) {
+                return state;
+            }
+        }
         let readdir = if descend && self.max_depth.is_none_or(|m| depth < m) {
             Some(work.read_dir(&mut ignore, &mut errors, &mut self.scratch))
         } else {
