@@ -2626,3 +2626,9 @@ wide directory showed deque operations, epoch management, thread-local
 storage, spawn hooks and erased callbacks outside the startup region.
 The third trial groups those worker lifecycle functions without changing
 worker count or timing methodology.
+
+The worker layout trial won 295 of 336 comparisons against Blood while
+its paired control won 301. We removed the extra worker grouping and
+kept the CPU-aware scheduler and ignore helper placement from 12ea9123.
+See the [directory I/O trials](evidence/ordinary-runtime/directory-io/README.md)
+for all three matrices, controls and remaining losses.
