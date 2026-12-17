@@ -1339,6 +1339,11 @@ mod tests {
             "**/.output-*",
             "video-*/snapshots",
             "**/source-?",
+            "**/*.py[cod]",
+            "foo*bar*baz",
+            "**/leaf[!x]",
+            "a/**/last?",
+            "b/**",
             "artifacts/walkthrough*",
         ];
         let paths = [
@@ -1349,6 +1354,17 @@ mod tests {
             "video-foo/snapshots",
             "deep/source-a",
             "unrelated",
+            "x.pyc",
+            "a/x.pyz",
+            "foo1bar2baz",
+            "foo1bar2bay",
+            "leafx",
+            "dir/leafz",
+            "a/last0",
+            "a/b/last",
+            "b/",
+            "b/child",
+            "",
         ];
         for literal_separator in [false, true] {
             let globs: Vec<_> = patterns

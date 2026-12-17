@@ -19,6 +19,9 @@ The one-shot builder transfers those patterns to the matcher.
 
 Short case-sensitive byte patterns with multiple stars, recursive segments,
 single-byte wildcards, or ASCII classes can use a 64-state automaton.
+When the last token must consume one byte, its transition mask rejects
+incompatible endings before scanning the path. Optional and recursive
+endings still run the full automaton.
 Small regex groups and the bounded extension strategy use the automaton
 in addition to the one-star shortcut. The regex compiler handles larger
 groups, alternation, and case folding under its existing size limits.
