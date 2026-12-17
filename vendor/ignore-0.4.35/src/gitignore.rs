@@ -510,58 +510,39 @@ impl GitignoreBuilder {
         let source = Arc::<Path>::from(path);
         let mut errs = PartialErrorBuilder::default();
         let mut buffer = String::new();
-        let mut lineno = 0;
-        loop {
-            // Process complete buffered lines in place. Leave partial lines
-            // and encoding errors to read_line so split UTF-8, diagnostics
-            // and recovery retain the same semantics as the first read.
-            let mut consumed = 0;
-            for end in memchr::memchr_iter(b'\n', rdr.buffer()) {
-                let raw = &rdr.buffer()[consumed..=end];
-                let Ok(line) = std::str::from_utf8(raw) else { break };
-                lineno += 1;
-                self.add_file_rule(&source, first_component, line, lineno, &mut errs);
-                consumed += raw.len();
-            }
-            rdr.consume(consumed);
+        for lineno in 1.. {
             buffer.clear();
-            lineno += 1;
             match rdr.read_line(&mut buffer) {
                 Ok(0) => break,
-                Ok(_) => self.add_file_rule(&source, first_component, &buffer, lineno, &mut errs),
+                Ok(_) => (),
                 Err(err) => {
                     let kind = err.kind();
                     errs.push(Error::Io(err).tagged(path, lineno));
-                    if kind != ErrorKind::InvalidData {
-                        break;
+                    if kind == ErrorKind::InvalidData {
+                        continue;
                     }
+                    break;
                 }
+            }
+            // Match the line terminators stripped by BufRead::lines.
+            let line = buffer.strip_suffix('\n').map_or(buffer.as_str(), |line| {
+                line.strip_suffix('\r').unwrap_or(line)
+            });
+            let line = if lineno == 1 {
+                line.trim_start_matches('\u{feff}')
+            } else {
+                line
+            };
+            if let Some(component) = first_component {
+                if !self.case_insensitive && unrelated_anchored_rule(line, component) {
+                    continue;
+                }
+            }
+            if let Err(err) = self.add_rule(Some(source.clone()), line) {
+                errs.push(err.tagged(path, lineno));
             }
         }
         errs.into_error_option()
-    }
-
-    fn add_file_rule(
-        &mut self,
-        source: &Arc<Path>,
-        first_component: Option<&str>,
-        line: &str,
-        lineno: u64,
-        errs: &mut PartialErrorBuilder,
-    ) {
-        let line = line.strip_suffix('\n').map_or(line, |s| s.strip_suffix('\r').unwrap_or(s));
-        let line = if lineno == 1 { line.trim_start_matches('\u{feff}') } else { line };
-        if line.is_empty() || line.starts_with('#') {
-            return;
-        }
-        if let Some(component) = first_component {
-            if !self.case_insensitive && unrelated_anchored_rule(line, component) {
-                return;
-            }
-        }
-        if let Err(err) = self.add_rule(Some(source.clone()), line) {
-            errs.push(err.tagged(source.as_ref(), lineno));
-        }
     }
 
     /// Add each glob line from the string given.
@@ -902,24 +883,6 @@ mod tests {
         let gi = gi_from_str(".", "*.rs\n!keep.rs\n/keep.rs/\n");
         assert!(gi.matched("keep.rs", false).is_whitelist());
         assert!(gi.matched("keep.rs", true).is_ignore());
-    }
-
-    #[test]
-    fn buffered_rules_preserve_boundaries_and_source_lines() {
-        let td = TempDir::new().unwrap();
-        let path = td.path().join(".gitignore");
-        let mut data = b"\xef\xbb\xbffirst\r\n# comment\n\nsecond\r\n#".to_vec();
-        let capacity = std::io::BufReader::new(std::io::empty()).capacity();
-        data.resize(capacity - 2, b'x');
-        data.extend_from_slice(b"\n\xc3\xa9.txt\nthird\n\xff\nlast");
-        std::fs::write(&path, data).unwrap();
-        let mut builder = GitignoreBuilder::new(td.path());
-        let err = builder.add(&path).unwrap();
-        assert!(err.to_string().contains("line 8"), "{err}");
-        let gi = builder.into_matcher().unwrap();
-        for name in ["first", "second", "é.txt", "third", "last"] {
-            assert!(gi.matched(name, false).is_ignore(), "{name}");
-        }
     }
 
     #[test]

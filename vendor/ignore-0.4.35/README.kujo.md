@@ -14,9 +14,8 @@ Queued files have already passed ignore checks and carry no matcher reference.
 The search CLI uses the caller as one configured worker. Scoped peers
 retain the same wakeup and cancellation rules as an all-spawned walk.
 
-The one-shot ignore loader moves parsed rules into its matcher. It parses
-complete UTF-8 lines directly from the reader buffer and reuses a line
-buffer for split lines and error recovery. Rules share the source path.
+The one-shot ignore loader moves parsed rules into its matcher. It reuses
+a line buffer and shares the source path among rules from the same file.
 Callers can still build a matcher from a borrowed builder.
 
 A single Unix subtree with matching lexical and canonical paths can skip
