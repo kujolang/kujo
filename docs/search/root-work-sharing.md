@@ -60,7 +60,7 @@ of the three runs on this runner. Repository listing regressed from
 paired interval excludes parity. The primary line-count time also rose
 8.55%. The prior build won listing by more on all three passes. Only
 three workloads reached 50% savings versus Blood in each candidate run.
-The earlier Intel runs cannot be directly compared with this host.
+The earlier EPYC 7763 runs cannot be directly compared with this host.
 
 | Case | Primary Kujo rg ms | Primary Blood ms | Saved 1 | Saved 2 | Saved 3 | Median saving |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
