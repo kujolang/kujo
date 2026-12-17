@@ -113,7 +113,9 @@ pub(super) fn with_cli_reader<T>(
         if max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
             if let SearchInput::AutoFile(file, length) = input {
                 // Size is only a scheduling hint. Never use it to infer EOF.
-                let bulk = *length >= 1024 * 1024;
+                // Two full physical windows amortize the larger allocation.
+                // Logical scanner windows and the BOM probe stay unchanged.
+                let bulk = *length >= (2 * BULK_CAPACITY) as u64;
                 let size = if bulk { BULK_CAPACITY + BOM_PROBE } else { ordinary };
                 let (window, _) = buffers.window(size);
                 if let Some(reader) = AutoFileReader::new(file, window, preserve_binary_probe) {
@@ -1418,6 +1420,36 @@ impl Drop for ProcessInput {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn prefetched_file_preserves_medium_file_tail_and_bom() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("medium");
+        let threshold = 2 * BULK_CAPACITY;
+        for size in [threshold - 1, threshold, threshold + 1] {
+            for bom in [false, true] {
+                let mut data = vec![b'a'; size];
+                if bom {
+                    data[..3].copy_from_slice(b"\xef\xbb\xbf");
+                }
+                data[BULK_CAPACITY + BOM_PROBE] = 0;
+                std::fs::write(&path, &data).unwrap();
+                let mut input = SearchInput::AutoFile(File::open(&path).unwrap(), size as u64);
+                let scan = DynamicScan(|reader: &mut dyn BufRead| {
+                    assert!(!reader.fill_buf()?.is_empty());
+                    let mut writer = std::fs::OpenOptions::new().append(true).open(&path)?;
+                    std::io::Write::write_all(&mut writer, b"end\n")?;
+                    let mut actual = Vec::new();
+                    reader.read_to_end(&mut actual)?;
+                    Ok(actual)
+                });
+                let actual = with_cli_reader(&mut input, None, None, true, scan).unwrap();
+                data.extend_from_slice(b"end\n");
+                assert!(actual == &data[if bom { 3 } else { 0 }..], "{size} {bom}");
+            }
+        }
+    }
 
     #[cfg(unix)]
     #[test]
