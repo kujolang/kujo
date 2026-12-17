@@ -445,8 +445,13 @@ impl Ignore {
             has_jj_dir: false,
             custom_ignore_files: Vec::new(),
         };
+        let only_dot_names = custom_ignore_filenames.iter()
+            .all(|name| name.as_encoded_bytes().starts_with(b"."));
         for file_name in names {
             let file_name = file_name.as_ref();
+            if only_dot_names && !file_name.as_encoded_bytes().starts_with(b".") {
+                continue;
+            }
             if file_name == OsStr::new(".ignore") {
                 files.has_ignore = true;
             } else if file_name == OsStr::new(".gitignore") {

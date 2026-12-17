@@ -429,6 +429,29 @@ mod tests {
     }
 
     #[test]
+    fn reused_directory_buffers_keep_non_dot_rule_names() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        fixture(root, "child/RULES", "excluded\n").unwrap();
+        fixture(root, "child/excluded", "").unwrap();
+        fixture(root, "child/kept", "").unwrap();
+        let (mut builder, _) = prepare_walk(&[root.to_owned()], &WalkOptions::default()).unwrap();
+        builder.add_custom_ignore_filename("RULES").threads(2);
+        let found = std::sync::Mutex::new(Vec::new());
+        builder.build_parallel().run_with_caller(|| {
+            Box::new(|entry| {
+                if let Some(file) = selected_entry(entry.unwrap()).0 {
+                    found.lock().unwrap().push(file.path);
+                }
+                WalkState::Continue
+            })
+        });
+        let mut got = found.into_inner().unwrap();
+        got.sort();
+        assert_eq!(got, [root.join("child/RULES"), root.join("child/kept")]);
+    }
+
+    #[test]
     fn reused_directory_buffers_isolate_sibling_rules() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();

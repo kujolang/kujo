@@ -1847,7 +1847,12 @@ impl Work {
         }
         let names = entries
             .iter()
-            .filter_map(|entry| entry.as_ref().ok().map(DirEntryRaw::file_name))
+            // ReadDir supplies individual children, never roots or
+            // trailing separators. Use the byte-oriented leaf lookup.
+            .filter_map(|entry| {
+                let child = entry.as_ref().ok()?;
+                crate::pathutil::file_name(child.path())
+            })
             .chain(unreadable_names.iter().map(|name| name.as_os_str()));
         let can_reuse = self.dent.depth() != 0 && errors.is_empty();
         let (ig, err) = ignore.add_child_with_entry_names(
