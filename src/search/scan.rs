@@ -1421,12 +1421,17 @@ fn scan_lines<
                 if candidate.is_none() {
                     break;
                 }
-                if !COALESCE && exact_prefilter && cursor - before_skip >= 256 {
-                    // A long unmatched gap already paid for a chunk search.
-                    // Deliver its selected line directly and resume the
-                    // chunk search. Close hits keep the dense line loop.
-                    let Some(end) = memchr(options.terminator, &buffer[cursor..])
-                        .map(|index| cursor + index + 1)
+                if !COALESCE
+                    && exact_prefilter
+                    && (cursor - before_skip >= 256
+                        || (!TRACK_LINE_NUMBERS && cursor > before_skip))
+                {
+                    // After an unmatched gap the literal already proves a
+                    // selected line. Without line numbers even a short gap
+                    // can be skipped without counting intervening lines.
+                    let hit = before_skip + start;
+                    let Some(end) =
+                        memchr(options.terminator, &buffer[hit..]).map(|index| hit + index + 1)
                     else {
                         break;
                     };
@@ -2050,6 +2055,52 @@ mod prefix_tests {
                             &bytes[..length]
                         );
                     }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn repeated_records_preserve_short_gaps_and_unterminated_hits() {
+        for term in [0, b'\n'] {
+            let mut data = vec![];
+            for len in [1, 2, 255, 256, 257, 4096] {
+                data.push(term);
+                data.extend(std::iter::repeat_n(b'x', len));
+                data.extend_from_slice(b"hit hit");
+                data.push(term);
+            }
+            data.extend_from_slice(b"miss");
+            data.push(term);
+            data.extend_from_slice(b"last hit");
+            let matcher = Matcher::compile(&["hit".into()], &PatternOptions::default()).unwrap();
+            for limit in [None, Some(3)] {
+                let options = ScanOptions {
+                    skip_unmatched_records: true,
+                    terminator: term,
+                    max_matches: limit,
+                    ..Default::default()
+                };
+                for cap in [7, 256, 65536] {
+                    let run = |track| {
+                        let mut hits = vec![];
+                        let stats = scan_selection(
+                            BufReader::with_capacity(cap, data.as_slice()),
+                            &matcher,
+                            &options,
+                            track,
+                            |r| {
+                                if r.selected {
+                                    hits.push((r.offset, r.bytes.to_vec()));
+                                }
+                                Ok(ControlFlow::Continue(()))
+                            },
+                        )
+                        .unwrap();
+                        (stats, hits)
+                    };
+                    assert_eq!(run(false), run(true));
+                    assert_eq!(run(false).1.len(), if limit.is_some() { 3 } else { 7 });
                 }
             }
         }

@@ -18,7 +18,7 @@ use ignore::overrides::{Override, OverrideBuilder};
 
 pub(super) const BUFFER_CAPACITY: usize = 64 * 1024;
 #[cfg(unix)]
-const BULK_CAPACITY: usize = 4 * BUFFER_CAPACITY;
+const BULK_CAPACITY: usize = 5 * BUFFER_CAPACITY;
 const SMALL_FILE_READ_AHEAD: usize = 8 * 1024;
 pub(super) const BOM_PROBE: usize = 3;
 #[cfg(unix)]
@@ -109,8 +109,12 @@ pub(super) fn with_cli_reader<T>(
         if max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
             if let SearchInput::AutoFile(file, length) = input {
                 // Size is only a scheduling hint. Never use it to infer EOF.
-                let window = if *length >= (2 * BUFFER_CAPACITY) as u64 {
-                    buffers.bulk.resize(BULK_CAPACITY + BOM_PROBE, 0);
+                let window = if *length >= 1024 * 1024 {
+                    // Only allocate for sustained reads. A fresh zeroed
+                    // allocation lets the system fault in pages on demand.
+                    if buffers.bulk.is_empty() {
+                        buffers.bulk = vec![0; BULK_CAPACITY + BOM_PROBE];
+                    }
                     &mut buffers.bulk
                 } else {
                     &mut *scan_output
