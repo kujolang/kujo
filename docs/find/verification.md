@@ -2632,3 +2632,12 @@ its paired control won 301. We removed the extra worker grouping and
 kept the CPU-aware scheduler and ignore helper placement from 12ea9123.
 See the [directory I/O trials](evidence/ordinary-runtime/directory-io/README.md)
 for all three matrices, controls and remaining losses.
+
+### Scoped wildcard trial v1
+
+Baseline 063799d9 retained 293/336 wins. The one-worker warm source
+default lost on four hosts. Test whether excluding disjoint compiled
+wildcards from immediate parent matching avoids rebuilding absolute leaf
+paths. Preserve rule order, errors and the general matcher for ambiguous
+patterns. Require equivalent path sets before timing and compare both
+ordinary binaries against the paired baseline and Blood.

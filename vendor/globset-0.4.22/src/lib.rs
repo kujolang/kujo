@@ -372,6 +372,29 @@ impl GlobSet {
         GlobSet { len: 0, strats: vec![], pats: vec![] }
     }
 
+    /// Restrict matching to paths beginning with the given component.
+    /// Keep the original pattern indices and all compilation diagnostics.
+    #[cfg(target_os = "linux")]
+    #[doc(hidden)]
+    pub fn restrict_to_component(&mut self, component: &str) {
+        for strategy in &mut self.strats {
+            match strategy {
+                GlobSetMatchStrategy::Wildcard(globs) => {
+                    globs.retain(|(_, glob)| glob.may_match_under(component));
+                }
+                GlobSetMatchStrategy::RequiredExtension(exts) => {
+                    for group in exts.0.values_mut() {
+                        group.retain(|(_, matcher)| match matcher {
+                            ExtensionMatcher::Wildcard(glob) => glob.may_match_under(component),
+                            ExtensionMatcher::Regex(_) => true,
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
     /// Whether every compiled pattern matches using only a file's basename.
     #[cfg(target_os = "linux")]
     #[doc(hidden)]

@@ -102,6 +102,15 @@ pub struct Gitignore {
 }
 
 impl Gitignore {
+    #[cfg(target_os = "linux")]
+    pub(crate) fn restrict_to_component(mut self, component: &str) -> Self {
+        if !self.basename_only {
+            self.set.restrict_to_component(component);
+            self.basename_only = self.set.uses_only_basename();
+        }
+        self
+    }
+
     /// Creates a new gitignore matcher from the gitignore file path given.
     ///
     /// If it's desirable to include multiple gitignore files in a single

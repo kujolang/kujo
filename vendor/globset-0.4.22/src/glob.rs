@@ -180,6 +180,19 @@ fn ascii_class(ranges: &[(char, char)]) -> Option<u128> {
 }
 
 impl ShortWildcard {
+    // Every candidate begins with this component, optionally followed by
+    // a slash. A wildcard can consume the rest, but never the literal prefix.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn may_match_under(&self, component: &str) -> bool {
+        if self.basename {
+            return true;
+        }
+        match self.prefix.split_once('/') {
+            Some((first, _)) => first == component,
+            None => component.starts_with(&self.prefix),
+        }
+    }
+
     #[cfg(target_os = "linux")]
     pub(crate) fn uses_basename(&self) -> bool {
         self.basename

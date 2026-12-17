@@ -1505,6 +1505,11 @@ fn create_gitignore_with_scope<T: AsRef<OsStr>>(
             GitignoreBuilder::new(dir).build().unwrap()
         }
     };
+    #[cfg(target_os = "linux")]
+    let gi = match scope {
+        Some(component) => gi.restrict_to_component(component),
+        None => gi,
+    };
     (gi, errs.into_error_option())
 }
 

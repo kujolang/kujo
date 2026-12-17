@@ -292,6 +292,32 @@ fn default_root_keeps_anchored_ignore_rules_from_its_parent() {
     }
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn parent_wildcards_keep_matching_prefixes_and_negation_order() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let scope = root.join("scope");
+    fs::create_dir_all(scope.join("nested")).unwrap();
+    fs::create_dir(root.join(".git")).unwrap();
+    fs::write(
+        root.join(".gitignore"),
+        "/other-*/foo*\n*.rs\n!/sc*/keep*.rs\n/scope*/keep-bad*\n!/scope/nested/keep*\n/other/*/*.rs\n",
+    )
+    .unwrap();
+    for file in ["skip.rs", "keep.rs", "keep-bad.rs", "nested/keep.rs", "nested/skip.rs"] {
+        fs::write(scope.join(file), []).unwrap();
+    }
+    for threads in ["1", "4"] {
+        let out = invoke(env!("CARGO_BIN_EXE_kujo"), &scope, &["-0", "-j", threads, "-t", "f"]);
+        assert!(out.status.success(), "{:?}", out.stderr);
+        let mut paths =
+            out.stdout.strip_suffix(&[0]).unwrap().split(|&b| b == 0).collect::<Vec<_>>();
+        paths.sort_unstable();
+        assert_eq!(paths, [b"./keep.rs".as_slice(), b"./nested/keep.rs"]);
+    }
+}
+
 #[test]
 fn parent_git_rules_stop_at_the_nearest_repository() {
     let temp = tempfile::tempdir().unwrap();
