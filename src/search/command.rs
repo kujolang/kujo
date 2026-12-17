@@ -2023,21 +2023,32 @@ fn write_numbered_run(
     // A decimal rollover can increase this lower bound. The ordinary
     // per-record spill check remains authoritative.
     out.reserve_run(template.len().saturating_mul(copies));
-    for i in 0..copies {
-        if i != 0 {
-            let mut pos = end;
-            while pos > path_len && template[pos - 1] == b'9' {
-                pos -= 1;
-                template[pos] = b'0';
-            }
-            if pos == path_len {
-                template.insert(path_len, b'1');
-                end += 1;
-            } else {
-                template[pos - 1] += 1;
-            }
+    let mut remaining = copies;
+    while remaining != 0 {
+        // Stay within one decimal decade so each write changes just
+        // the units digit. Carry only between groups, never past EOF.
+        let first = template[end - 1];
+        let take = remaining.min(usize::from(b'9' - first + 1));
+        for digit in first..first + take as u8 {
+            template[end - 1] = digit;
+            out.write_joined(template, end + delimiter.len())?;
         }
-        out.write_joined(template, end + delimiter.len())?;
+        remaining -= take;
+        if remaining == 0 {
+            break;
+        }
+        template[end - 1] = b'0';
+        let mut pos = end - 1;
+        while pos > path_len && template[pos - 1] == b'9' {
+            pos -= 1;
+            template[pos] = b'0';
+        }
+        if pos == path_len {
+            template.insert(path_len, b'1');
+            end += 1;
+        } else {
+            template[pos - 1] += 1;
+        }
     }
     template.truncate(path_len);
     Ok(())
@@ -3016,7 +3027,7 @@ mod tests {
         for (path, sep, body) in
             [(b"src\0".as_slice(), b"::".as_slice(), b"\xff\r\n".as_slice()), (b"", b"", b"hi\0")]
         {
-            for start in [8, 98, 998, 9998] {
+            for start in [1, 8, 9, 10, 90, 98, 998, 9998, 99_999] {
                 let mut template = path.to_vec();
                 for cap in 0..32 {
                     let mut a = BufWriter::with_capacity(cap, Vec::new());
