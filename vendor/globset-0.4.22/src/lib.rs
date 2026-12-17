@@ -633,7 +633,7 @@ impl GlobSet {
             }
         }
         if !wildcards.is_empty() {
-            strats.push(GlobSetMatchStrategy::Wildcard(wildcards));
+            strats.push(GlobSetMatchStrategy::Wildcard(Wildcards::new(wildcards)));
         }
 
         Ok(GlobSet { len, strats, pats })
@@ -761,7 +761,69 @@ enum GlobSetMatchStrategy {
     Suffix(SuffixStrategy),
     RequiredExtension(RequiredExtensionStrategy),
     Regex(RegexSetStrategy),
-    Wildcard(Vec<(usize, DirectGlob)>),
+    Wildcard(Wildcards),
+}
+
+#[derive(Clone, Debug)]
+struct Wildcards {
+    patterns: Vec<(usize, DirectGlob)>,
+    starts: Option<Box<Starts>>,
+}
+
+#[derive(Clone, Debug, Default)]
+struct Starts {
+    path: [u64; 32],
+    basename: [u64; 32],
+    always: u64,
+}
+
+impl Wildcards {
+    fn new(patterns: Vec<(usize, DirectGlob)>) -> Self {
+        // Small sets are cheaper to scan. Above 64 patterns use the
+        // same linear fallback so every shift below is in range.
+        let indexed = (5..=64).contains(&patterns.len())
+            && patterns.iter().any(|(_, glob)| glob.first_literal().is_some());
+        let starts = indexed.then(|| {
+            let mut starts = Box::<Starts>::default();
+            for (i, (_, glob)) in patterns.iter().enumerate() {
+                let bit = 1u64 << i;
+                // Collisions only admit extra checks. The original matcher
+                // still decides whether each surviving pattern matches.
+                match glob.first_literal() {
+                    Some((true, b)) => starts.basename[usize::from(b & 31)] |= bit,
+                    Some((false, b)) => starts.path[usize::from(b & 31)] |= bit,
+                    None => starts.always |= bit,
+                }
+            }
+            starts
+        });
+        Self { patterns, starts }
+    }
+
+    fn visit(&self, candidate: &Candidate<'_>, visit: &mut impl FnMut(usize)) {
+        let Some(starts) = &self.starts else {
+            for (index, glob) in &self.patterns {
+                if glob.is_match(candidate) {
+                    visit(*index);
+                }
+            }
+            return;
+        };
+        let mut bits = starts.always;
+        if let Some(&b) = candidate.path.first() {
+            bits |= starts.path[usize::from(b & 31)];
+        }
+        if let Some(&b) = candidate.basename_for_regex().first() {
+            bits |= starts.basename[usize::from(b & 31)];
+        }
+        while bits != 0 {
+            let (index, glob) = &self.patterns[bits.trailing_zeros() as usize];
+            if glob.is_match(candidate) {
+                visit(*index);
+            }
+            bits &= bits - 1;
+        }
+    }
 }
 
 impl GlobSetMatchStrategy {
@@ -779,7 +841,7 @@ impl GlobSetMatchStrategy {
             RequiredExtension(ref s) => s.is_match(candidate),
             Regex(ref s) => s.is_match(candidate),
             Wildcard(ref globs) => {
-                globs.iter().any(|(_, glob)| glob.is_match(candidate))
+                globs.patterns.iter().any(|(_, glob)| glob.is_match(candidate))
             }
         }
     }
@@ -804,13 +866,7 @@ impl GlobSetMatchStrategy {
             Suffix(ref s) => s.visit_matches(candidate, visit),
             RequiredExtension(ref s) => s.visit_matches(candidate, visit),
             Regex(ref s) => s.visit_matches(candidate, visit),
-            Wildcard(ref globs) => {
-                for (index, glob) in globs {
-                    if glob.is_match(candidate) {
-                        visit(*index);
-                    }
-                }
-            }
+            Wildcard(ref globs) => globs.visit(candidate, visit),
         }
     }
 
@@ -828,7 +884,7 @@ impl GlobSetMatchStrategy {
             RequiredExtension(ref s) => s.matches_all(candidate),
             Regex(ref s) => s.matches_all(candidate),
             Wildcard(ref globs) => {
-                globs.iter().all(|(_, glob)| glob.is_match(candidate))
+                globs.patterns.iter().all(|(_, glob)| glob.is_match(candidate))
             }
         }
     }
@@ -1153,7 +1209,7 @@ impl MultiStrategyBuilder {
             let checks = self.map.into_iter().zip(self.literals)
                 .map(|(index, literal)| (index, DirectGlob::affix(literal, prefix)))
                 .collect();
-            return GlobSetMatchStrategy::Wildcard(checks);
+            return GlobSetMatchStrategy::Wildcard(Wildcards::new(checks));
         }
         let matcher = AhoCorasick::new(&self.literals).unwrap();
         let map = self.map;

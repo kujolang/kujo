@@ -479,6 +479,62 @@ mod tests {
     }
 
     #[test]
+    fn wildcard_starts_preserve_basename_path_and_last_rule() {
+        let rules = [
+            "alpha*",
+            "Alpha*",
+            "/top*/child*",
+            "a*b*c",
+            "b?d*",
+            "!alpha-keep*",
+            "!/top*/child-keep*",
+            "*/other*",
+            "é*tail",
+            "/z*only/",
+            "?x*y",
+            "*/**/deep*",
+        ];
+        let build = |lines: &[&str]| {
+            let mut builder = ignore::gitignore::GitignoreBuilder::new(".");
+            for &line in lines {
+                builder.add_line(None, line).unwrap();
+            }
+            builder.build().unwrap()
+        };
+        let together = build(&rules);
+        let separate: Vec<_> = rules.chunks(1).map(build).collect();
+        for path in [
+            "",
+            "alpha",
+            "Alpha",
+            "aBCbc",
+            "x/alpha-keep2",
+            "x/Alpha",
+            "x/bad",
+            "top1/child2",
+            "top1/child-keep3",
+            "x/other",
+            "é-tail",
+            "z-only",
+            "a/b/deep",
+            "fx-y",
+            "x/no-match",
+        ] {
+            for dir in [false, true] {
+                let expected = separate
+                    .iter()
+                    .rev()
+                    .map(|r| r.matched(path, dir))
+                    .find(|m| !m.is_none())
+                    .unwrap_or(ignore::Match::None);
+                let actual = together.matched(path, dir);
+                assert_eq!(actual.is_ignore(), expected.is_ignore(), "{path} {dir}");
+                assert_eq!(actual.is_whitelist(), expected.is_whitelist(), "{path} {dir}");
+            }
+        }
+    }
+
+    #[test]
     fn ignore_buffer_boundaries_keep_rule_order_and_line_errors() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();

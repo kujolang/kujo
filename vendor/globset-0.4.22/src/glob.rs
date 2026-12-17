@@ -103,6 +103,15 @@ pub(crate) enum DirectGlob {
 }
 
 impl DirectGlob {
+    // Only literal starts are mandatory. Stars, classes and epsilon
+    // transitions must still be checked even on empty input.
+    pub(crate) fn first_literal(&self) -> Option<(bool, u8)> {
+        match self {
+            Self::Single(g) => g.prefix.as_bytes().first().map(|&b| (g.basename, b)),
+            Self::Short(g) => g.first.map(|b| (g.basename, b)),
+        }
+    }
+
     // The strategy classifier already proved the remaining path can
     // contain arbitrary bytes, including separators.
     pub(crate) fn affix(literal: String, prefix: bool) -> Self {
@@ -131,6 +140,7 @@ impl DirectGlob {
 /// accepting bit immediately follows the last transition.
 #[derive(Clone, Debug)]
 pub(crate) struct ShortGlob {
+    first: Option<u8>,
     advance: Box<[u64; 256]>,
     advance_empty: u64,
     skip_empty: u64,
@@ -623,6 +633,10 @@ impl Glob {
             index += 1;
         }
         Some(DirectGlob::Short(ShortGlob {
+            first: match tokens.first() {
+                Some(Token::Literal(c)) if c.is_ascii() => Some(*c as u8),
+                _ => None,
+            },
             advance: Box::new(advance),
             advance_empty,
             skip_empty,
