@@ -64,8 +64,9 @@ def profile_losses(binaries, output, scratch):
     env = base_environment(home)
     workloads, *_ = benchmark_scenarios(scratch, env, include_rgrep=True)
     selected = PROFILE_WORKLOADS.copy()
-    if shutil.which("zstd", path=env.get("PATH")):
-        selected.add("tree-compressed-zstd")
+    for codec in ("gzip", "zstd"):
+        if shutil.which(codec, path=env.get("PATH")):
+            selected.add(f"tree-compressed-{codec}")
     rng = random.Random(401)
     result = {}
     workers = {}
