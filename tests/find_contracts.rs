@@ -357,8 +357,8 @@ fn queued_siblings_respect_roots_ignore_files_and_descriptor_limits() {
     let kujo = env!("CARGO_BIN_EXE_kujo");
     let args = ["-j", "1", "-t", "f", "-0", "", "left", "right"];
     let ordinary = invoke(kujo, temp.path(), &args);
-    // With only two spare descriptors, opening a local ignore file
-    // requires releasing the previous parent while listing a child.
+    // With only two spare descriptors, a directory and its ignore file
+    // must fit without retaining handles for earlier siblings.
     let limited = Command::new("/bin/sh")
         .current_dir(temp.path())
         .args(["-c", r#"ulimit -n 5 && exec "$@""#, "limit", kujo, "find"])

@@ -2813,3 +2813,14 @@ current serial sibling range. Preserve ordinary lookup at a range
 boundary, on descriptor exhaustion, and outside plain serial Find.
 Check nested roots and ignored paths, and compare both binaries against
 f3e15fd2 in a full ordinary release run.
+
+### Worker-owned child and ignore listing checks v1
+
+Runs 50132716608 and 50134139033 cut futex counts but won 295
+and 300 against same-host controls of 303 each. Remove the descriptor
+cache. Reserve the first batched child outside the shared deque until
+the producer's next iteration. Expose additional jobs normally. Count
+that private slot against the existing limit and check cancellation
+before processing it. For complete listings check ASCII on the
+contiguous name buffer and only inspect dot entries for ignore markers.
+Compare to f3e15fd2 on an ordinary host.
