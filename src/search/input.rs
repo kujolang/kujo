@@ -18,9 +18,9 @@ use ignore::overrides::{Override, OverrideBuilder};
 
 pub(super) const BUFFER_CAPACITY: usize = 64 * 1024;
 #[cfg(unix)]
-const BULK_CAPACITY: usize = 6 * BUFFER_CAPACITY;
+const BULK_CAPACITY: usize = 3 * BUFFER_CAPACITY;
 #[cfg(unix)]
-const BULK_THRESHOLD: usize = 2 * BULK_CAPACITY;
+const BULK_THRESHOLD: usize = 4 * BULK_CAPACITY;
 const SMALL_FILE_READ_AHEAD: usize = 8 * 1024;
 pub(super) const BOM_PROBE: usize = 3;
 #[cfg(unix)]
