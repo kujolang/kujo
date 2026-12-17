@@ -339,6 +339,32 @@ fn inline_siblings_keep_independent_ignore_scopes_and_parent_records() {
 
 #[cfg(target_os = "linux")]
 #[test]
+fn parallel_chains_publish_every_branch_and_finish() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut expected = Vec::new();
+    for index in 0..24 {
+        let mut dir = format!("branch-{index}");
+        for _ in 0..12 {
+            dir.push_str("/next");
+            fs::create_dir_all(temp.path().join(&dir)).unwrap();
+            fs::write(temp.path().join(&dir).join("item.rs"), []).unwrap();
+            expected.push(format!("./{dir}/item.rs"));
+        }
+    }
+    expected.sort_unstable();
+    for workers in ["1", "2", "8"] {
+        let out =
+            invoke(env!("CARGO_BIN_EXE_kujo"), temp.path(), &["-j", workers, "-t", "f", "-0"]);
+        assert!(out.status.success(), "{:?}", out.stderr);
+        let records = String::from_utf8(out.stdout).unwrap();
+        let mut paths = records.split_terminator('\0').collect::<Vec<_>>();
+        paths.sort_unstable();
+        assert_eq!(paths, expected);
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn parent_wildcards_keep_matching_prefixes_and_negation_order() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();

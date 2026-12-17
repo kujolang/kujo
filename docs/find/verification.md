@@ -2789,3 +2789,16 @@ record 297/336 for path recycling versus 289/336 for the paired control.
 All 176 warm comparisons won. The 39 cold losses include three of the
 six recurring misses. The strict gate remains open. Reject the separate
 shallow inline openat experiment after its allocation and timing regression.
+
+### Keep a single queued child local v1
+
+At f3e15fd2 the eight-worker cold generated default trace recorded
+177 futex calls versus 41 for Blood despite 314 getdents64 calls each.
+The generated tree includes a long chain. The shared walker previously
+notified an idle peer on the first child of every listing even when
+the producer was about to take that child. For batched Linux walks,
+keep a sole child available to active thieves without waking parked
+peers. Publish normally when a second job provides parallel work.
+Check deep branching trees, wake/shutdown, all outputs and strict
+medians against the paired ordinary f3e15fd2 release. Traced wait sums
+overlap and cannot be subtracted from elapsed time.

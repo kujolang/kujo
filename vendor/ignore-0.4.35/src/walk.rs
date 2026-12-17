@@ -3074,6 +3074,12 @@ impl<'s> Worker<'s> {
         if self.wake.threads == 1 {
             return;
         }
+        // A lone child can be consumed by this worker. Active peers
+        // can still steal it. Only wake parked peers for surplus work
+        // on the batched path, where the producer drains its own queue.
+        if self.notify_batch > 1 && self.stack.len() <= 1 {
+            return;
+        }
         self.pending_notifications += 1;
         if self.initial_notifications > 0 {
             self.initial_notifications -= 1;
@@ -3369,11 +3375,16 @@ mod tests {
                     thread::yield_now();
                 };
                 if registered && publish {
-                    producer.send(Work {
+                    let job = || Work {
                         dent: DirEntry::new_stdin(),
                         ignore: IgnoreBuilder::new().build(),
                         root_device: None,
-                    });
+                    };
+                    producer.send(job());
+                    if notify_batch > 1 {
+                        assert_eq!(producer.pending_notifications, 0);
+                        producer.send(job());
+                    }
                     producer.notify_pending();
                 } else {
                     producer.quit_now();
