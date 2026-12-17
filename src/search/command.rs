@@ -2080,36 +2080,10 @@ fn write_record_parts<const N: usize>(
     Ok(())
 }
 
-// Only bulk output to a regular file can split a joined record at a
-// different boundary. Keep pipe, terminal and spool flush points unchanged.
-trait BufferedSink: Write {
-    fn fill_blocks(&self) -> bool {
-        false
-    }
-}
-
-impl BufferedSink for File {}
-
-#[cfg(test)]
-impl BufferedSink for Vec<u8> {}
-
-impl BufferedSink for SearchStdout {
-    fn fill_blocks(&self) -> bool {
-        self.regular
-    }
-}
-
-impl<W: BufferedSink> RecordWrite for BufWriter<W> {
+impl<W: Write> RecordWrite for BufWriter<W> {
     fn write_joined(&mut self, record: &[u8], split: usize) -> io::Result<()> {
         if record.len() < self.capacity() && record.len() <= self.capacity() - self.buffer().len() {
             return self.write_all(record);
-        }
-        if record.len() < self.capacity() && self.get_ref().fill_blocks() {
-            // A partial flush shifts every following write away from a
-            // block boundary. Fill the remaining space before advancing.
-            let (head, tail) = record.split_at(self.capacity() - self.buffer().len());
-            self.write_all(head)?;
-            return self.write_all(tail);
         }
         let (prefix, body) = record.split_at(split);
         write_record_parts(self, [prefix, body], 0)
@@ -2126,12 +2100,6 @@ impl<W: BufferedSink> RecordWrite for BufWriter<W> {
                 return Ok(());
             }
             return write_record_parts(self, parts, written);
-        }
-        if length < self.capacity() && self.get_ref().fill_blocks() {
-            for part in parts {
-                self.write_joined(part, 0)?;
-            }
-            return Ok(());
         }
         write_record_parts(self, parts, 0)
     }
@@ -3044,7 +3012,7 @@ mod tests {
     }
 
     #[test]
-    fn record_parts_preserve_stdout_full_blocks_and_short_writes() {
+    fn record_parts_preserve_stdout_short_writes_and_errors() {
         #[derive(Debug, Default)]
         struct Blocks(Vec<u8>, Vec<usize>, bool);
         impl Write for Blocks {
@@ -3060,11 +3028,6 @@ mod tests {
 
             fn flush(&mut self) -> io::Result<()> {
                 Ok(())
-            }
-        }
-        impl BufferedSink for Blocks {
-            fn fill_blocks(&self) -> bool {
-                true
             }
         }
         let mut failing = BufWriter::with_capacity(31, Blocks(Vec::new(), Vec::new(), true));
@@ -3088,9 +3051,7 @@ mod tests {
         }
         let blocks = output.into_inner().unwrap();
         assert_eq!(blocks.0, expected);
-        for calls in blocks.1.chunks(5).take(expected.len() / 31) {
-            assert_eq!(calls, [31, 24, 17, 10, 3]);
-        }
+        assert!(blocks.1.iter().any(|&requested| requested > 7));
     }
 
     #[test]

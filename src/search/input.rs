@@ -113,9 +113,7 @@ pub(super) fn with_cli_reader<T>(
         if max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
             if let SearchInput::AutoFile(file, length) = input {
                 // Size is only a scheduling hint. Never use it to infer EOF.
-                // Two full physical windows amortize the larger allocation.
-                // Logical scanner windows and the BOM probe stay unchanged.
-                let bulk = *length >= (2 * BULK_CAPACITY) as u64;
+                let bulk = *length >= 1024 * 1024;
                 let size = if bulk { BULK_CAPACITY + BOM_PROBE } else { ordinary };
                 let (window, _) = buffers.window(size);
                 if let Some(reader) = AutoFileReader::new(file, window, preserve_binary_probe) {
@@ -1426,7 +1424,7 @@ mod tests {
     fn prefetched_file_preserves_medium_file_tail_and_bom() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("medium");
-        let threshold = 2 * BULK_CAPACITY;
+        let threshold = 1024 * 1024;
         for size in [threshold - 1, threshold, threshold + 1] {
             for bom in [false, true] {
                 let mut data = vec![b'a'; size];
