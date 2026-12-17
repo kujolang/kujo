@@ -389,6 +389,28 @@ fn run(
         return finish_run(&config, totals, start, out);
     }
 
+    // A sole explicit search input has no inter-file separator and
+    // cannot use the traversal pool. Reuse the walker's eligibility
+    // checks so filters with diagnostics still take the ordinary path.
+    if config.action == Action::Search && !many_inputs && config.sort.is_none() {
+        if let Some(file) = super::walk::single_explicit_entry(
+            &config.roots,
+            &walk_options,
+            single_root_type,
+        ) {
+            std::env::current_dir()
+                .map_err(|error| diagnostic(format!("cannot get current directory: {error}")))?;
+            let mut totals = Outcome::default();
+            if input::termination_status().is_none() {
+                let result = search.file(&file, out);
+                if input::termination_status().is_none() {
+                    integrate(&file, &config, result, &mut totals)?;
+                }
+            }
+            return finish_run(&config, totals, start, out);
+        }
+    }
+
     #[cfg(target_os = "linux")]
     if let [root] = config.roots.as_slice() {
         if threads == 1
@@ -397,19 +419,26 @@ fn run(
         {
             let mut file = SearchFile { path: root.clone(), explicit: false, stdin: false };
             let mut totals = Outcome::default();
-            super::raw_walk::visit(&mut file, &walk_options, |entry| {
-                match entry {
-                    Ok((file, opened)) => {
-                        let outcome =
-                            opened.and_then(|input| search.scan_open_file(file, input, out));
-                        if input::termination_status().is_some() {
-                            return Ok(std::ops::ControlFlow::Break(()));
+            // Keep the scan buffers borrowed across siblings. Unselected
+            // files without statistics need no report or aggregation.
+            input::with_regular_buffers(|buffers| {
+                super::raw_walk::visit(&mut file, &walk_options, |entry| {
+                    match entry {
+                        Ok((file, opened)) => {
+                            let result = opened.and_then(|input| {
+                                search.scan_buffered_file(file, input, buffers, out)
+                            });
+                            if input::termination_status().is_some() {
+                                return Ok(std::ops::ControlFlow::Break(()));
+                            }
+                            if let Some(outcome) = result.transpose() {
+                                integrate(file, &config, outcome, &mut totals)?;
+                            }
                         }
-                        integrate(file, &config, outcome, &mut totals)?;
+                        Err(error) => record_walk_error(&config, error, &mut totals),
                     }
-                    Err(error) => record_walk_error(&config, error, &mut totals),
-                }
-                Ok(std::ops::ControlFlow::Continue(()))
+                    Ok(std::ops::ControlFlow::Continue(()))
+                })
             })?;
             return finish_run(&config, totals, start, out);
         }
@@ -1265,18 +1294,35 @@ impl<'a> SearchPlan<'a> {
         input: File,
         out: &mut impl RecordWrite,
     ) -> io::Result<Outcome> {
+        input::with_regular_buffers(|buffers| {
+            self.scan_buffered_file(file, input, buffers, out).map(Option::unwrap_or_default)
+        })
+    }
+
+    #[cfg(unix)]
+    fn scan_buffered_file(
+        &self,
+        file: &SearchFile,
+        input: File,
+        buffers: &mut input::RegularBuffers<'_>,
+        out: &mut impl RecordWrite,
+    ) -> io::Result<Option<Outcome>> {
         if let Some(scan) = self.literal_listing {
             if input::termination_status().is_some() {
-                return Ok(Outcome::default());
+                return Ok(None);
             }
-            let result = input::scan_regular_file(input, scan);
+            let result = buffers.scan(input, scan);
             if input::termination_status().is_some() {
-                return Ok(Outcome::default());
+                return Ok(None);
             }
-            return print_literal_selection(result?, file, self.config, self.format, out);
+            let selected = result?;
+            if !selection_found(selected, self.config.output) {
+                return Ok(None);
+            }
+            return print_literal_selection(selected, file, self.config, self.format, out).map(Some);
         }
         if let Some(options) = &self.line_count {
-            let scanned = input::scan_regular_file(
+            let scanned = buffers.scan(
                 input,
                 MatchedLineCount {
                     matcher: self.matcher,
@@ -1286,11 +1332,11 @@ impl<'a> SearchPlan<'a> {
                 },
             );
             if input::termination_status().is_some() {
-                return Ok(Outcome::default());
+                return Ok(None);
             }
             let scanned = scanned?;
             if scanned.binary_offset.is_some() {
-                return Ok(Outcome::default());
+                return Ok(None);
             }
             let count = scanned.matched_lines;
             let found = count != 0;
@@ -1298,7 +1344,7 @@ impl<'a> SearchPlan<'a> {
             if printed {
                 write_count(out, file, self.config, self.format, count)?;
             }
-            return Ok(Outcome { found, printed, ..Outcome::default() });
+            return Ok(Some(Outcome { found, printed, ..Outcome::default() }));
         }
         unreachable!("only prepared file searches accept an open input")
     }
@@ -1319,6 +1365,14 @@ fn write_count(
     out.write_record([digits.format(count).as_bytes(), summary_terminator(config), &[]])
 }
 
+fn selection_found(selected: LiteralSelection, output: Output) -> bool {
+    match selected {
+        LiteralSelection::Matched => output != Output::FilesWithoutMatch,
+        LiteralSelection::NoMatch => output == Output::FilesWithoutMatch,
+        LiteralSelection::Binary => output == Output::FilesWithoutMatch,
+    }
+}
+
 fn print_literal_selection(
     selected: LiteralSelection,
     file: &SearchFile,
@@ -1326,11 +1380,7 @@ fn print_literal_selection(
     format: Format,
     out: &mut impl RecordWrite,
 ) -> io::Result<Outcome> {
-    let found = match selected {
-        LiteralSelection::Matched => config.output != Output::FilesWithoutMatch,
-        LiteralSelection::NoMatch => config.output == Output::FilesWithoutMatch,
-        LiteralSelection::Binary => config.output == Output::FilesWithoutMatch,
-    };
+    let found = selection_found(selected, config.output);
     // ripgrep inverts the search result for status, but suppresses
     // filenames rejected by binary detection even in this mode.
     let printed = found && selected != LiteralSelection::Binary && !config.quiet;
@@ -3134,6 +3184,50 @@ mod tests {
             run(Config { roots: vec![file.path().to_owned()], ..config }, "rg", false, &mut out)
                 .unwrap();
         (status, out)
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sparse_directory_buffers_preserve_hits_misses_and_decoding() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for n in 0..80 {
+            std::fs::write(root.join(format!("miss-{n}")), b"ordinary text\n").unwrap();
+        }
+        std::fs::write(root.join("hit"), b"hit").unwrap();
+        std::fs::write(root.join("utf16"), b"\xff\xfeh\0i\0t\0").unwrap();
+        std::fs::write(root.join("binary"), b"hit\0").unwrap();
+        let search = |output, pattern: &str| {
+            let config = Config {
+                roots: vec![root.to_owned()],
+                patterns: vec![pattern.to_owned()],
+                output,
+                fixed: true,
+                no_ignore: true,
+                no_ignore_vcs: true,
+                no_ignore_dot: true,
+                no_ignore_parent: true,
+                threads: Some(1),
+                ..Config::default()
+            };
+            let mut out = Vec::new();
+            let status = run(config, "rg", false, &mut out).unwrap();
+            let mut names: Vec<_> = String::from_utf8(out)
+                .unwrap()
+                .lines()
+                .map(|line| std::path::Path::new(line).file_name().unwrap().to_owned())
+                .collect();
+            names.sort();
+            (status, names)
+        };
+        let (status, hits) = search(Output::FilesWithMatches, "hit");
+        assert_eq!(status, 0);
+        assert_eq!(hits, [OsString::from("hit"), OsString::from("utf16")]);
+        let (status, misses) = search(Output::FilesWithoutMatch, "hit");
+        assert_eq!(status, 0);
+        assert_eq!(misses.len(), 80);
+        assert!(misses.iter().all(|n| n.as_encoded_bytes().starts_with(b"miss-")));
+        assert_eq!(search(Output::FilesWithMatches, "absent"), (1, vec![]));
     }
 
     #[test]

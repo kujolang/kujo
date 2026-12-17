@@ -283,7 +283,7 @@ pub(super) fn walk_with_preview(
 
 // A single explicit file or stdin is exempt from walk filters. Keep the
 // regular walker when application of options can emit diagnostics.
-fn single_explicit_entry(
+pub(super) fn single_explicit_entry(
     roots: &[PathBuf],
     options: &WalkOptions,
     root_type: Option<std::fs::FileType>,
