@@ -4,9 +4,15 @@ SECTIONS {
     *(.text.OPENSSL_cpuid_setup .text.ossl_* .text.*___rust_alloc* .text.*___rust_realloc*)
     *(.text .text.main .text.*4main17h* .text.*3std3env* .text.*3std3sys4args*)
     *(.text.*4core3fmt5write* .text.*9Formatter3pad* .text.*44_*core..fmt..Display*3fmt*)
-    *(.text.*stack_overflow* .text.*3std3sys4sync* .text.*3std4sync4once* .text.*3std2io* .text.*LineWriter*)
+    *(.text.*stack_overflow* .text.*3std3sys4sync* .text.*3std4sync4once*)
+    /* Avoid pulling in unrelated readers, seek adapters and recursive
+       directory iterators on the initial stdout and argument path. */
+    *(.text.*3std2io5stdio* .text.*3std2io8buffered9bufwriter* .text.*LineWriter*)
+    *(.text.*3std2io5error*5Error4kind* .text.*3std2io19default_read_to_end*)
     *(.text.*3std4path* .text.*3std3sys2fs* .text.*hashmap_random_keys* .text.*__rust_begin_short_backtrace*)
-    *(.text.*5alloc7raw_vec* .text.*5alloc4sync* .text.*GenericShunt* .text.*IntoIter*)
+    *(.text.*5alloc7raw_vec* .text.*5alloc4sync* .text.*GenericShunt*)
+    *(.text.*vec..into_iter..IntoIter* .text.*4core4iter6traits8iterator8Iterator8try_fold*)
+    *(.text.*4find13has_uppercase* .text.*4core3ops8function5FnMut8call_mut*)
     *(.text.*from_ascii_radix* .text.*from_utf8* .text.*PartialEq2eq* .text.*memrchr* .text.*revswap*)
     *(.text.*DoubleEndedIterator* .text.*6lexopt* .text.*lexopt..* .text.*9once_lock*)
     *(.text.*4find3cli* .text.*4find6Filter* .text.*4find9visit_cli* .text.*4find15prepare_ambient*)

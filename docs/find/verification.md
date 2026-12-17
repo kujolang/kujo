@@ -2734,3 +2734,14 @@ option inventory included for manual and completion generation. Give
 this array a named read-only section outside the startup constant group.
 Check the full map, grep generation and both ordinary binaries against
 the original 850324c4 control. Do not change the timed commands.
+
+### Narrow startup groups v1
+
+Run 50060635378 won 298/336 versus 295 for control, with 29 cold
+losses. The inventory moved to 0x13db5a and the constants section shrank
+to 0x3f1f0, but the integrated source default probe still cached 299
+pages. The map places 39,333 bytes of std::io and 23,958 bytes of
+IntoIter code in the entry group. Narrow these selectors to the stdout,
+buffer, error-kind and vector iterators observed in the reduced trace.
+Leave general iterator and unrelated I/O implementations at their normal
+addresses. Check for new fault ranges against 850324c4.
