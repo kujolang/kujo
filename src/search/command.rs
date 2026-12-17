@@ -749,10 +749,9 @@ fn search_parallel_tree(
     #[cfg(target_os = "linux")]
     let split_directories = !batch_eof
         && walk_options.globs.is_empty()
-        && search.directory_reader(walk_options)
-        && super::raw_walk::wide_root(&config.roots[0], threads, walk_options.hidden);
+        && search.directory_reader(walk_options);
     #[cfg(target_os = "linux")]
-    let stdout = split_directories.then(super::raw_walk::stdout_stat).flatten();
+    let stdout = &std::sync::OnceLock::new();
     let walked = walk_parallel(
         &config.roots,
         walk_options,
@@ -774,7 +773,7 @@ fn search_parallel_tree(
                             &mut dir,
                             walk_options,
                             (!config.no_ignore).then_some(&rules),
-                            stdout.as_ref(),
+                            stdout.get_or_init(super::raw_walk::stdout_stat).as_ref(),
                             &|| output.is_stopped(),
                             |entry| {
                                 use std::ops::ControlFlow;

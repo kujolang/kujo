@@ -334,15 +334,16 @@ where
         }
     }
     #[cfg(target_os = "linux")]
-    if split_directories {
-        builder.max_depth(Some(1));
-    }
+    let split = std::sync::atomic::AtomicBool::new(
+        split_directories && !options.ignore
+            && super::raw_walk::wide_root(&roots[0], threads, options.hidden),
+    );
     let mut visitors = TreeVisitors(|| TreeVisitor {
         callback: make_visitor(),
         stopped: &should_stop,
         terse: options.terse_io_errors,
         #[cfg(target_os = "linux")]
-        split_directories,
+        policy: split_directories.then_some((&split, threads, options.hidden)),
     });
     builder.threads(threads).build_parallel().visit_with_caller(&mut visitors);
     Ok(())
@@ -365,7 +366,7 @@ struct TreeVisitor<'a, V> {
     stopped: &'a (dyn Fn() -> bool + Sync),
     terse: bool,
     #[cfg(target_os = "linux")]
-    split_directories: bool,
+    policy: Option<(&'a std::sync::atomic::AtomicBool, usize, bool)>,
 }
 
 impl<V> ignore::ParallelVisitor for TreeVisitor<'_, V>
@@ -392,8 +393,25 @@ where
     }
 
     #[cfg(target_os = "linux")]
+    fn buffered_root(&mut self, entries: &mut dyn Iterator<Item = (&std::ffi::OsStr, std::fs::FileType)>) {
+        use std::os::unix::ffi::OsStrExt;
+        let Some((split, threads, hidden)) = self.policy else { return };
+        // A mixed root benefits from stealing individual files. Only give
+        // workers whole subtrees when directories dominate the preview.
+        let mut dirs = 0;
+        let mut files = 0;
+        for (name, kind) in entries.take(64) {
+            if hidden || !name.as_bytes().starts_with(b".") {
+                dirs += usize::from(kind.is_dir());
+                files += usize::from(kind.is_file());
+            }
+        }
+        split.store(dirs >= threads * 2 && dirs > files, std::sync::atomic::Ordering::Release);
+    }
+
+    #[cfg(target_os = "linux")]
     fn visit_boundary(&mut self, path: &Path, rules: ignore::DirectoryRules) -> Option<WalkState> {
-        if !self.split_directories {
+        if !self.policy?.0.load(std::sync::atomic::Ordering::Acquire) {
             return None;
         }
         if (self.stopped)() {
@@ -414,6 +432,35 @@ mod tests {
         let path = root.join(name);
         fs::create_dir_all(path.parent().unwrap())?;
         fs::write(path, data)
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn buffered_roots_only_delegate_directory_heavy_trees() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        for i in 0..8 {
+            fixture(root, &format!("dir{i}/leaf"), "x").unwrap();
+        }
+        let options = WalkOptions { ignore_parent: false, ..Default::default() };
+        for (extra, expected) in [(0, (8, 0)), (12, (0, 20))] {
+            for i in 0..extra {
+                fixture(root, &format!("leaf{i}"), "x").unwrap();
+            }
+            let trees = AtomicUsize::new(0);
+            let files = AtomicUsize::new(0);
+            walk_parallel(&[root.to_owned()], &options, 4, true, || false, || {
+                |result| {
+                    match result.unwrap() {
+                        TreeTask::Subtree(..) => trees.fetch_add(1, Ordering::Relaxed),
+                        TreeTask::File(_) => files.fetch_add(1, Ordering::Relaxed),
+                    };
+                    WalkState::Continue
+                }
+            }).unwrap();
+            assert_eq!((trees.into_inner(), files.into_inner()), expected);
+        }
     }
 
     fn selected(root: &Path, options: &WalkOptions) -> Vec<PathBuf> {

@@ -1532,7 +1532,11 @@ pub trait ParallelVisitor: Send {
     /// once for every directory entry visited by traversal.
     fn visit(&mut self, entry: Result<DirEntry, Error>) -> WalkState;
 
-    /// Optionally take over a no-follow directory at the depth limit.
+    /// Inspect names and types before publishing the children of a buffered
+    /// root. Streaming walks never need to buffer entries for this hint.
+    fn buffered_root(&mut self, _entries: &mut dyn Iterator<Item = (&OsStr, FileType)>) {}
+
+    /// Optionally take over a no-follow directory immediately below a root.
     /// Rules include all ancestors, but not the directory itself. Returning
     /// None keeps the ordinary visit, including its ignore-file diagnostics.
     fn visit_boundary(&mut self, _path: &Path, _parents: DirectoryRules) -> Option<WalkState> {
@@ -2089,8 +2093,8 @@ impl<'s> Worker<'s> {
         // entry before passing the error value.
         let depth = work.dent.depth();
         let mut errors = Vec::new();
-        if should_visit && descend && !self.follow_links && depth > 0
-            && self.max_depth == Some(depth)
+        if should_visit && descend && !self.follow_links && depth == 1
+            && self.max_depth.is_none()
         {
             if let Some(state) = self.visitor.visit_boundary(
                 work.dent.path(), DirectoryRules(ignore.clone()),
@@ -2120,6 +2124,13 @@ impl<'s> Worker<'s> {
             None => return WalkState::Skip,
         };
 
+        if depth == 0 {
+            if let DirectoryEntries::Buffered(ref children) = entries {
+                self.visitor.buffered_root(&mut children.iter().filter_map(|entry| {
+                    entry.as_ref().ok().map(|e| (e.file_name(), e.file_type()))
+                }));
+            }
+        }
         let mut published = 0;
         let mut local_file = None;
         let mut submit = |entry| {
