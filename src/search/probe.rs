@@ -16,6 +16,16 @@ pub(super) fn nul_or_anchor(anchor: u8, bytes: &[u8]) -> Option<usize> {
 unsafe fn first_avx2(anchor: u8, bytes: &[u8]) -> Option<usize> {
     use std::arch::x86_64::*;
 
+    // Bulk reads carry a three-byte probe. Peel the short prefix so
+    // subsequent vector loads do not straddle cache lines.
+    // The caller supplies at least 4096 bytes and the prefix is at most 31.
+    let prefix = bytes.as_ptr().align_offset(32);
+    if prefix != 0 {
+        if let Some(hit) = memchr::memchr2(0, anchor, &bytes[..prefix]) {
+            return Some(hit);
+        }
+    }
+    let bytes = &bytes[prefix..];
     let key = _mm256_set1_epi8(anchor as i8);
     let (blocks, tail) = bytes.as_chunks::<256>();
     for (index, block) in blocks.iter().enumerate() {
@@ -32,10 +42,10 @@ unsafe fn first_avx2(anchor: u8, bytes: &[u8]) -> Option<usize> {
         let hi = _mm256_min_epu8(pair(4), pair(6));
         let zeros = _mm256_cmpeq_epi8(_mm256_min_epu8(lo, hi), _mm256_setzero_si256());
         if _mm256_movemask_epi8(zeros) != 0 {
-            return memchr::memchr2(0, anchor, block).map(|pos| index * 256 + pos);
+            return memchr::memchr2(0, anchor, block).map(|pos| prefix + index * 256 + pos);
         }
     }
-    memchr::memchr2(0, anchor, tail).map(|pos| blocks.len() * 256 + pos)
+    memchr::memchr2(0, anchor, tail).map(|pos| prefix + blocks.len() * 256 + pos)
 }
 
 #[test]
@@ -47,6 +57,14 @@ fn nul_or_anchor_matches_ordered_byte_search() {
         let bytes = &mut storage[shift..];
         for len in [0, 255, 4095, 4096, 4097, 4351, 8192] {
             assert_eq!(nul_or_anchor(anchor, &bytes[..len]), None);
+        }
+        let boundary = bytes.as_ptr().align_offset(32);
+        for at in
+            [boundary.saturating_sub(1), boundary, boundary + 255, boundary + 256, bytes.len() - 1]
+        {
+            bytes[at] = 0;
+            assert_eq!(nul_or_anchor(anchor, bytes), Some(at));
+            bytes[at] = other;
         }
         bytes[255] = anchor;
         bytes[256] = 0;

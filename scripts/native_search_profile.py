@@ -63,11 +63,14 @@ def profile_losses(binaries, output, scratch):
     home.mkdir()
     env = base_environment(home)
     workloads, *_ = benchmark_scenarios(scratch, env, include_rgrep=True)
+    selected = PROFILE_WORKLOADS.copy()
+    if shutil.which("zstd", path=env.get("PATH")):
+        selected.add("tree-compressed-zstd")
     rng = random.Random(401)
     result = {}
     stdout = scratch / "loss.stdout"
     for name, args, stdin_path, _, _ in workloads:
-        if name not in PROFILE_WORKLOADS:
+        if name not in selected:
             continue
         status = 1 if name == "large-no-match" else 0
         expected = None
@@ -100,8 +103,8 @@ def profile_losses(binaries, output, scratch):
         }
         if name == "tree-dense-four-threads":
             profile_output_sinks(binaries, output, scratch, args, env, stdout, output_bytes, expected)
-    if result.keys() != PROFILE_WORKLOADS:
-        raise RuntimeError(f"missing prior loss workloads: {PROFILE_WORKLOADS - result.keys()}")
+    if result.keys() != selected:
+        raise RuntimeError(f"missing prior loss workloads: {selected - result.keys()}")
     (output / "losses.json").write_text(json.dumps(result, indent=2) + "\n")
 
 
