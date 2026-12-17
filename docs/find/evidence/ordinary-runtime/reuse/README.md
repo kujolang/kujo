@@ -80,3 +80,16 @@ for name in reuse paths; do
 done
 python3 scripts/test_native_find_scheduling.py
 ```
+
+## Rejected shallow descriptor experiment
+
+On an x86-64 Linux tmpfs tree with nine children at each of three
+levels and six files per leaf directory, an experimental serial walker
+opened children at depths 1–3 immediately relative to the live parent.
+[Trace and probe](relative.txt) show 819 opens moved to openat, but
+allocation requests rose from 92 to 244 and requested bytes from
+222,296 to 958,469. Nested listings held multiple pages alive.
+The reduced probe verified sorted NUL file output against Blood before
+33 rotating warm runs with file output. Median elapsed time increased
+from 10.728 to 11.621 ms versus 11.320 ms for Blood. We discarded the
+experiment before ordinary release qualification.

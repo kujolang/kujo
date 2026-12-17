@@ -2783,3 +2783,9 @@ most 64 paths of up to 4 KiB per worker. A visitor keeping the entry
 returns no path. Child prefixes, open descriptors and queued paths
 remain independently owned. Compare the ordinary build to f1246601,
 including the full output gate and single-worker sample residuals.
+
+The [paired results and allocation evidence](evidence/ordinary-runtime/reuse/README.md)
+record 297/336 for path recycling versus 289/336 for the paired control.
+All 176 warm comparisons won. The 39 cold losses include three of the
+six recurring misses. The strict gate remains open. Reject the separate
+shallow inline openat experiment after its allocation and timing regression.
