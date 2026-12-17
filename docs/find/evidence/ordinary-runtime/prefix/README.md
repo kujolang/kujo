@@ -1,7 +1,7 @@
 # Native Find startup and regex qualification
 
 The ordinary release build at 95521e8a won **291 of 336** comparisons.
-The same-host f51bfcbc control won 273. Both strict qualification runs
+The same-host f51bfcbc control won 273. All strict qualification runs
 failed only at the speed gate. All timed workloads passed output checks.
 
 | Trial | kujo find warm | cold | fd warm | cold | Total | Paired control |
@@ -16,6 +16,24 @@ overall, +0.0107 ms warm and −0.1062 ms cold. Standalone differences were
 trials. Their score difference cannot isolate the timer change. The
 previous retained candidate's original 292 wins included 23 wins now lost,
 while 22 previous losses flipped to wins.
+
+## Independent repeat
+
+[973afecf](https://github.com/kujolang/kujo/actions/runs/49993507233) used
+the production sources of 95521e8a and the same f51bfcbc paired control.
+It won 298/336 against 296/336 for control. Integrated won 85 warm and
+58 cold comparisons. Standalone won 87 warm and 68 cold. Head-to-head
+with control, the two commands were faster on 95 and 105 rows respectively.
+
+The new post-timing traces show 30 directory reads for all three tools
+on source default at eight workers. Neither Kujo command launched peers
+while Blood launched seven. On generated default, all three launched
+seven and made 314 reads. Cached executable pages were 363, 301 and 427
+on source and 431, 350 and 427 on generated, in order of integrated,
+standalone and Blood. No runtime interior pages were present. The
+integrated default searches lost by 1.705 and 1.932 ms respectively.
+On the cold single-worker kernel regex, integrated won but standalone
+lost by 2.530 ms. Full sample ranges appear in the history report.
 
 ## What the engine does
 
@@ -37,11 +55,11 @@ row. The latest medians were 868.255 and 873.645 ms versus 878.786 ms.
 
 ## Remaining work
 
-The [eight-run history](history.md) ranks current losses by recurrence.
-Eight of 45 losses had every candidate sample slower than every Blood
+The [history](history.md) ranks the latest losses by recurrence. For 95521e8a,
+eight of 45 losses had every candidate sample slower than every Blood
 sample. Overlap does not waive any loss or show statistical equivalence.
-The two eight-worker cold default cases below lost on every integrated
-run. The last row accounts for both warm losses.
+The two eight-worker cold default cases below lost on the first nine integrated
+runs. The last row accounts for both warm losses.
 
 | Case | kujo find ms | fd ms | Blood ms |
 |---|---:|---:|---:|
@@ -49,9 +67,8 @@ run. The last row accounts for both warm losses.
 | Generated cold default, eight workers | 39.417 | 37.471 | 38.393 |
 | Source warm default, one worker | 1.134 | 1.102 | 1.094 |
 
-Profile default parallel ignore loading directly on both binaries.
-Current page probes separate serial default and unrestricted parallel
-searches. The remaining cold production losses also need lower directory
+The additional default traces isolate the workloads for further profiling.
+The remaining cold production losses also need lower directory
 I/O latency. A repeatable 336/336 requires a margin larger than host
 variation and independent confirmation with the same output checks.
 
@@ -61,6 +78,7 @@ variation and independent confirmation with the same output checks.
 |---|---|---|---|---|
 | CPU clock | [scores](prefix-scores.md) | [analysis](prefix-analysis.md) | [pages](prefix-pages.md) | [archive](prefix.tar.gz) |
 | Monotonic | [scores](monotonic-scores.md) | [analysis](monotonic-analysis.md) | [pages](monotonic-pages.md) | [archive](monotonic.tar.gz) |
+| Independent repeat | [scores](repeat-scores.md) | [analysis](repeat-analysis.md) | [pages](repeat-pages.md) | [archive](repeat.tar.gz) |
 
 Each run passed 30 Linux Find, 23 Linux grep, 16 Windows and 192 fd
 differential cases. The reduced Linux probe passed 20 unit and four
@@ -76,7 +94,7 @@ set -eu
 d=docs/find/evidence/ordinary-runtime
 tmp=$(mktemp -d)
 inputs=()
-for name in pages/helpers directory-io/{latency,offcpu,peers} parent-scope/{scoped,inode} prefix/{prefix,monotonic}; do
+for name in pages/helpers directory-io/{latency,offcpu,peers} parent-scope/{scoped,inode} prefix/{prefix,monotonic,repeat}; do
   tar xzf "$d/$name.tar.gz" -C "$tmp"
   inputs+=("$tmp/${name##*/}-linux")
 done
