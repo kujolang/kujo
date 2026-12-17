@@ -726,20 +726,23 @@ fn decode_gzip_member(
     if size > limit || output.try_reserve_exact(size + 1).is_err() {
         return false;
     }
-    output.resize(size + 1, 0);
+    // decompress_vec can fill all spare capacity. A previous multi-member
+    // decode may have grown this vector beyond the single-member budget.
+    if output.capacity() > limit + 1 {
+        return false;
+    }
     if let Some(decoder) = state {
         decoder.reset(false);
     }
     let decoder = state.get_or_insert_with(|| Decompress::new(false));
     if !matches!(
-        decoder.decompress(payload, output, FlushDecompress::Finish),
+        decoder.decompress_vec(payload, output, FlushDecompress::Finish),
         Ok(Status::StreamEnd)
     ) || decoder.total_in() != payload.len() as u64
         || decoder.total_out() != size as u64
     {
         return false;
     }
-    output.truncate(size);
     let mut crc = Crc::new();
     crc.update(output);
     crc.sum().to_le_bytes() == trailer[..4]
@@ -1714,6 +1717,10 @@ mod tests {
                 bad[i] ^= 1;
                 assert!(direct(&bad).is_none());
             }
+            let mut invalid = data.clone();
+            invalid[10] |= 6; // Reserved DEFLATE block type.
+            assert!(direct(&invalid).is_none());
+            assert_eq!(direct(&data).as_ref(), Some(&text));
             assert!(direct(&[data.as_slice(), &data].concat()).is_none());
             assert!(direct(&data[..data.len() - 1]).is_none());
             let mut extra = data.clone();
@@ -1737,6 +1744,18 @@ mod tests {
             writer.write_all(data).unwrap();
             writer.finish().unwrap()
         };
+        let mut named = flate2::GzBuilder::new()
+            .filename("sample.txt")
+            .write(Vec::new(), flate2::Compression::fast());
+        named.write_all(b"named member").unwrap();
+        let encoded = named.finish().unwrap();
+        std::fs::write(&path, &encoded).unwrap();
+        let file = File::open(&path).unwrap();
+        assert_eq!(
+            compression.decode(&CODECS[0], &file, encoded.len() as u64).unwrap(),
+            Some(b"named member".to_vec())
+        );
+
         let mut parts = encode(b"first\n");
         parts.extend_from_slice(&encode(b"second\n"));
         std::fs::write(&path, &parts).unwrap();
