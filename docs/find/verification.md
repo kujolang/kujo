@@ -2845,3 +2845,11 @@ Preserve exhaustion errors, release the listing for one retry before
 any output, and verify the reopened directory identity. Reject the
 subtree on persistent exhaustion or replacement. Check exact membership
 under multiple limits, including nested .fdignore rules.
+
+### Separate recovery from ordinary listings v1
+
+Run 50169323403 passed the descriptor regression and won 297/336
+versus 310/336 for f3e15fd2. Remove the ancestor cache and move retry
+work into a cold helper. Reset the staged prefix and directory cursor
+only when recovery succeeds. Recheck both binaries under low limits
+and compare ordinary releases against the same baseline.

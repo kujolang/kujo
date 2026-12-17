@@ -1977,6 +1977,45 @@ impl Work {
         self.dent.err = err;
     }
 
+    #[cfg(target_os = "linux")]
+    fn open_listing(&self, origin: Option<LinuxEntryOrigin<'_>>)
+        -> rustix::io::Result<rustix::fd::OwnedFd>
+    {
+        use rustix::fs::{Mode, OFlags, open, openat};
+        let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC;
+        if let Some(origin) = origin {
+            openat(origin.parent, origin.basename, flags | OFlags::NOFOLLOW, Mode::empty())
+        } else {
+            open(self.dent.path(), flags, Mode::empty())
+        }
+    }
+
+    // Before delivering any records, lend the listing's descriptor slot
+    // to the ignore loader. Never apply the resulting rules to a replacement.
+    #[cfg(target_os = "linux")]
+    #[cold]
+    #[inline(never)]
+    fn retry_listing(
+        &mut self,
+        fd: rustix::fd::OwnedFd,
+        origin: Option<LinuxEntryOrigin<'_>>,
+        follow_links: bool,
+    ) -> Result<rustix::fd::OwnedFd, Error> {
+        use rustix::fs::fstat;
+        let before = fstat(&fd).map_err(|err| Error::Io(err.into()))?;
+        drop(fd);
+        self.add_streaming_ignore(follow_links);
+        if self.dent.err.as_ref().is_some_and(Error::descriptor_exhausted) {
+            return Err(self.dent.err.take().unwrap());
+        }
+        let fd = self.open_listing(origin).map_err(|err| Error::Io(err.into()))?;
+        let after = fstat(&fd).map_err(|err| Error::Io(err.into()))?;
+        if (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino) {
+            return Err(Error::Io(rustix::io::Errno::STALE.into()));
+        }
+        Ok(fd)
+    }
+
     fn add_ignore(&mut self) {
         let (ig, err) = self.ignore.add_child(self.dent.path());
         self.ignore = ig;
@@ -2179,9 +2218,6 @@ impl WorkerWake {
 #[cfg(target_os = "linux")]
 #[derive(Default)]
 struct LinuxDirectoryBuffers {
-    // Serial depth-first traversal keeps a single active path of ancestors.
-    // Empty slots use ordinary pathname lookup after a probe or read error.
-    ancestors: Vec<Option<rustix::fd::OwnedFd>>,
     page: Vec<u8>,
     names: Vec<u8>,
     prefix: Vec<(std::ops::Range<usize>, rustix::fs::FileType, u64)>,
@@ -2355,12 +2391,7 @@ impl<'s> Worker<'s> {
             }
             #[cfg(target_os = "linux")]
             let pending = match &self.stack {
-                WorkerStack::Serial(stack) if self.leaf_parts => {
-                    // Returning to a sibling (or a new root) invalidates
-                    // deeper handles before we load any parent rules.
-                    self.linux_buffers.ancestors.truncate(work.dent.depth());
-                    Some(stack.len())
-                }
+                WorkerStack::Serial(stack) if self.leaf_parts => Some(stack.len()),
                 _ => None,
             };
             let state = self.run_one(
@@ -2530,7 +2561,7 @@ impl<'s> Worker<'s> {
         // siblings when the worker is back at the same recursion level.
         let mut buffers = std::mem::take(&mut self.linux_buffers);
         let state = self.run_linux_directory_buffered(
-            work, should_visit, visit_children, origin, &mut buffers, launch, None,
+            work, should_visit, visit_children, origin, &mut buffers, launch,
         );
         self.linux_buffers = buffers;
         state
@@ -2545,35 +2576,13 @@ impl<'s> Worker<'s> {
         origin: Option<LinuxEntryOrigin<'_>>,
         buffers: &mut LinuxDirectoryBuffers,
         mut launch: Option<&mut Bootstrap<'_, 's>>,
-        retry: Option<&rustix::fs::Stat>,
     ) -> WalkState {
-        use rustix::fs::{Mode, OFlags, RawDir, open, openat};
+        use rustix::fs::RawDir;
         use std::{ffi::CStr, os::unix::ffi::OsStrExt};
 
         let depth = work.dent.depth();
-        const HANDLE_LIMIT: usize = 16;
-        let serial = self.serial_frontier.is_some() && self.leaf_parts && origin.is_none();
-        let ancestors = &mut buffers.ancestors;
-        if depth >= HANDLE_LIMIT || self.max_depth == Some(depth + 1) {
-            ancestors.clear();
-        }
-        let fd = visit_children.then(|| {
-            let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC;
-            if let Some(origin) = origin {
-                openat(origin.parent, origin.basename, flags | OFlags::NOFOLLOW, Mode::empty())
-            } else if let Some(Some(parent)) = depth.checked_sub(1).and_then(|i| ancestors.get(i)) {
-                match openat(parent, work.dent.file_name(), flags | OFlags::NOFOLLOW, Mode::empty()) {
-                    Err(rustix::io::Errno::MFILE | rustix::io::Errno::NFILE) => {
-                        ancestors.clear();
-                        open(work.dent.path(), flags | OFlags::NOFOLLOW, Mode::empty())
-                    }
-                    result => result,
-                }
-            } else {
-                open(work.dent.path(), flags, Mode::empty())
-            }
-        });
-        let (fd, open_error) = match fd {
+        let fd = visit_children.then(|| work.open_listing(origin));
+        let (mut fd, open_error) = match fd {
             Some(Ok(fd)) => (Some(fd), None),
             Some(Err(error)) => (None, Some(error)),
             None => (None, None),
@@ -2581,9 +2590,7 @@ impl<'s> Worker<'s> {
 
         // Stage a bounded prefix only when a complete listing can replace
         // individual probes for ignore files. Large dirs keep using probes.
-        let LinuxDirectoryBuffers {
-            page, names, prefix, leaf_path, directory_prefix, ancestors,
-        } = buffers;
+        let LinuxDirectoryBuffers { page, names, prefix, leaf_path, directory_prefix } = buffers;
         names.clear();
         prefix.clear();
         let mut entries = fd.as_ref().map(|fd| {
@@ -2592,22 +2599,13 @@ impl<'s> Worker<'s> {
         });
         let mut complete = false;
         let mut read_error = None;
-        if let (Some(before), Some(opened)) = (retry, fd.as_ref()) {
-            match rustix::fs::fstat(opened) {
-                Ok(after) if (before.st_dev, before.st_ino) == (after.st_dev, after.st_ino) => {}
-                result => {
-                    let err = result.err().unwrap_or(rustix::io::Errno::STALE);
-                    return self.visitor.visit(Err(Error::Io(err.into())
-                        .with_path(work.dent.path()).with_depth(depth)));
-                }
-            }
-        } else if let Some(entries) = entries.as_mut() {
+        if let Some(cursor) = entries.as_mut() {
             if !self.follow_links && self.stop.is_none() && work.ignore.has_any_ignore_rules() {
                 while prefix.len() < 128 && names.len() < 8192 {
                     if self.wake.is_stopped() {
                         return WalkState::Quit;
                     }
-                    match entries.next() {
+                    match cursor.next() {
                         Some(Ok(entry)) => {
                             let name = entry.file_name();
                             if name == c"." || name == c".." {
@@ -2628,13 +2626,6 @@ impl<'s> Worker<'s> {
                         }
                     }
                 }
-            }
-            // Leave the same descriptor budget for opening local rules.
-            if !ancestors.is_empty() && work.ignore.has_any_ignore_rules()
-                && (!complete || !names.is_ascii()
-                    || prefix.iter().any(|(index, _, _)| names[index.start] == b'.'))
-            {
-                ancestors.clear();
             }
             // Case-folding filesystems can resolve a differently spelled
             // name, so ambiguous directory entries require ordinary probes.
@@ -2658,24 +2649,24 @@ impl<'s> Worker<'s> {
             };
             if let Some((ignore, error)) = loaded {
                 if error.as_ref().is_some_and(Error::descriptor_exhausted) {
-                    // No entries have been delivered. Release the listing so
-                    // rules can use its descriptor, then restart exactly once.
-                    let before = match rustix::fs::fstat(fd.as_ref().unwrap()) {
-                        Ok(stat) => stat,
-                        Err(err) => return self.visitor.visit(Err(Error::Io(err.into())
-                            .with_path(work.dent.path()).with_depth(depth))),
-                    };
-                    drop(fd);
-                    work.add_streaming_ignore(self.follow_links);
-                    if work.dent.err.as_ref().is_some_and(Error::descriptor_exhausted) {
-                        return self.visitor.visit(Err(work.dent.err.take().unwrap()));
+                    match work.retry_listing(fd.take().unwrap(), origin, self.follow_links) {
+                        Ok(reopened) => {
+                            fd = Some(reopened);
+                            entries = fd.as_ref().map(|opened| {
+                                RawDir::new(opened, page.spare_capacity_mut())
+                            });
+                            prefix.clear();
+                            complete = false;
+                            read_error = None;
+                        }
+                        Err(err) => return self.visitor.visit(Err(
+                            err.with_path(work.dent.path()).with_depth(depth),
+                        )),
                     }
-                    return self.run_linux_directory_buffered(
-                        work, should_visit, visit_children, origin, buffers, launch, Some(&before),
-                    );
+                } else {
+                    work.ignore = ignore;
+                    work.dent.err = error;
                 }
-                work.ignore = ignore;
-                work.dent.err = error;
             }
         }
         // The visitor owns the directory entry. Retain its bytes in the same
@@ -2712,10 +2703,10 @@ impl<'s> Worker<'s> {
                     .with_depth(depth),
             ));
         }
-        let (Some(mut entries), Some(opened)) = (entries, fd.as_ref()) else {
+        let (Some(mut entries), Some(fd)) = (entries, fd.as_ref()) else {
             return WalkState::Continue;
         };
-        let parent = rustix::fd::AsFd::as_fd(opened);
+        let parent = rustix::fd::AsFd::as_fd(fd);
         if !directory_prefix.is_empty() && !directory_prefix.ends_with(b"/") {
             directory_prefix.push(b'/');
         }
@@ -2734,7 +2725,6 @@ impl<'s> Worker<'s> {
         let hidden_only =
             hidden_only.or_else(|| leaf_rules.as_ref().and_then(LinuxLeafRules::hidden_only));
 
-        let queued = if serial { self.stack.len() } else { 0 };
         let mut prefix = prefix.iter();
         loop {
             if self.wake.is_stopped() {
@@ -2773,10 +2763,6 @@ impl<'s> Worker<'s> {
                 }
                 (name, raw.file_type(), raw.ino())
             };
-            if !ancestors.is_empty() && self.stack.len() >= 64 {
-                // Inline descent owns another page and may open more files.
-                ancestors.clear();
-            }
             let state = self.visit_linux_record(
                 &work.ignore, directory_prefix, depth + 1, work.root_device, leaf_path,
                 parent, name, ty, ino, leaf_parts, hidden_only, leaf_rules.as_ref(),
@@ -2793,12 +2779,6 @@ impl<'s> Worker<'s> {
             }) {
                 (start.launch)(self);
             }
-        }
-        if serial && depth + 1 < HANDLE_LIMIT && self.stack.len() > queued
-            && self.max_depth.is_none_or(|limit| depth + 1 < limit)
-        {
-            ancestors.resize_with(depth, || None);
-            ancestors.push(fd);
         }
         WalkState::Continue
     }

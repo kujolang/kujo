@@ -6,11 +6,6 @@ A worker can remove its own work without that lock. The last idle worker
 ends traversal after verifying that the queues are empty. Cancellation,
 visitor panics, and worker launch failures wake every parked worker.
 
-Linux serial Find can borrow directory handles from its active ancestors.
-The depth-first queue invalidates deeper handles before visiting siblings.
-The cache is bounded to 16 levels and is disabled for link following,
-filesystem boundaries and parallel traversal. It is separate from confinement.
-
 When a Linux streaming listing prevents an ignore file from opening due
 to descriptor exhaustion, release the directory and retry the rules once
 before visiting any entries. Reopen the directory and compare device and
