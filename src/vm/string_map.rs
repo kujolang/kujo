@@ -353,6 +353,7 @@ enum Quick {
     Copy(usize, usize),
     Literal(usize, usize),
     Split(usize, usize, usize),
+    SplitLoop(usize, usize, usize, usize),
     TrimJoinedSuffix(usize, usize, usize, usize),
     AppendFields(usize, usize, usize, usize),
 }
@@ -385,6 +386,15 @@ fn lower(c: &BytecodeChunk, slots: &[usize]) -> Vec<Quick> {
             [StoreVar(_) | StoreLocal(_) | DefineLocal(_), Pop, ..] => {
                 let Some(dest) = local(i + 1) else { continue };
                 Quick::Copy(src, dest)
+            }
+            // split already returns an iterable array. Consume the checked
+            // normalization and zero index stores without stack round trips.
+            [LoadConst(k), _, Call(2), _, Call(1), StoreLocal(iter), Pop, LoadConst(zero), StoreLocal(index), Pop, ..]
+                if native(i + 2, "split")
+                    && native(i + 4, "__vm_for_iterable")
+                    && matches!(c.constants.get(*zero), Some(Constant::Int(0))) =>
+            {
+                Quick::SplitLoop(src, *k, *iter, *index)
             }
             [LoadConst(k), _, Call(2), _, Pop, ..] if native(i + 2, "split") && store(i + 4) => {
                 let Some(dest) = local(i + 4) else { continue };
@@ -697,6 +707,17 @@ impl<'a> Plan<'a> {
                         _ => return None,
                     };
                     ip += 2;
+                    continue;
+                }
+                Quick::SplitLoop(src, k, iter, index) => {
+                    let (Slot::Text(t), Constant::String(delimiter)) =
+                        (*locals.get(src)?, c.constants.get(k)?)
+                    else {
+                        return None;
+                    };
+                    *locals.get_mut(iter)? = split_fields(parts, t, delimiter)?;
+                    *locals.get_mut(index)? = Slot::Int(0);
+                    ip += 10;
                     continue;
                 }
                 Quick::Split(src, k, dest) => {
@@ -1198,6 +1219,11 @@ mod tests {
         prefix(&vm, &f, &inputs, &mut out);
         let Value::BytecodeFunction { chunk, .. } = &f else { panic!() };
         assert_eq!(out.len(), 2, "{:?}", chunk.instructions);
+        assert!(
+            Plan::new(chunk).unwrap().quick.iter().any(|q| matches!(q, Quick::SplitLoop(..))),
+            "{:?}",
+            chunk.instructions
+        );
         let actual = crate::builtins::to_json(&Value::array(out)).unwrap();
         assert_eq!(encode(&vm, &f, &inputs[..2]).as_deref(), Some(actual.as_str()));
         assert!(encode(&vm, &f, &inputs).is_none());
