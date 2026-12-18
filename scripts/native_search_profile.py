@@ -116,6 +116,7 @@ def profile_losses(binaries, output, scratch):
     rng = random.Random(401)
     result = {}
     workers = {}
+    fresh_cases = []
     stdout = scratch / "loss.stdout"
     for name, args, stdin_path, _, _ in workloads:
         if name not in selected:
@@ -155,6 +156,8 @@ def profile_losses(binaries, output, scratch):
             "output_bytes": output_bytes,
             "samples": samples,
         }
+        if name in ("common-prefixed-output", "tree-dense-one-thread", "tree-dense-four-threads"):
+            fresh_cases.append((name, args, stdin_path, expected, output_bytes))
         if name in {"repo-fn-file-list", "repo-fn-line-count", "repo-fn-output",
                     "tree-compressed-zstd", "tree-four-threads", "tree-sparse-four-threads"}:
             workers[name] = profile_workers(
@@ -167,6 +170,34 @@ def profile_losses(binaries, output, scratch):
         raise RuntimeError(f"missing prior loss workloads: {selected - result.keys()}")
     (output / "workers.json").write_text(json.dumps(workers, indent=2) + "\n")
     (output / "losses.json").write_text(json.dumps(result, indent=2) + "\n")
+
+    # Extra control only. Each tool still opens and writes a real file, but
+    # does not inherit the previous invocation's truncation work.
+    fresh = {}
+    for name, args, stdin_path, digest, size in fresh_cases:
+        fresh[name] = fresh_output_samples(
+            binaries, scratch, env, name, args, stdin_path, digest, size,
+        )
+    (output / "fresh-output.json").write_text(json.dumps(fresh, indent=2) + "\n")
+
+
+def fresh_output_samples(binaries, scratch, env, name, args, stdin_path, digest, size):
+    destination = scratch / "fresh.stdout"
+    rng = random.Random(472)
+    order = list(binaries.items())
+    samples = {label: [] for label in binaries}
+    for iteration in range(13):
+        rng.shuffle(order)
+        for label, tool in order:
+            destination.unlink(missing_ok=True)
+            sample = measure([str(tool)], args, stdin_path, env, destination)
+            if sample["exit_status"] or destination.stat().st_size != size:
+                raise RuntimeError(f"{name}: fresh output changed for {label}")
+            if iteration == 0 and record_digest(name, destination.read_bytes()) != digest:
+                raise RuntimeError(f"{name}: fresh output digest differs for {label}")
+            if iteration >= 2:
+                samples[label].append(sample)
+    return samples
 
 
 def profile_workers(tool, args, stdin_path, env, stdout, expected):
