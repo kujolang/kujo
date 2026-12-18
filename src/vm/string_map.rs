@@ -350,6 +350,7 @@ enum Quick {
     Copy(usize, usize),
     Literal(usize, usize),
     Split(usize, usize, usize),
+    Partition(usize),
     SplitLoop(usize, usize, usize, usize),
     TrimJoinedSuffix(usize, usize, usize, usize),
     AppendFields(usize, usize, usize, usize),
@@ -583,8 +584,98 @@ fn prefixes<'a, 'b>(layout: &'b mut Layout<'a>, keys: &'a [Arc<str>]) -> Option<
     Some(prefixes)
 }
 
+// A guarded first field and a rejoined remainder need just one search.
+// Match data flow and both successors of every branch. Keep the original
+// instructions intact for other entry points and ordinary VM fallback.
+struct Partition<'a> {
+    source: usize,
+    separator: u8,
+    fields: usize,
+    default: &'a str,
+    key: usize,
+    head: usize,
+    tail: usize,
+    end: usize,
+}
+
+impl<'a> Partition<'a> {
+    fn detect(c: &'a BytecodeChunk, q: &[Quick], i: usize) -> Option<Self> {
+        use OpCode::*;
+        let code = &c.instructions;
+        let string = |k: usize| match c.constants.get(k)? {
+            Constant::String(s) => Some(s.as_str()),
+            _ => None,
+        };
+        // Each if leaves a Pop on both edges and a jump over the else arm.
+        let arms = |test: usize| {
+            let [JumpIfFalse(other), Pop, ..] = code.get(test..)? else { return None };
+            let Jump(end) = code.get(other.checked_sub(1)?)? else { return None };
+            matches!(code.get(*other), Some(Pop)).then_some((test + 2, other + 1, *end))
+        };
+        let Quick::Split(source, sep, fields) = q[i] else { return None };
+        let [separator] = string(sep)?.as_bytes() else { return None };
+        let Quick::Literal(k, key) = *q.get(i + 6)? else { return None };
+        let Quick::LengthTest(a, 1, false) = *q.get(i + 9)? else { return None };
+        let (read, empty, end) = arms(i + 14)?;
+        let Quick::TrimAt(b, 0, head) = *q.get(read)? else { return None };
+        let Quick::EmptyTest(h, false) = *q.get(read + 7)? else { return None };
+        let (assign, skip, size) = arms(read + 10)?;
+        let Quick::Copy(from, to) = *q.get(assign)? else { return None };
+        let Quick::LengthTest(d, 2, true) = *q.get(size)? else { return None };
+        let (single, many, done) = arms(size + 5)?;
+        let Quick::TrimAt(e, 1, tail) = *q.get(single)? else { return None };
+        let Quick::TrimJoinedSuffix(f, 1, join, out) = *q.get(many)? else { return None };
+        if empty != end
+            || skip != size
+            || assign + 5 != size
+            || single + 9 != many
+            || many + 14 != done
+            || done + 2 != end
+            || string(join)? != string(sep)?
+            || [a, b, d, e, f] != [fields; 5]
+            || h != head
+            || from != head
+            || to != key
+            || tail != out
+            || fields == key
+            || fields == head
+            || head == key
+        {
+            return None;
+        }
+        Some(Self {
+            source,
+            separator: *separator,
+            fields,
+            default: string(k)?,
+            key,
+            head,
+            tail,
+            end,
+        })
+    }
+
+    #[inline]
+    fn execute(&self, locals: &mut [Slot<'a>]) -> Option<usize> {
+        let Slot::Text(text) = *locals.get(self.source)? else { return None };
+        // Any subsequent observation of the unmaterialized array must bail.
+        *locals.get_mut(self.fields)? = Slot::Empty;
+        *locals.get_mut(self.key)? = Slot::Text(self.default);
+        if let Some(at) = memchr::memchr(self.separator, text.as_bytes()) {
+            let head = trim_field(&text[..at]);
+            *locals.get_mut(self.head)? = Slot::Text(head);
+            if !head.is_empty() {
+                *locals.get_mut(self.key)? = Slot::Text(head);
+            }
+            *locals.get_mut(self.tail)? = Slot::Text(trim_field(&text[at + 1..]));
+        }
+        Some(self.end)
+    }
+}
+
 struct Plan<'a> {
     quick: Vec<Quick>,
+    partitions: Vec<Partition<'a>>,
     chunk: &'a BytecodeChunk,
     names: Vec<&'a str>,
     natives: Vec<&'a str>,
@@ -663,11 +754,20 @@ impl<'a> Plan<'a> {
             }
         }
         let locals = vec![Slot::Empty; chunk.local_count + names.len()];
+        let mut quick = lower(chunk, &slots);
+        let mut partitions = Vec::new();
+        for i in 0..quick.len() {
+            if let Some(plan) = Partition::detect(chunk, &quick, i) {
+                quick[i] = Quick::Partition(partitions.len());
+                partitions.push(plan);
+            }
+        }
         Some(Self {
             chunk,
             names,
             natives,
-            quick: lower(chunk, &slots),
+            quick,
+            partitions,
             slots,
             locals,
             stack: Vec::with_capacity(12),
@@ -764,6 +864,10 @@ impl<'a> Plan<'a> {
                     *locals.get_mut(iter)? = split_fields(parts, t, delimiter)?;
                     *locals.get_mut(index)? = Slot::Int(0);
                     ip += 10;
+                    continue;
+                }
+                Quick::Partition(index) => {
+                    ip = self.partitions.get(index)?.execute(locals)?;
                     continue;
                 }
                 Quick::Split(src, k, dest) => {
@@ -1317,6 +1421,7 @@ mod tests {
             "{:?}",
             chunk.instructions
         );
+        assert_eq!(Plan::new(chunk).unwrap().partitions.len(), 1, "{:?}", chunk.instructions);
         let actual = crate::builtins::to_json(&Value::array(out)).unwrap();
         assert_eq!(encode(&vm, &f, &inputs[..2]).as_deref(), Some(actual.as_str()));
         assert!(encode(&vm, &f, &inputs).is_none());
@@ -1325,6 +1430,24 @@ mod tests {
             "{:?}",
             chunk.instructions
         );
+        let mixed = [Value::str("= ; a=1==2 ;猫=🌱;solo; b=; =z".into())];
+        assert_eq!(
+            encode(&vm, &f, &mixed).as_deref(),
+            Some(
+                r#"[[{"key":"default","value":""},{"key":"a","value":"1==2"},{"key":"猫","value":"🌱"},{"key":"default","value":"solo"},{"key":"b","value":""},{"key":"default","value":"z"}]]"#
+            )
+        );
+        for (before, after) in
+            [("len(bits) == 2", "len(bits) == 3"), ("len(bits))," = "", "len(bits))," - "")]
+        {
+            let changed = src.replace(before, after);
+            assert_ne!(src, changed);
+            let ast = crate::parser::Parser::new(crate::lexer::tokenize(&changed).unwrap()).parse();
+            let other =
+                VM::new().execute(crate::compiler::Compiler::new().compile(&ast).unwrap()).unwrap();
+            let Value::BytecodeFunction { chunk, .. } = &other else { panic!() };
+            assert!(Plan::new(chunk).unwrap().partitions.is_empty());
+        }
         let blank_rows = vec![Value::str(" ; ; ;".into()), Value::str(";;x=y; ; ;z=q;;".into())];
         assert_eq!(
             encode(&vm, &f, &blank_rows).as_deref(),
