@@ -1297,19 +1297,36 @@ fn same_literal_at(bytes: &[u8], start: usize, literal: &[u8]) -> bool {
     }
 }
 
-// Measure a run of identical complete records, for example a repeated
-// log message. Compare each new span against an already verified prefix.
-// A failed extension leaves all subsequent records to the normal scanner.
+// Compare adjacent spans shifted by one record. Equality implies that
+// each complete record in the span equals its predecessor. Keep the
+// short-run rejection cheap, then let memcmp handle the rest in bulk.
 fn repeated_records(bytes: &[u8], width: usize) -> usize {
-    let mut verified = width;
-    while bytes.len() - verified >= width {
-        let next = verified.min(bytes.len() - verified);
-        if bytes[..next] != bytes[verified..verified + next] {
-            break;
-        }
-        verified += next;
+    let records = bytes.len() / width;
+    if records < 4 || bytes[..3 * width] != bytes[width..4 * width] {
+        return 1;
     }
-    verified / width
+    let mut verified = 4;
+    if verified < records {
+        let start = verified * width;
+        let end = records * width;
+        if bytes[start - width..end - width] == bytes[start..end] {
+            return records;
+        }
+        // The last comparison proved a mismatch somewhere in this
+        // interval. Narrow the interval without rescanning its prefix.
+        let mut failed = records;
+        while verified + 1 < failed {
+            let mid = verified + (failed - verified) / 2;
+            let start = verified * width;
+            let end = mid * width;
+            if bytes[start - width..end - width] == bytes[start..end] {
+                verified = mid;
+            } else {
+                failed = mid;
+            }
+        }
+    }
+    verified
 }
 
 fn scan_lines<
@@ -2107,6 +2124,23 @@ mod prefix_tests {
     }
 
     #[test]
+    fn repeated_records_find_exact_nonuniform_prefix() {
+        let row = b"xy\x00z\n";
+        for count in 4..130 {
+            let mut data = row.repeat(count);
+            data.extend_from_slice(&row[..3]);
+            assert_eq!(repeated_records(&data, row.len()), count);
+            for offset in 0..row.len() {
+                let index = (count - 1) * row.len() + offset;
+                data[index] ^= 1;
+                let expected = if count == 4 { 1 } else { count - 1 };
+                assert_eq!(repeated_records(&data, row.len()), expected);
+                data[index] ^= 1;
+            }
+        }
+    }
+
+    #[test]
     fn repeated_records_preserve_first_changed_record_and_trailing_bytes() {
         for width in [1, 3, 17, 54, 127, 1024] {
             let mut bytes = vec![b'x'; 2048 * width + width - 1];
@@ -2115,7 +2149,7 @@ mod prefix_tests {
                 let index = (changed + 1) * width - 1;
                 bytes[index] = b'y';
                 let verified = repeated_records(&bytes, width);
-                assert!(verified >= 4 && verified <= changed);
+                assert_eq!(verified, changed);
                 bytes[index] = b'x';
             }
         }
