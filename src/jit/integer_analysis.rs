@@ -36,6 +36,32 @@ impl State {
 /// proves both the old and new local, for a binary operation both operands.
 /// The translator indexes by PC only for original bytecodes in this subset.
 pub(super) fn analyze(chunk: &BytecodeChunk) -> Option<Vec<bool>> {
+    analyze_with(chunk, 0)
+}
+
+/// A second entry is valid only while all actual arguments are integers.
+/// Refuse non-canonical parameter layout, rebindings by name and oversized
+/// bodies. Compile a second copy only if the proof improves an operation.
+pub(super) fn for_integer_arguments(chunk: &BytecodeChunk) -> Option<Vec<bool>> {
+    if !(1..=4).contains(&chunk.params.len())
+        || !chunk.local_names.starts_with(&chunk.params)
+        || chunk.instructions.len() > 256
+        || !chunk.call_metadata().has_loop
+        || chunk.call_metadata().requires_closure_vm
+    {
+        return None;
+    }
+    let generic = analyze(chunk)?;
+    let specialized = analyze_with(chunk, (1 << chunk.params.len()) - 1)?;
+    let useful = chunk.instructions.iter().enumerate().any(|(pc, op)| {
+        specialized[pc]
+            && !generic[pc]
+            && matches!(op, OpCode::Add | OpCode::Sub | OpCode::Mul | OpCode::Div | OpCode::Mod)
+    });
+    useful.then_some(specialized)
+}
+
+fn analyze_with(chunk: &BytecodeChunk, locals_at_entry: u64) -> Option<Vec<bool>> {
     use OpCode::*;
     let code = &chunk.instructions;
     let locals = &chunk.local_names;
@@ -48,7 +74,7 @@ pub(super) fn analyze(chunk: &BytecodeChunk) -> Option<Vec<bool>> {
         return None;
     }
     let mut incoming = vec![None; code.len()];
-    incoming[0] = Some(State::default());
+    incoming[0] = Some(State { locals: locals_at_entry, ..State::default() });
     let mut queue = VecDeque::from([0]);
     let mut proven = vec![false; code.len()];
     let mut budget = 16 * code.len();
@@ -57,6 +83,7 @@ pub(super) fn analyze(chunk: &BytecodeChunk) -> Option<Vec<bool>> {
         let mut state = incoming[pc]?;
         let mut fallthrough = true;
         let mut branch = None;
+        let mut append_success = None;
         proven[pc] = match code[pc] {
             LoadConst(index) => {
                 state.push(matches!(chunk.constants.get(index)?, Constant::Int(_)))?;
@@ -76,6 +103,18 @@ pub(super) fn analyze(chunk: &BytecodeChunk) -> Option<Vec<bool>> {
                 state.push(new)?;
                 state.locals = (state.locals & !bit) | if new { bit } else { 0 };
                 old && new
+            }
+            TryStringAppendAssign(crate::bytecode::MutationBinding::Local(slot), end) => {
+                locals.get(slot)?;
+                let mut success = state;
+                let both = success.pop()? & success.pop()?;
+                if !both {
+                    // A successful append consumes two operands and replaces
+                    // the destination with a string. The fallback keeps both.
+                    success.locals &= !(1 << slot);
+                    append_success = Some((end, success));
+                }
+                both
             }
             Pop => state.pop()?,
             Add | Sub | Mul | Div | Mod | LessThan | GreaterThan | LessEqual | GreaterEqual
@@ -106,7 +145,12 @@ pub(super) fn analyze(chunk: &BytecodeChunk) -> Option<Vec<bool>> {
             // mutations that could change a slot behind this analysis.
             _ => return None,
         };
-        for next in branch.into_iter().chain(fallthrough.then_some(pc + 1)) {
+        for (next, state) in branch
+            .into_iter()
+            .chain(fallthrough.then_some(pc + 1))
+            .map(|next| (next, state))
+            .chain(append_success)
+        {
             let entry = incoming.get_mut(next)?;
             if let Some(prev) = entry {
                 if prev.depth != state.depth {

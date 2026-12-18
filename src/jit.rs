@@ -5476,6 +5476,8 @@ pub struct JitCompiler {
     /// Stores CompiledFnInfo which includes both standard and direct-arg variants
     /// This enables direct JIT recursion for eligible functions
     compiled_fn_info: HashMap<String, CompiledFnInfo>,
+    // At most one guarded variant per immutable chunk, owned by this module.
+    integer_loops: HashMap<u64, CompiledFn>,
     // Key-vector allocations embedded in native instructions must outlive code.
     dictionary_keys: HashMap<usize, Arc<Vec<Arc<str>>>>,
     struct_shapes: HashMap<NativeStructShape, Arc<NativeStructShape>>,
@@ -10605,6 +10607,7 @@ impl JitCompiler {
             loop_jit_blacklist: HashSet::new(),
             type_profiles: HashMap::new(),
             compiled_fn_info: HashMap::new(),
+            integer_loops: HashMap::new(),
             dictionary_keys: HashMap::new(),
             struct_shapes: HashMap::new(),
             field_names: HashMap::new(),
@@ -11611,7 +11614,7 @@ impl JitCompiler {
         chunk: &BytecodeChunk,
         name: &str,
     ) -> Result<CompiledFn, String> {
-        self.compile_function_metadata(chunk, name, true).map(|result| result.0)
+        self.compile_function_metadata(chunk, name, true, None).map(|result| result.0)
     }
 
     fn compile_function_metadata(
@@ -11619,6 +11622,7 @@ impl JitCompiler {
         chunk: &BytecodeChunk,
         name: &str,
         persist_return_locals: bool,
+        integer_variant: Option<Vec<bool>>,
     ) -> Result<(CompiledFn, bool), String> {
         self.retain_dictionary_keys(chunk);
         let literal_values = self.retain_literal_values(chunk);
@@ -11641,10 +11645,14 @@ impl JitCompiler {
         sig.params.push(AbiParam::new(types::I64)); // VMContext pointer
         sig.returns.push(AbiParam::new(types::I64)); // Status code
 
-        // 4. Declare function in module
+        let suffix = if integer_variant.is_some() { "_ints" } else { "" };
         let func_id = self
             .module
-            .declare_function(&format!("kujo_fn_{}", chunk.code_identity()), Linkage::Export, &sig)
+            .declare_function(
+                &format!("kujo_fn_{}{suffix}", chunk.code_identity()),
+                Linkage::Export,
+                &sig,
+            )
             .map_err(|e| format!("Failed to declare function: {}", e))?;
 
         // 5. Set function signature
@@ -12117,7 +12125,9 @@ impl JitCompiler {
 
             let has_loop = chunk.call_metadata().has_loop;
             if has_loop {
-                translator.integer_sites = integer_analysis::analyze(chunk).unwrap_or_default();
+                translator.integer_sites = integer_variant
+                    .or_else(|| integer_analysis::analyze(chunk))
+                    .unwrap_or_default();
                 if std::env::var_os("DEBUG_JIT").is_some() {
                     let count = translator.integer_sites.iter().filter(|&&site| site).count();
                     eprintln!("JIT: '{name}' proven integer sites: {count}");
@@ -12564,6 +12574,25 @@ impl JitCompiler {
         self.compile_function_info(chunk, name, false)
     }
 
+    /// Never cache the selected variant at a polymorphic call site. The
+    /// generic pointer remains the default for callbacks and subsequent calls.
+    pub(crate) fn select_loop(
+        &self,
+        chunk: &BytecodeChunk,
+        args: &[Value],
+        generic: CompiledFn,
+    ) -> CompiledFn {
+        if chunk.call_metadata().has_loop
+            && !args.is_empty()
+            && args.len() == chunk.params.len()
+            && args.iter().all(|v| matches!(v, Value::Int(_)))
+        {
+            self.integer_loops.get(&chunk.code_identity()).copied().unwrap_or(generic)
+        } else {
+            generic
+        }
+    }
+
     fn compile_function_info(
         &mut self,
         chunk: &BytecodeChunk,
@@ -12572,7 +12601,25 @@ impl JitCompiler {
     ) -> Result<CompiledFnInfo, String> {
         // First, compile the standard function
         let (standard_fn, supports_positional_arguments) =
-            self.compile_function_metadata(chunk, name, persist_return_locals)?;
+            self.compile_function_metadata(chunk, name, persist_return_locals, None)?;
+
+        if !persist_return_locals && self.integer_loops.len() < 64 {
+            if let Some(proof) = integer_analysis::for_integer_arguments(chunk) {
+                match self.compile_function_metadata(chunk, name, false, Some(proof)) {
+                    Ok((entry, _)) => {
+                        self.integer_loops.insert(chunk.code_identity(), entry);
+                        if std::env::var_os("DEBUG_JIT").is_some() {
+                            eprintln!("JIT: guarded integer loop for {name}");
+                        }
+                    }
+                    Err(reason) => {
+                        if std::env::var_os("DEBUG_JIT").is_some() {
+                            eprintln!("JIT: integer specialization skipped for {name}: {reason}");
+                        }
+                    }
+                }
+            }
+        }
 
         // Check if eligible for direct-arg optimization
         // Criteria: exactly 1 parameter, function contains self-recursion

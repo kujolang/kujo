@@ -4697,10 +4697,18 @@ impl VM {
                                                 },
                                             };
 
+                                            let target = compiled_fn;
+                                            #[cfg(feature = "runtime-jit")]
+                                            let target = self.jit_compiler.as_ref().map_or(
+                                                target,
+                                                |compiler| {
+                                                    compiler.select_loop(chunk, &args, target)
+                                                },
+                                            );
                                             drop(args);
                                             drop(raw_args);
                                             let result_code =
-                                                invoke_compiled_fn(compiled_fn, &mut vm_context);
+                                                invoke_compiled_fn(target, &mut vm_context);
                                             if let Some(error) = vm_context.runtime_error.take() {
                                                 self.throw_runtime_value(Value::Error(error))?;
                                                 continue;
@@ -5035,10 +5043,15 @@ impl VM {
 
                                     // Execute the compiled function!
                                     // Lock is NOT held during execution to allow recursive calls
+                                    let target = *compiled_fn;
+                                    #[cfg(feature = "runtime-jit")]
+                                    let target =
+                                        self.jit_compiler.as_ref().map_or(target, |compiler| {
+                                            compiler.select_loop(chunk, &args, target)
+                                        });
                                     drop(args);
                                     drop(raw_args);
-                                    let result_code =
-                                        invoke_compiled_fn(*compiled_fn, &mut vm_context);
+                                    let result_code = invoke_compiled_fn(target, &mut vm_context);
                                     if let Some(error) = vm_context.runtime_error.take() {
                                         self.throw_runtime_value(Value::Error(error))?;
                                         continue;

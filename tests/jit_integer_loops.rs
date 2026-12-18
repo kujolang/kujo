@@ -104,3 +104,46 @@ fn proven_integer_loops_preserve_error_exits_and_dynamic_backedges() {
         }
     }
 }
+#[test]
+fn integer_loop_guard_rechecks_arguments_at_the_same_call_site() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("guard.kujo");
+    std::fs::write(
+        &script,
+        r#"
+func accumulate(n, x) {
+    mut i := 0
+    mut total := x
+    while i < n {
+        total = total + i
+        i += 1
+    }
+    return total
+}
+mut failures := 0
+for v in [4, 0.5, true, 3, null, 1.25, 7, [8], 9] {
+    try { print(accumulate(5, v)) } except e { failures += 1 }
+}
+print(failures)
+"#,
+    )
+    .unwrap();
+    for mode in ["vm", "jit", "interpreter"] {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_kujo"));
+        cmd.arg("run").env("DEBUG_JIT", "1");
+        if mode != "vm" {
+            cmd.arg(format!("--{mode}"));
+        }
+        let out = cmd.arg(&script).output().unwrap();
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{mode}: {err}");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout).lines().collect::<Vec<_>>(),
+            ["14", "10.5", "13", "11.25", "17", "19", "3"],
+            "{mode}: {err}"
+        );
+        if mode == "jit" {
+            assert!(err.contains("guarded integer loop for accumulate"), "{err}");
+        }
+    }
+}
