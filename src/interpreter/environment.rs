@@ -2025,27 +2025,31 @@ impl Environment {
         if self.scopes.len() != 1 || self.module_defaults.is_some() {
             return;
         }
-        let mut defaults = HashMap::new();
-        self.scopes[0].retain(|name, value| {
-            if self.binding_kinds[0].contains_key(name) {
-                return true;
+        let bindings = std::mem::take(&mut self.scopes[0]);
+        let mut defaults = HashMap::with_capacity(bindings.len());
+        for (name, value) in bindings {
+            if self.binding_kinds[0].contains_key(&name) {
+                self.scopes[0].insert(name, value);
+                continue;
             }
             let default = match value {
                 Value::NativeFunction(native)
-                    if native == name && super::Interpreter::is_builtin_name(name) =>
+                    if native == name && super::Interpreter::is_builtin_name(&name) =>
                 {
-                    ModuleDefault::Native(native.clone())
+                    ModuleDefault::Native(native)
                 }
                 Value::Function(params, body, None) => {
-                    ModuleDefault::Function(Arc::new((params.clone(), body.clone())))
+                    ModuleDefault::Function(Arc::new((params, body)))
                 }
-                _ => return true,
+                other => {
+                    self.scopes[0].insert(name, other);
+                    continue;
+                }
             };
-            defaults.insert(name.clone(), default);
-            false
-        });
+            defaults.insert(name, default);
+        }
         if !defaults.is_empty() {
-            self.scopes[0].shrink_to_fit();
+            defaults.shrink_to_fit();
             self.module_defaults = Some(std::sync::Arc::new(defaults));
         }
     }

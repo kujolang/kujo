@@ -473,17 +473,16 @@ impl ModuleLoader {
             let program = parse_output.stmts;
             let export_names = Self::collect_exported_symbol_names(&program);
 
-            let mut interpreter =
-                Interpreter::with_capability_policy(self.capability_policy.clone());
-            let mut active_loader = std::mem::take(self);
+            let policy = self.capability_policy.clone();
+            let mut active_loader = std::mem::replace(self, Self::transfer_placeholder());
             if let Some(parent) = module_path.parent() {
                 active_loader.add_search_path(parent);
             }
-            interpreter.module_loader = active_loader;
+            let mut interpreter = Interpreter::with_module_loader(policy, active_loader);
             interpreter.source_file = Some(module_path.to_string_lossy().to_string());
-            interpreter.eval_stmts(&program);
+            interpreter.eval_owned_module(program);
 
-            *self = std::mem::take(&mut interpreter.module_loader);
+            *self = interpreter.module_loader;
 
             if let Some(return_value) = interpreter.return_value.take() {
                 match return_value {
@@ -503,21 +502,24 @@ impl ModuleLoader {
                 }
             }
 
-            let mut captured_environment = interpreter.env.clone();
-            captured_environment.share_module_defaults();
-            let module_env = Arc::new(Mutex::new(captured_environment));
-
-            let mut exports = HashMap::new();
+            // Resolve exports before compacting native defaults. The module
+            // interpreter is finished, so its environment can become the
+            // shared owner without cloning every builtin and private binding.
+            let mut exports = HashMap::with_capacity(export_names.len());
             for export_name in export_names {
-                if let Some(value) = interpreter.env.get(&export_name) {
-                    let bound_value = Self::bind_export_value_to_module_env(value, &module_env);
-                    exports.insert(export_name, bound_value);
-                } else {
-                    return Err(Self::runtime_error(format!(
+                let value = interpreter.env.get(&export_name).ok_or_else(|| {
+                    Self::runtime_error(format!(
                         "Exported symbol '{}' was not defined in module '{}'",
                         export_name, module_name
-                    )));
-                }
+                    ))
+                })?;
+                exports.insert(export_name, value);
+            }
+            interpreter.env.share_module_defaults();
+            let module_env = Arc::new(Mutex::new(interpreter.env));
+            for value in exports.values_mut() {
+                let raw = std::mem::replace(value, Value::Null);
+                *value = Self::bind_export_value_to_module_env(raw, &module_env);
             }
 
             Ok(Module { name: module_name.to_string(), path: module_path.clone(), exports })
@@ -812,6 +814,37 @@ mod tests {
             error.kind(),
             io::ErrorKind::InvalidData | io::ErrorKind::PermissionDenied
         ));
+    }
+
+    #[test]
+    fn load_module_moves_hoisted_functions_and_keeps_shared_lexical_owner() {
+        let mut loader = ModuleLoader::new();
+        let dir = std::env::temp_dir().join(unique_name("owned_hoist"));
+        fs::create_dir_all(&dir).unwrap();
+        let name = unique_name("owned_module");
+        fs::write(
+            dir.join(format!("{name}.kujo")),
+            r#"
+            export initial := calc(5)
+            func helper(n) { return n + 2 }
+            export func calc(n) { return helper(n) }
+            export func second(n) { return calc(n) }
+        "#,
+        )
+        .unwrap();
+        loader.add_search_path(&dir);
+        let exports = loader.get_all_exports(&name).unwrap();
+        assert!(matches!(exports.get("initial"), Some(Value::Int(7))));
+        assert!(!exports.contains_key("helper"));
+        let Value::Function(_, _, Some(a)) = &exports["calc"] else { panic!() };
+        let Value::Function(_, _, Some(b)) = &exports["second"] else { panic!() };
+        assert!(Arc::ptr_eq(a, b));
+        let mut caller = Interpreter::new();
+        assert!(matches!(
+            caller.call_user_function(&exports["second"], &[Value::Int(8)]),
+            Value::Int(10)
+        ));
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

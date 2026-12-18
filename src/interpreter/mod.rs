@@ -524,7 +524,15 @@ impl Interpreter {
     }
 
     pub fn with_capability_policy(capability_policy: RuntimeCapabilityPolicy) -> Self {
-        let mut interpreter = Self::with_environment(capability_policy, Environment::default());
+        Self::with_module_loader(capability_policy, ModuleLoader::new())
+    }
+
+    pub(crate) fn with_module_loader(
+        capability_policy: RuntimeCapabilityPolicy,
+        loader: ModuleLoader,
+    ) -> Self {
+        let mut interpreter =
+            Self::with_environment_and_loader(capability_policy, Environment::default(), loader);
         interpreter.register_builtins();
         interpreter
     }
@@ -1197,6 +1205,9 @@ impl Interpreter {
 
     /// Registers all built-in functions and constants
     fn register_builtins(&mut self) {
+        // The full interpreter registers over 400 bindings before any
+        // script runs. Reserve once instead of repeatedly moving Values.
+        self.env.scopes[0].reserve(448);
         for name in ["utf8_encode", "utf8_decode"] {
             self.env.define(name.into(), Value::NativeFunction(name.into()));
         }
@@ -5142,8 +5153,46 @@ impl Interpreter {
         Ok(())
     }
 
+    // A fresh module loader owns this AST. Move the declaration bodies into
+    // the same hoisted bindings as eval_stmts, retaining statement positions
+    // so adjacent-statement optimizations see the original boundaries.
+    pub(crate) fn eval_owned_module(&mut self, mut program: Vec<Stmt>) {
+        if self.env.scopes.len() != 1
+            || self.task_cancellation.is_some()
+            || self.function_depth != 0
+        {
+            return self.eval_stmts(&program);
+        }
+        for stmt in &mut program {
+            let inner = match stmt {
+                Stmt::Export { stmt } => stmt.as_mut(),
+                other => other,
+            };
+            if let Stmt::FuncDef { name, params, body, is_generator, is_async, .. } = inner {
+                if *is_generator || *is_async {
+                    self.eval_stmt(inner);
+                    if self.return_value.is_some() || self.control_flow != ControlFlow::None {
+                        break;
+                    }
+                } else {
+                    let function = Value::Function(
+                        std::mem::take(params),
+                        LeakyFunctionBody::named(name, std::mem::take(body)),
+                        None,
+                    );
+                    self.env.define(name.clone(), function);
+                }
+            }
+        }
+        self.eval_statements(&program, true);
+    }
+
     /// Evaluates a list of statements sequentially, stopping on return/error
     pub fn eval_stmts(&mut self, stmts: &[Stmt]) {
+        self.eval_statements(stmts, false);
+    }
+
+    fn eval_statements(&mut self, stmts: &[Stmt], already_hoisted: bool) {
         let entry = std::mem::take(&mut self.ownership_entry);
         let initial_alias = if entry { assignment::initial_parameter_alias(stmts) } else { None };
 
@@ -5164,7 +5213,7 @@ impl Interpreter {
         // too early (before local bindings exist) and breaks closure behavior.
         let should_hoist = self.env.scopes.len() == 1;
 
-        if should_hoist {
+        if should_hoist && !already_hoisted {
             for stmt in stmts {
                 if is_hoistable(stmt) {
                     self.eval_stmt(stmt);
