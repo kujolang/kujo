@@ -56,18 +56,22 @@ pub(crate) fn read_regular_file_bounded(
     }
     // Reserve from the opened handle, but still enforce the limit at read time
     // in case the file grows. Cap speculative allocation for sparse files.
-    let mut bytes =
-        Vec::with_capacity((metadata.len() as usize).min(MAX_FILE_IO_BYTES).saturating_add(1));
-    let mut reader = std::io::Read::take(file, (limit as u64).saturating_add(1));
-    std::io::Read::read_to_end(&mut reader, &mut bytes)?;
-    Ok((bytes.len() <= limit).then_some(bytes))
+    read_with_hint(file, limit, (metadata.len() as usize).min(MAX_FILE_IO_BYTES))
 }
 
 pub(crate) fn read_bounded(
     reader: impl std::io::Read,
     limit: usize,
 ) -> std::io::Result<Option<Vec<u8>>> {
-    let mut bytes = Vec::new();
+    read_with_hint(reader, limit, 0)
+}
+
+fn read_with_hint(
+    reader: impl std::io::Read,
+    limit: usize,
+    hint: usize,
+) -> std::io::Result<Option<Vec<u8>>> {
+    let mut bytes = Vec::with_capacity(hint.saturating_add(usize::from(hint != 0)));
     let mut reader = reader.take((limit as u64).saturating_add(1));
     std::io::Read::read_to_end(&mut reader, &mut bytes)?;
     Ok((bytes.len() <= limit).then_some(bytes))
@@ -123,5 +127,19 @@ mod tests {
         assert_eq!(read_regular_file_bounded(&file, 3).unwrap().as_deref(), Some(&b"abc"[..]));
         assert!(read_regular_file_bounded(&file, 2).unwrap().is_none());
         assert!(read_regular_file_bounded(root.path(), 3).is_err());
+    }
+}
+
+#[cfg(test)]
+mod read_hint_tests {
+    use super::*;
+
+    #[test]
+    fn direct_decode_read_hint_never_replaces_size_check() {
+        for hint in [0, 1, 4, 16] {
+            assert_eq!(read_with_hint(&b"1234"[..], 4, hint).unwrap(), Some(b"1234".to_vec()));
+            assert_eq!(read_with_hint(&b"12345"[..], 4, hint).unwrap(), None);
+        }
+        assert_eq!(read_bounded(&b"abc"[..], 2).unwrap(), None);
     }
 }
