@@ -2028,9 +2028,9 @@ async fn async_main(cli: Option<Cli>) {
                     "status": status,
                     "changed": changed,
                     "options": {
-                        "indent": indent,
-                        "line_length": line_length,
-                        "sort_imports": !no_sort_imports,
+                        "indent": options.indent_width,
+                        "line_length": options.line_length,
+                        "sort_imports": options.sort_imports,
                         "check": check,
                         "write": write,
                     },

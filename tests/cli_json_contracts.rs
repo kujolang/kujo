@@ -85,8 +85,24 @@ fn format_json_contract_is_stable() {
     assert_eq!(body["status"], "preview");
     assert!(body["changed"].is_boolean());
     assert!(body["file"].is_string());
-    assert!(body["options"].is_object());
+    assert_eq!(body["options"]["line_length"], 100);
     assert!(body["formatted_source"].is_string());
+
+    let custom = run_kujo(&[
+        "format",
+        file.to_str().unwrap(),
+        "--json",
+        "--indent",
+        "2",
+        "--line-length",
+        "72",
+        "--no-sort-imports",
+    ]);
+    assert!(custom.status.success());
+    let options = &parse_stdout_json(&custom)["options"];
+    assert_eq!(options["indent"], 2);
+    assert_eq!(options["line_length"], 72);
+    assert_eq!(options["sort_imports"], false);
 }
 
 #[test]
