@@ -178,8 +178,8 @@ fn default_worker_count() -> usize {
     std::thread::available_parallelism().map_or(1, usize::from).min(12)
 }
 
-// Short-circuit listings and compressed trees pay for worker startup
-// and per-thread buffers even when little work remains after discovery.
+// Keep four workers available for short-circuit listings. Wider pools
+// and compressed trees trade one worker for lower startup and buffer cost.
 // Only tune automatic parallelism. Explicit -j and smaller pools are intact.
 fn tree_workers(config: &Config, available: usize) -> usize {
     if cfg!(target_os = "linux")
@@ -1367,10 +1367,7 @@ struct MatchedLineCount<'a> {
 impl input::CliScan<ScanStats> for MatchedLineCount<'_> {
     #[cfg(unix)]
     fn read_capacity(&self) -> usize {
-        // A single short literal needs only bounded carry between logical
-        // blocks. Amortize positioned reads without widening binary probes.
-        let blocks = if self.matcher.short_literal().is_some() { 4 } else { 2 };
-        blocks * input::BUFFER_CAPACITY
+        2 * input::BUFFER_CAPACITY
     }
 
     fn scan(self, reader: impl io::BufRead) -> io::Result<ScanStats> {
