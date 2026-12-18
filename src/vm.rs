@@ -4,6 +4,7 @@ use crate::benchmarks::profiler::runtime::{self as measurement, Metric};
 // Virtual Machine for executing Kujo bytecode.
 // Stack-based VM with support for function calls, closures, and all Kujo features.
 
+mod integer_sort;
 mod string_map;
 use crate::ast::Pattern;
 use crate::bytecode::{BytecodeBindingKind, BytecodeChunk, CaptureSource, Constant, OpCode};
@@ -8496,16 +8497,7 @@ impl VM {
         };
         drop(env);
         let encoded = match f {
-            None => {
-                // Typed decoding must reject floats (including -0), overflow,
-                // mixed types and trailing data. Other inputs use normal sort.
-                let mut numbers = serde_json::from_str::<Vec<i64>>(text).ok()?;
-                numbers.sort_unstable();
-                // Canonical integer JSON needs at most the input byte count.
-                let mut bytes = Vec::with_capacity(text.len().min(8 << 20));
-                serde_json::to_writer(&mut bytes, &numbers).ok()?;
-                String::from_utf8(bytes).ok()?
-            }
+            None => integer_sort::encode(text)?,
             Some(f @ Value::BytecodeFunction { .. }) => {
                 string_map::encode_strings(self, &f, text, dest)?
             }
