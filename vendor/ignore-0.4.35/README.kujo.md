@@ -66,3 +66,9 @@ A single-threaded caller still creates no additional thread.
 Workers reuse the drained directory preview allocation for up to 256
 entry slots. Each worker owns its buffer. No paths, errors or ignore
 rules survive in the scratch space between directories.
+
+The default type literals expand to one byte string to avoid load-time
+pointer relocations. The original nested slices are emitted only in tests
+for an exact alias and glob comparison. Run the standalone checks with
+`rustc --edition 2024 --test src/default_types.rs -o /tmp/kujo-types-test`
+and execute that test binary.

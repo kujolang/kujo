@@ -1,15 +1,43 @@
-/// This list represents the default file types that ripgrep ships with. In
-/// general, any file format is fair game, although it should generally be
-/// limited to reasonably popular open formats. For other cases, you can add
-/// types to each invocation of ripgrep with the '--type-add' flag.
-///
-/// If you would like to add or improve this list, please file a PR:
-/// <https://github.com/BurntSushi/ripgrep>.
-///
-/// Please try to keep this list sorted lexicographically and wrapped to 79
-/// columns (inclusive).
+// The nested slice table would put a dynamic relocation on every
+// alias, glob and slice in a PIE, even when no type filters are used.
+// Generate one read-only string directly from the upstream literals.
+// Newline separates rows, tab separates columns and NUL separates items.
+macro_rules! file_types {
+    ($( (&[$($name:literal),+ $(,)?], &[$($glob:literal),+ $(,)?]) ),+ $(,)?) => {
+        pub(crate) const PACKED_TYPES: &str =
+            concat!($( $($name, "\0",)+ "\t", $($glob, "\0",)+ "\n", )+);
+
+        #[cfg(test)]
+        const DEFAULT_TYPES: &[(&[&str], &[&str])] =
+            &[$((&[$($name),+], &[$($glob),+])),+];
+    };
+}
+
+pub(crate) fn default_types() -> impl Iterator<Item = (&'static str, &'static str)> {
+    PACKED_TYPES.lines().map(|row| row.split_once('\t').expect("type row"))
+}
+
+#[test]
+fn packed_definitions_preserve_order_and_spelling() {
+    assert_eq!(default_types().count(), DEFAULT_TYPES.len());
+    for ((names, globs), &(aliases, patterns)) in default_types().zip(DEFAULT_TYPES) {
+        assert!(names.split_terminator('\0').eq(aliases.iter().copied()));
+        assert!(globs.split_terminator('\0').eq(patterns.iter().copied()));
+    }
+}
+
+// This list represents the default file types that ripgrep ships with. In
+// general, any file format is fair game, although it should generally be
+// limited to reasonably popular open formats. For other cases, you can add
+// types to each invocation of ripgrep with the '--type-add' flag.
+//
+// If you would like to add or improve this list, please file a PR:
+// <https://github.com/BurntSushi/ripgrep>.
+//
+// Please try to keep this list sorted lexicographically and wrapped to 79
+// columns (inclusive).
 #[rustfmt::skip]
-pub(crate) const DEFAULT_TYPES: &[(&[&str], &[&str])] = &[
+file_types![
     (&["ada"], &["*.adb", "*.ads"]),
     (&["agda"], &["*.agda", "*.lagda"]),
     (&["aidl"], &["*.aidl"]),
