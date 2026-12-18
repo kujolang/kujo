@@ -38,7 +38,8 @@ def trial(directory):
             blood = samples(row["results"]["bfd"])
             for tool, name in TOOLS[:2]:
                 times = samples(row["results"][tool])
-                if len(times) != len(blood):
+                control = samples(row["results"]["baseline_" + tool])
+                if len(times) != len(blood) or len(control) != len(blood):
                     raise ValueError(f"{case}: unequal sample counts")
                 ranges[(*case, name)] = (min(times), max(times), min(blood), max(blood))
     if ranges.keys() != gaps.keys():

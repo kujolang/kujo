@@ -1,5 +1,7 @@
 import io
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
@@ -18,6 +20,22 @@ class PairedTests(unittest.TestCase):
             with patch.object(paired, "trial", side_effect=[first, second]):
                 with self.assertRaises(ValueError):
                     paired.render("old", "new")
+
+    def test_controls_require_matching_revisions_and_count_ties(self):
+        key = ("Synthetic cold", "tree", "all", 1, "Kujo fd")
+        with TemporaryDirectory() as root:
+            dirs = [Path(root) / name for name in ("first", "second")]
+            for directory in dirs:
+                directory.mkdir()
+                (directory / "baseline-revision.txt").write_text(directory.name)
+            with self.assertRaises(ValueError):
+                paired.controls(dirs)
+            (dirs[1] / "baseline-revision.txt").write_text("first")
+            runs = [(1, "s", {key: (-1, -1)}, {}), (2, "s", {key: (1, 2)}, {})]
+            out = io.StringIO()
+            with patch.object(paired, "trial", side_effect=runs), redirect_stdout(out):
+                paired.controls(dirs)
+            self.assertIn("Kujo fd | 1 | 0.000000 | -1000.000000", out.getvalue())
 
     def test_revisit_only_previous_losses_without_rounding(self):
         keys = [("Synthetic cold", "tree", q, 8, "kujo find") for q in ("a", "b", "c")]

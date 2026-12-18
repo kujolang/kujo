@@ -58,12 +58,42 @@ def render(previous, current):
            "Control gap", "Candidate gap", "Outcome", "Separated"], details, 5)
 
 
+def controls(directories):
+    """Track one control revision across independent workflow runs."""
+    revisions = {(d / "baseline-revision.txt").read_text().strip() for d in directories}
+    if len(directories) < 2 or len(revisions) != 1 or not next(iter(revisions)):
+        raise ValueError("expected multiple runs with one control revision")
+    runs = [trial(d) for d in directories]
+    ids = [run[0] for run in runs]
+    _, signature, rows, _ = runs[0]
+    if len(set(ids)) != len(ids) or any(
+            sig != signature or gaps.keys() != rows.keys() for _, sig, gaps, _ in runs):
+        raise ValueError("expected distinct runs with identical workloads and oracles")
+    print(f"Control {revisions.pop()} rebuilt on each host. Columns show control "
+          "minus Blood in milliseconds. Positive values and ties count as losses. "
+          "Rows with no losses are omitted. Counts use unrounded times.\n")
+    losses = []
+    for key in rows:
+        gaps = [data[key][0] - data[key][1] for _, _, data, _ in runs]
+        count = sum(gap >= 0 for gap in gaps)
+        if count:
+            losses.append([*key, count, *(f"{gap * 1000:.6f}" for gap in gaps)])
+    losses.sort(key=lambda row: -row[5])
+    table(["Matrix", "Corpus", "Query", "Workers", "Tool", "Losses", *map(str, ids)],
+          losses, 5)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("previous", type=Path)
-    parser.add_argument("current", type=Path)
+    parser.add_argument("--controls", action="store_true")
+    parser.add_argument("directories", nargs="+", type=Path)
     args = parser.parse_args()
     try:
-        render(args.previous, args.current)
+        if args.controls:
+            controls(args.directories)
+        elif len(args.directories) == 2:
+            render(*args.directories)
+        else:
+            parser.error("expected previous and current runs")
     except (OSError, ValueError, TypeError, KeyError) as error:
         parser.error(str(error))
