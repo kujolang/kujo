@@ -6,7 +6,7 @@ use crate::ast::{DictElement, Expr, Pattern, Stmt};
 use crate::runtime_limits::DEFAULT_MAX_INTERPRETER_CALL_DEPTH as LIMIT;
 use std::sync::Arc;
 
-pub(super) fn prefix(interp: &Interpreter, func: &Value, rows: &[Value], out: &mut Vec<Value>) {
+pub(crate) fn prefix(interp: &Interpreter, func: &Value, rows: &[Value], out: &mut Vec<Value>) {
     let Value::Function(params, body, Some(owner)) = func else { return };
     let [param] = params.as_slice() else { return };
     if !matches!(rows.first(), Some(Value::Dict(_)))

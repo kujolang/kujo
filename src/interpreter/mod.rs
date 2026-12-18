@@ -41,7 +41,7 @@ mod nested_publication;
 mod nested_spill_proof;
 pub mod persistent_queue;
 pub mod promise;
-mod record_map;
+pub(crate) mod record_map;
 mod row_spill_proof;
 pub(crate) mod string_access;
 pub mod tasks;

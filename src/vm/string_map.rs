@@ -6,14 +6,29 @@ use crate::bytecode::MutationBinding;
 use crate::interpreter::native_functions::collections;
 
 pub(super) fn prefix(vm: &VM, func: &Value, rows: &[Value], out: &mut Vec<Value>) {
+    let _ = evaluate::<false>(vm, func, rows, out);
+}
+
+// Only the pure, bounded subset can write directly to private JSON. A miss
+// drops all bytes. No ordinary VM callback can run until speculation ends.
+pub(super) fn encode(vm: &VM, func: &Value, rows: &[Value]) -> Option<String> {
+    evaluate::<true>(vm, func, rows, &mut Vec::new())
+}
+
+fn evaluate<const JSON: bool>(
+    vm: &VM,
+    func: &Value,
+    rows: &[Value],
+    out: &mut Vec<Value>,
+) -> Option<String> {
     if !matches!(rows.first(), Some(Value::Str(_)))
         || vm.interpreter.task_cancellation.is_some()
         || measurement::is_enabled()
         || std::env::var_os("DEBUG_VM").is_some()
     {
-        return;
+        return None;
     }
-    let Value::BytecodeFunction { chunk, captured, .. } = func else { return };
+    let Value::BytecodeFunction { chunk, captured, .. } = func else { return None };
     if !captured.is_empty()
         || chunk.lexical_self.is_some()
         || chunk.is_async
@@ -22,16 +37,19 @@ pub(super) fn prefix(vm: &VM, func: &Value, rows: &[Value], out: &mut Vec<Value>
         || chunk.instructions.len() > 512
         || chunk.call_metadata().has_try
     {
-        return;
+        return None;
     }
-    let [(Some(param), false)] = chunk.parameter_bindings() else { return };
-    let Some(mut plan) = Plan::new(chunk) else { return };
-    let Ok(_depth) = runtime_limits::CallbackBridgeGuard::enter() else { return };
-    for row in rows {
-        let Value::Str(row) = row else { break };
+    let [(Some(param), false)] = chunk.parameter_bindings() else { return None };
+    let Some(mut plan) = Plan::new(chunk) else { return None };
+    let _depth = runtime_limits::CallbackBridgeGuard::enter().ok()?;
+    if JSON {
+        plan.json.push(b'[');
+    }
+    for (i, row) in rows.iter().enumerate() {
+        let Value::Str(row) = row else { return None };
         // Only local values and pure builtins are used while holding the
         // snapshot lock. Do not retain a guard across rows or during fallback.
-        let Ok(env) = vm.globals.try_lock() else { break };
+        let env = vm.globals.try_lock().ok()?;
         if env.has_live_capture()
             || plan.names.iter().any(|n| env.contains_binding(n))
             || plan
@@ -39,10 +57,21 @@ pub(super) fn prefix(vm: &VM, func: &Value, rows: &[Value], out: &mut Vec<Value>
                 .iter()
                 .any(|n| !env.module_native_is_unshadowed(n) && env.contains_binding(n))
         {
-            break;
+            return None;
         }
-        let Some(result) = plan.run(*param, row) else { break };
-        out.push(result);
+        if JSON && i != 0 {
+            plan.json.push(b',');
+        }
+        let result = plan.run::<JSON>(*param, row)?;
+        if !JSON {
+            out.push(result);
+        }
+    }
+    if JSON {
+        plan.json.push(b']');
+        String::from_utf8(plan.json).ok()
+    } else {
+        None
     }
 }
 
@@ -91,6 +120,8 @@ struct Plan<'a> {
     locals: Vec<Slot<'a>>,
     stack: Vec<Slot<'a>>,
     cache: [Option<Arc<String>>; 64],
+    json: Vec<u8>,
+    layout: Option<(&'a [Arc<str>], Vec<Vec<u8>>)>,
     parts: Vec<(&'a str, &'a str, &'a str)>,
 }
 
@@ -166,10 +197,12 @@ impl<'a> Plan<'a> {
             stack: Vec::with_capacity(12),
             cache: std::array::from_fn(|_| None),
             parts: Vec::new(),
+            json: Vec::new(),
+            layout: None,
         })
     }
 
-    fn run(&mut self, param: usize, row: &'a str) -> Option<Value> {
+    fn run<const JSON: bool>(&mut self, param: usize, row: &'a str) -> Option<Value> {
         use OpCode::*;
         let c = self.chunk;
         let code = &c.instructions;
@@ -178,6 +211,7 @@ impl<'a> Plan<'a> {
         let parts = &mut self.parts;
         parts.clear();
         let mut output = None;
+        let mut emitted = 0;
         let mut record = None;
         locals.fill(Slot::Empty);
         *locals.get_mut(param)? = Slot::Text(row);
@@ -239,10 +273,14 @@ impl<'a> Plan<'a> {
                         };
                         let dest = locals.get_mut(slot)?;
                         let values: &mut Vec<Value> = output.as_mut()?;
-                        if !matches!(*dest,Slot::Output(n) if n == len && len == values.len()) {
+                        if !matches!(*dest,Slot::Output(n) if n == len && len == emitted) {
                             return None;
                         }
-                        values.push(record.take()?);
+                        let item = record.take()?;
+                        if !JSON {
+                            values.push(item);
+                        }
+                        emitted += 1;
                         *dest = Slot::Output(len + 1);
                         ip = *end;
                         continue;
@@ -294,19 +332,61 @@ impl<'a> Plan<'a> {
                     stack.push(value);
                 }
                 MakeArray(0) if output.is_none() => {
+                    if JSON {
+                        self.json.push(b'[');
+                    }
                     output = Some(Vec::new());
                     stack.push(Slot::Output(0));
                 }
                 MakeDictWithKeys(keys) if record.is_none() => {
                     let base = stack.len().checked_sub(keys.len())?;
-                    let values = stack[base..]
-                        .iter()
-                        .copied()
-                        .map(|v| v.scalar(&mut self.cache))
-                        .collect::<Option<Vec<_>>>()?;
+                    if JSON {
+                        // Exactly one accumulator and an immediate append are
+                        // required. Never publish a discarded or stale record.
+                        if output.is_none() || keys.is_empty() || keys.len() > 16 {
+                            return None;
+                        }
+                        if self.layout.is_none() {
+                            if !keys.windows(2).all(|p| p[0] < p[1]) {
+                                return None;
+                            }
+                            let mut prefixes = Vec::with_capacity(keys.len());
+                            for (i, key) in keys.iter().enumerate() {
+                                let mut bytes = vec![if i == 0 { b'{' } else { b',' }];
+                                serde_json::to_writer(&mut bytes, key.as_ref()).ok()?;
+                                bytes.push(b':');
+                                prefixes.push(bytes);
+                            }
+                            self.layout = Some((keys.as_slice(), prefixes));
+                        }
+                        let (expected, prefixes) = self.layout.as_ref()?;
+                        if !std::ptr::eq(*expected, keys.as_slice()) {
+                            return None;
+                        }
+                        if emitted != 0 {
+                            self.json.push(b',');
+                        }
+                        for (prefix, field) in prefixes.iter().zip(&stack[base..]) {
+                            self.json.extend_from_slice(prefix);
+                            match field {
+                                Slot::Text(v) => serde_json::to_writer(&mut self.json, v).ok()?,
+                                Slot::Int(v) => serde_json::to_writer(&mut self.json, v).ok()?,
+                                Slot::Bool(v) => serde_json::to_writer(&mut self.json, v).ok()?,
+                                _ => return None,
+                            }
+                        }
+                        self.json.push(b'}');
+                        record = Some(Value::Null);
+                    } else {
+                        let values = stack[base..]
+                            .iter()
+                            .copied()
+                            .map(|v| v.scalar(&mut self.cache))
+                            .collect::<Option<Vec<_>>>()?;
+                        record =
+                            Some(Value::FixedDict { keys: keys.clone(), values: Arc::new(values) });
+                    }
                     stack.truncate(base);
-                    record =
-                        Some(Value::FixedDict { keys: keys.clone(), values: Arc::new(values) });
                     stack.push(Slot::Record);
                 }
                 IndexGet | IndexGetInPlace(_) => {
@@ -355,11 +435,20 @@ impl<'a> Plan<'a> {
                     stack.pop()?;
                 }
                 Return => {
+                    if JSON {
+                        if !matches!(stack.pop()?,Slot::Output(n) if n == emitted)
+                            || record.is_some()
+                        {
+                            return None;
+                        }
+                        self.json.push(b']');
+                        return Some(Value::Null);
+                    }
                     return match stack.pop()? {
                         Slot::Output(n) => output.filter(|v| v.len() == n).map(Value::array),
                         Slot::Record => record,
                         other => other.scalar(&mut self.cache),
-                    }
+                    };
                 }
                 _ => return None,
             }
@@ -426,6 +515,25 @@ mod tests {
         let Value::BytecodeFunction { chunk, .. } = &f else { panic!() };
         assert_eq!(out.len(), 2, "{:?}", chunk.instructions);
         let actual = crate::builtins::to_json(&Value::array(out)).unwrap();
+        assert_eq!(encode(&vm, &f, &inputs[..2]).as_deref(), Some(actual.as_str()));
+        assert!(encode(&vm, &f, &inputs).is_none());
+        let mut script = VM::new();
+        script.chunk.instructions = vec![OpCode::LoadVar("to_json".into()), OpCode::Call(1)];
+        let args = [Value::array(vec![inputs[0].clone(); 32]), f.clone()];
+        let Some(Value::Str(json)) = script.try_map_json(&args) else {
+            panic!("expected pure fusion")
+        };
+        let expected = crate::builtins::parse_json(&actual).unwrap();
+        let Value::Array(expected) = expected else { panic!() };
+        assert_eq!(
+            json.as_str(),
+            crate::builtins::to_json(&Value::array(vec![expected[0].clone(); 32])).unwrap()
+        );
+        assert_eq!(script.ip, 2);
+        script.ip = 0;
+        script.globals.lock().unwrap().define("to_json".into(), Value::Int(1));
+        assert!(script.try_map_json(&args).is_none());
+        assert_eq!(script.ip, 0);
         assert_eq!(
             actual,
             r#"[[{"key":"a","value":"b=c"},{"key":"🌱","value":"4"}],[{"key":"default","value":"solo"}]]"#

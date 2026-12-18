@@ -5014,7 +5014,13 @@ impl VM {
                                 self.throw_runtime_value(Value::Error(error))?;
                             }
                         }
-                        Value::NativeFunction(_) => {
+                        Value::NativeFunction(name) => {
+                            if name == "map" {
+                                if let Some(value) = self.try_map_json(&args) {
+                                    self.stack.push(value);
+                                    continue;
+                                }
+                            }
                             match self.call_native_function_vm(function.clone(), args) {
                                 Ok(result) => self.stack.push(result),
                                 Err(err) => {
@@ -8413,6 +8419,66 @@ impl VM {
         } else {
             Err("Expected NativeFunction".to_string())
         }
+    }
+
+    // At script scope a pure map consumed immediately by the standard JSON
+    // encoder can avoid keeping an entire second object graph alive. Commit
+    // only after every row and the final global lookup have been checked.
+    fn try_map_json(&mut self, args: &[Value]) -> Option<Value> {
+        let [Value::Array(rows), func] = args else { return None };
+        let [OpCode::LoadVar(name) | OpCode::LoadGlobal(name), OpCode::Call(1), ..] =
+            self.chunk.instructions.get(self.ip..)?
+        else {
+            return None;
+        };
+        if name != "to_json"
+            || !self.call_frames.is_empty()
+            || rows.len() < 32
+            || self.interpreter.task_cancellation.is_some()
+            || measurement::is_enabled()
+            || std::env::var_os("DEBUG_VM").is_some()
+            || !Interpreter::native_function_capabilities("map").is_empty()
+            || !Interpreter::native_function_capabilities("to_json").is_empty()
+            || !Interpreter::is_builtin_name("to_json")
+        {
+            return None;
+        }
+        let visible = || {
+            let env = self.globals.try_lock().ok()?;
+            (!env.has_live_capture() && !env.contains_binding("to_json")).then_some(())
+        };
+        visible()?;
+        let encoded = match func {
+            Value::BytecodeFunction { .. } => string_map::encode(self, func, rows)?,
+            Value::Function(..) => {
+                // Use the same read-only proof as ordinary map. A call that
+                // would enter user code leaves the entire operation to the VM.
+                let mut buf = String::from("[");
+                for chunk in rows.chunks(256) {
+                    let mut mapped = Vec::with_capacity(chunk.len());
+                    crate::interpreter::record_map::prefix(
+                        &self.interpreter,
+                        func,
+                        chunk,
+                        &mut mapped,
+                    );
+                    if mapped.len() != chunk.len() {
+                        return None;
+                    }
+                    let part = crate::builtins::to_json(&Value::array(mapped)).ok()?;
+                    if buf.len() > 1 {
+                        buf.push(',');
+                    }
+                    buf.push_str(part.strip_prefix('[')?.strip_suffix(']')?);
+                }
+                buf.push(']');
+                buf
+            }
+            _ => return None,
+        };
+        visible()?;
+        self.ip += 2;
+        Some(Value::str(encoded))
     }
 
     /// Handle higher-order array functions that receive bytecode closures
