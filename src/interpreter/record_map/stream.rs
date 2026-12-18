@@ -269,7 +269,8 @@ fn truth(v: Cell<'_>) -> Option<bool> {
 struct Batch<'a> {
     input_bytes: usize,
     code: Vec<Step<'a>>,
-    columns: Vec<(Option<Term<'a>>, Vec<u8>)>,
+    columns: Vec<(Term<'a>, Vec<u8>)>,
+    suffix: Vec<u8>,
 }
 impl<'de> Visitor<'de> for Batch<'de> {
     type Value = String;
@@ -295,22 +296,20 @@ impl<'de> Visitor<'de> for Batch<'de> {
             if buf.len() > 1 {
                 buf.push(b',');
             }
-            buf.push(b'{');
-            for (i, (e, key)) in self.columns.iter().enumerate() {
-                if i != 0 {
-                    buf.push(b',');
-                }
-                buf.extend_from_slice(key);
-                let Some(e) = e else { continue };
-                match frame.expr(e).ok_or_else(miss)? {
-                    Cell::Text(v) => serde_json::to_writer(&mut buf, v),
-                    Cell::Number(v) => serde_json::to_writer(&mut buf, &v),
-                    Cell::Bool(v) => serde_json::to_writer(&mut buf, &v),
+            for (expr, prefix) in &self.columns {
+                buf.extend_from_slice(prefix);
+                match frame.expr(expr).ok_or_else(miss)? {
+                    Cell::Text(v) => {
+                        serde_json::to_writer(&mut buf, v).map_err(S::Error::custom)?
+                    }
+                    Cell::Number(v) => {
+                        buf.extend_from_slice(itoa::Buffer::new().format(v).as_bytes())
+                    }
+                    Cell::Bool(v) => buf.extend_from_slice(if v { b"true" } else { b"false" }),
                     _ => return Err(miss()),
                 }
-                .map_err(S::Error::custom)?;
             }
-            buf.push(b'}');
+            buf.extend_from_slice(&self.suffix);
         }
         buf.push(b']');
         String::from_utf8(buf).map_err(S::Error::custom)
@@ -367,11 +366,21 @@ pub(crate) fn project(interp: &Interpreter, func: &Value, input: &str) -> Option
     }
     let mut scope = Scope { names: vec![param], env: &env, lexical: body.lexical_name.as_deref() };
     let code = scope.block(prefix, 0);
-    let columns = columns
-        .into_iter()
-        .map(|(_, expr, bytes)| (expr.map(|e| scope.term(e, 0)), bytes))
-        .collect();
-    let batch = Batch { input_bytes: input.len(), code, columns };
+    // Fold punctuation and adjacent constant columns into a single copy
+    // before each dynamic value. An empty result still emits both braces.
+    let mut suffix = vec![b'{'];
+    let mut dynamic = Vec::with_capacity(columns.len());
+    for (i, (_, expr, bytes)) in columns.into_iter().enumerate() {
+        if i != 0 {
+            suffix.push(b',');
+        }
+        suffix.extend_from_slice(&bytes);
+        if let Some(e) = expr {
+            dynamic.push((scope.term(e, 0), std::mem::take(&mut suffix)));
+        }
+    }
+    suffix.push(b'}');
+    let batch = Batch { input_bytes: input.len(), code, columns: dynamic, suffix };
     let mut de = serde_json::Deserializer::from_str(input);
     let out = de.deserialize_seq(batch).ok()?;
     de.end().ok()?;
@@ -396,6 +405,24 @@ mod tests {
             Some(Arc::new(Mutex::new(env))),
         )
     }
+    #[test]
+    fn direct_decode_columns_keep_sorted_constants_and_dynamic_values() {
+        let interp = Interpreter::new();
+        for (body, expected) in [
+            (r#"return {}"#, r#"[{},{}]"#),
+            (r#"return {"b":"β","a":"a"}"#, r#"[{"a":"a","b":"β"},{"a":"a","b":"β"}]"#),
+            (
+                r#"return {"z":"end","b":row["b"],"a":"start"}"#,
+                r#"[{"a":"start","b":-2,"z":"end"},{"a":"start","b":true,"z":"end"}]"#,
+            ),
+        ] {
+            assert_eq!(
+                project(&interp, &callback(body), r#"[{"b":-2},{"b":true}]"#).as_deref(),
+                Some(expected)
+            );
+        }
+    }
+
     #[test]
     fn direct_decode_small_maps_and_nested_spills() {
         let f = callback(r#"return {"n":len(row),"size":len(row["x"])}"#);
