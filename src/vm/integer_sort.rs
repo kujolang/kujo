@@ -1,5 +1,7 @@
 //! Terminal integer array operations. Never allocate a histogram proportional
 //! to an untrusted numeric range, and preserve every duplicate.
+use std::sync::Arc;
+
 fn histogram(values: &[i64]) -> Option<(i64, Vec<u32>)> {
     if values.len() >= 256 {
         let (mut lo, mut hi) = (i64::MAX, i64::MIN);
@@ -64,18 +66,20 @@ fn short_integers(input: &[u8]) -> Option<Vec<i64>> {
 // power-of-two ring avoids a separate min/max pass. Its indices are unique
 // within the observed interval only when max - min < capacity. Never emit
 // anything until the entire interval and every separator have been checked.
-fn fixed_width(text: &[u8]) -> Option<String> {
+fn fixed_width(source: &mut Arc<String>) -> Option<String> {
+    let text = source.as_bytes();
     if text.len() < 4096 {
         return None;
     }
     let body = text.strip_prefix(b"[")?.strip_suffix(b"]")?;
     let width = body.get(..9)?.iter().position(|&b| b == b',')?;
+    let spaced = body[width + 1] == b' ';
     macro_rules! scan {
         ($w:literal) => {
-            if body[width + 1] == b' ' {
-                count_column::<$w, { $w + 2 }>(body)
+            if spaced {
+                count_column::<$w, { $w + 2 }>(source)
             } else {
-                count_column::<$w, { $w + 1 }>(body)
+                count_column::<$w, { $w + 1 }>(source)
             }
         };
     }
@@ -90,7 +94,28 @@ fn fixed_width(text: &[u8]) -> Option<String> {
     }
 }
 
-fn count_column<const W: usize, const STRIDE: usize>(body: &[u8]) -> Option<String> {
+// Pad with ASCII zeroes, check all eight digit lanes and combine adjacent
+// pairs, then groups of four. Explicit little-endian loads keep byte order
+// independent of the host. Non-ASCII input must fail before lane arithmetic.
+#[inline]
+fn decimal<const W: usize>(digits: &[u8]) -> Option<usize> {
+    if digits[0] == b'0' {
+        return None;
+    }
+    let mut padded = [b'0'; 8];
+    padded[8 - W..].copy_from_slice(digits);
+    let word = u64::from_le_bytes(padded);
+    let d = word.wrapping_sub(0x3030_3030_3030_3030);
+    if (word | d | word.wrapping_add(0x4646_4646_4646_4646)) & 0x8080_8080_8080_8080 != 0 {
+        return None;
+    }
+    let pairs = (d * 10 + (d >> 8)) & 0x00ff_00ff_00ff_00ff;
+    let quads = (pairs * 100 + (pairs >> 16)) & 0x0000_ffff_0000_ffff;
+    Some(((quads as u32) * 10000 + (quads >> 32) as u32) as usize)
+}
+
+fn count_column<const W: usize, const STRIDE: usize>(source: &mut Arc<String>) -> Option<String> {
+    let body = &source.as_bytes()[1..source.len() - 1];
     let chunks = body.chunks_exact(STRIDE);
     let last = chunks.remainder();
     if last.len() != W {
@@ -104,43 +129,58 @@ fn count_column<const W: usize, const STRIDE: usize>(body: &[u8]) -> Option<Stri
     let mut counts = vec![0u8; cap];
     let mut lo = usize::MAX;
     let mut hi = 0;
-    for chunk in chunks.chain(std::iter::once(last)) {
-        if chunk.len() == STRIDE && (chunk[W] != b',' || (STRIDE == W + 2 && chunk[W + 1] != b' '))
-        {
+    for chunk in chunks {
+        if chunk[W] != b',' || (STRIDE == W + 2 && chunk[W + 1] != b' ') {
             return None;
         }
-        let digits = chunk.get(..W)?;
-        if digits[0] == b'0' {
-            return None;
-        }
-        let mut value = 0usize;
-        let mut invalid = false;
-        for &byte in digits {
-            let digit = byte.wrapping_sub(b'0');
-            invalid |= digit > 9;
-            value = value * 10 + digit as usize;
-        }
-        if invalid {
-            return None;
-        }
+        let value = decimal::<W>(&chunk[..W])?;
         lo = lo.min(value);
         hi = hi.max(value);
         let slot = &mut counts[value & mask];
         *slot = slot.checked_add(1)?;
     }
+    let value = decimal::<W>(last)?;
+    lo = lo.min(value);
+    hi = hi.max(value);
+    let slot = &mut counts[value & mask];
+    *slot = slot.checked_add(1)?;
     if hi - lo >= cap {
         return None;
     }
-    let mut out = Vec::with_capacity(n * (W + 1) + 1);
+    // Validation is complete. Only consume a uniquely owned terminal
+    // argument. Aliased strings and all failed probes remain untouched.
+    let mut out = match Arc::get_mut(source) {
+        Some(input) => std::mem::take(input).into_bytes(),
+        None => Vec::with_capacity(n * (W + 1) + 1),
+    };
+    out.clear();
     out.push(b'[');
     let mut token = [b','; 9];
     token[..W].copy_from_slice(itoa::Buffer::new().format(lo).as_bytes());
-    for value in lo..=hi {
-        for _ in 0..counts[value & mask] {
-            out.extend_from_slice(&token[..W + 1]);
-        }
-        // Consecutive table entries differ by one, even across empty slots.
-        for digit in token[..W].iter_mut().rev() {
+    let mut value = lo;
+    while value <= hi {
+        let offset = value & mask;
+        // In a complete decimal decade only the last digit changes. Test
+        // the actual counts before writing, including near the ring wrap.
+        let decade = token[W - 1] == b'0'
+            && hi - value >= 9
+            && counts.get(offset..offset + 10) == Some(&[1u8; 10][..]);
+        let carry = if decade {
+            for digit in b'0'..=b'9' {
+                token[W - 1] = digit;
+                out.extend_from_slice(&token[..W + 1]);
+            }
+            token[W - 1] = b'0';
+            value += 10;
+            W - 1
+        } else {
+            for _ in 0..counts[offset] {
+                out.extend_from_slice(&token[..W + 1]);
+            }
+            value += 1;
+            W
+        };
+        for digit in token[..carry].iter_mut().rev() {
             if *digit < b'9' {
                 *digit += 1;
                 break;
@@ -149,11 +189,12 @@ fn count_column<const W: usize, const STRIDE: usize>(body: &[u8]) -> Option<Stri
         }
     }
     *out.last_mut()? = b']';
-    crate::runtime_limits::validated_text(out)
+    // Only decimal ASCII, commas and brackets have been appended.
+    Some(String::from_utf8(out).expect("decimal tokens are ASCII"))
 }
 
-pub(super) fn encode(text: &str) -> Option<String> {
-    if let Some(sorted) = fixed_width(text.as_bytes()) {
+pub(super) fn encode_argument(text: &mut Arc<String>) -> Option<String> {
+    if let Some(sorted) = fixed_width(text) {
         return Some(sorted);
     }
     let mut values =
@@ -188,6 +229,49 @@ pub(super) fn encode(text: &str) -> Option<String> {
 mod tests {
     use super::*;
 
+    fn encode(text: &str) -> Option<String> {
+        encode_argument(&mut Arc::new(text.to_owned()))
+    }
+
+    #[test]
+    fn packed_integer_sort_decimal_lanes_and_buffer_ownership() {
+        for i in 0..8 {
+            for b in 0..=255u8 {
+                let mut word = *b"98765432";
+                word[i] = b;
+                let expected = std::str::from_utf8(&word)
+                    .ok()
+                    .filter(|s| s.bytes().all(|v| v.is_ascii_digit()) && !s.starts_with('0'))
+                    .and_then(|s| s.parse::<usize>().ok());
+                assert_eq!(decimal::<8>(&word), expected, "{i} {b}");
+            }
+        }
+        for start in [9901, 10236, 10993, 99991, 100003, 9999981] {
+            let mut numbers: Vec<_> = (start..start + 1800).rev().collect();
+            numbers[42] = numbers[41];
+            let input = serde_json::to_string(&numbers).unwrap();
+            numbers.sort_unstable();
+            assert_eq!(encode(&input).unwrap(), serde_json::to_string(&numbers).unwrap());
+        }
+        let mut input = Arc::new(format!(
+            "[{}]",
+            (100000..102048).rev().map(|v| v.to_string()).collect::<Vec<_>>().join(", ")
+        ));
+        let alias = input.clone();
+        let sorted = encode_argument(&mut input).unwrap();
+        assert!(Arc::ptr_eq(&alias, &input));
+        assert!(alias.starts_with("[102047, "));
+        drop(alias);
+        let ptr = input.as_ptr();
+        let reused = encode_argument(&mut input).unwrap();
+        assert_eq!(ptr, reused.as_ptr());
+        assert_eq!(reused, sorted);
+        let mut malformed = Arc::new(sorted.replace("102047", "10204x"));
+        let original = malformed.as_str().to_owned();
+        assert!(encode_argument(&mut malformed).is_none());
+        assert_eq!(*malformed, original);
+    }
+
     #[test]
     fn packed_integer_sort_ring_checks_width_wrap_and_fallback() {
         for width in 3..=8 {
@@ -201,13 +285,13 @@ mod tests {
                 );
                 nums.sort_unstable();
                 assert_eq!(
-                    fixed_width(raw.as_bytes()).unwrap(),
+                    fixed_width(&mut Arc::new(raw.clone())).unwrap(),
                     serde_json::to_string(&nums).unwrap()
                 );
                 for pos in [1, raw.len() - 2, 1 + width as usize] {
                     let mut bad = raw.clone().into_bytes();
                     bad[pos] = b'x';
-                    assert!(fixed_width(&bad).is_none());
+                    assert!(fixed_width(&mut Arc::new(String::from_utf8(bad).unwrap())).is_none());
                 }
             }
         }
@@ -217,10 +301,10 @@ mod tests {
         );
         for wrong in ["00001", "-1000", "1e002", "11024"] {
             let s = raw.replacen("11023", wrong, 1);
-            assert!(fixed_width(s.as_bytes()).is_none());
+            assert!(fixed_width(&mut Arc::new(s)).is_none());
         }
         let repeats = format!("[{}]", vec!["3333"; 1200].join(","));
-        assert!(fixed_width(repeats.as_bytes()).is_none());
+        assert!(fixed_width(&mut Arc::new(repeats.clone())).is_none());
         assert_eq!(encode(&repeats).unwrap(), repeats);
     }
 

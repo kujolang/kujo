@@ -5019,7 +5019,8 @@ impl VM {
                         }
                         Value::NativeFunction(name) => {
                             if standalone_script && name == "parse_json" {
-                                if let Some((value, consumed)) = self.try_terminal_projection(&args)
+                                if let Some((value, consumed)) =
+                                    self.try_terminal_projection(&mut args)
                                 {
                                     // The final print still uses normal dispatch.
                                     self.stack.push(value);
@@ -8436,7 +8437,7 @@ impl VM {
     // A one-shot CLI script may consume a fresh, unobserved binding directly.
     // Match the entire remaining program. Embedders, shared globals, shadowed
     // calls and scripts with any later use retain the regular decoded array.
-    fn try_terminal_projection(&self, args: &[Value]) -> Option<(Value, usize)> {
+    fn try_terminal_projection(&self, args: &mut [Value]) -> Option<(Value, usize)> {
         use OpCode::*;
         let [Value::Str(text)] = args else { return None };
         if !self.disposable_cli
@@ -8497,7 +8498,7 @@ impl VM {
         };
         drop(env);
         let encoded = match f {
-            None => integer_sort::encode(text)?,
+            None => integer_sort::encode_argument(text)?,
             Some(f @ Value::BytecodeFunction { .. }) => {
                 string_map::encode_strings(self, &f, text, dest)?
             }
@@ -11133,21 +11134,21 @@ mod tests {
         vm.chunk = compile_chunk(src);
         vm.ip =
             vm.chunk.instructions.iter().position(|op| matches!(op, OpCode::Call(1))).unwrap() + 1;
-        let args = [Value::str(format!("[{}]", vec![r#"{"n":12}"#; 160].join(",")))];
-        assert!(vm.try_terminal_projection(&args).is_none());
+        let mut args = [Value::str(format!("[{}]", vec![r#"{"n":12}"#; 160].join(",")))];
+        assert!(vm.try_terminal_projection(&mut args).is_none());
         vm.disposable_cli = true;
-        let Some((Value::Str(s), 8)) = vm.try_terminal_projection(&args) else {
+        let Some((Value::Str(s), 8)) = vm.try_terminal_projection(&mut args) else {
             panic!("{:?}", vm.chunk.instructions)
         };
         assert_eq!(s.as_str(), format!("[{}]", vec![r#"{"v":12}"#; 160].join(",")));
         let shared = vm.globals.clone();
-        assert!(vm.try_terminal_projection(&args).is_none());
+        assert!(vm.try_terminal_projection(&mut args).is_none());
         drop(shared);
         vm.chunk = compile_chunk(&format!("{src}\nprint(records)"));
-        assert!(vm.try_terminal_projection(&args).is_none());
+        assert!(vm.try_terminal_projection(&mut args).is_none());
         vm.chunk = compile_chunk(src);
         vm.globals.lock().unwrap().define("print".into(), Value::Int(9));
-        assert!(vm.try_terminal_projection(&args).is_none());
+        assert!(vm.try_terminal_projection(&mut args).is_none());
     }
 
     #[test]
@@ -11159,7 +11160,7 @@ mod tests {
         vm.ip =
             vm.chunk.instructions.iter().position(|op| matches!(op, OpCode::Call(1))).unwrap() + 1;
         let probe = |s: &str| {
-            vm.try_terminal_projection(&[Value::str(format!("{}{}", " ".repeat(1024), s))])
+            vm.try_terminal_projection(&mut [Value::str(format!("{}{}", " ".repeat(1024), s))])
         };
         let Some((Value::Str(s), 7)) = probe("[9223372036854775807,-9223372036854775808,7,7]")
         else {
