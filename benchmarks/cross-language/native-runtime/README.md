@@ -114,3 +114,10 @@ kujo run "$suite/literals.kujo" > "$out/pool.kujo"
 
 The pool probe must print 12000. Compare `counters.bytecode_compile_wall_ns`
 separately from parsing and VM setup. Use fresh paths for repeated pairs.
+
+Run `kujo run "$suite/coverage.kujo" "$out/features.json"` after the feature
+matrix. The CI smoke check requires native entries for ten representative
+fixtures, direct recursion without a boundary per descendant, and no native
+entries under explicit VM execution. A positive entry count only proves that
+some function in the fixture ran natively. It does not prove that all its
+operations ran natively.

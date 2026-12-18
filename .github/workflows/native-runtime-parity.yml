@@ -1,0 +1,50 @@
+name: native-runtime-parity
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'src/jit.rs'
+      - 'src/jit/**'
+      - 'src/vm.rs'
+      - 'src/vm/**'
+      - 'src/compiler.rs'
+      - 'src/optimizer.rs'
+      - 'src/main.rs'
+      - 'benchmarks/cross-language/native-runtime/**'
+      - '.github/workflows/native-runtime-parity.yml'
+permissions:
+  contents: read
+jobs:
+  parity:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Numeric, recursion, argument and tiering contracts
+        run: >-
+          cargo test --locked --no-fail-fast --lib
+          --test automatic_tiering --test jit_integer_loops --test jit_scalar_recursion
+          --test jit_immediate_arguments --test recursive_local_restoration
+          --test imported_global_owner_contracts --test bytecode_call_profile
+          --test jit_argument_guards --test jit_callback_depth
+          --test task_jit_policy --test jit_error_propagation
+      - name: Checked benchmark smoke without timing assertions
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        shell: bash
+        run: |
+          set -eu
+          suite=benchmarks/cross-language/native-runtime
+          out=$(mktemp -d target/native-check.XXXXXX)
+          cli=target/debug/kujo
+          "$cli" run "$suite/run.kujo" --scheduler-no-timeout "$cli" "$GITHUB_SHA" "$cli" "$GITHUB_SHA" "$out" quick 1 1 auto
+          "$cli" run "$suite/compare.kujo" "$out/samples.json" test
+          "$cli" run "$suite/features.kujo" --scheduler-no-timeout "$cli" "$out" auto
+          "$cli" run "$suite/coverage.kujo" "$out/features.json"
