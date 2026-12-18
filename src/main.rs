@@ -1283,7 +1283,9 @@ fn parse_kujo_program(file: &Path) -> (String, String, Vec<ast::Stmt>) {
         Err(diagnostics) => report_lexer_diagnostics_and_exit(&filename, &diagnostics),
     };
     let mut parser = parser::Parser::new(tokens);
-    let parse_output = parser.parse_with_diagnostics();
+    // The CLI consumes statements and diagnostics, not the editor span index.
+    // Diagnostic locations are still produced directly by the parser.
+    let parse_output = parser.parse_without_ast_spans();
     if !parse_output.diagnostics.is_empty() {
         report_parser_diagnostics_and_exit(&filename, &parse_output.diagnostics);
     }
@@ -1447,18 +1449,9 @@ fn run_script(args: RunCommandArgs) {
     apply_untrusted_network_destination_policy_defaults(&capabilities);
     let capability_policy = build_runtime_capability_policy(&capabilities);
 
-    // Store script arguments in environment for args() function to retrieve
-    // We need to prepend the script filename so the filtering logic works correctly
+    // The parser already stripped the executable, command and file.
     if !script_args.is_empty() {
-        // Create a modified args list: [script_name, ...script_args]
-        let mut full_args: Vec<String> = std::env::args().take(3).collect(); // kujo, run, script_name
-        full_args.extend(script_args);
-
-        // Clear current args and set new ones
-        // Note: This is a workaround since we can't directly modify env::args()
-        // Instead, we'll pass these to the interpreter through the environment
-        std::env::set_var("KUJO_SCRIPT_ARGS", full_args[3..].join("\x1f"));
-        // Use unit separator
+        std::env::set_var("KUJO_SCRIPT_ARGS", script_args.join("\x1f"));
     }
 
     let source_parse_started = std::time::Instant::now();
