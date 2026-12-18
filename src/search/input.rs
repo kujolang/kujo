@@ -63,9 +63,18 @@ impl CliBuffers {
     fn window(&mut self, size: usize) -> (&mut [u8], &mut Vec<u8>) {
         // Keep bulk positioned reads aligned at both ends of the copy.
         // This is an optimization only, independent of the OS page size.
-        // Align the reused small-file window to a cache line as well.
-        // The anchor probe can then start with a full vector on every file.
-        let alignment = if size > BUFFER_CAPACITY + BOM_PROBE { 4096 } else { 64 };
+        let alignment = if size > BUFFER_CAPACITY + BOM_PROBE { 4096 } else { 1 };
+        self.aligned_window(size, alignment)
+    }
+
+    #[cfg(unix)]
+    fn directory_window(&mut self) -> (&mut [u8], &mut Vec<u8>) {
+        // The worker reuses this window across siblings. Align vector probes
+        // without adding padding to one-off explicit files or streams.
+        self.aligned_window(BUFFER_CAPACITY + BOM_PROBE, 64)
+    }
+
+    fn aligned_window(&mut self, size: usize, alignment: usize) -> (&mut [u8], &mut Vec<u8>) {
         let required = size + (alignment - 1);
         if self.scan_output.len() < required {
             self.scan_output = vec![0; required];
@@ -152,7 +161,7 @@ pub(super) fn with_cli_reader<T>(
 pub(super) fn scan_regular_file<T>(mut file: File, scan: impl CliScan<T>) -> io::Result<T> {
     CLI_BUFFERS.with(|buffers| {
         let mut buffers = buffers.borrow_mut();
-        let (scan_output, decoder_input) = buffers.window(BUFFER_CAPACITY + BOM_PROBE);
+        let (scan_output, decoder_input) = buffers.directory_window();
         let count = match read_file(&file, scan_output) {
             Ok(count) => count,
             Err(error) if termination_status().is_some() => return Err(error),
@@ -855,17 +864,11 @@ fn system_decoder(program: &str) -> bool {
 #[cfg(unix)]
 fn system_decoder_on_path(program: &str, path: &OsStr) -> bool {
     use rustix::fs::{access, Access};
-    use std::os::unix::ffi::OsStrExt;
 
-    // Unix PATH components are raw bytes. Empty entries still mean the
-    // current directory. Reuse storage while looking for the first helper.
-    let mut candidate = std::path::PathBuf::new();
-    for part in path.as_bytes().split(|&byte| byte == b':') {
-        let directory = Path::new(OsStr::from_bytes(part));
-        candidate.clear();
-        candidate.push(directory);
-        candidate.push(program);
-        if access(&candidate, Access::EXEC_OK).is_ok() && candidate.is_file() {
+    // A caller's custom executable takes precedence over the system codec.
+    for directory in std::env::split_paths(path) {
+        let candidate = directory.join(program);
+        if candidate.is_file() && access(&candidate, Access::EXEC_OK).is_ok() {
             if directory == Path::new("/usr/bin") || directory == Path::new("/bin") {
                 return true;
             }
@@ -1692,14 +1695,15 @@ mod tests {
         let ordinary = BUFFER_CAPACITY + BOM_PROBE;
         let bulk = BULK_CAPACITY + BOM_PROBE;
         assert_eq!(buffers.window(ordinary).0.len(), ordinary);
-        assert_eq!(buffers.window(ordinary).0.as_ptr().align_offset(64), 0);
+        assert_eq!(buffers.directory_window().0.as_ptr().align_offset(64), 0);
         assert_eq!(buffers.scan_output.len(), ordinary + 63);
+        assert_eq!(buffers.directory_window().0.len(), ordinary);
         let (window, _) = buffers.window(bulk);
         assert_eq!(window.len(), bulk);
         let ptr = window.as_ptr();
         assert_eq!(ptr.align_offset(4096), 0);
         assert_eq!(buffers.window(ordinary).0.len(), ordinary);
-        assert_eq!(buffers.window(ordinary).0.as_ptr().align_offset(64), 0);
+        assert_eq!(buffers.directory_window().0.as_ptr().align_offset(64), 0);
         assert_eq!(buffers.window(bulk).0.as_ptr(), ptr);
     }
 
