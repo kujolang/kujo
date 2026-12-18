@@ -967,6 +967,20 @@ impl<'a> Plan<'a> {
                     emitted += 1;
                     *locals.get_mut(src)? = Slot::Output(emitted);
                     ip = end;
+                    // A conditional append can jump directly to its loop
+                    // increment. Keep both original entry points executable.
+                    if let Some(Jump(target)) = code.get(ip) {
+                        steps += 1;
+                        ip = *target;
+                    }
+                    if let Some(&Quick::Increment(slot, delta)) = self.quick.get(ip) {
+                        if let Some(JumpBack(target)) = code.get(ip + 5) {
+                            steps += 1;
+                            let Slot::Int(index) = locals.get_mut(slot)? else { return None };
+                            *index = index.checked_add(delta)?;
+                            ip = *target;
+                        }
+                    }
                     continue;
                 }
                 Quick::AppendFields(..) => {}
@@ -997,6 +1011,16 @@ impl<'a> Plan<'a> {
                         i = i.checked_add(1)?;
                     }
                     *locals.get_mut(index)? = Slot::Int(i);
+                    // The successor can be either the loop body or its exit.
+                    // Execute only the checked operation at the selected PC,
+                    // after publishing the final index and charging its step.
+                    if let Some(&Quick::Partition(id)) = self.quick.get(ip) {
+                        steps += 1;
+                        if steps > 2048 {
+                            return None;
+                        }
+                        ip = self.partitions.get(id)?.execute(locals)?;
+                    }
                     continue;
                 }
                 Quick::Next(a, b, d, end) => {
@@ -1449,6 +1473,20 @@ mod tests {
                 VM::new().execute(crate::compiler::Compiler::new().compile(&ast).unwrap()).unwrap();
             let Value::BytecodeFunction { chunk, .. } = &other else { panic!() };
             assert!(Plan::new(chunk).unwrap().partitions.is_empty());
+        }
+        // Include enough iterations to cross the speculative step limit.
+        // Both a nonempty body and an empty body must stop before publishing.
+        let long = [Value::str("k=v;".repeat(1100))];
+        assert!(encode(&vm, &f, &long).is_none());
+        for size in [1, 2, 17, 111] {
+            let rows = [Value::str(" ; k=x=y; solo; ;;".repeat(size))];
+            let mut normal = Vec::new();
+            prefix(&vm, &f, &rows, &mut normal);
+            assert_eq!(normal.len(), 1);
+            assert_eq!(
+                encode(&vm, &f, &rows).unwrap(),
+                crate::builtins::to_json(&Value::array(normal)).unwrap()
+            );
         }
         let blank_rows = vec![Value::str(" ; ; ;".into()), Value::str(";;x=y; ; ;z=q;;".into())];
         assert_eq!(
