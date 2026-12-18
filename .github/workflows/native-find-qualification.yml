@@ -175,7 +175,7 @@ jobs:
                       flags = "".join(fields[6:-1])
                       assert not ("W" in flags and "E" in flags), (binary, line)
                       loads.append((start, start + int(fields[5], 16), flags))
-              expected = {"constants": "R", "entry": "RE"}
+              expected = {"constants": "R", "entry": "RE", "adapters": "RE"}
               if binary == "deferred-runtime":
                   expected["runtime"] = "R"
               for name, mode in expected.items():

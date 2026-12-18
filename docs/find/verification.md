@@ -2956,3 +2956,14 @@ rediscovers the final component for each rule set on each file.
 Compute relative offsets at directory entry. Preserve rule order,
 root spelling, nested rule scopes and arbitrary bytes. Test against
 the ordinary path matcher, the existing fd parity suite and 71eefa73.
+
+### Native entry adapters v1
+
+The 71eefa73 launcher groups whole modules with the search entry.
+Its map includes non-streaming traversal, execution, error formatting
+and regex construction in that range. Place those functions alongside
+ordinary text and move process argument dispatch next to main.
+Require ordinary GNU Linux executables, the same baseline, matching
+output and a read-execute mapping for the moved code. Reduced link
+checks with GNU ld and LLD each moved 0x70aa bytes out of the initial
+entry group while preserving all paths in the generated walk.
