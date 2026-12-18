@@ -351,6 +351,32 @@ fn branch(code: &[OpCode], ip: &mut usize, stack: &mut Vec<Slot<'_>>, yes: bool)
     stack.push(Slot::Bool(yes));
 }
 
+// Check eight bytes at a time for ASCII controls, quotes or backslashes.
+// Borrowing between lanes can give a conservative match. Always delegate
+// escaping to serde_json if a block or its tail might require it.
+#[inline]
+fn append_text(buf: &mut Vec<u8>, s: &str) -> Option<()> {
+    let (blocks, tail) = s.as_bytes().as_chunks::<8>();
+    let escape = blocks.iter().any(|block| {
+        let x = u64::from_ne_bytes(*block);
+        let lt = |v: u64, n: u64| v.wrapping_sub(n) & !v;
+        let q = x ^ 0x2222_2222_2222_2222;
+        let slash = x ^ 0x5c5c_5c5c_5c5c_5c5c;
+        (lt(x, 0x2020_2020_2020_2020)
+            | lt(q, 0x0101_0101_0101_0101)
+            | lt(slash, 0x0101_0101_0101_0101))
+            & 0x8080_8080_8080_8080
+            != 0
+    }) || tail.iter().any(|b| matches!(*b, 0..=31 | b'"' | b'\\'));
+    if escape {
+        return serde_json::to_writer(buf, s).ok();
+    }
+    buf.push(b'"');
+    buf.extend_from_slice(s.as_bytes());
+    buf.push(b'"');
+    Some(())
+}
+
 type Layout<'a> = Option<(&'a [Arc<str>], Vec<Vec<u8>>)>;
 fn prefixes<'a, 'b>(layout: &'b mut Layout<'a>, keys: &'a [Arc<str>]) -> Option<&'b [Vec<u8>]> {
     if layout.is_none() {
@@ -624,7 +650,7 @@ impl<'a> Plan<'a> {
                         serde_json::to_writer(&mut self.json, x).ok()?;
                         self.json.extend_from_slice(&prefixes[1]);
                     }
-                    serde_json::to_writer(&mut self.json, y).ok()?;
+                    append_text(&mut self.json, y)?;
                     self.json.push(b'}');
                     emitted += 1;
                     *locals.get_mut(src)? = Slot::Output(emitted);
@@ -927,6 +953,20 @@ impl<'a> Plan<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn map_bridge_string_blocks_match_json_escaping() {
+        for pad in 0..16 {
+            for byte in 0..=127u8 {
+                for suffix in ["", "a🌱λ東京", "\\\n\""] {
+                    let text = format!("{}{}{}", "a".repeat(pad), char::from(byte), suffix);
+                    let mut bytes = Vec::new();
+                    append_text(&mut bytes, &text).unwrap();
+                    assert_eq!(bytes, serde_json::to_vec(&text).unwrap());
+                }
+            }
+        }
+    }
 
     #[test]
     fn map_bridge_borrowed_slices_keep_delimiters_and_fall_back_on_mismatch() {
