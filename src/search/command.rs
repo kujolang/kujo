@@ -2085,9 +2085,17 @@ fn write_numbered_run(
                     // The next number is wider. Let the scalar carry grow it.
                     break;
                 }
-                for row in template.chunks_exact_mut(width) {
-                    row[pos] += 1;
-                    row[pos + 1..end - 1].fill(b'0');
+                // Most groups change just the tens digit. Walk that
+                // column directly and only clear digits on a carry.
+                if pos == end - 2 {
+                    for digit in template[pos..].iter_mut().step_by(width) {
+                        *digit += 1;
+                    }
+                } else {
+                    for row in template.chunks_exact_mut(width) {
+                        row[pos] += 1;
+                        row[pos + 1..end - 1].fill(b'0');
+                    }
                 }
             }
             template.truncate(width);
