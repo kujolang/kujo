@@ -7057,17 +7057,25 @@ impl BytecodeTranslator {
                         result
                     }
                     _ => {
-                        let zero = builder.ins().icmp_imm(IntCC::Equal, right, 0);
-                        let min = builder.ins().icmp_imm(IntCC::Equal, left, i64::MIN);
-                        let minus_one = builder.ins().icmp_imm(IntCC::Equal, right, -1);
-                        let overflow = builder.ins().band(min, minus_one);
-                        let failed = builder.ins().bor(zero, overflow);
-                        let operation = if matches!(instruction, OpCode::Div) { 3 } else { 4 };
-                        // Guard before division: native traps cannot unwind VM handlers.
-                        self.guard_arithmetic(builder, failed, operation, left, right)?;
+                        let literal = self
+                            .last_int_constant
+                            .filter(|&(value, _)| value == right)
+                            .map(|(_, d)| d);
+                        // Exactly zero and MIN / -1 (also MIN % -1) can trap.
+                        // Keep both checks for a dynamic divisor.
+                        if matches!(literal, None | Some(0 | -1)) {
+                            let zero = builder.ins().icmp_imm(IntCC::Equal, right, 0);
+                            let min = builder.ins().icmp_imm(IntCC::Equal, left, i64::MIN);
+                            let minus_one = builder.ins().icmp_imm(IntCC::Equal, right, -1);
+                            let overflow = builder.ins().band(min, minus_one);
+                            let failed = builder.ins().bor(zero, overflow);
+                            let operation = if matches!(instruction, OpCode::Div) { 3 } else { 4 };
+                            // Guard before division: native traps cannot unwind VM handlers.
+                            self.guard_arithmetic(builder, failed, operation, left, right)?;
+                        }
                         let remainder = matches!(instruction, OpCode::Mod);
-                        match self.last_int_constant {
-                            Some((constant, d)) if constant == right && d != 0 => {
+                        match literal {
+                            Some(d) if d != 0 => {
                                 let folded = if remainder {
                                     self.translate_mersenne_remainder(builder, left, d)
                                 } else {
@@ -10051,6 +10059,7 @@ impl BytecodeTranslator {
         builder.seal_block(failure);
         builder.seal_block(success);
         builder.switch_to_block(failure);
+        builder.set_cold_block(failure);
         self.persist_local_slots(builder, true);
         let operation = builder.ins().iconst(types::I64, operation);
         let call =

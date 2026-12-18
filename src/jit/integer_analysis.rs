@@ -95,6 +95,13 @@ fn analyze_with(chunk: &BytecodeChunk, locals_at_entry: u64) -> Option<Vec<bool>
                 state.push(known)?;
                 known
             }
+            ReleaseDeadLocal(slot) => {
+                // The loaded operand remains live on the stack. Only the
+                // source slot is cleared by the existing ownership helper.
+                locals.get(slot)?;
+                state.locals &= !(1 << slot);
+                false
+            }
             StoreLocal(slot) | DefineLocal(slot) => {
                 locals.get(slot)?;
                 let bit = 1 << slot;
@@ -215,6 +222,28 @@ mod tests {
         for pc in [3, 5, 8, 10, 11, 15] {
             assert!(!mixed[pc], "backedge invalidates PC {pc}");
         }
+    }
+
+    #[test]
+    fn release_invalidates_only_the_source_slot() {
+        let mut chunk = BytecodeChunk::new();
+        chunk.local_names = vec!["input".into(), "copy".into()];
+        chunk.instructions = vec![
+            LoadLocal(0),
+            ReleaseDeadLocal(0),
+            DefineLocal(1),
+            Pop,
+            LoadLocal(0),
+            Pop,
+            LoadLocal(1),
+            Return,
+        ];
+        let facts = analyze_with(&chunk, 1).unwrap();
+        assert!(facts[0]);
+        assert!(!facts[4]);
+        assert!(facts[6]);
+        chunk.instructions[1] = ReleaseDeadLocal(63);
+        assert!(analyze_with(&chunk, 1).is_none());
     }
 
     #[test]

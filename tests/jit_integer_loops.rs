@@ -147,3 +147,39 @@ print(failures)
         }
     }
 }
+
+#[test]
+fn moving_an_input_into_the_first_local_preserves_loop_specialization() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("move.kujo");
+    std::fs::write(
+        &file,
+        r#"
+        func reduce(n, input) {
+            mut carry := input
+            mut i := 0
+            while i < n { carry = (carry * 7 + i) % 101 i += 1 }
+            return carry
+        }
+        print(reduce(35, 12))
+        print(reduce(0, 2.5))
+        print(reduce(35, -12))
+    "#,
+    )
+    .unwrap();
+    let run = |mode: &str| {
+        Command::new(env!("CARGO_BIN_EXE_kujo"))
+            .args(["run", mode])
+            .arg(&file)
+            .env("DEBUG_JIT", "1")
+            .output()
+            .unwrap()
+    };
+    let reference = run("--interpreter");
+    let native = run("--jit");
+    let trace = String::from_utf8_lossy(&native.stderr);
+    assert!(reference.status.success() && native.status.success(), "{trace}");
+    assert_eq!(reference.stdout, native.stdout);
+    assert!(trace.contains("ReleaseDeadLocal"), "{trace}");
+    assert!(trace.contains("guarded integer loop for reduce"), "{trace}");
+}
