@@ -2932,3 +2932,13 @@ while copying and trust it only on complete unambiguous listings.
 Preserve wide-directory, custom-name, non-ASCII, descriptor exhaustion
 and ignore precedence behavior. Require all output checks, both runtime
 suites and the unchanged ordinary release matrix against 71eefa73.
+
+### First streaming write v1
+
+Integrated eight-worker sorted source lost four times in the last five
+runs. Both tools pipe the same complete records through the same sorter.
+Measure the output change independently of marker staging, restoring
+the baseline walker for this trial. Give readers one early complete-record
+batch after 4 KiB, then use 64 KiB worker batches with the existing
+128 KiB backpressure limit. Check first-write visibility, contention,
+reader failure and output equivalence. Use the unchanged 71eefa73 control.

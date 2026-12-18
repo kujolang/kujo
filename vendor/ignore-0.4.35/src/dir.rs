@@ -379,35 +379,23 @@ impl Ignore {
     }
 
     #[cfg(target_os = "linux")]
-    pub(crate) fn listing_markers(&self) -> Option<IgnoreFilesFound> {
-        let unsupported = self.inner.custom_ignore_filenames.iter().any(|name| {
+    pub(crate) fn add_child_with_complete_names(
+        &self,
+        dir: &Path,
+        names: impl Iterator<Item = impl AsRef<OsStr>>,
+    ) -> (Ignore, Option<Error>) {
+        if self.inner.custom_ignore_filenames.iter().any(|name| {
             let bytes = name.as_encoded_bytes();
             !bytes.starts_with(b".")
                 || !bytes.is_ascii()
                 || bytes.contains(&b'/')
                 || bytes.iter().any(u8::is_ascii_uppercase)
-        });
-        (!unsupported).then(IgnoreFilesFound::default)
-    }
-
-    #[cfg(target_os = "linux")]
-    pub(crate) fn record_listing_name(&self, files: &mut Option<IgnoreFilesFound>, name: &OsStr) {
-        let Some(found) = files else { return };
-        let bytes = name.as_encoded_bytes();
-        // Case-folding filesystems can resolve differently spelled names.
-        if !bytes.is_ascii() || (bytes.starts_with(b".") && bytes.iter().any(u8::is_ascii_uppercase)) {
-            *files = None;
-        } else if bytes.starts_with(b".") {
-            self.record_ignore_file(found, name);
+        }) {
+            return self.add_child_with_possible_reuse(dir);
         }
-    }
-
-    #[cfg(target_os = "linux")]
-    pub(crate) fn add_child_with_markers(
-        &self,
-        dir: &Path,
-        files: IgnoreFilesFound,
-    ) -> (Ignore, Option<Error>) {
+        let files = self.collect_ignore_files(
+            names.filter(|name| name.as_ref().as_encoded_bytes().starts_with(b".")),
+        );
         if !files.has_ignore
             && !files.has_git_ignore
             && !files.has_git_dir
@@ -478,28 +466,32 @@ impl Ignore {
         &self,
         names: impl Iterator<Item = impl AsRef<OsStr>>,
     ) -> IgnoreFilesFound {
-        let mut files = IgnoreFilesFound::default();
+        let custom_ignore_filenames = &self.inner.custom_ignore_filenames;
+        let mut files = IgnoreFilesFound {
+            has_ignore: false,
+            has_git_ignore: false,
+            has_git_dir: false,
+            has_jj_dir: false,
+            custom_ignore_files: vec![],
+        };
         for name in names {
-            self.record_ignore_file(&mut files, name.as_ref());
-        }
-        files
-    }
-
-    fn record_ignore_file(&self, files: &mut IgnoreFilesFound, file_name: &OsStr) {
-        if file_name == OsStr::new(".ignore") {
-            files.has_ignore = true;
-        } else if file_name == OsStr::new(".gitignore") {
-            files.has_git_ignore = true;
-        } else if file_name == OsStr::new(".git") {
-            files.has_git_dir = true;
-        } else if file_name == OsStr::new(".jj") {
-            files.has_jj_dir = true;
-        }
-        for (i, name) in self.inner.custom_ignore_filenames.iter().enumerate() {
-            if file_name == name.as_os_str() {
-                files.custom_ignore_files.push(i);
+            let file_name = name.as_ref();
+            if file_name == OsStr::new(".ignore") {
+                files.has_ignore = true;
+            } else if file_name == OsStr::new(".gitignore") {
+                files.has_git_ignore = true;
+            } else if file_name == OsStr::new(".git") {
+                files.has_git_dir = true;
+            } else if file_name == OsStr::new(".jj") {
+                files.has_jj_dir = true;
+            }
+            for (i, name) in custom_ignore_filenames.iter().enumerate() {
+                if file_name == name.as_os_str() {
+                    files.custom_ignore_files.push(i);
+                }
             }
         }
+        files
     }
 
     fn add_child_path_with_found_ignore_files(
@@ -1075,8 +1067,8 @@ fn build_global_ignore(root: Option<&Path>, options: IgnoreOptions) -> Gitignore
 /// trying to stat each file individually. If a file is present, it's only then
 /// that we stat it for more information, instead of relying on the stat to
 /// determine its existence.
-#[derive(Debug, Default)]
-pub(crate) struct IgnoreFilesFound {
+#[derive(Debug)]
+struct IgnoreFilesFound {
     has_ignore: bool,
     has_git_ignore: bool,
     has_git_dir: bool,

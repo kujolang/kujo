@@ -2599,9 +2599,7 @@ impl<'s> Worker<'s> {
         let mut complete = false;
         let mut read_error = None;
         if let Some(cursor) = entries.as_mut() {
-            let mut markers = None;
             if !self.follow_links && self.stop.is_none() && work.ignore.has_any_ignore_rules() {
-                markers = work.ignore.listing_markers();
                 while prefix.len() < 128 && names.len() < 8192 {
                     if self.wake.is_stopped() {
                         return WalkState::Quit;
@@ -2612,9 +2610,6 @@ impl<'s> Worker<'s> {
                             if name == c"." || name == c".." {
                                 continue;
                             }
-                            work.ignore.record_listing_name(
-                                &mut markers, OsStr::from_bytes(name.to_bytes()),
-                            );
                             let start = names.len();
                             names.extend_from_slice(name.to_bytes_with_nul());
                             prefix.push((start..names.len(), entry.file_type(), entry.ino()));
@@ -2631,9 +2626,19 @@ impl<'s> Worker<'s> {
                     }
                 }
             }
-            // A partial listing cannot prove that a marker is absent.
-            let loaded = if let Some(files) = markers.filter(|_| complete) {
-                Some(work.ignore.add_child_with_markers(work.dent.path(), files))
+            // Case-folding filesystems can resolve a differently spelled
+            // name, so ambiguous directory entries require ordinary probes.
+            let loaded = if complete && prefix.iter().all(|(index, _, _)| {
+                let name = &names[index.start..index.end - 1];
+                name.is_ascii()
+                    && !(name.starts_with(b".") && name.iter().any(u8::is_ascii_uppercase))
+            }) {
+                Some(work.ignore.add_child_with_complete_names(
+                    work.dent.path(),
+                    prefix.iter().map(|(index, _, _)| {
+                        OsStr::from_bytes(&names[index.start..index.end - 1])
+                    }),
+                ))
             } else if self.follow_links {
                 Some(work.ignore.add_child(work.dent.path()))
             } else if work.ignore.has_any_ignore_rules() {
