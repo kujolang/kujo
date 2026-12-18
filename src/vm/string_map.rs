@@ -1480,13 +1480,11 @@ mod tests {
         assert!(encode(&vm, &f, &long).is_none());
         for size in [1, 2, 17, 111] {
             let rows = [Value::str(" ; k=x=y; solo; ;;".repeat(size))];
-            let mut normal = Vec::new();
-            prefix(&vm, &f, &rows, &mut normal);
-            assert_eq!(normal.len(), 1);
-            assert_eq!(
-                encode(&vm, &f, &rows).unwrap(),
-                crate::builtins::to_json(&Value::array(normal)).unwrap()
-            );
+            // A literal oracle stays independent of both instruction
+            // dispatch and the lower step budget of ordinary record creation.
+            let pair = r#"{"key":"k","value":"x=y"},{"key":"default","value":"solo"}"#;
+            let expected = format!("[[{}]]", vec![pair; size].join(","));
+            assert_eq!(encode(&vm, &f, &rows).unwrap(), expected);
         }
         let blank_rows = vec![Value::str(" ; ; ;".into()), Value::str(";;x=y; ; ;z=q;;".into())];
         assert_eq!(
