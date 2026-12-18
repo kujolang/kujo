@@ -63,10 +63,10 @@ Example install commands:
 
 ```bash
 # VS Code
-code --install-extension kujo-language-tools-0.1.1.vsix
+code --install-extension kujo-language-tools-0.1.2.vsix
 
 # Cursor (Codex-compatible fork)
-cursor --install-extension kujo-language-tools-0.1.1.vsix
+cursor --install-extension kujo-language-tools-0.1.2.vsix
 ```
 
 If your editor fork does not ship a CLI installer, install the same `.vsix` artifact from the Extensions UI.
