@@ -1,0 +1,131 @@
+# Every timed call consumes process inputs. No printing or clock reads in kernels.
+func arithmetic(n, seed) {
+    mut x := seed
+    mut i := 0
+    while i < n {
+        x = (x * 31 + i) % 1000003
+        i += 1
+    }
+    return x
+}
+
+func fib(n) {
+    if n < 2 { return n }
+    return fib(n - 1) + fib(n - 2)
+}
+
+func step(x, i) {
+    return (x * 13 + i) % 65521
+}
+
+func calls(n, seed) {
+    mut x := seed
+    mut i := 0
+    while i < n {
+        x = step(x, i)
+        i += 1
+    }
+    return x
+}
+
+func arrays(n, seed) {
+    mut values := [seed, 1, 2, 3, 4, 5, 6, 7]
+    mut i := 0
+    mut total := 0
+    while i < n {
+        let j := i % 8
+        values[j] = (values[j] + i) % 65521
+        total += values[j]
+        i += 1
+    }
+    return total
+}
+
+func dictionaries(n, seed) {
+    let keys := ["red", "green", "blue", "white"]
+    mut counts := {"red": seed, "green": 1, "blue": 2, "white": 3}
+    mut i := 0
+    mut total := 0
+    while i < n {
+        let key := keys[i % 4]
+        counts[key] = (counts[key] + i) % 65521
+        total += counts[key]
+        i += 1
+    }
+    return total
+}
+
+func strings(n, seed) {
+    let records := ["GET /index 200", "GET /search 404", "POST /login 200", "PUT /item 403"]
+    mut total := seed
+    mut i := 0
+    while i < n {
+        let record := records[(i + seed) % 4]
+        total += len(record) + contains(record, "200")
+        i += 1
+    }
+    return total
+}
+
+func json_encode(n, seed) {
+    mut total := seed
+    mut i := 0
+    while i < n {
+        let record := to_json([i, seed, total])
+        total += len(record)
+        i += 1
+    }
+    return total
+}
+
+func log_report(n, seed) {
+    let records := ["GET /index 200", "GET /search 404", "POST /login 200", "PUT /item 403"]
+    mut totals := {"200": seed, "404": 0, "403": 0}
+    mut i := 0
+    while i < n {
+        let parts := split(records[i % 4], " ")
+        let status := parts[2]
+        totals[status] = totals[status] + len(parts[1])
+        i += 1
+    }
+    return totals["200"] * 7 + totals["404"] * 3 + totals["403"]
+}
+
+func emit(name, result, start, end) {
+    print(name + " " + str(result) + " " + str(end - start))
+}
+
+let params := args()
+let iterations := to_int(params[0])
+let n := to_int(params[1])
+let depth := to_int(params[2])
+let seed := to_int(params[3])
+let count := to_int(params[4])
+mut pass := 0
+while pass < iterations {
+    mut start := time_ns()
+    let a := arithmetic(n, seed)
+    emit("arithmetic", a, start, time_ns())
+    start = time_ns()
+    let b := fib(depth)
+    emit("recursion", b, start, time_ns())
+    start = time_ns()
+    let c := calls(count, seed)
+    emit("calls", c, start, time_ns())
+    start = time_ns()
+    let d := arrays(count, seed)
+    emit("arrays", d, start, time_ns())
+    start = time_ns()
+    let e := dictionaries(count, seed)
+    emit("dictionaries", e, start, time_ns())
+    start = time_ns()
+    let f := strings(count, seed)
+    emit("strings", f, start, time_ns())
+    start = time_ns()
+    let g := json_encode(count, seed)
+    emit("json", g, start, time_ns())
+    start = time_ns()
+    let h := log_report(count, seed)
+    emit("log_report", h, start, time_ns())
+    pass += 1
+}

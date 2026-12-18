@@ -1,0 +1,61 @@
+# One small program per feature. Keep native counters attributable to that
+# program. The surrounding loop can also compile, so report actual counters.
+let options := args()
+assert(len(options) == 2 || len(options) == 3, "Expected KUJO OUTPUT_DIRECTORY [auto]")
+let executable := options[0]
+let out := options[1]
+let report := out + "/features.json"
+assert(!file_exists(report),"Choose a fresh output directory")
+mut modes := ["vm","jit","interpreter"]
+if len(options) == 3 {
+    assert_equal(options[2],"auto")
+    modes = push(modes,"auto-jit")
+}
+
+# name, declarations, per-iteration expression, exact total over i = 0..255
+let cases := [
+    ["integer", "func work(i) { return (i * 7 + 1) % 256 }", "work(i)", 32640],
+    ["float_branch", "func work(i) { if i < 128 { return i + 0.5 } return i - 0.5 }", "work(i)", 32640],
+    ["divisor", "func work(i,d) { return i / d * d + i % d }", "work(i, i % 15 + 1)", 32640],
+    ["nested_calls", "func add(a,b) { return a + b } func work(i) { return add(add(i,2),3) }", "work(i)", 33920],
+    ["recursion", "func work(i) { if i < 1 { return 0 } return 1 + work(i-1) }", "work(i % 16)", 1920],
+    ["closure", "func make(x) { func add(y) { return x + y } return add } let f := make(3)", "f(i)", 33408],
+    ["array_update", "func work(i) { mut a := [0,1] a[0] = i return a[0] + a[1] }", "work(i)", 32896],
+    ["dictionary", "func work(i) { mut a := {\"v\":0} a[\"v\"] = i return a[\"v\"] }", "work(i)", 32640],
+    ["method", "struct Point { x: int, func value(self) { return self.x } } func work(i) { let p := Point {x:i} return p.value() }", "work(i)", 32640],
+    ["utf8", "func work(i) { return contains(\"café\" + str(i),\"é\") }", "work(i)", 256],
+    ["json", "func work(i) { return parse_json(to_json([i,2,3]))[0] }", "work(i)", 32640],
+    ["sort", "func work(i) { let values := sort([i+5,i+1,i+3]) return values[0] }", "work(i)", 32896],
+    ["callback", "func inc(x) { return x+1 } func work(i) { let a := map([i,2],inc) return a[0] }", "work(i)", 32896],
+    ["generator", "func* seq(x) { yield x yield 1 } func work(i) { mut t := 0 for x in seq(i) { t += x } return t }", "work(i)", 32896],
+    ["exception", "func work(i) { try { if i < 128 { throw(\"low\") } } except err { return 1 } return 0 }", "work(i)", 128],
+    ["async", "async func work(i) { return i + 1 }", "await work(i)", 32896],
+    ["import", "from lab_arithmetic import add_one", "add_one(i)", 32896]
+]
+write_file(out + "/lab_arithmetic.kujo","export func add_one(i) { return i+1 }\n",true)
+mut results := []
+mut failures := 0
+for fixture in cases {
+    let name := fixture[0]
+    let file := out + "/" + name + ".kujo"
+    let body := fixture[1] + "\nmut total := 0\nmut i := 0\nwhile i < 256 {\n let value := " + fixture[2] + "\n total += value\n i += 1\n}\nassert_equal(total, " + str(fixture[3]) + ")\nprint(\"ok\")\n"
+    write_file(file,body,true)
+    for mode in modes {
+        let path := out + "/" + name + "-" + mode + ".json"
+        mut argv := [executable,"run",file,"--scheduler-no-timeout"]
+        if mode != "vm" { argv = push(argv, "--" + mode) }
+        if mode != "interpreter" { argv = [...argv,"--measurements",path] }
+        let result := spawn_process(argv,{"timeout_ms":30000,"max_output_bytes":16384})
+        let ok := result.success && trim(result.stdout) == "ok"
+        mut measurements := null
+        if ok && mode != "interpreter" { measurements = parse_json(read_file(path)) }
+        if !ok {
+            failures += 1
+            print(name + "/" + mode + " FAILED " + result.stderr)
+        }
+        results = push(results,{"feature":name,"runtime":mode,"ok":ok,"stderr":result.stderr,"exitcode":result.exitcode,"stdout":result.stdout,"timed_out":result.timed_out,"source_sha256":sha256(body),"measurements":measurements})
+    }
+}
+write_file(report,to_json({"schema":"kujo-feature-matrix/v1","binary_sha256":sha256_file(executable),"rows":results,"failures":failures}),true)
+print(str(len(results)-failures) + "/" + str(len(results)) + " feature checks passed")
+assert_equal(failures,0)

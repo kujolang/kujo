@@ -32,3 +32,7 @@ reporting comparisons. SSG scratch data is removed after each run; use
 Do not commit raw timing output. Results vary by hardware, operating system,
 filesystem, toolchain, background load, and build profile. Any public claim
 must satisfy `docs/BENCHMARK_PUBLICATION_POLICY.md`.
+
+For paired before/after Kujo binaries and inside-process timing against Clang,
+Rust and Go, see the [native runtime lab](native-runtime/README.md). It also
+includes a Kujo-only feature matrix and deterministic comparator checks.

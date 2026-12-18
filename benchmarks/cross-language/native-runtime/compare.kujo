@@ -1,0 +1,195 @@
+# Recompute all statistics from checked samples. No wall-clock CI assertions.
+func median(sorted) {
+    let size := len(sorted)
+    assert(size > 0, "Empty distribution")
+    if size % 2 == 1 { return to_float(sorted[size / 2]) }
+    return (to_float(sorted[size / 2 - 1]) + to_float(sorted[size / 2])) / 2.0
+}
+
+func stats(values) {
+    let ordered := sort(values)
+    let size := len(ordered)
+    mut sum := 0.0
+    for value in ordered {
+        assert(value > 0, "Invalid timing or insufficient timer resolution")
+        sum += to_float(value)
+    }
+    let mean := sum / to_float(size)
+    mut residuals := 0.0
+    for value in ordered {
+        let delta := to_float(value) - mean
+        residuals += delta * delta
+    }
+    return {
+        "count":size, "median_ns":median(ordered), "min_ns":ordered[0],
+        "p90_ns":ordered[(size * 9 + 9) / 10 - 1], "max_ns":ordered[size-1],
+        "mean_ns":mean, "variance_ns2":residuals / to_float(size)
+    }
+}
+
+func compare(before, after) {
+    assert_equal(len(before),len(after))
+    let ratio := median(sort(before)) / median(sort(after))
+    mut faster := 0
+    mut slower := 0
+    mut i := 0
+    while i < len(before) {
+        if after[i] < before[i] * 0.95 { faster += 1 }
+        if after[i] > before[i] * 1.05 { slower += 1 }
+        i += 1
+    }
+    mut label := "insufficient_rounds"
+    if len(before) >= 3 {
+        label = "noise_or_mixed"
+        if faster * 5 >= len(before) * 4 && ratio > 1.0 / 0.95 { label = "improvement" }
+        if slower * 5 >= len(before) * 4 && ratio < 1.0 / 1.05 { label = "regression" }
+    }
+    return {"speedup":ratio,"signal":label}
+}
+
+func validate(doc) {
+    assert_equal(doc.schema,"kujo-native-lab/v1")
+    let cfg := doc.config
+    assert_equal(cfg.warmups,1)
+    assert(cfg.processes > 0 && cfg.samples > 0, "Empty campaign")
+    mut systems := ["base_vm","final_vm","clang","rust","go","base_jit","final_jit","final_interpreter"]
+    if len(cfg.systems) == 9 { systems = push(systems,"final_auto") }
+    assert_equal(cfg.systems,systems)
+    assert_equal(cfg.names,["arithmetic","recursion","calls","arrays","dictionaries","strings","json","log_report"])
+    if cfg.profile == "quick" {
+        assert_equal(cfg.input,["40000","19","17","4000"])
+        assert_equal(cfg.expected,[854479,4181,25518,116856480,120726537,59017,58020,110119])
+    } else {
+        assert_equal(cfg.profile,"full")
+        assert_equal(cfg.input,["1000000","25","17","40000"])
+        assert_equal(cfg.expected,[8082,75025,40015,1297659750,1302739001,590017,661221,1100119])
+    }
+    assert_equal(len(doc.runs),cfg.processes * len(cfg.systems))
+    assert_equal(len(doc.latency),cfg.processes * 2)
+    for system in cfg.systems {
+        mut next := 0
+        for run in doc.runs {
+            if run.system == system {
+                assert_equal(run.round, next)
+                let offset := len(run.argv) - len(cfg.input)
+                assert_equal(run.argv[offset-1], str(cfg.samples + 1))
+                mut k := 0
+                for value in cfg.input {
+                    assert_equal(run.argv[offset+k], value)
+                    k += 1
+                }
+                assert_equal(len(run.rows), (cfg.samples+1)*len(cfg.names))
+                mut i := 0
+                for row in run.rows {
+                    let index := i % len(cfg.names)
+                    assert_equal(row[0],cfg.names[index])
+                    assert_equal(row[1],cfg.expected[index])
+                    assert(row[2] > 0, "Invalid duration")
+                    i += 1
+                }
+                next += 1
+            }
+        }
+        assert_equal(next,cfg.processes)
+    }
+}
+
+func summarize(doc) {
+    validate(doc)
+    let cfg := doc.config
+    mut kernels := {}
+    for name in cfg.names {
+        mut timings := {}
+        mut samples := {}
+        for system in cfg.systems {
+            mut first := []
+            mut warm := []
+            mut per_process := []
+            for run in doc.runs {
+                if run.system == system {
+                    mut measured := []
+                    mut seen := false
+                    for row in run.rows {
+                        if row[0] == name {
+                            if seen {
+                                measured = push(measured,row[2])
+                                warm = push(warm,row[2])
+                            } else {
+                                first = push(first,row[2])
+                                seen = true
+                            }
+                        }
+                    }
+                    per_process = push(per_process,median(sort(measured)))
+                }
+            }
+            samples[system] = per_process
+            timings[system] = {"first":stats(first), "warm":stats(warm), "process_medians":stats(per_process)}
+        }
+        let vm := compare(samples.base_vm, samples.final_vm)
+        let jit := compare(samples.base_jit, samples.final_jit)
+        let gap := timings.final_jit.process_medians.median_ns / timings.clang.process_medians.median_ns
+        kernels[name] = {"timings":timings,"vm":vm,"jit":jit,"jit_over_clang":gap}
+        if has_key(samples,"final_auto") {
+            kernels[name]["auto_vs_vm"] = compare(samples.final_vm, samples.final_auto)
+        }
+        print(name + "  VM " + str(vm.speedup) + "x " + vm.signal + "  JIT " + str(jit.speedup) + "x " + jit.signal + "  JIT/C " + str(gap))
+    }
+    mut latency := {}
+    for metric in ["startup_ns","check_ns"] {
+        mut paired := []
+        for index in [0,1] {
+            mut times := []
+            for sample in doc.latency {
+                if sample.binary == index {
+                    assert_equal(sample.round,len(times))
+                    times = push(times,sample[metric])
+                }
+            }
+            assert_equal(len(times),cfg.processes)
+            paired = push(paired,times)
+        }
+        latency[metric] = {"base":stats(paired[0]),"final":stats(paired[1]),"change":compare(paired[0],paired[1])}
+    }
+    return {"schema":"kujo-native-lab-summary/v1","config":cfg,"metadata":doc.metadata,"kernels":kernels,"latency":latency,"diagnostics":doc.diagnostics}
+}
+
+func rejected(doc) {
+    try { validate(doc) } except err { return true }
+    return false
+}
+
+func check_comparator(raw) {
+    validate(raw)
+    assert_equal(median([1,3]),2.0)
+    assert_equal(stats([10,20,30,40]).variance_ns2,125.0)
+    assert_equal(compare([50,50,50],[50,51,49]).signal,"noise_or_mixed")
+    assert_equal(compare([50,50,50],[10,100,10]).signal,"noise_or_mixed")
+    assert_equal(compare([50,50,50],[40,40,40]).signal,"improvement")
+    assert_equal(compare([50,50,50],[60,60,60]).signal,"regression")
+    assert_equal(compare([50],[60]).signal,"insufficient_rounds")
+    mut changed := raw
+    changed["runs"][0]["rows"][0][1] = -1
+    assert(rejected(changed),"Accepted wrong checksum")
+    changed = raw
+    changed["config"]["input"][0] = "0"
+    assert(rejected(changed),"Accepted incompatible workload")
+    changed = raw
+    changed["runs"][0]["rows"] = []
+    assert(rejected(changed),"Accepted missing samples")
+    changed = raw
+    changed["runs"][0]["system"] = changed.runs[1].system
+    assert(rejected(changed),"Accepted duplicate runtime")
+    validate(raw)
+    print("Comparator checks passed")
+}
+
+let options := args()
+assert_equal(len(options),2)
+let raw := parse_json(read_file(options[0]))
+if options[1] == "test" {
+    check_comparator(raw)
+} else {
+    let summary := summarize(raw)
+    write_file(options[1],to_json(summary),true)
+}
