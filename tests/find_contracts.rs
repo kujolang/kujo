@@ -1358,3 +1358,50 @@ fn streamed_leaf_offsets_agree_with_full_paths_in_nested_scopes() {
         }
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn streaming_worker_launch_keeps_every_peer_and_joins_after_quit() {
+    let temp = tempfile::tempdir().unwrap();
+    for n in 0..97 {
+        let dir = temp.path().join(n.to_string());
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join("entry"), []).unwrap();
+    }
+    for threads in [5, 6, 8, 9, 16] {
+        for cancel in [false, true] {
+            let mut walk = ignore::WalkBuilder::new(temp.path())
+                .standard_filters(false)
+                .threads(threads)
+                .parallel_streaming(true)
+                .build_parallel();
+            walk.linux_leaf_parts();
+            walk.linux_batch_workers();
+            let paths = std::sync::Mutex::new(Vec::new());
+            let mut builds = 0;
+            walk.run(|| {
+                builds += 1;
+                Box::new(|entry| {
+                    let entry = entry.unwrap();
+                    paths.lock().unwrap().push(entry.path().to_owned());
+                    if cancel && entry.depth() == 2 {
+                        ignore::WalkState::Quit
+                    } else {
+                        ignore::WalkState::Continue
+                    }
+                })
+            });
+            let mut paths = paths.into_inner().unwrap();
+            assert_eq!(builds, threads + 1);
+            let count = paths.len();
+            paths.sort_unstable();
+            paths.dedup();
+            assert_eq!(count, paths.len());
+            if cancel {
+                assert!((3..195).contains(&count));
+            } else {
+                assert_eq!(count, 195);
+            }
+        }
+    }
+}

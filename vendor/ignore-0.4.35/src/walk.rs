@@ -1880,9 +1880,7 @@ impl WalkParallel {
                             make_worker(WorkerStack::Parallel(stack), wake.clone(), notify_batch)
                         })
                         .collect::<Vec<_>>();
-                    for worker in workers {
-                        worker.spawn(scope);
-                    }
+                    Worker::launch_peers(workers, scope);
                 });
             });
             return;
@@ -2355,6 +2353,38 @@ impl<'s> Worker<'s> {
                 }
             }
         });
+    }
+
+    // Build visitors on the caller first. Once they are ready, the first
+    // peer can share the cost of launching a large pool with the caller.
+    #[cfg(target_os = "linux")]
+    fn launch_peers<'scope>(
+        mut peers: Vec<Self>,
+        scope: &'scope std::thread::Scope<'scope, '_>,
+    ) where
+        's: 'scope,
+    {
+        if peers.len() >= 5 {
+            let mut leader = peers.pop().unwrap();
+            let other = peers.split_off(peers.len() / 2);
+            let wake = leader.wake.clone();
+            let result = std::thread::Builder::new().spawn_scoped(scope, move || {
+                leader.wake_on_panic(|worker| {
+                    for peer in other {
+                        peer.spawn(scope);
+                    }
+                    worker.run_loop();
+                });
+            });
+            if let Err(error) = result {
+                let _idle = wake.lock();
+                wake.stop();
+                panic!("failed to spawn traversal worker: {error}");
+            }
+        }
+        for peer in peers {
+            peer.spawn(scope);
+        }
     }
 
     fn spawn<'scope>(self, scope: &'scope std::thread::Scope<'scope, '_>)
