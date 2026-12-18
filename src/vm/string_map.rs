@@ -119,7 +119,7 @@ fn evaluate<'a, const JSON: bool>(
     let count = rows.len();
     if JSON {
         plan.json.reserve(count.min(64) * 96);
-        plan.json.push('[');
+        plan.json.push(b'[');
     }
     // Private globals cannot change during this effect-free prefix. Shared
     // VMs must still check bindings at every row boundary.
@@ -144,7 +144,7 @@ fn evaluate<'a, const JSON: bool>(
             None
         };
         if JSON && i != 0 {
-            plan.json.push(',');
+            plan.json.push(b',');
         }
         let result = plan.run::<JSON>(*param, row)?;
         // Estimate output from the first page of rows instead of copying
@@ -160,8 +160,8 @@ fn evaluate<'a, const JSON: bool>(
         }
     }
     if JSON {
-        plan.json.push(']');
-        Some(plan.json)
+        plan.json.push(b']');
+        String::from_utf8(plan.json).ok()
     } else {
         None
     }
@@ -351,53 +351,17 @@ fn branch(code: &[OpCode], ip: &mut usize, stack: &mut Vec<Slot<'_>>, yes: bool)
     stack.push(Slot::Bool(yes));
 }
 
-// Append known UTF-8 directly. Only ASCII bytes can require JSON escaping,
-// so every cut is at a character boundary. Avoid validating the whole output
-// again after serializing a large multilingual batch.
-#[inline]
-fn quoted(out: &mut String, text: &str) {
-    out.push('"');
-    let mut from = 0;
-    for (i, &b) in text.as_bytes().iter().enumerate() {
-        let escape = match b {
-            b'"' => "\\\"",
-            b'\\' => "\\\\",
-            b'\n' => "\\n",
-            b'\r' => "\\r",
-            b'\t' => "\\t",
-            8 => "\\b",
-            12 => "\\f",
-            0..=31 => {
-                const HEX: &[u8] = b"0123456789abcdef";
-                out.push_str(&text[from..i]);
-                out.push_str("\\u00");
-                out.push(HEX[(b >> 4) as usize] as char);
-                out.push(HEX[(b & 15) as usize] as char);
-                from = i + 1;
-                continue;
-            }
-            _ => continue,
-        };
-        out.push_str(&text[from..i]);
-        out.push_str(escape);
-        from = i + 1;
-    }
-    out.push_str(&text[from..]);
-    out.push('"');
-}
-
-type Layout<'a> = Option<(&'a [Arc<str>], Vec<String>)>;
-fn prefixes<'a, 'b>(layout: &'b mut Layout<'a>, keys: &'a [Arc<str>]) -> Option<&'b [String]> {
+type Layout<'a> = Option<(&'a [Arc<str>], Vec<Vec<u8>>)>;
+fn prefixes<'a, 'b>(layout: &'b mut Layout<'a>, keys: &'a [Arc<str>]) -> Option<&'b [Vec<u8>]> {
     if layout.is_none() {
         if !keys.windows(2).all(|p| p[0] < p[1]) {
             return None;
         }
         let mut prefixes = Vec::with_capacity(keys.len());
         for (i, key) in keys.iter().enumerate() {
-            let mut bytes = String::new();
-            bytes.push(if i == 0 { '{' } else { ',' });
-            quoted(&mut bytes, key.as_ref());
-            bytes.push(':');
+            let mut bytes = vec![if i == 0 { b'{' } else { b',' }];
+            serde_json::to_writer(&mut bytes, key.as_ref()).ok()?;
+            bytes.push(b':');
             prefixes.push(bytes);
         }
         *layout = Some((keys, prefixes));
@@ -418,7 +382,7 @@ struct Plan<'a> {
     locals: Vec<Slot<'a>>,
     stack: Vec<Slot<'a>>,
     cache: [Option<Arc<String>>; 64],
-    json: String,
+    json: Vec<u8>,
     layout: Layout<'a>,
     parts: Vec<(&'a str, &'a str, &'a str)>,
 }
@@ -496,7 +460,7 @@ impl<'a> Plan<'a> {
             stack: Vec::with_capacity(12),
             cache: std::array::from_fn(|_| None),
             parts: Vec::new(),
-            json: String::new(),
+            json: Vec::new(),
             layout: None,
         })
     }
@@ -606,13 +570,13 @@ impl<'a> Plan<'a> {
                     let MakeDictWithKeys(keys) = code.get(pos + 3)? else { return None };
                     let prefixes = prefixes(&mut self.layout, keys)?;
                     if emitted != 0 {
-                        self.json.push(',');
+                        self.json.push(b',');
                     }
-                    self.json.push_str(&prefixes[0]);
-                    quoted(&mut self.json, x);
-                    self.json.push_str(&prefixes[1]);
-                    quoted(&mut self.json, y);
-                    self.json.push('}');
+                    self.json.extend_from_slice(&prefixes[0]);
+                    serde_json::to_writer(&mut self.json, x).ok()?;
+                    self.json.extend_from_slice(&prefixes[1]);
+                    serde_json::to_writer(&mut self.json, y).ok()?;
+                    self.json.push(b'}');
                     emitted += 1;
                     *locals.get_mut(src)? = Slot::Output(emitted);
                     ip = end;
@@ -803,7 +767,7 @@ impl<'a> Plan<'a> {
                 }
                 MakeArray(0) if output.is_none() => {
                     if JSON {
-                        self.json.push('[');
+                        self.json.push(b'[');
                     }
                     output = Some(Vec::new());
                     stack.push(Slot::Output(0));
@@ -818,20 +782,18 @@ impl<'a> Plan<'a> {
                         }
                         let prefixes = prefixes(&mut self.layout, keys)?;
                         if emitted != 0 {
-                            self.json.push(',');
+                            self.json.push(b',');
                         }
                         for (prefix, field) in prefixes.iter().zip(&stack[base..]) {
-                            self.json.push_str(prefix);
+                            self.json.extend_from_slice(prefix);
                             match field {
-                                Slot::Text(v) => quoted(&mut self.json, v),
-                                Slot::Int(v) => self.json.push_str(itoa::Buffer::new().format(*v)),
-                                Slot::Bool(v) => {
-                                    self.json.push_str(if *v { "true" } else { "false" })
-                                }
+                                Slot::Text(v) => serde_json::to_writer(&mut self.json, v).ok()?,
+                                Slot::Int(v) => serde_json::to_writer(&mut self.json, v).ok()?,
+                                Slot::Bool(v) => serde_json::to_writer(&mut self.json, v).ok()?,
                                 _ => return None,
                             }
                         }
-                        self.json.push('}');
+                        self.json.push(b'}');
                         record = Some(Value::Null);
                     } else {
                         let values = stack[base..]
@@ -897,7 +859,7 @@ impl<'a> Plan<'a> {
                         {
                             return None;
                         }
-                        self.json.push(']');
+                        self.json.push(b']');
                         return Some(Value::Null);
                     }
                     return match stack.pop()? {
@@ -916,16 +878,6 @@ impl<'a> Plan<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn map_bridge_json_string_encoding_matches_serde() {
-        let ascii: String = (0u8..=127).map(char::from).collect();
-        for value in ["", "λ\\🌱\"東京\n", &ascii, "a\0b\u{b}c\u{1f}", "e\u{301}\u{2028}"] {
-            let mut out = String::from("prefix");
-            quoted(&mut out, value);
-            assert_eq!(&out[6..], serde_json::to_string(value).unwrap());
-        }
-    }
 
     #[test]
     fn map_bridge_borrowed_slices_keep_delimiters_and_fall_back_on_mismatch() {
