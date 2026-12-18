@@ -2382,7 +2382,13 @@ impl<'s> Worker<'s> {
         // take the lock to serialize the notification with parking.
         if self.wake.waiters.fetch_add(0, AtomicOrdering::AcqRel) != 0 {
             let _idle = self.wake.lock();
-            if self.wake.waiters.load(AtomicOrdering::Relaxed) != 0 {
+            let waiting = self.wake.waiters.load(AtomicOrdering::Relaxed);
+            // For a small pool, release parked thieves together if the
+            // local queue can supply a pair of jobs per peer. Otherwise
+            // let a successful thief pass the wakeup on as before.
+            if waiting > 1 && self.wake.threads <= 4 && self.stack.deque.len() >= waiting * 2 {
+                self.wake.available.notify_all();
+            } else if waiting != 0 {
                 self.wake.available.notify_one();
             }
         }
@@ -2646,7 +2652,7 @@ mod tests {
     #[test]
     fn parked_workers_wake_on_work_and_quit() {
         use super::{
-            FnVisitorImp, IgnoreBuilder, Stack, Work, Worker, WorkerWake,
+            FnVisitorImp, Stack, Work, Worker, WorkerWake,
         };
         use std::{
             sync::mpsc,
@@ -2654,8 +2660,8 @@ mod tests {
             time::{Duration, Instant},
         };
 
-        for publish in [true, false] {
-            let wake = Arc::new(WorkerWake::new(2));
+        for (threads, jobs) in [(2, 1), (4, 16), (4, 0), (6, 32)] {
+            let wake = Arc::new(WorkerWake::new(threads));
             let make_worker = |stack| Worker {
                 visitor: Box::new(FnVisitorImp {
                     visitor: Box::new(|_| WalkState::Continue),
@@ -2670,17 +2676,20 @@ mod tests {
                 skip: None,
                 filter: None,
             };
-            let mut stacks = Stack::new_for_each_thread(2, vec![]).into_iter();
-            let mut parked = make_worker(stacks.next().unwrap());
+            let mut stacks = Stack::new_for_each_thread(threads, vec![]).into_iter();
             let producer = make_worker(stacks.next().unwrap());
             thread::scope(|scope| {
                 let (done, result) = mpsc::channel();
-                scope.spawn(move || {
-                    done.send(parked.get_work().is_some()).unwrap();
-                });
+                for stack in stacks {
+                    let mut parked = make_worker(stack);
+                    let done = done.clone();
+                    scope.spawn(move || {
+                        done.send(parked.get_work().is_some()).unwrap();
+                    });
+                }
                 let deadline = Instant::now() + Duration::from_secs(5);
                 let registered = loop {
-                    if wake.waiters.load(super::AtomicOrdering::Acquire) == 1 {
+                    if wake.waiters.load(super::AtomicOrdering::Acquire) == threads - 1 {
                         break true;
                     }
                     if Instant::now() >= deadline {
@@ -2688,20 +2697,24 @@ mod tests {
                     }
                     thread::yield_now();
                 };
-                if registered && publish {
-                    producer.stack.push(Work {
-                        dent: DirEntry::new_stdin(),
-                        ignore: None,
-                        root_device: None,
-                    });
+                if registered && jobs > 0 {
+                    for _ in 0..jobs {
+                        producer.stack.push(Work {
+                            dent: DirEntry::new_stdin(),
+                            ignore: None,
+                            root_device: None,
+                        });
+                    }
                     producer.notify_work();
                 } else {
                     producer.quit_now();
                 }
-                let received = result.recv_timeout(Duration::from_secs(5));
+                let received = (1..threads)
+                    .map(|_| result.recv_timeout(Duration::from_secs(5)))
+                    .collect::<Result<Vec<_>, _>>();
                 producer.quit_now();
                 assert!(registered, "worker did not register as idle");
-                assert_eq!(received.unwrap(), publish);
+                assert_eq!(received.unwrap(), vec![jobs > 0; threads - 1]);
             });
         }
     }
