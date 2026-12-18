@@ -181,17 +181,24 @@ jobs:
           if [[ "$SEARCH_WORKER_EOF" == 0 ]]; then
             reports+=(target/native-search-repeat-{2,3}.json)
           fi
-          for report in "${reports[@]}"; do
-            python3 scripts/native_search_verify.py benchmark "${extra[@]}" \
+          run_benchmark() {
+            local report=$1
+            shift
+            python3 scripts/native_search_verify.py benchmark "${extra[@]}" "$@" \
               --upstream "$RUNNER_TEMP/ripgrep-oracle/target/release/rg" \
               --kujo "$CARGO_TARGET_DIR/release/kujo" --kujo-rg "$CARGO_TARGET_DIR/release/rg" \
               --before-kujo "$before_kujo" --before-rg "$before_rg" \
               --rgrep "$(command -v grep)" --bgrep "$bgrep/bgrep" --repeat 11 --warmup 2 \
               --candidate-profile "Rust 1.96.0 locked release with $features, baseline $baseline" \
               --report "$report"
+          }
+          for report in "${reports[@]}"; do
+            run_benchmark "$report"
           done
           if [[ "$SEARCH_WORKER_EOF" == 0 ]]; then
             python3 scripts/native_search_scores.py "${reports[@]}" >> "$GITHUB_STEP_SUMMARY"
+            # Keep the cross-tool truncation control out of the score.
+            run_benchmark target/native-search-fresh.json --fresh-output
           fi
 
       - name: Compare the general Linux walker with default directory traversal
@@ -272,6 +279,7 @@ jobs:
             target/native-search-differential.json
             target/native-search-benchmark.json
             target/native-search-repeat-*.json
+            target/native-search-fresh.json
             target/search-profile/
             target/search-raw-walk/
             target/search-eof-profile/

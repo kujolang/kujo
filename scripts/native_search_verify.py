@@ -852,7 +852,7 @@ def benchmark_scenarios(root, env, *, include_rgrep):
     return scenarios, trees, sparse_tree, dense_tree
 
 
-def benchmark(commands, root, env, repeats, warmups, *, tool_environment=None):
+def benchmark(commands, root, env, repeats, warmups, *, tool_environment=None, fresh_output=False):
     # Supplemental experiments can set child-only instrumentation without
     # introducing an extra process or changing the standard benchmark.
     execution_env = {tool: dict(env, **(tool_environment or {}).get(tool, {})) for tool in commands}
@@ -968,6 +968,10 @@ def benchmark(commands, root, env, repeats, warmups, *, tool_environment=None):
         for iteration in range(warmups + repeats):
             rng.shuffle(tools)
             for tool in tools:
+                # Supplemental control. Do not charge this tool for removing
+                # the previous tool's output. File creation stays timed.
+                if fresh_output:
+                    stdout_path.unlink(missing_ok=True)
                 sample = measure(
                     commands[tool], tool_args[tool], stdin_path, execution_env[tool], stdout_path,
                 )
@@ -1005,7 +1009,8 @@ def benchmark(commands, root, env, repeats, warmups, *, tool_environment=None):
         "load_average_start": load_start,
         "load_average_end": os.getloadavg() if hasattr(os, "getloadavg") else None,
         "peak_rss_measurement": rss_method,
-        "stdout_sink": "regular file, truncated for every trial",
+        "stdout_sink": ("regular file, created for every timed trial" if fresh_output
+                        else "regular file, truncated for every trial"),
         "scenarios": results,
     }
 
@@ -1049,7 +1054,11 @@ def main():
     walk_mode = parser.add_mutually_exclusive_group()
     walk_mode.add_argument("--standard-walk", action="store_true", help="use the general walker on Linux")
     walk_mode.add_argument("--raw-walk", action="store_true", help="enable Linux rule-free traversal")
+    parser.add_argument("--fresh-output", action="store_true",
+                        help="supplemental benchmark with a newly created output file per trial")
     options = parser.parse_args()
+    if options.fresh_output and options.mode != "benchmark":
+        parser.error("--fresh-output requires benchmark mode")
     if options.repeat < 1 or options.warmup < 0:
         parser.error("--repeat must be positive and --warmup must be nonnegative")
     if options.mode == "differential" and options.kujo is None:
@@ -1104,7 +1113,8 @@ def main():
             bgrep_version = subprocess.check_output([*commands["bgrep"], "--version"], env=env, text=True)
             bgrep = {"version": bgrep_version, "sha256": hashlib.sha256(options.bgrep.read_bytes()).hexdigest()}
         if options.mode == "benchmark":
-            report = benchmark(commands, fixtures, env, options.repeat, options.warmup, tool_environment=overlay)
+            report = benchmark(commands, fixtures, env, options.repeat, options.warmup,
+                               tool_environment=overlay, fresh_output=options.fresh_output)
         else:
             report = differential(commands, fixtures, env, tool_environment=overlay)
     metadata = {
