@@ -121,3 +121,12 @@ fixtures, direct recursion without a boundary per descendant, and no native
 entries under explicit VM execution. A positive entry count only proves that
 some function in the fixture ran natively. It does not prove that all its
 operations ran natively.
+
+When the campaign flags launch latency, repeat just the two process probes.
+Reuse the compiled latency helper from the same output directory. Exclude round
+zero and compare per-binary medians over the next 51 alternating pairs.
+
+```sh
+kujo run "$suite/latency.kujo" --scheduler-no-timeout "$out/latency" \
+    "$BASE_BIN" "$FINAL_BIN" "$out/latency.json"
+```

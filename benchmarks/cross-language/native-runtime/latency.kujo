@@ -1,0 +1,30 @@
+# Follow up on noisy process timings without rerunning compute kernels.
+let options := args()
+assert_equal(len(options), 4)
+let helper := options[0]
+let binaries := [options[1], options[2]]
+let out := options[3]
+assert(!file_exists(out), "Use a new report path")
+let dir := "benchmarks/cross-language/native-runtime/"
+let hashes := [sha256_file(binaries[0]), sha256_file(binaries[1])]
+func timed(argv) {
+    let result := spawn_process(argv, {"timeout_ms":30000,"max_output_bytes":16384})
+    assert(result.success && !result.timed_out, result.stderr)
+    let duration := to_int(trim(result.stdout))
+    assert(duration > 0, "Clock resolution too low")
+    return duration
+}
+mut pairs := []
+mut round := 0
+while round <= 51 {
+    for index in [round % 2, 1 - (round % 2)] {
+        let binary := binaries[index]
+        let startup := timed([helper, binary, "run", dir+"startup.kujo"])
+        let check := timed([helper, binary, "check", "--quiet", dir+"kernels.kujo"])
+        pairs = push(pairs, {"round":round,"binary":index,"startup_ns":startup,"check_ns":check})
+    }
+    round += 1
+}
+assert_equal(hashes[0],sha256_file(binaries[0]))
+assert_equal(hashes[1],sha256_file(binaries[1]))
+write_file(out,to_json({"binary_sha256":hashes,"warmup_round":0,"pairs":pairs}),true)
