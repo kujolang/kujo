@@ -37,6 +37,18 @@ pub(super) fn prefix(interp: &Interpreter, func: &Value, rows: &[Value], out: &m
         };
         fields.push((Arc::<str>::from(key.as_str()), expr, constant));
     }
+    // Reproduce normal literal insertion order (including table growth) once.
+    // Only constant fields and empty slots are cloned. Repeated keys still
+    // require evaluating every expression in source order on the normal path.
+    let template = if fields.len() >= 4 && rows.len() >= 16 {
+        let mut map = DictMap::default();
+        for (key, _, constant) in &fields {
+            map.insert(key.clone(), constant.clone().unwrap_or(Value::Null));
+        }
+        (map.len() == fields.len()).then_some(map)
+    } else {
+        None
+    };
     const NATIVES: [&str; 3] = ["len", "type", "has_key"];
     if NATIVES.iter().any(|name| !Interpreter::native_function_capabilities(name).is_empty()) {
         return;
@@ -60,6 +72,7 @@ pub(super) fn prefix(interp: &Interpreter, func: &Value, rows: &[Value], out: &m
                 interp,
                 items,
                 fields: &fields,
+                template: template.as_ref(),
                 env: &env,
                 locals: &mut locals,
                 lexical: body.lexical_name.as_deref(),
@@ -74,6 +87,7 @@ struct Frame<'a, 's> {
     interp: &'a Interpreter,
     items: &'a [DictElement],
     fields: &'a [(Arc<str>, &'a Expr, Option<Value>)],
+    template: Option<&'a DictMap>,
     env: &'a Environment,
     locals: &'a mut Vec<(&'s str, bool, Value)>,
     lexical: Option<&'s str>,
@@ -234,6 +248,15 @@ impl<'s> Frame<'_, 's> {
                 }
             }
             Expr::DictLiteral(items) if std::ptr::eq(items.as_slice(), self.items) => {
+                if let Some(template) = self.template {
+                    let mut dict = template.clone();
+                    for (key, expr, constant) in self.fields {
+                        if constant.is_none() {
+                            *dict.get_mut(key.as_ref())? = eval(expr)?;
+                        }
+                    }
+                    return Some(Value::Dict(Arc::new(dict)));
+                }
                 let mut dict = DictMap::default();
                 for (key, expr, constant) in self.fields {
                     let value = match constant {
@@ -332,6 +355,28 @@ mod tests {
         owner.lock().unwrap().define("type".into(), Value::Int(1));
         out.clear();
         prefix(&interp, &f, &rows, &mut out);
+        assert!(out.is_empty());
+    }
+
+    #[test]
+    fn map_bridge_record_templates_recompute_fields_and_stop_on_miss() {
+        let f = callback(
+            r#"return {"one":"x","two":row["n"],"three":row["n"] >= 8,"four":"y","five":len(row)}"#,
+        );
+        let mut rows: Vec<_> =
+            (0..24).map(|i| parse_json(&format!(r#"{{"n":{i}}}"#)).unwrap()).collect();
+        rows[20] = parse_json("{}").unwrap();
+        let mut interp = Interpreter::new();
+        let mut out = vec![];
+        prefix(&interp, &f, &rows, &mut out);
+        assert_eq!(out.len(), 20);
+        for (row, value) in rows.iter().zip(out) {
+            let expected = interp.call_user_function(&f, std::slice::from_ref(row));
+            assert_eq!(to_json(&value).unwrap(), to_json(&expected).unwrap());
+        }
+        let dup = callback(r#"return {"one":row["missing"],"two":1,"three":2,"one":"x"}"#);
+        let mut out = vec![];
+        prefix(&interp, &dup, &rows, &mut out);
         assert!(out.is_empty());
     }
 
