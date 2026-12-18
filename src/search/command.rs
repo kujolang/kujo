@@ -186,7 +186,8 @@ fn tree_workers(config: &Config, available: usize) -> usize {
         && config.threads.unwrap_or(0) == 0
         && available >= 4
         && (config.search_zip
-            || matches!(config.output, Output::FilesWithMatches | Output::FilesWithoutMatch))
+            || available > 4
+                && matches!(config.output, Output::FilesWithMatches | Output::FilesWithoutMatch))
     {
         available - 1
     } else {
@@ -1366,7 +1367,10 @@ struct MatchedLineCount<'a> {
 impl input::CliScan<ScanStats> for MatchedLineCount<'_> {
     #[cfg(unix)]
     fn read_capacity(&self) -> usize {
-        2 * input::BUFFER_CAPACITY
+        // A single short literal needs only bounded carry between logical
+        // blocks. Amortize positioned reads without widening binary probes.
+        let blocks = if self.matcher.short_literal().is_some() { 4 } else { 2 };
+        blocks * input::BUFFER_CAPACITY
     }
 
     fn scan(self, reader: impl io::BufRead) -> io::Result<ScanStats> {
@@ -3037,7 +3041,8 @@ mod tests {
         assert_eq!(tree_workers(&config, 4), automatic);
         config.search_zip = false;
         config.output = Output::FilesWithMatches;
-        assert_eq!(tree_workers(&config, 4), automatic);
+        assert_eq!(tree_workers(&config, 4), 4);
+        assert_eq!(tree_workers(&config, 6), if cfg!(target_os = "linux") { 5 } else { 6 });
         for count in 1..=3 {
             assert_eq!(tree_workers(&config, count), count);
         }
@@ -3074,7 +3079,11 @@ mod tests {
         for pattern in ["Needle", "Needl[A-Z]+e"] {
             let matcher = Matcher::compile(&[pattern.into()], &PatternOptions::default()).unwrap();
             let hit = if pattern == "Needle" { b"Needle".as_slice() } else { b"NeedlAe" };
-            for (boundary, split) in [BUFFER_CAPACITY, 2 * BUFFER_CAPACITY + input::BOM_PROBE]
+            for (boundary, split) in [
+                BUFFER_CAPACITY,
+                2 * BUFFER_CAPACITY + input::BOM_PROBE,
+                4 * BUFFER_CAPACITY + input::BOM_PROBE,
+            ]
                 .into_iter()
                 .flat_map(|boundary| (0..=hit.len()).map(move |split| (boundary, split)))
             {
