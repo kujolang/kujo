@@ -1,6 +1,6 @@
 # V1 Code TODO/FIXME/HACK Triage
 
-Generated: 2026-11-29
+Generated: 2026-12-18
 Source root: `src`
 
 | ID | File | Line | Marker | Summary | Severity | Owner | Target Release Bucket | Scope | Rationale |
@@ -29,6 +29,6 @@ Source root: `src`
 | V1TODO-022 | `src/jit.rs` | 585 | TODO | #[allow(dead_code)] // TODO: Used in adaptive recompilation decisions | low | jit-owner | post-v1 | production | experimental JIT backlog outside default release-critical runtime path |
 | V1TODO-023 | `src/jit.rs` | 596 | TODO | #[allow(dead_code)] // TODO: Integrate into VM hot path detection | low | jit-owner | post-v1 | production | experimental JIT backlog outside default release-critical runtime path |
 | V1TODO-024 | `src/jit.rs` | 7394 | TODO |                 // TODO: Implement proper tail-call optimization or save/restore slots | low | jit-owner | post-v1 | production | experimental JIT backlog outside default release-critical runtime path |
-| V1TODO-025 | `src/type_checker.rs` | 5180 | TODO |     /// TODO: This will be used when adding "Did you mean?" suggestions to interpreter | medium | typing-owner | post-v1 | production | optional typing/type-inference backlog outside runtime enforcement path |
+| V1TODO-025 | `src/type_checker.rs` | 5182 | TODO |     /// TODO: This will be used when adding "Did you mean?" suggestions to interpreter | medium | typing-owner | post-v1 | production | optional typing/type-inference backlog outside runtime enforcement path |
 
 Summary: `25` markers triaged, `0` unclassified.
