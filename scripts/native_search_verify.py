@@ -688,6 +688,9 @@ def measure(command, args, stdin_path, env, stdout_path=os.devnull):
     old_handler = signal.signal(signal.SIGALRM, timeout)
     try:
         child = os.posix_spawn(command[0], [*command, *args], env, file_actions=io_actions)
+        # POSIX spawn includes opening and truncating the previous output.
+        # Keep this in the full score and report the return time separately.
+        spawn_ns = time.monotonic_ns() - start
         signal.setitimer(signal.ITIMER_REAL, 60)
         try:
             _, status, usage = os.wait4(child, 0)
@@ -703,6 +706,7 @@ def measure(command, args, stdin_path, env, stdout_path=os.devnull):
         signal.signal(signal.SIGALRM, old_handler)
     sample = {
         "wall_ns": time.monotonic_ns() - start,
+        "spawn_ns": spawn_ns,
         "user_seconds": usage.ru_utime, "system_seconds": usage.ru_stime,
         "minor_faults": usage.ru_minflt,
         "voluntary_context_switches": usage.ru_nvcsw,
