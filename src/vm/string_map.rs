@@ -116,8 +116,9 @@ fn evaluate<'a, const JSON: bool>(
         return None;
     }
     let _depth = runtime_limits::CallbackBridgeGuard::enter().ok()?;
+    let count = rows.len();
     if JSON {
-        plan.json.reserve(rows.len().min(16384) * 96);
+        plan.json.reserve(count.min(64) * 96);
         plan.json.push(b'[');
     }
     // Private globals cannot change during this effect-free prefix. Shared
@@ -146,6 +147,14 @@ fn evaluate<'a, const JSON: bool>(
             plan.json.push(b',');
         }
         let result = plan.run::<JSON>(*param, row)?;
+        // Estimate output from the first page of rows instead of copying
+        // multi-megabyte buffers through repeated geometric growth.
+        if JSON && i == 63 && count > 64 {
+            let used = plan.json.len();
+            let estimate = used.saturating_mul(count).div_ceil(64);
+            let target = estimate.saturating_add(estimate / 8).min(8 << 20);
+            plan.json.reserve_exact(target.saturating_sub(used));
+        }
         if !JSON {
             out.push(result);
         }

@@ -191,6 +191,7 @@ fn truth(v: Cell<'_>) -> Option<bool> {
 }
 
 struct Batch<'a> {
+    input_bytes: usize,
     env: &'a Environment,
     param: &'a str,
     lexical: Option<&'a str>,
@@ -206,7 +207,8 @@ impl<'de> Visitor<'de> for Batch<'de> {
         let natives = ["len", "type", "has_key"].map(|n| self.env.module_native_is_unshadowed(n));
         let mut row = Row::default();
         let mut locals = Vec::with_capacity(8);
-        let mut buf = vec![b'['];
+        let mut buf = Vec::with_capacity(self.input_bytes.min(4 << 20));
+        buf.push(b'[');
         let miss = || S::Error::custom("non-scalar projection");
         loop {
             row.fields.clear();
@@ -298,8 +300,14 @@ pub(crate) fn project(interp: &Interpreter, func: &Value, input: &str) -> Option
     if env.scopes.len() != 1 || env.has_live_capture() {
         return None;
     }
-    let batch =
-        Batch { env: &env, param, lexical: body.lexical_name.as_deref(), code: prefix, columns };
+    let batch = Batch {
+        input_bytes: input.len(),
+        env: &env,
+        param,
+        lexical: body.lexical_name.as_deref(),
+        code: prefix,
+        columns,
+    };
     let mut de = serde_json::Deserializer::from_str(input);
     let out = de.deserialize_seq(batch).ok()?;
     de.end().ok()?;

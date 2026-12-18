@@ -8501,7 +8501,10 @@ impl VM {
                 // mixed types and trailing data. Other inputs use normal sort.
                 let mut numbers = serde_json::from_str::<Vec<i64>>(text).ok()?;
                 numbers.sort_unstable();
-                serde_json::to_string(&numbers).ok()?
+                // Canonical integer JSON needs at most the input byte count.
+                let mut bytes = Vec::with_capacity(text.len().min(8 << 20));
+                serde_json::to_writer(&mut bytes, &numbers).ok()?;
+                String::from_utf8(bytes).ok()?
             }
             Some(f @ Value::BytecodeFunction { .. }) => {
                 string_map::encode_strings(self, &f, text, dest)?
