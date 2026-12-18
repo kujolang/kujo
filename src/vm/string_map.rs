@@ -629,8 +629,10 @@ impl<'a> Partition<'a> {
             || skip != size
             || assign + 5 != size
             || single + 9 != many
-            || many + 14 != done
-            || done + 2 != end
+            // The compiler may thread the single-field jump through
+            // the outer branch's final jump to the same continuation.
+            || many + 16 != end
+            || (done != end && done != many + 14)
             || string(join)? != string(sep)?
             || [a, b, d, e, f] != [fields; 5]
             || h != head
