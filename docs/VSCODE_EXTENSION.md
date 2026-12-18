@@ -9,6 +9,14 @@ The extension provides:
 - TextMate syntax highlighting
 - Optional LSP integration through `kujo lsp`
 
+## Install the released extension
+
+Download [Kujo Language Tools 0.1.2](https://github.com/kujolang/kujo/releases/tag/extension-v0.1.2).
+In VS Code, run **Extensions: Install from VSIX...** and select
+`kujo-language-tools-0.1.2.vsix`. Open a .kujo file to check syntax highlighting
+and the K in Explorer and tabs. File icon themes can override language icons.
+Install the Kujo runtime separately for language server features.
+
 ## Install From This Repository
 
 Use this path while the extension is not yet published to the Visual Studio
@@ -190,7 +198,7 @@ vsce publish patch
 You can also publish an exact version:
 
 ```bash
-vsce publish 0.1.1
+vsce publish 0.1.2
 ```
 
 After publishing, users can install the extension from VS Code by searching for
