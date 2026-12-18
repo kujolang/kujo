@@ -54,3 +54,14 @@ SECTIONS {
   }
   . = ALIGN(CONSTANT(MAXPAGESIZE));
 } INSERT AFTER .rela.plt;
+
+/* Let the default script own TLS, constructors, GOT and RELRO together
+   directly after the entry. Move the remaining code and read-only data
+   out of that path, retaining the unwind tables and page boundaries. */
+SECTIONS {
+  .text ALIGN(CONSTANT(MAXPAGESIZE)) : { *(.text .text.*) }
+  .rodata ALIGN(CONSTANT(MAXPAGESIZE)) : { *(.rodata .rodata.*) }
+  .gcc_except_table : { *(.gcc_except_table .gcc_except_table.*) }
+  .eh_frame_hdr : { *(.eh_frame_hdr) }
+  .eh_frame : { KEEP(*(.eh_frame)) }
+} INSERT AFTER .bss;

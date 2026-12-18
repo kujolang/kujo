@@ -2881,3 +2881,13 @@ places work stealing and peer startup in two further ranges at file
 offsets 0x2e2c000 and 0x2fe5000. Test co-location with the front entry
 and include the version printer adapter identified by the reduced trace.
 Check R and RX segment isolation on both ordinary Linux executables.
+
+### Contiguous startup data v1
+
+The front layout still faults the relocated data at the far end of
+each executable. Keep TLS, constructors, dynamic data and GOT together
+under the default linker rules. Place remaining text and read-only
+sections after BSS with separate page protections. Both reduced linker
+probes produced matching paths and retained GNU RELRO and unwind headers.
+Require both headers in qualification and compare the ordinary release
+against the same 1ddf61fd control, including the full runtime smoke tests.

@@ -164,6 +164,7 @@ jobs:
           for binary in ("deferred-runtime", "fd"):
               sections = (root / f"{binary}-sections.txt").read_text()
               segments = (root / f"{binary}-segments.txt").read_text()
+              assert "GNU_RELRO" in segments and "GNU_EH_FRAME" in segments, binary
               loads = []
               for line in segments.splitlines():
                   fields = line.split()
