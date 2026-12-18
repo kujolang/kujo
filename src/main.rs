@@ -5,6 +5,11 @@
 // subcommand (run, repl, or test).
 #![allow(clippy::all)]
 
+// CLI-only: keep the embedding application's allocator unchanged.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 mod agent_project;
 mod analyzed_program;
 mod ast;
