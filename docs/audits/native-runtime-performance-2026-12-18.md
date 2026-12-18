@@ -176,3 +176,100 @@ entries. These are whole-fixture observations. A generator fixture can call a
 native helper while retaining VM suspension. The probe does not establish
 that any individual opcode runs natively. Automatic warmup can keep these
 short programs entirely in the VM.
+
+## Final paired results
+
+The candidate was built from a77a72bf. b9f94ad0 refreshed inventory line
+references only. Baseline 0b048e78 and candidate ran with the same profile.
+The lab used Apple Clang 17 -O3, rustc 1.96.0 -O and Go 1.27.4 on Darwin
+25.6.0 x86-64. Run the lab with `full 5 3 auto` for five independent process
+rounds, each with a first pass and three warm passes. Every output matched.
+Host load varied, including concurrent builds outside this checkout. These
+are internal observations on one host. The table gives medians of per-process
+warm medians in milliseconds. Ratios use raw nanoseconds.
+
+| Kernel | Base VM | VM | VM speedup | Base JIT | JIT | Auto | Clang | JIT / Clang |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Arithmetic, 1M | 1734.197 | 179.428 | 9.67× | 48.103 | 8.123 | 7.922 | 6.215392 | 1.31× |
+| Fibonacci 25 | 564.372 | 360.116 | 1.57× | 14.180 | 1.063 | 1.029 | 0.292463 | 3.63× |
+| Two-argument calls | 155.844 | 76.776 | 2.03× | 75.803 | 75.175 | 77.444 | 0.250244 | 300.41× |
+| Array updates | 118.413 | 59.645 | 1.99× | 32.730 | 31.394 | 31.325 | 0.077979 | 402.60× |
+| Dictionary updates | 129.174 | 67.696 | 1.91× | 74.661 | 73.029 | 72.512 | 0.757112 | 96.46× |
+| ASCII scan | 200.204 | 137.576 | 1.46× | 195.760 | 201.338 | 200.368 | 0.835730 | 240.91× |
+| JSON triples | 190.219 | 150.738 | 1.26× | 196.244 | 201.490 | 199.297 | 10.482839 | 19.22× |
+| Access-log aggregation | 214.562 | 151.244 | 1.42× | 276.600 | 287.006 | 290.082 | 1.120640 | 256.11× |
+
+The last six kernels each run 40000 operations. The comparator classified
+all eight VM changes and JIT arithmetic and recursion as improvements.
+The other six JIT comparisons were noisy or mixed, including slower medians
+for strings, JSON and log processing. The C compiler can inline the helper,
+scalarize a tiny fixed array and format a known JSON shape. Kujo retains
+dynamic calls, generic serialization, string allocation, ownership and
+collection updates. Avoid extrapolating these ratios to general workloads.
+
+### Iteration history
+
+The intermediate full campaign at 56c6ca7e measured 49.892 ms for JIT
+arithmetic, 8.41× its own C reference. A debug trace showed zero proven sites.
+Declaring the accumulator first caused a ReleaseDeadLocal after loading the
+seed. That instruction had disqualified the entire proof. a77a72bf invalidates
+only the source slot and retains the live operand. The new regression test
+failed on the old executable and passed after the correction. The same trace
+now shows 7 generic and 18 guarded integer sites. The ownership helper stays
+in place. The compiler also marks arithmetic failures cold and proves that a
+literal other than zero and minus one cannot trigger a signed divide trap.
+The no-argument arithmetic body shrank from 2120 to 2000 bytes. The four warm
+observations in a separate short comparison ranged from 37.6–76.5 ms before
+to 6.2–8.7 ms after. These combined changes were evaluated together.
+
+Explicit JIT first use cost 24.152 ms for arithmetic and 13.037 ms for
+recursion. Auto first use cost 58.489 and 15.717 ms. Native function-entry
+counts in the instrumented recursion run remained 242686 with 20 crossings.
+The worker is disabled under instrumentation. Short scripts and applications
+can pay for compilation without recouping it. Auto is experimental and
+remains opt-in. Neither native executable generation nor universal C parity
+is a supported claim.
+
+### Compilation, memory and application checks
+
+- The 12000-literal probe took 401.499 ms before and 9.697 ms after for
+  bytecode generation, a 41.4× speedup over 11 alternating pairs. This
+  stresses literal lookup. It is not native executable compilation.
+- Five process rounds initially showed startup moving from 26.096 to 23.494 ms
+  and a source-check regression from 26.234 to 30.356 ms. A dedicated repeat
+  with 51 paired rounds after warmup measured startup at 24.693 versus
+  24.710 ms and check at 27.251 versus 27.591 ms. Only 19 of 51 check pairs
+  were over 5% slower. The initial regression was not consistent.
+- The enterprise AI showcase ran in strict cassette replay and verified
+  complete output. Across 15 post-warmup launches the VM moved from 28.747
+  to 30.287 ms and JIT from 28.539 to 29.352 ms. Auto took 29.303 ms.
+  A second run measured VM 28.594 to 29.344 ms and JIT 28.603 to 28.946 ms.
+  These include startup, I/O and shutdown. There is no demonstrated end-to-end
+  application speedup or C equivalent for this showcase.
+- Diagnostic process peak RSS moved from 6750208 to 6660096 bytes for VM
+  and 17453056 to 17281024 for JIT. These are single snapshots, insufficient
+  to establish lower general memory use. Executable size moved from 57009264
+  to 56985336 bytes. Allocation counts above come from the VM change and were
+  checked again before the last native-only refinement.
+
+### Verification receipt
+
+Both `cargo test --locked --no-fail-fast` and its `--release` counterpart
+passed 4652 tests with 30 ignored in each profile. The debug run used a
+separate target directory, test debug info disabled and symbols stripped.
+Its first run exposed stale generated inventory locations and three harnesses
+expecting target/debug/kujo. Regenerating the inventories changed only source
+line references and generation dates. Linking the debug executable at the
+expected local build path restored those harnesses. The full rerun passed.
+Formatting, cargo check, cargo check --tests, release check and strict unsafe
+inventory passed. Both cargo run -- test --runtime vm and dual passed 150/150
+runnable fixtures with 11 skipped and no dual fallback. The paired comparator
+self-test, 68 feature checks and 10 native coverage gates passed.
+
+Executed and measured on macOS Intel only. The remaining four supported
+platforms await execution through the new workflow. The no-JIT frontend was
+type-checked separately with rustc metadata. No Miri, sanitizer, hardware
+counter or Instruments result is claimed. This host lacked the needed
+nightly instrumentation and xctrace. Apple sample, allocation counters and
+Cranelift listings supplied the local evidence. The raw sample archive is
+kept outside source control in accordance with the lab policy.
