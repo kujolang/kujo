@@ -370,7 +370,11 @@ impl<'de> Visitor<'de> for Batch<'de> {
         let mut row = Row::default();
         // Every reachable slot is initialized by a dominating assignment.
         let mut locals = [Cell::Bool(false); 32];
-        let mut buf = Vec::with_capacity(self.input_bytes.min(4 << 20));
+        // Projections often discard entire nested objects. Keep the
+        // speculative reserve below the size of the still-live input.
+        // This is a capacity hint only. Wider projections grow normally.
+        let reserve = self.input_bytes - self.input_bytes / 4;
+        let mut buf = Vec::with_capacity(reserve.min(2 << 20));
         buf.push(b'[');
         let miss = || S::Error::custom("non-scalar projection");
         loop {
@@ -494,6 +498,16 @@ mod tests {
             Some(Arc::new(Mutex::new(env))),
         )
     }
+    #[test]
+    fn direct_decode_projection_grows_past_initial_reserve() {
+        let interp = Interpreter::new();
+        let f = callback(r#"return {"repeated":row["x"],"original":row["x"]}"#);
+        let text = "猫".repeat(4096);
+        let raw = serde_json::json!([{"x":text}]).to_string();
+        let expected = serde_json::json!([{"original":text,"repeated":text}]);
+        assert_eq!(project(&interp, &f, &raw).unwrap(), expected.to_string());
+    }
+
     #[test]
     fn direct_decode_columns_keep_sorted_constants_and_dynamic_values() {
         let interp = Interpreter::new();

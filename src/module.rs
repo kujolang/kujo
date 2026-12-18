@@ -455,8 +455,10 @@ impl ModuleLoader {
                         module_name, first
                     ))
                 })?;
-            let mut parser = Parser::new(tokens);
-            let parse_output = parser.parse_without_ast_spans();
+            // Parsed declarations own their strings. Release the source
+            // and token storage before a nested import starts another parse.
+            drop(source);
+            let parse_output = Parser::new(tokens).parse_without_ast_spans();
             if !parse_output.diagnostics.is_empty() {
                 let first = parse_output
                     .diagnostics
