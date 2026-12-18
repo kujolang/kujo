@@ -160,7 +160,7 @@ jobs:
         shell: bash
         if: matrix.platform == 'linux-x64'
         run: |
-          baseline=504fe1ab2520b9fb57f6e861a120490456aaca60
+          baseline=0976621ee704fd8a1711dc78a5bc592858a6efdd
           before="$RUNNER_TEMP/kujo-search-before"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/kujo-search-release"
           for delay in 0 5 15 30; do

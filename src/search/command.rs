@@ -178,16 +178,15 @@ fn default_worker_count() -> usize {
     std::thread::available_parallelism().map_or(1, usize::from).min(12)
 }
 
-// Keep four workers available for short-circuit listings. Wider pools
-// and compressed trees trade one worker for lower startup and buffer cost.
+// Short-circuit listings and compressed trees trade one worker for
+// lower launch, synchronization and buffer costs on Linux.
 // Only tune automatic parallelism. Explicit -j and smaller pools are intact.
 fn tree_workers(config: &Config, available: usize) -> usize {
     if cfg!(target_os = "linux")
         && config.threads.unwrap_or(0) == 0
         && available >= 4
         && (config.search_zip
-            || available > 4
-                && matches!(config.output, Output::FilesWithMatches | Output::FilesWithoutMatch))
+            || matches!(config.output, Output::FilesWithMatches | Output::FilesWithoutMatch))
     {
         available - 1
     } else {
@@ -3038,7 +3037,10 @@ mod tests {
         assert_eq!(tree_workers(&config, 4), automatic);
         config.search_zip = false;
         config.output = Output::FilesWithMatches;
-        assert_eq!(tree_workers(&config, 4), 4);
+        assert_eq!(tree_workers(&config, 4), automatic);
+        config.threads = Some(0);
+        config.output = Output::FilesWithoutMatch;
+        assert_eq!(tree_workers(&config, 4), automatic);
         assert_eq!(tree_workers(&config, 6), if cfg!(target_os = "linux") { 5 } else { 6 });
         for count in 1..=3 {
             assert_eq!(tree_workers(&config, count), count);
