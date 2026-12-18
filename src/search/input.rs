@@ -63,7 +63,9 @@ impl CliBuffers {
     fn window(&mut self, size: usize) -> (&mut [u8], &mut Vec<u8>) {
         // Keep bulk positioned reads aligned at both ends of the copy.
         // This is an optimization only, independent of the OS page size.
-        let alignment = if size > BUFFER_CAPACITY + BOM_PROBE { 4096 } else { 1 };
+        // Align the reused small-file window to a cache line as well.
+        // The anchor probe can then start with a full vector on every file.
+        let alignment = if size > BUFFER_CAPACITY + BOM_PROBE { 4096 } else { 64 };
         let required = size + (alignment - 1);
         if self.scan_output.len() < required {
             self.scan_output = vec![0; required];
@@ -1653,17 +1655,19 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn reused_cli_buffers_align_only_bulk_windows() {
+    fn reused_cli_buffers_align_both_windows() {
         let mut buffers = CliBuffers { scan_output: Vec::new(), decoder_input: Vec::new() };
         let ordinary = BUFFER_CAPACITY + BOM_PROBE;
         let bulk = BULK_CAPACITY + BOM_PROBE;
         assert_eq!(buffers.window(ordinary).0.len(), ordinary);
-        assert_eq!(buffers.scan_output.len(), ordinary);
+        assert_eq!(buffers.window(ordinary).0.as_ptr().align_offset(64), 0);
+        assert_eq!(buffers.scan_output.len(), ordinary + 63);
         let (window, _) = buffers.window(bulk);
         assert_eq!(window.len(), bulk);
         let ptr = window.as_ptr();
         assert_eq!(ptr.align_offset(4096), 0);
         assert_eq!(buffers.window(ordinary).0.len(), ordinary);
+        assert_eq!(buffers.window(ordinary).0.as_ptr().align_offset(64), 0);
         assert_eq!(buffers.window(bulk).0.as_ptr(), ptr);
     }
 
