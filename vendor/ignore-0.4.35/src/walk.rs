@@ -2331,14 +2331,13 @@ impl<'s> Worker<'s> {
                 }
                 if worker.wake.threads == 1 {
                     // Startup faults and parent rules can dominate the first
-                    // directory. When most records did not enqueue work, let
-                    // the existing frontier and record budgets decide instead.
+                    // directory. When most records did not enqueue work,
+                    // measure sibling waits from the end of root processing.
                     if prefix == 1 && timer.is_some()
                         && RECORD_BUDGET - bootstrap.remaining > 2 * worker.stack.len()
                     {
-                        timer = None;
-                    }
-                    if timer.is_some_and(|start| {
+                        timer = Some(std::time::Instant::now());
+                    } else if timer.is_some_and(|start| {
                         start.elapsed() >= std::time::Duration::from_micros(150)
                     }) {
                         timer = None;

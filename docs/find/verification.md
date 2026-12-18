@@ -2895,3 +2895,12 @@ against the same 1ddf61fd control, including the full runtime smoke tests.
 The contiguous trial won 307/336 compared with 314/336 for its
 same-host control. Restore the worker layout from f1a1f3a5, which
 won 312/336 versus 309/336. Keep the additional ELF checks.
+
+### Sibling wait sampling v1
+
+Run 50207775016 lost all samples on cold source default and metadata
+with eight workers in the integrated binary. A leaf-heavy root disables
+timing for all subsequent directories. Test restarting the timer after
+the root to distinguish startup overhead from slow sibling reads.
+Preserve visitor counts and budgets, exercise delayed children and
+compare both ordinary releases against f1a1f3a5 and Blood.

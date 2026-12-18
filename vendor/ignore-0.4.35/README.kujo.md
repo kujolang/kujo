@@ -36,5 +36,6 @@ only. Cancellation, bounds, and visitor error handling remain active.
 When at least half the root records enqueue directories, a serial prefix
 lasting 150 microseconds can lower the threshold to two at a directory
 boundary. This elapsed time includes CPU work. If most root records did
-not enqueue work, only the queue and record budgets govern promotion.
+not enqueue work, restart the timer after the root. This excludes startup
+and parent rules while still detecting slow reads of queued siblings.
 The opt-in policy samples the monotonic clock outside the record loop.

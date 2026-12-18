@@ -1240,3 +1240,37 @@ fn leaf_heavy_root_uses_queue_and_record_budgets_despite_startup_wait() {
     }
     check(5, 533);
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn slow_children_after_a_leaf_heavy_root_can_release_siblings() {
+    let temp = tempfile::tempdir().unwrap();
+    for name in ["left", "middle", "right"] {
+        fs::create_dir(temp.path().join(name)).unwrap();
+    }
+    for i in 0..12 {
+        fs::write(temp.path().join(i.to_string()), []).unwrap();
+    }
+    let mut walk = ignore::WalkBuilder::new(temp.path())
+        .standard_filters(false)
+        .threads(4)
+        .parallel_streaming(true)
+        .build_parallel();
+    walk.linux_leaf_parts();
+    walk.linux_batch_workers();
+    let mut builds = 0;
+    let count = std::sync::atomic::AtomicUsize::new(0);
+    walk.run(|| {
+        builds += 1;
+        Box::new(|entry| {
+            let entry = entry.unwrap();
+            if entry.depth() == 1 && entry.file_type().is_some_and(|kind| kind.is_dir()) {
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+            count.fetch_add(1, Ordering::Relaxed);
+            ignore::WalkState::Continue
+        })
+    });
+    assert_eq!(builds, 5);
+    assert_eq!(count.load(Ordering::Relaxed), 16);
+}
