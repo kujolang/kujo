@@ -19,7 +19,6 @@ permissions:
 
 jobs:
   validate-published-source:
-    if: github.event_name != 'release' || !startsWith(github.event.release.tag_name, 'extension-v')
     runs-on: ubuntu-latest
 
     steps:
@@ -46,7 +45,6 @@ jobs:
           )
 
   validate-published-artifact-install:
-    if: github.event_name != 'release' || !startsWith(github.event.release.tag_name, 'extension-v')
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
