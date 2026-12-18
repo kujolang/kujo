@@ -5018,10 +5018,11 @@ impl VM {
                         }
                         Value::NativeFunction(name) => {
                             if standalone_script && name == "parse_json" {
-                                if let Some(value) = self.try_terminal_projection(&args) {
+                                if let Some((value, consumed)) = self.try_terminal_projection(&args)
+                                {
                                     // The final print still uses normal dispatch.
                                     self.stack.push(value);
-                                    self.ip += 8;
+                                    self.ip += consumed;
                                     continue;
                                 }
                             }
@@ -8434,7 +8435,7 @@ impl VM {
     // A one-shot CLI script may consume a fresh, unobserved binding directly.
     // Match the entire remaining program. Embedders, shared globals, shadowed
     // calls and scripts with any later use retain the regular decoded array.
-    fn try_terminal_projection(&self, args: &[Value]) -> Option<Value> {
+    fn try_terminal_projection(&self, args: &[Value]) -> Option<(Value, usize)> {
         use OpCode::*;
         let [Value::Str(text)] = args else { return None };
         if !self.disposable_cli
@@ -8452,36 +8453,65 @@ impl VM {
         {
             return None;
         }
-        let [StoreGlobal(dest) | DefineGlobal(dest, _), Pop, LoadGlobal(input), LoadGlobal(callback), LoadGlobal(map), Call(2), LoadGlobal(encoder), Call(1), LoadGlobal(print), Call(1), Pop, ReturnNone] =
-            self.chunk.instructions.get(self.ip..)?
+        let tail = self.chunk.instructions.get(self.ip..)?;
+        let [StoreGlobal(dest) | DefineGlobal(dest, _), Pop, LoadGlobal(input), rest @ ..] = tail
         else {
             return None;
         };
-        if dest != input
-            || dest == callback
-            || Interpreter::is_builtin_name(dest)
-            || map != "map"
-            || encoder != "to_json"
-            || print != "print"
-        {
+        if dest != input || Interpreter::is_builtin_name(dest) {
+            return None;
+        }
+        let (callback, op, encoder, print) = match rest {
+            [LoadGlobal(f), LoadGlobal(op), Call(2), LoadGlobal(enc), Call(1), LoadGlobal(print), Call(1), Pop, ReturnNone]
+                if op == "map" && f != dest =>
+            {
+                (Some(f), op, enc, print)
+            }
+            [LoadGlobal(op), Call(1), LoadGlobal(enc), Call(1), LoadGlobal(print), Call(1), Pop, ReturnNone]
+                if op == "sort" =>
+            {
+                (None, op, enc, print)
+            }
+            _ => return None,
+        };
+        if encoder != "to_json" || print != "print" {
             return None;
         }
         let env = self.globals.try_lock().ok()?;
         if env.scopes.len() != 1
             || env.has_live_capture()
             || env.contains_binding(dest)
-            || [map, encoder, print]
+            || [op, encoder, print]
                 .iter()
                 .any(|n| env.contains_binding(n) || !Interpreter::is_builtin_name(n))
-            || ["parse_json", "map", "to_json"]
+            || ["parse_json", op.as_str(), "to_json"]
                 .iter()
                 .any(|n| !Interpreter::native_function_capabilities(n).is_empty())
         {
             return None;
         }
-        let f = env.get(callback)?;
+        let f = match callback {
+            Some(n) => Some(env.get(n)?),
+            None => None,
+        };
         drop(env);
-        crate::interpreter::record_map::stream::project(&self.interpreter, &f, text).map(Value::str)
+        let encoded = match f {
+            None => {
+                // Typed decoding must reject floats (including -0), overflow,
+                // mixed types and trailing data. Other inputs use normal sort.
+                let mut numbers = serde_json::from_str::<Vec<i64>>(text).ok()?;
+                numbers.sort_unstable();
+                serde_json::to_string(&numbers).ok()?
+            }
+            Some(f @ Value::BytecodeFunction { .. }) => {
+                let rows = serde_json::from_str::<Vec<String>>(text).ok()?;
+                string_map::encode_strings(self, &f, &rows, dest)?
+            }
+            Some(f) => {
+                crate::interpreter::record_map::stream::project(&self.interpreter, &f, text)?
+            }
+        };
+        Some((Value::str(encoded), tail.len() - 4))
     }
 
     // Only this VM and its interpreter may have access to these globals.
@@ -11112,7 +11142,7 @@ mod tests {
         let args = [Value::str(format!("[{}]", vec![r#"{"n":12}"#; 160].join(",")))];
         assert!(vm.try_terminal_projection(&args).is_none());
         vm.disposable_cli = true;
-        let Some(Value::Str(s)) = vm.try_terminal_projection(&args) else {
+        let Some((Value::Str(s), 8)) = vm.try_terminal_projection(&args) else {
             panic!("{:?}", vm.chunk.instructions)
         };
         assert_eq!(s.as_str(), format!("[{}]", vec![r#"{"v":12}"#; 160].join(",")));
@@ -11124,6 +11154,29 @@ mod tests {
         vm.chunk = compile_chunk(src);
         vm.globals.lock().unwrap().define("print".into(), Value::Int(9));
         assert!(vm.try_terminal_projection(&args).is_none());
+    }
+
+    #[test]
+    fn map_bridge_terminal_sort_keeps_signed_boundaries_and_rejects_non_integers() {
+        let mut vm = VM::new();
+        vm.set_globals(Arc::new(Mutex::new(Environment::new())));
+        vm.disposable_cli = true;
+        vm.chunk = compile_chunk("xs := parse_json(data)\nprint(to_json(sort(xs)))");
+        vm.ip =
+            vm.chunk.instructions.iter().position(|op| matches!(op, OpCode::Call(1))).unwrap() + 1;
+        let probe = |s: &str| {
+            vm.try_terminal_projection(&[Value::str(format!("{}{}", " ".repeat(1024), s))])
+        };
+        let Some((Value::Str(s), 7)) = probe("[9223372036854775807,-9223372036854775808,7,7]")
+        else {
+            panic!()
+        };
+        assert_eq!(s.as_str(), "[-9223372036854775808,7,7,9223372036854775807]");
+        for input in
+            ["[-0]", "[0.0]", "[9223372036854775808]", "[1,null]", "[1]true", "[true]", "{}"]
+        {
+            assert!(probe(input).is_none(), "{input}");
+        }
     }
 
     fn compile_chunk(code: &str) -> BytecodeChunk {

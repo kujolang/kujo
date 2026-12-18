@@ -6,22 +6,35 @@ use crate::bytecode::MutationBinding;
 use crate::interpreter::native_functions::collections;
 
 pub(super) fn prefix(vm: &VM, func: &Value, rows: &[Value], out: &mut Vec<Value>) {
-    let _ = evaluate::<false>(vm, func, rows, out);
+    let _ = evaluate::<false>(vm, func, rows.iter().map(as_text), out, None);
 }
 
 // Only the pure, bounded subset can write directly to private JSON. A miss
 // drops all bytes. No ordinary VM callback can run until speculation ends.
 pub(super) fn encode(vm: &VM, func: &Value, rows: &[Value]) -> Option<String> {
-    evaluate::<true>(vm, func, rows, &mut Vec::new())
+    evaluate::<true>(vm, func, rows.iter().map(as_text), &mut Vec::new(), None)
 }
 
-fn evaluate<const JSON: bool>(
+fn as_text(v: &Value) -> Option<&str> {
+    if let Value::Str(s) = v {
+        Some(s.as_str())
+    } else {
+        None
+    }
+}
+
+pub(super) fn encode_strings(vm: &VM, func: &Value, rows: &[String], dest: &str) -> Option<String> {
+    evaluate::<true>(vm, func, rows.iter().map(|s| Some(s.as_str())), &mut Vec::new(), Some(dest))
+}
+
+fn evaluate<'a, const JSON: bool>(
     vm: &VM,
-    func: &Value,
-    rows: &[Value],
+    func: &'a Value,
+    rows: impl ExactSizeIterator<Item = Option<&'a str>>,
     out: &mut Vec<Value>,
+    pending: Option<&str>,
 ) -> Option<String> {
-    if !matches!(rows.first(), Some(Value::Str(_)))
+    if rows.len() == 0
         || vm.interpreter.task_cancellation.is_some()
         || measurement::is_enabled()
         || std::env::var_os("DEBUG_VM").is_some()
@@ -41,15 +54,21 @@ fn evaluate<const JSON: bool>(
     }
     let [(Some(param), false)] = chunk.parameter_bindings() else { return None };
     let Some(mut plan) = Plan::new(chunk) else { return None };
+    // The fused JSON source is a real global in the ordinary execution.
+    // Never hide an assignment to it inside a callback.
+    if pending.is_some_and(|n| plan.names.contains(&n)) {
+        return None;
+    }
     let _depth = runtime_limits::CallbackBridgeGuard::enter().ok()?;
     if JSON {
+        plan.json.reserve(rows.len().min(16384) * 96);
         plan.json.push(b'[');
     }
     // Private globals cannot change during this effect-free prefix. Shared
     // VMs must still check bindings at every row boundary.
     let private = vm.private_globals();
-    for (i, row) in rows.iter().enumerate() {
-        let Value::Str(row) = row else { return None };
+    for (i, row) in rows.enumerate() {
+        let row = row?;
         // Only local values and pure builtins are used while holding the
         // snapshot lock. Do not retain a guard across rows or during fallback.
         let _guard = if i == 0 || !private {
