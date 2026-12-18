@@ -2997,3 +2997,14 @@ automaton. Test placing anonymous constants together at the start of
 regular read-only data, keeping the entry close to the loader. Check
 read-only and executable segment permissions, both native tools, parity
 and the full unmodified ordinary release matrix against 39f2641a.
+
+### Concurrent worker launch v1
+
+Isolate worker creation against 39f2641a with its original linker layout.
+The two fully separated losses in run 50316867747 both requested eight
+workers. Bootstrapping a wide queue serializes seven thread launches.
+After building every visitor, let the first peer start half of the
+remaining peers. Keep the original thread count, idle accounting and
+scoped panic handling. Exercise even and odd counts, cancellation and
+exact membership. Require output parity and compare the ordinary builds
+on every workload including warm and single-worker controls.
