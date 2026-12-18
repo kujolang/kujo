@@ -689,8 +689,7 @@ impl Ignore {
     /// Prepare the path matchers in precedence order once per directory.
     /// Absolute parents can share the leaf fast path for basename rules.
     #[cfg(target_os = "linux")]
-    pub(crate) fn linux_leaf_rules(&self, prefix: &[u8]) -> Option<LinuxLeafRules<'_>> {
-        use std::os::unix::ffi::OsStrExt;
+    pub(crate) fn linux_leaf_rules(&self) -> Option<LinuxLeafRules<'_>> {
         if !self.inner.overrides.is_empty()
             || !self.inner.types.is_empty()
         {
@@ -699,7 +698,6 @@ impl Ignore {
         let mut rules = LinuxLeafRules {
             matchers: [None; 8],
             precedence: [0; 8],
-            offsets: [0; 8],
             basename_only: true,
             len: 0,
             hidden: self.inner.opts.hidden,
@@ -736,20 +734,6 @@ impl Ignore {
         // matched_ignore. Never run those matchers against a lexical path.
         if self.inner.has_absolute_parent_rules && !rules.basename_only {
             return None;
-        }
-        if !rules.basename_only {
-            let path = Path::new(OsStr::from_bytes(prefix));
-            let relative = strip_prefix("./", path).unwrap_or(path);
-            rules.basename_only = true;
-            for (i, matcher) in rules.matchers[..rules.len].iter().flatten().enumerate() {
-                let len = if matcher.uses_only_basename() {
-                    0
-                } else {
-                    matcher.leaf_prefix_len(relative)?
-                };
-                rules.offsets[i] = prefix.len() - len;
-                rules.basename_only &= len == 0;
-            }
         }
         Some(rules)
     }
@@ -980,7 +964,6 @@ impl Ignore {
 pub(crate) struct LinuxLeafRules<'a> {
     matchers: [Option<&'a Gitignore>; 8],
     precedence: [u8; 8],
-    offsets: [usize; 8],
     basename_only: bool,
     len: usize,
     hidden: bool,
@@ -1013,7 +996,7 @@ impl<'a> LinuxLeafRules<'a> {
         if !self.basename_only {
             return None;
         }
-        let candidate = globset::Candidate::from_linux_leaf(name, name);
+        let candidate = globset::Candidate::from_bytes(name);
         for matcher in self.matchers[..self.len].iter().flatten() {
             let matched = matcher.matched_candidate(&candidate, false);
             if !matched.is_none() {
@@ -1023,10 +1006,10 @@ impl<'a> LinuxLeafRules<'a> {
         Some(self.hidden && hidden)
     }
 
-    pub(crate) fn skips(&self, path: &[u8], name: &[u8], hidden: bool) -> bool {
-        for (i, matcher) in self.matchers[..self.len].iter().flatten().enumerate() {
-            let candidate = globset::Candidate::from_linux_leaf(&path[self.offsets[i]..], name);
-            let matched = matcher.matched_candidate(&candidate, false);
+    pub(crate) fn skips(&self, path: &Path, hidden: bool) -> bool {
+        let path = strip_prefix("./", path).unwrap_or(path);
+        for matcher in self.matchers[..self.len].iter().flatten() {
+            let matched = matcher.matched(path, false);
             if !matched.is_none() {
                 return matched.is_ignore();
             }

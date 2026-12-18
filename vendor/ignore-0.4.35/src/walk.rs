@@ -2717,7 +2717,7 @@ impl<'s> Worker<'s> {
             && self.skip.is_none();
         let hidden_only = leaf_parts.then(|| work.ignore.leaf_hidden_only()).flatten();
         let leaf_rules = if leaf_parts && hidden_only.is_none() {
-            work.ignore.linux_leaf_rules(directory_prefix)
+            work.ignore.linux_leaf_rules()
         } else {
             None
         };
@@ -2827,7 +2827,7 @@ impl<'s> Worker<'s> {
                 directory_prefix.extend_from_slice(name);
                 let path = Path::new(OsStr::from_bytes(directory_prefix));
                 let skipped = match leaf_rules {
-                    Some(rules) => rules.skips(directory_prefix, name, hidden),
+                    Some(rules) => rules.skips(path, hidden),
                     None => ignore.skips_linux_leaf(path, hidden, &mut self.ignore_path),
                 };
                 directory_prefix.truncate(prefix_len);

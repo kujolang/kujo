@@ -334,20 +334,6 @@ impl Gitignore {
         }
     }
 
-    // The prefix includes its trailing separator. An ordinary leaf cannot
-    // alter component boundaries within it. If the matcher root can reach
-    // into the leaf, leave the empty-result rule to matched().
-    #[cfg(target_os = "linux")]
-    pub(crate) fn leaf_prefix_len(&self, prefix: &Path) -> Option<usize> {
-        let bytes = prefix.as_os_str().as_encoded_bytes();
-        let dir = bytes.strip_prefix(b"./").unwrap_or(bytes);
-        let root = self.root.as_os_str().as_encoded_bytes();
-        if !dir.is_empty() && root.len() > dir.len() && root.starts_with(dir) {
-            return None;
-        }
-        Some(self.strip(prefix).as_os_str().len())
-    }
-
     /// Strips the given path such that it's suitable for matching with this
     /// gitignore matcher.
     fn strip<'a, P: 'a + AsRef<Path> + ?Sized>(
