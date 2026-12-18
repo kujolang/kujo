@@ -361,6 +361,148 @@ struct Batch<'a> {
     columns: Vec<(Term<'a>, Vec<u8>)>,
     suffix: Vec<u8>,
 }
+// Narrow JSON subset for repeated record projections. Only consume exact
+// punctuation, unescaped strings and unsigned integers. A miss discards the
+// private buffer and restarts serde_json from byte zero.
+struct Plain<'a>(&'a str);
+
+impl<'a> Plain<'a> {
+    #[inline]
+    fn string(&mut self) -> Option<&'a str> {
+        let s = self.0.strip_prefix('"')?;
+        let end = s.as_bytes().iter().position(|&b| b <= 31 || b == b'"' || b == b'\\')?;
+        self.0 = s[end..].strip_prefix('"')?;
+        Some(&s[..end])
+    }
+
+    #[inline]
+    fn number(&mut self) -> Option<Cell<'a>> {
+        let bytes = self.0.as_bytes();
+        let mut n = 0i64;
+        let mut len = 0;
+        for &byte in bytes {
+            let digit = byte.wrapping_sub(b'0');
+            if digit > 9 {
+                break;
+            }
+            if len == 18 || (len > 0 && n == 0) {
+                return None;
+            }
+            n = n * 10 + i64::from(digit);
+            len += 1;
+        }
+        if len == 0 {
+            return None;
+        }
+        self.0 = &self.0[len..];
+        Some(Cell::Number(n))
+    }
+
+    fn object(&mut self, row: &mut Row<'a>, depth: usize) -> Option<Cell<'a>> {
+        if depth > 12 {
+            return None;
+        }
+        self.0 = self.0.strip_prefix('{')?;
+        if let Some(rest) = self.0.strip_prefix('}') {
+            self.0 = rest;
+            return Some(Cell::Object(0, 0));
+        }
+        let base = row.pending.len();
+        loop {
+            let key = self.string()?;
+            let siblings = &row.pending[base..];
+            if siblings.len() >= 32 || siblings.iter().any(|(k, _)| *k == key) {
+                return None;
+            }
+            self.0 = self.0.strip_prefix(':')?;
+            self.0 = self.0.strip_prefix(' ').unwrap_or(self.0);
+            if depth == 12 {
+                return None;
+            }
+            let value = match self.0.as_bytes().first()? {
+                b'{' if self.0.starts_with("{}") => {
+                    self.0 = &self.0[2..];
+                    Cell::Object(0, 0)
+                }
+                b'{' => self.object(row, depth + 1)?,
+                b'"' => Cell::Text(self.string()?),
+                _ => self.number()?,
+            };
+            if row.pending.len() + row.fields.len() >= 512 {
+                return None;
+            }
+            if let Some(rest) = self.0.strip_prefix('}') {
+                self.0 = rest;
+                let start = row.fields.len();
+                row.fields.extend_from_slice(&row.pending[base..]);
+                row.pending.truncate(base);
+                row.fields.push((key, value));
+                return Some(Cell::Object(start, row.fields.len()));
+            }
+            row.pending.push((key, value));
+            self.0 = self.0.strip_prefix(',')?;
+            self.0 = self.0.strip_prefix(' ').unwrap_or(self.0);
+        }
+    }
+}
+
+impl<'a> Batch<'a> {
+    fn plain(&self, input: &'a str) -> Option<String> {
+        let mut parser = Plain(input.strip_prefix('[')?);
+        let mut row = Row::default();
+        let mut locals = [Cell::Bool(false); 32];
+        let mut buf = self.buffer();
+        loop {
+            row.fields.clear();
+            let root = parser.object(&mut row, 1)?;
+            self.emit(&row, root, &mut locals, &mut buf)?;
+            if parser.0 == "]" {
+                break;
+            }
+            parser.0 = parser.0.strip_prefix(',')?;
+            parser.0 = parser.0.strip_prefix(' ').unwrap_or(parser.0);
+        }
+        buf.push(b']');
+        crate::runtime_limits::validated_text(buf)
+    }
+
+    fn buffer(&self) -> Vec<u8> {
+        let reserve = self.input_bytes - self.input_bytes / 4;
+        let mut buf = Vec::with_capacity(reserve.min(2 << 20));
+        buf.push(b'[');
+        buf
+    }
+
+    fn emit(
+        &self,
+        row: &Row<'a>,
+        root: Cell<'a>,
+        locals: &mut [Cell<'a>; 32],
+        buf: &mut Vec<u8>,
+    ) -> Option<()> {
+        if !matches!(root, Cell::Object(..)) {
+            return None;
+        }
+        locals[0] = root;
+        let mut frame = Eval { row, locals };
+        frame.block(&self.code)?;
+        if buf.len() > 1 {
+            buf.push(b',');
+        }
+        for (expr, prefix) in &self.columns {
+            buf.extend_from_slice(prefix);
+            match frame.operand(expr)? {
+                Cell::Text(v) => serde_json::to_writer(&mut *buf, v).ok()?,
+                Cell::Number(v) => buf.extend_from_slice(itoa::Buffer::new().format(v).as_bytes()),
+                Cell::Bool(v) => buf.extend_from_slice(if v { b"true" } else { b"false" }),
+                _ => return None,
+            }
+        }
+        buf.extend_from_slice(&self.suffix);
+        Some(())
+    }
+}
+
 impl<'de> Visitor<'de> for Batch<'de> {
     type Value = String;
     fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -370,39 +512,12 @@ impl<'de> Visitor<'de> for Batch<'de> {
         let mut row = Row::default();
         // Every reachable slot is initialized by a dominating assignment.
         let mut locals = [Cell::Bool(false); 32];
-        // Projections often discard entire nested objects. Keep the
-        // speculative reserve below the size of the still-live input.
-        // This is a capacity hint only. Wider projections grow normally.
-        let reserve = self.input_bytes - self.input_bytes / 4;
-        let mut buf = Vec::with_capacity(reserve.min(2 << 20));
-        buf.push(b'[');
-        let miss = || S::Error::custom("non-scalar projection");
+        let mut buf = self.buffer();
         loop {
             row.fields.clear();
             let Some(root) = seq.next_element_seed(Node(&mut row, 1))? else { break };
-            if !matches!(root, Cell::Object(..)) {
-                return Err(miss());
-            }
-            locals[0] = root;
-            let mut frame = Eval { row: &row, locals: &mut locals };
-            frame.block(&self.code).ok_or_else(miss)?;
-            if buf.len() > 1 {
-                buf.push(b',');
-            }
-            for (expr, prefix) in &self.columns {
-                buf.extend_from_slice(prefix);
-                match frame.operand(expr).ok_or_else(miss)? {
-                    Cell::Text(v) => {
-                        serde_json::to_writer(&mut buf, v).map_err(S::Error::custom)?
-                    }
-                    Cell::Number(v) => {
-                        buf.extend_from_slice(itoa::Buffer::new().format(v).as_bytes())
-                    }
-                    Cell::Bool(v) => buf.extend_from_slice(if v { b"true" } else { b"false" }),
-                    _ => return Err(miss()),
-                }
-            }
-            buf.extend_from_slice(&self.suffix);
+            self.emit(&row, root, &mut locals, &mut buf)
+                .ok_or_else(|| S::Error::custom("non-scalar projection"))?;
         }
         buf.push(b']');
         String::from_utf8(buf).map_err(S::Error::custom)
@@ -474,6 +589,11 @@ pub(crate) fn project(interp: &Interpreter, func: &Value, input: &str) -> Option
     }
     suffix.push(b'}');
     let batch = Batch { input_bytes: input.len(), code, columns: dynamic, suffix };
+    if input.len() >= 1024 {
+        if let Some(out) = batch.plain(input) {
+            return Some(out);
+        }
+    }
     let mut de = serde_json::Deserializer::from_str(input);
     let out = de.deserialize_seq(batch).ok()?;
     de.end().ok()?;
@@ -523,6 +643,51 @@ mod tests {
                 project(&interp, &callback(body), r#"[{"b":-2},{"b":true}]"#).as_deref(),
                 Some(expected)
             );
+        }
+    }
+
+    #[test]
+    fn direct_decode_plain_records_match_serde_and_reject_invalid_tails() {
+        let raw = r#"[{"x":1, "group":{"a":{},"b":{}}, "s":"λ📦"}, {"x":23,"group":{},"s":"b"}]"#;
+        let interp = Interpreter::new();
+        let f = callback(r#"return {"x":row["x"],"n":len(row["group"]),"s":row["s"]}"#);
+        let short = project(&interp, &f, raw).unwrap();
+        let batch = format!("[{}]", vec![&raw[1..raw.len() - 1]; 32].join(", "));
+        assert_eq!(
+            project(&interp, &f, &batch).unwrap(),
+            format!("[{}]", vec![&short[1..short.len() - 1]; 32].join(","))
+        );
+        for tail in [
+            r#"{"x":01,"group":{},"s":"b"}"#,
+            r#"{"x":2,"group":{"a":{},"a":{}},"s":"b"}"#,
+            r#"{"x":2,"group":{},"s":"b",}"#,
+            r#"{"x":2,"group":{},"s":"b"} garbage"#,
+        ] {
+            let invalid = format!("{},{}]", &batch[..batch.len() - 1], tail);
+            assert!(project(&interp, &f, &invalid).is_none());
+        }
+        let negative = batch.replace(":23", ":-23");
+        assert_eq!(
+            project(&interp, &f, &negative).unwrap(),
+            project(&interp, &f, &batch).unwrap().replace(":23", ":-23")
+        );
+        let simple =
+            Batch { input_bytes: raw.len(), code: vec![], columns: vec![], suffix: b"{}".to_vec() };
+        assert_eq!(simple.plain(raw).as_deref(), Some("[{},{}]"));
+        for i in 0..raw.len() {
+            for b in [0, 9, 10, 31, 32, b'"', b'\\', b'}', b'{', b':', b',', b'0', b'-', b'9', b']']
+            {
+                let mut bytes = raw.as_bytes().to_vec();
+                bytes[i] = b;
+                if let Ok(input) = std::str::from_utf8(&bytes) {
+                    if simple.plain(input).is_some() {
+                        assert!(
+                            serde_json::from_str::<Vec<serde_json::Value>>(input).is_ok(),
+                            "{input:?}"
+                        );
+                    }
+                }
+            }
         }
     }
 
