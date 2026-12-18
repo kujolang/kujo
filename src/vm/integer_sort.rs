@@ -1,6 +1,6 @@
 //! Terminal integer array operations. Never allocate a histogram proportional
 //! to an untrusted numeric range, and preserve every duplicate.
-fn sort(values: &mut [i64]) {
+fn histogram(values: &[i64]) -> Option<(i64, Vec<u32>)> {
     if values.len() >= 256 {
         let (mut lo, mut hi) = (i64::MAX, i64::MIN);
         for &x in values.iter() {
@@ -17,16 +17,10 @@ fn sort(values: &mut [i64]) {
             for &v in values.iter() {
                 counts[(v - lo) as usize] += 1;
             }
-            let mut pos = 0;
-            for (offset, n) in counts.into_iter().enumerate() {
-                let end = pos + n as usize;
-                values[pos..end].fill(lo + offset as i64);
-                pos = end;
-            }
-            return;
+            return Some((lo, counts));
         }
     }
-    values.sort_unstable();
+    None
 }
 
 // Accept only the common compact decimal subset. Escalate all ambiguous
@@ -69,10 +63,30 @@ fn short_integers(input: &[u8]) -> Option<Vec<i64>> {
 pub(super) fn encode(text: &str) -> Option<String> {
     let mut values =
         short_integers(text.as_bytes()).or_else(|| serde_json::from_str::<Vec<i64>>(text).ok())?;
-    sort(&mut values);
-    let mut bytes = Vec::with_capacity(text.len().min(8 << 20));
-    serde_json::to_writer(&mut bytes, &values).ok()?;
-    String::from_utf8(bytes).ok()
+    let Some((lo, counts)) = histogram(&values) else {
+        values.sort_unstable();
+        return serde_json::to_string(&values).ok();
+    };
+    // Emit ascending runs straight into the output. Repeated values need
+    // one decimal conversion, and the unsorted input can be dropped early.
+    drop(values);
+    let mut out = String::with_capacity(text.len().min(8 << 20));
+    out.push('[');
+    let mut digits = itoa::Buffer::new();
+    for (offset, count) in counts.into_iter().enumerate() {
+        if count == 0 {
+            continue;
+        }
+        let repr = digits.format(lo + offset as i64);
+        for _ in 0..count {
+            out.push_str(repr);
+            out.push(',');
+        }
+    }
+    // Only nonempty arrays qualify for a histogram.
+    out.pop();
+    out.push(']');
+    Some(out)
 }
 
 #[cfg(test)]
@@ -83,18 +97,24 @@ mod tests {
     fn packed_integer_sort_dense_sparse_and_repeated() {
         for base in [i64::MIN, -250, 0, i64::MAX - 511] {
             for stride in [1, 7, 64, 511] {
-                let mut values: Vec<_> = (0..1024).map(|i| base + (i * stride) % 512).collect();
+                let values: Vec<_> = (0..1024).map(|i| base + (i * stride) % 512).collect();
                 let mut expected = values.clone();
                 expected.sort_unstable();
-                sort(&mut values);
-                assert_eq!(values, expected);
+                assert!(histogram(&values).is_some());
+                assert_eq!(
+                    encode(&serde_json::to_string(&values).unwrap()).unwrap(),
+                    serde_json::to_string(&expected).unwrap()
+                );
             }
         }
-        let mut extremes = [i64::MAX, 0, i64::MIN, -1].repeat(100);
+        let extremes = [i64::MAX, 0, i64::MIN, -1].repeat(100);
         let mut expected = extremes.clone();
         expected.sort_unstable();
-        sort(&mut extremes);
-        assert_eq!(extremes, expected);
+        assert!(histogram(&extremes).is_none());
+        assert_eq!(
+            encode(&serde_json::to_string(&extremes).unwrap()).unwrap(),
+            serde_json::to_string(&expected).unwrap()
+        );
     }
 
     #[test]
