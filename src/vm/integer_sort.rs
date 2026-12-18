@@ -166,11 +166,15 @@ fn count_column<const W: usize, const STRIDE: usize>(source: &mut Arc<String>) -
             && hi - value >= 9
             && counts.get(offset..offset + 10) == Some(&[1u8; 10][..]);
         let carry = if decade {
-            for digit in b'0'..=b'9' {
-                token[W - 1] = digit;
-                out.extend_from_slice(&token[..W + 1]);
+            // One capacity check for ten validated decimal tokens. The
+            // width is constant, so the copies have fixed sizes.
+            let mut block = [b','; 90];
+            let block = &mut block[..10 * (W + 1)];
+            for (i, word) in block.chunks_exact_mut(W + 1).enumerate() {
+                word[..W - 1].copy_from_slice(&token[..W - 1]);
+                word[W - 1] = b'0' + i as u8;
             }
-            token[W - 1] = b'0';
+            out.extend_from_slice(block);
             value += 10;
             W - 1
         } else {
