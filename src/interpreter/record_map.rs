@@ -213,6 +213,19 @@ impl<'s> Frame<'_, 's> {
                         }
                     }
                 }
+                // Comparisons between bound integer fields need neither temporary
+                // Values nor the generic operator dispatch. A path miss remains
+                // eligible for normal expression evaluation below.
+                if let (Expr::Identifier(_), Expr::Identifier(_)) = (left.as_ref(), right.as_ref())
+                {
+                    if let (Some(a @ Value::Int(_)), Some(b @ Value::Int(_))) =
+                        (self.path(left, depth + 1), self.path(right, depth + 1))
+                    {
+                        if matches!(op.as_str(), "<" | ">" | "<=" | ">=") {
+                            return Value::compare_order(a, op, b).ok().map(Value::Bool);
+                        }
+                    }
+                }
                 let lhs = eval(left)?;
                 if op == "&&" && !lhs.is_truthy() {
                     return Some(Value::Bool(false));

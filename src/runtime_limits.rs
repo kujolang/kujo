@@ -54,7 +54,13 @@ pub(crate) fn read_regular_file_bounded(
     if metadata.len() > limit as u64 {
         return Ok(None);
     }
-    read_bounded(file, limit)
+    // Reserve from the opened handle, but still enforce the limit at read time
+    // in case the file grows. Cap speculative allocation for sparse files.
+    let mut bytes =
+        Vec::with_capacity((metadata.len() as usize).min(MAX_FILE_IO_BYTES).saturating_add(1));
+    let mut reader = std::io::Read::take(file, (limit as u64).saturating_add(1));
+    std::io::Read::read_to_end(&mut reader, &mut bytes)?;
+    Ok((bytes.len() <= limit).then_some(bytes))
 }
 
 pub(crate) fn read_bounded(
