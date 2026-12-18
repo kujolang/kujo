@@ -46,7 +46,7 @@ vsce package
 This creates a VSIX file such as:
 
 ```text
-kujo-language-tools-0.1.0.vsix
+kujo-language-tools-0.1.1.vsix
 ```
 
 The exact filename follows the `name` and `version` in
@@ -57,19 +57,19 @@ The exact filename follows the `name` and `version` in
 Command-line install:
 
 ```bash
-code --install-extension kujo-language-tools-0.1.0.vsix
+code --install-extension kujo-language-tools-0.1.1.vsix
 ```
 
 For VS Code Insiders:
 
 ```bash
-code-insiders --install-extension kujo-language-tools-0.1.0.vsix
+code-insiders --install-extension kujo-language-tools-0.1.1.vsix
 ```
 
 For Cursor:
 
 ```bash
-cursor --install-extension kujo-language-tools-0.1.0.vsix
+cursor --install-extension kujo-language-tools-0.1.1.vsix
 ```
 
 UI install:
@@ -232,7 +232,7 @@ Once the extension is published:
 If the extension is distributed as a release VSIX instead:
 
 ```bash
-code --install-extension kujo-language-tools-0.1.0.vsix
+code --install-extension kujo-language-tools-0.1.1.vsix
 ```
 
 Then open a `.kujo` file and confirm the language mode is `Kujo`.

@@ -3,6 +3,7 @@
 This extension provides:
 
 - Kujo language registration for `.kujo` files
+- Official Kujo K file icons for light and dark themes that support language defaults
 - TextMate-based syntax highlighting for Kujo source
 - Optional `kujo lsp` client wiring for language intelligence
 

@@ -2,7 +2,7 @@
   "name": "kujo-language-tools",
   "displayName": "Kujo Language Tools",
   "description": "Syntax highlighting and LSP integration for Kujo (.kujo) files.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "kujolang",
   "engines": {
     "vscode": "^1.91.0",
@@ -26,7 +26,11 @@
         "extensions": [
           ".kujo"
         ],
-        "configuration": "./language-configuration.json"
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icons/kujo-light.svg",
+          "dark": "./icons/kujo-dark.svg"
+        }
       }
     ],
     "grammars": [
