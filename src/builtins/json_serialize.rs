@@ -137,6 +137,23 @@ impl Serialize for JsonView<'_> {
             // serde_json's existing DOM uses lexicographically ordered object
             // keys. Borrow keys/values where possible and retain duplicate-key
             // last-write behavior for internal fixed dictionaries.
+            Value::Dict(values) if values.len() <= 8 => {
+                let mut map = serializer.serialize_map(Some(values.len()))?;
+                let mut iter = values.iter();
+                if let Some(first) = iter.next() {
+                    // Keep the common short record's ordering scratch space on the stack.
+                    let mut slots = [first; 8];
+                    let ordered = &mut slots[..values.len()];
+                    for (slot, entry) in ordered[1..].iter_mut().zip(iter) {
+                        *slot = entry;
+                    }
+                    ordered.sort_unstable_by(|a, b| a.0.cmp(b.0));
+                    for &(key, value) in ordered.iter() {
+                        map.serialize_entry(key.as_ref(), &JsonView(value))?;
+                    }
+                }
+                map.end()
+            }
             Value::Dict(values) => {
                 let mut ordered: Vec<_> = values.iter().collect();
                 ordered.sort_unstable_by(|(left, _), (right, _)| left.as_ref().cmp(right.as_ref()));
@@ -212,6 +229,15 @@ mod tests {
                 encoded.map_err(|error| format!("JSON serialization error: {error}"))
             });
             assert_eq!(encode(value, pretty), expected, "pretty={pretty}, value={value:?}");
+        }
+    }
+
+    #[test]
+    fn direct_decode_small_record_order_matches_owned_across_cutoff() {
+        for n in 0..=10 {
+            let text = (0..n).rev().map(|i| format!(r#""k{i}":{i}"#)).collect::<Vec<_>>().join(",");
+            let value = crate::builtins::parse_json(&format!("{{{text}}}")).unwrap();
+            assert_matches_owned(&value);
         }
     }
 

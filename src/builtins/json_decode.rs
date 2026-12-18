@@ -56,6 +56,8 @@ impl<'de> Visitor<'de> for Key<'_> {
 #[derive(Default)]
 struct Document {
     keys: Keys,
+    // Bounded to this document. Collisions replace a slot after full comparison.
+    strings: [Option<Arc<String>>; 32],
     empty: Option<Arc<DictMap>>,
     records: Vec<Weak<DictMap>>,
 }
@@ -161,7 +163,18 @@ impl<'de> Visitor<'de> for Node<'_> {
     }
 
     fn visit_str<E>(self, s: &str) -> Result<Value, E> {
-        Ok(Value::Str(Arc::new(s.to_owned())))
+        if s.is_empty() || s.len() > 32 {
+            return Ok(Value::Str(Arc::new(s.to_owned())));
+        }
+        let bytes = s.as_bytes();
+        let index = (s.len() * 7 + bytes[0] as usize + bytes[s.len() - 1] as usize) % 32;
+        let slot = &mut self.1.strings[index];
+        if let Some(hit) = slot.as_ref().filter(|v| v.as_str() == s) {
+            return Ok(Value::Str(hit.clone()));
+        }
+        let value = Arc::new(s.to_owned());
+        *slot = Some(value.clone());
+        Ok(Value::Str(value))
     }
 
     fn visit_seq<A: SeqAccess<'de>>(self, mut items: A) -> Result<Value, A::Error> {
@@ -237,6 +250,20 @@ mod tests {
         assert!(matches!(b.get("x"), Some(Value::Int(1))));
         let expected = serde_json::from_str(text).unwrap();
         assert_eq!(to_json(&Value::Array(rows)), to_json(&json_to_kujo_value(expected)));
+    }
+
+    #[test]
+    fn direct_decode_short_strings_compare_content_and_detach() {
+        use super::{Arc, Value};
+        let Value::Array(rows) = super::decode(r#"["cat","c\u0061t","cot","","猫"]"#).unwrap()
+        else {
+            panic!()
+        };
+        let (Value::Str(a), Value::Str(b)) = (&rows[0], &rows[1]) else { panic!() };
+        assert!(Arc::ptr_eq(a, b));
+        let mut copy = a.clone();
+        Arc::make_mut(&mut copy).push('!');
+        assert_eq!(to_json(&Value::Array(rows)).unwrap(), r#"["cat","cat","cot","","猫"]"#);
     }
 
     #[test]
