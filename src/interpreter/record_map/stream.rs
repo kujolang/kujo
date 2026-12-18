@@ -122,6 +122,18 @@ impl<'de> Visitor<'de> for Node<'_, 'de> {
     }
 }
 
+// Resolve operator strings once for the entire projection.
+#[derive(Clone, Copy, PartialEq)]
+enum Test {
+    And,
+    Eq,
+    Ne,
+    Ge,
+    Le,
+    Gt,
+    Lt,
+}
+
 // Resolve names while the owner is locked. A miss stays in its original
 // branch so short-circuiting and untaken unsupported code remain observable.
 enum Term<'a> {
@@ -133,7 +145,8 @@ enum Term<'a> {
     Has(Box<Self>, &'a str),
     Size(Box<Self>),
     Kind(Box<Self>),
-    Compare(Box<Self>, &'a str, Box<Self>),
+    ObjectTest(Box<Self>, bool),
+    Compare(Box<Self>, Test, Box<Self>),
 }
 enum Step<'a> {
     Miss,
@@ -186,7 +199,26 @@ impl<'a> Scope<'a> {
                     _ => Miss,
                 }
             }
-            Expr::BinaryOp { left, op, right } => Compare(child(left), op, child(right)),
+            Expr::BinaryOp { left, op, right } => {
+                let test = match op.as_str() {
+                    "&&" => Test::And,
+                    "==" => Test::Eq,
+                    "!=" => Test::Ne,
+                    ">=" => Test::Ge,
+                    "<=" => Test::Le,
+                    ">" => Test::Gt,
+                    "<" => Test::Lt,
+                    _ => return Miss,
+                };
+                let left = self.term(left, depth + 1);
+                let right = self.term(right, depth + 1);
+                match (left, test, right) {
+                    (Kind(v), Test::Eq | Test::Ne, Literal(Cell::Text(name))) => {
+                        ObjectTest(v, (name == "dict") == (test == Test::Eq))
+                    }
+                    (a, test, b) => Compare(Box::new(a), test, Box::new(b)),
+                }
+            }
             _ => Miss,
         }
     }
@@ -277,20 +309,26 @@ impl<'a> Eval<'a, '_> {
                 self.fields(self.operand(v)?)?;
                 Text("dict")
             }
+            ObjectTest(v, result) => {
+                // Kind only projects objects. Other types must still retry
+                // the ordinary evaluator, even for a negative comparison.
+                self.fields(self.operand(v)?)?;
+                Bool(*result)
+            }
             Compare(left, op, right) => {
                 let a = self.operand(left)?;
-                if *op == "&&" && !truth(a)? {
+                if *op == Test::And && !truth(a)? {
                     return Some(Bool(false));
                 }
                 let b = self.operand(right)?;
                 Bool(match (a, *op, b) {
-                    (_, "&&", v) => truth(v)?,
-                    (Number(a), ">=", Number(b)) => a >= b,
-                    (Number(a), "<=", Number(b)) => a <= b,
-                    (Number(a), ">", Number(b)) => a > b,
-                    (Number(a), "<", Number(b)) => a < b,
-                    (Number(a), "==" | "!=", Number(b)) => (a == b) == (*op == "=="),
-                    (Text(a), "==" | "!=", Text(b)) => (a == b) == (*op == "=="),
+                    (_, Test::And, v) => truth(v)?,
+                    (Number(a), Test::Ge, Number(b)) => a >= b,
+                    (Number(a), Test::Le, Number(b)) => a <= b,
+                    (Number(a), Test::Gt, Number(b)) => a > b,
+                    (Number(a), Test::Lt, Number(b)) => a < b,
+                    (Number(a), Test::Eq | Test::Ne, Number(b)) => (a == b) == (*op == Test::Eq),
+                    (Text(a), Test::Eq | Test::Ne, Text(b)) => (a == b) == (*op == Test::Eq),
                     _ => return None,
                 })
             }
@@ -496,6 +534,24 @@ mod tests {
         assert_eq!(project(&interp, &f, raw).as_deref(), Some(r#"[{"a":9,"n":4,"v":7}]"#));
         assert!(project(&interp, &f, &raw.replace("\"d\":4", "\"a\":4")).is_none());
         assert!(project(&interp, &f, &raw.replace("\"z\":", "\"x\":")).is_none());
+    }
+
+    #[test]
+    fn direct_decode_projection_tests_preserve_type_guards() {
+        let interp = Interpreter::new();
+        let f = callback(
+            r#"return {"a":type(row["x"])!="dict", "b":type(row["x"])=="dict", "c":type(row["x"])!="str", "d":type(row["x"])=="str"}"#,
+        );
+        assert_eq!(
+            project(&interp, &f, r#"[{"x":{}}]"#).as_deref(),
+            Some(r#"[{"a":false,"b":true,"c":true,"d":false}]"#)
+        );
+        assert!(project(&interp, &f, r#"[{"x":{}},{"x":"ok"}]"#).is_none());
+        let f = callback(r#"return {"a":1<2,"b":3<=3,"c":4>5,"d":4>=4,"e":2!=2,"f":"a"=="a"}"#);
+        assert_eq!(
+            project(&interp, &f, "[{}]").as_deref(),
+            Some(r#"[{"a":true,"b":true,"c":false,"d":true,"e":false,"f":true}]"#)
+        );
     }
 
     #[test]
