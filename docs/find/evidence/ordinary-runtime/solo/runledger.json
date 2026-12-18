@@ -1,0 +1,103 @@
+{
+  "changed_files": [
+    "CHANGELOG.md",
+    "docs/find/evidence/ordinary-runtime/solo/README.md",
+    "docs/find/evidence/ordinary-runtime/solo/ancestor-diff.txt",
+    "docs/find/evidence/ordinary-runtime/solo/ancestor-limits.txt",
+    "docs/find/evidence/ordinary-runtime/solo/ancestors-analysis.md",
+    "docs/find/evidence/ordinary-runtime/solo/ancestors-scores.md",
+    "docs/find/evidence/ordinary-runtime/solo/ancestors.tar.gz",
+    "docs/find/evidence/ordinary-runtime/solo/ancestors.txt",
+    "docs/find/evidence/ordinary-runtime/solo/before.txt",
+    "docs/find/evidence/ordinary-runtime/solo/differential.txt",
+    "docs/find/evidence/ordinary-runtime/solo/history.md",
+    "docs/find/evidence/ordinary-runtime/solo/isolated-analysis.md",
+    "docs/find/evidence/ordinary-runtime/solo/isolated-diff.txt",
+    "docs/find/evidence/ordinary-runtime/solo/isolated-scores.md",
+    "docs/find/evidence/ordinary-runtime/solo/isolated.tar.gz",
+    "docs/find/evidence/ordinary-runtime/solo/isolated.txt",
+    "docs/find/evidence/ordinary-runtime/solo/limits.txt",
+    "docs/find/evidence/ordinary-runtime/solo/linux-walker.txt",
+    "docs/find/evidence/ordinary-runtime/solo/macos-walker.txt",
+    "docs/find/evidence/ordinary-runtime/solo/parent.txt",
+    "docs/find/evidence/ordinary-runtime/solo/private-analysis.md",
+    "docs/find/evidence/ordinary-runtime/solo/private-diff.txt",
+    "docs/find/evidence/ordinary-runtime/solo/private-scores.md",
+    "docs/find/evidence/ordinary-runtime/solo/private-trace.txt",
+    "docs/find/evidence/ordinary-runtime/solo/private.tar.gz",
+    "docs/find/evidence/ordinary-runtime/solo/retry-analysis.md",
+    "docs/find/evidence/ordinary-runtime/solo/retry-scores.md",
+    "docs/find/evidence/ordinary-runtime/solo/retry.tar.gz",
+    "docs/find/evidence/ordinary-runtime/solo/retry.txt",
+    "docs/find/evidence/ordinary-runtime/solo/shipcheck.json",
+    "docs/find/evidence/ordinary-runtime/solo/siblings-analysis.md",
+    "docs/find/evidence/ordinary-runtime/solo/siblings-scores.md",
+    "docs/find/evidence/ordinary-runtime/solo/siblings.tar.gz",
+    "docs/find/evidence/ordinary-runtime/solo/solo-analysis.md",
+    "docs/find/evidence/ordinary-runtime/solo/solo-scores.md",
+    "docs/find/evidence/ordinary-runtime/solo/solo.tar.gz",
+    "docs/find/evidence/ordinary-runtime/solo/trace.txt",
+    "docs/find/verification.md",
+    "tests/find_contracts.rs",
+    "vendor/ignore-0.4.35/README.kujo.md",
+    "vendor/ignore-0.4.35/src/dir.rs",
+    "vendor/ignore-0.4.35/src/lib.rs",
+    "vendor/ignore-0.4.35/src/walk.rs"
+  ],
+  "commands": [],
+  "correlation": {
+    "dispatch_run_id": null,
+    "eval_run_id": null,
+    "relay_run_id": null,
+    "watchdog_run_id": null,
+    "watchdog_trace_id": null
+  },
+  "cost": {
+    "cache_cost": null,
+    "currency": "USD",
+    "input_cost": null,
+    "output_cost": null,
+    "total_cost": null
+  },
+  "created_at": "2026-12-17T18:59:23Z",
+  "end_commit": "e8dc3eb24a5d96afea6a7c7e361d212c3736d7c0",
+  "followups": [],
+  "git_dirty_end": false,
+  "git_dirty_start": false,
+  "id": "2026-12-17-codex-reduce-redundant-linux-find-single-child-worker-notifications-001",
+  "model": "codex",
+  "notes": [
+    {
+      "at": "2026-12-18T00:39:18Z",
+      "text": "Six full ordinary runs 50132716608 50134139033 50151667243 50168001109 50169323403 50180652491. Removed scheduling and descriptor experiments. Retain 53e98b54 low-descriptor ignore fix. 300/336 against Blood versus 302/336 paired control."
+    }
+  ],
+  "prompt_file": null,
+  "provider": "openai",
+  "repo_path": "/Users/robertdevore/2026/Kujolang/kujo-repos/artifacts/kujo-native-find-runtime-startup-20261214/checkout",
+  "start_commit": "f3e15fd2bbf96341068bbb0d51c7f9d1cf59671f",
+  "status": "partial",
+  "task_name": "Reduce redundant Linux Find single-child worker notifications",
+  "tests": [
+    {
+      "at": "2026-12-18T00:39:24Z",
+      "details": null,
+      "name": "Six matrix replays, contracts, low FD regression, walker suites and ShipCheck",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-18T00:39:31Z",
+      "details": null,
+      "name": "Both commands faster than Blood on all 336 comparisons",
+      "status": "fail"
+    }
+  ],
+  "updated_at": "2026-12-17T18:59:23Z",
+  "usage": {
+    "cache_read_tokens": null,
+    "cache_write_tokens": null,
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "verdict": "36 cold losses, two recurring integrated misses. Ignore correctness fixed."
+}
