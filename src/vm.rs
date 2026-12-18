@@ -8880,6 +8880,8 @@ impl VM {
         arg: i64,
         name: &str,
     ) -> i64 {
+        #[cfg(not(feature = "runtime-jit"))]
+        let _ = (remaining, name);
         #[cfg(feature = "runtime-jit")]
         if context.arg_kinds[0] == crate::native_scalar::INTEGER
             && context.task_cancellation.is_null()
