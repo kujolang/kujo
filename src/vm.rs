@@ -8504,8 +8504,7 @@ impl VM {
                 serde_json::to_string(&numbers).ok()?
             }
             Some(f @ Value::BytecodeFunction { .. }) => {
-                let rows = serde_json::from_str::<Vec<String>>(text).ok()?;
-                string_map::encode_strings(self, &f, &rows, dest)?
+                string_map::encode_strings(self, &f, text, dest)?
             }
             Some(f) => {
                 crate::interpreter::record_map::stream::project(&self.interpreter, &f, text)?

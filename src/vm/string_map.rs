@@ -23,8 +23,64 @@ fn as_text(v: &Value) -> Option<&str> {
     }
 }
 
-pub(super) fn encode_strings(vm: &VM, func: &Value, rows: &[String], dest: &str) -> Option<String> {
-    evaluate::<true>(vm, func, rows.iter().map(|s| Some(s.as_str())), &mut Vec::new(), Some(dest))
+// Escaped strings borrow serde_json's reusable scratch buffer only until
+// visit_str returns. Pack them into one stable allocation before evaluating.
+pub(super) fn encode_strings(vm: &VM, func: &Value, input: &str, dest: &str) -> Option<String> {
+    use serde::de::{DeserializeSeed, Deserializer, SeqAccess, Visitor};
+    struct Rows(usize);
+    struct Field<'a>(&'a mut String);
+
+    impl<'de> DeserializeSeed<'de> for Field<'_> {
+        type Value = ();
+        fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<(), D::Error> {
+            d.deserialize_str(self)
+        }
+    }
+    impl<'de> Visitor<'de> for Field<'_> {
+        type Value = ();
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("a string")
+        }
+        fn visit_str<E: serde::de::Error>(self, value: &str) -> Result<(), E> {
+            self.0.push_str(value);
+            Ok(())
+        }
+    }
+    impl<'de> Visitor<'de> for Rows {
+        type Value = (String, Vec<usize>);
+        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.write_str("an array of strings")
+        }
+        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
+            let mut text = String::with_capacity(self.0.min(8 << 20));
+            let mut offsets = vec![0];
+            while seq.next_element_seed(Field(&mut text))?.is_some() {
+                offsets.push(text.len());
+            }
+            Ok((text, offsets))
+        }
+    }
+    let mut decoder = serde_json::Deserializer::from_str(input);
+    let (text, offsets) = decoder.deserialize_seq(Rows(input.len())).ok()?;
+    decoder.end().ok()?;
+    let rows = offsets.windows(2).map(|w| text.get(w[0]..w[1]));
+    evaluate::<true>(vm, func, rows, &mut Vec::new(), Some(dest))
+}
+
+// Most fields have ASCII boundaries. Fall back to Unicode whitespace
+// semantics if trimming exposes a non-ASCII edge (including NBSP).
+#[inline]
+fn trim_field(mut s: &str) -> &str {
+    while let [b' ' | 9..=13, ..] = s.as_bytes() {
+        s = &s[1..];
+    }
+    while let [.., b' ' | 9..=13] = s.as_bytes() {
+        s = &s[..s.len() - 1];
+    }
+    match s.as_bytes() {
+        [128..=255, ..] | [.., 128..=255] => s.trim(),
+        _ => s,
+    }
 }
 
 fn evaluate<'a, const JSON: bool>(
@@ -463,7 +519,7 @@ impl<'a> Plan<'a> {
                             (first.as_ptr() as usize).checked_sub(source.as_ptr() as usize)?;
                         let to = (last.as_ptr() as usize).checked_sub(source.as_ptr() as usize)?
                             + last.len();
-                        source.get(from..to)?.trim()
+                        trim_field(source.get(from..to)?)
                     };
                     *locals.get_mut(dest)? = Slot::Text(text);
                     ip += 13;
@@ -515,13 +571,13 @@ impl<'a> Plan<'a> {
                 }
                 Quick::Trim(s, d) => {
                     let Slot::Text(t) = *locals.get(s)? else { return None };
-                    *locals.get_mut(d)? = Slot::Text(t.trim());
+                    *locals.get_mut(d)? = Slot::Text(trim_field(t));
                     ip += 4;
                     continue;
                 }
                 Quick::TrimAt(s, k, d) => {
                     let Slot::Parts(lo, hi) = *locals.get(s)? else { return None };
-                    *locals.get_mut(d)? = Slot::Text(parts[lo..hi].get(k)?.0.trim());
+                    *locals.get_mut(d)? = Slot::Text(trim_field(parts[lo..hi].get(k)?.0));
                     ip += 6;
                     continue;
                 }
@@ -821,10 +877,17 @@ mod tests {
         let actual = crate::builtins::to_json(&Value::array(out)).unwrap();
         assert_eq!(encode(&vm, &f, &inputs[..2]).as_deref(), Some(actual.as_str()));
         assert!(encode(&vm, &f, &inputs).is_none());
-        let rows = vec![" a = b=c ; ;🌱= 4 ".to_string(), "solo".to_string()];
+        let rows = serde_json::to_string(&[" a = b=c ; ;🌱= 4 ", "solo"]).unwrap();
+        for invalid in [r#"["a",42]"#, r#"["a"] null"#, r#"["a","#, r#"["\ud800"]"#] {
+            assert!(encode_strings(&vm, &f, invalid, "data").is_none());
+        }
+        for field in ["", " \t\r\n", " \u{b}a\u{c}", " \u{a0}x\u{2003} ", "🐕  ", "🦀 λ"] {
+            assert_eq!(trim_field(field), field.trim());
+        }
         assert_eq!(encode_strings(&vm, &f, &rows, "data").as_deref(), Some(actual.as_str()));
         assert!(encode_strings(&vm, &f, &rows, "clean").is_none());
         let escaped = vec![" λ=🐕=; =\\ ; ; ;é=\" ".to_string(), String::new()];
+        let escaped = serde_json::to_string(&escaped).unwrap();
         let json = encode_strings(&vm, &f, &escaped, "data").unwrap();
         assert_eq!(
             json,
