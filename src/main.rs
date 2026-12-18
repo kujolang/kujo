@@ -1562,6 +1562,7 @@ async fn async_main(cli: Option<Cli>) {
                             .spawn(move || {
                                 let setup_started = benchmarks::profiler::runtime::clock();
                                 let mut vm = vm::VM::new();
+                                vm.disposable_cli = true;
                                 for search_path in module::entry_script_search_paths(&file) {
                                     vm.add_module_search_path(search_path);
                                 }

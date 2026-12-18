@@ -65,6 +65,7 @@ struct Upvalue {
 
 /// Virtual Machine for executing bytecode
 pub struct VM {
+    pub(crate) disposable_cli: bool,
     /// Value stack for computation
     stack: Vec<Value>,
 
@@ -645,6 +646,7 @@ impl VM {
 
     fn with_interpreter(interpreter: Interpreter) -> Self {
         let vm = Self {
+            disposable_cli: false,
             stack: Vec::new(),
             call_frames: Vec::new(),
             globals: Arc::new(Mutex::new(Environment::new())),
@@ -5015,6 +5017,14 @@ impl VM {
                             }
                         }
                         Value::NativeFunction(name) => {
+                            if standalone_script && name == "parse_json" {
+                                if let Some(value) = self.try_terminal_projection(&args) {
+                                    // The final print still uses normal dispatch.
+                                    self.stack.push(value);
+                                    self.ip += 8;
+                                    continue;
+                                }
+                            }
                             if name == "map" {
                                 if let Some(value) = self.try_map_json(&args) {
                                     self.stack.push(value);
@@ -8421,6 +8431,66 @@ impl VM {
         }
     }
 
+    // A one-shot CLI script may consume a fresh, unobserved binding directly.
+    // Match the entire remaining program. Embedders, shared globals, shadowed
+    // calls and scripts with any later use retain the regular decoded array.
+    fn try_terminal_projection(&self, args: &[Value]) -> Option<Value> {
+        use OpCode::*;
+        let [Value::Str(text)] = args else { return None };
+        if !self.disposable_cli
+            || self.jit_enabled
+            || !self.call_frames.is_empty()
+            || !self.exception_handlers.is_empty()
+            || !self.execution_contexts.is_empty()
+            || self.active_execution_context.is_some()
+            || !self.stack.is_empty()
+            || text.len() > runtime_limits::MAX_FILE_IO_BYTES
+            || text.len() < 1024
+            || measurement::is_enabled()
+            || std::env::var_os("DEBUG_VM").is_some()
+            || !self.private_globals()
+        {
+            return None;
+        }
+        let [StoreGlobal(dest) | DefineGlobal(dest, _), Pop, LoadGlobal(input), LoadGlobal(callback), LoadGlobal(map), Call(2), LoadGlobal(encoder), Call(1), LoadGlobal(print), Call(1), Pop, ReturnNone] =
+            self.chunk.instructions.get(self.ip..)?
+        else {
+            return None;
+        };
+        if dest != input
+            || dest == callback
+            || Interpreter::is_builtin_name(dest)
+            || map != "map"
+            || encoder != "to_json"
+            || print != "print"
+        {
+            return None;
+        }
+        let env = self.globals.try_lock().ok()?;
+        if env.scopes.len() != 1
+            || env.has_live_capture()
+            || env.contains_binding(dest)
+            || [map, encoder, print]
+                .iter()
+                .any(|n| env.contains_binding(n) || !Interpreter::is_builtin_name(n))
+            || ["parse_json", "map", "to_json"]
+                .iter()
+                .any(|n| !Interpreter::native_function_capabilities(n).is_empty())
+        {
+            return None;
+        }
+        let f = env.get(callback)?;
+        drop(env);
+        crate::interpreter::record_map::stream::project(&self.interpreter, &f, text).map(Value::str)
+    }
+
+    // Only this VM and its interpreter may have access to these globals.
+    fn private_globals(&self) -> bool {
+        self.interpreter.vm_globals.as_ref().is_some_and(|g| Arc::ptr_eq(g, &self.globals))
+            && Arc::strong_count(&self.globals) == 2
+            && Arc::weak_count(&self.globals) == 0
+    }
+
     // At script scope a pure map consumed immediately by the standard JSON
     // encoder can avoid keeping an entire second object graph alive. Commit
     // only after every row and the final global lookup have been checked.
@@ -11018,6 +11088,42 @@ mod tests {
         }
 
         vm.execute(chunk)
+    }
+
+    #[test]
+    fn map_bridge_terminal_projection_requires_private_dead_input_and_native_output() {
+        let mut vm = VM::new();
+        let body =
+            crate::parser::Parser::new(crate::lexer::tokenize(r#"return {"v":x["n"]}"#).unwrap())
+                .parse();
+        let f = Value::Function(
+            vec!["x".into()],
+            crate::interpreter::LeakyFunctionBody::new(body),
+            Some(Arc::new(Mutex::new(Environment::new()))),
+        );
+        let mut env = Environment::new();
+        env.define("project".into(), f);
+        vm.set_globals(Arc::new(Mutex::new(env)));
+        let src = r#"records := parse_json(data)
+            print(to_json(map(records,project)))"#;
+        vm.chunk = compile_chunk(src);
+        vm.ip =
+            vm.chunk.instructions.iter().position(|op| matches!(op, OpCode::Call(1))).unwrap() + 1;
+        let args = [Value::str(format!("[{}]", vec![r#"{"n":12}"#; 160].join(",")))];
+        assert!(vm.try_terminal_projection(&args).is_none());
+        vm.disposable_cli = true;
+        let Some(Value::Str(s)) = vm.try_terminal_projection(&args) else {
+            panic!("{:?}", vm.chunk.instructions)
+        };
+        assert_eq!(s.as_str(), format!("[{}]", vec![r#"{"v":12}"#; 160].join(",")));
+        let shared = vm.globals.clone();
+        assert!(vm.try_terminal_projection(&args).is_none());
+        drop(shared);
+        vm.chunk = compile_chunk(&format!("{src}\nprint(records)"));
+        assert!(vm.try_terminal_projection(&args).is_none());
+        vm.chunk = compile_chunk(src);
+        vm.globals.lock().unwrap().define("print".into(), Value::Int(9));
+        assert!(vm.try_terminal_projection(&args).is_none());
     }
 
     fn compile_chunk(code: &str) -> BytecodeChunk {

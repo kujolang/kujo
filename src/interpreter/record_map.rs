@@ -1,6 +1,7 @@
 //! Speculative, read-only path for imported record projections. No user code
 //! runs here. On a miss the ordinary interpreter starts at the first unhandled
 //! row, so earlier results stand and observable calls are never replayed.
+pub(crate) mod stream;
 use super::{ControlFlow, DictMap, Environment, Interpreter, Value};
 use crate::ast::{DictElement, Expr, Pattern, Stmt};
 use crate::runtime_limits::DEFAULT_MAX_INTERPRETER_CALL_DEPTH as LIMIT;
