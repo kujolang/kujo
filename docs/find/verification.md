@@ -2904,3 +2904,13 @@ timing for all subsequent directories. Test restarting the timer after
 the root to distinguish startup overhead from slow sibling reads.
 Preserve visitor counts and budgets, exercise delayed children and
 compare both ordinary releases against f1a1f3a5 and Blood.
+
+### Short class sequences v1
+
+Run 50219419986 won 316/336, tied with the control. Both integrated
+source cases with separated sample ranges in the previous run now win.
+Kubernetes default lost on both commands at both worker counts.
+Its ignore rules include sequences of ASCII classes that still require
+the regex compiler. Use bounded masks around at most one star, with the
+original regex fallback. Require byte-level differential coverage,
+ignore precedence and path parity. Compare to a1e4f317 and Blood.

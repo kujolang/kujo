@@ -1274,3 +1274,22 @@ fn slow_children_after_a_leaf_heavy_root_can_release_siblings() {
     assert_eq!(builds, 5);
     assert_eq!(count.load(Ordering::Relaxed), 16);
 }
+
+#[test]
+fn short_class_sequences_preserve_ignore_order_and_component_boundaries() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::create_dir(root.join("nested")).unwrap();
+    fs::write(root.join(".fdignore"), "[_x]*.s[a-w][a-z]\n!_keep.swp\n[_x]s[a-w][a-z]\n").unwrap();
+    for name in ["_keep.swp", "nested/xdiscard.saa", "nested/_saz", "_leave.sza", "other.saa"] {
+        fs::write(root.join(name), []).unwrap();
+    }
+    for threads in ["1", "4"] {
+        let output = invoke(env!("CARGO_BIN_EXE_kujo"), root, &["-t", "f", "-0", "-j", threads]);
+        assert!(output.status.success());
+        let actual = String::from_utf8(output.stdout).unwrap().replace('\\', "/");
+        let mut names = actual.split_terminator('\0').collect::<Vec<_>>();
+        names.sort_unstable();
+        assert_eq!(names, ["./_keep.swp", "./_leave.sza", "./other.saa"]);
+    }
+}

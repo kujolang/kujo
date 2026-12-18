@@ -116,6 +116,7 @@ enum WildcardMiddle {
     Star,
     Any,
     AsciiClass(u128),
+    Classes { masks: Box<[u128]>, star: Option<usize> },
     StarThenClass { between: String, accepted: u128 },
     SeveralStars {
         first: StarSeparator,
@@ -165,11 +166,13 @@ pub(crate) struct ShortWildcard {
 }
 
 // These ASCII ranges have the same spelling in regex byte syntax. Keep
-// non-alphanumeric and negated classes on the existing compiler path.
+// other punctuation and negated classes on the existing compiler path.
 fn ascii_class(ranges: &[(char, char)]) -> Option<u128> {
     let mut accepted = 0;
     for &(start, end) in ranges {
-        if !start.is_ascii_alphanumeric() || !end.is_ascii_alphanumeric() {
+        if !(start.is_ascii_alphanumeric() && end.is_ascii_alphanumeric()
+            || start == end && matches!(start, '.' | '_'))
+        {
             return None;
         }
         for byte in start as u8..=end as u8 {
@@ -177,6 +180,25 @@ fn ascii_class(ranges: &[(char, char)]) -> Option<u128> {
         }
     }
     Some(accepted)
+}
+
+// A fixed number of ASCII bytes on either side of at most one star.
+// Keeping the literal edges outside these masks preserves prefix pruning.
+fn class_sequence(tokens: &[Token]) -> Option<WildcardMiddle> {
+    if tokens.len() > 16 {
+        return None;
+    }
+    let mut masks = Vec::with_capacity(tokens.len());
+    let mut star = None;
+    for token in tokens {
+        match token {
+            Token::ZeroOrMore if star.is_none() => star = Some(masks.len()),
+            Token::Literal(c) if c.is_ascii() => masks.push(1u128 << *c as u8),
+            Token::Class { negated: false, ranges } => masks.push(ascii_class(ranges)?),
+            _ => return None,
+        }
+    }
+    Some(WildcardMiddle::Classes { masks: masks.into_boxed_slice(), star })
 }
 
 impl ShortWildcard {
@@ -214,6 +236,19 @@ impl ShortWildcard {
                     byte < 128 && accepted & (1u128 << byte) != 0
                 };
                 match &self.middle {
+                    WildcardMiddle::Classes { masks, star } => {
+                        let Some(extra) = middle.len().checked_sub(masks.len()) else {
+                            return false;
+                        };
+                        let split = star.unwrap_or(masks.len());
+                        if extra != 0 && (star.is_none()
+                            || crosses_separator(&middle[split..split + extra]))
+                        {
+                            return false;
+                        }
+                        masks.iter().zip(middle[..split].iter().chain(&middle[split + extra..]))
+                            .all(|(&mask, &byte)| class_contains(mask, byte))
+                    }
                     WildcardMiddle::Star => !crosses_separator(middle),
                     WildcardMiddle::Any => {
                         middle.len() == 1 && !crosses_separator(middle)
@@ -612,9 +647,6 @@ impl Glob {
         let (first, first_token) = wildcards.next()?;
         let second = wildcards.next();
         let third = wildcards.next();
-        if wildcards.next().is_some() {
-            return None;
-        }
         let literal = |part: &[Token]| {
             part.iter()
                 .map(|token| match *token {
@@ -623,6 +655,19 @@ impl Glob {
                 })
                 .collect::<Option<String>>()
         };
+        if matches!(first_token, Token::Class { .. }) && second.is_some() {
+            let last = tokens.iter().rposition(|token| !matches!(token, Token::Literal(_)))?;
+            return Some(ShortWildcard {
+                prefix: literal(&tokens[..first])?,
+                suffix: literal(&tokens[last + 1..])?,
+                middle: class_sequence(&tokens[first..=last])?,
+                literal_separator: self.opts.literal_separator,
+                basename: basename.is_some(),
+            });
+        }
+        if wildcards.next().is_some() {
+            return None;
+        }
         let separator = |start, end| literal(&tokens[start..end]).map(StarSeparator::new);
         let (last, middle) = match (first_token, second, third) {
             (Token::ZeroOrMore, None, None) => (first, WildcardMiddle::Star),
@@ -1502,6 +1547,37 @@ mod tests {
         assert_eq!(set.matches("deep/.config"), [1]);
         assert_eq!(set.matches("deep/src/lib.rs"), [2]);
         assert!(!set.is_match("wrong/file.txt"));
+    }
+
+    #[test]
+    fn class_sequences_match_the_regex_on_byte_paths() {
+        use crate::Candidate;
+
+        for pattern in [
+            "**/[._]*.s[a-w][a-z]", "**/[._]s[a-w][a-z]",
+            "dir/[a-c]*/[01].rs", "[a-z][0-9]*", "[a-z]*[0-9]",
+        ] {
+            let glob = GlobBuilder::new(pattern).literal_separator(true).build().unwrap();
+            let direct = glob.short_wildcard().unwrap();
+            let regex = glob.compile_matcher();
+            for base in ["", "_saz", "dir/.x.swa", ".a/b.saa", "dir/abc/0.rs", "z9", "a/b9"] {
+                let mut path = base.as_bytes().to_vec();
+                for i in 0..=path.len() {
+                    for byte in 0..=u8::MAX {
+                        path.insert(i, byte);
+                        let candidate = Candidate::from_bytes(&path);
+                        assert_eq!(
+                            direct.is_match(&candidate), regex.is_match_candidate(&candidate),
+                            "{pattern:?} {path:?}"
+                        );
+                        path.remove(i);
+                    }
+                }
+            }
+        }
+        for pattern in ["[!a][b]", "[a]*[b]*[c]", "[é][0-9]", "[a]abcdefghijklmnop[b]"] {
+            assert!(Glob::new(pattern).unwrap().short_wildcard().is_none());
+        }
     }
 
     #[test]

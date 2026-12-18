@@ -28,3 +28,9 @@ and its existing size limits.
 
 Compare repository traversal and ignore behavior with the pinned ripgrep
 oracle before dropping or updating this patch.
+
+The short wildcard strategy also accepts up to 16 middle tokens starting
+with a positive ASCII class, followed by literals, additional such classes
+and at most one star. A byte mask per fixed position checks the two sides
+without backtracking. Singleton dots and underscores are permitted inside
+classes. Other unsupported classes keep the regex path.
