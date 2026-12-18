@@ -38,6 +38,9 @@ use super::{
 mod worker_eof;
 
 const OUTPUT_BUFFER_CAPACITY: usize = 64 * 1024;
+// Reserved for block-buffered numbered/offset output to regular files.
+// Pipes and disk spools retain their smaller, record-sensitive buffers.
+const PREFIXED_FILE_BUFFER_CAPACITY: usize = 512 * 1024;
 const HELP: &str = include_str!("help.txt");
 const PARALLEL_OUTPUT_MEMORY: usize = 16 * 1024 * 1024;
 const MAX_IN_MEMORY_FILE_OUTPUT: usize = 4 * 1024 * 1024;
@@ -59,15 +62,7 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &str) -> ExitCode {
         regular = stdout_is_regular(&stdout);
         regular
     });
-    let mut out = BufWriter::with_capacity(capacity, SearchStdout {
-        stdout,
-        regular,
-        #[cfg(any(target_os = "linux", all(test, unix)))]
-        pipeline: None,
-        #[cfg(any(target_os = "linux", all(test, unix)))]
-        remaining: (regular && capacity > OUTPUT_BUFFER_CAPACITY && can_overlap_output(&config))
-            .then_some(1024 * 1024),
-    });
+    let mut out = BufWriter::with_capacity(capacity, SearchStdout { stdout, regular });
     let result = run(config, name, terminal, &mut out);
     if let Some(status) = input::termination_status() {
         return ExitCode::from(status);
@@ -89,18 +84,7 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &str) -> ExitCode {
     }
 }
 
-// A background failure is observed at the next block or final flush.
-// Never defer it across a potentially indefinite stdin, FIFO or child read.
-#[cfg(any(target_os = "linux", all(test, unix)))]
-fn can_overlap_output(config: &Config) -> bool {
-    config.preprocessor.is_none()
-        && matches!(config.roots.as_slice(), [root] if root.as_os_str() != "-"
-            && root.metadata().is_ok_and(|m| m.is_file() || m.is_dir()))
-}
-
 fn output_capacity(config: &Config, terminal: bool, is_regular: impl FnOnce() -> bool) -> usize {
-    const PREFIXED_FILE_BUFFER_CAPACITY: usize = 256 * 1024;
-
     if line_buffered(config, terminal) {
         0
     } else if config.output == Output::Normal && is_regular() {
@@ -136,19 +120,15 @@ fn stdout_is_regular(stdout: &io::Stdout) -> bool {
 struct SearchStdout {
     stdout: io::Stdout,
     regular: bool,
-    #[cfg(any(target_os = "linux", all(test, unix)))]
-    pipeline: Option<super::write_behind::WriteBehind>,
-    #[cfg(any(target_os = "linux", all(test, unix)))]
-    remaining: Option<usize>,
 }
 
 #[cfg(unix)]
-struct StdoutFd<T>(T);
+struct StdoutFd<'a>(&'a io::Stdout);
 
 #[cfg(unix)]
-impl<T: std::os::fd::AsFd> Write for StdoutFd<T> {
+impl Write for StdoutFd<'_> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        rustix::io::write(&self.0, bytes).map_err(io::Error::from)
+        rustix::io::write(self.0, bytes).map_err(io::Error::from)
     }
 
     fn flush(&mut self) -> io::Result<()> {
@@ -160,27 +140,6 @@ impl Write for SearchStdout {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         #[cfg(unix)]
         if self.regular {
-            #[cfg(any(target_os = "linux", all(test, unix)))]
-            {
-                // Keep small searches synchronous. Only try spawning once.
-                if let Some(left) = self.remaining {
-                    if left == 0 {
-                        self.remaining = None;
-                        self.pipeline = super::write_behind::WriteBehind::start(StdoutFd(io::stdout())).ok();
-                    } else {
-                        self.remaining = Some(left.saturating_sub(bytes.len()));
-                    }
-                }
-                if let Some(writer) = &mut self.pipeline {
-                    if bytes.len() <= 256 * 1024 {
-                        writer.submit(bytes)?;
-                        return Ok(bytes.len());
-                    }
-                    // An oversized record bypasses BufWriter. Preserve order
-                    // without retaining a second copy of an arbitrary line.
-                    writer.drain()?;
-                }
-            }
             // This stream is owned by the outer bulk buffer and the CLI
             // serializes its writes. Skip Stdout's inner line buffer.
             return StdoutFd(&self.stdout).write(bytes);
@@ -191,26 +150,13 @@ impl Write for SearchStdout {
     fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
         #[cfg(unix)]
         if self.regular {
-            let mut rest = bytes;
-            while !rest.is_empty() {
-                match self.write(rest) {
-                    Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
-                    Ok(n) => rest = &rest[n..],
-                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
-                    Err(e) => return Err(e),
-                }
-            }
-            return Ok(());
+            return StdoutFd(&self.stdout).write_all(bytes);
         }
         self.stdout.write_all(bytes)
     }
 
     fn flush(&mut self) -> io::Result<()> {
         if self.regular {
-            #[cfg(any(target_os = "linux", all(test, unix)))]
-            if let Some(writer) = &mut self.pipeline {
-                writer.drain()?;
-            }
             Ok(())
         } else {
             self.stdout.flush()
@@ -2134,10 +2080,33 @@ fn write_record_parts<const N: usize>(
     Ok(())
 }
 
+// At a regular-file boundary, fill the tail before starting the next
+// block. Otherwise every crossing record leaves a short write and shifts
+// the offset of every subsequent block. Large records still bypass copying.
+#[cold]
+fn finish_file_block<W: Write, const N: usize>(
+    out: &mut BufWriter<W>,
+    parts: [&[u8]; N],
+) -> io::Result<()> {
+    for part in parts {
+        let room = out.capacity() - out.buffer().len();
+        if room != 0 && room < part.len() {
+            out.write_all(&part[..room])?;
+            out.write_all(&part[room..])?;
+        } else {
+            out.write_all(part)?;
+        }
+    }
+    Ok(())
+}
+
 impl<W: Write> RecordWrite for BufWriter<W> {
     fn write_joined(&mut self, record: &[u8], split: usize) -> io::Result<()> {
         if record.len() < self.capacity() && record.len() <= self.capacity() - self.buffer().len() {
             return self.write_all(record);
+        }
+        if self.capacity() == PREFIXED_FILE_BUFFER_CAPACITY && record.len() < self.capacity() {
+            return finish_file_block(self, [record]);
         }
         let (prefix, body) = record.split_at(split);
         write_record_parts(self, [prefix, body], 0)
@@ -2154,6 +2123,9 @@ impl<W: Write> RecordWrite for BufWriter<W> {
                 return Ok(());
             }
             return write_record_parts(self, parts, written);
+        }
+        if self.capacity() == PREFIXED_FILE_BUFFER_CAPACITY && length < self.capacity() {
+            return finish_file_block(self, parts);
         }
         write_record_parts(self, parts, 0)
     }
@@ -2990,24 +2962,10 @@ mod tests {
         }
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn stream_sources_keep_synchronous_output() {
-        let mut config = Config::default();
-        assert!(!can_overlap_output(&config));
-        config.roots.push(PathBuf::from("-"));
-        assert!(!can_overlap_output(&config));
-        let dir = tempfile::tempdir().unwrap();
-        config.roots[0] = dir.path().to_owned();
-        assert!(can_overlap_output(&config));
-        config.preprocessor = Some("cat".into());
-        assert!(!can_overlap_output(&config));
-    }
-
     #[test]
     fn larger_stdout_buffer_requires_prefixed_regular_file_output() {
         let config = Config { line_number: Some(true), ..Config::default() };
-        assert_eq!(output_capacity(&config, false, || true), 256 * 1024);
+        assert_eq!(output_capacity(&config, false, || true), PREFIXED_FILE_BUFFER_CAPACITY);
         assert_eq!(output_capacity(&config, false, || false), OUTPUT_BUFFER_CAPACITY);
         assert_eq!(output_capacity(&config, true, || panic!("line-buffered")), 0);
         let plain = Config::default();
@@ -3077,6 +3035,28 @@ mod tests {
         spool.drain(&mut output).unwrap();
         let expected: String = (1..=8192).map(|n| format!("path:{n}:matching record\n")).collect();
         assert_eq!(output, expected.as_bytes());
+    }
+
+    #[test]
+    fn redirected_records_fill_blocks_across_prefix_and_body_splits() {
+        let cap = PREFIXED_FILE_BUFFER_CAPACITY;
+        for room in 0..12 {
+            for joined in [false, true] {
+                let mut out = BufWriter::with_capacity(cap, Vec::new());
+                let mut expected = vec![b'x'; cap - room];
+                // Avoid a bypass write when testing an exactly full buffer.
+                out.write_all(&expected[..1]).unwrap();
+                out.write_all(&expected[1..]).unwrap();
+                if joined {
+                    out.write_joined(b"123:abcdef\n", 4).unwrap();
+                } else {
+                    out.write_record([&b"123:"[..], b"abcdef", b"\n"]).unwrap();
+                }
+                expected.extend_from_slice(b"123:abcdef\n");
+                assert_eq!(out.get_ref().len(), if room < 11 { cap } else { 0 });
+                assert_eq!(out.into_inner().unwrap(), expected);
+            }
+        }
     }
 
     #[test]

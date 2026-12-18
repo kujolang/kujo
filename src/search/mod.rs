@@ -2,8 +2,6 @@
 
 mod args;
 mod command;
-#[cfg(any(target_os = "linux", all(test, unix)))]
-mod write_behind;
 mod context;
 mod generate;
 mod input;
