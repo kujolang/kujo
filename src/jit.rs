@@ -3,6 +3,7 @@
 // JIT Compilation module for Kujo bytecode using Cranelift.
 // Provides just-in-time compilation of hot bytecode functions to native machine code.
 
+mod constant_division;
 mod integer_analysis;
 
 mod scalar_recursion;
@@ -7052,15 +7053,20 @@ impl BytecodeTranslator {
                         let operation = if matches!(instruction, OpCode::Div) { 3 } else { 4 };
                         // Guard before division: native traps cannot unwind VM handlers.
                         self.guard_arithmetic(builder, failed, operation, left, right)?;
-                        if matches!(instruction, OpCode::Div) {
-                            builder.ins().sdiv(left, right)
-                        } else {
-                            match self.last_int_constant {
-                                Some((constant, divisor)) if constant == right => self
-                                    .translate_mersenne_remainder(builder, left, divisor)
-                                    .unwrap_or_else(|| builder.ins().srem(left, right)),
-                                _ => builder.ins().srem(left, right),
+                        let remainder = matches!(instruction, OpCode::Mod);
+                        match self.last_int_constant {
+                            Some((constant, d)) if constant == right && d != 0 => {
+                                let folded = if remainder {
+                                    self.translate_mersenne_remainder(builder, left, d)
+                                } else {
+                                    None
+                                };
+                                folded.unwrap_or_else(|| {
+                                    constant_division::lower(builder, left, d, remainder)
+                                })
                             }
+                            _ if remainder => builder.ins().srem(left, right),
+                            _ => builder.ins().sdiv(left, right),
                         }
                     }
                 };
@@ -7789,6 +7795,13 @@ impl BytecodeTranslator {
             OpCode::TryStringAppendAssign(binding, end) | OpCode::TryAppendAssign(binding, end) => {
                 use crate::bytecode::MutationBinding;
                 let collection = matches!(instruction, OpCode::TryAppendAssign(_, _));
+                if !collection && integer {
+                    // Two proven integers cannot take the string append edge.
+                    let args = self.stack_edge_args(builder, pc + 1)?;
+                    let fallback = *self.blocks.get(&(pc + 1)).ok_or("Missing append fallback")?;
+                    builder.ins().jump(fallback, &args);
+                    return Ok(true);
+                }
                 let count = if collection { 3 } else { 2 };
                 let depth = self.value_stack.len();
                 if depth < count {
