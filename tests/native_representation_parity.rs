@@ -298,3 +298,92 @@ print(ai_count_tokens("abcd",clear(properties)))"##,
         "true\nfalse\ntrue\ntrue\n1",
     );
 }
+
+#[test]
+fn length_calls_use_the_current_callee_and_argument_in_loops() {
+    let source = r#"
+        func count(data, needle) {
+            mut i := 0
+            mut hits := 0
+            while i < len(data) {
+                if data[i] == needle { hits += 1 }
+                i += 1
+            }
+            return hits
+        }
+        func custom(x) { return 42 }
+        func apply(len, x) { return len(x) }
+        let size := len
+        let payload := bytes([0,255,0])
+        print(count(payload, 0))
+        print(count(bytes([]), 255))
+        print(count([255,1,255], 255))
+        print(apply(custom, payload))
+        print(apply(size, payload))
+        print(size("é"))
+        print(size(utf8_encode("é")))
+        mut xs := [1]
+        mut i := 0
+        while i < size(xs) {
+            if i < 3 { xs = push(xs, i) }
+            i += 1
+        }
+        print(i)
+    "#;
+    let expected = "2\n0\n2\n42\n3\n1\n2\n4";
+    success(source, expected);
+    #[cfg(feature = "runtime-jit")]
+    {
+        let output = run(source, false, &["--untrusted", "--jit"]);
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), expected);
+    }
+}
+
+#[test]
+fn length_errors_still_use_the_native_diagnostics() {
+    for (source, message) in [
+        ("len()", "len expects 1 arguments, got 0"),
+        ("len(bytes([1]), 2)", "len expects 1 arguments, got 2"),
+        ("len(1)", "len() requires an array, dict, bytes, set, queue, stack, or string"),
+    ] {
+        for interpreter in [false, true] {
+            let output = run(source, interpreter, &["--untrusted"]);
+            assert_eq!(output.status.code(), Some(4));
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(stderr.contains(message), "{source}, interpreter={interpreter}: {stderr}");
+        }
+    }
+}
+
+#[test]
+fn global_length_override_wins_over_lazy_builtin_for_local_arguments() {
+    success(
+        r#"
+        func len(value) { return 37 }
+        func inspect(data) { return len(data) }
+        print(inspect(bytes([1,2,3])))
+        print(inspect([1,2]))
+        "#,
+        "37\n37",
+    );
+}
+
+#[test]
+fn local_length_is_recomputed_after_container_replacement() {
+    success(
+        r#"
+        func grow() {
+            mut xs := [1]
+            mut i := 0
+            while i < len(xs) {
+                if i < 3 { xs = push(xs, i) }
+                i += 1
+            }
+            return i
+        }
+        print(grow())
+        "#,
+        "4",
+    );
+}
