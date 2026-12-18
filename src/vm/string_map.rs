@@ -274,6 +274,7 @@ enum Slot<'a> {
     Int(i64),
     Bool(bool),
     Parts(usize, usize),
+    Cursor,
     Output(usize),
     Record,
 }
@@ -687,6 +688,9 @@ impl<'a> Plan<'a> {
         let locals = &mut self.locals;
         let parts = &mut self.parts;
         parts.clear();
+        // One forward-only split can be streamed per callback. Keep the
+        // cursor even at EOF so an alias can never see a different split.
+        let mut cursor: Option<(std::str::Split<'a, char>, i64)> = None;
         let mut output = None;
         let mut emitted = 0;
         let mut record = None;
@@ -761,7 +765,16 @@ impl<'a> Plan<'a> {
                     else {
                         return None;
                     };
-                    *locals.get_mut(iter)? = split_fields(parts, t, delimiter)?;
+                    let target = locals.get_mut(iter)?;
+                    *target = match (delimiter.as_bytes(), self.quick.get(ip + 10)) {
+                        ([byte], Some(Quick::NextNonempty(a, b, ..)))
+                            if cursor.is_none() && *a == iter && *b == index =>
+                        {
+                            cursor = Some((t.split(char::from(*byte)), 0));
+                            Slot::Cursor
+                        }
+                        _ => split_fields(parts, t, delimiter)?,
+                    };
                     *locals.get_mut(index)? = Slot::Int(0);
                     ip += 10;
                     continue;
@@ -860,24 +873,52 @@ impl<'a> Plan<'a> {
                     self.json.push(b'}');
                     emitted += 1;
                     *locals.get_mut(src)? = Slot::Output(emitted);
-                    ip = end;
+                    // An append at the end of a conditional often goes
+                    // straight to a loop increment. Follow only real edges.
+                    ip = match code.get(end) {
+                        Some(Jump(target)) => *target,
+                        _ => end,
+                    };
+                    if let Some(&Quick::Increment(slot, n)) = self.quick.get(ip) {
+                        if let Some(JumpBack(target)) = code.get(ip + 5) {
+                            let Slot::Int(v) = locals.get_mut(slot)? else { return None };
+                            *v = v.checked_add(n)?;
+                            ip = *target;
+                            steps += 1;
+                        }
+                    }
                     continue;
                 }
                 Quick::AppendFields(..) => {}
                 Quick::NextNonempty(iter, index, raw, clean) => {
-                    let (Slot::Parts(lo, hi), Slot::Int(mut i)) =
-                        (*locals.get(iter)?, *locals.get(index)?)
-                    else {
-                        return None;
-                    };
+                    let input = *locals.get(iter)?;
+                    let Slot::Int(mut i) = *locals.get(index)? else { return None };
                     let ForNext(end) = code.get(pos + 2)? else { return None };
                     loop {
-                        let Some(item) = parts[lo..hi].get(usize::try_from(i).ok()?) else {
+                        let next = match input {
+                            Slot::Cursor => {
+                                let (fields, expected) = cursor.as_mut()?;
+                                // A non-sequential access needs a materialized array.
+                                if i != *expected {
+                                    return None;
+                                }
+                                let field = fields.next();
+                                if field.is_some() {
+                                    *expected += 1;
+                                }
+                                field
+                            }
+                            Slot::Parts(lo, hi) => {
+                                parts[lo..hi].get(usize::try_from(i).ok()?).map(|p| p.0)
+                            }
+                            _ => return None,
+                        };
+                        let Some(item) = next else {
                             ip = *end;
                             break;
                         };
-                        let trimmed = trim_field(item.0);
-                        *locals.get_mut(raw)? = Slot::Text(item.0);
+                        let trimmed = trim_field(item);
+                        *locals.get_mut(raw)? = Slot::Text(item);
                         *locals.get_mut(clean)? = Slot::Text(trimmed);
                         if !trimmed.is_empty() {
                             ip = pos + 15;
@@ -1325,6 +1366,21 @@ mod tests {
             "{:?}",
             chunk.instructions
         );
+        // Streaming and array iteration must agree on Unicode, trailing
+        // empties, nested splits and adjacent empty fields.
+        for raw in ["", ";", ";;猫 = 🌱;;", "a=1;b=2;c=3;", " x== ; y= ;=foo;"] {
+            let rows = [Value::str(raw.to_owned())];
+            let expected: Vec<_> = raw.split(';').map(str::trim).filter(|s| !s.is_empty())
+                .map(|s| {
+                    let (key, value) = s.split_once('=').unwrap_or(("", s));
+                    let key = key.trim();
+                    serde_json::json!({"key": if key.is_empty() { "default" } else { key }, "value": value.trim()})
+                }).collect();
+            assert_eq!(
+                encode(&vm, &f, &rows).unwrap(),
+                serde_json::to_string(&[expected]).unwrap()
+            );
+        }
         let blank_rows = vec![Value::str(" ; ; ;".into()), Value::str(";;x=y; ; ;z=q;;".into())];
         assert_eq!(
             encode(&vm, &f, &blank_rows).as_deref(),
