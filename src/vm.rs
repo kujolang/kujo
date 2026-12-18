@@ -379,6 +379,12 @@ struct FrameSlotStorage {
     initialized: Vec<bool>,
 }
 
+enum FrameArguments {
+    Prepared(Vec<Value>),
+    /// Suffix of the caller stack after removing the function.
+    StackWindow(usize),
+}
+
 /// Call frame for function calls
 #[derive(Debug, Clone)]
 pub(crate) struct CallFrame {
@@ -4323,13 +4329,30 @@ impl VM {
                 // Function operations
                 OpCode::Call(arg_count) => {
                     measurement::add(Metric::Calls, 1);
-                    // Create call site ID for inline cache lookup
-                    // This identifies where in the bytecode this call occurs
-                    let call_site_id = CallSiteId::new(self.chunk.code_identity(), self.ip);
-
                     // Function is on top of stack, then arguments below it
                     // Stack layout: [... arg1, arg2, ..., argN, function]
                     let function = self.stack.pop().ok_or("Stack underflow in Call")?;
+
+                    // Ordinary exact-arity calls already have their arguments in
+                    // parameter order. Move them straight into the callee frame.
+                    // Receiver adaptation, tasks and JIT retries still need an owned buffer.
+                    if !self.jit_enabled
+                        && arg_count <= self.stack.len()
+                        && matches!(&function, Value::BytecodeFunction { chunk, .. }
+                            if !chunk.is_async && !chunk.is_generator
+                                && chunk.params.len() == arg_count
+                                && !chunk.name.as_deref().is_some_and(|name| name.contains('.')))
+                    {
+                        let start = self.stack.len() - arg_count;
+                        if let Err(error) = self.enter_bytecode_frame(
+                            function,
+                            Vec::new(),
+                            FrameArguments::StackWindow(start),
+                        ) {
+                            self.throw_runtime_value(Value::Error(error))?;
+                        }
+                        continue;
+                    }
 
                     // Only resolved, argument-only natives can borrow the VM stack.
                     // Keep the normal dispatcher for capability checks and diagnostics.
@@ -4366,12 +4389,13 @@ impl VM {
                         }
                     }
 
-                    // Reserve once: growing a Value vector repeatedly is costly at hot call sites.
-                    let mut args = Vec::with_capacity(arg_count.min(self.stack.len()));
-                    for _ in 0..arg_count {
-                        args.push(self.stack.pop().ok_or("Stack underflow in Call args")?);
-                    }
-                    args.reverse(); // Arguments were pushed in order
+                    let call_site_id = CallSiteId::new(self.chunk.code_identity(), self.ip);
+                    let start = self
+                        .stack
+                        .len()
+                        .checked_sub(arg_count)
+                        .ok_or("Stack underflow in Call args")?;
+                    let args = self.stack.split_off(start);
 
                     // Check if this is a bytecode function or native function
                     match &function {
@@ -7007,7 +7031,24 @@ impl VM {
         raw_args: Vec<Value>,
         call_args: Vec<Value>,
     ) -> Result<(), String> {
+        self.enter_bytecode_frame(function, raw_args, FrameArguments::Prepared(call_args))
+    }
+
+    fn enter_bytecode_frame(
+        &mut self,
+        function: Value,
+        raw_args: Vec<Value>,
+        arguments: FrameArguments,
+    ) -> Result<(), String> {
         if let Value::BytecodeFunction { chunk, captured, captured_binding_kinds } = function {
+            let (call_args, start) = match arguments {
+                FrameArguments::Prepared(args) => (args, self.stack.len()),
+                FrameArguments::StackWindow(start) => {
+                    debug_assert!(!chunk.is_generator && !chunk.is_async);
+                    debug_assert_eq!(chunk.params.len(), self.stack.len() - start);
+                    (Vec::new(), start)
+                }
+            };
             let execute_async_body = std::mem::take(&mut self.task_async_entry);
             if chunk.is_async && !execute_async_body {
                 let environment = self
@@ -7029,13 +7070,9 @@ impl VM {
             }
 
             let max_depth = runtime_limits::DEFAULT_MAX_VM_CALL_DEPTH;
-            if self
-                .call_frames
-                .len()
-                .max(self.recursion_depth)
-                .saturating_add(self.native_call_depth)
-                >= max_depth
-            {
+            if self.remaining_native_depth() == 0 {
+                // Match popped arguments on the ordinary error path.
+                self.stack.truncate(start);
                 let callable = chunk.name.as_deref().unwrap_or("<anonymous>");
                 return Err(format!(
                     "Maximum VM call stack depth of {} exceeded while calling {}",
@@ -7110,9 +7147,10 @@ impl VM {
                 }
             }
 
-            // Bind each argument to its corresponding parameter name
+            // Both sources move their values. Only one iterator can be nonempty.
+            let args = call_args.into_iter().chain(self.stack.drain(start..));
             for ((param_name, arg_value), (slot, named)) in
-                param_names.iter().zip(call_args).zip(chunk.parameter_bindings())
+                param_names.iter().zip(args).zip(chunk.parameter_bindings())
             {
                 if let Some(slot) = *slot {
                     local_slots[slot] = arg_value;
@@ -8638,13 +8676,16 @@ impl VM {
         }
     }
 
-    /// Keep name storage stable when a native callback adds another cache entry.
-    /// Native helpers only read this table; the local Arc keeps it alive across calls.
+    /// Bytecode and native frames share a single logical recursion budget.
+    pub(crate) fn remaining_native_depth(&self) -> usize {
+        runtime_limits::DEFAULT_MAX_VM_CALL_DEPTH.saturating_sub(
+            self.call_frames.len().max(self.recursion_depth).saturating_add(self.native_call_depth),
+        )
+    }
+
     pub(crate) fn enter_native_function(&mut self, name: &str) -> Result<(), String> {
         let limit = runtime_limits::DEFAULT_MAX_VM_CALL_DEPTH;
-        if self.call_frames.len().max(self.recursion_depth).saturating_add(self.native_call_depth)
-            >= limit
-        {
+        if self.remaining_native_depth() == 0 {
             return Err(format!(
                 "Maximum VM call stack depth of {} exceeded while calling {}",
                 limit, name
@@ -10825,6 +10866,45 @@ mod tests {
         // lifecycle contracts; await here must finish before returning a value.
         vm.cooperative_suspend_enabled = false;
         vm.execute(chunk)
+    }
+
+    #[test]
+    fn stack_arguments_keep_caller_operands_order_and_aliases() {
+        let result = run_vm_code(
+            r#"
+            func zero() { return 4 }
+            func pair(x,y) { return x * 10 + y }
+            func select(a,i) { return a[i] }
+            func run_case(a) {
+                mut total := 100 + pair(select(a,-1), zero())
+                try { total += select(a,9) } except err { total += 1 }
+                try { total += pair(2) } except err { total += 1 }
+                return total + select({"x":5},"x") + select(a,0)
+            }
+            return run_case([1,2])
+        "#,
+        )
+        .unwrap();
+        assert!(matches!(result, Value::Int(132)), "{result:?}");
+    }
+
+    #[test]
+    fn stack_arguments_unwind_only_the_call_window_at_depth_limit() {
+        let mut vm = VM::new();
+        vm.native_call_depth = runtime_limits::DEFAULT_MAX_VM_CALL_DEPTH;
+        let mut chunk = BytecodeChunk::new();
+        chunk.params.push("x".into());
+        let function = Value::BytecodeFunction {
+            chunk,
+            captured: HashMap::new(),
+            captured_binding_kinds: HashMap::new(),
+        };
+        vm.stack.extend([Value::Int(7), Value::Int(42)]);
+        let error =
+            vm.enter_bytecode_frame(function, vec![], FrameArguments::StackWindow(1)).unwrap_err();
+        assert!(error.contains("Maximum VM call stack depth"));
+        assert!(matches!(vm.stack.as_slice(), [Value::Int(7)]));
+        assert!(vm.call_frames.is_empty());
     }
 
     #[test]
