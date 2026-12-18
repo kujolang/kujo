@@ -48,8 +48,18 @@ impl Optimizer {
 
     fn entry_points(chunk: &BytecodeChunk) -> Vec<bool> {
         let mut entries = vec![false; chunk.instructions.len() + 1];
-        for mut op in chunk.instructions.iter().cloned() {
-            if let Some(target) = Self::target(&mut op) {
+        for op in &chunk.instructions {
+            if let OpCode::Jump(target)
+            | OpCode::JumpIfFalse(target)
+            | OpCode::JumpIfTrue(target)
+            | OpCode::JumpBack(target)
+            | OpCode::ForNext(target)
+            | OpCode::TryAppendAssign(_, target)
+            | OpCode::TryStringAppendAssign(_, target)
+            | OpCode::GuardAppendPath(target)
+            | OpCode::TryPopRebind(_, _, _, _, target)
+            | OpCode::BeginTry(target) = op
+            {
                 if let Some(entry) = entries.get_mut(*target) {
                     *entry = true;
                 }
@@ -108,21 +118,41 @@ impl Optimizer {
         self.stats.total_instructions_before += chunk.instructions.len();
 
         // Pass 1: Constant folding
-        self.constant_folding_pass(chunk);
+        // Avoid building relocation tables and cloning every instruction when
+        // no pattern can match. All passes still perform their own target checks.
+        if chunk.instructions.windows(2).any(|pair| {
+            matches!(
+                pair,
+                [OpCode::LoadConst(_), OpCode::LoadConst(_) | OpCode::Not | OpCode::Negate]
+            )
+        }) {
+            self.constant_folding_pass(chunk);
+        }
 
         // Pass 2: Dead code elimination
         self.dead_code_elimination_pass(chunk);
 
         // Pass 3: Peephole optimizations
-        self.peephole_optimization_pass(chunk);
-
-        // Also optimize nested functions in constants
-        for constant in &mut chunk.constants {
-            if let Constant::Function(func_chunk) = constant {
-                self.optimize_chunk(func_chunk);
+        if chunk.instructions.windows(2).any(|pair| match pair {
+            [OpCode::LoadConst(_), OpCode::Pop] => true,
+            [OpCode::StoreVar(a), OpCode::LoadVar(b)] => a == b,
+            [OpCode::Jump(target), _] => {
+                matches!(chunk.instructions.get(*target), Some(OpCode::Jump(_)))
             }
+            _ => false,
+        }) {
+            self.peephole_optimization_pass(chunk);
         }
 
+        // Also optimize nested functions in constants
+        // A mutable borrow alone detaches shared bytecode and rotates code identity.
+        if chunk.constants.iter().any(|c| matches!(c, Constant::Function(_))) {
+            for constant in &mut chunk.constants {
+                if let Constant::Function(func_chunk) = constant {
+                    self.optimize_chunk(func_chunk);
+                }
+            }
+        }
         self.stats.total_instructions_after += chunk.instructions.len();
     }
 
@@ -327,6 +357,9 @@ impl Optimizer {
         let mut reachable = vec![false; chunk.instructions.len()];
 
         Self::mark_reachable(chunk, &mut reachable);
+        if reachable.iter().all(|seen| *seen) {
+            return;
+        }
 
         let mut map = vec![0; chunk.instructions.len() + 1];
         let mut instructions = Vec::new();
@@ -677,5 +710,25 @@ mod tests {
         let original = chunk.instructions.clone();
         Optimizer::new().optimize(&mut chunk);
         assert_eq!(chunk.instructions, original);
+    }
+}
+
+#[cfg(test)]
+mod sharing_tests {
+    use super::*;
+    #[test]
+    fn unchanged_straight_line_code_keeps_its_identity() {
+        let mut chunk = BytecodeChunk::new();
+        chunk.emit(OpCode::LoadVar("argument".into()));
+        chunk.emit(OpCode::Return);
+        let saved = chunk.clone();
+        let mut optimizer = Optimizer::new();
+        optimizer.optimize(&mut chunk);
+        assert_eq!(saved.code_identity(), chunk.code_identity());
+        assert_eq!(optimizer.stats.total_instructions_after, 2);
+        chunk.emit(OpCode::Pop);
+        optimizer.optimize(&mut chunk);
+        assert_eq!(chunk.instructions, saved.instructions);
+        assert_eq!(optimizer.stats.dead_instructions_removed, 1);
     }
 }
