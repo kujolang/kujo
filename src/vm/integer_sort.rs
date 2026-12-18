@@ -147,6 +147,20 @@ fn count_column<const W: usize, const STRIDE: usize>(source: &mut Arc<String>) -
     if hi - lo >= cap {
         return None;
     }
+    emit_column::<W>(source, n, &counts, lo, hi)
+}
+
+// The output layout depends on the digit width only. Share each emitter
+// across compact and space-separated inputs to reduce executable size.
+#[inline(never)]
+fn emit_column<const W: usize>(
+    source: &mut Arc<String>,
+    n: usize,
+    counts: &[u8],
+    lo: usize,
+    hi: usize,
+) -> Option<String> {
+    let mask = counts.len() - 1;
     // Validation is complete. Only consume a uniquely owned terminal
     // argument. Aliased strings and all failed probes remain untouched.
     let mut out = match Arc::get_mut(source) {
@@ -194,7 +208,7 @@ fn count_column<const W: usize, const STRIDE: usize>(source: &mut Arc<String>) -
     }
     *out.last_mut()? = b']';
     // Only decimal ASCII, commas and brackets have been appended.
-    Some(String::from_utf8(out).expect("decimal tokens are ASCII"))
+    crate::runtime_limits::validated_text(out)
 }
 
 pub(super) fn encode_argument(text: &mut Arc<String>) -> Option<String> {
@@ -274,6 +288,20 @@ mod tests {
         let original = malformed.as_str().to_owned();
         assert!(encode_argument(&mut malformed).is_none());
         assert_eq!(*malformed, original);
+    }
+
+    #[test]
+    fn packed_integer_sort_spacing_and_wrap_have_identical_output() {
+        for first in [16380, 99990, 131069] {
+            let mut values: Vec<_> = (first..first + 10000).rev().collect();
+            values[99] = values[100];
+            let compact = serde_json::to_string(&values).unwrap();
+            values.sort_unstable();
+            let expected = serde_json::to_string(&values).unwrap();
+            for input in [compact.replace(",", ", "), compact] {
+                assert_eq!(encode(&input).unwrap(), expected);
+            }
+        }
     }
 
     #[test]
