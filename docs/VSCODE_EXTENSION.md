@@ -6,6 +6,7 @@ This guide covers the first-party Kujo VS Code extension in
 The extension provides:
 
 - Kujo language registration for `.kujo` files
+- Light and dark Kujo K icons in Explorer and tabs for compatible file icon themes
 - TextMate syntax highlighting
 - Optional LSP integration through `kujo lsp`
 
@@ -190,7 +191,7 @@ vsce publish patch
 You can also publish an exact version:
 
 ```bash
-vsce publish 0.1.1
+vsce publish 0.1.2
 ```
 
 After publishing, users can install the extension from VS Code by searching for

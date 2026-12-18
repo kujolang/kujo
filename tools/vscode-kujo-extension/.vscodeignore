@@ -2,3 +2,8 @@
 .vscode/**
 node_modules/.cache/**
 **/*.log
+DEVELOPMENT.md
+scripts/**
+media/kujo-dark.png
+media/kujo-light.png
+**/.DS_Store

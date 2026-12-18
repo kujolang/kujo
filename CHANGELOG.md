@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Kujo Language Tools 0.1.2 adds light and dark K file icons in VS Code Explorer and editor tabs for compatible icon themes.
+
 - Validate JSON nesting without buffering sibling values and reuse decoded JSONL rows when assembling a chunk.
 - Reuse unchanged string results across common text builtins.
 - Reject negative fractional widths consistently across the string padding builtins.

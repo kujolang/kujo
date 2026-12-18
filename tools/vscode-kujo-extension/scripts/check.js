@@ -6,6 +6,12 @@ const { createRequire } = require('node:module');
 const extension_root = path.resolve(__dirname, '..');
 
 const required_files = [
+	'LICENSE',
+	'CHANGELOG.md',
+	'README.md',
+	'media/kujo.png',
+	'media/kujo-dark.png',
+	'media/kujo-light.png',
 	'package.json',
 	'extension.js',
 	'language-configuration.json',
