@@ -179,3 +179,17 @@ harness = false
 lto = "thin"
 codegen-units = 1
 strip = "symbols"
+
+# Keep large optional code generators compact in the full CLI. Keep the VM,
+# parser, data processing and native execution paths at release speed.
+[profile.release.package.cranelift-codegen]
+opt-level = "s"
+
+[profile.release.package.printpdf]
+opt-level = "s"
+
+[profile.release.package.allsorts-azul]
+opt-level = "s"
+
+[profile.release.package.azul-css]
+opt-level = "s"
