@@ -2038,8 +2038,10 @@ fn write_numbered_run(
         }
         // For long runs, encode the units digits once. A whole decade
         // can then be copied to the file buffer with a single write.
-        if copies - i >= 40 && template[end - 1] == b'0'
-            && template.len() <= 512 && out.batch_numbered()
+        if copies - i >= 40
+            && template[end - 1] == b'0'
+            && template.len() <= 512
+            && out.numbered_room() >= template.len() * 10
         {
             let width = template.len();
             for digit in 1..10 {
@@ -2049,7 +2051,9 @@ fn write_numbered_run(
             loop {
                 out.write_all(template)?;
                 i += 10;
-                if copies - i < 10 || end - path_len == 1 {
+                // Leave a crossing group to the normal record writer.
+                // This preserves the exact bytes of each kernel write.
+                if copies - i < 10 || end - path_len == 1 || out.numbered_room() < template.len() {
                     break;
                 }
                 let mut pos = end - 2;
@@ -2079,7 +2083,9 @@ fn write_numbered_run(
 // A record's slices can share a write when they fit in the current
 // buffer. At a flush or spill boundary retain the original write order.
 trait RecordWrite: Write {
-    fn batch_numbered(&self) -> bool { false }
+    fn numbered_room(&self) -> usize {
+        0
+    }
 
     fn reserve_run(&mut self, _size: usize) {}
 
@@ -2116,10 +2122,14 @@ fn write_record_parts<const N: usize>(
 }
 
 impl<W: Write> RecordWrite for BufWriter<W> {
-    fn batch_numbered(&self) -> bool {
+    fn numbered_room(&self) -> usize {
         // Only redirected numbered regular files use this capacity. Preserve
         // the existing pipe, terminal and parallel spool flush boundaries.
-        self.capacity() == PREFIXED_FILE_BUFFER_CAPACITY
+        if self.capacity() == PREFIXED_FILE_BUFFER_CAPACITY {
+            self.capacity() - self.buffer().len()
+        } else {
+            0
+        }
     }
 
     fn write_joined(&mut self, record: &[u8], split: usize) -> io::Result<()> {
@@ -2293,8 +2303,8 @@ impl<W: Write> Write for HeadedWriter<'_, W> {
 }
 
 impl<W: RecordWrite> RecordWrite for HeadedWriter<'_, W> {
-    fn batch_numbered(&self) -> bool {
-        self.out.batch_numbered()
+    fn numbered_room(&self) -> usize {
+        if self.separator.is_some() { 0 } else { self.out.numbered_room() }
     }
 
     fn reserve_run(&mut self, size: usize) {
@@ -3107,15 +3117,19 @@ mod tests {
                 let mut path = b"src:".to_vec();
                 let body = [b'x'; 85];
                 let mut headed = HeadedWriter::new(&mut out, Some(b"--"));
-                assert!(headed.batch_numbered());
+                assert_eq!(headed.numbered_room(), 0);
                 write_numbered_run(&mut headed, &mut path, 4, start, b"::", &body, count).unwrap();
+                assert!(headed.numbered_room() > 0);
                 assert_eq!(path, b"src:");
-                let mut expected = b"--\n".to_vec();
+                let mut expected = BufWriter::with_capacity(PREFIXED_FILE_BUFFER_CAPACITY, Vec::new());
+                expected.write_all(b"--\n").unwrap();
                 for i in 0..count {
-                    write!(expected, "src:{}::", start + i as u64).unwrap();
-                    expected.extend_from_slice(&body);
+                    let prefix = format!("src:{}::", start + i as u64);
+                    expected.write_all(prefix.as_bytes()).unwrap();
+                    expected.write_all(&body).unwrap();
                 }
-                assert_eq!(out.into_inner().unwrap(), expected);
+                assert_eq!(out.get_ref(), expected.get_ref());
+                assert_eq!(out.buffer(), expected.buffer());
             }
         }
     }
