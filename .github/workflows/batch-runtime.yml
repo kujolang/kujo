@@ -24,7 +24,7 @@ jobs:
         run: |
           cargo test --locked --bin kujo -- plain_script_matches_clap
           cargo test --locked --test cli_contracts -- cli_run_ higher_order_callbacks
-          cargo test --locked --lib -- packed_integer_sort map_bridge direct_decode module_helpers_keep
+          cargo test --locked --lib -- lexer::tests builtins::tests::test_format_date packed_integer_sort map_bridge direct_decode module_helpers_keep
           cargo test --locked --lib -- vm::tests interpreter::native_functions builtins::json interpreter::environment module::tests
           cargo test --locked --test vm_interpreter_parity_surfaces --test imported_native_defaults_contracts
       - name: Build Linux CLI with release defaults
