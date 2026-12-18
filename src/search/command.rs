@@ -38,8 +38,6 @@ use super::{
 mod worker_eof;
 
 const OUTPUT_BUFFER_CAPACITY: usize = 64 * 1024;
-// Reserved for block-buffered numbered/offset output to regular files.
-// Pipes and disk spools retain their smaller, record-sensitive buffers.
 const PREFIXED_FILE_BUFFER_CAPACITY: usize = 256 * 1024;
 const HELP: &str = include_str!("help.txt");
 const PARALLEL_OUTPUT_MEMORY: usize = 16 * 1024 * 1024;
@@ -2023,7 +2021,8 @@ fn write_numbered_run(
     // A decimal rollover can increase this lower bound. The ordinary
     // per-record spill check remains authoritative.
     out.reserve_run(template.len().saturating_mul(copies));
-    for i in 0..copies {
+    let mut i = 0;
+    while i < copies {
         if i != 0 {
             let mut pos = end;
             while pos > path_len && template[pos - 1] == b'9' {
@@ -2037,7 +2036,41 @@ fn write_numbered_run(
                 template[pos - 1] += 1;
             }
         }
-        out.write_joined(template, end + delimiter.len())?;
+        // For long runs, encode the units digits once. A whole decade
+        // can then be copied to the file buffer with a single write.
+        if copies - i >= 40 && template[end - 1] == b'0'
+            && template.len() <= 512 && out.batch_numbered()
+        {
+            let width = template.len();
+            for digit in 1..10 {
+                template.extend_from_within(..width);
+                template[digit * width + end - 1] += digit as u8;
+            }
+            loop {
+                out.write_all(template)?;
+                i += 10;
+                if copies - i < 10 || end - path_len == 1 {
+                    break;
+                }
+                let mut pos = end - 2;
+                while pos > path_len && template[pos] == b'9' {
+                    pos -= 1;
+                }
+                if template[pos] == b'9' {
+                    // The next number is wider. Let the scalar carry grow it.
+                    break;
+                }
+                for row in template.chunks_exact_mut(width) {
+                    row[pos] += 1;
+                    row[pos + 1..end - 1].fill(b'0');
+                }
+            }
+            template.truncate(width);
+            template[end - 1] = b'9';
+        } else {
+            out.write_joined(template, end + delimiter.len())?;
+            i += 1;
+        }
     }
     template.truncate(path_len);
     Ok(())
@@ -2046,6 +2079,8 @@ fn write_numbered_run(
 // A record's slices can share a write when they fit in the current
 // buffer. At a flush or spill boundary retain the original write order.
 trait RecordWrite: Write {
+    fn batch_numbered(&self) -> bool { false }
+
     fn reserve_run(&mut self, _size: usize) {}
 
     fn write_joined(&mut self, record: &[u8], split: usize) -> io::Result<()> {
@@ -2080,33 +2115,16 @@ fn write_record_parts<const N: usize>(
     Ok(())
 }
 
-// At a regular-file boundary, fill the tail before starting the next
-// block. Otherwise every crossing record leaves a short write and shifts
-// the offset of every subsequent block. Large records still bypass copying.
-#[cold]
-fn finish_file_block<W: Write, const N: usize>(
-    out: &mut BufWriter<W>,
-    parts: [&[u8]; N],
-) -> io::Result<()> {
-    for part in parts {
-        let room = out.capacity() - out.buffer().len();
-        if room != 0 && room < part.len() {
-            out.write_all(&part[..room])?;
-            out.write_all(&part[room..])?;
-        } else {
-            out.write_all(part)?;
-        }
-    }
-    Ok(())
-}
-
 impl<W: Write> RecordWrite for BufWriter<W> {
+    fn batch_numbered(&self) -> bool {
+        // Only redirected numbered regular files use this capacity. Preserve
+        // the existing pipe, terminal and parallel spool flush boundaries.
+        self.capacity() == PREFIXED_FILE_BUFFER_CAPACITY
+    }
+
     fn write_joined(&mut self, record: &[u8], split: usize) -> io::Result<()> {
         if record.len() < self.capacity() && record.len() <= self.capacity() - self.buffer().len() {
             return self.write_all(record);
-        }
-        if self.capacity() == PREFIXED_FILE_BUFFER_CAPACITY && record.len() < self.capacity() {
-            return finish_file_block(self, [record]);
         }
         let (prefix, body) = record.split_at(split);
         write_record_parts(self, [prefix, body], 0)
@@ -2123,9 +2141,6 @@ impl<W: Write> RecordWrite for BufWriter<W> {
                 return Ok(());
             }
             return write_record_parts(self, parts, written);
-        }
-        if self.capacity() == PREFIXED_FILE_BUFFER_CAPACITY && length < self.capacity() {
-            return finish_file_block(self, parts);
         }
         write_record_parts(self, parts, 0)
     }
@@ -2965,7 +2980,7 @@ mod tests {
     #[test]
     fn larger_stdout_buffer_requires_prefixed_regular_file_output() {
         let config = Config { line_number: Some(true), ..Config::default() };
-        assert_eq!(output_capacity(&config, false, || true), PREFIXED_FILE_BUFFER_CAPACITY);
+        assert_eq!(output_capacity(&config, false, || true), 256 * 1024);
         assert_eq!(output_capacity(&config, false, || false), OUTPUT_BUFFER_CAPACITY);
         assert_eq!(output_capacity(&config, true, || panic!("line-buffered")), 0);
         let plain = Config::default();
@@ -3038,28 +3053,6 @@ mod tests {
     }
 
     #[test]
-    fn redirected_records_fill_blocks_across_prefix_and_body_splits() {
-        let cap = PREFIXED_FILE_BUFFER_CAPACITY;
-        for room in 0..12 {
-            for joined in [false, true] {
-                let mut out = BufWriter::with_capacity(cap, Vec::new());
-                let mut expected = vec![b'x'; cap - room];
-                // Avoid a bypass write when testing an exactly full buffer.
-                out.write_all(&expected[..1]).unwrap();
-                out.write_all(&expected[1..]).unwrap();
-                if joined {
-                    out.write_joined(b"123:abcdef\n", 4).unwrap();
-                } else {
-                    out.write_record([&b"123:"[..], b"abcdef", b"\n"]).unwrap();
-                }
-                expected.extend_from_slice(b"123:abcdef\n");
-                assert_eq!(out.get_ref().len(), if room < 11 { cap } else { 0 });
-                assert_eq!(out.into_inner().unwrap(), expected);
-            }
-        }
-    }
-
-    #[test]
     fn record_parts_preserve_stdout_short_writes_and_errors() {
         #[derive(Debug, Default)]
         struct Blocks(Vec<u8>, Vec<usize>, bool);
@@ -3100,6 +3093,25 @@ mod tests {
         let blocks = output.into_inner().unwrap();
         assert_eq!(blocks.0, expected);
         assert!(blocks.1.iter().any(|&requested| requested > 7));
+    }
+
+    #[test]
+    fn redirected_numbered_batches_preserve_carries_tails_and_delimiters() {
+        for start in [1, 9, 10, 57, 99, 908, 9989, 99990, u64::MAX - 4999] {
+            for count in [39, 40, 41, 57, 5000] {
+                let mut out = BufWriter::with_capacity(PREFIXED_FILE_BUFFER_CAPACITY, Vec::new());
+                let mut path = b"src:".to_vec();
+                let body = [b'x'; 85];
+                write_numbered_run(&mut out, &mut path, 4, start, b"::", &body, count).unwrap();
+                assert_eq!(path, b"src:");
+                let mut expected = Vec::new();
+                for i in 0..count {
+                    write!(expected, "src:{}::", start + i as u64).unwrap();
+                    expected.extend_from_slice(&body);
+                }
+                assert_eq!(out.into_inner().unwrap(), expected);
+            }
+        }
     }
 
     #[test]
