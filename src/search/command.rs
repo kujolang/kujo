@@ -2293,6 +2293,10 @@ impl<W: Write> Write for HeadedWriter<'_, W> {
 }
 
 impl<W: RecordWrite> RecordWrite for HeadedWriter<'_, W> {
+    fn batch_numbered(&self) -> bool {
+        self.out.batch_numbered()
+    }
+
     fn reserve_run(&mut self, size: usize) {
         self.out.reserve_run(size);
     }
@@ -3102,9 +3106,11 @@ mod tests {
                 let mut out = BufWriter::with_capacity(PREFIXED_FILE_BUFFER_CAPACITY, Vec::new());
                 let mut path = b"src:".to_vec();
                 let body = [b'x'; 85];
-                write_numbered_run(&mut out, &mut path, 4, start, b"::", &body, count).unwrap();
+                let mut headed = HeadedWriter::new(&mut out, Some(b"--"));
+                assert!(headed.batch_numbered());
+                write_numbered_run(&mut headed, &mut path, 4, start, b"::", &body, count).unwrap();
                 assert_eq!(path, b"src:");
-                let mut expected = Vec::new();
+                let mut expected = b"--\n".to_vec();
                 for i in 0..count {
                     write!(expected, "src:{}::", start + i as u64).unwrap();
                     expected.extend_from_slice(&body);
