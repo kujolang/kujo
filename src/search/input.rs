@@ -18,7 +18,7 @@ use ignore::overrides::{Override, OverrideBuilder};
 
 pub(super) const BUFFER_CAPACITY: usize = 64 * 1024;
 #[cfg(unix)]
-const BULK_CAPACITY: usize = 2 * BUFFER_CAPACITY;
+const BULK_CAPACITY: usize = 4 * BUFFER_CAPACITY;
 const SMALL_FILE_READ_AHEAD: usize = 8 * 1024;
 pub(super) const BOM_PROBE: usize = 3;
 #[cfg(unix)]
@@ -75,6 +75,12 @@ impl CliBuffers {
 }
 
 pub(super) trait CliScan<T> {
+    // Count-only scans revisit less data between refills than formatters.
+    #[cfg(unix)]
+    fn read_capacity(&self) -> usize {
+        BULK_CAPACITY
+    }
+
     fn scan(self, reader: impl BufRead) -> io::Result<T>;
 }
 
@@ -113,8 +119,11 @@ pub(super) fn with_cli_reader<T>(
         if max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
             if let SearchInput::AutoFile(file, length) = input {
                 // Size is only a scheduling hint. Never use it to infer EOF.
-                let bulk = *length >= 512 * 1024;
-                let size = if bulk { BULK_CAPACITY + BOM_PROBE } else { ordinary };
+                let size = if *length >= 1024 * 1024 {
+                    scan.read_capacity() + BOM_PROBE
+                } else {
+                    ordinary
+                };
                 let (window, _) = buffers.window(size);
                 if let Some(reader) = AutoFileReader::new(file, window, preserve_binary_probe) {
                     return scan.scan(reader);
@@ -261,7 +270,7 @@ impl<'a> AutoFileReader<'a> {
     fn window(file: &File, buffer: &mut [u8], offset: u64) -> io::Result<(usize, usize)> {
         let first = offset == 0;
         let ordinary = BUFFER_CAPACITY + if first { BOM_PROBE } else { 0 };
-        if buffer.len() >= BULK_CAPACITY + BOM_PROBE
+        if buffer.len() >= 2 * BUFFER_CAPACITY + BOM_PROBE
             && (first || offset % BUFFER_CAPACITY as u64 == BOM_PROBE as u64)
         {
             let skip = if first { 0 } else { BOM_PROBE };
@@ -1475,7 +1484,7 @@ mod tests {
     fn prefetched_file_preserves_medium_file_tail_and_bom() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("medium");
-        for size in [512 * 1024, 1024 * 1024, 8 * 1024 * 1024]
+        for size in [2 * BULK_CAPACITY, 1024 * 1024, 2 * 1024 * 1024]
             .into_iter()
             .flat_map(|n| [n - 1, n, n + 1])
         {

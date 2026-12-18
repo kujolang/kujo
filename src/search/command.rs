@@ -1364,6 +1364,11 @@ struct MatchedLineCount<'a> {
 }
 
 impl input::CliScan<ScanStats> for MatchedLineCount<'_> {
+    #[cfg(unix)]
+    fn read_capacity(&self) -> usize {
+        2 * input::BUFFER_CAPACITY
+    }
+
     fn scan(self, reader: impl io::BufRead) -> io::Result<ScanStats> {
         let reader = input::BinaryReader::new(reader, self.records, self.binary_offset);
         scan_count(reader, self.matcher, self.options)
@@ -2062,14 +2067,9 @@ fn write_numbered_run(
             && out.numbered_room() >= template.len() * 10
         {
             let width = template.len();
-            // Reserve once and duplicate complete rows in groups. The
-            // 512-byte row limit bounds this scratch space to 5 KiB.
-            template.reserve(9 * width);
-            for rows in [1, 2, 4, 2] {
-                template.extend_from_within(..rows * width);
-            }
-            for (digit, row) in template.chunks_exact_mut(width).enumerate() {
-                row[end - 1] = b'0' + digit as u8;
+            for digit in 1..10 {
+                template.extend_from_within(..width);
+                template[digit * width + end - 1] += digit as u8;
             }
             loop {
                 out.write_all(template)?;
@@ -3074,13 +3074,16 @@ mod tests {
         for pattern in ["Needle", "Needl[A-Z]+e"] {
             let matcher = Matcher::compile(&[pattern.into()], &PatternOptions::default()).unwrap();
             let hit = if pattern == "Needle" { b"Needle".as_slice() } else { b"NeedlAe" };
-            for split in 0..=hit.len() {
-                let mut data = vec![b'x'; BUFFER_CAPACITY - split];
+            for (boundary, split) in [BUFFER_CAPACITY, 2 * BUFFER_CAPACITY + input::BOM_PROBE]
+                .into_iter()
+                .flat_map(|boundary| (0..=hit.len()).map(move |split| (boundary, split)))
+            {
+                let mut data = vec![b'x'; boundary - split];
                 data.extend_from_slice(hit);
                 let nul = data.len();
                 data.push(0);
                 data.extend_from_slice(hit);
-                data.resize(2 * BUFFER_CAPACITY - split, b'x');
+                data.resize(boundary + BUFFER_CAPACITY - split, b'x');
                 data.push(10);
                 data.extend_from_slice(hit);
                 std::fs::write(&path, &data).unwrap();
