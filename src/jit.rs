@@ -8,6 +8,18 @@ mod integer_analysis;
 
 mod scalar_recursion;
 
+/// Cranelift post-register-allocation listing. Never read executable memory.
+fn print_machine_code(ctx: &cranelift::codegen::Context, name: &str) {
+    if let Some(code) = ctx.compiled_code() {
+        if let Some(listing) = &code.vcode {
+            eprintln!(
+                "JIT machine code for {name} ({} bytes):\n{listing}",
+                code.code_buffer().len()
+            );
+        }
+    }
+}
+
 use crate::benchmarks::profiler::runtime::{self as measurement, Metric};
 use crate::bytecode::{BytecodeBindingKind, BytecodeChunk, Constant, OpCode};
 use crate::interpreter::{
@@ -12288,7 +12300,8 @@ impl JitCompiler {
 
         // 7. Compile the function
         // Debug: Print IR before compilation if DEBUG_JIT is set
-        if std::env::var("DEBUG_JIT_IR").is_ok() {
+        if let Ok(level) = std::env::var("DEBUG_JIT_IR") {
+            self.ctx.set_disasm(level == "asm");
             eprintln!("JIT IR for '{}':\n{}", name, self.ctx.func.display());
         }
 
@@ -12298,6 +12311,7 @@ impl JitCompiler {
             format!("Failed to define function: {}", err_msg)
         })?;
 
+        print_machine_code(&self.ctx, name);
         self.module.clear_context(&mut self.ctx);
         self.module.finalize_definitions().map_err(|e| format!("Failed to finalize: {}", e))?;
 
@@ -12563,7 +12577,8 @@ impl JitCompiler {
         }
 
         // 7. Compile the function
-        if std::env::var("DEBUG_JIT_IR").is_ok() {
+        if let Ok(level) = std::env::var("DEBUG_JIT_IR") {
+            self.ctx.set_disasm(level == "asm");
             eprintln!("JIT IR for '{}' (direct-arg):\n{}", name, self.ctx.func.display());
         }
 
@@ -12571,6 +12586,7 @@ impl JitCompiler {
             .define_function(func_id, &mut self.ctx)
             .map_err(|e| format!("Failed to define direct-arg function: {:?}", e))?;
 
+        print_machine_code(&self.ctx, name);
         self.module.clear_context(&mut self.ctx);
         self.module
             .finalize_definitions()
@@ -13223,7 +13239,8 @@ impl JitCompiler {
         }
 
         // Compile the function
-        if std::env::var("DEBUG_JIT_IR").is_ok() {
+        if let Ok(level) = std::env::var("DEBUG_JIT_IR") {
+            self.ctx.set_disasm(level == "asm");
             eprintln!("JIT IR for script '{}':\n{}", name, self.ctx.func.display());
         }
 
@@ -13231,6 +13248,7 @@ impl JitCompiler {
             .define_function(func_id, &mut self.ctx)
             .map_err(|e| format!("Failed to define script: {:?}", e))?;
 
+        print_machine_code(&self.ctx, name);
         self.module.clear_context(&mut self.ctx);
         self.module.finalize_definitions().map_err(|e| format!("Failed to finalize: {}", e))?;
 

@@ -114,3 +114,13 @@ binary hashes and component probes. Synced export is a material fixed cost for
 short CLI runs on the measured host. Long-run production and other platform/JIT
 characterization remain open; no runtime optimization or durability weakening
 was made for these numbers.
+
+## Experimental automatic tiering (unreleased)
+
+Measurement mode keeps generic recursive frames so native entry and ownership counters retain their meaning. Time uninstrumented runs separately. Fused VM operations can consume several bytecodes per dispatch.
+See the [engineering record](audits/native-runtime-performance-2026-12-18.md).
+
+For trusted developer runs, `DEBUG_JIT_IR=asm` adds the Cranelift machine
+instruction listing and emitted size to the IR on stderr for whole functions,
+recursive workers and scripts. Avoid timing with diagnostics enabled. Listings
+can reveal literal values and are outside the machine-readable JSON contract.

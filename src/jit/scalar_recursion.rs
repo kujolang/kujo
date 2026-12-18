@@ -233,10 +233,12 @@ impl Worker {
             b.seal_all_blocks();
             b.finalize();
         }
-        if std::env::var_os("DEBUG_JIT_IR").is_some() {
+        if let Ok(level) = std::env::var("DEBUG_JIT_IR") {
+            context.set_disasm(level == "asm");
             eprintln!("JIT IR for '{name}' (integer recursion):\n{}", context.func.display());
         }
         module.define_function(body, &mut context).map_err(|e| e.to_string())?;
+        print_machine_code(&context, name);
         Ok(Some(Self { body }))
     }
 

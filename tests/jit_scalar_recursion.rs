@@ -38,7 +38,7 @@ fn recursive_integer_worker_preserves_types_depth_and_errors() {
         let mut command = Command::new(env!("CARGO_BIN_EXE_kujo"));
         command.args(["run", "--scheduler-no-timeout"]);
         if mode != "vm" {
-            command.arg("--jit").env("DEBUG_JIT_IR", "1");
+            command.arg("--jit").env("DEBUG_JIT_IR", "asm");
         }
         if mode == "diagnostic" {
             command.arg("--measurements").arg(dir.path().join("stats.json"));
@@ -48,6 +48,7 @@ fn recursive_integer_worker_preserves_types_depth_and_errors() {
         assert!(output.status.success(), "{mode}: {stderr}");
         assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "PASS");
         if mode != "vm" {
+            assert!(stderr.contains("JIT machine code for sum_to ("), "{mode}: missing listing");
             for name in ["sum_to", "product", "odd_steps", "branch"] {
                 assert!(
                     stderr.contains(&format!("'{name}' (integer recursion)")),
