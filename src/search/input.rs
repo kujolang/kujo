@@ -18,7 +18,7 @@ use ignore::overrides::{Override, OverrideBuilder};
 
 pub(super) const BUFFER_CAPACITY: usize = 64 * 1024;
 #[cfg(unix)]
-const BULK_CAPACITY: usize = 4 * BUFFER_CAPACITY;
+const BULK_CAPACITY: usize = 2 * BUFFER_CAPACITY;
 const SMALL_FILE_READ_AHEAD: usize = 8 * 1024;
 pub(super) const BOM_PROBE: usize = 3;
 #[cfg(unix)]
@@ -113,7 +113,8 @@ pub(super) fn with_cli_reader<T>(
         if max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
             if let SearchInput::AutoFile(file, length) = input {
                 // Size is only a scheduling hint. Never use it to infer EOF.
-                let size = file_read_capacity(*length) + BOM_PROBE;
+                let bulk = *length >= 512 * 1024;
+                let size = if bulk { BULK_CAPACITY + BOM_PROBE } else { ordinary };
                 let (window, _) = buffers.window(size);
                 if let Some(reader) = AutoFileReader::new(file, window, preserve_binary_probe) {
                     return scan.scan(reader);
@@ -243,21 +244,6 @@ pub(super) struct AutoFileReader<'a, const SEQUENTIAL: bool = false> {
     offset: u64,
 }
 
-// Bound read-ahead on medium files while amortizing positioned reads
-// on large inputs. Every size is a multiple of the logical scan window.
-#[cfg(unix)]
-fn file_read_capacity(length: u64) -> usize {
-    if length >= 8 * 1024 * 1024 {
-        2 * BULK_CAPACITY
-    } else if length >= 1024 * 1024 {
-        BULK_CAPACITY
-    } else if length >= 512 * 1024 {
-        2 * BUFFER_CAPACITY
-    } else {
-        BUFFER_CAPACITY
-    }
-}
-
 #[cfg(unix)]
 impl<'a> AutoFileReader<'a> {
     fn new(file: &'a File, buffer: &'a mut [u8], preserve_binary_probe: bool) -> Option<Self> {
@@ -275,7 +261,7 @@ impl<'a> AutoFileReader<'a> {
     fn window(file: &File, buffer: &mut [u8], offset: u64) -> io::Result<(usize, usize)> {
         let first = offset == 0;
         let ordinary = BUFFER_CAPACITY + if first { BOM_PROBE } else { 0 };
-        if buffer.len() >= 2 * BUFFER_CAPACITY + BOM_PROBE
+        if buffer.len() >= BULK_CAPACITY + BOM_PROBE
             && (first || offset % BUFFER_CAPACITY as u64 == BOM_PROBE as u64)
         {
             let skip = if first { 0 } else { BOM_PROBE };
