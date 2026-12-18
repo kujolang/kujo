@@ -2062,9 +2062,14 @@ fn write_numbered_run(
             && out.numbered_room() >= template.len() * 10
         {
             let width = template.len();
-            for digit in 1..10 {
-                template.extend_from_within(..width);
-                template[digit * width + end - 1] += digit as u8;
+            // Reserve once and duplicate complete rows in groups. The
+            // 512-byte row limit bounds this scratch space to 5 KiB.
+            template.reserve(9 * width);
+            for rows in [1, 2, 4, 2] {
+                template.extend_from_within(..rows * width);
+            }
+            for (digit, row) in template.chunks_exact_mut(width).enumerate() {
+                row[end - 1] = b'0' + digit as u8;
             }
             loop {
                 out.write_all(template)?;
@@ -2085,17 +2090,9 @@ fn write_numbered_run(
                     // The next number is wider. Let the scalar carry grow it.
                     break;
                 }
-                // Most groups change just the tens digit. Walk that
-                // column directly and only clear digits on a carry.
-                if pos == end - 2 {
-                    for digit in template[pos..].iter_mut().step_by(width) {
-                        *digit += 1;
-                    }
-                } else {
-                    for row in template.chunks_exact_mut(width) {
-                        row[pos] += 1;
-                        row[pos + 1..end - 1].fill(b'0');
-                    }
+                for row in template.chunks_exact_mut(width) {
+                    row[pos] += 1;
+                    row[pos + 1..end - 1].fill(b'0');
                 }
             }
             template.truncate(width);
