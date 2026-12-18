@@ -3,7 +3,7 @@
 //! Nothing escapes a failed row. The regular VM handles that row and the tail.
 use super::*;
 use crate::bytecode::MutationBinding;
-use crate::interpreter::native_functions::{collections, strings};
+use crate::interpreter::native_functions::collections;
 
 pub(super) fn prefix(vm: &VM, func: &Value, rows: &[Value], out: &mut Vec<Value>) {
     if !matches!(rows.first(), Some(Value::Str(_)))
@@ -28,9 +28,7 @@ pub(super) fn prefix(vm: &VM, func: &Value, rows: &[Value], out: &mut Vec<Value>
     let Some(mut plan) = Plan::new(chunk) else { return };
     let Ok(_depth) = runtime_limits::CallbackBridgeGuard::enter() else { return };
     for row in rows {
-        if !matches!(row, Value::Str(_)) {
-            break;
-        }
+        let Value::Str(row) = row else { break };
         // Only local values and pure builtins are used while holding the
         // snapshot lock. Do not retain a guard across rows or during fallback.
         let Ok(env) = vm.globals.try_lock() else { break };
@@ -48,13 +46,52 @@ pub(super) fn prefix(vm: &VM, func: &Value, rows: &[Value], out: &mut Vec<Value>
     }
 }
 
+// Slices borrow the immutable input or constant pool. A range in the
+// per-row parts buffer always refers to one split, even after later splits.
+// Array snapshots carry a length: stale aliases must take normal VM fallback.
+#[derive(Clone, Copy)]
+enum Slot<'a> {
+    Empty,
+    Text(&'a str),
+    Int(i64),
+    Bool(bool),
+    Parts(usize, usize),
+    Output(usize),
+    Record,
+}
+
+impl Slot<'_> {
+    fn scalar(self, cache: &mut [Option<Arc<String>>; 64]) -> Option<Value> {
+        Some(match self {
+            Self::Text(s) if s.len() <= 96 => {
+                let bytes = s.as_bytes();
+                let index = (s.len() * 7
+                    + bytes.first().copied().unwrap_or(0) as usize
+                    + bytes.last().copied().unwrap_or(0) as usize)
+                    % cache.len();
+                let cell = &mut cache[index];
+                if !cell.as_ref().is_some_and(|old| old.as_str() == s) {
+                    *cell = Some(Arc::new(s.to_owned()));
+                }
+                Value::Str(cell.as_ref()?.clone())
+            }
+            Self::Text(s) => Value::str(s.to_owned()),
+            Self::Int(n) => Value::Int(n),
+            Self::Bool(b) => Value::Bool(b),
+            _ => return None,
+        })
+    }
+}
+
 struct Plan<'a> {
     chunk: &'a BytecodeChunk,
     names: Vec<&'a str>,
     natives: Vec<&'a str>,
     slots: Vec<usize>,
-    locals: Vec<Value>,
-    stack: Vec<Value>,
+    locals: Vec<Slot<'a>>,
+    stack: Vec<Slot<'a>>,
+    cache: [Option<Arc<String>>; 64],
+    parts: Vec<(&'a str, &'a str, &'a str)>,
 }
 
 impl<'a> Plan<'a> {
@@ -119,18 +156,31 @@ impl<'a> Plan<'a> {
                 _ => {}
             }
         }
-        let locals = vec![Value::Null; chunk.local_count + names.len()];
-        Some(Self { chunk, names, natives, slots, locals, stack: Vec::with_capacity(12) })
+        let locals = vec![Slot::Empty; chunk.local_count + names.len()];
+        Some(Self {
+            chunk,
+            names,
+            natives,
+            slots,
+            locals,
+            stack: Vec::with_capacity(12),
+            cache: std::array::from_fn(|_| None),
+            parts: Vec::new(),
+        })
     }
 
-    fn run(&mut self, param: usize, row: &Value) -> Option<Value> {
+    fn run(&mut self, param: usize, row: &'a str) -> Option<Value> {
         use OpCode::*;
         let c = self.chunk;
         let code = &c.instructions;
         let stack = &mut self.stack;
         let locals = &mut self.locals;
-        locals.fill(Value::Null);
-        *locals.get_mut(param)? = row.clone();
+        let parts = &mut self.parts;
+        parts.clear();
+        let mut output = None;
+        let mut record = None;
+        locals.fill(Slot::Empty);
+        *locals.get_mut(param)? = Slot::Text(row);
         stack.clear();
         let mut ip = 0;
         // Bound speculative work even for an unrecognized or long loop.
@@ -138,19 +188,22 @@ impl<'a> Plan<'a> {
             let pos = ip;
             let op = code.get(pos)?;
             ip += 1;
+            if record.is_some() && !matches!(op, LoadGlobal(_) | LoadVar(_) | Return) {
+                return None;
+            }
             match op {
                 LoadConst(k) => stack.push(match c.constants.get(*k)? {
-                    Constant::String(_) => Value::Str(c.string_literal(*k)),
-                    Constant::Int(n) => Value::Int(*n),
+                    Constant::String(text) => Slot::Text(text),
+                    Constant::Int(n) => Slot::Int(*n),
                     _ => return None,
                 }),
                 LoadLocal(_) | LoadVar(_) if self.slots[pos] != usize::MAX => {
                     let slot = if let LoadLocal(i) = op { *i } else { self.slots[pos] };
                     let value = locals.get(slot)?;
-                    if matches!(value, Value::Null) {
+                    if matches!(value, Slot::Empty) {
                         return None;
                     }
-                    stack.push(value.clone());
+                    stack.push(*value);
                 }
                 StoreVar(_) | DefineLocal(_) | StoreLocal(_) => {
                     let slot = match op {
@@ -179,19 +232,18 @@ impl<'a> Plan<'a> {
                             }
                             _ => return None,
                         };
-                        let mut item = stack.pop();
-                        if VM::value_nesting_depth(item.as_ref()?)
-                            >= runtime_limits::DEFAULT_MAX_VALUE_NESTING_DEPTH
-                        {
+                        // Only a freshly constructed scalar record can be appended.
+                        // It has fixed depth, and must be consumed immediately.
+                        let (Slot::Record, Slot::Output(len)) = (stack.pop()?, stack.pop()?) else {
+                            return None;
+                        };
+                        let dest = locals.get_mut(slot)?;
+                        let values: &mut Vec<Value> = output.as_mut()?;
+                        if !matches!(*dest,Slot::Output(n) if n == len && len == values.len()) {
                             return None;
                         }
-                        if !crate::interpreter::assignment::append_rebinding(
-                            locals.get_mut(slot)?,
-                            &mut stack.pop(),
-                            &mut item,
-                        ) {
-                            return None;
-                        }
+                        values.push(record.take()?);
+                        *dest = Slot::Output(len + 1);
                         ip = *end;
                         continue;
                     }
@@ -200,81 +252,101 @@ impl<'a> Plan<'a> {
                     let base = stack.len().checked_sub(*argc)?;
                     let args = &stack[base..];
                     let value = match (n.as_str(), args) {
-                        ("__vm_for_iterable", [Value::Array(_)]) => continue,
-                        ("len", [Value::Array(xs)]) => Value::Int(xs.len() as i64),
-                        ("trim", [Value::Str(_)]) | ("split", [Value::Str(_), Value::Str(_)]) => {
-                            strings::handle(n, args)?
+                        ("__vm_for_iterable", [Slot::Parts(..)]) => continue,
+                        ("len", [Slot::Parts(lo, hi)]) => Slot::Int((hi - lo) as i64),
+                        ("trim", [Slot::Text(text)]) => Slot::Text(text.trim()),
+                        ("split", [Slot::Text(text), Slot::Text(delim)]) => {
+                            let start = parts.len();
+                            for part in text.split(*delim) {
+                                if parts.len() >= 4096 {
+                                    return None;
+                                }
+                                parts.push((part, *text, *delim));
+                            }
+                            Slot::Parts(start, parts.len())
                         }
-                        ("join", [Value::Array(xs), Value::Str(_)])
-                            if xs.iter().all(|x| matches!(x, Value::Str(_))) =>
-                        {
-                            strings::handle(n, args)?
+                        ("slice", [Slot::Parts(start, end), Slot::Int(a), Slot::Int(b)]) => {
+                            let (lo, hi) = collections::normalize_slice_bounds(end - start, *a, *b);
+                            Slot::Parts(start + lo, start + hi)
                         }
-                        ("slice", [Value::Array(xs), Value::Int(a), Value::Int(b)]) => {
-                            let (lo, hi) = collections::normalize_slice_bounds(xs.len(), *a, *b);
-                            Value::array(xs[lo..hi].to_vec())
+                        ("join", [Slot::Parts(lo, hi), Slot::Text(separator)]) => {
+                            if lo == hi {
+                                Slot::Text("")
+                            } else {
+                                let (first, source, delimiter) = parts[*lo];
+                                if delimiter != *separator {
+                                    return None;
+                                }
+                                // Joining a contiguous slice by its own separator
+                                // recovers the original text, including empty fields.
+                                let last = parts[hi - 1].0;
+                                let from = (first.as_ptr() as usize)
+                                    .checked_sub(source.as_ptr() as usize)?;
+                                let to = (last.as_ptr() as usize)
+                                    .checked_sub(source.as_ptr() as usize)?
+                                    + last.len();
+                                Slot::Text(source.get(from..to)?)
+                            }
                         }
                         _ => return None,
                     };
                     stack.truncate(base);
                     stack.push(value);
                 }
-                MakeArray(0) => stack.push(Value::array(Vec::new())),
-                MakeDictWithKeys(keys) => {
+                MakeArray(0) if output.is_none() => {
+                    output = Some(Vec::new());
+                    stack.push(Slot::Output(0));
+                }
+                MakeDictWithKeys(keys) if record.is_none() => {
                     let base = stack.len().checked_sub(keys.len())?;
-                    if !stack[base..]
+                    let values = stack[base..]
                         .iter()
-                        .all(|v| matches!(v, Value::Str(_) | Value::Int(_) | Value::Bool(_)))
-                    {
-                        return None;
-                    }
-                    let values = stack.split_off(base);
-                    stack.push(Value::FixedDict { keys: keys.clone(), values: values.into() });
+                        .copied()
+                        .map(|v| v.scalar(&mut self.cache))
+                        .collect::<Option<Vec<_>>>()?;
+                    stack.truncate(base);
+                    record =
+                        Some(Value::FixedDict { keys: keys.clone(), values: Arc::new(values) });
+                    stack.push(Slot::Record);
                 }
                 IndexGet | IndexGetInPlace(_) => {
-                    let Value::Int(idx) = stack.pop()? else { return None };
+                    let Slot::Int(idx) = stack.pop()? else { return None };
                     let obj =
-                        if let IndexGetInPlace(s) = op { locals.get(*s)? } else { stack.last()? };
-                    let Value::Array(xs) = obj else { return None };
-                    let value = xs.get(usize::try_from(idx).ok()?)?.clone();
-                    if matches!(op, IndexGet) {
-                        stack.pop()?;
-                    }
-                    stack.push(value);
+                        if let IndexGetInPlace(s) = op { *locals.get(*s)? } else { stack.pop()? };
+                    let Slot::Parts(lo, hi) = obj else { return None };
+                    stack.push(Slot::Text(parts[lo..hi].get(usize::try_from(idx).ok()?)?.0));
                 }
                 ForNext(end) => {
-                    let (Value::Int(i), Value::Array(xs)) = (stack.pop()?, stack.pop()?) else {
+                    let (Slot::Int(i), Slot::Parts(lo, hi)) = (stack.pop()?, stack.pop()?) else {
                         return None;
                     };
-                    if let Some(v) = xs.get(usize::try_from(i).ok()?) {
-                        stack.push(v.clone())
+                    if let Some(v) = parts[lo..hi].get(usize::try_from(i).ok()?) {
+                        stack.push(Slot::Text(v.0))
                     } else {
                         ip = *end
                     }
                 }
                 Equal | NotEqual => {
-                    let b = stack.pop()?;
-                    let a = stack.pop()?;
-                    if !matches!(
-                        (&a, &b),
-                        (Value::Int(_), Value::Int(_)) | (Value::Str(_), Value::Str(_))
-                    ) {
-                        return None;
-                    }
-                    stack.push(Value::Bool(Value::equals(&a, &b) == matches!(op, Equal)));
+                    let equal = match (stack.pop()?, stack.pop()?) {
+                        (Slot::Int(a), Slot::Int(b)) => a == b,
+                        (Slot::Text(a), Slot::Text(b)) => a == b,
+                        _ => return None,
+                    };
+                    stack.push(Slot::Bool(equal == matches!(op, Equal)));
                 }
                 Add | GreaterThan => {
-                    let (Value::Int(b), Value::Int(a)) = (stack.pop()?, stack.pop()?) else {
+                    let (Slot::Int(b), Slot::Int(a)) = (stack.pop()?, stack.pop()?) else {
                         return None;
                     };
                     stack.push(if matches!(op, Add) {
-                        Value::Int(a.checked_add(b)?)
+                        Slot::Int(a.checked_add(b)?)
                     } else {
-                        Value::Bool(a > b)
+                        Slot::Bool(a > b)
                     });
                 }
                 JumpIfFalse(end) => {
-                    if !stack.last()?.is_truthy() {
+                    let Slot::Bool(truth) = stack.last()? else { return None };
+                    if !truth {
                         ip = *end
                     }
                 }
@@ -282,7 +354,13 @@ impl<'a> Plan<'a> {
                 Pop => {
                     stack.pop()?;
                 }
-                Return => return stack.pop(),
+                Return => {
+                    return match stack.pop()? {
+                        Slot::Output(n) => output.filter(|v| v.len() == n).map(Value::array),
+                        Slot::Record => record,
+                        other => other.scalar(&mut self.cache),
+                    }
+                }
                 _ => return None,
             }
         }
@@ -293,6 +371,28 @@ impl<'a> Plan<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn map_bridge_borrowed_slices_keep_delimiters_and_fall_back_on_mismatch() {
+        for (delimiter, expected) in [("🌱", Some("🌱b🌱")), ("-", None)] {
+            let source = format!(
+                r#"func tail(s) {{
+                pieces := split(s, "🌱")
+                return join(slice(pieces, 1, len(pieces)), "{delimiter}")
+            }}
+            return tail"#
+            );
+            let mut vm = VM::new();
+            let ast = crate::parser::Parser::new(crate::lexer::tokenize(&source).unwrap()).parse();
+            let f = vm.execute(crate::compiler::Compiler::new().compile(&ast).unwrap()).unwrap();
+            let mut out = vec![];
+            prefix(&vm, &f, &[Value::str("a🌱🌱b🌱".into())], &mut out);
+            match expected {
+                Some(s) => assert!(matches!(&out[..],[Value::Str(v)] if v.as_str()==s)),
+                None => assert!(out.is_empty()),
+            }
+        }
+    }
 
     #[test]
     fn map_bridge_string_slots_preserve_output_and_stop_before_shadowed_calls() {
