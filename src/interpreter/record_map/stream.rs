@@ -105,6 +105,7 @@ enum Term<'a> {
     Miss,
     Slot(usize),
     Literal(Cell<'a>),
+    Path(usize, Vec<&'a str>),
     Field(Box<Self>, &'a str),
     Has(Box<Self>, &'a str),
     Size(Box<Self>),
@@ -138,7 +139,14 @@ impl<'a> Scope<'a> {
             Expr::String(s) => Literal(Cell::Text(s)),
             Expr::IndexAccess { object, index } => {
                 let Expr::String(key) = index.as_ref() else { return Miss };
-                Field(child(object), key)
+                match self.term(object, depth + 1) {
+                    Slot(i) => Path(i, vec![key]),
+                    Path(i, mut keys) => {
+                        keys.push(key);
+                        Path(i, keys)
+                    }
+                    other => Field(Box::new(other), key),
+                }
             }
             Expr::Call { function, args } => {
                 let Expr::Identifier(n) = function.as_ref() else { return Miss };
@@ -217,6 +225,15 @@ impl<'a> Eval<'a, '_> {
             Miss => return None,
             Slot(i) => self.locals[*i],
             Literal(v) => *v,
+            Path(i, keys) => {
+                // Resolve against the current row only, and only if this
+                // branch is taken. Object field order can change per row.
+                let mut value = self.locals[*i];
+                for key in keys {
+                    value = self.fields(value)?.iter().find(|(k, _)| k == key)?.1;
+                }
+                value
+            }
             Field(v, key) => self.fields(self.expr(v)?)?.iter().find(|(k, _)| k == key)?.1,
             Has(v, key) => {
                 Number(i64::from(self.fields(self.expr(v)?)?.iter().any(|(k, _)| k == key)))
@@ -434,6 +451,26 @@ mod tests {
         );
         for raw in [r#"[{"x":{},"x":{}}]"#, r#"[{"x":{"a":0,"b":1,"a":2}}]"#] {
             assert!(project(&interp, &f, raw).is_none());
+        }
+    }
+
+    #[test]
+    fn direct_decode_nested_paths_follow_each_row() {
+        let interp = Interpreter::new();
+        let f = callback(
+            r#"
+            n := 0
+            if has_key(row,"a") { n = row["a"]["b"]["c"] }
+            return {"answer":n}
+        "#,
+        );
+        let input = r#"[{"a":{"b":{"c":1,"d":2}}},{},{"a":{"b":{"d":3,"c":4}}}]"#;
+        assert_eq!(
+            project(&interp, &f, input).as_deref(),
+            Some(r#"[{"answer":1},{"answer":0},{"answer":4}]"#)
+        );
+        for bad in [r#"[{"a":{"b":1}}]"#, r#"[{"a":{"b":{}}}]"#] {
+            assert!(project(&interp, &f, bad).is_none());
         }
     }
 
