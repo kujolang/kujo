@@ -59,7 +59,9 @@ struct Document {
     // Bounded to this document. Collisions replace a slot after full comparison.
     strings: [Option<Arc<String>>; 32],
     empty: Option<Arc<DictMap>>,
-    records: Vec<Weak<DictMap>>,
+    records: Vec<(u64, Weak<DictMap>)>,
+    // Reuse one field buffer per active level for short multi-field objects.
+    scratch: Vec<Vec<Field>>,
 }
 
 type Field = (Arc<str>, Value);
@@ -67,8 +69,10 @@ type Field = (Arc<str>, Value);
 impl Document {
     fn small_record(&mut self, fields: impl AsRef<[Field]> + IntoIterator<Item = Field>) -> Value {
         let slot = self.slot(fields.as_ref());
-        if let Some(index) = slot {
-            if let Some(hit) = self.records[index].upgrade() {
+        if let Some((index, hash)) = slot {
+            // Avoid upgrading and inspecting an unrelated dictionary on a slot collision.
+            let (tag, weak) = &self.records[index];
+            if let Some(hit) = (*tag == hash).then(|| weak.upgrade()).flatten() {
                 if hit.len() == fields.as_ref().len()
                     && fields.as_ref().iter().all(|(key, v)| match (hit.get(key.as_ref()), v) {
                         (Some(Value::Dict(a)), Value::Dict(b)) => Arc::ptr_eq(a, b),
@@ -88,13 +92,13 @@ impl Document {
             dict.insert(key, value);
         }
         let dict = Arc::new(dict);
-        if let Some(index) = slot {
-            self.records[index] = Arc::downgrade(&dict);
+        if let Some((index, hash)) = slot {
+            self.records[index] = (hash, Arc::downgrade(&dict));
         }
         Value::Dict(dict)
     }
 
-    fn slot(&mut self, fields: &[Field]) -> Option<usize> {
+    fn slot(&mut self, fields: &[Field]) -> Option<(usize, u64)> {
         // Never recurse through user data for hashing or equality. A nested
         // object matches only by the identity of an already decoded child.
         if fields.len() > 8 || fields.windows(2).any(|w| w[0].0 == w[1].0) {
@@ -116,9 +120,10 @@ impl Document {
             }
         }
         if self.records.is_empty() {
-            self.records.resize_with(256, Weak::new);
+            self.records.resize_with(256, || (0, Weak::new()));
         }
-        Some((hash.finish() as usize) & 255)
+        let tag = hash.finish();
+        Some(((tag as usize) & 255, tag))
     }
 }
 
@@ -205,7 +210,7 @@ impl<'de> Visitor<'de> for Node<'_> {
             }
             return Ok(self.1.small_record(pair));
         };
-        let mut fields = Vec::with_capacity(4);
+        let mut fields = self.1.scratch.pop().unwrap_or_else(|| Vec::with_capacity(8));
         fields.extend(pair);
         fields.push((third, entries.next_value_seed(Node(self.0 + 1, &mut *self.1))?));
         while let Some(key) = entries.next_key_seed(Key(&mut self.1.keys))? {
@@ -229,8 +234,12 @@ impl<'de> Visitor<'de> for Node<'_> {
             }
             fields.push((key, entries.next_value_seed(Node(self.0 + 1, &mut *self.1))?));
         }
-        fields.sort_by(|a, b| a.0.cmp(&b.0));
-        Ok(self.1.small_record(fields))
+        if !fields.windows(2).all(|pair| pair[0].0 <= pair[1].0) {
+            fields.sort_by(|a, b| a.0.cmp(&b.0));
+        }
+        let result = self.1.small_record(fields.drain(..));
+        self.1.scratch.push(fields);
+        Ok(result)
     }
 }
 
@@ -264,6 +273,14 @@ mod tests {
         let mut copy = a.clone();
         Arc::make_mut(&mut copy).push('!');
         assert_eq!(to_json(&Value::Array(rows)).unwrap(), r#"["cat","cat","cot","","猫"]"#);
+    }
+
+    #[test]
+    fn direct_decode_reused_buffers_keep_nested_order_and_duplicate_semantics() {
+        let row = r#"{"c":{},"a":{},"b":{"y":1,"x":2,"y":3},"a":4}"#;
+        let text = format!("[{}]", vec![row; 100].join(","));
+        let expected = json_to_kujo_value(serde_json::from_str(&text).unwrap());
+        assert_eq!(to_json(&super::decode(&text).unwrap()), to_json(&expected));
     }
 
     #[test]
