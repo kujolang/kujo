@@ -166,7 +166,8 @@ fn tokenize_with_diagnostics_and_file(
             .collect::<Vec<_>>()
     });
 
-    let mut tokens = Vec::new();
+    // Bound the initial guess for comment-heavy and literal-heavy modules.
+    let mut tokens = Vec::with_capacity((chars.len() / 4).min(4096));
     let mut diagnostics = Vec::new();
     let mut idx = 0usize;
     let mut line = 1usize;

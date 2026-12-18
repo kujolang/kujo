@@ -2640,17 +2640,17 @@ impl Environment {
         } else {
             false
         };
-        if let Some(scope) = self.scopes.last_mut() {
-            scope.insert(name.clone(), if shared { Value::Null } else { value });
-        }
         if let Some(kinds) = self.binding_kinds.last_mut() {
             if kind == BindingKind::Mutable {
                 // A definition can replace an immutable binding through host APIs;
                 // remove its old exception rather than leaving stale permissions.
                 kinds.remove(&name);
             } else {
-                kinds.insert(name, kind);
+                kinds.insert(name.clone(), kind);
             }
+        }
+        if let Some(scope) = self.scopes.last_mut() {
+            scope.insert(name, if shared { Value::Null } else { value });
         }
     }
 
