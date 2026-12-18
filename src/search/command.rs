@@ -178,6 +178,22 @@ fn default_worker_count() -> usize {
     std::thread::available_parallelism().map_or(1, usize::from).min(12)
 }
 
+// Short-circuit listings and compressed trees pay for worker startup
+// and per-thread buffers even when little work remains after discovery.
+// Only tune automatic parallelism. Explicit -j and smaller pools are intact.
+fn tree_workers(config: &Config, available: usize) -> usize {
+    if cfg!(target_os = "linux")
+        && config.threads.unwrap_or(0) == 0
+        && available >= 4
+        && (config.search_zip
+            || matches!(config.output, Output::FilesWithMatches | Output::FilesWithoutMatch))
+    {
+        available - 1
+    } else {
+        available
+    }
+}
+
 fn run(
     mut config: Config,
     name: &str,
@@ -342,7 +358,6 @@ fn run(
     if color {
         config.hyperlink.configure(config.hostname_bin.as_deref());
     }
-    log::debug!("searching {:?} with {threads} worker(s)", config.roots);
     log::trace!("effective configuration: {config:?}");
     let format = Format {
         show_path,
@@ -377,17 +392,20 @@ fn run(
                             | Output::CountMatches
                     ))))
     {
+        let threads = tree_workers(&config, threads).min(rayon::max_num_threads());
+        log::debug!("searching {:?} with {threads} worker(s)", config.roots);
         let totals = search_parallel_tree(
             &config,
             &walk_options,
             &search,
-            threads.min(rayon::max_num_threads()),
+            threads,
             implicit_root,
             out,
         )?;
         return finish_run(&config, totals, start, out);
     }
 
+    log::debug!("searching {:?} with {threads} worker(s)", config.roots);
     #[cfg(target_os = "linux")]
     if let [root] = config.roots.as_slice() {
         if threads == 1
@@ -3002,6 +3020,25 @@ mod tests {
                 );
             }
             assert_eq!(renderer.sparse, step != 1);
+        }
+    }
+
+    #[test]
+    fn automatic_tree_workers_respect_explicit_counts_and_small_pools() {
+        let mut config = Config::default();
+        assert_eq!(tree_workers(&config, 4), 4);
+        let automatic = if cfg!(target_os = "linux") { 3 } else { 4 };
+        config.search_zip = true;
+        assert_eq!(tree_workers(&config, 4), automatic);
+        config.search_zip = false;
+        config.output = Output::FilesWithMatches;
+        assert_eq!(tree_workers(&config, 4), automatic);
+        for count in 1..=3 {
+            assert_eq!(tree_workers(&config, count), count);
+        }
+        for count in 1..=12 {
+            config.threads = Some(count);
+            assert_eq!(tree_workers(&config, count), count);
         }
     }
 
