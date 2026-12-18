@@ -69,6 +69,7 @@ impl<'de> Visitor<'de> for Node<'_, 'de> {
 
 struct Eval<'a, 'b> {
     row: &'b Row<'a>,
+    natives: [bool; 3],
     locals: &'b mut Vec<(&'a str, Cell<'a>)>,
     env: &'b Environment,
     lexical: Option<&'b str>,
@@ -98,7 +99,12 @@ impl<'a> Eval<'a, '_> {
                 let Expr::Identifier(n) = function.as_ref() else { return None };
                 if self.lexical == Some(n.as_str())
                     || self.locals.iter().any(|(k, _)| *k == n.as_str())
-                    || !self.env.module_native_is_unshadowed(n)
+                    || !match n.as_str() {
+                        "len" => self.natives[0],
+                        "type" => self.natives[1],
+                        "has_key" => self.natives[2],
+                        _ => false,
+                    }
                 {
                     return None;
                 }
@@ -189,7 +195,7 @@ struct Batch<'a> {
     param: &'a str,
     lexical: Option<&'a str>,
     code: &'a [Stmt],
-    columns: Vec<(&'a str, &'a Expr, Vec<u8>)>,
+    columns: Vec<(&'a str, Option<&'a Expr>, Vec<u8>)>,
 }
 impl<'de> Visitor<'de> for Batch<'de> {
     type Value = String;
@@ -197,6 +203,7 @@ impl<'de> Visitor<'de> for Batch<'de> {
         f.write_str("array of records")
     }
     fn visit_seq<S: SeqAccess<'de>>(self, mut seq: S) -> Result<String, S::Error> {
+        let natives = ["len", "type", "has_key"].map(|n| self.env.module_native_is_unshadowed(n));
         let mut row = Row::default();
         let mut locals = Vec::with_capacity(8);
         let mut buf = vec![b'['];
@@ -209,8 +216,13 @@ impl<'de> Visitor<'de> for Batch<'de> {
             }
             locals.clear();
             locals.push((self.param, root));
-            let mut frame =
-                Eval { row: &row, locals: &mut locals, env: self.env, lexical: self.lexical };
+            let mut frame = Eval {
+                natives,
+                row: &row,
+                locals: &mut locals,
+                env: self.env,
+                lexical: self.lexical,
+            };
             // Root bindings must survive through the final return expression.
             frame.block(self.code, 0).ok_or_else(miss)?;
             if buf.len() > 1 {
@@ -222,6 +234,7 @@ impl<'de> Visitor<'de> for Batch<'de> {
                     buf.push(b',');
                 }
                 buf.extend_from_slice(key);
+                let Some(e) = e else { continue };
                 match frame.expr(e, 0).ok_or_else(miss)? {
                     Cell::Text(v) => serde_json::to_writer(&mut buf, v),
                     Cell::Number(v) => serde_json::to_writer(&mut buf, &v),
@@ -266,13 +279,22 @@ pub(crate) fn project(interp: &Interpreter, func: &Value, input: &str) -> Option
         let DictElement::Pair(Expr::String(k), e) = item else { return None };
         let mut key = serde_json::to_vec(k).ok()?;
         key.push(b':');
-        columns.push((k.as_str(), e, key));
+        // Constant strings can be escaped once with the column name.
+        let expression = if let Expr::String(text) = e {
+            serde_json::to_writer(&mut key, text).ok()?;
+            None
+        } else {
+            Some(e)
+        };
+        columns.push((k.as_str(), expression, key));
     }
     columns.sort_unstable_by_key(|c| c.0);
     if columns.windows(2).any(|w| w[0].0 == w[1].0) {
         return None;
     }
     let env = owner.try_lock().ok()?;
+    // The owner lock remains held during this effect-free visit. Validate
+    // native identities once, while still checking per-row local shadows.
     if env.scopes.len() != 1 || env.has_live_capture() {
         return None;
     }
