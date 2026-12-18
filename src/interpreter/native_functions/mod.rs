@@ -276,6 +276,18 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
         }
     }
 
+    // Avoid touching the entire native registry on short CLI runs. These
+    // routes share the ordinary capability and arity checks above.
+    let io_result = match canonical_name {
+        "args" => system::handle(canonical_name, arg_values),
+        "read_file" | "read_file_sync" => filesystem::handle(interp, canonical_name, arg_values),
+        "print" | "eprint" => io::handle(interp, canonical_name, arg_values),
+        _ => None,
+    };
+    if let Some(value) = io_result {
+        return value;
+    }
+
     // Try async operations first (high priority for async functions)
     if let Some(result) = callbacks::handle(interp, canonical_name, arg_values) {
         return result;
