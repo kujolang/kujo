@@ -5,6 +5,11 @@ use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
 use std::collections::BTreeMap;
 
 pub(super) fn encode(value: &Value, pretty: bool) -> Result<String, String> {
+    if !pretty {
+        if let Some(encoded) = flat_records(value) {
+            return Ok(encoded);
+        }
+    }
     // Valid input needs only the sort performed by the serializer. On failure,
     // revisit values in the historical order to select a deterministic error.
     if validate::<false>(value, 0).is_err() {
@@ -14,6 +19,79 @@ pub(super) fn encode(value: &Value, pretty: bool) -> Result<String, String> {
     let result =
         if pretty { serde_json::to_string_pretty(&view) } else { serde_json::to_string(&view) };
     result.map_err(|error| format!("JSON serialization error: {error}"))
+}
+
+// For uniform batches, order and escape the keys once. Validate every row's
+// actual iteration order before using the permutation. A shape or type miss
+// discards private output and leaves the ordinary error path in charge.
+fn flat_records(value: &Value) -> Option<String> {
+    let Value::Array(rows) = value else { return None };
+    if rows.len() < 32 {
+        return None;
+    }
+    let Value::Dict(first) = rows.first()? else { return None };
+    if first.is_empty() || first.len() > 8 {
+        return None;
+    }
+    let keys: Vec<_> = first.keys().collect();
+    let mut order: Vec<_> = (0..keys.len()).collect();
+    order.sort_unstable_by_key(|&i| keys[i]);
+    let mut columns = Vec::with_capacity(order.len());
+    for i in order {
+        let mut prefix = serde_json::to_string(keys[i].as_ref()).ok()?;
+        prefix.push(':');
+        let literal = match first.get(keys[i])? {
+            Value::Str(s) if s.len() <= 128 => Some((s, serde_json::to_string(s.as_str()).ok()?)),
+            Value::Int(_) | Value::Bool(_) | Value::Null | Value::Str(_) => None,
+            _ => return None,
+        };
+        columns.push((i, prefix, literal));
+    }
+    let mut out = Vec::with_capacity(rows.len().min(16384) * 96);
+    out.push(b'[');
+    for (n, row) in rows.iter().enumerate() {
+        let Value::Dict(map) = row else { return None };
+        if map.len() != keys.len() {
+            return None;
+        }
+        let mut slots = [row; 8];
+        for (i, (key, v)) in map.iter().enumerate() {
+            if !std::sync::Arc::ptr_eq(key, keys[i]) && key != keys[i] {
+                return None;
+            }
+            slots[i] = v;
+        }
+        if n != 0 {
+            out.push(b',')
+        }
+        out.push(b'{');
+        for (j, (i, prefix, literal)) in columns.iter().enumerate() {
+            if j != 0 {
+                out.push(b',')
+            }
+            out.extend_from_slice(prefix.as_bytes());
+            match slots[*i] {
+                Value::Int(v) => {
+                    serde_json::to_writer(&mut out, v).ok()?;
+                }
+                Value::Bool(v) => out.extend_from_slice(if *v { b"true" } else { b"false" }),
+                Value::Null => out.extend_from_slice(b"null"),
+                Value::Str(s) => {
+                    if let Some((baseline, encoded)) = literal {
+                        if std::sync::Arc::ptr_eq(s, baseline) || s == *baseline {
+                            out.extend_from_slice(encoded.as_bytes());
+                            continue;
+                        }
+                    }
+                    serde_json::to_writer(&mut out, s.as_str()).ok()?;
+                }
+                _ => return None,
+            }
+        }
+        out.push(b'}');
+    }
+    out.push(b']');
+    String::from_utf8(out).ok()
 }
 
 enum InvalidValue<'a> {
@@ -137,6 +215,23 @@ impl Serialize for JsonView<'_> {
             // serde_json's existing DOM uses lexicographically ordered object
             // keys. Borrow keys/values where possible and retain duplicate-key
             // last-write behavior for internal fixed dictionaries.
+            Value::Dict(values) if values.len() <= 8 => {
+                let mut map = serializer.serialize_map(Some(values.len()))?;
+                let mut iter = values.iter();
+                if let Some(first) = iter.next() {
+                    // Keep the common short record's ordering scratch space on the stack.
+                    let mut slots = [first; 8];
+                    let ordered = &mut slots[..values.len()];
+                    for (slot, entry) in ordered[1..].iter_mut().zip(iter) {
+                        *slot = entry;
+                    }
+                    ordered.sort_unstable_by(|a, b| a.0.cmp(b.0));
+                    for &(key, value) in ordered.iter() {
+                        map.serialize_entry(key.as_ref(), &JsonView(value))?;
+                    }
+                }
+                map.end()
+            }
             Value::Dict(values) => {
                 let mut ordered: Vec<_> = values.iter().collect();
                 ordered.sort_unstable_by(|(left, _), (right, _)| left.as_ref().cmp(right.as_ref()));
@@ -147,6 +242,16 @@ impl Serialize for JsonView<'_> {
                 map.end()
             }
             Value::FixedDict { keys, values } => {
+                // Compiled literal keys are often already sorted. Strict ordering
+                // also proves uniqueness. Retain the tree for duplicates and
+                // out-of-order keys, including last-write-wins semantics.
+                if keys.len() == values.len() && keys.windows(2).all(|pair| pair[0] < pair[1]) {
+                    let mut map = serializer.serialize_map(Some(keys.len()))?;
+                    for (key, value) in keys.iter().zip(values.iter()) {
+                        map.serialize_entry(key.as_ref(), &JsonView(value))?;
+                    }
+                    return map.end();
+                }
                 let mut ordered = BTreeMap::new();
                 for (key, value) in keys.iter().zip(values.iter()) {
                     ordered.insert(key.as_ref(), JsonView(value));
@@ -206,6 +311,37 @@ mod tests {
     }
 
     #[test]
+    fn direct_decode_flat_batches_verify_keys_values_and_fallback() {
+        let row = crate::builtins::parse_json(
+            r#"{"z":"quote\"","a\n":-9223372036854775808,"b":true,"c":null}"#,
+        )
+        .unwrap();
+        let mut rows = vec![row; 40];
+        let Value::Dict(last) = &mut rows[39] else { panic!() };
+        Arc::make_mut(last).insert("z".into(), Value::Str(Arc::new("猫\n".into())));
+        let batch = Value::array(rows.clone());
+        assert!(flat_records(&batch).is_some());
+        assert_matches_owned(&batch);
+        for text in
+            [r#"{"d":1,"e":2,"f":3,"g":4}"#, r#"{"z":[],"a\n":1,"b":true,"c":null}"#, "null"]
+        {
+            rows[39] = crate::builtins::parse_json(text).unwrap();
+            let batch = Value::array(rows.clone());
+            assert!(flat_records(&batch).is_none());
+            assert_matches_owned(&batch);
+        }
+    }
+
+    #[test]
+    fn direct_decode_small_record_order_matches_owned_across_cutoff() {
+        for n in 0..=10 {
+            let text = (0..n).rev().map(|i| format!(r#""k{i}":{i}"#)).collect::<Vec<_>>().join(",");
+            let value = crate::builtins::parse_json(&format!("{{{text}}}")).unwrap();
+            assert_matches_owned(&value);
+        }
+    }
+
+    #[test]
     fn borrowed_json_matches_owned_conversion_for_all_representations() {
         let scalar = vec![
             Value::Null,
@@ -232,6 +368,12 @@ mod tests {
             values: vec![Value::Int(1), array, Value::Int(3)].into(),
         };
         assert_matches_owned(&fixed);
+        for keys in [["a", "z"], ["a", "a"], ["z", "a"]] {
+            assert_matches_owned(&Value::FixedDict {
+                keys: Arc::new(keys.into_iter().map(Arc::from).collect()),
+                values: vec![Value::Int(1), Value::Bool(true)].into(),
+            });
+        }
         let integers: IntDictMap =
             [(2, Value::Int(2)), (10, Value::Int(10)), (-1, Value::Null)].into_iter().collect();
         assert_matches_owned(&Value::IntDict(Arc::new(integers)));
@@ -256,6 +398,12 @@ mod tests {
                 .into(),
         };
         assert_matches_owned(&fixed);
+        for keys in [["a", "z"], ["a", "a"], ["z", "a"]] {
+            assert_matches_owned(&Value::FixedDict {
+                keys: Arc::new(keys.into_iter().map(Arc::from).collect()),
+                values: vec![Value::Int(1), Value::Bool(true)].into(),
+            });
+        }
         let integers: IntDictMap =
             [(2, Value::Bytes(Arc::new(vec![2]))), (10, Value::Float(f64::NAN))]
                 .into_iter()

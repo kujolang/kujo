@@ -504,7 +504,7 @@ impl ModuleLoader {
             }
 
             let mut captured_environment = interpreter.env.clone();
-            captured_environment.share_module_native_defaults();
+            captured_environment.share_module_defaults();
             let module_env = Arc::new(Mutex::new(captured_environment));
 
             let mut exports = HashMap::new();

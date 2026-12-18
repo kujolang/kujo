@@ -41,6 +41,7 @@ mod nested_publication;
 mod nested_spill_proof;
 pub mod persistent_queue;
 pub mod promise;
+mod record_map;
 mod row_spill_proof;
 pub(crate) mod string_access;
 pub mod tasks;
@@ -2872,6 +2873,17 @@ impl Interpreter {
         self.call_user_function_owned_named(func, args, None)
     }
 
+    fn take_callback_result(&mut self) -> Value {
+        match self.return_value.take() {
+            Some(Value::Return(value)) => *value,
+            Some(error @ (Value::Error(_) | Value::ErrorObject { .. })) => {
+                self.return_value = Some(error.clone());
+                error
+            }
+            _ => Value::Null,
+        }
+    }
+
     fn call_user_function_owned_named(
         &mut self,
         func: &Value,
@@ -2973,21 +2985,7 @@ impl Interpreter {
                         return error;
                     }
 
-                    // Get return value
-                    let result = if let Some(Value::Return(val)) = self.return_value.clone() {
-                        self.return_value = None; // Clear return value
-                        *val
-                    } else if let Some(Value::Error(msg)) = self.return_value.clone() {
-                        // Propagate error - don't clear
-                        Value::Error(msg)
-                    } else if let Some(Value::ErrorObject { .. }) = self.return_value.clone() {
-                        // Propagate error object - don't clear
-                        self.return_value.clone().unwrap()
-                    } else {
-                        // No explicit return - function falls through to null
-                        self.return_value = None;
-                        Value::Null
-                    };
+                    let result = self.take_callback_result();
 
                     // Pop the parameter scope
                     self.env.pop_scope();
@@ -3019,21 +3017,7 @@ impl Interpreter {
                         return error;
                     }
 
-                    // Get return value
-                    let result = if let Some(Value::Return(val)) = self.return_value.clone() {
-                        self.return_value = None; // Clear return value
-                        *val
-                    } else if let Some(Value::Error(msg)) = self.return_value.clone() {
-                        // Propagate error - don't clear
-                        Value::Error(msg)
-                    } else if let Some(Value::ErrorObject { .. }) = self.return_value.clone() {
-                        // Propagate error object - don't clear
-                        self.return_value.clone().unwrap()
-                    } else {
-                        // No explicit return - function falls through to null
-                        self.return_value = None;
-                        Value::Null
-                    };
+                    let result = self.take_callback_result();
 
                     // Restore parent environment
                     self.leave_global_call_environment(caller_scopes);
@@ -3832,14 +3816,32 @@ impl Interpreter {
     }
     /// Calls a native built-in function
     fn call_native_function(&mut self, name: &str, args: &[Expr]) -> Value {
-        // Evaluate all arguments
-        let arg_values: Vec<Value> = args.iter().map(|arg| self.eval_expr(arg)).collect();
+        // Evaluate every argument in order even when an earlier one fails.
+        // Small calls can borrow a fixed buffer for the duration of dispatch.
+        let pair;
+        let single;
+        let many;
+        let arg_values: &[Value] = match args {
+            [] => &[],
+            [a] => {
+                single = [self.eval_expr(a)];
+                &single
+            }
+            [a, b] => {
+                pair = [self.eval_expr(a), self.eval_expr(b)];
+                &pair
+            }
+            _ => {
+                many = args.iter().map(|arg| self.eval_expr(arg)).collect::<Vec<_>>();
+                &many
+            }
+        };
         if let Some(error) = arg_values.iter().find(|value| Self::is_error_value(value)) {
             return error.clone();
         }
 
         // Delegate to the implementation that works with Values
-        self.call_native_function_impl(name, &arg_values)
+        self.call_native_function_impl(name, arg_values)
     }
 
     /// Implementation of native function calling with pre-evaluated Value arguments
@@ -6712,8 +6714,8 @@ impl Interpreter {
                     return func_val;
                 }
                 let callable_name = match function.as_ref() {
-                    Expr::Identifier(name) => name.clone(),
-                    _ => "<anonymous function>".to_string(),
+                    Expr::Identifier(name) => name.as_str(),
+                    _ => "<anonymous function>",
                 };
                 let call_result = match func_val {
                     callback @ Value::BytecodeFunction { .. } => {
@@ -6750,7 +6752,7 @@ impl Interpreter {
                     Value::Function(params, body, captured_env) => {
                         let body_ref = body.get();
                         // Push to call stack
-                        self.call_stack.push(callable_name.clone());
+                        self.call_stack.push(callable_name.to_owned());
 
                         // Evaluate call arguments in the caller scope before any environment switch.
                         let evaluated_args: Vec<Value> =
@@ -6762,7 +6764,7 @@ impl Interpreter {
                             return error.clone();
                         }
 
-                        if let Some(error) = self.validate_function_arity(&callable_name, &params, evaluated_args.len()) {
+                        if let Some(error) = self.validate_function_arity(callable_name, &params, evaluated_args.len()) {
                             self.call_stack.pop();
                             return error;
                         }
@@ -6795,7 +6797,7 @@ impl Interpreter {
                             }
 
                             if let Err(error) = self
-                                .with_function_context(callable_name.as_str(), |interp| {
+                                .with_function_context(callable_name, |interp| {
                                     interp.eval_stmts(&body_ref)
                                 })
                             {
@@ -6835,7 +6837,7 @@ impl Interpreter {
                             }
 
                             if let Err(error) = self
-                                .with_function_context(callable_name.as_str(), |interp| {
+                                .with_function_context(callable_name, |interp| {
                                     interp.eval_stmts(&body_ref)
                                 })
                             {
@@ -6887,7 +6889,7 @@ impl Interpreter {
                             return error.clone();
                         }
 
-                        if let Some(error) = self.validate_function_arity(&callable_name, params, args_vec.len()) {
+                        if let Some(error) = self.validate_function_arity(callable_name, params, args_vec.len()) {
                             return error;
                         }
 
@@ -7174,6 +7176,16 @@ impl Interpreter {
                 for elem in pairs {
                     match elem {
                         DictElement::Pair(key_expr, val_expr) => {
+                            // Literal keys cannot execute code. Copy them straight into
+                            // dictionary storage without two temporary Strings.
+                            if let Expr::String(key) = key_expr {
+                                let value = self.eval_expr(val_expr);
+                                if Self::is_error_value(&value) {
+                                    return value;
+                                }
+                                map.insert(Arc::from(key.as_str()), value);
+                                continue;
+                            }
                             let key = match self.eval_expr(key_expr) {
                                 error if Self::is_error_value(&error) => return error,
                                 Value::Str(s) => s.as_ref().clone(),
@@ -7267,6 +7279,12 @@ impl Interpreter {
                 let obj_val = self.eval_expr(object);
                 if Self::is_error_value(&obj_val) {
                     return obj_val;
+                }
+                if let (Value::Dict(dict), Expr::String(key)) = (&obj_val, index.as_ref()) {
+                    return dict
+                        .get(key.as_str())
+                        .cloned()
+                        .unwrap_or_else(|| Value::Error(format!("Missing map key: {key:?}")));
                 }
                 let idx_val = self.eval_expr(index);
                 if Self::is_error_value(&idx_val) {

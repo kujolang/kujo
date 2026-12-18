@@ -37,6 +37,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use time::{Date, OffsetDateTime, UtcDateTime};
 use uuid::Uuid;
 
+mod json_decode;
 mod json_serialize;
 
 /// Global seeded RNG for deterministic testing
@@ -368,6 +369,8 @@ pub fn count_chars(s: &str) -> i64 {
     s.chars().count() as i64
 }
 
+// Public compatibility API. The runtime collects directly into Values.
+#[allow(dead_code)]
 pub fn split(s: &str, delimiter: &str) -> Vec<String> {
     s.split(delimiter).map(|s| s.to_string()).collect()
 }
@@ -614,6 +617,10 @@ pub fn parse_json(json_str: &str) -> Result<Value, String> {
             "JSON input exceeds maximum input size of {} bytes",
             MAX_JSON_INPUT_BYTES
         ));
+    }
+
+    if let Some(value) = json_decode::decode(json_str) {
+        return Ok(value);
     }
 
     match serde_json::from_str::<serde_json::Value>(json_str) {

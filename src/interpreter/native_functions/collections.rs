@@ -230,7 +230,7 @@ fn parse_slice_bound(value: &Value, label: &str) -> Result<i64, Value> {
     }
 }
 
-fn normalize_slice_bounds(len: usize, start: i64, end: i64) -> (usize, usize) {
+pub(crate) fn normalize_slice_bounds(len: usize, start: i64, end: i64) -> (usize, usize) {
     let len_i64 = len as i64;
     let start_idx = if start < 0 { len_i64 + start } else { start };
     let start_idx = start_idx.max(0).min(len_i64);
@@ -631,7 +631,8 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
             };
 
             let mut result = Vec::with_capacity(array.len());
-            for element in array.iter() {
+            super::super::record_map::prefix(interp, func, array, &mut result);
+            for element in &array[result.len()..] {
                 let func_result = interp.call_user_function_owned(func, vec![element.clone()]);
                 if Interpreter::is_error_value(&func_result) {
                     return Some(func_result);

@@ -1,0 +1,40 @@
+name: Batch runtime candidate
+on:
+  push:
+    branches: [codex/rig-runtime-batches]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [test, build]
+    env:
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Exercise runtime contracts
+        if: matrix.task == 'test'
+        run: |
+          cargo test --locked --lib -- map_bridge direct_decode module_helpers_keep
+          cargo test --locked --lib -- vm::tests interpreter::native_functions builtins::json interpreter::environment module::tests
+          cargo test --locked --test vm_interpreter_parity_surfaces --test imported_native_defaults_contracts
+      - name: Build Linux CLI with release defaults
+        if: matrix.task == 'build'
+        run: |
+          cargo build --locked --release --bin kujo
+          target/release/kujo --version
+          sha256sum target/release/kujo
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: matrix.task == 'build'
+        with:
+          name: linux-runtime-candidate
+          path: target/release/kujo
+          retention-days: 3
+          if-no-files-found: error

@@ -751,6 +751,32 @@ fn refill_binding_map(target: &mut BindingMap, source: &BindingMap) {
     }
 }
 
+// Module snapshots can share immutable code, never a closure owner or
+// mutable globals. A lookup still produces an ordinary owned function.
+#[derive(Clone)]
+enum ModuleDefault {
+    Native(String),
+    Function(Arc<(Vec<String>, super::value::LeakyFunctionBody)>),
+}
+
+impl ModuleDefault {
+    fn value(&self) -> Value {
+        match self {
+            Self::Native(name) => Value::NativeFunction(name.clone()),
+            Self::Function(code) => Value::Function(code.0.clone(), code.1.clone(), None),
+        }
+    }
+}
+
+impl std::fmt::Debug for ModuleDefault {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Native(name) => name.fmt(f),
+            Self::Function(_) => f.write_str("<module function>"),
+        }
+    }
+}
+
 /// Variable storage using lexical scoping
 ///
 /// The Environment maintains a stack of scopes (Vec<HashMap>). When looking up
@@ -774,13 +800,13 @@ fn refill_binding_map(target: &mut BindingMap, source: &BindingMap) {
 /// ```
 #[derive(Debug)]
 pub struct Environment {
-    /// Explicit writable bindings. Module-native defaults may be stored separately;
+    /// Explicit writable bindings. Module defaults may be stored separately;
     /// Public captured owners retain actual values. Private active invocations use
     /// owner-backed local views; lexical reads should go through `get`.
     pub scopes: Vec<HashMap<String, Value>>,
-    // Module snapshots share only immutable native name metadata. Mutable globals
+    // Module snapshots share only immutable names and code. Mutable globals
     // remain ordinary owned maps, including every override of a default.
-    native_defaults: Option<std::sync::Arc<HashMap<String, String>>>,
+    module_defaults: Option<std::sync::Arc<HashMap<String, ModuleDefault>>>,
     // Missing entries mean Mutable. Ordinary scopes store only immutable
     // exceptions. Oversized private live-capture locals instead store complete
     // membership here, avoiding Value-sized placeholder buckets; materialized
@@ -805,7 +831,7 @@ impl Clone for Environment {
         }
         Self {
             scopes,
-            native_defaults: self.native_defaults.clone(),
+            module_defaults: self.module_defaults.clone(),
             binding_kinds: self.binding_kinds.clone(),
             global_owner: self.global_owner.clone(),
             global_source: self.global_source.clone(),
@@ -1647,7 +1673,7 @@ impl Environment {
         Self {
             scopes: storage.scopes,
             binding_kinds: storage.binding_kinds,
-            native_defaults: captured.native_defaults.clone(),
+            module_defaults: captured.module_defaults.clone(),
             global_owner: captured.global_owner.clone(),
             global_source: captured.global_source.clone(),
             live_capture: (limit > 1).then(|| LiveCapture { owner: Arc::downgrade(owner), limit }),
@@ -1798,7 +1824,7 @@ impl Environment {
     pub(super) fn detached_snapshot(&self) -> Self {
         Self {
             scopes: self.materialized_scopes(),
-            native_defaults: self.native_defaults.clone(),
+            module_defaults: self.module_defaults.clone(),
             binding_kinds: (0..self.binding_kinds.len())
                 .map(|index| self.snapshot_binding_kinds(index))
                 .collect(),
@@ -1888,7 +1914,7 @@ impl Environment {
         Some(Self {
             scopes: storage.scopes,
             binding_kinds: storage.binding_kinds,
-            native_defaults: None,
+            module_defaults: None,
             global_owner: self.global_owner.clone(),
             global_source: self.global_source.clone(),
             live_capture: None,
@@ -1918,7 +1944,7 @@ impl Environment {
         Self {
             scopes: storage.scopes,
             binding_kinds: storage.binding_kinds,
-            native_defaults: self.native_defaults.clone(),
+            module_defaults: self.module_defaults.clone(),
             global_owner: self.global_owner.clone(),
             global_source: self.global_source.clone(),
             live_capture: self.live_capture.clone(),
@@ -1936,7 +1962,7 @@ impl Environment {
         self.global_source.clone_from(&source.global_source);
         refill_capture_map(&mut self.scopes[0], &source.scopes[0]);
         refill_binding_map(&mut self.binding_kinds[0], &source.binding_kinds[0]);
-        self.native_defaults.clone_from(&source.native_defaults);
+        self.module_defaults.clone_from(&source.module_defaults);
         if let (Some((_, target)), Some((_, writes))) =
             (&mut self.capture_writes, &source.capture_writes)
         {
@@ -1992,33 +2018,54 @@ impl Environment {
             target.extend(writes.iter().filter(|(index, _)| *index > 0 && *index < count).cloned());
         }
     }
-    /// Compact only unchanged, mutable, canonical builtin preloads in a module
-    /// capture. Aliases, user overrides and immutable declarations remain stored.
-    /// No shared Value or mutable map can reach a native globals pointer here.
-    pub(crate) fn share_module_native_defaults(&mut self) {
+    /// Share canonical builtins and uncaptured module functions. Explicit
+    /// assignments shadow defaults in the ordinary per-snapshot global map.
+    pub(crate) fn share_module_defaults(&mut self) {
         self.flush_indexed_publication();
-        if self.scopes.len() != 1 || self.native_defaults.is_some() {
+        if self.scopes.len() != 1 || self.module_defaults.is_some() {
             return;
         }
         let mut defaults = HashMap::new();
         self.scopes[0].retain(|name, value| {
-            let eligible = matches!(value, Value::NativeFunction(native) if native == name)
-                && super::Interpreter::is_builtin_name(name)
-                && !self.binding_kinds[0].contains_key(name);
-            if eligible {
-                let Value::NativeFunction(native) = value else { unreachable!() };
-                defaults.insert(name.clone(), native.clone());
+            if self.binding_kinds[0].contains_key(name) {
+                return true;
             }
-            !eligible
+            let default = match value {
+                Value::NativeFunction(native)
+                    if native == name && super::Interpreter::is_builtin_name(name) =>
+                {
+                    ModuleDefault::Native(native.clone())
+                }
+                Value::Function(params, body, None) => {
+                    ModuleDefault::Function(Arc::new((params.clone(), body.clone())))
+                }
+                _ => return true,
+            };
+            defaults.insert(name.clone(), default);
+            false
         });
         if !defaults.is_empty() {
             self.scopes[0].shrink_to_fit();
-            self.native_defaults = Some(std::sync::Arc::new(defaults));
+            self.module_defaults = Some(std::sync::Arc::new(defaults));
         }
     }
 
-    fn native_default(&self, name: &str) -> Option<Value> {
-        self.native_defaults.as_ref()?.get(name).cloned().map(Value::NativeFunction)
+    // Only for single-scope module snapshots. Check the actual binding before
+    // specializing a call, including any later source-level override.
+    pub(crate) fn module_native_is_unshadowed(&self, name: &str) -> bool {
+        if self.scopes.len() != 1 || self.has_live_capture() || self.pending_visible(name) {
+            return false;
+        }
+        match self.scopes[0].get(name) {
+            Some(Value::NativeFunction(actual)) => actual == name,
+            Some(_) => false,
+            None => matches!(self.module_defaults.as_ref().and_then(|m|m.get(name)),
+                Some(ModuleDefault::Native(actual)) if actual == name),
+        }
+    }
+
+    fn module_default(&self, name: &str) -> Option<Value> {
+        self.module_defaults.as_ref()?.get(name).map(ModuleDefault::value)
     }
 
     /// Test lexical membership without cloning a value. Shared module defaults
@@ -2034,10 +2081,10 @@ impl Environment {
                         name,
                     )
             })
-            || self.native_defaults.as_ref().is_some_and(|defaults| defaults.contains_key(name))
+            || self.module_defaults.as_ref().is_some_and(|defaults| defaults.contains_key(name))
     }
 
-    fn set_native_override(&mut self, name: &str, value: Value) {
+    fn set_module_override(&mut self, name: &str, value: Value) {
         Self::record_capture_write(
             &mut self.capture_writes,
             &mut self.capture_observation,
@@ -2102,7 +2149,7 @@ impl Environment {
         Environment {
             scopes: vec![HashMap::new()],
             binding_kinds: vec![BindingMap::new()],
-            native_defaults: None,
+            module_defaults: None,
             global_owner: std::sync::Arc::new(()),
             global_source: std::sync::Arc::new(()),
             live_capture: None,
@@ -2127,7 +2174,7 @@ impl Environment {
             .scopes
             .iter()
             .flat_map(|scope| scope.keys())
-            .chain(self.native_defaults.iter().flat_map(|map| map.keys()))
+            .chain(self.module_defaults.iter().flat_map(|map| map.keys()))
             .cloned()
             .collect::<HashSet<_>>()
             .into_iter()
@@ -2147,9 +2194,13 @@ impl Environment {
                     pending.push(self.scopes[index][&name].clone());
                 }
             } else if let Some(native) =
-                self.native_defaults.as_ref().and_then(|map| map.get(&name))
+                self.module_defaults.as_ref().and_then(|map| map.get(&name))
             {
-                selected_defaults.insert(name, native.clone());
+                if selected_defaults.insert(name, native.clone()).is_none()
+                    && matches!(native, ModuleDefault::Function(_))
+                {
+                    pending.push(native.value());
+                }
             }
         }
         while let Some(value) = pending.pop() {
@@ -2159,7 +2210,7 @@ impl Environment {
                 | Value::GeneratorDef(params, body, None) => {
                     let names = self.scopes[0]
                         .keys()
-                        .chain(self.native_defaults.iter().flat_map(|map| map.keys()))
+                        .chain(self.module_defaults.iter().flat_map(|map| map.keys()))
                         .filter(|name| !params.contains(name))
                         .cloned();
                     let Ok(free) =
@@ -2173,9 +2224,13 @@ impl Environment {
                                 pending.push(value.clone());
                             }
                         } else if let Some(native) =
-                            self.native_defaults.as_ref().and_then(|map| map.get(&name))
+                            self.module_defaults.as_ref().and_then(|map| map.get(&name))
                         {
-                            selected_defaults.insert(name, native.clone());
+                            if selected_defaults.insert(name, native.clone()).is_none()
+                                && matches!(native, ModuleDefault::Function(_))
+                            {
+                                pending.push(native.value());
+                            }
                         }
                     }
                 }
@@ -2242,7 +2297,7 @@ impl Environment {
                         .collect()
                 })
                 .collect(),
-            native_defaults: (!selected_defaults.is_empty())
+            module_defaults: (!selected_defaults.is_empty())
                 .then(|| std::sync::Arc::new(selected_defaults)),
             global_owner: self.global_owner.clone(),
             global_source: self.global_source.clone(),
@@ -2277,12 +2332,10 @@ impl Environment {
             return self.detached_snapshot().visible_bindings();
         }
         let mut visible = self
-            .native_defaults
+            .module_defaults
             .iter()
             .flat_map(|map| map.iter())
-            .map(|(name, native)| {
-                (name.clone(), (Value::NativeFunction(native.clone()), BindingKind::Mutable))
-            })
+            .map(|(name, native)| (name.clone(), (native.value(), BindingKind::Mutable)))
             .collect::<HashMap<_, _>>();
         for (index, scope) in self.scopes.iter().enumerate() {
             for (name, value) in scope {
@@ -2317,7 +2370,7 @@ impl Environment {
         Self {
             scopes: vec![self.scopes[0].clone()],
             binding_kinds: vec![self.binding_kinds[0].clone()],
-            native_defaults: self.native_defaults.clone(),
+            module_defaults: self.module_defaults.clone(),
             global_owner: std::sync::Arc::new(()),
             global_source: self.global_source.clone(),
             live_capture: None,
@@ -2348,7 +2401,7 @@ impl Environment {
         let caller = Environment {
             scopes: self.scopes.split_off(1),
             binding_kinds: self.binding_kinds.split_off(1),
-            native_defaults: self.native_defaults.clone(),
+            module_defaults: self.module_defaults.clone(),
             global_owner: self.global_owner.clone(),
             global_source: self.global_source.clone(),
             live_capture: self.live_capture.take(),
@@ -2388,7 +2441,7 @@ impl Environment {
         let previous = Environment {
             scopes: self.scopes.split_off(1),
             binding_kinds: self.binding_kinds.split_off(1),
-            native_defaults: self.native_defaults.clone(),
+            module_defaults: self.module_defaults.clone(),
             global_owner: self.global_owner.clone(),
             global_source: self.global_source.clone(),
             live_capture: self.live_capture.take(),
@@ -2405,7 +2458,7 @@ impl Environment {
         Environment {
             scopes: Vec::new(),
             binding_kinds: Vec::new(),
-            native_defaults: None,
+            module_defaults: None,
             global_owner: std::sync::Arc::new(()),
             global_source: std::sync::Arc::new(()),
             live_capture: None,
@@ -2423,7 +2476,7 @@ impl Environment {
         let mut result = Self {
             scopes: vec![HashMap::new()],
             binding_kinds: vec![BindingMap::new()],
-            native_defaults: self.native_defaults.clone(),
+            module_defaults: self.module_defaults.clone(),
             global_owner: self.global_owner.clone(),
             global_source: self.global_source.clone(),
             live_capture: None,
@@ -2467,7 +2520,7 @@ impl Environment {
         Self {
             scopes: storage.scopes,
             binding_kinds: storage.binding_kinds,
-            native_defaults: self.native_defaults.clone(),
+            module_defaults: self.module_defaults.clone(),
             global_owner: self.global_owner.clone(),
             global_source: self.global_source.clone(),
             live_capture: self.live_capture.clone(),
@@ -2481,7 +2534,7 @@ impl Environment {
         self.flush_indexed_publication();
         other.flush_indexed_publication();
         std::mem::swap(&mut self.global_source, &mut other.global_source);
-        std::mem::swap(&mut self.native_defaults, &mut other.native_defaults);
+        std::mem::swap(&mut self.module_defaults, &mut other.module_defaults);
         std::mem::swap(&mut self.scopes[0], &mut other.scopes[0]);
         std::mem::swap(&mut self.binding_kinds[0], &mut other.binding_kinds[0]);
     }
@@ -2552,7 +2605,7 @@ impl Environment {
                 return Self::capture_value(&self.live_capture, index, name);
             }
         }
-        self.native_default(name)
+        self.module_default(name)
     }
 
     /// Define a new variable in the current (innermost) scope
@@ -2663,8 +2716,8 @@ impl Environment {
                 return;
             }
         }
-        if self.native_defaults.as_ref().is_some_and(|map| map.contains_key(&name)) {
-            self.set_native_override(&name, value);
+        if self.module_defaults.as_ref().is_some_and(|map| map.contains_key(&name)) {
+            self.set_module_override(&name, value);
             return;
         }
         // If not found, create in current scope
@@ -2705,8 +2758,8 @@ impl Environment {
             }
         }
 
-        if self.native_defaults.as_ref().is_some_and(|map| map.contains_key(&name)) {
-            self.set_native_override(&name, value);
+        if self.module_defaults.as_ref().is_some_and(|map| map.contains_key(&name)) {
+            self.set_module_override(&name, value);
             return Ok(());
         }
         // Preserve existing Kujo behavior: assignment can create a new mutable binding.
@@ -2759,9 +2812,9 @@ impl Environment {
                 return true;
             }
         }
-        if let Some(mut value) = self.native_default(name) {
+        if let Some(mut value) = self.module_default(name) {
             f(&mut value);
-            self.set_native_override(name, value);
+            self.set_module_override(name, value);
             return true;
         }
         false
@@ -2823,9 +2876,9 @@ impl Environment {
             }
         }
 
-        if let Some(mut value) = self.native_default(name) {
+        if let Some(mut value) = self.module_default(name) {
             f(&mut value);
-            self.set_native_override(name, value);
+            self.set_module_override(name, value);
             return Ok(());
         }
         Err(format!("Undefined variable: {}", name))
@@ -2952,10 +3005,10 @@ impl Environment {
                 return Ok(changed);
             }
         }
-        if let Some(mut value) = self.native_default(name) {
+        if let Some(mut value) = self.module_default(name) {
             let changed = f(&mut value)?;
             if changed {
-                self.set_native_override(name, value);
+                self.set_module_override(name, value);
             }
             return Ok(changed);
         }
@@ -2986,7 +3039,7 @@ impl Environment {
             }
         }
 
-        if self.native_defaults.as_ref().is_some_and(|map| map.contains_key(name)) {
+        if self.module_defaults.as_ref().is_some_and(|map| map.contains_key(name)) {
             return Ok(());
         }
         Err(format!("Undefined variable: {}", name))
@@ -3623,17 +3676,42 @@ mod module_native_default_tests {
 
     fn compact() -> Environment {
         let mut env = super::super::Interpreter::new().env;
-        env.share_module_native_defaults();
+        env.share_module_defaults();
         env
     }
 
     #[test]
-    fn native_defaults_are_shared_but_overrides_and_permissions_are_snapshots() {
+    fn module_helpers_keep_transitive_globals_and_isolate_overrides() {
+        let parse = |source: &str| {
+            crate::parser::Parser::new(crate::lexer::tokenize(source).unwrap()).parse()
+        };
+        let mut env = Environment::new();
+        env.define("offset".into(), Value::Int(7));
+        env.define("unused".into(), Value::Int(8));
+        for (name, source) in [("outer", "return inner()"), ("inner", "return offset")] {
+            let body = super::super::value::LeakyFunctionBody::new(parse(source));
+            env.define(name.into(), Value::Function(vec![], body, None));
+        }
+        env.share_module_defaults();
+        assert!(!env.scopes[0].contains_key("outer"));
+        let mut snapshot = env.capture_for_callable(&[], &parse("return outer()"), None);
+        assert!(matches!(snapshot.get("offset"), Some(Value::Int(7))));
+        assert!(snapshot.get("unused").is_none());
+        assert!(matches!(snapshot.get("inner"), Some(Value::Function(..))));
+        snapshot.push_scope();
+        snapshot.assign_checked("inner".into(), Value::Int(3)).unwrap();
+        snapshot.pop_scope();
+        assert!(matches!(snapshot.get("inner"), Some(Value::Int(3))));
+        assert!(matches!(env.get("inner"), Some(Value::Function(..))));
+    }
+
+    #[test]
+    fn module_defaults_are_shared_but_overrides_and_permissions_are_snapshots() {
         let mut original = compact();
         let mut snapshot = original.clone();
         assert!(std::sync::Arc::ptr_eq(
-            original.native_defaults.as_ref().unwrap(),
-            snapshot.native_defaults.as_ref().unwrap()
+            original.module_defaults.as_ref().unwrap(),
+            snapshot.module_defaults.as_ref().unwrap()
         ));
         assert!(original.scopes[0].len() < 32);
         assert!(matches!(original.get("abs"), Some(Value::NativeFunction(name)) if name == "abs"));
@@ -3682,7 +3760,7 @@ mod module_native_default_tests {
     fn compact_captures_keep_exactly_the_same_visible_names() {
         let plain = super::super::Interpreter::new().env;
         let mut compact = plain.clone();
-        compact.share_module_native_defaults();
+        compact.share_module_defaults();
         for source in ["return abs(-1)", "return sqrt(abs(-4))", "return 7"] {
             let body = crate::parser::Parser::new(crate::lexer::tokenize(source).unwrap()).parse();
             let before = plain.capture_for_callable(&[], &body, None).visible_bindings();
@@ -3739,7 +3817,7 @@ mod module_native_default_tests {
     }
 
     #[test]
-    fn native_defaults_follow_global_swaps_and_preserve_aliases() {
+    fn module_defaults_follow_global_swaps_and_preserve_aliases() {
         let mut env = compact();
         assert!(matches!(env.get("println"), Some(Value::NativeFunction(name)) if name == "print"));
         let mut empty = Environment::new();
@@ -3755,7 +3833,7 @@ mod module_native_default_tests {
             Value::NativeFunction("floor".into()),
             BindingKind::Const,
         );
-        overridden.share_module_native_defaults();
+        overridden.share_module_defaults();
         assert!(
             matches!(overridden.get("abs"), Some(Value::NativeFunction(name)) if name == "sqrt")
         );
@@ -4011,9 +4089,10 @@ mod capture_storage_pool_tests {
         let items = Arc::new(vec![Value::Int(7)]);
         let weak_items = Arc::downgrade(&items);
         let weak_identity = Arc::downgrade(&env.global_owner);
-        let defaults = Arc::new(HashMap::from([("native".into(), "print".into())]));
+        let defaults =
+            Arc::new(HashMap::from([("native".into(), ModuleDefault::Native("print".into()))]));
         let weak_defaults = Arc::downgrade(&defaults);
-        env.native_defaults = Some(defaults);
+        env.module_defaults = Some(defaults);
         env.define("items".into(), Value::Array(items));
         let mut pool = CaptureStoragePool::default();
         pool.recycle(env);
@@ -4093,7 +4172,8 @@ mod capture_storage_pool_tests {
         old.define("reused".into(), Value::Int(1));
         old.push_scope();
         old.define("stale".into(), Value::Int(2));
-        old.native_defaults = Some(Arc::new(HashMap::from([("gone".into(), "print".into())])));
+        old.module_defaults =
+            Some(Arc::new(HashMap::from([("gone".into(), ModuleDefault::Native("print".into()))])));
         let key = old.scopes[0].keys().find(|k| k.as_str() == "reused").unwrap().as_ptr();
         let mut pool = CaptureStoragePool::default();
         pool.recycle(old);
@@ -4103,7 +4183,7 @@ mod capture_storage_pool_tests {
         let next = Environment::capture_activation_with_pool(&owner, &mut pool);
         assert_eq!(next.scopes[0].keys().find(|k| k.as_str() == "reused").unwrap().as_ptr(), key);
         assert_eq!(next.scopes.len(), 1);
-        assert!(next.native_defaults.is_none());
+        assert!(next.module_defaults.is_none());
         assert!(next.get("stale").is_none());
         assert!(matches!(next.get("reused"), Some(Value::Int(9))));
         assert_eq!(pool.capacity, 0);
@@ -4318,7 +4398,10 @@ mod recursive_capture_storage_tests {
         target.define("items".into(), Value::Array(Arc::new(vec![Value::Int(0)])));
         target.define("removed".into(), Value::Int(3));
         target.define("fixed".into(), Value::Int(4));
-        target.native_defaults = Some(Arc::new(HashMap::from([("stale".into(), "print".into())])));
+        target.module_defaults = Some(Arc::new(HashMap::from([(
+            "stale".into(),
+            ModuleDefault::Native("print".into()),
+        )])));
         target.push_scope();
         target.define("local".into(), Value::Int(5));
         target.track_capture_writes();
@@ -4335,7 +4418,7 @@ mod recursive_capture_storage_tests {
         assert!(Arc::ptr_eq(&target.global_source, &source.global_source));
         assert_eq!(target.scopes[0].keys().find(|k| k.as_str() == "items").unwrap().as_ptr(), key);
         assert!(target.get("removed").is_none());
-        assert!(target.native_defaults.is_none());
+        assert!(target.module_defaults.is_none());
         assert!(matches!(target.get("local"), Some(Value::Int(6))));
         assert!(target.assign_checked("fixed".into(), Value::Int(10)).is_err());
         let writes = &target.capture_writes.as_ref().unwrap().1;
