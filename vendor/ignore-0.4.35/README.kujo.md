@@ -39,3 +39,9 @@ boundary. This elapsed time includes CPU work. If most root records did
 not enqueue work, restart the timer after the root. This excludes startup
 and parent rules while still detecting slow reads of queued siblings.
 The opt-in policy samples the monotonic clock outside the record loop.
+
+On Linux the streaming walker derives each active ignore matcher's
+relative byte offset once for a directory ending in a separator.
+The name from the directory record supplies the final component.
+Ambiguous root overlap and absolute parent rewrites keep the ordinary
+path matcher. The offsets live only for the current listing.

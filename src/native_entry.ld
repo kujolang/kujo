@@ -1,15 +1,3 @@
-/* Claim less common adapters before the broad module selectors. Keep
-   them executable with the normal text, outside startup read-ahead. */
-SECTIONS {
-  .kujo.adapters : {
-    *(.text.*4find3cli7execute* .text.*4find3cli6report* .text.*4find3cli18run_canonical_args*)
-    *(.text.*3std2fs*10DirBuilder* .text.*6ignore4walk11WalkBuilder5build17h*)
-    *(.text.*6ignore3dir6Ignore22add_child_with_entries* .text.*drop_in_place*std..sync..mpsc*)
-    *(.text.*7globset14GlobSetBuilder5build17h* .text.*7globset4glob6Tokens15tokens_to_regex*)
-    *(.text.*7globset20MultiStrategyBuilder9regex_set* .text.*7globset20MultiStrategyBuilder4edge*)
-  }
-} INSERT AFTER .text;
-
 /* Keep loader metadata, startup constants and the first instructions
    adjacent in the file. Start executable code on a fresh page so GNU ld
    and LLD can keep the constants and deferred runtime non-executable. */
@@ -25,7 +13,6 @@ SECTIONS {
     /* The linked CPU initializer otherwise sits next to decompression code. */
     *(.text.OPENSSL_cpuid_setup .text.ossl_* .text.*___rust_alloc* .text.*___rust_realloc*)
     *(.text .text.main .text.*4main17h* .text.*3std3env* .text.*3std3sys4args*)
-    *(.text.*4find3cli21cli_from_process_args* .text.*4find3cli13print_version*)
     *(.text.*3std2io17default_write_fmt*stdio10StdoutLock*)
     *(.text.*4core3fmt5write* .text.*9Formatter3pad* .text.*44_*core..fmt..Display*3fmt*)
     *(.text.*stack_overflow* .text.*3std3sys4sync* .text.*3std4sync4once*)

@@ -820,6 +820,17 @@ impl<'a> Candidate<'a> {
         Self::from_cow(Cow::Borrowed(path.as_ref()))
     }
 
+    /// The Linux walker already split the final, non-dot directory entry.
+    #[cfg(target_os = "linux")]
+    #[doc(hidden)]
+    pub fn from_linux_leaf(path: &'a [u8], name: &'a [u8]) -> Candidate<'a> {
+        debug_assert!(!name.is_empty() && name != b".." && !name.contains(&b'/'));
+        debug_assert!(path.ends_with(name));
+        let basename = Cow::Borrowed(name);
+        let ext = file_name_ext(&basename).unwrap_or(Cow::Borrowed(B("")));
+        Candidate { path: Cow::Borrowed(path), basename, ext }
+    }
+
     fn from_cow(path: Cow<'a, [u8]>) -> Candidate<'a> {
         let path = normalize_path(path);
         let basename = file_name(&path).unwrap_or(Cow::Borrowed(B("")));
