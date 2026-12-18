@@ -2978,3 +2978,9 @@ cached 154. Its 0x7b000 range included only one present page and
 helpers there. Keep argument conversion and destruction beside process
 dispatch, restore ordinary adapter placement and retain the offsets.
 Compare the combined build with 71eefa73 and require the same full gate.
+
+[Five ordinary release trials, controls and archived reports](evidence/ordinary-runtime/streaming/README.md)
+record 309/336 for 16622691 against 309/336 for the paired baseline.
+Both commands beat the control and Blood on all cold startup rows.
+The previous 319/336 score did not repeat. The strict gate failed on
+24 cold searches and three warm cases.
