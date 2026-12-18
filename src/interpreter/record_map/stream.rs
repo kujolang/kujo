@@ -50,8 +50,36 @@ impl<'de> Visitor<'de> for Node<'_, 'de> {
     }
     fn visit_map<M: MapAccess<'de>>(self, mut m: M) -> Result<Self::Value, M::Error> {
         let row = self.0;
+        // Empty objects and short nested paths are common. Keep the first
+        // two children on the stack until we know a spill buffer is needed.
+        let Some(first) = m.next_key::<&'de str>()? else {
+            return Ok(Cell::Object(row.fields.len(), row.fields.len()));
+        };
+        let a = m.next_value_seed(Node(row, self.1 + 1))?;
+        let Some(second) = m.next_key::<&'de str>()? else {
+            let start = row.fields.len();
+            if start >= 512 {
+                return Err(M::Error::custom("wide projection"));
+            }
+            row.fields.push((first, a));
+            return Ok(Cell::Object(start, start + 1));
+        };
+        if first == second {
+            return Err(M::Error::custom("duplicate field"));
+        }
+        let b = m.next_value_seed(Node(row, self.1 + 1))?;
+        let mut next = m.next_key::<&'de str>()?;
+        if next.is_none() {
+            let start = row.fields.len();
+            if start > 510 {
+                return Err(M::Error::custom("wide projection"));
+            }
+            row.fields.extend([(first, a), (second, b)]);
+            return Ok(Cell::Object(start, start + 2));
+        }
         let base = row.pending.len();
-        while let Some(key) = m.next_key::<&'de str>()? {
+        row.pending.extend([(first, a), (second, b)]);
+        while let Some(key) = next {
             if row.pending.len() - base >= 32
                 || row.fields.len() >= 512
                 || row.pending[base..].iter().any(|(k, _)| *k == key)
@@ -60,8 +88,12 @@ impl<'de> Visitor<'de> for Node<'_, 'de> {
             }
             let value = m.next_value_seed(Node(row, self.1 + 1))?;
             row.pending.push((key, value));
+            next = m.next_key::<&'de str>()?;
         }
         let start = row.fields.len();
+        if start + (row.pending.len() - base) > 512 {
+            return Err(M::Error::custom("wide projection"));
+        }
         row.fields.extend(row.pending.drain(base..));
         Ok(Cell::Object(start, row.fields.len()))
     }
@@ -364,6 +396,20 @@ mod tests {
             Some(Arc::new(Mutex::new(env))),
         )
     }
+    #[test]
+    fn direct_decode_small_maps_and_nested_spills() {
+        let f = callback(r#"return {"n":len(row),"size":len(row["x"])}"#);
+        let interp = Interpreter::new();
+        let raw = r#"[{"x":{}},{"x":{"a":1},"y":2},{"y":{},"x":{"a":1,"b":2},"z":{"k":{}}},{"a":0,"b":1,"x":{"i":1,"j":2,"k":3}}]"#;
+        assert_eq!(
+            project(&interp, &f, raw).as_deref(),
+            Some(r#"[{"n":1,"size":0},{"n":2,"size":1},{"n":3,"size":2},{"n":3,"size":3}]"#)
+        );
+        for raw in [r#"[{"x":{},"x":{}}]"#, r#"[{"x":{"a":0,"b":1,"a":2}}]"#] {
+            assert!(project(&interp, &f, raw).is_none());
+        }
+    }
+
     #[test]
     fn direct_decode_slots_keep_branch_scope_and_short_circuit() {
         let interp = Interpreter::new();
