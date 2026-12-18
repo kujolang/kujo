@@ -59,7 +59,15 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &str) -> ExitCode {
         regular = stdout_is_regular(&stdout);
         regular
     });
-    let mut out = BufWriter::with_capacity(capacity, SearchStdout { stdout, regular });
+    let mut out = BufWriter::with_capacity(capacity, SearchStdout {
+        stdout,
+        regular,
+        #[cfg(any(target_os = "linux", all(test, unix)))]
+        pipeline: None,
+        #[cfg(any(target_os = "linux", all(test, unix)))]
+        remaining: (regular && capacity > OUTPUT_BUFFER_CAPACITY && can_overlap_output(&config))
+            .then_some(1024 * 1024),
+    });
     let result = run(config, name, terminal, &mut out);
     if let Some(status) = input::termination_status() {
         return ExitCode::from(status);
@@ -79,6 +87,15 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &str) -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+// A background failure is observed at the next block or final flush.
+// Never defer it across a potentially indefinite stdin, FIFO or child read.
+#[cfg(any(target_os = "linux", all(test, unix)))]
+fn can_overlap_output(config: &Config) -> bool {
+    config.preprocessor.is_none()
+        && matches!(config.roots.as_slice(), [root] if root.as_os_str() != "-"
+            && root.metadata().is_ok_and(|m| m.is_file() || m.is_dir()))
 }
 
 fn output_capacity(config: &Config, terminal: bool, is_regular: impl FnOnce() -> bool) -> usize {
@@ -119,15 +136,19 @@ fn stdout_is_regular(stdout: &io::Stdout) -> bool {
 struct SearchStdout {
     stdout: io::Stdout,
     regular: bool,
+    #[cfg(any(target_os = "linux", all(test, unix)))]
+    pipeline: Option<super::write_behind::WriteBehind>,
+    #[cfg(any(target_os = "linux", all(test, unix)))]
+    remaining: Option<usize>,
 }
 
 #[cfg(unix)]
-struct StdoutFd<'a>(&'a io::Stdout);
+struct StdoutFd<T>(T);
 
 #[cfg(unix)]
-impl Write for StdoutFd<'_> {
+impl<T: std::os::fd::AsFd> Write for StdoutFd<T> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        rustix::io::write(self.0, bytes).map_err(io::Error::from)
+        rustix::io::write(&self.0, bytes).map_err(io::Error::from)
     }
 
     fn flush(&mut self) -> io::Result<()> {
@@ -139,6 +160,27 @@ impl Write for SearchStdout {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         #[cfg(unix)]
         if self.regular {
+            #[cfg(any(target_os = "linux", all(test, unix)))]
+            {
+                // Keep small searches synchronous. Only try spawning once.
+                if let Some(left) = self.remaining {
+                    if left == 0 {
+                        self.remaining = None;
+                        self.pipeline = super::write_behind::WriteBehind::start(StdoutFd(io::stdout())).ok();
+                    } else {
+                        self.remaining = Some(left.saturating_sub(bytes.len()));
+                    }
+                }
+                if let Some(writer) = &mut self.pipeline {
+                    if bytes.len() <= 256 * 1024 {
+                        writer.submit(bytes)?;
+                        return Ok(bytes.len());
+                    }
+                    // An oversized record bypasses BufWriter. Preserve order
+                    // without retaining a second copy of an arbitrary line.
+                    writer.drain()?;
+                }
+            }
             // This stream is owned by the outer bulk buffer and the CLI
             // serializes its writes. Skip Stdout's inner line buffer.
             return StdoutFd(&self.stdout).write(bytes);
@@ -149,13 +191,26 @@ impl Write for SearchStdout {
     fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
         #[cfg(unix)]
         if self.regular {
-            return StdoutFd(&self.stdout).write_all(bytes);
+            let mut rest = bytes;
+            while !rest.is_empty() {
+                match self.write(rest) {
+                    Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
+                    Ok(n) => rest = &rest[n..],
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(e) => return Err(e),
+                }
+            }
+            return Ok(());
         }
         self.stdout.write_all(bytes)
     }
 
     fn flush(&mut self) -> io::Result<()> {
         if self.regular {
+            #[cfg(any(target_os = "linux", all(test, unix)))]
+            if let Some(writer) = &mut self.pipeline {
+                writer.drain()?;
+            }
             Ok(())
         } else {
             self.stdout.flush()
@@ -2933,6 +2988,20 @@ mod tests {
             }
             assert_eq!(renderer.sparse, step != 1);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stream_sources_keep_synchronous_output() {
+        let mut config = Config::default();
+        assert!(!can_overlap_output(&config));
+        config.roots.push(PathBuf::from("-"));
+        assert!(!can_overlap_output(&config));
+        let dir = tempfile::tempdir().unwrap();
+        config.roots[0] = dir.path().to_owned();
+        assert!(can_overlap_output(&config));
+        config.preprocessor = Some("cat".into());
+        assert!(!can_overlap_output(&config));
     }
 
     #[test]
