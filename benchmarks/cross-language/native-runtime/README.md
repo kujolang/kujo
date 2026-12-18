@@ -95,3 +95,22 @@ A native entry counter establishes activity somewhere in a fixture. It does
 not prove that every instruction executed natively. The interpreter is a
 correctness control and has no VM counter snapshot. A failed fixture or
 nonzero child exit makes the matrix fail after writing its evidence.
+
+## Application and compiler probes
+
+The replay probe launches the actual enterprise showcase in strict local
+replay mode. Each process must match the entire baseline output, including
+redaction and stream counts. Round zero warms file caches. Take the median of
+rounds 1–15 per binary and mode. This includes setup, local I/O and process
+shutdown. There is no equivalent C application in this comparison.
+
+```sh
+rustc --edition 2021 -O "$suite/replay.rs" -o "$out/replay"
+"$out/replay" "$BASE_BIN" "$FINAL_BIN" > "$out/replay.json"
+kujo run "$suite/literals.kujo" > "$out/pool.kujo"
+"$BASE_BIN" run --measurements "$out/base-pool.json" "$out/pool.kujo"
+"$FINAL_BIN" run --measurements "$out/final-pool.json" "$out/pool.kujo"
+```
+
+The pool probe must print 12000. Compare `counters.bytecode_compile_wall_ns`
+separately from parsing and VM setup. Use fresh paths for repeated pairs.

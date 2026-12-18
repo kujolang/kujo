@@ -1,0 +1,13 @@
+mut body := ""
+mut i := 0
+while i < 3 {
+    mut items := []
+    mut j := 1
+    while j <= 4000 {
+        items = push(items,str(i * 4000 + j))
+        j += 1
+    }
+    body += "let table" + str(i) + " := [" + join(items,",") + "]\n"
+    i += 1
+}
+print(body + "print(len(table0)+len(table1)+len(table2))")
