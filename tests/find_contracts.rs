@@ -1293,3 +1293,28 @@ fn short_class_sequences_preserve_ignore_order_and_component_boundaries() {
         assert_eq!(names, ["./_keep.swp", "./_leave.sza", "./other.saa"]);
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn streamed_markers_preserve_ambiguous_names_and_nested_negation() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::write(root.join(".ignore"), "*.skip\n").unwrap();
+    for name in ["plain", "mixed", "unicode"] {
+        let dir = root.join(name);
+        fs::create_dir(&dir).unwrap();
+        fs::write(dir.join(".fdignore"), "!keep.skip\n").unwrap();
+        fs::write(dir.join("keep.skip"), []).unwrap();
+        fs::write(dir.join("drop.skip"), []).unwrap();
+    }
+    fs::write(root.join("mixed/.MixedCase"), []).unwrap();
+    fs::write(root.join("unicode/é.skip"), []).unwrap();
+    for threads in ["1", "8"] {
+        let out = invoke(env!("CARGO_BIN_EXE_kujo"), root, &["-j", threads, "-t", "f", "-0"]);
+        assert!(out.status.success(), "{:?}", out.stderr);
+        let paths = String::from_utf8(out.stdout).unwrap();
+        let mut names = paths.split_terminator('\0').collect::<Vec<_>>();
+        names.sort_unstable();
+        assert_eq!(names, ["./mixed/keep.skip", "./plain/keep.skip", "./unicode/keep.skip"]);
+    }
+}

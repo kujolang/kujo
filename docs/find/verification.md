@@ -2921,3 +2921,14 @@ Both binaries won all warm cases. The strict gate failed on eight cold
 integrated and nine cold standalone comparisons. The one-worker
 Kubernetes default now wins for both, while the eight-worker case
 remains slower than Blood for both.
+
+### Streaming marker collection v1
+
+The ordinary 71eefa73 baseline won 319/336 in run 50228355080.
+Both eight-worker Kubernetes default searches lost. The shared walker
+copies up to 128 directory records, then scans all of them again for
+case ambiguity and once more for ignore files. Accumulate marker presence
+while copying and trust it only on complete unambiguous listings.
+Preserve wide-directory, custom-name, non-ASCII, descriptor exhaustion
+and ignore precedence behavior. Require all output checks, both runtime
+suites and the unchanged ordinary release matrix against 71eefa73.
