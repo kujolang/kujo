@@ -26,6 +26,7 @@ use std::sync::{Arc, Mutex};
 /// JIT compilation threshold for functions
 /// A function will be JIT-compiled after being called this many times
 const JIT_FUNCTION_THRESHOLD: usize = 100;
+mod tiering;
 static HTTP_HANDLER_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
 /// Stable identifier for a suspendable VM execution context.
@@ -100,6 +101,7 @@ pub struct VM {
 
     /// JIT enabled flag (can be disabled for debugging)
     jit_enabled: bool,
+    warmup: Option<Box<tiering::Warmup>>,
     // Weak identities cache only successful nested-write depth validation. Every
     // Arc::make_mut dissociates weak identities, so other mutation paths invalidate it.
     path_depth_valid: crate::interpreter::assignment::DepthCache,
@@ -694,6 +696,7 @@ impl VM {
             exception_handlers: Vec::new(),
             jit_compiler: None,
             jit_enabled: false,
+            warmup: None,
             path_depth_valid: Default::default(),
             function_call_stack: Vec::new(),
             function_call_counts: HashMap::new(),
@@ -922,10 +925,25 @@ impl VM {
 
     /// Enable or disable JIT compilation
     pub fn set_jit_enabled(&mut self, enabled: bool) {
+        self.warmup = None;
         self.jit_enabled = enabled;
         self.interpreter.vm_jit_requested = enabled;
         if let Some(compiler) = self.jit_compiler.as_mut() {
             compiler.set_enabled(enabled);
+        }
+    }
+
+    /// Keep the VM in charge of cold scripts, loops and functions.
+    pub fn enable_auto_jit(&mut self) {
+        self.set_jit_enabled(true);
+        self.warmup = Some(Box::default());
+    }
+
+    fn promote_function(&self, calls: usize, chunk: &BytecodeChunk) -> bool {
+        if self.warmup.is_some() {
+            tiering::Warmup::promote(calls, chunk.instructions.len())
+        } else {
+            calls == JIT_FUNCTION_THRESHOLD || (calls == 1 && chunk.call_metadata().has_loop)
         }
     }
 
@@ -2963,8 +2981,10 @@ impl VM {
         }
 
         // Try to JIT-compile the entire script for maximum performance
-        let allow_script_jit =
-            standalone_script && self.jit_enabled && std::env::var("DISABLE_SCRIPT_JIT").is_err();
+        let allow_script_jit = standalone_script
+            && self.jit_enabled
+            && self.warmup.is_none()
+            && std::env::var("DISABLE_SCRIPT_JIT").is_err();
         if allow_script_jit {
             let mut script_jit_safe = true;
 
@@ -3137,7 +3157,20 @@ impl VM {
                     Some(OpCode::JumpBack(target)) => Some(*target),
                     _ => None,
                 };
-                if let Some(jump_target) = jump_target {
+                if let Some(jump_target) = jump_target.filter(|&start| {
+                    self.warmup.as_mut().is_none_or(|heat| {
+                        let code = self.chunk.code_identity();
+                        heat.hot_loop(code, self.ip, start, || {
+                            // A hot backedge pays for whole-function lowering on
+                            // the next call. Never reset a past or failed attempt.
+                            if let Some(score) = self.function_call_counts.get_mut(&code) {
+                                let limit =
+                                    tiering::Warmup::threshold(self.chunk.instructions.len());
+                                *score = (*score).max(limit - 1);
+                            }
+                        })
+                    })
+                }) {
                     if !self.ensure_jit_compiler() {
                         continue;
                     }
@@ -5096,14 +5129,11 @@ impl VM {
                                     .function_call_counts
                                     .entry(chunk.code_identity())
                                     .or_insert(0);
-                                *count += 1;
+                                *count = count.saturating_add(1);
                                 let call_count = *count;
 
                                 // Check if we should JIT-compile this function
-                                let has_loop = chunk.call_metadata().has_loop;
-
-                                if (call_count == JIT_FUNCTION_THRESHOLD
-                                    || (has_loop && call_count == 1))
+                                if self.promote_function(call_count, chunk)
                                     && std::env::var("DISABLE_FUNCTION_JIT").is_err()
                                     && !chunk.call_metadata().has_map_fusion
                                     && self.ensure_jit_compiler()
@@ -5111,7 +5141,7 @@ impl VM {
                                     if std::env::var("DEBUG_JIT").is_ok() {
                                         eprintln!(
                                             "JIT: Function '{}' hit threshold ({} calls), attempting compilation...",
-                                            func_name, JIT_FUNCTION_THRESHOLD
+                                            func_name, call_count
                                         );
                                         // Dump bytecode for debugging
                                         eprintln!("JIT: Bytecode for '{}':", func_name);
@@ -9104,8 +9134,7 @@ impl VM {
                             self.function_call_counts.entry(chunk.code_identity()).or_insert(0);
                         *count = count.saturating_add(1);
                         let calls = *count;
-                        let has_loop = chunk.call_metadata().has_loop;
-                        if calls == JIT_FUNCTION_THRESHOLD || (has_loop && calls == 1) {
+                        if self.promote_function(calls, chunk) {
                             match self.jit_compile_bytecode_function(&function) {
                                 Ok(true) => {
                                     if std::env::var("DEBUG_JIT").is_ok() {

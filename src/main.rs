@@ -188,6 +188,10 @@ struct RunCommandArgs {
     #[arg(long, default_value_t = false)]
     jit: bool,
 
+    /// Experimental automatic tiering. Start on the VM and promote hot loops and functions.
+    #[arg(long, conflicts_with_all = ["interpreter", "jit"])]
+    auto_jit: bool,
+
     /// Write bounded VM measurements to a new JSON file (never overwrites)
     #[arg(long, conflicts_with = "interpreter")]
     measurements: Option<PathBuf>,
@@ -1463,6 +1467,7 @@ async fn async_main(cli: Option<Cli>) {
             kill_children_on_exit,
             interpreter,
             jit,
+            auto_jit,
             scheduler_timeout_ms,
             measurements,
             scheduler_no_timeout,
@@ -1566,7 +1571,11 @@ async fn async_main(cli: Option<Cli>) {
                                     vm.add_module_search_path(search_path);
                                 }
                                 let jit_requested = jit && std::env::var("DISABLE_JIT").is_err();
-                                vm.set_jit_enabled(jit_requested);
+                                if auto_jit && cfg!(feature = "runtime-jit") && std::env::var_os("DISABLE_JIT").is_none() {
+                                    vm.enable_auto_jit();
+                                } else {
+                                    vm.set_jit_enabled(jit_requested);
+                                }
                                 if jit_requested {
                                     if let Err(reason) = vm.validate_jit_supported_surfaces(&chunk)
                                     {
