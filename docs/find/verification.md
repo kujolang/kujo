@@ -3008,3 +3008,15 @@ remaining peers. Keep the original thread count, idle accounting and
 scoped panic handling. Exercise even and odd counts, cancellation and
 exact membership. Require output parity and compare the ordinary builds
 on every workload including warm and single-worker controls.
+
+### Single active producer v1
+
+In the 39f2641a diagnostic for generated default at eight workers, each
+tool issued 314 getdents64 calls. Kujo find, Kujo fd and Blood issued
+208, 187 and 46 futex calls respectively. Trace durations overlap and
+are separate from scoring. Test whether a batched worker left alone
+can consume one local child without waking a peer. Keep the job on the
+shared deque, publish the next child normally and preserve the active
+producer's obligation to drain work before parking. Unlike 85332fb2,
+retain ordinary notifications while other workers are active.
+Compare independently against 39f2641a using the original launch path.
