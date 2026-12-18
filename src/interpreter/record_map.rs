@@ -145,6 +145,31 @@ impl<'s> Frame<'_, 's> {
         Some(None)
     }
 
+    // Read a literal path without taking ownership of intermediate dictionaries.
+    // Reject other expressions before executing them so normal fallback remains safe.
+    fn path(&self, expr: &Expr, depth: usize) -> Option<&Value> {
+        if depth > 12 {
+            return None;
+        }
+        match expr {
+            Expr::Identifier(name) => {
+                Some(&self.locals.iter().find(|(n, _, _)| *n == name.as_str())?.2)
+            }
+            Expr::IndexAccess { object, index } => {
+                let Expr::String(key) = index.as_ref() else { return None };
+                let Value::Dict(map) = self.path(object, depth + 1)? else { return None };
+                map.get(key.as_str())
+            }
+            _ => None,
+        }
+    }
+
+    fn native(&self, name: &str) -> bool {
+        self.env.module_native_is_unshadowed(name)
+            && !self.locals.iter().any(|(n, _, _)| *n == name)
+            && self.lexical != Some(name)
+    }
+
     fn expr(&self, expr: &Expr, depth: usize) -> Option<Value> {
         if depth > 12 {
             return None;
@@ -154,20 +179,26 @@ impl<'s> Frame<'_, 's> {
             Expr::Int(n) => Value::Int(*n),
             Expr::Bool(b) => Value::Bool(*b),
             Expr::String(s) => Value::Str(Arc::new(s.clone())),
-            Expr::Identifier(name) => {
-                self.locals.iter().find(|(n, _, _)| *n == name.as_str())?.2.clone()
-            }
-            Expr::IndexAccess { object, index } => {
-                let Expr::String(key) = index.as_ref() else { return None };
-                let Value::Dict(map) = eval(object)? else { return None };
-                match map.get(key.as_str())? {
-                    v @ (Value::Dict(_) | Value::Str(_) | Value::Bool(_) | Value::Int(_)) => {
-                        v.clone()
-                    }
-                    _ => return None,
-                }
-            }
+            Expr::Identifier(_) | Expr::IndexAccess { .. } => self.path(expr, depth)?.clone(),
             Expr::BinaryOp { left, op, right } => {
+                // A successful type guard only accepts dictionaries in this
+                // projection. Check native visibility before skipping both strings.
+                if matches!(op.as_str(), "==" | "!=") && depth + 2 <= 12 {
+                    if let (Expr::Call { function, args }, Expr::String(expected)) =
+                        (left.as_ref(), right.as_ref())
+                    {
+                        if let (Expr::Identifier(name), [obj]) =
+                            (function.as_ref(), args.as_slice())
+                        {
+                            if name == "type"
+                                && self.native(name)
+                                && matches!(self.path(obj, depth + 2), Some(Value::Dict(_)))
+                            {
+                                return Some(Value::Bool((expected == "dict") == (op == "==")));
+                            }
+                        }
+                    }
+                }
                 let lhs = eval(left)?;
                 if op == "&&" && !lhs.is_truthy() {
                     return Some(Value::Bool(false));
@@ -183,20 +214,16 @@ impl<'s> Frame<'_, 's> {
             }
             Expr::Call { function, args } => {
                 let Expr::Identifier(name) = function.as_ref() else { return None };
-                if !matches!(name.as_str(), "len" | "type" | "has_key")
-                    || !self.env.module_native_is_unshadowed(name)
-                    || self.locals.iter().any(|(n, _, _)| *n == name.as_str())
-                    || self.lexical == Some(name.as_str())
-                {
+                if !matches!(name.as_str(), "len" | "type" | "has_key") || !self.native(name) {
                     return None;
                 }
                 match (name.as_str(), args.as_slice()) {
                     ("has_key", [obj, Expr::String(key)]) => {
-                        let Value::Dict(dict) = eval(obj)? else { return None };
+                        let Value::Dict(dict) = self.path(obj, depth + 1)? else { return None };
                         Value::Int(i64::from(dict.contains_key(key.as_str())))
                     }
                     ("len" | "type", [obj]) => {
-                        let Value::Dict(dict) = eval(obj)? else { return None };
+                        let Value::Dict(dict) = self.path(obj, depth + 1)? else { return None };
                         if name == "len" {
                             Value::Int(dict.len() as i64)
                         } else {
@@ -285,6 +312,25 @@ mod tests {
         let Value::Function(_, _, Some(owner)) = &f else { panic!() };
         owner.lock().unwrap().define("has_key".into(), Value::Int(9));
         let mut out = vec![];
+        prefix(&interp, &f, &rows, &mut out);
+        assert!(out.is_empty());
+    }
+
+    #[test]
+    fn map_bridge_borrowed_paths_guard_type_and_missing_keys() {
+        let f =
+            callback(r#"return {"ok":type(row["a"]["b"]) != "array","size":len(row["a"]["b"])}"#);
+        let Value::Array(rows) = parse_json(r#"[{"a":{"b":{"k":1}}},{"a":{}}]"#).unwrap() else {
+            panic!()
+        };
+        let interp = Interpreter::new();
+        let mut out = vec![];
+        prefix(&interp, &f, &rows, &mut out);
+        assert_eq!(out.len(), 1);
+        assert_eq!(to_json(&out[0]).unwrap(), r#"{"ok":true,"size":1}"#);
+        let Value::Function(_, _, Some(owner)) = &f else { panic!() };
+        owner.lock().unwrap().define("type".into(), Value::Int(1));
+        out.clear();
         prefix(&interp, &f, &rows, &mut out);
         assert!(out.is_empty());
     }
