@@ -2891,3 +2891,7 @@ sections after BSS with separate page protections. Both reduced linker
 probes produced matching paths and retained GNU RELRO and unwind headers.
 Require both headers in qualification and compare the ordinary release
 against the same 1ddf61fd control, including the full runtime smoke tests.
+
+The contiguous trial won 307/336 compared with 314/336 for its
+same-host control. Restore the worker layout from f1a1f3a5, which
+won 312/336 versus 309/336. Keep the additional ELF checks.
