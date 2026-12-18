@@ -13,6 +13,10 @@ SECTIONS {
     /* The linked CPU initializer otherwise sits next to decompression code. */
     *(.text.OPENSSL_cpuid_setup .text.ossl_* .text.*___rust_alloc* .text.*___rust_realloc*)
     *(.text .text.main .text.*4main17h* .text.*3std3env* .text.*3std3sys4args*)
+    /* Keep argument decoding and cleanup beside the process entry. */
+    *(.text.*4find3cli21cli_from_process_args* .text.*4find3cli13print_version*)
+    *(.text.*from_utf8* .text.*memrchr* .text.*revswap*)
+    *(.text.*drop_in_place*std..env..ArgsOs* .text.*drop_in_place*IntoIter*ffi..os_str..OsString*)
     *(.text.*3std2io17default_write_fmt*stdio10StdoutLock*)
     *(.text.*4core3fmt5write* .text.*9Formatter3pad* .text.*44_*core..fmt..Display*3fmt*)
     *(.text.*stack_overflow* .text.*3std3sys4sync* .text.*3std4sync4once*)
@@ -24,7 +28,7 @@ SECTIONS {
     *(.text.*5alloc7raw_vec* .text.*5alloc4sync* .text.*GenericShunt*)
     *(.text.*vec..into_iter..IntoIter* .text.*4core4iter6traits8iterator8Iterator8try_fold*)
     *(.text.*4find13has_uppercase* .text.*4core3ops8function5FnMut8call_mut*)
-    *(.text.*from_ascii_radix* .text.*from_utf8* .text.*PartialEq2eq* .text.*memrchr* .text.*revswap*)
+    *(.text.*from_ascii_radix* .text.*PartialEq2eq*)
     *(.text.*DoubleEndedIterator* .text.*6lexopt* .text.*lexopt..* .text.*9once_lock*)
     *(.text.*4find3cli* .text.*4find6Filter* .text.*4find9visit_cli* .text.*4find15prepare_ambient*)
     *(.text.*4find8validate* .text.*CliVisitor* .text.*drop_in_place*..find..* .text.*WalkOptions*)
@@ -38,7 +42,7 @@ SECTIONS {
     /* Keep short byte searches and argument cleanup near the parser. */
     *(.text.*6memchr*memchr2_raw* .text.*6memchr*memchr3_raw*)
     *(.text.*6memchr*6memchr3Two* .text.*6memchr*6memchr5Three*)
-    *(.text.*drop_in_place*std..env..ArgsOs* .text.*3ptr42drop_in_place*alloc..string..String*)
+    *(.text.*3ptr42drop_in_place*alloc..string..String*)
     *(.text.*6memchr*memchr_raw* .text.*6memchr*6memchr3One* .text.*std_detect* .text.*xgetbv*)
     *(.text.*3std2fs* .text.*4core3ffi* .text.*4core3str7pattern* .text.*drop_in_place*hashbrown*)
     *(.text.*6ignore9gitignore* .text.*7globset* .text.*globset..* .text.*9hashbrown*)

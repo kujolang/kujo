@@ -2967,3 +2967,14 @@ Require ordinary GNU Linux executables, the same baseline, matching
 output and a read-execute mapping for the moved code. Reduced link
 checks with GNU ld and LLD each moved 0x70aa bytes out of the initial
 entry group while preserving all paths in the generated walk.
+
+### Argument locality v1
+
+Run 50301722605 scored 314/336 against 308 for its control. Run
+50302045905 tied at 297/336. The latter reduced standalone startup
+residency from 147 to 115 pages but the integrated process still
+cached 154. Its 0x7b000 range included only one present page and
+32 cached pages. The linker map places UTF-8 conversion and slice
+helpers there. Keep argument conversion and destruction beside process
+dispatch, restore ordinary adapter placement and retain the offsets.
+Compare the combined build with 71eefa73 and require the same full gate.
