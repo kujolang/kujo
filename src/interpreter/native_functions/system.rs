@@ -1037,6 +1037,12 @@ fn process_result_to_value(result: ProcessExecutionResult) -> Value {
     Value::Struct { name: "ProcessResult".to_string(), fields: fields.into() }
 }
 
+pub(super) fn cli_args() -> Value {
+    let args = builtins::get_args();
+    let values: Vec<Value> = args.into_iter().map(|value| Value::Str(Arc::new(value))).collect();
+    Value::Array(Arc::new(values))
+}
+
 pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
     let result = match name {
         // Random functions
@@ -1635,10 +1641,7 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
                 )));
             }
 
-            let args = builtins::get_args();
-            let values: Vec<Value> =
-                args.into_iter().map(|value| Value::Str(Arc::new(value))).collect();
-            Value::Array(Arc::new(values))
+            cli_args()
         }
 
         "arg_parser" => {

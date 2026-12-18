@@ -257,6 +257,18 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
     // through unrelated handlers. Keep capability checks above and let the
     // normal dispatcher diagnose arity errors and unsupported overloads.
     let direct = match (canonical_name, arg_values.len()) {
+        ("args", 0) => Some(system::cli_args()),
+        ("read_file" | "read_file_sync", 1) => match &arg_values[0] {
+            Value::Str(path) => Some(filesystem::read_text_value(path)),
+            _ => None,
+        },
+        ("print", 1) => match &arg_values[0] {
+            Value::Str(text) => {
+                interp.write_output(text);
+                Some(Value::Null)
+            }
+            _ => None,
+        },
         ("trim", 1) | ("split" | "join", 2) => strings::handle(canonical_name, arg_values),
         ("len", 1) => strings::handle(canonical_name, arg_values)
             .or_else(|| collections::handle(interp, canonical_name, arg_values)),

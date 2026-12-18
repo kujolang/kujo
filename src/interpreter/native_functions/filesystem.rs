@@ -1196,6 +1196,13 @@ fn extract_zip_archive_with_limits(
     Ok(extracted_files)
 }
 
+pub(super) fn read_text_value(path: &str) -> Value {
+    match read_file_text(path) {
+        Ok(content) => Value::Str(Arc::new(content)),
+        Err(error) => Value::Error(error),
+    }
+}
+
 pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Option<Value> {
     let result = match name {
         // Async file operations - return Promises for true concurrency
@@ -1442,10 +1449,7 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
             }
 
             if let Some(Value::Str(path)) = arg_values.first() {
-                match read_file_text(path) {
-                    Ok(content) => Value::Str(Arc::new(content)),
-                    Err(error) => Value::Error(error),
-                }
+                read_text_value(path)
             } else {
                 Value::Error("read_file_sync requires a string path argument".to_string())
             }
