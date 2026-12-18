@@ -701,6 +701,7 @@ impl Ignore {
             precedence: [0; 8],
             offsets: [0; 8],
             basename_only: true,
+            covers_directories: self.inner.has_file_rules,
             len: 0,
             hidden: self.inner.opts.hidden,
         };
@@ -982,6 +983,7 @@ pub(crate) struct LinuxLeafRules<'a> {
     precedence: [u8; 8],
     offsets: [usize; 8],
     basename_only: bool,
+    covers_directories: bool,
     len: usize,
     hidden: bool,
 }
@@ -990,6 +992,8 @@ pub(crate) struct LinuxLeafRules<'a> {
 impl<'a> LinuxLeafRules<'a> {
     fn push(&mut self, precedence: u8, matcher: &'a Gitignore) -> Option<()> {
         if !matcher.has_file_rules() {
+            // A directory-only matcher is absent from the leaf plan.
+            self.covers_directories &= matcher.is_empty();
             return Some(());
         }
         if self.len == self.matchers.len() {
@@ -1023,10 +1027,18 @@ impl<'a> LinuxLeafRules<'a> {
         Some(self.hidden && hidden)
     }
 
-    pub(crate) fn skips(&self, path: &[u8], name: &[u8], hidden: bool) -> bool {
+    pub(crate) fn skips_directory(&self, path: &[u8], name: &[u8]) -> Option<bool> {
+        if !self.covers_directories {
+            return None;
+        }
+        Some(self.skips(path, name, name.starts_with(b"."), true))
+    }
+
+    pub(crate) fn skips(&self, path: &[u8], name: &[u8], hidden: bool, is_dir: bool) -> bool {
         for (i, matcher) in self.matchers[..self.len].iter().flatten().enumerate() {
-            let candidate = globset::Candidate::from_linux_leaf(&path[self.offsets[i]..], name);
-            let matched = matcher.matched_candidate(&candidate, false);
+            let relative = if self.basename_only { name } else { &path[self.offsets[i]..] };
+            let candidate = globset::Candidate::from_linux_leaf(relative, name);
+            let matched = matcher.matched_candidate(&candidate, is_dir);
             if !matched.is_none() {
                 return matched.is_ignore();
             }

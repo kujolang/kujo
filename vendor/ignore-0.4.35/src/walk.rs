@@ -2827,7 +2827,7 @@ impl<'s> Worker<'s> {
                 directory_prefix.extend_from_slice(name);
                 let path = Path::new(OsStr::from_bytes(directory_prefix));
                 let skipped = match leaf_rules {
-                    Some(rules) => rules.skips(directory_prefix, name, hidden),
+                    Some(rules) => rules.skips(directory_prefix, name, hidden, false),
                     None => ignore.skips_linux_leaf(path, hidden, &mut self.ignore_path),
                 };
                 directory_prefix.truncate(prefix_len);
@@ -2843,7 +2843,7 @@ impl<'s> Worker<'s> {
             }
         }
         self.visit_linux_owned_entry(
-            ignore, directory_prefix, depth, root_device, leaf_path, parent, basename, ty, ino, reuse,
+            ignore, directory_prefix, depth, root_device, leaf_path, parent, basename, ty, ino, reuse, leaf_rules,
         )
     }
 
@@ -2861,6 +2861,7 @@ impl<'s> Worker<'s> {
         ty: rustix::fs::FileType,
         ino: u64,
         reuse: bool,
+        leaf_rules: Option<&LinuxLeafRules<'_>>,
     ) -> WalkState {
         use rustix::fs::FileType;
         use std::os::unix::ffi::OsStringExt;
@@ -2879,6 +2880,18 @@ impl<'s> Worker<'s> {
         path.reserve(directory_prefix.len() + name.len());
         path.extend_from_slice(directory_prefix);
         path.extend_from_slice(name);
+        let mut checked_directory = false;
+        if ty == FileType::Directory {
+            if let Some(skip) = leaf_rules.and_then(|rules| rules.skips_directory(&path, name)) {
+                if skip {
+                    if path.capacity() <= 4096 && self.directory_paths.len() < 64 {
+                        self.directory_paths.push(PathBuf::from(std::ffi::OsString::from_vec(path)));
+                    }
+                    return WalkState::Continue;
+                }
+                checked_directory = true;
+            }
+        }
         let path = PathBuf::from(std::ffi::OsString::from_vec(path));
         let dent = if ty == FileType::Unknown {
             match DirEntryRaw::from_symlink(depth, &path) {
@@ -2890,7 +2903,7 @@ impl<'s> Worker<'s> {
         };
         let leaf = reuse.then_some(ReusableLeaf { path: leaf_path, parent, name: basename });
         self.generate_entry(
-            ignore, depth, root_device, dent, leaf,
+            ignore, depth, root_device, dent, leaf, checked_directory,
             Some(LinuxEntryOrigin { parent, basename }),
         )
     }
@@ -2963,7 +2976,7 @@ impl<'s> Worker<'s> {
     ) -> WalkState {
         match DirEntryRaw::from_entry(depth, &fs_dent) {
             Ok(dent) => self.generate_entry(
-                ig, depth, root_device, dent, None,
+                ig, depth, root_device, dent, None, false,
                 #[cfg(target_os = "linux")]
                 None,
             ),
@@ -2978,6 +2991,7 @@ impl<'s> Worker<'s> {
         root_device: Option<u64>,
         raw: DirEntryRaw,
         reusable_leaf: Option<ReusableLeaf<'_>>,
+        checked_directory: bool,
         #[cfg(target_os = "linux")] origin: Option<LinuxEntryOrigin<'_>>,
     ) -> WalkState {
         let is_symlink = raw.ty.is_symlink();
@@ -3011,7 +3025,7 @@ impl<'s> Worker<'s> {
         }
         // N.B. See analogous call in the single-threaded implementation about
         // why it's important for this to come before the checks below.
-        if should_skip_entry(ig, &dent, &mut self.ignore_path) {
+        if !checked_directory && should_skip_entry(ig, &dent, &mut self.ignore_path) {
             if let Some(leaf) = reusable_leaf {
                 *leaf.path = dent.into_path();
             }

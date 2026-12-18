@@ -1525,3 +1525,37 @@ fn wildcard_dispatch_preserves_mixed_path_and_basename_matches() {
         }
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn prepared_directory_rules_preserve_precedence_and_directory_only_scopes() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::create_dir(root.join(".git")).unwrap();
+    fs::write(root.join(".gitignore"), "/tree/drop/\ncache*/\n!cache-safe/\n*.tmp\n").unwrap();
+    fs::write(root.join(".fdignore"), "!cache-allowed/\n*.bak\n").unwrap();
+    for dir in ["tree/drop", "tree/pass", "cache-allowed", "cache-safe", "cache-x", "sub/drop"] {
+        fs::create_dir_all(root.join(dir)).unwrap();
+        for name in ["visible", "bad.tmp", "bad.bak"] {
+            fs::write(root.join(dir).join(name), []).unwrap();
+        }
+    }
+    fs::write(root.join("sub/.ignore"), "drop/\n").unwrap();
+    fs::write(root.join("tree/cache-file"), []).unwrap();
+    for jobs in ["1", "8"] {
+        let out = invoke(env!("CARGO_BIN_EXE_kujo"), root, &["-j", jobs, "-0", "-t", "f"]);
+        assert!(out.status.success(), "{:?}", out.stderr);
+        let text = String::from_utf8(out.stdout).unwrap();
+        let mut names = text.split_terminator('\0').collect::<Vec<_>>();
+        names.sort_unstable();
+        assert_eq!(
+            names,
+            [
+                "./cache-allowed/visible",
+                "./cache-safe/visible",
+                "./tree/cache-file",
+                "./tree/pass/visible"
+            ]
+        );
+    }
+}

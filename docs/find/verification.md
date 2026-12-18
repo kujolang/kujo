@@ -3051,3 +3051,15 @@ candidate set, preserve original order and verify each selected rule
 with the existing matcher. Test collisions, empty inputs, parent scope
 restriction and overlapping rules. Compare ordinary binaries to
 39f2641a with the unchanged gate.
+
+### Prepared directory rules v1
+
+39f2641a lost integrated Kubernetes default on all five hosts for warm
+one-worker and cold eight-worker traversal. Short wildcard dispatch cut
+the warm serial time from 55.164 to 53.681 ms against 51.731 for Blood.
+Extend that candidate by using the prepared precedence and path offsets
+for known child directories when the list includes every applicable
+matcher. Preserve the full path for directory-only scopes, unknown types,
+followed links and debug tracing. Check anchored and nested directory
+rules, negation, cross-category precedence and regular files with similar
+names. Compare to the same 39f2641a control.
