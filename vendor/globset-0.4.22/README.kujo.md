@@ -34,3 +34,7 @@ with a positive ASCII class, followed by literals, additional such classes
 and at most one star. A byte mask per fixed position checks the two sides
 without backtracking. Singleton dots and underscores are permitted inside
 classes. Other unsupported classes keep the regex path.
+
+The Linux leaf constructor takes a relative candidate and its known
+final component from the directory record. It preserves the existing
+extension rules and avoids scanning for the last separator again.

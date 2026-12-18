@@ -1318,3 +1318,43 @@ fn streamed_markers_preserve_ambiguous_names_and_nested_negation() {
         assert_eq!(names, ["./mixed/keep.skip", "./plain/keep.skip", "./unicode/keep.skip"]);
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn streamed_leaf_offsets_agree_with_full_paths_in_nested_scopes() {
+    use std::os::unix::ffi::OsStrExt;
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::create_dir_all(root.join("project/lib/nested")).unwrap();
+    fs::create_dir_all(root.join("project/library")).unwrap();
+    fs::write(root.join("project/.ignore"), "/lib/*.tmp\n/library/drop.rs\n").unwrap();
+    fs::write(root.join("project/lib/.fdignore"), "!/keep.tmp\n/nested/drop.rs\n").unwrap();
+    for dir in ["lib", "lib/nested", "library"] {
+        for file in ["drop.rs", "keep.tmp", "other.tmp", "é.rs"] {
+            fs::write(root.join("project").join(dir).join(file), []).unwrap();
+        }
+        let raw = std::ffi::OsStr::from_bytes(b"\xff.tmp");
+        fs::write(root.join("project").join(dir).join(raw), []).unwrap();
+    }
+    let absolute = root.join("project");
+    for base in ["project", "./project", absolute.to_str().unwrap()] {
+        let list = |threads, full| {
+            let mut args = vec!["-j", threads, "-0", "-t", "f"];
+            if full {
+                args.push("--show-errors");
+            }
+            args.extend(["", base]);
+            let out = invoke(env!("CARGO_BIN_EXE_kujo"), root, &args);
+            assert!(out.status.success(), "{:?}", out.stderr);
+            let mut records = out.stdout.split(|&b| b == 0).map(<[u8]>::to_vec).collect::<Vec<_>>();
+            assert_eq!(records.pop(), Some(vec![]));
+            records.sort_unstable();
+            records
+        };
+        let expected = list("1", true);
+        assert_eq!(expected.len(), 11);
+        for threads in ["1", "8"] {
+            assert_eq!(list(threads, false), expected);
+        }
+    }
+}
