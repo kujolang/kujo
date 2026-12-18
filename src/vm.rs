@@ -26,7 +26,6 @@ use std::sync::{Arc, Mutex};
 /// JIT compilation threshold for functions
 /// A function will be JIT-compiled after being called this many times
 const JIT_FUNCTION_THRESHOLD: usize = 100;
-const DENSE_INT_DICT_MIN_CAPACITY: usize = 131072;
 static HTTP_HANDLER_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
 /// Stable identifier for a suspendable VM execution context.
@@ -2430,9 +2429,9 @@ impl VM {
     }
 
     fn dense_int_dict_int_with_len(len: usize) -> Vec<Option<i64>> {
-        let mut values = Vec::with_capacity(len.max(DENSE_INT_DICT_MIN_CAPACITY));
-        values.resize(len, None);
-        values
+        // The first null value does not predict a large dense dictionary.
+        // Subsequent contiguous writes use amortized Vec growth.
+        vec![None; len]
     }
 
     /// Execute bytecode cooperatively until completion or Await suspension.
@@ -3826,26 +3825,7 @@ impl VM {
                     let left = self.stack.pop().ok_or("Stack underflow")?;
                     let result = match (left, right) {
                         (Value::Str(mut left_str), Value::Str(right_str)) => {
-                            // ALWAYS use make_mut to get mutable access (clones if shared)
-                            // This handles shadowing where old Arc is about to be dropped anyway
-                            let result_str = Arc::make_mut(&mut left_str);
-                            let needed = right_str.len();
-                            let current_len = result_str.len();
-                            let available = result_str.capacity() - current_len;
-
-                            if available < needed {
-                                // Aggressive growth for loop patterns: assume many more concatenations
-                                // Python's string concat is fast because it opportunistically reuses buffers
-                                let new_capacity = if current_len < 1000 {
-                                    // Small strings: grow exponentially
-                                    (result_str.capacity() * 2).max(current_len + needed * 50)
-                                } else {
-                                    // Large strings: grow by at least 50% or needed * 10
-                                    result_str.capacity() + result_str.capacity() / 2 + needed * 10
-                                };
-                                result_str.reserve(new_capacity - result_str.capacity());
-                            }
-                            result_str.push_str(right_str.as_ref());
+                            Self::append_text(&mut left_str, &right_str);
                             Ok(Value::Str(left_str))
                         }
                         (left_val, right_val) => self.binary_op(&left_val, "+", &right_val),
@@ -3866,16 +3846,7 @@ impl VM {
                                 Ok(())
                             }
                             (Value::Str(left), Value::Str(right)) => {
-                                let left_str = Arc::make_mut(left);
-                                let needed = right.len();
-                                let available = left_str.capacity() - left_str.len();
-
-                                if available < needed {
-                                    // Aggressive pre-allocation for repeated concatenation
-                                    let reserve_amount = (needed * 1000).max(left_str.capacity());
-                                    left_str.reserve(reserve_amount);
-                                }
-                                left_str.push_str(right.as_ref());
+                                Self::append_text(left, right);
                                 Ok(())
                             }
                             _ => Err("Type mismatch in AddInPlace".to_string()),
@@ -10208,6 +10179,19 @@ impl VM {
         Some(self.call_function_from_jit(method_value, vec![value.clone()]))
     }
 
+    /// A shared prefix needs a copy. Size that copy once for the actual
+    /// result. Unique strings use String's ordinary amortized growth.
+    pub(crate) fn append_text(prefix: &mut Arc<String>, suffix: &str) {
+        if let Some(text) = Arc::get_mut(prefix) {
+            text.push_str(suffix);
+        } else {
+            let mut text = String::with_capacity(prefix.len() + suffix.len());
+            text.push_str(prefix);
+            text.push_str(suffix);
+            *prefix = Arc::new(text);
+        }
+    }
+
     fn append_constant_local(
         &mut self,
         slot: usize,
@@ -10223,11 +10207,7 @@ impl VM {
             .ok_or_else(|| format!("Invalid local slot: {slot}"))?;
         let left = match target {
             Value::Str(text) => {
-                let text = Arc::make_mut(text);
-                if text.capacity() - text.len() < suffix.len() {
-                    text.reserve(suffix.len().saturating_mul(1000).max(text.capacity()));
-                }
-                text.push_str(suffix);
+                Self::append_text(text, suffix);
                 return Ok(());
             }
             value @ Value::Struct { .. } => value.clone(),
@@ -10285,8 +10265,7 @@ impl VM {
             },
             (Value::Str(a), Value::Str(b)) if op == "+" => {
                 let mut result = a.clone();
-                let result_str = Arc::make_mut(&mut result);
-                result_str.push_str(b.as_ref());
+                Self::append_text(&mut result, b);
                 Ok(Value::Str(result))
             }
             _ => Err(Self::invalid_binary_operation(op, left, right)),
@@ -11017,6 +10996,32 @@ mod tests {
         // lifecycle contracts; await here must finish before returning a value.
         vm.cooperative_suspend_enabled = false;
         vm.execute(chunk)
+    }
+
+    #[test]
+    fn singleton_dictionary_and_shared_string_reserve_for_actual_payloads() {
+        let mut map = Value::Dict(Arc::new(DictMap::default()));
+        VM::set_indexed_value(&mut map, Value::Int(0), Value::Null).unwrap();
+        let Value::DenseIntDictInt(values) = &map else { panic!("expected dense storage") };
+        assert_eq!(values.as_slice(), &[None]);
+        assert!(values.capacity() <= 8);
+        let snapshot = map.clone();
+        for i in 1..1024 {
+            VM::set_indexed_value(&mut map, Value::Int(i), Value::Int(i)).unwrap();
+        }
+        assert!(matches!(VM::get_indexed_value(&map, &Value::Int(1023)), Ok(Value::Int(1023))));
+        assert!(VM::get_indexed_value(&snapshot, &Value::Int(1)).is_err());
+
+        let original = Arc::new("α".repeat(2048));
+        let mut text = original.clone();
+        VM::append_text(&mut text, &original);
+        assert_eq!(text.as_str(), "α".repeat(4096));
+        assert!(text.capacity() <= 2 * text.len());
+        let suffix = "β".repeat(8192);
+        VM::append_text(&mut text, &suffix);
+        assert!(text.ends_with(&suffix));
+        assert!(text.capacity() <= 2 * text.len());
+        assert_eq!(original.as_str(), "α".repeat(2048));
     }
 
     #[test]

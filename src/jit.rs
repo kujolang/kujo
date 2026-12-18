@@ -28,7 +28,6 @@ use std::hash::{Hash, Hasher};
 
 /// JIT compilation threshold - number of executions before compiling
 const JIT_THRESHOLD: usize = 100;
-const DENSE_INT_DICT_MIN_CAPACITY: usize = 131072;
 
 /// Guard failure threshold - recompile if guard failures exceed this percentage
 #[allow(dead_code)] // Used in Phase 4D guard validation logic
@@ -39,15 +38,11 @@ const GUARD_FAILURE_THRESHOLD: f64 = 0.10; // 10%
 const MIN_TYPE_SAMPLES: usize = 50;
 
 fn dense_int_dict_int_with_len(len: usize) -> Vec<Option<i64>> {
-    let mut values = Vec::with_capacity(len.max(DENSE_INT_DICT_MIN_CAPACITY));
-    values.resize(len, None);
-    values
+    vec![None; len]
 }
 
 fn dense_int_dict_int_full_with_len(len: usize) -> Vec<i64> {
-    let mut values = Vec::with_capacity(len.max(DENSE_INT_DICT_MIN_CAPACITY));
-    values.resize(len, 0);
-    values
+    vec![0; len]
 }
 
 #[inline]
@@ -2655,12 +2650,7 @@ pub unsafe extern "C" fn jit_append_local(
     let value = jit_append_target(ctx, location, target, kind);
     let left = match value {
         Ok(Value::Str(value)) => {
-            let value = Arc::make_mut(value);
-            let needed = text.len();
-            if value.capacity() - value.len() < needed {
-                value.reserve(needed.saturating_mul(1000).max(value.capacity()));
-            }
-            value.push_str(text);
+            VM::append_text(value, text);
             return 0;
         }
         Ok(value @ Value::Struct { .. }) => {
@@ -3079,14 +3069,7 @@ pub unsafe extern "C" fn jit_append_const_string_in_place(
 
     match target {
         Value::Str(left) => {
-            let left_str = Arc::make_mut(left);
-            let needed = append_str.len();
-            let available = left_str.capacity() - left_str.len();
-            if available < needed {
-                let reserve_amount = (needed * 1000).max(left_str.capacity());
-                left_str.reserve(reserve_amount);
-            }
-            left_str.push_str(append_str);
+            VM::append_text(left, append_str);
             1
         }
         _ => 0,
@@ -3139,14 +3122,7 @@ pub unsafe extern "C" fn jit_append_const_char_in_place(
 
     match target {
         Value::Str(left) => {
-            let left_str = Arc::make_mut(left);
-            let needed = chr.len_utf8();
-            let available = left_str.capacity() - left_str.len();
-            if available < needed {
-                let reserve_amount = (needed * 1000).max(left_str.capacity());
-                left_str.reserve(reserve_amount);
-            }
-            left_str.push(chr);
+            Arc::make_mut(left).push(chr);
             1
         }
         _ => 0,
@@ -17498,5 +17474,16 @@ mod tests {
 
         println!("\n🎉 All Phase 4A-4D infrastructure validated!");
         println!("Phase 4E: Ready for performance validation and advanced optimizations");
+    }
+}
+
+#[cfg(test)]
+mod capacity_tests {
+    use super::*;
+    #[test]
+    fn dense_dictionary_reservations_follow_payload_size() {
+        assert!(dense_int_dict_int_with_len(1).capacity() <= 8);
+        assert!(dense_int_dict_int_full_with_len(0).capacity() <= 8);
+        assert_eq!(dense_int_dict_int_with_len(4096), vec![None; 4096]);
     }
 }
