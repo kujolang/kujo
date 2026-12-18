@@ -317,6 +317,30 @@ fn lower(c: &BytecodeChunk, slots: &[usize]) -> Vec<Quick> {
     quick
 }
 
+// Retain all original entry points for branches into a lowered sequence.
+// A trim followed by an empty check can branch from the borrowed slice.
+#[inline]
+fn store_trimmed<'a>(
+    quick: &[Quick],
+    code: &[OpCode],
+    ip: &mut usize,
+    locals: &mut [Slot<'a>],
+    stack: &mut Vec<Slot<'a>>,
+    dest: usize,
+    text: &'a str,
+) -> Option<()> {
+    let value = trim_field(text);
+    *locals.get_mut(dest)? = Slot::Text(value);
+    if let Some(&Quick::EmptyTest(s, eq)) = quick.get(*ip) {
+        if s == dest {
+            *ip += 3;
+            branch(code, ip, stack, value.is_empty() == eq);
+        }
+    }
+    Some(())
+}
+
+#[inline]
 fn branch(code: &[OpCode], ip: &mut usize, stack: &mut Vec<Slot<'_>>, yes: bool) {
     if let Some([OpCode::JumpIfFalse(end), OpCode::Pop, ..]) = code.get(*ip..) {
         if matches!(code.get(*end), Some(OpCode::Pop)) {
@@ -567,6 +591,20 @@ impl<'a> Plan<'a> {
                     if let Some(item) = parts[lo..hi].get(usize::try_from(i).ok()?) {
                         *locals.get_mut(d)? = Slot::Text(item.0);
                         ip += 4;
+                        if let Some(&Quick::Trim(src, dest)) = self.quick.get(ip) {
+                            if src == d {
+                                ip += 5;
+                                store_trimmed(
+                                    &self.quick,
+                                    code,
+                                    &mut ip,
+                                    locals,
+                                    stack,
+                                    dest,
+                                    item.0,
+                                )?;
+                            }
+                        }
                     } else {
                         ip = end;
                     }
@@ -576,18 +614,29 @@ impl<'a> Plan<'a> {
                     let Slot::Int(v) = locals.get_mut(s)? else { return None };
                     *v = v.checked_add(n)?;
                     ip += 4;
+                    if let Some(JumpBack(target) | Jump(target)) = code.get(ip) {
+                        ip = *target;
+                    }
                     continue;
                 }
                 Quick::Trim(s, d) => {
                     let Slot::Text(t) = *locals.get(s)? else { return None };
-                    *locals.get_mut(d)? = Slot::Text(trim_field(t));
                     ip += 4;
+                    store_trimmed(&self.quick, code, &mut ip, locals, stack, d, t)?;
                     continue;
                 }
                 Quick::TrimAt(s, k, d) => {
                     let Slot::Parts(lo, hi) = *locals.get(s)? else { return None };
-                    *locals.get_mut(d)? = Slot::Text(trim_field(parts[lo..hi].get(k)?.0));
                     ip += 6;
+                    store_trimmed(
+                        &self.quick,
+                        code,
+                        &mut ip,
+                        locals,
+                        stack,
+                        d,
+                        parts[lo..hi].get(k)?.0,
+                    )?;
                     continue;
                 }
                 Quick::LengthTest(s, n, eq) => {
