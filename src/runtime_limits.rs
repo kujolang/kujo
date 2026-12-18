@@ -59,6 +59,18 @@ pub(crate) fn read_regular_file_bounded(
     read_with_hint(file, limit, (metadata.len() as usize).min(MAX_FILE_IO_BYTES))
 }
 
+/// Validate large buffers in blocks without copying the allocation.
+/// The public file reader reports a single error for any invalid UTF-8.
+pub(crate) fn validated_text(bytes: Vec<u8>) -> Option<String> {
+    if bytes.len() < 4096 {
+        return String::from_utf8(bytes).ok();
+    }
+    simdutf8::basic::from_utf8(&bytes).ok()?;
+    // SAFETY: the validator just accepted the complete slice. The owned
+    // buffer has not been modified or exposed to any other writer.
+    Some(unsafe { String::from_utf8_unchecked(bytes) })
+}
+
 pub(crate) fn read_bounded(
     reader: impl std::io::Read,
     limit: usize,
@@ -133,6 +145,22 @@ mod tests {
 #[cfg(test)]
 mod read_hint_tests {
     use super::*;
+
+    #[test]
+    fn direct_decode_large_utf8_matches_standard_validation() {
+        for size in [0, 4095, 4096, 4097, 8191, 65536] {
+            let mut bytes = vec![b'a'; size];
+            bytes.extend_from_slice("é猫🌱".as_bytes());
+            assert_eq!(validated_text(bytes.clone()), String::from_utf8(bytes.clone()).ok());
+            for i in [0, size / 2, size, bytes.len() - 1] {
+                let mut bad = bytes.clone();
+                bad[i] = 0xff;
+                assert!(validated_text(bad).is_none());
+            }
+            bytes.pop();
+            assert!(validated_text(bytes).is_none());
+        }
+    }
 
     #[test]
     fn direct_decode_read_hint_never_replaces_size_check() {

@@ -161,7 +161,7 @@ fn evaluate<'a, const JSON: bool>(
     }
     if JSON {
         plan.json.push(b']');
-        String::from_utf8(plan.json).ok()
+        runtime_limits::validated_text(plan.json)
     } else {
         None
     }
@@ -516,12 +516,20 @@ impl<'a> Plan<'a> {
                     };
                     let lo = parts.len();
                     if let [byte] = delimiter.as_bytes() {
-                        for field in t.split(char::from(*byte)) {
-                            if parts.len() >= 4096 {
+                        // A single-byte UTF-8 delimiter is ASCII. Byte search
+                        // therefore always lands at a valid character boundary.
+                        let mut start = 0;
+                        for end in memchr::memchr_iter(*byte, t.as_bytes()) {
+                            if parts.len() >= 4095 {
                                 return None;
                             }
-                            parts.push((field, t, delimiter.as_str()));
+                            parts.push((&t[start..end], t, delimiter.as_str()));
+                            start = end + 1;
                         }
+                        if parts.len() >= 4096 {
+                            return None;
+                        }
+                        parts.push((&t[start..], t, delimiter.as_str()));
                     } else {
                         for field in t.split(delimiter.as_str()) {
                             if parts.len() >= 4096 {
