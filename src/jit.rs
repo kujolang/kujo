@@ -3,6 +3,8 @@
 // JIT Compilation module for Kujo bytecode using Cranelift.
 // Provides just-in-time compilation of hot bytecode functions to native machine code.
 
+mod integer_analysis;
+
 use crate::benchmarks::profiler::runtime::{self as measurement, Metric};
 use crate::bytecode::{BytecodeBindingKind, BytecodeChunk, Constant, OpCode};
 use crate::interpreter::{
@@ -5492,6 +5494,7 @@ struct BytecodeTranslator {
     /// Whole-function stores whose peeked operand is immediately discarded.
     /// The operand can transfer its root to SSA without creating a second owner.
     discarded_local_store_pcs: HashSet<usize>,
+    integer_sites: Vec<bool>,
     scalar_return_func: Option<FuncRef>,
     scalar_kind_func: Option<FuncRef>,
     owned_truth_func: Option<FuncRef>,
@@ -5691,6 +5694,7 @@ impl BytecodeTranslator {
             value_stack: Vec::new(),
             scalar_kinds: HashMap::new(),
             discarded_local_store_pcs: HashSet::new(),
+            integer_sites: Vec::new(),
             scalar_return_func: None,
             scalar_kind_func: None,
             owned_truth_func: None,
@@ -6987,6 +6991,7 @@ impl BytecodeTranslator {
         if self.guard_loop_callback(builder, pc, instruction)? {
             return Ok(true);
         }
+        let integer = self.integer_sites.get(pc).copied().unwrap_or(false);
         // Returns Ok(true) if this instruction terminates the block
 
         match instruction {
@@ -7001,9 +7006,15 @@ impl BytecodeTranslator {
                     OpCode::Div => 3,
                     _ => 4,
                 };
-                let owned_merge = self.begin_owned_operation(builder, operation, left, right);
-                let merge = self.begin_float_operation(builder, operation, left, right)?;
-                self.guard_scalar_types(builder, operation, left, right)?;
+                // Both paths share the checked integer instructions and error exits.
+                let merges = if integer {
+                    None
+                } else {
+                    let owned = self.begin_owned_operation(builder, operation, left, right);
+                    let float = self.begin_float_operation(builder, operation, left, right)?;
+                    self.guard_scalar_types(builder, operation, left, right)?;
+                    Some((owned, float))
+                };
                 let result = match instruction {
                     OpCode::Add | OpCode::Sub | OpCode::Mul => {
                         let (result, overflow, operation) = match instruction {
@@ -7044,10 +7055,14 @@ impl BytecodeTranslator {
                         }
                     }
                 };
-                self.finish_float_operation(builder, merge, result, 0);
-                self.finish_owned_operation(builder, owned_merge)?;
-                self.release_operand(builder, left);
-                self.release_operand(builder, right);
+                if let Some((owned, float)) = merges {
+                    self.finish_float_operation(builder, float, result, 0);
+                    self.finish_owned_operation(builder, owned)?;
+                    self.release_operand(builder, left);
+                    self.release_operand(builder, right);
+                } else {
+                    self.push_value(result);
+                }
             }
             OpCode::Negate => {
                 let value = self.pop_value()?;
@@ -7064,6 +7079,30 @@ impl BytecodeTranslator {
             }
 
             // Comparison operations
+            OpCode::Equal
+            | OpCode::NotEqual
+            | OpCode::LessThan
+            | OpCode::GreaterThan
+            | OpCode::LessEqual
+            | OpCode::GreaterEqual
+                if integer =>
+            {
+                let right = self.pop_value()?;
+                let left = self.pop_value()?;
+                let relation = match instruction {
+                    OpCode::Equal => IntCC::Equal,
+                    OpCode::NotEqual => IntCC::NotEqual,
+                    OpCode::LessThan => IntCC::SignedLessThan,
+                    OpCode::GreaterThan => IntCC::SignedGreaterThan,
+                    OpCode::LessEqual => IntCC::SignedLessThanOrEqual,
+                    _ => IntCC::SignedGreaterThanOrEqual,
+                };
+                let bit = builder.ins().icmp(relation, left, right);
+                let result = builder.ins().uextend(types::I64, bit);
+                let kind = builder.ins().iconst(types::I64, crate::native_scalar::BOOLEAN);
+                self.scalar_kinds.insert(result, kind);
+                self.push_value(result);
+            }
             OpCode::Equal => {
                 let b = self.pop_value()?;
                 let a = self.pop_value()?;
@@ -7210,7 +7249,9 @@ impl BytecodeTranslator {
             // Stack operations
             OpCode::Pop => {
                 let value = self.pop_value()?;
-                self.release_operand(builder, value);
+                if !integer {
+                    self.release_operand(builder, value);
+                }
             }
 
             OpCode::Swap => {
@@ -8731,6 +8772,13 @@ impl BytecodeTranslator {
                     if self.use_local_slots {
                         if let Some(&variable) = self.local_variables.get(name) {
                             let value = builder.use_var(variable);
+                            if integer {
+                                // Give this use its own SSA identity. A kind associated
+                                // with another use need not dominate this block.
+                                let payload = builder.ins().iadd_imm(value, 0);
+                                self.push_value(payload);
+                                return Ok(false);
+                            }
                             let kind = builder.use_var(Variable::new(variable.index() + 1));
                             self.scalar_kinds.insert(value, kind);
                             let value = self.duplicate_operand(builder, value);
@@ -8860,7 +8908,14 @@ impl BytecodeTranslator {
                     if self.use_local_slots {
                         if let Some(&variable) = self.local_variables.get(name) {
                             self.dirty_local_names.insert(name.clone());
-                            if self.tracks_function_depth
+                            if integer {
+                                // Neither old nor new value owns a root. Keep the
+                                // original operand in place for assignment expressions.
+                                let kind =
+                                    builder.ins().iconst(types::I64, crate::native_scalar::INTEGER);
+                                builder.def_var(variable, value);
+                                builder.def_var(Variable::new(variable.index() + 1), kind);
+                            } else if self.tracks_function_depth
                                 && self.discarded_local_store_pcs.contains(&pc)
                             {
                                 // Load/Dup already gave this operand its own root.
@@ -12061,6 +12116,13 @@ impl JitCompiler {
             translator.initialize_indexed_read_caches(&mut builder, &chunk.instructions);
 
             let has_loop = chunk.call_metadata().has_loop;
+            if has_loop {
+                translator.integer_sites = integer_analysis::analyze(chunk).unwrap_or_default();
+                if std::env::var_os("DEBUG_JIT").is_some() {
+                    let count = translator.integer_sites.iter().filter(|&&site| site).count();
+                    eprintln!("JIT: '{name}' proven integer sites: {count}");
+                }
+            }
             // Initialize parameter slots with values from the func_locals HashMap
             // This copies parameter values from the HashMap into fast stack slots
             // at function entry, enabling fast access during function execution
