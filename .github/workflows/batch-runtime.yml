@@ -22,6 +22,7 @@ jobs:
       - name: Exercise runtime contracts
         if: matrix.task == 'test'
         run: |
+          cargo test --locked -p regex-syntax -p web_atoms --lib
           cargo test --locked --bin kujo -- plain_script_matches_clap
           cargo test --locked --test cli_contracts -- cli_run_ higher_order_callbacks
           cargo test --locked --lib -- lexer::tests builtins::tests::test_format_date packed_integer_sort map_bridge direct_decode module_helpers_keep
