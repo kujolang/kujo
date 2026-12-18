@@ -1483,8 +1483,6 @@ fn run_script(args: RunCommandArgs) {
 
     if !interpreter {
         // Use bytecode compiler and VM
-        use std::sync::{Arc, Mutex};
-
         let mut compiler = compiler::Compiler::new();
         let compile_started = benchmarks::profiler::runtime::clock();
         let compile_result = compiler.compile(&stmts);
@@ -1499,7 +1497,7 @@ fn run_script(args: RunCommandArgs) {
                 // async executor. Preserve the panic boundary and diagnostics.
                 let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
                     let setup_started = benchmarks::profiler::runtime::clock();
-                    let mut vm = vm::VM::new();
+                    let mut vm = vm::VM::new_for_script();
                     vm.disposable_cli = true;
                     for search_path in module::entry_script_search_paths(&file) {
                         vm.add_module_search_path(search_path);
@@ -1516,21 +1514,6 @@ fn run_script(args: RunCommandArgs) {
                     }
                     vm.set_capability_policy(capability_policy.clone());
 
-                    // Set up global environment with built-in functions
-                    // Native functions resolve lazily in the VM; only constants need
-                    // concrete global bindings at startup.
-                    let env = Arc::new(Mutex::new(interpreter::Environment::new()));
-
-                    {
-                        let mut env_lock = env.lock().unwrap();
-                        // Register constant globals that are not callable native functions.
-                        for (name, value) in crate::builtins::get_builtins() {
-                            env_lock.set(name, value);
-                        }
-                        env_lock.set("null".to_string(), interpreter::Value::Null);
-                    }
-
-                    vm.set_globals(env);
                     benchmarks::profiler::runtime::elapsed(
                         benchmarks::profiler::runtime::Metric::VmSetupWallNs,
                         setup_started,

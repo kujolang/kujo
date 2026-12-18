@@ -48,15 +48,16 @@ fn lock_seeded_rng() -> std::sync::MutexGuard<'static, Option<StdRng>> {
     SEEDED_RNG.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// Returns a HashMap of all built-in functions
+pub(crate) fn math_constants() -> [(String, Value); 2] {
+    [
+        ("PI".to_string(), Value::Float(std::f64::consts::PI)),
+        ("E".to_string(), Value::Float(std::f64::consts::E)),
+    ]
+}
+
+/// Return the math constants for callers that need a standalone map.
 pub fn get_builtins() -> HashMap<String, Value> {
-    let mut builtins = HashMap::new();
-
-    // Math constants
-    builtins.insert("PI".to_string(), Value::Float(std::f64::consts::PI));
-    builtins.insert("E".to_string(), Value::Float(std::f64::consts::E));
-
-    builtins
+    HashMap::from(math_constants())
 }
 
 /// Math functions

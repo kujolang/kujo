@@ -645,6 +645,22 @@ impl VM {
         Self::with_interpreter(Interpreter::new_for_vm())
     }
 
+    /// Start a script with constants in the VM's original global scope.
+    /// Native functions resolve lazily. Embedded VMs still start empty.
+    pub fn new_for_script() -> Self {
+        let mut vm = Self::new();
+        let globals = Arc::get_mut(&mut vm.globals)
+            .expect("fresh VM owns its globals")
+            .get_mut()
+            .expect("fresh globals are unpoisoned");
+        for (name, value) in crate::builtins::math_constants() {
+            globals.set(name, value);
+        }
+        globals.set("null".to_string(), Value::Null);
+        vm.interpreter.set_env(Arc::clone(&vm.globals));
+        vm
+    }
+
     fn with_interpreter(interpreter: Interpreter) -> Self {
         let vm = Self {
             disposable_cli: false,
@@ -10602,6 +10618,22 @@ mod tests {
     use crate::parser::Parser;
     use std::thread;
     use std::time::Duration;
+
+    #[test]
+    fn script_globals_match_the_interpreter_and_stay_local() {
+        let vm = VM::new_for_script();
+        let globals = vm.globals.lock().unwrap();
+        for scope in [&*globals, &vm.interpreter.env] {
+            assert!(matches!(scope.get("PI"), Some(Value::Float(x)) if x == std::f64::consts::PI));
+            assert!(matches!(scope.get("E"), Some(Value::Float(x)) if x == std::f64::consts::E));
+            assert!(matches!(scope.get("null"), Some(Value::Null)));
+        }
+        let embedded = VM::new();
+        let empty = embedded.globals.lock().unwrap();
+        for name in ["PI", "E", "null"] {
+            assert!(empty.get(name).is_none());
+        }
+    }
 
     #[cfg(feature = "runtime-jit")]
     #[test]
