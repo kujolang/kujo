@@ -1532,8 +1532,10 @@ pub trait ParallelVisitor: Send {
     /// once for every directory entry visited by traversal.
     fn visit(&mut self, entry: Result<DirEntry, Error>) -> WalkState;
 
-    /// Inspect names and types before publishing the children of a buffered
-    /// root. Streaming walks never need to buffer entries for this hint.
+    /// Opt into a bounded preview when the root has no directory rules.
+    fn preview_streaming_root(&self) -> bool { false }
+
+    /// Inspect names and types before publishing the children of a root.
     fn buffered_root(&mut self, _entries: &mut dyn Iterator<Item = (&OsStr, FileType)>) {}
 
     /// Optionally take over a no-follow directory immediately below a root.
@@ -2118,14 +2120,33 @@ impl<'s> Worker<'s> {
             return WalkState::Skip;
         }
 
-        let entries = match readdir {
+        let mut entries = match readdir {
             Some(Ok(entries)) => entries,
             Some(Err(err)) => return self.visitor.visit(Err(err)),
             None => return WalkState::Skip,
         };
 
+        // Reuse the live root iterator for scheduling. The preview owns
+        // exactly the entries removed from it, including type errors.
+        let mut preview = Vec::new();
         if depth == 0 {
-            if let DirectoryEntries::Buffered(ref children) = entries {
+            let children = match &mut entries {
+                DirectoryEntries::Buffered(children) => children,
+                DirectoryEntries::Streaming { directory, entries } => {
+                    if self.visitor.preview_streaming_root() {
+                        for entry in entries.by_ref().take(64) {
+                            match entry {
+                                Ok(entry) => preview.push(DirEntryRaw::from_entry(1, &entry)),
+                                Err(err) => errors.push(
+                                    Error::from(err).with_path(&*directory).with_depth(1),
+                                ),
+                            }
+                        }
+                    }
+                    &mut preview
+                }
+            };
+            if !children.is_empty() {
                 self.visitor.buffered_root(&mut children.iter().filter_map(|entry| {
                     entry.as_ref().ok().map(|e| (e.file_name(), e.file_type()))
                 }));
@@ -2146,6 +2167,11 @@ impl<'s> Worker<'s> {
         };
         match entries {
             DirectoryEntries::Streaming { directory, entries } => {
+                for entry in preview {
+                    if submit(entry) {
+                        return WalkState::Quit;
+                    }
+                }
                 // Publish children while the directory is still being read.
                 for entry in entries {
                     match entry {

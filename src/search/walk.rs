@@ -334,11 +334,7 @@ where
         }
     }
     #[cfg(target_os = "linux")]
-    let split = std::sync::atomic::AtomicBool::new(
-        split_directories
-            && !(options.ignore && (options.ignore_dot || options.ignore_vcs))
-            && super::raw_walk::wide_root(&roots[0], threads, options.hidden),
-    );
+    let split = std::sync::atomic::AtomicBool::new(false);
     let mut visitors = TreeVisitors(|| TreeVisitor {
         callback: make_visitor(),
         stopped: &should_stop,
@@ -391,6 +387,11 @@ where
             }
         }
         file.map_or(WalkState::Continue, |file| (self.callback)(Ok(TreeTask::File(file))))
+    }
+
+    #[cfg(target_os = "linux")]
+    fn preview_streaming_root(&self) -> bool {
+        self.policy.is_some()
     }
 
     #[cfg(target_os = "linux")]
@@ -450,6 +451,8 @@ mod tests {
             (false, 0, (8, 0)),
             (true, 0, (8, 0)),
             (true, 12, (0, 20)),
+            (false, 12, (0, 20)),
+            (false, 96, (0, 104)),
         ] {
             let options = WalkOptions {
                 ignore_parent: false,
@@ -463,6 +466,34 @@ mod tests {
             let trees = AtomicUsize::new(0);
             let files = AtomicUsize::new(0);
             walk_parallel(&[root.to_owned()], &options, 4, true, || false, || {
+                |result| {
+                    match result.unwrap() {
+                        TreeTask::Subtree(..) => trees.fetch_add(1, Ordering::Relaxed),
+                        TreeTask::File(_) => files.fetch_add(1, Ordering::Relaxed),
+                    };
+                    WalkState::Continue
+                }
+            }).unwrap();
+            assert_eq!((trees.into_inner(), files.into_inner()), expected);
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn streaming_root_preserves_hidden_and_non_directory_entries() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        for name in ["first", "second", "third", ".hidden"] {
+            fixture(root, &format!("{name}/leaf"), "x").unwrap();
+        }
+        fixture(root, "ordinary", "x").unwrap();
+        std::os::unix::fs::symlink(root.join("first"), root.join("alias")).unwrap();
+        for (hidden, expected) in [(false, (0, 4)), (true, (4, 1))] {
+            let options = WalkOptions { ignore: false, hidden, ..Default::default() };
+            let trees = AtomicUsize::new(0);
+            let files = AtomicUsize::new(0);
+            walk_parallel(&[root.to_owned()], &options, 2, true, || false, || {
                 |result| {
                     match result.unwrap() {
                         TreeTask::Subtree(..) => trees.fetch_add(1, Ordering::Relaxed),

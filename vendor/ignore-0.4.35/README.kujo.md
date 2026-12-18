@@ -72,3 +72,7 @@ pointer relocations. The original nested slices are emitted only in tests
 for an exact alias and glob comparison. Run the standalone checks with
 `rustc --edition 2024 --test src/default_types.rs -o /tmp/kujo-types-test`
 and execute that test binary.
+
+Parallel visitors may request a preview of the first 64 streaming root
+entries. These entries are submitted in order before the remainder of
+the same iterator. Other visitors retain streaming behavior by default.

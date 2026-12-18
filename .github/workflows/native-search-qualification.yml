@@ -108,14 +108,14 @@ jobs:
         if: matrix.platform == 'linux-x64'
         run: |
           cargo +1.96.0 test --locked --features search-rg,search-pcre2 --lib -- \
-            record_parts_preserve_stdout larger_stdout_buffer repeated_records_preserve literal_run_hints block_count_matches nul_or_anchor_matches_ordered_byte_search system_decoder_respects_custom_path_entries reused_cli_buffers reused_directory_buffers sparse_directory_scans ignore_buffer_boundaries wildcard_starts parallel_wake_ fused_count_ raw_walk:: \
+            record_parts_preserve_stdout larger_stdout_buffer repeated_records_preserve literal_run_hints block_count_matches nul_or_anchor_matches_ordered_byte_search system_decoder_respects_custom_path_entries reused_cli_buffers reused_directory_buffers sparse_directory_scans ignore_buffer_boundaries wildcard_starts parallel_wake_ fused_count_ raw_walk:: buffered_and_streaming_roots streaming_root_preserves \
             ordered_pattern_sources pattern_files_preserve shared_prefix_ verified_text_requires prefetched_file_preserves bounded_native_gzip reusable_native_zstd literal_existence_
 
       - name: Verify an append between staging and EOF dispatch
         if: env.SEARCH_WORKER_EOF == '1'
         run: cargo +1.96.0 test --locked --features search-rg,search-pcre2,search-worker-eof --lib append_after_staging_replaces_tentative_unterminated_match
 
-      - name: Check type table and loader relocations
+      - name: Check packed file type definitions
         if: matrix.platform == 'linux-x64'
         shell: bash
         run: |
