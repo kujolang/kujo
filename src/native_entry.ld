@@ -13,6 +13,7 @@ SECTIONS {
     /* The linked CPU initializer otherwise sits next to decompression code. */
     *(.text.OPENSSL_cpuid_setup .text.ossl_* .text.*___rust_alloc* .text.*___rust_realloc*)
     *(.text .text.main .text.*4main17h* .text.*3std3env* .text.*3std3sys4args*)
+    *(.text.*3std2io17default_write_fmt*stdio10StdoutLock*)
     *(.text.*4core3fmt5write* .text.*9Formatter3pad* .text.*44_*core..fmt..Display*3fmt*)
     *(.text.*stack_overflow* .text.*3std3sys4sync* .text.*3std4sync4once*)
     /* Avoid pulling in unrelated readers, seek adapters and recursive
@@ -45,6 +46,11 @@ SECTIONS {
     *(.text.*6ignore19PartialErrorBuilder* .text.*4bstr9ext_slice* .text.*3std3sys3env*)
     *(.text.*6memchr*packedpair* .text.*6memchr6memmem8searcher* .text.*memchr_aligned*)
     *(.text.*4core4iter8adapters11try_process* .text.*iter..adapters..take..Take* .text.*split_once*)
+    /* Work stealing and thread lifecycle are needed only when the
+       streaming walker promotes a queue to multiple workers. */
+    *(.text.*crossbeam_deque* .text.*crossbeam_epoch* .text.*3std3sys12thread_local*)
+    *(.text.*3std6thread* .text.*3std3sys6thread* .text.*std..thread..lifecycle*)
+    *(.text.*6FnOnce40call_once* .text.*5boxed3BoxD*)
   }
   . = ALIGN(CONSTANT(MAXPAGESIZE));
 } INSERT AFTER .rela.plt;

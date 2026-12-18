@@ -71,8 +71,8 @@ fn main() {
     // Place the startup, argument parsing, allocation and walk families
     // together. LTO otherwise scatters these paths among large parsers.
     // Keep startup constants and code beside loader data, ahead
-    // of the deferred runtime. These are ordering hints only. A mangling change leaves any
-    // unmatched input sections in their normal linker-defined positions.
+    // of the deferred runtime. If mangling changes, unmatched input
+    // sections retain their normal linker-defined positions.
     if env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("x86_64") {
         let entry = out.join("native-entry.ld");
         std::fs::write(&entry, include_str!("src/native_entry.ld"))

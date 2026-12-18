@@ -2871,3 +2871,13 @@ Preserve distinct R and RX loads, GNU RELRO, and the read-only runtime.
 GNU ld and LLD reduced probes with a 40 MiB inert section matched
 the sorted NUL output of the prior generated search. Test both
 ordinary binaries and the on-demand runtime against 1ddf61fd.
+
+### Compact worker startup v1
+
+Run 50195427291 reduced integrated generated default residency from
+403 to 369 pages and standalone from 319 to 265. The candidate won
+295/336 versus 301 for the paired control. Its integrated linker map
+places work stealing and peer startup in two further ranges at file
+offsets 0x2e2c000 and 0x2fe5000. Test co-location with the front entry
+and include the version printer adapter identified by the reduced trace.
+Check R and RX segment isolation on both ordinary Linux executables.
