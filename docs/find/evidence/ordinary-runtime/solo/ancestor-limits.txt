@@ -1,0 +1,8 @@
+../paths-reuse limit 4 12 files
+../target/release/native-find-probe limit 4 12 files
+../paths-reuse limit 5 6 files
+../target/release/native-find-probe limit 5 6 files
+../paths-reuse limit 6 6 files
+../target/release/native-find-probe limit 6 6 files
+../paths-reuse limit 256 6 files
+../target/release/native-find-probe limit 256 6 files

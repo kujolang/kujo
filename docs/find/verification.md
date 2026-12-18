@@ -2853,3 +2853,9 @@ versus 310/336 for f3e15fd2. Remove the ancestor cache and move retry
 work into a cold helper. Reset the staged prefix and directory cursor
 only when recovery succeeds. Recheck both binaries under low limits
 and compare ordinary releases against the same baseline.
+
+[Six paired trials](evidence/ordinary-runtime/solo/README.md) include
+the rejected scheduling and descriptor experiments. Retain 53e98b54
+for the ignore fix. Run 50180652491 won 300/336 against Blood and the
+same-host control won 302/336. All 36 remaining losses are cold.
+The strict performance gate remains open.
