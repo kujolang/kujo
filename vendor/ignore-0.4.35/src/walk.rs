@@ -2211,30 +2211,6 @@ impl WorkerWake {
     }
 }
 
-// Keep twice as many staged records in the same 4 KiB index on Linux
-// x86-64. The start is below the staging byte limit. The name (including
-// its terminator) fits inside one linux_dirent64 with a u16 d_reclen.
-#[cfg(target_os = "linux")]
-struct LinuxListingRecord {
-    ino: u64,
-    ty: rustix::fs::FileType,
-    start: u16,
-    len: u16,
-}
-
-#[cfg(target_os = "linux")]
-impl LinuxListingRecord {
-    fn bytes<'a>(&self, names: &'a [u8]) -> &'a [u8] {
-        let start = usize::from(self.start);
-        &names[start..start + usize::from(self.len)]
-    }
-
-    fn name<'a>(&self, names: &'a [u8]) -> &'a [u8] {
-        let bytes = self.bytes(names);
-        &bytes[..bytes.len() - 1]
-    }
-}
-
 /// A worker is responsible for descending into directories, updating the
 /// ignore matchers, producing new work and invoking the caller's callback.
 ///
@@ -2244,7 +2220,7 @@ impl LinuxListingRecord {
 struct LinuxDirectoryBuffers {
     page: Vec<u8>,
     names: Vec<u8>,
-    prefix: Vec<LinuxListingRecord>,
+    prefix: Vec<(std::ops::Range<usize>, rustix::fs::FileType, u64)>,
     leaf_path: PathBuf,
     directory_prefix: Vec<u8>,
 }
@@ -2624,7 +2600,7 @@ impl<'s> Worker<'s> {
         let mut read_error = None;
         if let Some(cursor) = entries.as_mut() {
             if !self.follow_links && self.stop.is_none() && work.ignore.has_any_ignore_rules() {
-                while prefix.len() < 256 && names.len() < 8192 {
+                while prefix.len() < 128 && names.len() < 8192 {
                     if self.wake.is_stopped() {
                         return WalkState::Quit;
                     }
@@ -2634,14 +2610,9 @@ impl<'s> Worker<'s> {
                             if name == c"." || name == c".." {
                                 continue;
                             }
-                            let bytes = name.to_bytes_with_nul();
-                            prefix.push(LinuxListingRecord {
-                                ino: entry.ino(),
-                                ty: entry.file_type(),
-                                start: names.len() as u16,
-                                len: bytes.len() as u16,
-                            });
-                            names.extend_from_slice(bytes);
+                            let start = names.len();
+                            names.extend_from_slice(name.to_bytes_with_nul());
+                            prefix.push((start..names.len(), entry.file_type(), entry.ino()));
                         }
                         Some(Err(rustix::io::Errno::INTR)) => continue,
                         Some(Err(error)) => {
@@ -2657,15 +2628,15 @@ impl<'s> Worker<'s> {
             }
             // Case-folding filesystems can resolve a differently spelled
             // name, so ambiguous directory entries require ordinary probes.
-            let loaded = if complete && prefix.iter().all(|record| {
-                let name = record.name(names);
+            let loaded = if complete && prefix.iter().all(|(index, _, _)| {
+                let name = &names[index.start..index.end - 1];
                 name.is_ascii()
                     && !(name.starts_with(b".") && name.iter().any(u8::is_ascii_uppercase))
             }) {
                 Some(work.ignore.add_child_with_complete_names(
                     work.dent.path(),
-                    prefix.iter().map(|record| {
-                        OsStr::from_bytes(record.name(names))
+                    prefix.iter().map(|(index, _, _)| {
+                        OsStr::from_bytes(&names[index.start..index.end - 1])
                     }),
                 ))
             } else if self.follow_links {
@@ -2759,8 +2730,8 @@ impl<'s> Worker<'s> {
                 return WalkState::Quit;
             }
             let raw;
-            let (name, ty, ino) = if let Some(record) = prefix.next() {
-                (CStr::from_bytes_with_nul(record.bytes(names)).unwrap(), record.ty, record.ino)
+            let (name, ty, ino) = if let Some((index, ty, ino)) = prefix.next() {
+                (CStr::from_bytes_with_nul(&names[index.clone()]).unwrap(), *ty, *ino)
             } else {
                 if let Some(error) = read_error {
                     return self.visitor.visit(Err(

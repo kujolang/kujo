@@ -3038,3 +3038,16 @@ ignore probes. Keep the 8 KiB name threshold and 4 KiB maximum index.
 The start offset is bounded before append and the length is bounded
 by the Linux record size. Check ignore filtering across both record
 limits and the byte threshold, then compare with 39f2641a.
+
+### Short wildcard dispatch v1
+
+Isolate ignore matcher costs from directory staging. On the first
+three hosts, warm Kubernetes default at one worker took 56.453,
+56.664 and 29.109 ms integrated against Blood at 52.802, 53.374
+and 27.860 ms. Multiple short wildcards independently test literal
+prefixes on every entry. Index eligible pattern positions by the first
+byte of the full path or basename. Keep prefix-free rules in every
+candidate set, preserve original order and verify each selected rule
+with the existing matcher. Test collisions, empty inputs, parent scope
+restriction and overlapping rules. Compare ordinary binaries to
+39f2641a with the unchanged gate.
