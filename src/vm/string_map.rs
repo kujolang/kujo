@@ -45,20 +45,28 @@ fn evaluate<const JSON: bool>(
     if JSON {
         plan.json.push(b'[');
     }
+    // Private globals cannot change during this effect-free prefix. Shared
+    // VMs must still check bindings at every row boundary.
+    let private = vm.private_globals();
     for (i, row) in rows.iter().enumerate() {
         let Value::Str(row) = row else { return None };
         // Only local values and pure builtins are used while holding the
         // snapshot lock. Do not retain a guard across rows or during fallback.
-        let env = vm.globals.try_lock().ok()?;
-        if env.has_live_capture()
-            || plan.names.iter().any(|n| env.contains_binding(n))
-            || plan
-                .natives
-                .iter()
-                .any(|n| !env.module_native_is_unshadowed(n) && env.contains_binding(n))
-        {
-            return None;
-        }
+        let _guard = if i == 0 || !private {
+            let env = vm.globals.try_lock().ok()?;
+            if env.has_live_capture()
+                || plan.names.iter().any(|n| env.contains_binding(n))
+                || plan
+                    .natives
+                    .iter()
+                    .any(|n| !env.module_native_is_unshadowed(n) && env.contains_binding(n))
+            {
+                return None;
+            }
+            Some(env)
+        } else {
+            None
+        };
         if JSON && i != 0 {
             plan.json.push(b',');
         }
@@ -112,7 +120,73 @@ impl Slot<'_> {
     }
 }
 
+// Local superinstructions keep the original instruction indices. A branch
+// into the middle still executes that instruction normally. Never combine
+// across a branch or an unresolved (possibly shadowed) native call.
+#[derive(Clone, Copy)]
+enum Quick {
+    Normal,
+    Next(usize, usize, usize, usize),
+    Increment(usize, i64),
+    Trim(usize, usize),
+    TrimAt(usize, usize, usize),
+    LengthTest(usize, i64, bool),
+    EmptyTest(usize, bool),
+}
+fn lower(c: &BytecodeChunk, slots: &[usize]) -> Vec<Quick> {
+    use OpCode::*;
+    let code = &c.instructions;
+    let local = |i: usize| match code.get(i)? {
+        LoadLocal(s) | DefineLocal(s) | StoreLocal(s) => Some(*s),
+        LoadVar(_) | StoreVar(_) if slots[i] != usize::MAX => Some(slots[i]),
+        _ => None,
+    };
+    let native = |i: usize, n: &str| {
+        slots[i] == usize::MAX && matches!(&code[i],LoadGlobal(k)|LoadVar(k) if k==n)
+    };
+    let mut quick = vec![Quick::Normal; code.len()];
+    for i in 0..code.len() {
+        let Some(src) = local(i) else { continue };
+        if !matches!(code[i], LoadVar(_) | LoadLocal(_)) {
+            continue;
+        }
+        let tail = &code[i + 1..];
+        let store = |j: usize| matches!(code[j], StoreLocal(_) | DefineLocal(_) | StoreVar(_));
+        quick[i] = match tail {
+            [LoadLocal(_) | LoadVar(_), ForNext(end), _, Pop, ..] if store(i + 3) => {
+                let (Some(index), Some(dest)) = (local(i + 1), local(i + 3)) else { continue };
+                Quick::Next(src, index, dest, *end)
+            }
+            [LoadConst(k), Add, _, Pop, ..] if store(i + 3) && local(i + 3) == Some(src) => {
+                let Some(Constant::Int(n)) = c.constants.get(*k) else { continue };
+                Quick::Increment(src, *n)
+            }
+            [_, Call(1), _, Pop, ..] if native(i + 1, "trim") && store(i + 3) => {
+                let Some(dest) = local(i + 3) else { continue };
+                Quick::Trim(src, dest)
+            }
+            [LoadConst(k), IndexGet, _, Call(1), _, Pop, ..]
+                if native(i + 3, "trim") && store(i + 5) =>
+            {
+                let Some(Constant::Int(n)) = c.constants.get(*k) else { continue };
+                let (Ok(idx), Some(dest)) = (usize::try_from(*n), local(i + 5)) else { continue };
+                Quick::TrimAt(src, idx, dest)
+            }
+            [_, Call(1), LoadConst(k), cmp @ (Equal | GreaterThan), ..] if native(i + 1, "len") => {
+                let Some(Constant::Int(n)) = c.constants.get(*k) else { continue };
+                Quick::LengthTest(src, *n, matches!(cmp, Equal))
+            }
+            [LoadConst(k), cmp @ (Equal | NotEqual), ..] if matches!(c.constants.get(*k),Some(Constant::String(s)) if s.is_empty()) => {
+                Quick::EmptyTest(src, matches!(cmp, Equal))
+            }
+            _ => Quick::Normal,
+        };
+    }
+    quick
+}
+
 struct Plan<'a> {
+    quick: Vec<Quick>,
     chunk: &'a BytecodeChunk,
     names: Vec<&'a str>,
     natives: Vec<&'a str>,
@@ -192,6 +266,7 @@ impl<'a> Plan<'a> {
             chunk,
             names,
             natives,
+            quick: lower(chunk, &slots),
             slots,
             locals,
             stack: Vec::with_capacity(12),
@@ -224,6 +299,53 @@ impl<'a> Plan<'a> {
             ip += 1;
             if record.is_some() && !matches!(op, LoadGlobal(_) | LoadVar(_) | Return) {
                 return None;
+            }
+            match self.quick[pos] {
+                Quick::Normal => {}
+                Quick::Next(a, b, d, end) => {
+                    let (Slot::Parts(lo, hi), Slot::Int(i)) = (*locals.get(a)?, *locals.get(b)?)
+                    else {
+                        return None;
+                    };
+                    if let Some(item) = parts[lo..hi].get(usize::try_from(i).ok()?) {
+                        *locals.get_mut(d)? = Slot::Text(item.0);
+                        ip += 4;
+                    } else {
+                        ip = end;
+                    }
+                    continue;
+                }
+                Quick::Increment(s, n) => {
+                    let Slot::Int(v) = locals.get_mut(s)? else { return None };
+                    *v = v.checked_add(n)?;
+                    ip += 4;
+                    continue;
+                }
+                Quick::Trim(s, d) => {
+                    let Slot::Text(t) = *locals.get(s)? else { return None };
+                    *locals.get_mut(d)? = Slot::Text(t.trim());
+                    ip += 4;
+                    continue;
+                }
+                Quick::TrimAt(s, k, d) => {
+                    let Slot::Parts(lo, hi) = *locals.get(s)? else { return None };
+                    *locals.get_mut(d)? = Slot::Text(parts[lo..hi].get(k)?.0.trim());
+                    ip += 6;
+                    continue;
+                }
+                Quick::LengthTest(s, n, eq) => {
+                    let Slot::Parts(lo, hi) = *locals.get(s)? else { return None };
+                    let len = (hi - lo) as i64;
+                    stack.push(Slot::Bool(if eq { len == n } else { len > n }));
+                    ip += 4;
+                    continue;
+                }
+                Quick::EmptyTest(s, eq) => {
+                    let Slot::Text(t) = *locals.get(s)? else { return None };
+                    stack.push(Slot::Bool(t.is_empty() == eq));
+                    ip += 2;
+                    continue;
+                }
             }
             match op {
                 LoadConst(k) => stack.push(match c.constants.get(*k)? {
@@ -295,11 +417,17 @@ impl<'a> Plan<'a> {
                         ("trim", [Slot::Text(text)]) => Slot::Text(text.trim()),
                         ("split", [Slot::Text(text), Slot::Text(delim)]) => {
                             let start = parts.len();
-                            for part in text.split(*delim) {
+                            let add = |part: &'a str| {
                                 if parts.len() >= 4096 {
                                     return None;
                                 }
                                 parts.push((part, *text, *delim));
+                                Some(())
+                            };
+                            if let [byte] = delim.as_bytes() {
+                                text.split(char::from(*byte)).try_for_each(add)?;
+                            } else {
+                                text.split(*delim).try_for_each(add)?;
                             }
                             Slot::Parts(start, parts.len())
                         }
