@@ -416,6 +416,14 @@ fn store_trimmed<'a>(
         if s == dest {
             *ip += 3;
             branch(code, ip, stack, value.is_empty() == eq);
+            // A conditional assignment often copies the trimmed value.
+            // Only follow the actual successor, retaining other entry points.
+            if let Some(&Quick::Copy(from, to)) = quick.get(*ip) {
+                if from == dest {
+                    *locals.get_mut(to)? = Slot::Text(value);
+                    *ip += 3;
+                }
+            }
         }
     }
     Some(())
@@ -590,6 +598,25 @@ impl<'a> Plan<'a> {
         locals.fill(Slot::Empty);
         *locals.get_mut(param)? = Slot::Text(row);
         stack.clear();
+        // A length guard often jumps straight to a trimmed field read.
+        // Follow the actual successor and reuse the validated range.
+        let guard = |ip: &mut usize,
+                     locals: &mut [Slot<'a>],
+                     stack: &mut Vec<Slot<'a>>,
+                     s: usize,
+                     n: i64,
+                     eq: bool,
+                     fields: &[(&'a str, &'a str, &'a str)]| {
+            let len = fields.len() as i64;
+            branch(code, ip, stack, if eq { len == n } else { len > n });
+            if let Some(&Quick::TrimAt(from, index, to)) = self.quick.get(*ip) {
+                if from == s {
+                    *ip += 7;
+                    store_trimmed(&self.quick, code, ip, locals, stack, to, fields.get(index)?.0)?;
+                }
+            }
+            Some(())
+        };
         let mut ip = 0;
         // Bound speculative work even for an unrecognized or long loop.
         for _ in 0..2048 {
@@ -639,9 +666,8 @@ impl<'a> Plan<'a> {
                     if let Some(&Quick::LengthTest(s, n, eq)) = self.quick.get(ip) {
                         if s == dest {
                             let Slot::Parts(_, hi) = *locals.get(dest)? else { return None };
-                            let len = (hi - lo) as i64;
                             ip += 5;
-                            branch(code, &mut ip, stack, if eq { len == n } else { len > n });
+                            guard(&mut ip, locals, stack, s, n, eq, &parts[lo..hi])?;
                         }
                     }
                     continue;
@@ -774,9 +800,8 @@ impl<'a> Plan<'a> {
                 }
                 Quick::LengthTest(s, n, eq) => {
                     let Slot::Parts(lo, hi) = *locals.get(s)? else { return None };
-                    let len = (hi - lo) as i64;
                     ip += 4;
-                    branch(code, &mut ip, stack, if eq { len == n } else { len > n });
+                    guard(&mut ip, locals, stack, s, n, eq, &parts[lo..hi])?;
                     continue;
                 }
                 Quick::EmptyTest(s, eq) => {
