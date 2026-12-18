@@ -67,117 +67,161 @@ impl<'de> Visitor<'de> for Node<'_, 'de> {
     }
 }
 
-struct Eval<'a, 'b> {
-    row: &'b Row<'a>,
-    natives: [bool; 3],
-    locals: &'b mut Vec<(&'a str, Cell<'a>)>,
-    env: &'b Environment,
-    lexical: Option<&'b str>,
+// Resolve names while the owner is locked. A miss stays in its original
+// branch so short-circuiting and untaken unsupported code remain observable.
+enum Term<'a> {
+    Miss,
+    Slot(usize),
+    Literal(Cell<'a>),
+    Field(Box<Self>, &'a str),
+    Has(Box<Self>, &'a str),
+    Size(Box<Self>),
+    Kind(Box<Self>),
+    Compare(Box<Self>, &'a str, Box<Self>),
+}
+enum Step<'a> {
+    Miss,
+    Set(usize, Term<'a>),
+    Branch(Term<'a>, Vec<Self>, Vec<Self>),
+}
+struct Scope<'a> {
+    names: Vec<&'a str>,
+    env: &'a Environment,
+    lexical: Option<&'a str>,
 }
 
+impl<'a> Scope<'a> {
+    fn term(&self, e: &'a Expr, depth: usize) -> Term<'a> {
+        use Term::*;
+        if depth > 12 {
+            return Miss;
+        }
+        let child = |v: &'a Expr| Box::new(self.term(v, depth + 1));
+        match e {
+            Expr::Identifier(n) => {
+                self.names.iter().position(|k| *k == n.as_str()).map_or(Miss, Slot)
+            }
+            Expr::Int(n) => Literal(Cell::Number(*n)),
+            Expr::Bool(b) => Literal(Cell::Bool(*b)),
+            Expr::String(s) => Literal(Cell::Text(s)),
+            Expr::IndexAccess { object, index } => {
+                let Expr::String(key) = index.as_ref() else { return Miss };
+                Field(child(object), key)
+            }
+            Expr::Call { function, args } => {
+                let Expr::Identifier(n) = function.as_ref() else { return Miss };
+                if self.lexical == Some(n.as_str())
+                    || self.names.contains(&n.as_str())
+                    || !self.env.module_native_is_unshadowed(n)
+                {
+                    return Miss;
+                }
+                match (n.as_str(), args.as_slice()) {
+                    ("len", [v]) => Size(child(v)),
+                    ("type", [v]) => Kind(child(v)),
+                    ("has_key", [v, Expr::String(key)]) => Has(child(v), key),
+                    _ => Miss,
+                }
+            }
+            Expr::BinaryOp { left, op, right } => Compare(child(left), op, child(right)),
+            _ => Miss,
+        }
+    }
+
+    fn block(&mut self, code: &'a [Stmt], depth: usize) -> Vec<Step<'a>> {
+        if depth > 10 || code.len() > 32 {
+            return vec![Step::Miss];
+        }
+        let base = self.names.len();
+        let mut steps = Vec::with_capacity(code.len());
+        for stmt in code {
+            let step = match stmt {
+                Stmt::Assign { target: Expr::Identifier(n), value } => {
+                    // Resolve the RHS before making a new local visible.
+                    let term = self.term(value, 0);
+                    match self.names.iter().position(|k| *k == n.as_str()) {
+                        Some(0) => Step::Miss,
+                        Some(i) => Step::Set(i, term),
+                        None if self.names.len() < 32
+                            && n != "null"
+                            && self.lexical != Some(n.as_str())
+                            && !self.env.contains_binding(n) =>
+                        {
+                            self.names.push(n);
+                            Step::Set(self.names.len() - 1, term)
+                        }
+                        _ => Step::Miss,
+                    }
+                }
+                Stmt::If { condition, then_branch, else_branch } => Step::Branch(
+                    self.term(condition, 0),
+                    self.block(then_branch, depth + 1),
+                    self.block(else_branch.as_deref().unwrap_or_default(), depth + 1),
+                ),
+                _ => Step::Miss,
+            };
+            steps.push(step);
+        }
+        if depth != 0 {
+            self.names.truncate(base);
+        }
+        steps
+    }
+}
+
+struct Eval<'a, 'b> {
+    row: &'b Row<'a>,
+    locals: &'b mut [Cell<'a>; 32],
+}
 impl<'a> Eval<'a, '_> {
     fn fields(&self, v: Cell<'a>) -> Option<&[(&'a str, Cell<'a>)]> {
         let Cell::Object(lo, hi) = v else { return None };
         self.row.fields.get(lo..hi)
     }
-    fn expr(&self, e: &'a Expr, depth: usize) -> Option<Cell<'a>> {
-        if depth > 12 {
-            return None;
-        }
-        let eval = |x: &'a Expr| self.expr(x, depth + 1);
+    fn expr(&self, e: &Term<'a>) -> Option<Cell<'a>> {
         use Cell::*;
+        use Term::*;
         Some(match e {
-            Expr::Identifier(n) => self.locals.iter().find(|(k, _)| *k == n.as_str())?.1,
-            Expr::Int(n) => Number(*n),
-            Expr::Bool(b) => Bool(*b),
-            Expr::String(s) => Text(s),
-            Expr::IndexAccess { object, index } => {
-                let Expr::String(key) = index.as_ref() else { return None };
-                self.fields(eval(object)?)?.iter().find(|(k, _)| *k == key.as_str())?.1
+            Miss => return None,
+            Slot(i) => self.locals[*i],
+            Literal(v) => *v,
+            Field(v, key) => self.fields(self.expr(v)?)?.iter().find(|(k, _)| k == key)?.1,
+            Has(v, key) => {
+                Number(i64::from(self.fields(self.expr(v)?)?.iter().any(|(k, _)| k == key)))
             }
-            Expr::Call { function, args } => {
-                let Expr::Identifier(n) = function.as_ref() else { return None };
-                if self.lexical == Some(n.as_str())
-                    || self.locals.iter().any(|(k, _)| *k == n.as_str())
-                    || !match n.as_str() {
-                        "len" => self.natives[0],
-                        "type" => self.natives[1],
-                        "has_key" => self.natives[2],
-                        _ => false,
-                    }
-                {
-                    return None;
-                }
-                match (n.as_str(), args.as_slice()) {
-                    ("len", [v]) => Number(self.fields(eval(v)?)?.len() as i64),
-                    ("type", [v]) => {
-                        self.fields(eval(v)?)?;
-                        Text("dict")
-                    }
-                    ("has_key", [v, Expr::String(key)]) => Number(i64::from(
-                        self.fields(eval(v)?)?.iter().any(|(k, _)| *k == key.as_str()),
-                    )),
-                    _ => return None,
-                }
+            Size(v) => Number(self.fields(self.expr(v)?)?.len() as i64),
+            Kind(v) => {
+                self.fields(self.expr(v)?)?;
+                Text("dict")
             }
-            Expr::BinaryOp { left, op, right } => {
-                let a = eval(left)?;
-                if op == "&&" && !truth(a)? {
+            Compare(left, op, right) => {
+                let a = self.expr(left)?;
+                if *op == "&&" && !truth(a)? {
                     return Some(Bool(false));
                 }
-                let b = eval(right)?;
-                Bool(match (a, op.as_str(), b) {
+                let b = self.expr(right)?;
+                Bool(match (a, *op, b) {
                     (_, "&&", v) => truth(v)?,
                     (Number(a), ">=", Number(b)) => a >= b,
                     (Number(a), "<=", Number(b)) => a <= b,
                     (Number(a), ">", Number(b)) => a > b,
                     (Number(a), "<", Number(b)) => a < b,
-                    (Number(a), "==" | "!=", Number(b)) => (a == b) == (op == "=="),
-                    (Text(a), "==" | "!=", Text(b)) => (a == b) == (op == "=="),
+                    (Number(a), "==" | "!=", Number(b)) => (a == b) == (*op == "=="),
+                    (Text(a), "==" | "!=", Text(b)) => (a == b) == (*op == "=="),
                     _ => return None,
                 })
             }
-            _ => return None,
         })
     }
-    fn block(&mut self, code: &'a [Stmt], depth: usize) -> Option<()> {
-        if depth > 10 {
-            return None;
-        }
-        let base = self.locals.len();
-        for stmt in code {
-            match stmt {
-                Stmt::Assign { target: Expr::Identifier(n), value } => {
-                    let v = self.expr(value, 0)?;
-                    if let Some(i) = self.locals.iter().position(|(k, _)| *k == n.as_str()) {
-                        if i == 0 {
-                            return None;
-                        }
-                        self.locals[i].1 = v;
-                    } else {
-                        if self.locals.len() >= 32
-                            || n == "null"
-                            || self.lexical == Some(n.as_str())
-                            || self.env.contains_binding(n)
-                        {
-                            return None;
-                        }
-                        self.locals.push((n, v));
-                    }
+    fn block(&mut self, steps: &[Step<'a>]) -> Option<()> {
+        for step in steps {
+            match step {
+                Step::Miss => return None,
+                Step::Set(slot, value) => self.locals[*slot] = self.expr(value)?,
+                Step::Branch(cond, yes, no) => {
+                    self.block(if truth(self.expr(cond)?)? { yes } else { no })?
                 }
-                Stmt::If { condition, then_branch, else_branch } => {
-                    let branch = if truth(self.expr(condition, 0)?)? {
-                        then_branch.as_slice()
-                    } else {
-                        else_branch.as_deref().unwrap_or_default()
-                    };
-                    self.block(branch, depth + 1)?;
-                }
-                _ => return None,
             }
-        }
-        if depth != 0 {
-            self.locals.truncate(base);
         }
         Some(())
     }
@@ -192,11 +236,8 @@ fn truth(v: Cell<'_>) -> Option<bool> {
 
 struct Batch<'a> {
     input_bytes: usize,
-    env: &'a Environment,
-    param: &'a str,
-    lexical: Option<&'a str>,
-    code: &'a [Stmt],
-    columns: Vec<(&'a str, Option<&'a Expr>, Vec<u8>)>,
+    code: Vec<Step<'a>>,
+    columns: Vec<(Option<Term<'a>>, Vec<u8>)>,
 }
 impl<'de> Visitor<'de> for Batch<'de> {
     type Value = String;
@@ -204,9 +245,9 @@ impl<'de> Visitor<'de> for Batch<'de> {
         f.write_str("array of records")
     }
     fn visit_seq<S: SeqAccess<'de>>(self, mut seq: S) -> Result<String, S::Error> {
-        let natives = ["len", "type", "has_key"].map(|n| self.env.module_native_is_unshadowed(n));
         let mut row = Row::default();
-        let mut locals = Vec::with_capacity(8);
+        // Every reachable slot is initialized by a dominating assignment.
+        let mut locals = [Cell::Bool(false); 32];
         let mut buf = Vec::with_capacity(self.input_bytes.min(4 << 20));
         buf.push(b'[');
         let miss = || S::Error::custom("non-scalar projection");
@@ -216,28 +257,20 @@ impl<'de> Visitor<'de> for Batch<'de> {
             if !matches!(root, Cell::Object(..)) {
                 return Err(miss());
             }
-            locals.clear();
-            locals.push((self.param, root));
-            let mut frame = Eval {
-                natives,
-                row: &row,
-                locals: &mut locals,
-                env: self.env,
-                lexical: self.lexical,
-            };
-            // Root bindings must survive through the final return expression.
-            frame.block(self.code, 0).ok_or_else(miss)?;
+            locals[0] = root;
+            let mut frame = Eval { row: &row, locals: &mut locals };
+            frame.block(&self.code).ok_or_else(miss)?;
             if buf.len() > 1 {
                 buf.push(b',');
             }
             buf.push(b'{');
-            for (i, (_, e, key)) in self.columns.iter().enumerate() {
+            for (i, (e, key)) in self.columns.iter().enumerate() {
                 if i != 0 {
                     buf.push(b',');
                 }
                 buf.extend_from_slice(key);
                 let Some(e) = e else { continue };
-                match frame.expr(e, 0).ok_or_else(miss)? {
+                match frame.expr(e).ok_or_else(miss)? {
                     Cell::Text(v) => serde_json::to_writer(&mut buf, v),
                     Cell::Number(v) => serde_json::to_writer(&mut buf, &v),
                     Cell::Bool(v) => serde_json::to_writer(&mut buf, &v),
@@ -300,14 +333,13 @@ pub(crate) fn project(interp: &Interpreter, func: &Value, input: &str) -> Option
     if env.scopes.len() != 1 || env.has_live_capture() {
         return None;
     }
-    let batch = Batch {
-        input_bytes: input.len(),
-        env: &env,
-        param,
-        lexical: body.lexical_name.as_deref(),
-        code: prefix,
-        columns,
-    };
+    let mut scope = Scope { names: vec![param], env: &env, lexical: body.lexical_name.as_deref() };
+    let code = scope.block(prefix, 0);
+    let columns = columns
+        .into_iter()
+        .map(|(_, expr, bytes)| (expr.map(|e| scope.term(e, 0)), bytes))
+        .collect();
+    let batch = Batch { input_bytes: input.len(), code, columns };
     let mut de = serde_json::Deserializer::from_str(input);
     let out = de.deserialize_seq(batch).ok()?;
     de.end().ok()?;
@@ -332,6 +364,38 @@ mod tests {
             Some(Arc::new(Mutex::new(env))),
         )
     }
+    #[test]
+    fn direct_decode_slots_keep_branch_scope_and_short_circuit() {
+        let interp = Interpreter::new();
+        let f = callback(
+            r#"
+            n := 0
+            if has_key(row,"left") { a := row["left"]; n = a }
+            else { b := row["right"]; n = b }
+            return {"answer":n}
+        "#,
+        );
+        assert_eq!(
+            project(&interp, &f, r#"[{"left":1},{"right":2},{"left":3}]"#).as_deref(),
+            Some(r#"[{"answer":1},{"answer":2},{"answer":3}]"#)
+        );
+        let f = callback(
+            r#"
+            if has_key(row,"x") { hidden := 1 }
+            return {"answer":hidden}
+        "#,
+        );
+        assert!(project(&interp, &f, r#"[{"x":1},{}]"#).is_none());
+        let f = callback(
+            r#"
+            if has_key(row,"x") && other(row) { return 0 }
+            return {"answer":1}
+        "#,
+        );
+        assert_eq!(project(&interp, &f, "[{}]").as_deref(), Some(r#"[{"answer":1}]"#));
+        assert!(project(&interp, &f, r#"[{},{"x":1}]"#).is_none());
+    }
+
     #[test]
     fn direct_decode_stream_checks_duplicate_keys_and_guards_before_fallback() {
         let f = callback(
