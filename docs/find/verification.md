@@ -3020,3 +3020,11 @@ shared deque, publish the next child normally and preserve the active
 producer's obligation to drain work before parking. Unlike 85332fb2,
 retain ordinary notifications while other workers are active.
 Compare independently against 39f2641a using the original launch path.
+
+The paired report reuses the verified history reader and each run's
+same-host control. It counts changes in strict outcomes separately from
+direct speed differences, then follows every prior loss into the new
+matrix. It does not change timing or the release gate. In 50316867747
+the candidate and control both had 309 wins. The candidate gained
+16 cases, lost 16 others and shared 11 losses with the control.
+Of 24 cold losses, 14 were control wins and ten were shared losses.
