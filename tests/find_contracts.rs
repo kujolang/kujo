@@ -1405,3 +1405,42 @@ fn streaming_worker_launch_keeps_every_peer_and_joins_after_quit() {
         }
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn streaming_workers_finish_a_long_tail_and_its_new_branches() {
+    let temp = tempfile::tempdir().unwrap();
+    for i in 0..32 {
+        fs::create_dir(temp.path().join(format!("empty{i}"))).unwrap();
+    }
+    let mut dir = temp.path().to_owned();
+    for _ in 0..80 {
+        dir.push("next");
+        fs::create_dir(&dir).unwrap();
+    }
+    for i in 0..12 {
+        let child = dir.join(format!("branch{i}"));
+        fs::create_dir(&child).unwrap();
+        fs::write(child.join("entry"), []).unwrap();
+    }
+    for flags in [vec!["-t", "f", "-0"], vec!["-u", "-t", "f", "-0"]] {
+        let serial =
+            invoke(env!("CARGO_BIN_EXE_kujo"), temp.path(), &[&["-j", "1"][..], &flags].concat());
+        let parallel =
+            invoke(env!("CARGO_BIN_EXE_kujo"), temp.path(), &[&["-j", "8"][..], &flags].concat());
+        let sorted = |out: Output| {
+            assert!(out.status.success(), "{:?}", out.stderr);
+            let mut paths = String::from_utf8(out.stdout)
+                .unwrap()
+                .split_terminator('\0')
+                .map(str::to_owned)
+                .collect::<Vec<_>>();
+            paths.sort_unstable();
+            assert_eq!(paths.len(), 12);
+            paths.dedup();
+            assert_eq!(paths.len(), 12);
+            paths
+        };
+        assert_eq!(sorted(serial), sorted(parallel));
+    }
+}

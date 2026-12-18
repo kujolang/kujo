@@ -3146,7 +3146,16 @@ impl<'s> Worker<'s> {
         // The read-modify-write publishes the pushes to a worker that marks
         // itself idle afterward. If a worker is already idle, acquiring the
         // lock prevents a notification between its queue check and sleep.
-        if self.wake.idle_count.fetch_or(0, AtomicOrdering::AcqRel) != 0 {
+        let idle = self.wake.idle_count.fetch_or(0, AtomicOrdering::AcqRel);
+        if idle != 0 {
+            // The last active streaming worker drains its own deque before
+            // registering as idle. Leave one job for it, keeping that job
+            // stealable. A second job still wakes a waiting peer.
+            if self.streaming && self.notify_batch > 1
+                && idle + 1 == self.wake.threads && self.stack.len() == 1
+            {
+                return;
+            }
             let _idle = self.wake.lock();
             if self.wake.idle_count.load(AtomicOrdering::Relaxed) != 0 {
                 self.wake.available.notify_one();
