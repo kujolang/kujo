@@ -1301,29 +1301,36 @@ fn same_literal_at(bytes: &[u8], start: usize, literal: &[u8]) -> bool {
 // each complete record in the span equals its predecessor. Keep the
 // short-run rejection cheap, then let memcmp handle the rest in bulk.
 fn repeated_records(bytes: &[u8], width: usize) -> usize {
-    let records = bytes.len() / width;
-    if records < 4 || bytes[..3 * width] != bytes[width..4 * width] {
+    if width > bytes.len() / 4 || bytes[..3 * width] != bytes[width..4 * width] {
         return 1;
     }
+    let records = bytes.len() / width;
+    let matches = |from: usize, to: usize| {
+        let start = from * width;
+        let end = to * width;
+        bytes[start - width..end - width] == bytes[start..end]
+    };
+    if records == 4 || matches(4, records) {
+        return records;
+    }
+
+    // A short run near the start of a large block should not pay for
+    // a binary search over the whole block. Bound it by doubling first.
     let mut verified = 4;
-    if verified < records {
-        let start = verified * width;
-        let end = records * width;
-        if bytes[start - width..end - width] == bytes[start..end] {
-            return records;
+    let mut failed = records;
+    while verified * 2 < failed {
+        if !matches(verified, verified * 2) {
+            failed = verified * 2;
+            break;
         }
-        // The last comparison proved a mismatch somewhere in this
-        // interval. Narrow the interval without rescanning its prefix.
-        let mut failed = records;
-        while verified + 1 < failed {
-            let mid = verified + (failed - verified) / 2;
-            let start = verified * width;
-            let end = mid * width;
-            if bytes[start - width..end - width] == bytes[start..end] {
-                verified = mid;
-            } else {
-                failed = mid;
-            }
+        verified *= 2;
+    }
+    while verified + 1 < failed {
+        let mid = verified + (failed - verified) / 2;
+        if matches(verified, mid) {
+            verified = mid;
+        } else {
+            failed = mid;
         }
     }
     verified
