@@ -34,20 +34,15 @@ fn compact_pages(
     mut page: impl FnMut(&str, &[usize], usize) -> Option<()>,
 ) -> Option<()> {
     let mut rest = input.strip_prefix("[\"")?;
-    let bytes = input.as_bytes();
-    let (blocks, tail) = bytes.as_chunks::<8>();
-    if blocks.iter().any(|block| {
-        let x = u64::from_ne_bytes(*block);
-        x.wrapping_sub(0x2020_2020_2020_2020) & !x & 0x8080_8080_8080_8080 != 0
-    }) || tail.iter().any(|&b| b < 32)
-    {
-        return None;
-    }
     let mut text = String::with_capacity(input.len().min(PAGE_BYTES));
     let mut offsets = [0usize; PAGE_ROWS + 1];
     let mut count = 0;
     loop {
-        let end = memchr::memchr2(b'"', b'\\', rest.as_bytes())?;
+        // Scan once for either JSON syntax or an illegal raw control.
+        let end = json_special(rest.as_bytes())?;
+        if rest.as_bytes()[end] < 32 {
+            return None;
+        }
         text.push_str(&rest[..end]);
         let term = rest.as_bytes()[end];
         rest = &rest[end + 1..];
@@ -344,6 +339,7 @@ impl Slot<'_> {
 #[derive(Clone, Copy)]
 enum Quick {
     Normal,
+    Output(usize),
     Next(usize, usize, usize, usize),
     NextNonempty(usize, usize, usize, usize),
     Increment(usize, i64),
@@ -371,6 +367,12 @@ fn lower(c: &BytecodeChunk, slots: &[usize]) -> Vec<Quick> {
     };
     let mut quick = vec![Quick::Normal; code.len()];
     for i in 0..code.len() {
+        if let [MakeArray(0), StoreVar(_) | StoreLocal(_) | DefineLocal(_), Pop, ..] = &code[i..] {
+            if let Some(dest) = local(i + 1) {
+                quick[i] = Quick::Output(dest);
+                continue;
+            }
+        }
         if let [LoadConst(k), StoreVar(_) | StoreLocal(_) | DefineLocal(_), Pop, ..] = &code[i..] {
             if let Some(dest) = local(i + 1) {
                 quick[i] = Quick::Literal(*k, dest);
@@ -523,24 +525,34 @@ fn branch(code: &[OpCode], ip: &mut usize, stack: &mut Vec<Slot<'_>>, yes: bool)
     stack.push(Slot::Bool(yes));
 }
 
-// Check eight bytes at a time for ASCII controls, quotes or backslashes.
-// Borrowing between lanes can give a conservative match. Always delegate
-// escaping to serde_json if a block or its tail might require it.
+// A word test can have false positives from borrowing across lanes.
+// Resolve the precise byte before slicing, including on UTF-8 boundaries.
 #[inline]
-fn append_text(buf: &mut Vec<u8>, s: &str) -> Option<()> {
-    let (blocks, tail) = s.as_bytes().as_chunks::<8>();
-    let escape = blocks.iter().any(|block| {
+fn json_special(bytes: &[u8]) -> Option<usize> {
+    let special = |b: &u8| matches!(*b, 0..=31 | b'"' | b'\\');
+    let (blocks, tail) = bytes.as_chunks::<8>();
+    for (i, block) in blocks.iter().enumerate() {
         let x = u64::from_ne_bytes(*block);
         let lt = |v: u64, n: u64| v.wrapping_sub(n) & !v;
         let q = x ^ 0x2222_2222_2222_2222;
         let slash = x ^ 0x5c5c_5c5c_5c5c_5c5c;
-        (lt(x, 0x2020_2020_2020_2020)
+        if (lt(x, 0x2020_2020_2020_2020)
             | lt(q, 0x0101_0101_0101_0101)
             | lt(slash, 0x0101_0101_0101_0101))
             & 0x8080_8080_8080_8080
             != 0
-    }) || tail.iter().any(|b| matches!(*b, 0..=31 | b'"' | b'\\'));
-    if escape {
+        {
+            if let Some(j) = block.iter().position(special) {
+                return Some(i * 8 + j);
+            }
+        }
+    }
+    tail.iter().position(special).map(|j| blocks.len() * 8 + j)
+}
+
+#[inline]
+fn append_text(buf: &mut Vec<u8>, s: &str) -> Option<()> {
+    if json_special(s.as_bytes()).is_some() {
         return serde_json::to_writer(buf, s).ok();
     }
     buf.push(b'"');
@@ -713,6 +725,18 @@ impl<'a> Plan<'a> {
             }
             match self.quick[pos] {
                 Quick::Normal => {}
+                Quick::Output(dest) => {
+                    if output.is_some() {
+                        return None;
+                    }
+                    if JSON {
+                        self.json.push(b'[');
+                    }
+                    output = Some(Vec::new());
+                    *locals.get_mut(dest)? = Slot::Output(0);
+                    ip += 2;
+                    continue;
+                }
                 Quick::Copy(src, dest) => {
                     let value = *locals.get(src)?;
                     if matches!(value, Slot::Empty) {
@@ -1163,6 +1187,21 @@ mod tests {
     }
 
     #[test]
+    fn map_bridge_json_scan_matches_scalar_at_every_alignment() {
+        for len in 1..=33 {
+            let mut bytes = vec![0xc3; len];
+            for i in 0..len {
+                for b in 0..=255 {
+                    bytes[i] = b;
+                    let expected = bytes.iter().position(|&v| v < 32 || v == b'"' || v == b'\\');
+                    assert_eq!(json_special(&bytes), expected);
+                }
+                bytes[i] = 0xc3;
+            }
+        }
+    }
+
+    #[test]
     fn map_bridge_compact_strings_match_serde() {
         for raw in [r#"["","猫","x\\\"y","a\/b","\r\n\t\b\f"]"#, r#"["a", "b", ""]"#] {
             let (text, offsets) = compact_strings(raw).unwrap();
@@ -1272,6 +1311,7 @@ mod tests {
         prefix(&vm, &f, &inputs, &mut out);
         let Value::BytecodeFunction { chunk, .. } = &f else { panic!() };
         assert_eq!(out.len(), 2, "{:?}", chunk.instructions);
+        assert!(Plan::new(chunk).unwrap().quick.iter().any(|q| matches!(q, Quick::Output(..))));
         assert!(
             Plan::new(chunk).unwrap().quick.iter().any(|q| matches!(q, Quick::SplitLoop(..))),
             "{:?}",
