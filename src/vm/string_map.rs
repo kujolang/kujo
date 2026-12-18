@@ -384,6 +384,9 @@ struct Plan<'a> {
     cache: [Option<Arc<String>>; 64],
     json: Vec<u8>,
     layout: Layout<'a>,
+    // Both keys and the escaped first field of a two-column object.
+    // Scoped to one immutable key layout and one evaluation.
+    headers: [Option<(&'a str, Vec<u8>)>; 16],
     parts: Vec<(&'a str, &'a str, &'a str)>,
 }
 
@@ -462,6 +465,7 @@ impl<'a> Plan<'a> {
             parts: Vec::new(),
             json: Vec::new(),
             layout: None,
+            headers: std::array::from_fn(|_| None),
         })
     }
 
@@ -540,6 +544,22 @@ impl<'a> Plan<'a> {
                     }
                     *locals.get_mut(dest)? = Slot::Parts(lo, parts.len());
                     ip += 5;
+                    // Consume a following default assignment and length guard
+                    // without re-entering dispatch. Never skip a write to dest.
+                    if let Some(&Quick::Literal(k, d)) = self.quick.get(ip) {
+                        if let Some(Constant::String(value)) = c.constants.get(k) {
+                            *locals.get_mut(d)? = Slot::Text(value);
+                            ip += 3;
+                        }
+                    }
+                    if let Some(&Quick::LengthTest(s, n, eq)) = self.quick.get(ip) {
+                        if s == dest {
+                            let Slot::Parts(_, hi) = *locals.get(dest)? else { return None };
+                            let len = (hi - lo) as i64;
+                            ip += 5;
+                            branch(code, &mut ip, stack, if eq { len == n } else { len > n });
+                        }
+                    }
                     continue;
                 }
                 Quick::TrimJoinedSuffix(src, start, k, dest) => {
@@ -580,9 +600,30 @@ impl<'a> Plan<'a> {
                     if emitted != 0 {
                         self.json.push(b',');
                     }
-                    self.json.extend_from_slice(&prefixes[0]);
-                    serde_json::to_writer(&mut self.json, x).ok()?;
-                    self.json.extend_from_slice(&prefixes[1]);
+                    if x.len() <= 32 && prefixes[0].len() + prefixes[1].len() <= 128 {
+                        // Verify by content even on hash collisions. A miss writes
+                        // straight into the output and retains only the small header.
+                        let index = (x.len()
+                            ^ usize::from(x.as_bytes().first().copied().unwrap_or(0)))
+                            & 15;
+                        let header = &mut self.headers[index];
+                        if let Some((_, bytes)) = header.as_ref().filter(|(key, _)| *key == x) {
+                            self.json.extend_from_slice(bytes);
+                        } else {
+                            let start = self.json.len();
+                            self.json.extend_from_slice(&prefixes[0]);
+                            serde_json::to_writer(&mut self.json, x).ok()?;
+                            self.json.extend_from_slice(&prefixes[1]);
+                            let mut bytes = header.take().map(|(_, b)| b).unwrap_or_default();
+                            bytes.clear();
+                            bytes.extend_from_slice(&self.json[start..]);
+                            *header = Some((x, bytes));
+                        }
+                    } else {
+                        self.json.extend_from_slice(&prefixes[0]);
+                        serde_json::to_writer(&mut self.json, x).ok()?;
+                        self.json.extend_from_slice(&prefixes[1]);
+                    }
                     serde_json::to_writer(&mut self.json, y).ok()?;
                     self.json.push(b'}');
                     emitted += 1;
@@ -943,6 +984,16 @@ mod tests {
         let actual = crate::builtins::to_json(&Value::array(out)).unwrap();
         assert_eq!(encode(&vm, &f, &inputs[..2]).as_deref(), Some(actual.as_str()));
         assert!(encode(&vm, &f, &inputs).is_none());
+        // Equal-length labels with the same initial byte collide in the header cache.
+        let labels = ["ab=x;ac=y;ab=z", "ac=q;ac=r;ab=s", "é=λ;é=🐕"];
+        let values: Vec<_> = labels.iter().map(|s| Value::str(s.to_string())).collect();
+        let mut reference = Vec::new();
+        prefix(&vm, &f, &values, &mut reference);
+        assert_eq!(reference.len(), labels.len());
+        assert_eq!(
+            encode(&vm, &f, &values).unwrap(),
+            crate::builtins::to_json(&Value::array(reference)).unwrap()
+        );
         let rows = serde_json::to_string(&[" a = b=c ; ;🌱= 4 ", "solo"]).unwrap();
         for invalid in [r#"["a",42]"#, r#"["a"] null"#, r#"["a","#, r#"["\ud800"]"#] {
             assert!(encode_strings(&vm, &f, invalid, "data").is_none());
