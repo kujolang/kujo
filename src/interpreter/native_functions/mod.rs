@@ -878,6 +878,40 @@ mod tests {
     }
 
     #[test]
+    fn builtin_catalog_preserves_registered_targets_and_constants() {
+        let interpreter = Interpreter::new();
+        let names = Interpreter::get_builtin_names();
+        assert_eq!(interpreter.env.scopes[0].len(), names.len() + 3);
+        for name in names {
+            assert!(Interpreter::is_builtin_name(name));
+            let target = match name {
+                "println" => "print",
+                "str" => "to_string",
+                "type_of" => "type",
+                "time" => "current_timestamp",
+                "pad_start" => "pad_left",
+                "pad_end" => "pad_right",
+                "now_utc_seconds" => "now_unix",
+                other => other,
+            };
+            assert!(
+                matches!(interpreter.env.get(name), Some(Value::NativeFunction(n)) if n == target),
+                "{name}"
+            );
+        }
+        for name in ["PI", "E", "null", "Print", "", "Promise", "print\0"] {
+            assert!(!Interpreter::is_builtin_name(name));
+        }
+        assert!(matches!(interpreter.env.get("null"), Some(Value::Null)));
+        assert!(
+            matches!(interpreter.env.get("PI"), Some(Value::Float(v)) if v == std::f64::consts::PI)
+        );
+        assert!(
+            matches!(interpreter.env.get("E"), Some(Value::Float(v)) if v == std::f64::consts::E)
+        );
+    }
+
+    #[test]
     fn test_release_hardening_builtin_dispatch_coverage_for_declared_builtins() {
         let mut interpreter = Interpreter::new();
         let mut unknown_builtin_names = Vec::new();

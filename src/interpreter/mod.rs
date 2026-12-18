@@ -116,7 +116,7 @@ use std::io::Write;
 #[allow(unused_imports)]
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 #[cfg(feature = "runtime-archive")]
 #[allow(unused_imports)]
 use zip::{write::FileOptions, ZipArchive, ZipWriter};
@@ -465,6 +465,18 @@ pub struct Interpreter {
     pub(crate) task_capture_globals: Option<TaskCaptureGlobals>,
 }
 
+// Generate membership and ordered discovery from the same literals.
+// Rust can dispatch by length without hashing or allocating on first use.
+macro_rules! builtin_catalog {
+    ($($name:literal),+ $(,)?) => {
+        const BUILTIN_NAMES: &'static [&'static str] = &[$($name),+];
+
+        pub fn is_builtin_name(name: &str) -> bool {
+            matches!(name, $($name)|+)
+        }
+    };
+}
+
 impl Interpreter {
     pub fn canonical_native_function_name(name: &str) -> &str {
         match name {
@@ -675,1588 +687,542 @@ impl Interpreter {
         result
     }
 
-    /// Get all built-in function names (for VM initialization)
-    /// This returns a list of all native functions that the interpreter supports
-    pub fn get_builtin_names() -> Vec<&'static str> {
-        vec![
-            "utf8_encode",
-            "utf8_decode",
-            "parse_csv_rows",
-            "regex_count",
-            "regex_replace_with",
-            "sort_by",
-            "format_fixed",
-            "wrapping_add",
-            "wrapping_sub",
-            "wrapping_mul",
-            // I/O functions
-            "print",
-            "println",
-            "eprint",
-            // Math functions
-            "abs",
-            "sqrt",
-            "pow",
-            "floor",
-            "ceil",
-            "round",
-            "min",
-            "max",
-            "sin",
-            "cos",
-            "tan",
-            "log",
-            "exp",
-            "bit_and",
-            "bit_or",
-            "bit_xor",
-            "bit_not",
-            "bit_shl",
-            "bit_shr",
-            "vec_dot",
-            "vec_norm",
-            "vec_normalize",
-            "vec_cosine",
-            "vec_top_k",
-            "ai_count_tokens",
-            "ai_fit_context",
-            "ai_text",
-            "ai_image_url",
-            "ai_message",
-            // String functions
-            "len",
-            "__vm_for_iterable",
-            "substring",
-            "substr",
-            "to_upper",
-            "upper",
-            "to_lower",
-            "lower",
-            "capitalize",
-            "escape_xml",
-            "render_markdown",
-            "render_listing_card",
-            "render_layout_native",
-            "trim",
-            "trim_start",
-            "trim_end",
-            "contains",
-            "replace_str",
-            "replace",
-            "split",
-            "join",
-            "ssg_render_pages",
-            "ssg_build_output_paths",
-            "ssg_render_and_write_pages",
-            "ssg_read_render_and_write_pages",
-            "starts_with",
-            "ends_with",
-            "pad_left",
-            "pad_right",
-            "pad_start",
-            "pad_end",
-            "lines",
-            "words",
-            "str_reverse",
-            "slugify",
-            "truncate",
-            "to_camel_case",
-            "to_snake_case",
-            "to_kebab_case",
-            "index_of",
-            "repeat",
-            "char_at",
-            "is_empty",
-            "count_chars",
-            // Array functions
-            "push",
-            "append",
-            "pop",
-            "insert",
-            "remove",
-            "remove_at",
-            "clear",
-            "slice",
-            "concat",
-            // Array higher-order functions
-            "map",
-            "filter",
-            "reduce",
-            "find",
-            // Array utility functions
-            "sort",
-            "reverse",
-            "unique",
-            "sum",
-            "any",
-            "all",
-            // Advanced array methods
-            "chunk",
-            "flatten",
-            "zip",
-            "enumerate",
-            "take",
-            "skip",
-            "windows",
-            // Array generation functions
-            "range",
-            // String formatting functions
-            "format",
-            // Dict functions
-            "keys",
-            "values",
-            "items",
-            "has_key",
-            "get",
-            "merge",
-            // Advanced dict methods
-            "invert",
-            "update",
-            "get_default",
-            // I/O functions
-            "input",
-            "read_stdin",
-            // Type conversion functions
-            "parse_int",
-            "parse_float",
-            "to_int",
-            "to_float",
-            "to_string",
-            "str",
-            "secret",
-            "reveal",
-            "to_bool",
-            "bytes",
-            "bytes_is_ascii",
-            "byte_length",
-            "dict",
-            "array",
-            "error",
-            // Type checking functions
-            "type",
-            "type_of",
-            "is_truthy",
-            "is_int",
-            "is_float",
-            "is_string",
-            "is_secret",
-            "is_bool",
-            "is_array",
-            "is_dict",
-            "is_null",
-            "is_function",
-            // Assert & Debug functions
-            "assert",
-            "debug",
-            // File I/O functions
-            "read_file",
-            "read_file_lossy",
-            "read_file_beneath",
-            "sha256_file_beneath",
-            "copy_file_beneath",
-            "list_dir_beneath",
-            "read_binary_file_beneath",
-            "digest_file_beneath",
-            "read_binary_prefix_beneath",
-            "write_file",
-            "write_file_atomic",
-            "sync_directory_beneath",
-            "write_file_atomic_beneath",
-            "append_file",
-            "file_exists",
-            "read_lines",
-            "jsonl_query",
-            "list_dir",
-            "list_dir_page",
-            "create_dir",
-            "file_size",
-            "delete_file",
-            "rename_file",
-            "publish_file_noreplace",
-            "copy_file",
-            // Binary file I/O functions
-            "read_binary_file",
-            "write_binary_file",
-            // IO module functions (advanced binary operations)
-            "io_read_bytes",
-            "io_write_bytes",
-            "io_append_bytes",
-            "io_read_at",
-            "io_write_at",
-            "io_seek_read",
-            "io_file_metadata",
-            "io_set_permissions",
-            "io_write_private_file",
-            "io_private_spool_open",
-            "io_private_spool_write",
-            "io_private_spool_write_file_range",
-            "io_private_spool_finish",
-            "io_private_spool_abort",
-            "io_truncate",
-            "io_copy_range",
-            // JSON functions
-            "parse_json",
-            "http_get_file_response",
-            "xml_file_select",
-            "http_destination_check",
-            "process_usage",
-            "rate_limit_wait",
-            "regular_file_digest",
-            "jsonl_wrap_array",
-            "html_tokens",
-            "url_normalize",
-            "url_components",
-            "decode_text_lossy",
-            "text_file_read",
-            "json_file_read",
-            "json_file_write",
-            "jsonl_read_chunk",
-            "jsonl_write",
-            "jsonl_sort",
-            "file_lock",
-            "file_unlock",
-            "symlink_atomic",
-            "exec_process",
-            "path_owned",
-            "create_temp_dir",
-            "publish_directory_noreplace",
-            "parse_xml_bounded",
-            "to_json",
-            "to_json_pretty",
-            "json_schema_validate",
-            "pdf_render_html",
-            "pdf_render_html_to_file",
-            // TOML functions
-            "parse_toml",
-            "to_toml",
-            // YAML functions
-            "parse_yaml",
-            "to_yaml",
-            // CSV functions
-            "parse_csv",
-            "to_csv",
-            // Base64 encoding/decoding functions
-            "encode_base64",
-            "decode_base64",
-            "decode_base64_utf8",
-            "decode_charset",
-            "encode_uri_component",
-            "decode_uri_component",
-            // Random functions
-            "random",
-            "random_int",
-            "random_choice",
-            "uuid_v4",
-            "random_id",
-            "secure_random_token",
-            "set_random_seed",
-            "clear_random_seed",
-            // Date/Time functions
-            "now",
-            "now_utc",
-            "now_unix",
-            "now_utc_seconds",
-            "current_timestamp",
-            "time",
-            "performance_now",
-            "time_us",
-            "time_ns",
-            "format_duration",
-            "elapsed",
-            "format_date",
-            "format_date_tz",
-            "parse_date",
-            "parse_datetime",
-            // System operation functions
-            "env",
-            "env_or",
-            "env_int",
-            "env_float",
-            "env_bool",
-            "env_required",
-            "kv_set",
-            "kv_get",
-            "env_set",
-            "env_list",
-            "args",
-            "arg_parser",
-            "exit",
-            "sleep",
-            "execute",
-            "execute_status",
-            // OS module functions
-            "os_getcwd",
-            "os_chdir",
-            "os_rmdir",
-            "os_environ",
-            // Path operation functions
-            "join_path",
-            "dirname",
-            "basename",
-            "path_exists",
-            "path_is_absolute",
-            "path_join",
-            "path_absolute",
-            "path_is_dir",
-            "path_is_file",
-            "path_is_symlink",
-            "path_extension",
-            // Regular expression functions
-            "regex_match",
-            "regex_find_all",
-            "regex_replace",
-            "regex_split",
-            // HTTP client functions
-            "http_get",
-            "http_request",
-            "http_stream_collect",
-            "http_post",
-            "http_put",
-            "http_delete",
-            "http_get_binary",
-            "http_download_file",
-            "http_upload_file",
-            "ai_request_hash",
-            "ai_chat",
-            "ai_stream_chat",
-            "ai_embedding",
-            "ai_tool_loop",
-            // Concurrent HTTP functions
-            "parallel_http",
-            // JWT authentication functions
-            "jwt_encode",
-            "jwt_decode",
-            "jwt_verify",
-            // OAuth2 helper functions
-            "oauth2_auth_url",
-            "oauth2_get_token",
-            // HTTP streaming functions
-            "http_get_stream",
-            // HTTP server functions
-            "http_server",
-            "http_listen",
-            "http_response",
-            "json_response",
-            "html_response",
-            "redirect_response",
-            "set_header",
-            "set_headers",
-            // Database functions
-            "db_connect",
-            "db_connect_postgres_tls",
-            "db_connect_readonly",
-            "db_execute",
-            "db_query",
-            "db_close",
-            "db_pool",
-            "db_pool_postgres_tls",
-            "db_pool_acquire",
-            "db_pool_release",
-            "db_pool_stats",
-            "db_pool_close",
-            "db_begin",
-            "db_begin_immediate",
-            "db_commit",
-            "db_rollback",
-            "db_last_insert_id",
-            // Collection constructors and methods
-            // Set
-            "Set",
-            "set_add",
-            "set_has",
-            "set_remove",
-            "set_union",
-            "set_intersect",
-            "set_difference",
-            "set_to_array",
-            // Queue
-            "Queue",
-            "queue_enqueue",
-            "queue_dequeue",
-            "queue_peek",
-            "queue_size",
-            "queue_is_empty",
-            "queue_to_array",
-            // Stack
-            "Stack",
-            "stack_push",
-            "stack_pop",
-            "stack_peek",
-            "stack_size",
-            "stack_is_empty",
-            "stack_to_array",
-            // Concurrency functions
-            "channel",
-            "shared_set",
-            "shared_get",
-            "shared_has",
-            "shared_delete",
-            "shared_add_int",
-            // Async operations
-            "async_sleep",
-            "async_timeout",
-            "async_http_get",
-            "async_http_post",
-            "async_read_file",
-            "async_read_files",
-            "async_write_file",
-            "async_write_files",
-            "spawn_task",
-            "await_task",
-            "cancel_task",
-            "Promise.all",
-            "promise_all",
-            "await_all",
-            "promise_wait",
-            "parallel_map",
-            "par_map",
-            "par_each",
-            "set_task_pool_size",
-            "get_task_pool_size",
-            // Testing assertion functions
-            "assert_equal",
-            "assert_true",
-            "assert_false",
-            "assert_contains",
-            // Image processing functions
-            "load_image",
-            "gif_to_webp",
-            // Compression & Archive functions
-            "zip_create",
-            "zip_add_file",
-            "zip_add_dir",
-            "zip_close",
-            "unzip",
-            "gzip_compress",
-            "gzip_decompress",
-            "zip_single_file_read",
-            // Hashing & Cryptography functions
-            "sha256",
-            "hmac_sha256",
-            "hmac_sha256_verify",
-            "sha256_file",
-            "sha256_file_range",
-            "decode_file_range_info",
-            "decode_text_file_range_info",
-            "sha256_canonical_text_file_range",
-            "md5",
-            "md5_file",
-            "hash_password",
-            "verify_password",
-            // Crypto functions
-            "aes_encrypt",
-            "aes_decrypt",
-            "aes_encrypt_bytes",
-            "aes_decrypt_bytes",
-            "aes_encrypt_file_stream",
-            "aes_decrypt_file_stream",
-            "rsa_generate_keypair",
-            "rsa_public_key_info",
-            "rsa_encrypt",
-            "rsa_decrypt",
-            "rsa_sign",
-            "rsa_verify",
-            // Process management functions
-            "spawn_process",
-            "pipe_commands",
-            // Network functions
-            "ip_cidr_contains",
-            "ip_classify",
-            "tcp_bind_probe",
-            "tcp_listen",
-            "tcp_accept",
-            "tcp_connect",
-            "tcp_connect_bound",
-            "tcp_send",
-            "tcp_send_file_range",
-            "tcp_receive",
-            "tcp_close",
-            "tcp_set_nonblocking",
-            "tcp_info",
-            "tcp_set_timeouts",
-            "udp_bind",
-            "udp_send_to",
-            "udp_receive_from",
-            "udp_close",
-            "dns_lookup_a",
-            "dns_lookup_aaaa",
-            "dns_lookup_mx",
-            "dns_lookup_txt",
-            "dns_lookup_ptr",
-            "dns_lookup_tlsa",
-            "tls_connect",
-            "tls_upgrade_client",
-            "tls_acceptor",
-            "tls_upgrade_server",
-            "tls_send",
-            "tls_send_file_range",
-            "tls_receive",
-            "tls_close",
-            "tls_info",
-        ]
-    }
-
-    /// Return whether a name resolves to a native builtin without allocating
-    /// hundreds of `Value::NativeFunction` globals during VM startup.
-    pub fn is_builtin_name(name: &str) -> bool {
-        static NAMES: OnceLock<HashSet<&'static str>> = OnceLock::new();
-        NAMES.get_or_init(|| Self::get_builtin_names().into_iter().collect()).contains(name)
-    }
-
-    /// Registers all built-in functions and constants
-    fn register_builtins(&mut self) {
-        // The full interpreter registers over 400 bindings before any
-        // script runs. Reserve once instead of repeatedly moving Values.
-        self.env.scopes[0].reserve(448);
-        for name in ["utf8_encode", "utf8_decode"] {
-            self.env.define(name.into(), Value::NativeFunction(name.into()));
-        }
-        self.env.define("regex_count".into(), Value::NativeFunction("regex_count".into()));
-        self.env.define("sort_by".into(), Value::NativeFunction("sort_by".into()));
-        self.env.define(
-            "regex_replace_with".into(),
-            Value::NativeFunction("regex_replace_with".into()),
-        );
-        self.env.define("parse_csv_rows".into(), Value::NativeFunction("parse_csv_rows".into()));
-        for name in ["format_fixed", "wrapping_add", "wrapping_sub", "wrapping_mul"] {
-            self.env.define(name.to_string(), Value::NativeFunction(name.to_string()));
-        }
+    builtin_catalog![
+        "utf8_encode",
+        "utf8_decode",
+        "parse_csv_rows",
+        "regex_count",
+        "regex_replace_with",
+        "sort_by",
+        "format_fixed",
+        "wrapping_add",
+        "wrapping_sub",
+        "wrapping_mul",
         // I/O functions
-        self.env.define("print".to_string(), Value::NativeFunction("print".to_string()));
-        self.env.define("println".to_string(), Value::NativeFunction("print".to_string()));
-        self.env.define("eprint".to_string(), Value::NativeFunction("eprint".to_string()));
-
-        // Legacy/null compatibility alias
-        self.env.define("null".to_string(), Value::Null);
-
-        // Math constants
-        self.env.define("PI".to_string(), Value::Float(std::f64::consts::PI));
-        self.env.define("E".to_string(), Value::Float(std::f64::consts::E));
-
+        "print",
+        "println",
+        "eprint",
         // Math functions
-        self.env.define("abs".to_string(), Value::NativeFunction("abs".to_string()));
-        self.env.define("sqrt".to_string(), Value::NativeFunction("sqrt".to_string()));
-        self.env.define("pow".to_string(), Value::NativeFunction("pow".to_string()));
-        self.env.define("floor".to_string(), Value::NativeFunction("floor".to_string()));
-        self.env.define("ceil".to_string(), Value::NativeFunction("ceil".to_string()));
-        self.env.define("round".to_string(), Value::NativeFunction("round".to_string()));
-        self.env.define("min".to_string(), Value::NativeFunction("min".to_string()));
-        self.env.define("max".to_string(), Value::NativeFunction("max".to_string()));
-        self.env.define("sin".to_string(), Value::NativeFunction("sin".to_string()));
-        self.env.define("cos".to_string(), Value::NativeFunction("cos".to_string()));
-        self.env.define("tan".to_string(), Value::NativeFunction("tan".to_string()));
-        self.env.define("log".to_string(), Value::NativeFunction("log".to_string()));
-        self.env.define("exp".to_string(), Value::NativeFunction("exp".to_string()));
-        self.env.define("bit_and".to_string(), Value::NativeFunction("bit_and".to_string()));
-        self.env.define("bit_or".to_string(), Value::NativeFunction("bit_or".to_string()));
-        self.env.define("bit_xor".to_string(), Value::NativeFunction("bit_xor".to_string()));
-        self.env.define("bit_not".to_string(), Value::NativeFunction("bit_not".to_string()));
-        self.env.define("bit_shl".to_string(), Value::NativeFunction("bit_shl".to_string()));
-        self.env.define("bit_shr".to_string(), Value::NativeFunction("bit_shr".to_string()));
-        self.env.define("vec_dot".to_string(), Value::NativeFunction("vec_dot".to_string()));
-        self.env.define("vec_norm".to_string(), Value::NativeFunction("vec_norm".to_string()));
-        self.env.define(
-            "vec_normalize".to_string(),
-            Value::NativeFunction("vec_normalize".to_string()),
-        );
-        self.env.define("vec_cosine".to_string(), Value::NativeFunction("vec_cosine".to_string()));
-        self.env.define("vec_top_k".to_string(), Value::NativeFunction("vec_top_k".to_string()));
-        self.env.define(
-            "ai_count_tokens".to_string(),
-            Value::NativeFunction("ai_count_tokens".to_string()),
-        );
-        self.env.define(
-            "ai_fit_context".to_string(),
-            Value::NativeFunction("ai_fit_context".to_string()),
-        );
-        self.env.define("ai_text".to_string(), Value::NativeFunction("ai_text".to_string()));
-        self.env
-            .define("ai_image_url".to_string(), Value::NativeFunction("ai_image_url".to_string()));
-        self.env.define("ai_message".to_string(), Value::NativeFunction("ai_message".to_string()));
-
+        "abs",
+        "sqrt",
+        "pow",
+        "floor",
+        "ceil",
+        "round",
+        "min",
+        "max",
+        "sin",
+        "cos",
+        "tan",
+        "log",
+        "exp",
+        "bit_and",
+        "bit_or",
+        "bit_xor",
+        "bit_not",
+        "bit_shl",
+        "bit_shr",
+        "vec_dot",
+        "vec_norm",
+        "vec_normalize",
+        "vec_cosine",
+        "vec_top_k",
+        "ai_count_tokens",
+        "ai_fit_context",
+        "ai_text",
+        "ai_image_url",
+        "ai_message",
         // String functions
-        self.env.define("len".to_string(), Value::NativeFunction("len".to_string()));
-        self.env
-            .define("byte_length".to_string(), Value::NativeFunction("byte_length".to_string()));
-        self.env.define(
-            "__vm_for_iterable".to_string(),
-            Value::NativeFunction("__vm_for_iterable".to_string()),
-        );
-        self.env.define("substring".to_string(), Value::NativeFunction("substring".to_string()));
-        self.env.define("substr".to_string(), Value::NativeFunction("substr".to_string()));
-        self.env.define("to_upper".to_string(), Value::NativeFunction("to_upper".to_string()));
-        self.env.define("upper".to_string(), Value::NativeFunction("upper".to_string())); // Alias
-        self.env.define("to_lower".to_string(), Value::NativeFunction("to_lower".to_string()));
-        self.env.define("lower".to_string(), Value::NativeFunction("lower".to_string())); // Alias
-        self.env.define("capitalize".to_string(), Value::NativeFunction("capitalize".to_string()));
-        self.env.define("escape_xml".to_string(), Value::NativeFunction("escape_xml".to_string()));
-        self.env.define(
-            "render_markdown".to_string(),
-            Value::NativeFunction("render_markdown".to_string()),
-        );
-        self.env.define(
-            "render_listing_card".to_string(),
-            Value::NativeFunction("render_listing_card".to_string()),
-        );
-        self.env.define(
-            "render_layout_native".to_string(),
-            Value::NativeFunction("render_layout_native".to_string()),
-        );
-        self.env.define("trim".to_string(), Value::NativeFunction("trim".to_string()));
-        self.env.define("trim_start".to_string(), Value::NativeFunction("trim_start".to_string()));
-        self.env.define("trim_end".to_string(), Value::NativeFunction("trim_end".to_string()));
-        self.env.define("contains".to_string(), Value::NativeFunction("contains".to_string()));
-        self.env
-            .define("replace_str".to_string(), Value::NativeFunction("replace_str".to_string()));
-        self.env.define("replace".to_string(), Value::NativeFunction("replace".to_string())); // Alias
-        self.env.define("split".to_string(), Value::NativeFunction("split".to_string()));
-        self.env.define("join".to_string(), Value::NativeFunction("join".to_string()));
-        self.env.define(
-            "ssg_render_pages".to_string(),
-            Value::NativeFunction("ssg_render_pages".to_string()),
-        );
-        self.env.define(
-            "ssg_build_output_paths".to_string(),
-            Value::NativeFunction("ssg_build_output_paths".to_string()),
-        );
-        self.env.define(
-            "ssg_render_and_write_pages".to_string(),
-            Value::NativeFunction("ssg_render_and_write_pages".to_string()),
-        );
-        self.env.define(
-            "ssg_read_render_and_write_pages".to_string(),
-            Value::NativeFunction("ssg_read_render_and_write_pages".to_string()),
-        );
-        self.env
-            .define("starts_with".to_string(), Value::NativeFunction("starts_with".to_string()));
-        self.env.define("ends_with".to_string(), Value::NativeFunction("ends_with".to_string()));
-        self.env.define("index_of".to_string(), Value::NativeFunction("index_of".to_string()));
-        self.env.define("repeat".to_string(), Value::NativeFunction("repeat".to_string()));
-        self.env.define("char_at".to_string(), Value::NativeFunction("char_at".to_string()));
-        self.env.define("is_empty".to_string(), Value::NativeFunction("is_empty".to_string()));
-        self.env
-            .define("count_chars".to_string(), Value::NativeFunction("count_chars".to_string()));
-
-        // Advanced string methods
-        self.env.define("pad_left".to_string(), Value::NativeFunction("pad_left".to_string()));
-        self.env.define("pad_right".to_string(), Value::NativeFunction("pad_right".to_string()));
-        self.env.define("pad_start".to_string(), Value::NativeFunction("pad_left".to_string()));
-        self.env.define("pad_end".to_string(), Value::NativeFunction("pad_right".to_string()));
-        self.env.define("lines".to_string(), Value::NativeFunction("lines".to_string()));
-        self.env.define("words".to_string(), Value::NativeFunction("words".to_string()));
-        self.env
-            .define("str_reverse".to_string(), Value::NativeFunction("str_reverse".to_string()));
-        self.env.define("slugify".to_string(), Value::NativeFunction("slugify".to_string()));
-        self.env.define("truncate".to_string(), Value::NativeFunction("truncate".to_string()));
-        self.env.define(
-            "to_camel_case".to_string(),
-            Value::NativeFunction("to_camel_case".to_string()),
-        );
-        self.env.define(
-            "to_snake_case".to_string(),
-            Value::NativeFunction("to_snake_case".to_string()),
-        );
-        self.env.define(
-            "to_kebab_case".to_string(),
-            Value::NativeFunction("to_kebab_case".to_string()),
-        );
-
+        "len",
+        "__vm_for_iterable",
+        "substring",
+        "substr",
+        "to_upper",
+        "upper",
+        "to_lower",
+        "lower",
+        "capitalize",
+        "escape_xml",
+        "render_markdown",
+        "render_listing_card",
+        "render_layout_native",
+        "trim",
+        "trim_start",
+        "trim_end",
+        "contains",
+        "replace_str",
+        "replace",
+        "split",
+        "join",
+        "ssg_render_pages",
+        "ssg_build_output_paths",
+        "ssg_render_and_write_pages",
+        "ssg_read_render_and_write_pages",
+        "starts_with",
+        "ends_with",
+        "pad_left",
+        "pad_right",
+        "pad_start",
+        "pad_end",
+        "lines",
+        "words",
+        "str_reverse",
+        "slugify",
+        "truncate",
+        "to_camel_case",
+        "to_snake_case",
+        "to_kebab_case",
+        "index_of",
+        "repeat",
+        "char_at",
+        "is_empty",
+        "count_chars",
         // Array functions
-        self.env.define("push".to_string(), Value::NativeFunction("push".to_string()));
-        self.env.define("append".to_string(), Value::NativeFunction("append".to_string())); // Alias
-        self.env.define("pop".to_string(), Value::NativeFunction("pop".to_string()));
-        self.env.define("insert".to_string(), Value::NativeFunction("insert".to_string()));
-        self.env.define("remove".to_string(), Value::NativeFunction("remove".to_string()));
-        self.env.define("remove_at".to_string(), Value::NativeFunction("remove_at".to_string()));
-        self.env.define("clear".to_string(), Value::NativeFunction("clear".to_string()));
-        self.env.define("slice".to_string(), Value::NativeFunction("slice".to_string()));
-        self.env.define("concat".to_string(), Value::NativeFunction("concat".to_string()));
-
+        "push",
+        "append",
+        "pop",
+        "insert",
+        "remove",
+        "remove_at",
+        "clear",
+        "slice",
+        "concat",
         // Array higher-order functions
-        self.env.define("map".to_string(), Value::NativeFunction("map".to_string()));
-        self.env.define("filter".to_string(), Value::NativeFunction("filter".to_string()));
-        self.env.define("reduce".to_string(), Value::NativeFunction("reduce".to_string()));
-        self.env.define("find".to_string(), Value::NativeFunction("find".to_string()));
-
+        "map",
+        "filter",
+        "reduce",
+        "find",
         // Array utility functions
-        self.env.define("sort".to_string(), Value::NativeFunction("sort".to_string()));
-        self.env.define("reverse".to_string(), Value::NativeFunction("reverse".to_string()));
-        self.env.define("unique".to_string(), Value::NativeFunction("unique".to_string()));
-        self.env.define("sum".to_string(), Value::NativeFunction("sum".to_string()));
-        self.env.define("any".to_string(), Value::NativeFunction("any".to_string()));
-        self.env.define("all".to_string(), Value::NativeFunction("all".to_string()));
-
+        "sort",
+        "reverse",
+        "unique",
+        "sum",
+        "any",
+        "all",
         // Advanced array methods
-        self.env.define("chunk".to_string(), Value::NativeFunction("chunk".to_string()));
-        self.env.define("flatten".to_string(), Value::NativeFunction("flatten".to_string()));
-        self.env.define("zip".to_string(), Value::NativeFunction("zip".to_string()));
-        self.env.define("enumerate".to_string(), Value::NativeFunction("enumerate".to_string()));
-        self.env.define("take".to_string(), Value::NativeFunction("take".to_string()));
-        self.env.define("skip".to_string(), Value::NativeFunction("skip".to_string()));
-        self.env.define("windows".to_string(), Value::NativeFunction("windows".to_string()));
-
+        "chunk",
+        "flatten",
+        "zip",
+        "enumerate",
+        "take",
+        "skip",
+        "windows",
         // Array generation functions
-        self.env.define("range".to_string(), Value::NativeFunction("range".to_string()));
-
+        "range",
         // String formatting functions
-        self.env.define("format".to_string(), Value::NativeFunction("format".to_string()));
-
+        "format",
         // Dict functions
-        self.env.define("keys".to_string(), Value::NativeFunction("keys".to_string()));
-        self.env.define("values".to_string(), Value::NativeFunction("values".to_string()));
-        self.env.define("items".to_string(), Value::NativeFunction("items".to_string()));
-        self.env.define("has_key".to_string(), Value::NativeFunction("has_key".to_string()));
-        self.env.define("get".to_string(), Value::NativeFunction("get".to_string()));
-        self.env.define("remove".to_string(), Value::NativeFunction("remove".to_string()));
-        self.env.define("clear".to_string(), Value::NativeFunction("clear".to_string()));
-        self.env.define("merge".to_string(), Value::NativeFunction("merge".to_string()));
-
+        "keys",
+        "values",
+        "items",
+        "has_key",
+        "get",
+        "merge",
         // Advanced dict methods
-        self.env.define("invert".to_string(), Value::NativeFunction("invert".to_string()));
-        self.env.define("update".to_string(), Value::NativeFunction("update".to_string()));
-        self.env
-            .define("get_default".to_string(), Value::NativeFunction("get_default".to_string()));
-
+        "invert",
+        "update",
+        "get_default",
         // I/O functions
-        self.env.define("read_stdin".to_string(), Value::NativeFunction("read_stdin".to_string()));
-        self.env.define("input".to_string(), Value::NativeFunction("input".to_string()));
-
+        "input",
+        "read_stdin",
         // Type conversion functions
-        self.env.define("parse_int".to_string(), Value::NativeFunction("parse_int".to_string()));
-        self.env
-            .define("parse_float".to_string(), Value::NativeFunction("parse_float".to_string()));
-        self.env.define("to_int".to_string(), Value::NativeFunction("to_int".to_string()));
-        self.env.define("to_float".to_string(), Value::NativeFunction("to_float".to_string()));
-        self.env.define("to_string".to_string(), Value::NativeFunction("to_string".to_string()));
-        self.env.define("str".to_string(), Value::NativeFunction("to_string".to_string()));
-        self.env.define("secret".to_string(), Value::NativeFunction("secret".to_string()));
-        self.env.define("reveal".to_string(), Value::NativeFunction("reveal".to_string()));
-        self.env.define("to_bool".to_string(), Value::NativeFunction("to_bool".to_string()));
-        self.env.define("is_truthy".to_string(), Value::NativeFunction("is_truthy".to_string()));
-        self.env.define("bytes".to_string(), Value::NativeFunction("bytes".to_string()));
-        self.env.define(
-            "bytes_is_ascii".to_string(),
-            Value::NativeFunction("bytes_is_ascii".to_string()),
-        );
-        self.env.define("dict".to_string(), Value::NativeFunction("dict".to_string()));
-        self.env.define("array".to_string(), Value::NativeFunction("array".to_string()));
-        self.env.define("error".to_string(), Value::NativeFunction("error".to_string()));
-
-        // Type introspection functions
-        self.env.define("type".to_string(), Value::NativeFunction("type".to_string()));
-        self.env.define("type_of".to_string(), Value::NativeFunction("type".to_string()));
-        self.env.define("is_int".to_string(), Value::NativeFunction("is_int".to_string()));
-        self.env.define("is_float".to_string(), Value::NativeFunction("is_float".to_string()));
-        self.env.define("is_string".to_string(), Value::NativeFunction("is_string".to_string()));
-        self.env.define("is_secret".to_string(), Value::NativeFunction("is_secret".to_string()));
-        self.env.define("is_array".to_string(), Value::NativeFunction("is_array".to_string()));
-        self.env.define("is_dict".to_string(), Value::NativeFunction("is_dict".to_string()));
-        self.env.define("is_bool".to_string(), Value::NativeFunction("is_bool".to_string()));
-        self.env.define("is_null".to_string(), Value::NativeFunction("is_null".to_string()));
-        self.env
-            .define("is_function".to_string(), Value::NativeFunction("is_function".to_string()));
-
+        "parse_int",
+        "parse_float",
+        "to_int",
+        "to_float",
+        "to_string",
+        "str",
+        "secret",
+        "reveal",
+        "to_bool",
+        "bytes",
+        "bytes_is_ascii",
+        "byte_length",
+        "dict",
+        "array",
+        "error",
+        // Type checking functions
+        "type",
+        "type_of",
+        "is_truthy",
+        "is_int",
+        "is_float",
+        "is_string",
+        "is_secret",
+        "is_bool",
+        "is_array",
+        "is_dict",
+        "is_null",
+        "is_function",
         // Assert & Debug functions
-        self.env.define("assert".to_string(), Value::NativeFunction("assert".to_string()));
-        self.env.define("debug".to_string(), Value::NativeFunction("debug".to_string()));
-
+        "assert",
+        "debug",
         // File I/O functions
-        self.env.define("read_file".to_string(), Value::NativeFunction("read_file".to_string()));
-        self.env.define(
-            "read_file_lossy".to_string(),
-            Value::NativeFunction("read_file_lossy".to_string()),
-        );
-        self.env
-            .define("list_dir_beneath".into(), Value::NativeFunction("list_dir_beneath".into()));
-        self.env.define(
-            "copy_file_beneath".to_string(),
-            Value::NativeFunction("copy_file_beneath".to_string()),
-        );
-        self.env.define(
-            "sha256_file_beneath".to_string(),
-            Value::NativeFunction("sha256_file_beneath".to_string()),
-        );
-        self.env.define(
-            "read_file_beneath".to_string(),
-            Value::NativeFunction("read_file_beneath".to_string()),
-        );
-        self.env.define(
-            "digest_file_beneath".to_string(),
-            Value::NativeFunction("digest_file_beneath".to_string()),
-        );
-        self.env.define(
-            "read_binary_file_beneath".to_string(),
-            Value::NativeFunction("read_binary_file_beneath".to_string()),
-        );
-        self.env.define(
-            "read_binary_prefix_beneath".to_string(),
-            Value::NativeFunction("read_binary_prefix_beneath".to_string()),
-        );
-        self.env.define(
-            "sync_directory_beneath".into(),
-            Value::NativeFunction("sync_directory_beneath".into()),
-        );
-        self.env.define(
-            "write_file_atomic_beneath".to_string(),
-            Value::NativeFunction("write_file_atomic_beneath".to_string()),
-        );
-        self.env.define("write_file".to_string(), Value::NativeFunction("write_file".to_string()));
-        self.env.define(
-            "write_file_atomic".to_string(),
-            Value::NativeFunction("write_file_atomic".to_string()),
-        );
-        self.env
-            .define("append_file".to_string(), Value::NativeFunction("append_file".to_string()));
-        self.env
-            .define("file_exists".to_string(), Value::NativeFunction("file_exists".to_string()));
-        self.env.define("read_lines".to_string(), Value::NativeFunction("read_lines".to_string()));
-        self.env
-            .define("jsonl_query".to_string(), Value::NativeFunction("jsonl_query".to_string()));
-        self.env.define("list_dir".to_string(), Value::NativeFunction("list_dir".to_string()));
-        self.env.define(
-            "list_dir_page".to_string(),
-            Value::NativeFunction("list_dir_page".to_string()),
-        );
-        self.env.define("create_dir".to_string(), Value::NativeFunction("create_dir".to_string()));
-        self.env.define("file_size".to_string(), Value::NativeFunction("file_size".to_string()));
-        self.env
-            .define("delete_file".to_string(), Value::NativeFunction("delete_file".to_string()));
-        self.env
-            .define("rename_file".to_string(), Value::NativeFunction("rename_file".to_string()));
-        self.env.define(
-            "publish_file_noreplace".to_string(),
-            Value::NativeFunction("publish_file_noreplace".to_string()),
-        );
-        self.env.define("copy_file".to_string(), Value::NativeFunction("copy_file".to_string()));
-
+        "read_file",
+        "read_file_lossy",
+        "read_file_beneath",
+        "sha256_file_beneath",
+        "copy_file_beneath",
+        "list_dir_beneath",
+        "read_binary_file_beneath",
+        "digest_file_beneath",
+        "read_binary_prefix_beneath",
+        "write_file",
+        "write_file_atomic",
+        "sync_directory_beneath",
+        "write_file_atomic_beneath",
+        "append_file",
+        "file_exists",
+        "read_lines",
+        "jsonl_query",
+        "list_dir",
+        "list_dir_page",
+        "create_dir",
+        "file_size",
+        "delete_file",
+        "rename_file",
+        "publish_file_noreplace",
+        "copy_file",
         // Binary file I/O functions
-        self.env.define(
-            "read_binary_file".to_string(),
-            Value::NativeFunction("read_binary_file".to_string()),
-        );
-        self.env.define(
-            "write_binary_file".to_string(),
-            Value::NativeFunction("write_binary_file".to_string()),
-        );
-
+        "read_binary_file",
+        "write_binary_file",
         // IO module functions (advanced binary operations)
-        self.env.define(
-            "io_read_bytes".to_string(),
-            Value::NativeFunction("io_read_bytes".to_string()),
-        );
-        self.env.define(
-            "io_write_bytes".to_string(),
-            Value::NativeFunction("io_write_bytes".to_string()),
-        );
-        self.env.define(
-            "io_append_bytes".to_string(),
-            Value::NativeFunction("io_append_bytes".to_string()),
-        );
-        self.env.define("io_read_at".to_string(), Value::NativeFunction("io_read_at".to_string()));
-        self.env
-            .define("io_write_at".to_string(), Value::NativeFunction("io_write_at".to_string()));
-        self.env
-            .define("io_seek_read".to_string(), Value::NativeFunction("io_seek_read".to_string()));
-        self.env.define(
-            "io_file_metadata".to_string(),
-            Value::NativeFunction("io_file_metadata".to_string()),
-        );
-        self.env.define(
-            "io_set_permissions".to_string(),
-            Value::NativeFunction("io_set_permissions".to_string()),
-        );
-        self.env.define(
-            "io_write_private_file".to_string(),
-            Value::NativeFunction("io_write_private_file".to_string()),
-        );
-        self.env.define(
-            "io_private_spool_open".to_string(),
-            Value::NativeFunction("io_private_spool_open".to_string()),
-        );
-        self.env.define(
-            "io_private_spool_write".to_string(),
-            Value::NativeFunction("io_private_spool_write".to_string()),
-        );
-        self.env.define(
-            "io_private_spool_write_file_range".to_string(),
-            Value::NativeFunction("io_private_spool_write_file_range".to_string()),
-        );
-        self.env.define(
-            "io_private_spool_finish".to_string(),
-            Value::NativeFunction("io_private_spool_finish".to_string()),
-        );
-        self.env.define(
-            "io_private_spool_abort".to_string(),
-            Value::NativeFunction("io_private_spool_abort".to_string()),
-        );
-        self.env
-            .define("io_truncate".to_string(), Value::NativeFunction("io_truncate".to_string()));
-        self.env.define(
-            "io_copy_range".to_string(),
-            Value::NativeFunction("io_copy_range".to_string()),
-        );
-
+        "io_read_bytes",
+        "io_write_bytes",
+        "io_append_bytes",
+        "io_read_at",
+        "io_write_at",
+        "io_seek_read",
+        "io_file_metadata",
+        "io_set_permissions",
+        "io_write_private_file",
+        "io_private_spool_open",
+        "io_private_spool_write",
+        "io_private_spool_write_file_range",
+        "io_private_spool_finish",
+        "io_private_spool_abort",
+        "io_truncate",
+        "io_copy_range",
         // JSON functions
-        for (name, _) in
-            native_functions::web_data::BUILTINS.iter().chain(native_functions::platform::BUILTINS)
-        {
-            self.env.define(name.to_string(), Value::NativeFunction(name.to_string()));
-        }
-        self.env.define("parse_json".to_string(), Value::NativeFunction("parse_json".to_string()));
-        self.env.define(
-            "parse_xml_bounded".to_string(),
-            Value::NativeFunction("parse_xml_bounded".to_string()),
-        );
-        self.env.define("to_json".to_string(), Value::NativeFunction("to_json".to_string()));
-        self.env.define(
-            "to_json_pretty".to_string(),
-            Value::NativeFunction("to_json_pretty".to_string()),
-        );
-        self.env.define(
-            "json_schema_validate".to_string(),
-            Value::NativeFunction("json_schema_validate".to_string()),
-        );
-        self.env.define(
-            "pdf_render_html".to_string(),
-            Value::NativeFunction("pdf_render_html".to_string()),
-        );
-        self.env.define(
-            "pdf_render_html_to_file".to_string(),
-            Value::NativeFunction("pdf_render_html_to_file".to_string()),
-        );
-
+        "parse_json",
+        "http_get_file_response",
+        "xml_file_select",
+        "http_destination_check",
+        "process_usage",
+        "rate_limit_wait",
+        "regular_file_digest",
+        "jsonl_wrap_array",
+        "html_tokens",
+        "url_normalize",
+        "url_components",
+        "decode_text_lossy",
+        "text_file_read",
+        "json_file_read",
+        "json_file_write",
+        "jsonl_read_chunk",
+        "jsonl_write",
+        "jsonl_sort",
+        "file_lock",
+        "file_unlock",
+        "symlink_atomic",
+        "exec_process",
+        "path_owned",
+        "create_temp_dir",
+        "publish_directory_noreplace",
+        "parse_xml_bounded",
+        "to_json",
+        "to_json_pretty",
+        "json_schema_validate",
+        "pdf_render_html",
+        "pdf_render_html_to_file",
         // TOML functions
-        self.env.define("parse_toml".to_string(), Value::NativeFunction("parse_toml".to_string()));
-        self.env.define("to_toml".to_string(), Value::NativeFunction("to_toml".to_string()));
-
+        "parse_toml",
+        "to_toml",
         // YAML functions
-        self.env.define("parse_yaml".to_string(), Value::NativeFunction("parse_yaml".to_string()));
-        self.env.define("to_yaml".to_string(), Value::NativeFunction("to_yaml".to_string()));
-
+        "parse_yaml",
+        "to_yaml",
         // CSV functions
-        self.env.define("parse_csv".to_string(), Value::NativeFunction("parse_csv".to_string()));
-        self.env.define("to_csv".to_string(), Value::NativeFunction("to_csv".to_string()));
-
+        "parse_csv",
+        "to_csv",
         // Base64 encoding/decoding functions
-        self.env.define(
-            "encode_base64".to_string(),
-            Value::NativeFunction("encode_base64".to_string()),
-        );
-        self.env.define(
-            "decode_base64".to_string(),
-            Value::NativeFunction("decode_base64".to_string()),
-        );
-        self.env.define(
-            "decode_base64_utf8".to_string(),
-            Value::NativeFunction("decode_base64_utf8".to_string()),
-        );
-        self.env.define(
-            "decode_charset".to_string(),
-            Value::NativeFunction("decode_charset".to_string()),
-        );
-        self.env.define(
-            "encode_uri_component".to_string(),
-            Value::NativeFunction("encode_uri_component".to_string()),
-        );
-        self.env.define(
-            "decode_uri_component".to_string(),
-            Value::NativeFunction("decode_uri_component".to_string()),
-        );
-
+        "encode_base64",
+        "decode_base64",
+        "decode_base64_utf8",
+        "decode_charset",
+        "encode_uri_component",
+        "decode_uri_component",
         // Random functions
-        self.env.define("random".to_string(), Value::NativeFunction("random".to_string()));
-        self.env.define("random_int".to_string(), Value::NativeFunction("random_int".to_string()));
-        self.env.define(
-            "random_choice".to_string(),
-            Value::NativeFunction("random_choice".to_string()),
-        );
-        self.env.define("uuid_v4".to_string(), Value::NativeFunction("uuid_v4".to_string()));
-        self.env.define("random_id".to_string(), Value::NativeFunction("random_id".to_string()));
-        self.env.define(
-            "secure_random_token".to_string(),
-            Value::NativeFunction("secure_random_token".to_string()),
-        );
-        self.env.define(
-            "set_random_seed".to_string(),
-            Value::NativeFunction("set_random_seed".to_string()),
-        );
-        self.env.define(
-            "clear_random_seed".to_string(),
-            Value::NativeFunction("clear_random_seed".to_string()),
-        );
-
+        "random",
+        "random_int",
+        "random_choice",
+        "uuid_v4",
+        "random_id",
+        "secure_random_token",
+        "set_random_seed",
+        "clear_random_seed",
         // Date/Time functions
-        self.env.define("now".to_string(), Value::NativeFunction("now".to_string()));
-        self.env.define("now_utc".to_string(), Value::NativeFunction("now_utc".to_string()));
-        self.env.define("now_unix".to_string(), Value::NativeFunction("now_unix".to_string()));
-        self.env
-            .define("now_utc_seconds".to_string(), Value::NativeFunction("now_unix".to_string()));
-        self.env.define(
-            "current_timestamp".to_string(),
-            Value::NativeFunction("current_timestamp".to_string()),
-        );
-        self.env.define("time".to_string(), Value::NativeFunction("current_timestamp".to_string()));
-        self.env.define(
-            "performance_now".to_string(),
-            Value::NativeFunction("performance_now".to_string()),
-        );
-        self.env.define("time_us".to_string(), Value::NativeFunction("time_us".to_string()));
-        self.env.define("time_ns".to_string(), Value::NativeFunction("time_ns".to_string()));
-        self.env.define(
-            "format_duration".to_string(),
-            Value::NativeFunction("format_duration".to_string()),
-        );
-        self.env.define("elapsed".to_string(), Value::NativeFunction("elapsed".to_string()));
-        self.env
-            .define("format_date".to_string(), Value::NativeFunction("format_date".to_string()));
-        self.env.define(
-            "format_date_tz".to_string(),
-            Value::NativeFunction("format_date_tz".to_string()),
-        );
-        self.env.define("parse_date".to_string(), Value::NativeFunction("parse_date".to_string()));
-        self.env.define(
-            "parse_datetime".to_string(),
-            Value::NativeFunction("parse_datetime".to_string()),
-        );
-
+        "now",
+        "now_utc",
+        "now_unix",
+        "now_utc_seconds",
+        "current_timestamp",
+        "time",
+        "performance_now",
+        "time_us",
+        "time_ns",
+        "format_duration",
+        "elapsed",
+        "format_date",
+        "format_date_tz",
+        "parse_date",
+        "parse_datetime",
         // System operation functions
-        self.env.define("env".to_string(), Value::NativeFunction("env".to_string()));
-        self.env.define("env_or".to_string(), Value::NativeFunction("env_or".to_string()));
-        self.env.define("env_int".to_string(), Value::NativeFunction("env_int".to_string()));
-        self.env.define("env_float".to_string(), Value::NativeFunction("env_float".to_string()));
-        self.env.define("env_bool".to_string(), Value::NativeFunction("env_bool".to_string()));
-        self.env
-            .define("env_required".to_string(), Value::NativeFunction("env_required".to_string()));
-        self.env.define("kv_set".to_string(), Value::NativeFunction("kv_set".to_string()));
-        self.env.define("kv_get".to_string(), Value::NativeFunction("kv_get".to_string()));
-        self.env.define("env_set".to_string(), Value::NativeFunction("env_set".to_string()));
-        self.env.define("env_list".to_string(), Value::NativeFunction("env_list".to_string()));
-        self.env.define("args".to_string(), Value::NativeFunction("args".to_string()));
-        self.env.define("arg_parser".to_string(), Value::NativeFunction("arg_parser".to_string()));
-        self.env.define("exit".to_string(), Value::NativeFunction("exit".to_string()));
-        self.env.define("sleep".to_string(), Value::NativeFunction("sleep".to_string()));
-        self.env.define("execute".to_string(), Value::NativeFunction("execute".to_string()));
-        self.env.define(
-            "execute_status".to_string(),
-            Value::NativeFunction("execute_status".to_string()),
-        );
-
+        "env",
+        "env_or",
+        "env_int",
+        "env_float",
+        "env_bool",
+        "env_required",
+        "kv_set",
+        "kv_get",
+        "env_set",
+        "env_list",
+        "args",
+        "arg_parser",
+        "exit",
+        "sleep",
+        "execute",
+        "execute_status",
         // OS module functions
-        self.env.define("os_getcwd".to_string(), Value::NativeFunction("os_getcwd".to_string()));
-        self.env.define("os_chdir".to_string(), Value::NativeFunction("os_chdir".to_string()));
-        self.env.define("os_rmdir".to_string(), Value::NativeFunction("os_rmdir".to_string()));
-        self.env.define("os_environ".to_string(), Value::NativeFunction("os_environ".to_string()));
-
+        "os_getcwd",
+        "os_chdir",
+        "os_rmdir",
+        "os_environ",
         // Path operation functions
-        self.env.define(
-            "path_is_absolute".to_string(),
-            Value::NativeFunction("path_is_absolute".to_string()),
-        );
-        self.env.define("join_path".to_string(), Value::NativeFunction("join_path".to_string()));
-        self.env.define("dirname".to_string(), Value::NativeFunction("dirname".to_string()));
-        self.env.define("basename".to_string(), Value::NativeFunction("basename".to_string()));
-        self.env
-            .define("path_exists".to_string(), Value::NativeFunction("path_exists".to_string()));
-        self.env.define("path_join".to_string(), Value::NativeFunction("path_join".to_string()));
-        self.env.define(
-            "path_absolute".to_string(),
-            Value::NativeFunction("path_absolute".to_string()),
-        );
-        self.env
-            .define("path_is_dir".to_string(), Value::NativeFunction("path_is_dir".to_string()));
-        self.env
-            .define("path_is_file".to_string(), Value::NativeFunction("path_is_file".to_string()));
-        self.env.define(
-            "path_is_symlink".to_string(),
-            Value::NativeFunction("path_is_symlink".to_string()),
-        );
-        self.env.define(
-            "path_extension".to_string(),
-            Value::NativeFunction("path_extension".to_string()),
-        );
-
+        "join_path",
+        "dirname",
+        "basename",
+        "path_exists",
+        "path_is_absolute",
+        "path_join",
+        "path_absolute",
+        "path_is_dir",
+        "path_is_file",
+        "path_is_symlink",
+        "path_extension",
         // Regular expression functions
-        self.env
-            .define("regex_match".to_string(), Value::NativeFunction("regex_match".to_string()));
-        self.env.define(
-            "regex_find_all".to_string(),
-            Value::NativeFunction("regex_find_all".to_string()),
-        );
-        self.env.define(
-            "regex_replace".to_string(),
-            Value::NativeFunction("regex_replace".to_string()),
-        );
-        self.env
-            .define("regex_split".to_string(), Value::NativeFunction("regex_split".to_string()));
-
-        self.env.define(
-            "http_stream_collect".to_string(),
-            Value::NativeFunction("http_stream_collect".to_string()),
-        );
+        "regex_match",
+        "regex_find_all",
+        "regex_replace",
+        "regex_split",
         // HTTP client functions
-        self.env.define("http_get".to_string(), Value::NativeFunction("http_get".to_string()));
-        self.env
-            .define("http_request".to_string(), Value::NativeFunction("http_request".to_string()));
-        self.env.define("http_post".to_string(), Value::NativeFunction("http_post".to_string()));
-        self.env.define("http_put".to_string(), Value::NativeFunction("http_put".to_string()));
-        self.env
-            .define("http_delete".to_string(), Value::NativeFunction("http_delete".to_string()));
-        self.env.define(
-            "http_get_binary".to_string(),
-            Value::NativeFunction("http_get_binary".to_string()),
-        );
-        self.env.define(
-            "http_download_file".to_string(),
-            Value::NativeFunction("http_download_file".to_string()),
-        );
-        self.env.define(
-            "http_upload_file".to_string(),
-            Value::NativeFunction("http_upload_file".to_string()),
-        );
-        self.env.define(
-            "ai_request_hash".to_string(),
-            Value::NativeFunction("ai_request_hash".to_string()),
-        );
-        self.env.define("ai_chat".to_string(), Value::NativeFunction("ai_chat".to_string()));
-        self.env.define(
-            "ai_stream_chat".to_string(),
-            Value::NativeFunction("ai_stream_chat".to_string()),
-        );
-        self.env
-            .define("ai_embedding".to_string(), Value::NativeFunction("ai_embedding".to_string()));
-        self.env
-            .define("ai_tool_loop".to_string(), Value::NativeFunction("ai_tool_loop".to_string()));
-
+        "http_get",
+        "http_request",
+        "http_stream_collect",
+        "http_post",
+        "http_put",
+        "http_delete",
+        "http_get_binary",
+        "http_download_file",
+        "http_upload_file",
+        "ai_request_hash",
+        "ai_chat",
+        "ai_stream_chat",
+        "ai_embedding",
+        "ai_tool_loop",
         // Concurrent HTTP functions
-        self.env.define(
-            "parallel_http".to_string(),
-            Value::NativeFunction("parallel_http".to_string()),
-        );
-
+        "parallel_http",
         // JWT authentication functions
-        self.env.define("jwt_encode".to_string(), Value::NativeFunction("jwt_encode".to_string()));
-        self.env.define("jwt_decode".to_string(), Value::NativeFunction("jwt_decode".to_string()));
-        self.env.define("jwt_verify".to_string(), Value::NativeFunction("jwt_verify".to_string()));
-
+        "jwt_encode",
+        "jwt_decode",
+        "jwt_verify",
         // OAuth2 helper functions
-        self.env.define(
-            "oauth2_auth_url".to_string(),
-            Value::NativeFunction("oauth2_auth_url".to_string()),
-        );
-        self.env.define(
-            "oauth2_get_token".to_string(),
-            Value::NativeFunction("oauth2_get_token".to_string()),
-        );
-
+        "oauth2_auth_url",
+        "oauth2_get_token",
         // HTTP streaming functions
-        self.env.define(
-            "http_get_stream".to_string(),
-            Value::NativeFunction("http_get_stream".to_string()),
-        );
-
+        "http_get_stream",
         // HTTP server functions
-        self.env
-            .define("http_server".to_string(), Value::NativeFunction("http_server".to_string()));
-        self.env
-            .define("http_listen".to_string(), Value::NativeFunction("http_listen".to_string()));
-        self.env.define(
-            "http_response".to_string(),
-            Value::NativeFunction("http_response".to_string()),
-        );
-        self.env.define(
-            "json_response".to_string(),
-            Value::NativeFunction("json_response".to_string()),
-        );
-        self.env.define(
-            "html_response".to_string(),
-            Value::NativeFunction("html_response".to_string()),
-        );
-        self.env.define(
-            "redirect_response".to_string(),
-            Value::NativeFunction("redirect_response".to_string()),
-        );
-        self.env.define("set_header".to_string(), Value::NativeFunction("set_header".to_string()));
-        self.env
-            .define("set_headers".to_string(), Value::NativeFunction("set_headers".to_string()));
-
+        "http_server",
+        "http_listen",
+        "http_response",
+        "json_response",
+        "html_response",
+        "redirect_response",
+        "set_header",
+        "set_headers",
         // Database functions
-        self.env.define("db_connect".to_string(), Value::NativeFunction("db_connect".to_string()));
-        self.env.define(
-            "db_connect_postgres_tls".to_string(),
-            Value::NativeFunction("db_connect_postgres_tls".to_string()),
-        );
-        self.env.define(
-            "db_connect_readonly".to_string(),
-            Value::NativeFunction("db_connect_readonly".to_string()),
-        );
-        self.env.define("db_execute".to_string(), Value::NativeFunction("db_execute".to_string()));
-        self.env.define("db_query".to_string(), Value::NativeFunction("db_query".to_string()));
-        self.env.define("db_close".to_string(), Value::NativeFunction("db_close".to_string()));
-        self.env.define("db_pool".to_string(), Value::NativeFunction("db_pool".to_string()));
-        self.env.define(
-            "db_pool_postgres_tls".to_string(),
-            Value::NativeFunction("db_pool_postgres_tls".to_string()),
-        );
-        self.env.define(
-            "db_pool_acquire".to_string(),
-            Value::NativeFunction("db_pool_acquire".to_string()),
-        );
-        self.env.define(
-            "db_pool_release".to_string(),
-            Value::NativeFunction("db_pool_release".to_string()),
-        );
-        self.env.define(
-            "db_pool_stats".to_string(),
-            Value::NativeFunction("db_pool_stats".to_string()),
-        );
-        self.env.define(
-            "db_pool_close".to_string(),
-            Value::NativeFunction("db_pool_close".to_string()),
-        );
-        self.env.define("db_begin".to_string(), Value::NativeFunction("db_begin".to_string()));
-        self.env.define(
-            "db_begin_immediate".to_string(),
-            Value::NativeFunction("db_begin_immediate".to_string()),
-        );
-        self.env.define("db_commit".to_string(), Value::NativeFunction("db_commit".to_string()));
-        self.env
-            .define("db_rollback".to_string(), Value::NativeFunction("db_rollback".to_string()));
-        self.env.define(
-            "db_last_insert_id".to_string(),
-            Value::NativeFunction("db_last_insert_id".to_string()),
-        );
-
+        "db_connect",
+        "db_connect_postgres_tls",
+        "db_connect_readonly",
+        "db_execute",
+        "db_query",
+        "db_close",
+        "db_pool",
+        "db_pool_postgres_tls",
+        "db_pool_acquire",
+        "db_pool_release",
+        "db_pool_stats",
+        "db_pool_close",
+        "db_begin",
+        "db_begin_immediate",
+        "db_commit",
+        "db_rollback",
+        "db_last_insert_id",
         // Collection constructors and methods
         // Set
-        self.env.define("Set".to_string(), Value::NativeFunction("Set".to_string()));
-        self.env.define("set_add".to_string(), Value::NativeFunction("set_add".to_string()));
-        self.env.define("set_has".to_string(), Value::NativeFunction("set_has".to_string()));
-        self.env.define("set_remove".to_string(), Value::NativeFunction("set_remove".to_string()));
-        self.env.define("set_union".to_string(), Value::NativeFunction("set_union".to_string()));
-        self.env.define(
-            "set_intersect".to_string(),
-            Value::NativeFunction("set_intersect".to_string()),
-        );
-        self.env.define(
-            "set_difference".to_string(),
-            Value::NativeFunction("set_difference".to_string()),
-        );
-        self.env
-            .define("set_to_array".to_string(), Value::NativeFunction("set_to_array".to_string()));
-
+        "Set",
+        "set_add",
+        "set_has",
+        "set_remove",
+        "set_union",
+        "set_intersect",
+        "set_difference",
+        "set_to_array",
         // Queue
-        self.env.define("Queue".to_string(), Value::NativeFunction("Queue".to_string()));
-        self.env.define(
-            "queue_enqueue".to_string(),
-            Value::NativeFunction("queue_enqueue".to_string()),
-        );
-        self.env.define(
-            "queue_dequeue".to_string(),
-            Value::NativeFunction("queue_dequeue".to_string()),
-        );
-        self.env.define("queue_peek".to_string(), Value::NativeFunction("queue_peek".to_string()));
-        self.env.define(
-            "queue_is_empty".to_string(),
-            Value::NativeFunction("queue_is_empty".to_string()),
-        );
-        self.env.define("queue_size".to_string(), Value::NativeFunction("queue_size".to_string()));
-        self.env.define(
-            "queue_to_array".to_string(),
-            Value::NativeFunction("queue_to_array".to_string()),
-        );
-
+        "Queue",
+        "queue_enqueue",
+        "queue_dequeue",
+        "queue_peek",
+        "queue_size",
+        "queue_is_empty",
+        "queue_to_array",
         // Stack
-        self.env.define("Stack".to_string(), Value::NativeFunction("Stack".to_string()));
-        self.env.define("stack_push".to_string(), Value::NativeFunction("stack_push".to_string()));
-        self.env.define("stack_pop".to_string(), Value::NativeFunction("stack_pop".to_string()));
-        self.env.define("stack_peek".to_string(), Value::NativeFunction("stack_peek".to_string()));
-        self.env.define(
-            "stack_is_empty".to_string(),
-            Value::NativeFunction("stack_is_empty".to_string()),
-        );
-        self.env.define("stack_size".to_string(), Value::NativeFunction("stack_size".to_string()));
-        self.env.define(
-            "stack_to_array".to_string(),
-            Value::NativeFunction("stack_to_array".to_string()),
-        );
-
+        "Stack",
+        "stack_push",
+        "stack_pop",
+        "stack_peek",
+        "stack_size",
+        "stack_is_empty",
+        "stack_to_array",
         // Concurrency functions
-        self.env.define("channel".to_string(), Value::NativeFunction("channel".to_string()));
-        self.env.define("shared_set".to_string(), Value::NativeFunction("shared_set".to_string()));
-        self.env.define("shared_get".to_string(), Value::NativeFunction("shared_get".to_string()));
-        self.env.define("shared_has".to_string(), Value::NativeFunction("shared_has".to_string()));
-        self.env.define(
-            "shared_delete".to_string(),
-            Value::NativeFunction("shared_delete".to_string()),
-        );
-        self.env.define(
-            "shared_add_int".to_string(),
-            Value::NativeFunction("shared_add_int".to_string()),
-        );
-
+        "channel",
+        "shared_set",
+        "shared_get",
+        "shared_has",
+        "shared_delete",
+        "shared_add_int",
         // Async operations
-        self.env
-            .define("async_sleep".to_string(), Value::NativeFunction("async_sleep".to_string()));
-        self.env.define(
-            "async_timeout".to_string(),
-            Value::NativeFunction("async_timeout".to_string()),
-        );
-        self.env.define(
-            "async_http_get".to_string(),
-            Value::NativeFunction("async_http_get".to_string()),
-        );
-        self.env.define(
-            "async_http_post".to_string(),
-            Value::NativeFunction("async_http_post".to_string()),
-        );
-        self.env.define(
-            "async_read_file".to_string(),
-            Value::NativeFunction("async_read_file".to_string()),
-        );
-        self.env.define(
-            "async_read_files".to_string(),
-            Value::NativeFunction("async_read_files".to_string()),
-        );
-        self.env.define(
-            "async_write_file".to_string(),
-            Value::NativeFunction("async_write_file".to_string()),
-        );
-        self.env.define(
-            "async_write_files".to_string(),
-            Value::NativeFunction("async_write_files".to_string()),
-        );
-        self.env.define("spawn_task".to_string(), Value::NativeFunction("spawn_task".to_string()));
-        self.env.define("await_task".to_string(), Value::NativeFunction("await_task".to_string()));
-        self.env
-            .define("cancel_task".to_string(), Value::NativeFunction("cancel_task".to_string()));
-        self.env
-            .define("Promise.all".to_string(), Value::NativeFunction("Promise.all".to_string()));
-        self.env
-            .define("promise_all".to_string(), Value::NativeFunction("promise_all".to_string())); // Alias
-        self.env.define("await_all".to_string(), Value::NativeFunction("await_all".to_string())); // Alias
-        self.env
-            .define("promise_wait".to_string(), Value::NativeFunction("promise_wait".to_string()));
-        self.env
-            .define("parallel_map".to_string(), Value::NativeFunction("parallel_map".to_string()));
-        self.env.define("par_map".to_string(), Value::NativeFunction("par_map".to_string()));
-        self.env.define("par_each".to_string(), Value::NativeFunction("par_each".to_string()));
-        self.env.define(
-            "set_task_pool_size".to_string(),
-            Value::NativeFunction("set_task_pool_size".to_string()),
-        );
-        self.env.define(
-            "get_task_pool_size".to_string(),
-            Value::NativeFunction("get_task_pool_size".to_string()),
-        );
-
+        "async_sleep",
+        "async_timeout",
+        "async_http_get",
+        "async_http_post",
+        "async_read_file",
+        "async_read_files",
+        "async_write_file",
+        "async_write_files",
+        "spawn_task",
+        "await_task",
+        "cancel_task",
+        "Promise.all",
+        "promise_all",
+        "await_all",
+        "promise_wait",
+        "parallel_map",
+        "par_map",
+        "par_each",
+        "set_task_pool_size",
+        "get_task_pool_size",
         // Testing assertion functions
-        self.env
-            .define("assert_equal".to_string(), Value::NativeFunction("assert_equal".to_string()));
-        self.env
-            .define("assert_true".to_string(), Value::NativeFunction("assert_true".to_string()));
-        self.env
-            .define("assert_false".to_string(), Value::NativeFunction("assert_false".to_string()));
-        self.env.define(
-            "assert_contains".to_string(),
-            Value::NativeFunction("assert_contains".to_string()),
-        );
-
+        "assert_equal",
+        "assert_true",
+        "assert_false",
+        "assert_contains",
         // Image processing functions
-        self.env.define("load_image".to_string(), Value::NativeFunction("load_image".to_string()));
-        self.env
-            .define("gif_to_webp".to_string(), Value::NativeFunction("gif_to_webp".to_string()));
-
+        "load_image",
+        "gif_to_webp",
         // Compression & Archive functions
-        self.env.define("zip_create".to_string(), Value::NativeFunction("zip_create".to_string()));
-        self.env
-            .define("zip_add_file".to_string(), Value::NativeFunction("zip_add_file".to_string()));
-        self.env
-            .define("zip_add_dir".to_string(), Value::NativeFunction("zip_add_dir".to_string()));
-        self.env.define("zip_close".to_string(), Value::NativeFunction("zip_close".to_string()));
-        self.env.define("unzip".to_string(), Value::NativeFunction("unzip".to_string()));
-        self.env.define(
-            "gzip_compress".to_string(),
-            Value::NativeFunction("gzip_compress".to_string()),
-        );
-        self.env.define(
-            "gzip_decompress".to_string(),
-            Value::NativeFunction("gzip_decompress".to_string()),
-        );
-        self.env.define(
-            "zip_single_file_read".to_string(),
-            Value::NativeFunction("zip_single_file_read".to_string()),
-        );
-
-        // Hashing & Crypto functions
-        self.env.define("sha256".to_string(), Value::NativeFunction("sha256".to_string()));
-        self.env
-            .define("hmac_sha256".to_string(), Value::NativeFunction("hmac_sha256".to_string()));
-        self.env.define(
-            "hmac_sha256_verify".to_string(),
-            Value::NativeFunction("hmac_sha256_verify".to_string()),
-        );
-        self.env
-            .define("sha256_file".to_string(), Value::NativeFunction("sha256_file".to_string()));
-        self.env.define(
-            "sha256_file_range".to_string(),
-            Value::NativeFunction("sha256_file_range".to_string()),
-        );
-        self.env.define(
-            "decode_file_range_info".to_string(),
-            Value::NativeFunction("decode_file_range_info".to_string()),
-        );
-        self.env.define(
-            "decode_text_file_range_info".to_string(),
-            Value::NativeFunction("decode_text_file_range_info".to_string()),
-        );
-        self.env.define(
-            "sha256_canonical_text_file_range".to_string(),
-            Value::NativeFunction("sha256_canonical_text_file_range".to_string()),
-        );
-        self.env.define("md5".to_string(), Value::NativeFunction("md5".to_string()));
-        self.env.define("md5_file".to_string(), Value::NativeFunction("md5_file".to_string()));
-        self.env.define(
-            "hash_password".to_string(),
-            Value::NativeFunction("hash_password".to_string()),
-        );
-        self.env.define(
-            "verify_password".to_string(),
-            Value::NativeFunction("verify_password".to_string()),
-        );
-
-        // Crypto functions (AES/RSA encryption)
-        self.env
-            .define("aes_encrypt".to_string(), Value::NativeFunction("aes_encrypt".to_string()));
-        self.env
-            .define("aes_decrypt".to_string(), Value::NativeFunction("aes_decrypt".to_string()));
-        self.env.define(
-            "aes_encrypt_bytes".to_string(),
-            Value::NativeFunction("aes_encrypt_bytes".to_string()),
-        );
-        self.env.define(
-            "aes_decrypt_bytes".to_string(),
-            Value::NativeFunction("aes_decrypt_bytes".to_string()),
-        );
-        self.env.define(
-            "aes_encrypt_file_stream".to_string(),
-            Value::NativeFunction("aes_encrypt_file_stream".to_string()),
-        );
-        self.env.define(
-            "aes_decrypt_file_stream".to_string(),
-            Value::NativeFunction("aes_decrypt_file_stream".to_string()),
-        );
-        self.env.define(
-            "rsa_generate_keypair".to_string(),
-            Value::NativeFunction("rsa_generate_keypair".to_string()),
-        );
-        self.env.define(
-            "rsa_public_key_info".to_string(),
-            Value::NativeFunction("rsa_public_key_info".to_string()),
-        );
-        self.env
-            .define("rsa_encrypt".to_string(), Value::NativeFunction("rsa_encrypt".to_string()));
-        self.env
-            .define("rsa_decrypt".to_string(), Value::NativeFunction("rsa_decrypt".to_string()));
-        self.env.define("rsa_sign".to_string(), Value::NativeFunction("rsa_sign".to_string()));
-        self.env.define("rsa_verify".to_string(), Value::NativeFunction("rsa_verify".to_string()));
-
+        "zip_create",
+        "zip_add_file",
+        "zip_add_dir",
+        "zip_close",
+        "unzip",
+        "gzip_compress",
+        "gzip_decompress",
+        "zip_single_file_read",
+        // Hashing & Cryptography functions
+        "sha256",
+        "hmac_sha256",
+        "hmac_sha256_verify",
+        "sha256_file",
+        "sha256_file_range",
+        "decode_file_range_info",
+        "decode_text_file_range_info",
+        "sha256_canonical_text_file_range",
+        "md5",
+        "md5_file",
+        "hash_password",
+        "verify_password",
+        // Crypto functions
+        "aes_encrypt",
+        "aes_decrypt",
+        "aes_encrypt_bytes",
+        "aes_decrypt_bytes",
+        "aes_encrypt_file_stream",
+        "aes_decrypt_file_stream",
+        "rsa_generate_keypair",
+        "rsa_public_key_info",
+        "rsa_encrypt",
+        "rsa_decrypt",
+        "rsa_sign",
+        "rsa_verify",
         // Process management functions
-        self.env.define(
-            "spawn_process".to_string(),
-            Value::NativeFunction("spawn_process".to_string()),
-        );
-        self.env.define(
-            "pipe_commands".to_string(),
-            Value::NativeFunction("pipe_commands".to_string()),
-        );
+        "spawn_process",
+        "pipe_commands",
+        // Network functions
+        "ip_cidr_contains",
+        "ip_classify",
+        "tcp_bind_probe",
+        "tcp_listen",
+        "tcp_accept",
+        "tcp_connect",
+        "tcp_connect_bound",
+        "tcp_send",
+        "tcp_send_file_range",
+        "tcp_receive",
+        "tcp_close",
+        "tcp_set_nonblocking",
+        "tcp_info",
+        "tcp_set_timeouts",
+        "udp_bind",
+        "udp_send_to",
+        "udp_receive_from",
+        "udp_close",
+        "dns_lookup_a",
+        "dns_lookup_aaaa",
+        "dns_lookup_mx",
+        "dns_lookup_txt",
+        "dns_lookup_ptr",
+        "dns_lookup_tlsa",
+        "tls_connect",
+        "tls_upgrade_client",
+        "tls_acceptor",
+        "tls_upgrade_server",
+        "tls_send",
+        "tls_send_file_range",
+        "tls_receive",
+        "tls_close",
+        "tls_info",
+    ];
 
-        // Network functions (TCP/UDP)
-        self.env.define(
-            "ip_cidr_contains".to_string(),
-            Value::NativeFunction("ip_cidr_contains".to_string()),
-        );
-        self.env
-            .define("ip_classify".to_string(), Value::NativeFunction("ip_classify".to_string()));
-        self.env.define(
-            "tcp_bind_probe".to_string(),
-            Value::NativeFunction("tcp_bind_probe".to_string()),
-        );
-        self.env.define("tcp_listen".to_string(), Value::NativeFunction("tcp_listen".to_string()));
-        self.env.define("tcp_accept".to_string(), Value::NativeFunction("tcp_accept".to_string()));
-        self.env
-            .define("tcp_connect".to_string(), Value::NativeFunction("tcp_connect".to_string()));
-        self.env.define(
-            "tcp_connect_bound".to_string(),
-            Value::NativeFunction("tcp_connect_bound".to_string()),
-        );
-        self.env.define("tcp_send".to_string(), Value::NativeFunction("tcp_send".to_string()));
-        self.env.define(
-            "tcp_send_file_range".to_string(),
-            Value::NativeFunction("tcp_send_file_range".to_string()),
-        );
-        self.env
-            .define("tcp_receive".to_string(), Value::NativeFunction("tcp_receive".to_string()));
-        self.env.define("tcp_close".to_string(), Value::NativeFunction("tcp_close".to_string()));
-        self.env.define(
-            "tcp_set_nonblocking".to_string(),
-            Value::NativeFunction("tcp_set_nonblocking".to_string()),
-        );
-        self.env.define("tcp_info".to_string(), Value::NativeFunction("tcp_info".to_string()));
-        self.env.define(
-            "tcp_set_timeouts".to_string(),
-            Value::NativeFunction("tcp_set_timeouts".to_string()),
-        );
-        self.env.define("udp_bind".to_string(), Value::NativeFunction("udp_bind".to_string()));
-        self.env
-            .define("udp_send_to".to_string(), Value::NativeFunction("udp_send_to".to_string()));
-        self.env.define(
-            "udp_receive_from".to_string(),
-            Value::NativeFunction("udp_receive_from".to_string()),
-        );
-        self.env.define("udp_close".to_string(), Value::NativeFunction("udp_close".to_string()));
-        self.env
-            .define("dns_lookup_a".to_string(), Value::NativeFunction("dns_lookup_a".to_string()));
-        self.env.define(
-            "dns_lookup_aaaa".to_string(),
-            Value::NativeFunction("dns_lookup_aaaa".to_string()),
-        );
-        self.env.define(
-            "dns_lookup_mx".to_string(),
-            Value::NativeFunction("dns_lookup_mx".to_string()),
-        );
-        self.env.define(
-            "dns_lookup_txt".to_string(),
-            Value::NativeFunction("dns_lookup_txt".to_string()),
-        );
-        self.env.define(
-            "dns_lookup_ptr".to_string(),
-            Value::NativeFunction("dns_lookup_ptr".to_string()),
-        );
-        self.env.define(
-            "dns_lookup_tlsa".to_string(),
-            Value::NativeFunction("dns_lookup_tlsa".to_string()),
-        );
-        self.env
-            .define("tls_connect".to_string(), Value::NativeFunction("tls_connect".to_string()));
-        self.env.define(
-            "tls_upgrade_client".to_string(),
-            Value::NativeFunction("tls_upgrade_client".to_string()),
-        );
-        self.env
-            .define("tls_acceptor".to_string(), Value::NativeFunction("tls_acceptor".to_string()));
-        self.env.define(
-            "tls_upgrade_server".to_string(),
-            Value::NativeFunction("tls_upgrade_server".to_string()),
-        );
-        self.env.define("tls_send".to_string(), Value::NativeFunction("tls_send".to_string()));
-        self.env.define(
-            "tls_send_file_range".to_string(),
-            Value::NativeFunction("tls_send_file_range".to_string()),
-        );
-        self.env
-            .define("tls_receive".to_string(), Value::NativeFunction("tls_receive".to_string()));
-        self.env.define("tls_close".to_string(), Value::NativeFunction("tls_close".to_string()));
-        self.env.define("tls_info".to_string(), Value::NativeFunction("tls_info".to_string()));
+    /// Preserve public discovery order without building an index at startup.
+    pub fn get_builtin_names() -> Vec<&'static str> {
+        Self::BUILTIN_NAMES.to_vec()
+    }
+
+    fn register_builtins(&mut self) {
+        // Only called on a fresh environment, before any user bindings,
+        // captures, or immutable declarations can exist.
+        let globals = &mut self.env.scopes[0];
+        globals.reserve(Self::BUILTIN_NAMES.len() + 3);
+        for &name in Self::BUILTIN_NAMES {
+            // Historically substr retains its own native identity until dispatch.
+            let target =
+                if name == "substr" { name } else { Self::canonical_native_function_name(name) };
+            globals.insert(name.into(), Value::NativeFunction(target.into()));
+        }
+        globals.insert("null".into(), Value::Null);
+        globals.insert("PI".into(), Value::Float(std::f64::consts::PI));
+        globals.insert("E".into(), Value::Float(std::f64::consts::E));
     }
 
     /// Sets the source file and content for error reporting
