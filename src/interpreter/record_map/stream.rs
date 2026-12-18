@@ -77,18 +77,41 @@ impl<'de> Visitor<'de> for Node<'_, 'de> {
             row.fields.extend([(first, a), (second, b)]);
             return Ok(Cell::Object(start, start + 2));
         }
+        // Keep flat siblings in their final storage. If a nested value
+        // appends children, copy the parent prefix once, leaving all child
+        // indices intact. Empty objects have no fields to relocate.
+        let start = row.fields.len();
+        if start > 510 {
+            return Err(M::Error::custom("wide projection"));
+        }
+        row.fields.extend([(first, a), (second, b)]);
         let base = row.pending.len();
-        row.pending.extend([(first, a), (second, b)]);
+        let mut spilled = false;
         while let Some(key) = next {
-            if row.pending.len() - base >= 32
+            let siblings = if spilled { &row.pending[base..] } else { &row.fields[start..] };
+            if siblings.len() >= 32
                 || row.fields.len() >= 512
-                || row.pending[base..].iter().any(|(k, _)| *k == key)
+                || siblings.iter().any(|(k, _)| *k == key)
             {
                 return Err(M::Error::custom("wide or duplicate field"));
             }
+            let prior = row.fields.len();
             let value = m.next_value_seed(Node(row, self.1 + 1))?;
-            row.pending.push((key, value));
+            if !spilled && prior != row.fields.len() {
+                // Children refer to absolute indices. Leave the original
+                // prefix in place and copy only its descriptors.
+                row.pending.extend_from_slice(&row.fields[start..prior]);
+                spilled = true;
+            }
+            if spilled {
+                row.pending.push((key, value));
+            } else {
+                row.fields.push((key, value));
+            }
             next = m.next_key::<&'de str>()?;
+        }
+        if !spilled {
+            return Ok(Cell::Object(start, row.fields.len()));
         }
         let start = row.fields.len();
         if start + (row.pending.len() - base) > 512 {
@@ -218,6 +241,17 @@ impl<'a> Eval<'a, '_> {
         let Cell::Object(lo, hi) = v else { return None };
         self.row.fields.get(lo..hi)
     }
+    // Leaf operands dominate predicates and projections. Keep their loads
+    // inline without expanding the recursive expression evaluator.
+    #[inline]
+    fn operand(&self, e: &Term<'a>) -> Option<Cell<'a>> {
+        match e {
+            Term::Slot(i) => Some(self.locals[*i]),
+            Term::Literal(v) => Some(*v),
+            _ => self.expr(e),
+        }
+    }
+
     fn expr(&self, e: &Term<'a>) -> Option<Cell<'a>> {
         use Cell::*;
         use Term::*;
@@ -234,21 +268,21 @@ impl<'a> Eval<'a, '_> {
                 }
                 value
             }
-            Field(v, key) => self.fields(self.expr(v)?)?.iter().find(|(k, _)| k == key)?.1,
+            Field(v, key) => self.fields(self.operand(v)?)?.iter().find(|(k, _)| k == key)?.1,
             Has(v, key) => {
-                Number(i64::from(self.fields(self.expr(v)?)?.iter().any(|(k, _)| k == key)))
+                Number(i64::from(self.fields(self.operand(v)?)?.iter().any(|(k, _)| k == key)))
             }
-            Size(v) => Number(self.fields(self.expr(v)?)?.len() as i64),
+            Size(v) => Number(self.fields(self.operand(v)?)?.len() as i64),
             Kind(v) => {
-                self.fields(self.expr(v)?)?;
+                self.fields(self.operand(v)?)?;
                 Text("dict")
             }
             Compare(left, op, right) => {
-                let a = self.expr(left)?;
+                let a = self.operand(left)?;
                 if *op == "&&" && !truth(a)? {
                     return Some(Bool(false));
                 }
-                let b = self.expr(right)?;
+                let b = self.operand(right)?;
                 Bool(match (a, *op, b) {
                     (_, "&&", v) => truth(v)?,
                     (Number(a), ">=", Number(b)) => a >= b,
@@ -266,7 +300,7 @@ impl<'a> Eval<'a, '_> {
         for step in steps {
             match step {
                 Step::Miss => return None,
-                Step::Set(slot, value) => self.locals[*slot] = self.expr(value)?,
+                Step::Set(slot, value) => self.locals[*slot] = self.operand(value)?,
                 Step::Branch(cond, yes, no) => {
                     self.block(if truth(self.expr(cond)?)? { yes } else { no })?
                 }
@@ -315,7 +349,7 @@ impl<'de> Visitor<'de> for Batch<'de> {
             }
             for (expr, prefix) in &self.columns {
                 buf.extend_from_slice(prefix);
-                match frame.expr(expr).ok_or_else(miss)? {
+                match frame.operand(expr).ok_or_else(miss)? {
                     Cell::Text(v) => {
                         serde_json::to_writer(&mut buf, v).map_err(S::Error::custom)?
                     }
@@ -452,6 +486,16 @@ mod tests {
         for raw in [r#"[{"x":{},"x":{}}]"#, r#"[{"x":{"a":0,"b":1,"a":2}}]"#] {
             assert!(project(&interp, &f, raw).is_none());
         }
+    }
+
+    #[test]
+    fn direct_decode_late_nested_fields_keep_siblings_and_reject_duplicates() {
+        let f = callback(r#"return {"n":len(row),"v":row["c"]["z"]["b"],"a":row["a"]}"#);
+        let interp = Interpreter::new();
+        let raw = r#"[{"a":9,"b":{},"c":{"x":1,"y":2,"z":{"b":7}},"d":4}]"#;
+        assert_eq!(project(&interp, &f, raw).as_deref(), Some(r#"[{"a":9,"n":4,"v":7}]"#));
+        assert!(project(&interp, &f, &raw.replace("\"d\":4", "\"a\":4")).is_none());
+        assert!(project(&interp, &f, &raw.replace("\"z\":", "\"x\":")).is_none());
     }
 
     #[test]
