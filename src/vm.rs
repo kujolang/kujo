@@ -2607,21 +2607,32 @@ impl VM {
         Self::get_field_value(object, field, |name| self.globals.lock().unwrap().get(name))
     }
 
+    // These representations store the exact length returned by native len.
+    // Strings need character counting and other inputs use normal dispatch.
+    fn sequence_len(value: &Value) -> Option<i64> {
+        match value {
+            Value::Bytes(bytes) => Some(bytes.len() as i64),
+            Value::Array(items) => Some(items.len() as i64),
+            _ => None,
+        }
+    }
+
     fn execute_named_load(&mut self) -> Result<(), String> {
         let instruction = &self.chunk.instructions[self.ip];
         self.ip += 1;
         match instruction {
             OpCode::LoadVar(name) => {
+                let debug = std::env::var("DEBUG_VM").is_ok();
                 // Look in current call frame first - check captured variables (Arc<Mutex<Value>>) first, then locals
                 let value = if let Some(frame) = self.call_frames.last() {
-                    if std::env::var("DEBUG_VM").is_ok() {
+                    if debug {
                         eprintln!("LoadVar('{}'):  checking frame captured ({} entries) and locals ({} entries)",
                         name, frame.captured.len(), frame.locals.len());
                     }
 
                     // Check captured variables first (these are shared mutable references)
                     if let Some(captured_ref) = frame.captured.get(name) {
-                        if std::env::var("DEBUG_VM").is_ok() {
+                        if debug {
                             eprintln!("LoadVar('{}'): found in captured", name);
                         }
                         Some(captured_ref.lock().unwrap().clone())
@@ -2630,7 +2641,7 @@ impl VM {
                         frame.locals.get(name).cloned()
                     }
                 } else {
-                    if std::env::var("DEBUG_VM").is_ok() {
+                    if debug {
                         eprintln!("LoadVar('{}'): no call frame", name);
                     }
                     None
@@ -2639,7 +2650,7 @@ impl VM {
                 let value = value
                     .or_else(|| {
                         let global_val = self.resolve_global_value(name);
-                        if std::env::var("DEBUG_VM").is_ok() {
+                        if debug {
                             eprintln!(
                                 "LoadVar('{}'): checking globals -> {:?}",
                                 name,
@@ -2649,7 +2660,7 @@ impl VM {
                         global_val
                     })
                     .ok_or_else(|| {
-                        if std::env::var("DEBUG_VM").is_ok() {
+                        if debug {
                             eprintln!(
                                 "LoadVar('{}'): FAILED - not in captured, locals or globals",
                                 name
@@ -3317,6 +3328,38 @@ impl VM {
 
             // These operations only borrow opcode metadata while resolving values.
             match &self.chunk.instructions[self.ip] {
+                OpCode::LoadLocal(slot) => {
+                    let frame = self.call_frames.last().ok_or("LoadLocal requires call frame")?;
+                    let value = frame
+                        .local_slots
+                        .get(*slot)
+                        .ok_or_else(|| format!("Invalid local slot: {}", slot))?;
+                    self.ip += 1;
+
+                    // For len(local), avoid materializing both the argument and
+                    // the lazy builtin. Recheck every scope on every execution.
+                    // Explicit bindings and debug tracing use ordinary lookup.
+                    if let [OpCode::LoadVar(name), OpCode::Call(1), ..] =
+                        &self.chunk.instructions[self.ip..]
+                    {
+                        if name == "len"
+                            && !frame.captured.contains_key(name)
+                            && !frame.locals.contains_key(name)
+                            && std::env::var("DEBUG_VM").is_err()
+                            && !self.globals.lock().unwrap().contains_binding(name)
+                        {
+                            if let Some(len) = Self::sequence_len(value) {
+                                self.interpreter.env.flush_indexed_publication();
+                                measurement::add(Metric::Calls, 1);
+                                self.stack.push(Value::Int(len));
+                                self.ip += 2;
+                                continue;
+                            }
+                        }
+                    }
+                    self.stack.push(value.clone());
+                    continue;
+                }
                 OpCode::FieldGetLocal(slot, field) => {
                     let result = self.read_local_field(*slot, field);
                     self.ip += 1;
@@ -3392,15 +3435,7 @@ impl VM {
                         }
                     }
                 }
-                OpCode::LoadLocal(slot) => {
-                    let frame = self.call_frames.last().ok_or("LoadLocal requires call frame")?;
-                    let value = frame
-                        .local_slots
-                        .get(slot)
-                        .cloned()
-                        .ok_or_else(|| format!("Invalid local slot: {}", slot))?;
-                    self.stack.push(value);
-                }
+                OpCode::LoadLocal(_) => unreachable!("handled before opcode cloning"),
 
                 OpCode::LoadVar(_) | OpCode::LoadGlobal(_) => {
                     unreachable!("named loads execute before opcode cloning")
@@ -4223,6 +4258,21 @@ impl VM {
                     // Function is on top of stack, then arguments below it
                     // Stack layout: [... arg1, arg2, ..., argN, function]
                     let function = self.stack.pop().ok_or("Stack underflow in Call")?;
+
+                    // Test the resolved callee, so aliases work and a shadowed len
+                    // still runs user code. Read the current argument on every call.
+                    if arg_count == 1
+                        && matches!(&function, Value::NativeFunction(name) if name == "len")
+                    {
+                        if let Some(arg) = self.stack.last_mut() {
+                            if let Some(len) = Self::sequence_len(arg) {
+                                // Preserve the publication boundary of call_native_function_impl.
+                                self.interpreter.env.flush_indexed_publication();
+                                *arg = Value::Int(len);
+                                continue;
+                            }
+                        }
+                    }
 
                     // Reserve once: growing a Value vector repeatedly is costly at hot call sites.
                     let mut args = Vec::with_capacity(arg_count.min(self.stack.len()));
@@ -5419,9 +5469,8 @@ impl VM {
                     let object = frame
                         .local_slots
                         .get(slot)
-                        .cloned()
                         .ok_or_else(|| format!("Invalid local slot: {}", slot))?;
-                    let result = match Self::get_indexed_value(&object, &index) {
+                    let result = match Self::get_indexed_value(object, &index) {
                         Ok(value) => value,
                         Err(error) => {
                             self.throw_runtime_value(Value::Error(error))?;
