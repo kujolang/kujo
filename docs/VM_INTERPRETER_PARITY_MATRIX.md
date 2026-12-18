@@ -222,3 +222,8 @@ Byte values support `for` iteration in both runtimes, including generator bodies
 Each element is an integer in 0–255. Iteration retains the original byte snapshot;
 mutating another binding detaches its storage. Empty inputs, break/continue,
 return, body errors and generator suspension follow ordinary loop semantics.
+
+## Experimental automatic tiering (unreleased)
+
+Experimental `run --auto-jit` starts in the VM. It shares the explicit JIT fallback rules and does not select the interpreter. The feature probes compare checked output across runtime choices.
+See the [engineering record](audits/native-runtime-performance-2026-12-18.md).

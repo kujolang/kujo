@@ -9,6 +9,10 @@ and practical application scripting. The runtime is written in Rust. `kujo run`
 uses the bytecode VM by default; a tree-walking interpreter remains available for
 compatibility and debugging.
 
+Development builds offer experimental `kujo run --auto-jit` for hot loops and
+functions. See the [runtime engineering record](docs/audits/native-runtime-performance-2026-12-18.md)
+for eligibility, verification and benchmark limits.
+
 ## Install
 
 On macOS or Linux, the Kujo installer sets up the current runtime and the core

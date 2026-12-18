@@ -514,3 +514,8 @@ admission uses stable Rust's suspended spawn then job assignment; forced runtime
 termination in that narrow admission interval can leave a suspended child, although
 no child application code has run. The existing `--kill-children-on-exit` outer
 job covers this admission interval too. Kujo is not a sandbox.
+
+## Experimental automatic tiering (unreleased)
+
+Automatic tiering retains VM capability policy and task restrictions. The private recursion worker accepts only closed integer expressions without host effects or callbacks. Cancellable invocations retain existing safepoints.
+See the [engineering record](audits/native-runtime-performance-2026-12-18.md).

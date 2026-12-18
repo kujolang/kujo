@@ -266,3 +266,8 @@ from Dispatch durable control, Workcell preservation, Eval producers, RunLedger
 aggregation and experimental interoperability. Local Wave C beta assurance and
 Wave D alpha correlation/participant SDK adoption are completed companion evidence,
 not stable runtime APIs; remote trust and broader context/graph work remain deferred.
+
+## Experimental automatic tiering (unreleased)
+
+VM local fusion uses existing bytecode. Cranelift consumes bounded integer data-flow facts and guards a second entry for eligible loops. Closed integer recursion uses a private worker and the shared logical depth limit.
+See the [engineering record](audits/native-runtime-performance-2026-12-18.md).

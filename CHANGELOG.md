@@ -6,6 +6,10 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add experimental `kujo run --auto-jit` and a checked cross-language runtime lab.
+  Reduce VM argument allocations, fuse local arithmetic, index large literal pools
+  and specialize eligible integer loops and recursion. Default execution stays on the VM.
+
 - Kujo Language Tools 0.1.2 adds light and dark K file icons in VS Code Explorer and editor tabs for compatible icon themes.
 
 - Validate JSON nesting without buffering sibling values and reuse decoded JSONL rows when assembling a chunk.

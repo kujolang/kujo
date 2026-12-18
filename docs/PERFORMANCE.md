@@ -223,3 +223,8 @@ cargo test lsp_server::tests::non_object_json_message_does_not_panic_or_emit_res
 ```
 
 Last updated: 2026-06-20 for v1.0 benchmark publication posture.
+
+## Experimental automatic tiering (unreleased)
+
+The [paired runtime lab](../benchmarks/cross-language/native-runtime/README.md) separates process latency, first use, warm execution and output checks. Report per-workload timings and disclose missing tiers.
+See the [engineering record](audits/native-runtime-performance-2026-12-18.md).

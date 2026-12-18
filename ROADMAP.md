@@ -490,3 +490,9 @@ static local control model through installed setup, inspection, review, budget
 exhaustion and retained recovery. Once its operator and canonical gates pass,
 freeze further local Wave F architecture expansion and return to product/release
 work. This does not promote experimental graph/control contracts to stable APIs.
+
+## Native execution evaluation
+
+The [development branch](docs/audits/native-runtime-performance-2026-12-18.md) adds opt-in automatic tiering.
+Default promotion awaits cross-platform correctness and application latency evidence.
+Native executable generation remains under evaluation.

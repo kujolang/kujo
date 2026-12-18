@@ -394,3 +394,8 @@ append operations while leaving handles live for generated cleanup. It shares
 the VM-lifetime validation cache with UpdateBindingPath. Dynamic indexes execute
 after the guard, preserving RHS effects and destination replacement. Captured
 named loop destinations remain VM-only until frame-cell mutation is supported.
+
+## Experimental automatic tiering (unreleased)
+
+The integer recursion worker accepts no owned operands. Its enclosing direct call owns the context until return. Failed descendants propagate status to that boundary. Measured or cancellable calls retain ordinary native frames.
+See the [engineering record](audits/native-runtime-performance-2026-12-18.md).

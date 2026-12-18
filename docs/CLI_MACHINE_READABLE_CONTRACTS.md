@@ -404,3 +404,8 @@ completion after timeout or cancellation.
 Implementation reference (accessed 2026-09-30):
 https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects
 and https://learn.microsoft.com/en-us/windows/win32/procthread/nested-jobs.
+
+## Experimental automatic tiering (unreleased)
+
+The experimental boolean `run --auto-jit` conflicts with `--jit` and `--interpreter` (usage exit 2). With DISABLE_JIT set or without runtime-jit it stays on the VM. Existing diagnostic JSON, measurement schema and exit codes are unchanged.
+See the [engineering record](audits/native-runtime-performance-2026-12-18.md).
