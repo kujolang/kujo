@@ -1,0 +1,20 @@
+  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x03ecc6 0x03ecc6 R   0x1000
+  LOAD           0x03f000 0x000000000003f000 0x000000000003f000 0x0788a0 0x0788a0 R E 0x1000
+  LOAD           0x0b78a0 0x00000000000b88a0 0x00000000000b88a0 0x00d818 0x00e760 RW  0x1000
+  LOAD           0x0c50b8 0x00000000000c70b8 0x00000000000c70b8 0x000a88 0x000b70 RW  0x1000
+  LOAD           0x0c6000 0x00000000000c8000 0x00000000000c8000 0x1ed8ee 0x1ed8ee R E 0x1000
+  LOAD           0x2b4000 0x00000000002b6000 0x00000000002b6000 0x2897a10 0x2897a10 R   0x1000
+  GNU_RELRO      0x0b78a0 0x00000000000b88a0 0x00000000000b88a0 0x00d818 0x00e760 R   0x1
+   02     .interp .note.ABI-tag .note.gnu.build-id .dynsym .gnu.version .gnu.version_r .gnu.hash .dynstr .rela.dyn .rela.plt .kujo.constants
+   03     .init .fini .kujo.entry .plt
+   07     .rodata .kujo.runtime .gcc_except_table .eh_frame_hdr .eh_frame
+  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x03edbe 0x03edbe R   0x1000
+  LOAD           0x03f000 0x000000000003f000 0x000000000003f000 0x079028 0x079028 R E 0x1000
+  LOAD           0x0b9000 0x00000000000b9000 0x00000000000b9000 0x000040 0x000040 R   0x1000
+  LOAD           0x0b97b0 0x00000000000ba7b0 0x00000000000ba7b0 0x00e2d8 0x00e3c0 RW  0x1000
+  LOAD           0x0c8000 0x00000000000c9000 0x00000000000c9000 0x1ed8ee 0x1ed8ee R E 0x1000
+  LOAD           0x2b6000 0x00000000002b7000 0x00000000002b7000 0x2897a60 0x2897a60 R   0x1000
+  GNU_RELRO      0x0b97b0 0x00000000000ba7b0 0x00000000000ba7b0 0x00d850 0x00d850 R   0x1
+   02     .note.gnu.build-id .interp .gnu.hash .dynsym .dynstr .gnu.version .gnu.version_r .rela.dyn .rela.plt .kujo.constants
+   03     .init .fini .kujo.entry .plt .plt.got
+   07     .rodata .kujo.runtime .gcc_except_table .eh_frame_hdr .eh_frame

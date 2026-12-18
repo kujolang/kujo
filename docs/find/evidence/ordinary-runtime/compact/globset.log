@@ -1,0 +1,2 @@
+test glob::tests::class_sequences_match_the_regex_on_byte_paths ... ok
+test result: ok. 361 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s

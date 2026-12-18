@@ -2914,3 +2914,10 @@ Its ignore rules include sequences of ASCII classes that still require
 the regex compiler. Use bounded masks around at most one star, with the
 original regex fallback. Require byte-level differential coverage,
 ignore precedence and path parity. Compare to a1e4f317 and Blood.
+
+The [five complete matrices and replay instructions](evidence/ordinary-runtime/compact/README.md)
+record 319/336 for e52786eb versus 314/336 for the same-host control.
+Both binaries won all warm cases. The strict gate failed on eight cold
+integrated and nine cold standalone comparisons. The one-worker
+Kubernetes default now wins for both, while the eight-worker case
+remains slower than Blood for both.
