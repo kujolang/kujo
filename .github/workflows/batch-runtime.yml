@@ -1,7 +1,7 @@
 name: Batch runtime candidate
 on:
   push:
-    branches: [codex/rig-runtime-batches]
+    branches: [codex/rig-runtime-batches, codex/cli-throughput]
 permissions:
   contents: read
 jobs:
@@ -22,7 +22,7 @@ jobs:
       - name: Exercise runtime contracts
         if: matrix.task == 'test'
         run: |
-          cargo test --locked --lib -- map_bridge direct_decode module_helpers_keep
+          cargo test --locked --lib -- packed_integer_sort map_bridge direct_decode module_helpers_keep
           cargo test --locked --lib -- vm::tests interpreter::native_functions builtins::json interpreter::environment module::tests
           cargo test --locked --test vm_interpreter_parity_surfaces --test imported_native_defaults_contracts
       - name: Build Linux CLI with release defaults
