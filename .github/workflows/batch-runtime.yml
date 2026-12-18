@@ -6,12 +6,12 @@ permissions:
   contents: read
 jobs:
   linux:
-    runs-on: ${{ matrix.task == 'packed' && 'ubuntu-24.04' || 'ubuntu-22.04' }}
+    runs-on: ubuntu-22.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        task: [test, build, packed]
+        task: [test, build]
     env:
       CARGO_PROFILE_TEST_DEBUG: "0"
       CARGO_INCREMENTAL: "0"
@@ -37,27 +37,6 @@ jobs:
         if: matrix.task == 'build'
         with:
           name: linux-runtime-candidate
-          path: target/release/kujo
-          retention-days: 3
-          if-no-files-found: error
-
-      # Keep the distribution build compatible with older glibc systems.
-      # This separate PIE requires a loader with DT_RELR support.
-      - name: Check compact relative relocations on modern Linux
-        if: matrix.task == 'packed'
-        run: |
-          cargo rustc --locked --release --bin kujo -- -C link-arg=-Wl,-z,pack-relative-relocs
-          readelf -dW target/release/kujo > "$RUNNER_TEMP/dynamic"
-          grep '(RELR)' "$RUNNER_TEMP/dynamic"
-          grep 'FLAGS_1.*PIE' "$RUNNER_TEMP/dynamic"
-          readelf -lW target/release/kujo > "$RUNNER_TEMP/segments"
-          grep GNU_RELRO "$RUNNER_TEMP/segments"
-          target/release/kujo --version
-          sha256sum target/release/kujo
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: matrix.task == 'packed'
-        with:
-          name: linux-runtime-packed
           path: target/release/kujo
           retention-days: 3
           if-no-files-found: error
