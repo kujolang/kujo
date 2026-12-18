@@ -1297,43 +1297,19 @@ fn same_literal_at(bytes: &[u8], start: usize, literal: &[u8]) -> bool {
     }
 }
 
-// Compare adjacent spans shifted by one record. Equality implies that
-// each complete record in the span equals its predecessor. Keep the
-// short-run rejection cheap, then let memcmp handle the rest in bulk.
+// Measure a run of identical complete records, for example a repeated
+// log message. Compare each new span against an already verified prefix.
+// A failed extension leaves all subsequent records to the normal scanner.
 fn repeated_records(bytes: &[u8], width: usize) -> usize {
-    if width > bytes.len() / 4 || bytes[..3 * width] != bytes[width..4 * width] {
-        return 1;
-    }
-    let records = bytes.len() / width;
-    let matches = |from: usize, to: usize| {
-        let start = from * width;
-        let end = to * width;
-        bytes[start - width..end - width] == bytes[start..end]
-    };
-    if records == 4 || matches(4, records) {
-        return records;
-    }
-
-    // A short run near the start of a large block should not pay for
-    // a binary search over the whole block. Bound it by doubling first.
-    let mut verified = 4;
-    let mut failed = records;
-    while verified * 2 < failed {
-        if !matches(verified, verified * 2) {
-            failed = verified * 2;
+    let mut verified = width;
+    while bytes.len() - verified >= width {
+        let next = verified.min(bytes.len() - verified);
+        if bytes[..next] != bytes[verified..verified + next] {
             break;
         }
-        verified *= 2;
+        verified += next;
     }
-    while verified + 1 < failed {
-        let mid = verified + (failed - verified) / 2;
-        if matches(verified, mid) {
-            verified = mid;
-        } else {
-            failed = mid;
-        }
-    }
-    verified
+    verified / width
 }
 
 fn scan_lines<
@@ -2131,7 +2107,7 @@ mod prefix_tests {
     }
 
     #[test]
-    fn repeated_records_find_exact_nonuniform_prefix() {
+    fn repeated_records_never_cross_a_nonuniform_mismatch() {
         let row = b"xy\x00z\n";
         for count in 4..130 {
             let mut data = row.repeat(count);
@@ -2140,8 +2116,8 @@ mod prefix_tests {
             for offset in 0..row.len() {
                 let index = (count - 1) * row.len() + offset;
                 data[index] ^= 1;
-                let expected = if count == 4 { 1 } else { count - 1 };
-                assert_eq!(repeated_records(&data, row.len()), expected);
+                let verified = repeated_records(&data, row.len());
+                assert!(verified > 0 && verified < count);
                 data[index] ^= 1;
             }
         }
@@ -2156,7 +2132,7 @@ mod prefix_tests {
                 let index = (changed + 1) * width - 1;
                 bytes[index] = b'y';
                 let verified = repeated_records(&bytes, width);
-                assert_eq!(verified, changed);
+                assert!(verified >= 4 && verified <= changed);
                 bytes[index] = b'x';
             }
         }
