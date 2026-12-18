@@ -113,8 +113,7 @@ pub(super) fn with_cli_reader<T>(
         if max_bytes.is_none() && matches!(encoding, None | Some("auto")) {
             if let SearchInput::AutoFile(file, length) = input {
                 // Size is only a scheduling hint. Never use it to infer EOF.
-                let bulk = *length >= 1024 * 1024;
-                let size = if bulk { BULK_CAPACITY + BOM_PROBE } else { ordinary };
+                let size = file_read_capacity(*length) + BOM_PROBE;
                 let (window, _) = buffers.window(size);
                 if let Some(reader) = AutoFileReader::new(file, window, preserve_binary_probe) {
                     return scan.scan(reader);
@@ -244,6 +243,21 @@ pub(super) struct AutoFileReader<'a, const SEQUENTIAL: bool = false> {
     offset: u64,
 }
 
+// Bound read-ahead on medium files while amortizing positioned reads
+// on large inputs. Every size is a multiple of the logical scan window.
+#[cfg(unix)]
+fn file_read_capacity(length: u64) -> usize {
+    if length >= 8 * 1024 * 1024 {
+        2 * BULK_CAPACITY
+    } else if length >= 1024 * 1024 {
+        BULK_CAPACITY
+    } else if length >= 512 * 1024 {
+        2 * BUFFER_CAPACITY
+    } else {
+        BUFFER_CAPACITY
+    }
+}
+
 #[cfg(unix)]
 impl<'a> AutoFileReader<'a> {
     fn new(file: &'a File, buffer: &'a mut [u8], preserve_binary_probe: bool) -> Option<Self> {
@@ -261,7 +275,7 @@ impl<'a> AutoFileReader<'a> {
     fn window(file: &File, buffer: &mut [u8], offset: u64) -> io::Result<(usize, usize)> {
         let first = offset == 0;
         let ordinary = BUFFER_CAPACITY + if first { BOM_PROBE } else { 0 };
-        if buffer.len() >= BULK_CAPACITY + BOM_PROBE
+        if buffer.len() >= 2 * BUFFER_CAPACITY + BOM_PROBE
             && (first || offset % BUFFER_CAPACITY as u64 == BOM_PROBE as u64)
         {
             let skip = if first { 0 } else { BOM_PROBE };
@@ -1475,8 +1489,10 @@ mod tests {
     fn prefetched_file_preserves_medium_file_tail_and_bom() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("medium");
-        let threshold = 1024 * 1024;
-        for size in [threshold - 1, threshold, threshold + 1] {
+        for size in [512 * 1024, 1024 * 1024, 8 * 1024 * 1024]
+            .into_iter()
+            .flat_map(|n| [n - 1, n, n + 1])
+        {
             for bom in [false, true] {
                 let mut data = vec![b'a'; size];
                 if bom {
