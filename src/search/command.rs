@@ -40,7 +40,7 @@ mod worker_eof;
 const OUTPUT_BUFFER_CAPACITY: usize = 64 * 1024;
 // Reserved for block-buffered numbered/offset output to regular files.
 // Pipes and disk spools retain their smaller, record-sensitive buffers.
-const PREFIXED_FILE_BUFFER_CAPACITY: usize = 512 * 1024;
+const SERIAL_FILE_BUFFER_CAPACITY: usize = 512 * 1024;
 const HELP: &str = include_str!("help.txt");
 const PARALLEL_OUTPUT_MEMORY: usize = 16 * 1024 * 1024;
 const MAX_IN_MEMORY_FILE_OUTPUT: usize = 4 * 1024 * 1024;
@@ -91,7 +91,13 @@ fn output_capacity(config: &Config, terminal: bool, is_regular: impl FnOnce() ->
         // Ordinary redirected output can bypass stdout's inner line buffer.
         // Pipes retain their usual flush and broken-pipe boundaries.
         if config.line_number == Some(true) || config.byte_offset {
-            PREFIXED_FILE_BUFFER_CAPACITY
+            // Parallel publishers already submit large per-file batches.
+            // Reserve full blocks only when output is known to be serial.
+            if config.threads == Some(1) || config.sort.is_some() {
+                SERIAL_FILE_BUFFER_CAPACITY
+            } else {
+                256 * 1024
+            }
         } else {
             OUTPUT_BUFFER_CAPACITY
         }
@@ -2105,7 +2111,7 @@ impl<W: Write> RecordWrite for BufWriter<W> {
         if record.len() < self.capacity() && record.len() <= self.capacity() - self.buffer().len() {
             return self.write_all(record);
         }
-        if self.capacity() == PREFIXED_FILE_BUFFER_CAPACITY && record.len() < self.capacity() {
+        if self.capacity() == SERIAL_FILE_BUFFER_CAPACITY && record.len() < self.capacity() {
             return finish_file_block(self, [record]);
         }
         let (prefix, body) = record.split_at(split);
@@ -2124,7 +2130,7 @@ impl<W: Write> RecordWrite for BufWriter<W> {
             }
             return write_record_parts(self, parts, written);
         }
-        if self.capacity() == PREFIXED_FILE_BUFFER_CAPACITY && length < self.capacity() {
+        if self.capacity() == SERIAL_FILE_BUFFER_CAPACITY && length < self.capacity() {
             return finish_file_block(self, parts);
         }
         write_record_parts(self, parts, 0)
@@ -2964,8 +2970,12 @@ mod tests {
 
     #[test]
     fn larger_stdout_buffer_requires_prefixed_regular_file_output() {
-        let config = Config { line_number: Some(true), ..Config::default() };
-        assert_eq!(output_capacity(&config, false, || true), PREFIXED_FILE_BUFFER_CAPACITY);
+        let mut config = Config { line_number: Some(true), ..Config::default() };
+        assert_eq!(output_capacity(&config, false, || true), 256 * 1024);
+        config.threads = Some(4);
+        assert_eq!(output_capacity(&config, false, || true), 256 * 1024);
+        config.threads = Some(1);
+        assert_eq!(output_capacity(&config, false, || true), SERIAL_FILE_BUFFER_CAPACITY);
         assert_eq!(output_capacity(&config, false, || false), OUTPUT_BUFFER_CAPACITY);
         assert_eq!(output_capacity(&config, true, || panic!("line-buffered")), 0);
         let plain = Config::default();
@@ -3039,7 +3049,7 @@ mod tests {
 
     #[test]
     fn redirected_records_fill_blocks_across_prefix_and_body_splits() {
-        let cap = PREFIXED_FILE_BUFFER_CAPACITY;
+        let cap = SERIAL_FILE_BUFFER_CAPACITY;
         for room in 0..12 {
             for joined in [false, true] {
                 let mut out = BufWriter::with_capacity(cap, Vec::new());
