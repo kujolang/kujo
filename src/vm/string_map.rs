@@ -345,6 +345,7 @@ impl Slot<'_> {
 enum Quick {
     Normal,
     Next(usize, usize, usize, usize),
+    NextNonempty(usize, usize, usize, usize),
     Increment(usize, i64),
     Trim(usize, usize),
     TrimAt(usize, usize, usize),
@@ -457,6 +458,25 @@ fn lower(c: &BytecodeChunk, slots: &[usize]) -> Vec<Quick> {
             }
             _ => Quick::Normal,
         };
+    }
+    // Fuse only a complete, empty else path back to this loop, with
+    // distinct iterator/index storage. Other branch entry points stay valid.
+    for i in 0..code.len().saturating_sub(14) {
+        let Quick::Next(iter, index, raw, _) = quick[i] else { continue };
+        let Quick::Trim(source, clean) = quick[i + 5] else { continue };
+        let Quick::EmptyTest(test, false) = quick[i + 10] else { continue };
+        let [JumpIfFalse(skip), Pop, ..] = &code[i + 13..] else { continue };
+        if source == raw
+            && test == clean
+            && iter != index
+            && ![iter, index].contains(&raw)
+            && ![iter, index].contains(&clean)
+            && matches!(code.get(*skip), Some(Pop))
+            && matches!(quick.get(skip + 1), Some(Quick::Increment(slot, 1)) if *slot == index)
+            && matches!(code.get(skip + 6), Some(JumpBack(target)) if *target == i)
+        {
+            quick[i] = Quick::NextNonempty(iter, index, raw, clean);
+        }
     }
     quick
 }
@@ -682,7 +702,9 @@ impl<'a> Plan<'a> {
         };
         let mut ip = 0;
         // Bound speculative work even for an unrecognized or long loop.
-        for _ in 0..2048 {
+        let mut steps = 0;
+        while steps < 2048 {
+            steps += 1;
             let pos = ip;
             let op = code.get(pos)?;
             ip += 1;
@@ -787,8 +809,10 @@ impl<'a> Plan<'a> {
                     if x.len() <= 32 && prefixes[0].len() + prefixes[1].len() <= 128 {
                         // Verify by content even on hash collisions. A miss writes
                         // straight into the output and retains only the small header.
-                        let index = (x.len()
-                            ^ usize::from(x.as_bytes().first().copied().unwrap_or(0)))
+                        let bytes = x.as_bytes();
+                        let index = (7 * bytes.len()
+                            + usize::from(bytes.first().copied().unwrap_or(0))
+                            + usize::from(bytes.last().copied().unwrap_or(0)))
                             & 15;
                         let header = &mut self.headers[index];
                         if let Some((_, bytes)) = header.as_ref().filter(|(key, _)| *key == x) {
@@ -816,6 +840,35 @@ impl<'a> Plan<'a> {
                     continue;
                 }
                 Quick::AppendFields(..) => {}
+                Quick::NextNonempty(iter, index, raw, clean) => {
+                    let (Slot::Parts(lo, hi), Slot::Int(mut i)) =
+                        (*locals.get(iter)?, *locals.get(index)?)
+                    else {
+                        return None;
+                    };
+                    let ForNext(end) = code.get(pos + 2)? else { return None };
+                    loop {
+                        let Some(item) = parts[lo..hi].get(usize::try_from(i).ok()?) else {
+                            ip = *end;
+                            break;
+                        };
+                        let trimmed = trim_field(item.0);
+                        *locals.get_mut(raw)? = Slot::Text(item.0);
+                        *locals.get_mut(clean)? = Slot::Text(trimmed);
+                        if !trimmed.is_empty() {
+                            ip = pos + 15;
+                            break;
+                        }
+                        // Charge the increment and following Next separately.
+                        steps += 2;
+                        if steps > 2048 {
+                            return None;
+                        }
+                        i = i.checked_add(1)?;
+                    }
+                    *locals.get_mut(index)? = Slot::Int(i);
+                    continue;
+                }
                 Quick::Next(a, b, d, end) => {
                     let (Slot::Parts(lo, hi), Slot::Int(i)) = (*locals.get(a)?, *locals.get(b)?)
                     else {
@@ -1227,8 +1280,19 @@ mod tests {
         let actual = crate::builtins::to_json(&Value::array(out)).unwrap();
         assert_eq!(encode(&vm, &f, &inputs[..2]).as_deref(), Some(actual.as_str()));
         assert!(encode(&vm, &f, &inputs).is_none());
-        // Equal-length labels with the same initial byte collide in the header cache.
-        let labels = ["ab=x;ac=y;ab=z", "ac=q;ac=r;ab=s", "é=λ;é=🐕"];
+        assert!(
+            Plan::new(chunk).unwrap().quick.iter().any(|q| matches!(q, Quick::NextNonempty(..))),
+            "{:?}",
+            chunk.instructions
+        );
+        let blank_rows = vec![Value::str(" ; ; ;".into()), Value::str(";;x=y; ; ;z=q;;".into())];
+        assert_eq!(
+            encode(&vm, &f, &blank_rows).as_deref(),
+            Some(r#"[[],[{"key":"x","value":"y"},{"key":"z","value":"q"}]]"#)
+        );
+        assert!(encode(&vm, &f, &[Value::str(";".repeat(1500))]).is_none());
+        // Equal-length labels with the same edge bytes collide in the header cache.
+        let labels = ["aba=x;aca=y;aba=z", "aca=q;aca=r;aba=s", "é=λ;é=🐕"];
         let values: Vec<_> = labels.iter().map(|s| Value::str(s.to_string())).collect();
         let mut reference = Vec::new();
         prefix(&vm, &f, &values, &mut reference);
