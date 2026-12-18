@@ -23,6 +23,52 @@ fn as_text(v: &Value) -> Option<&str> {
     }
 }
 
+// Decode common short escapes directly into the map's stable text buffer.
+// Input is UTF-8. Only ASCII syntax splits spans. Reject raw controls in
+// the entire compact document, including whitespace outside strings, and
+// leave unicode escapes and all other forms to the full serde decoder.
+fn compact_strings(input: &str) -> Option<(String, Vec<usize>)> {
+    let mut rest = input.strip_prefix("[\"")?;
+    let bytes = input.as_bytes();
+    let (blocks, tail) = bytes.as_chunks::<8>();
+    if blocks.iter().any(|block| {
+        let x = u64::from_ne_bytes(*block);
+        x.wrapping_sub(0x2020_2020_2020_2020) & !x & 0x8080_8080_8080_8080 != 0
+    }) || tail.iter().any(|&b| b < 32)
+    {
+        return None;
+    }
+    let mut text = String::with_capacity(input.len().min(8 << 20));
+    let mut offsets = Vec::with_capacity((input.len() / 64).min(65536));
+    offsets.push(0);
+    loop {
+        let end = memchr::memchr2(b'"', b'\\', rest.as_bytes())?;
+        text.push_str(&rest[..end]);
+        let term = rest.as_bytes()[end];
+        rest = &rest[end + 1..];
+        if term == b'"' {
+            offsets.push(text.len());
+            if rest == "]" {
+                return Some((text, offsets));
+            }
+            rest = rest.strip_prefix(", \"").or_else(|| rest.strip_prefix(",\""))?;
+        } else {
+            text.push(match rest.as_bytes().first()? {
+                b'n' => '\n',
+                b'r' => '\r',
+                b't' => '\t',
+                b'"' => '"',
+                b'\\' => '\\',
+                b'/' => '/',
+                b'b' => '\x08',
+                b'f' => '\x0c',
+                _ => return None,
+            });
+            rest = &rest[1..];
+        }
+    }
+}
+
 // Escaped strings borrow serde_json's reusable scratch buffer only until
 // visit_str returns. Pack them into one stable allocation before evaluating.
 pub(super) fn encode_strings(vm: &VM, func: &Value, input: &str, dest: &str) -> Option<String> {
@@ -60,9 +106,12 @@ pub(super) fn encode_strings(vm: &VM, func: &Value, input: &str, dest: &str) -> 
             Ok((text, offsets))
         }
     }
-    let mut decoder = serde_json::Deserializer::from_str(input);
-    let (text, offsets) = decoder.deserialize_seq(Rows(input.len())).ok()?;
-    decoder.end().ok()?;
+    let (text, offsets) = compact_strings(input).or_else(|| {
+        let mut decoder = serde_json::Deserializer::from_str(input);
+        let rows = decoder.deserialize_seq(Rows(input.len())).ok()?;
+        decoder.end().ok()?;
+        Some(rows)
+    })?;
     let rows = offsets.windows(2).map(|w| text.get(w[0]..w[1]));
     evaluate::<true>(vm, func, rows, &mut Vec::new(), Some(dest))
 }
@@ -949,6 +998,31 @@ impl<'a> Plan<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn map_bridge_compact_strings_match_serde() {
+        for raw in [r#"["","猫","x\\\"y","a\/b","\r\n\t\b\f"]"#, r#"["a", "b", ""]"#] {
+            let (text, offsets) = compact_strings(raw).unwrap();
+            let rows: Vec<_> = offsets.windows(2).map(|w| &text[w[0]..w[1]]).collect();
+            assert_eq!(rows, serde_json::from_str::<Vec<String>>(raw).unwrap());
+            // Corrupt every position in turn. Every accepted mutation
+            // must still be valid JSON with the same decoded string values.
+            for i in 0..raw.len() {
+                for byte in [0, 1, 9, 10, 31, 32, b'"', b'\\', b']', b',', b'u', 127] {
+                    let mut b = raw.as_bytes().to_vec();
+                    b[i] = byte;
+                    let Ok(s) = std::str::from_utf8(&b) else { continue };
+                    if let Some((buf, idx)) = compact_strings(s) {
+                        let actual: Vec<_> = idx.windows(2).map(|w| &buf[w[0]..w[1]]).collect();
+                        assert_eq!(actual, serde_json::from_str::<Vec<String>>(s).unwrap());
+                    }
+                }
+            }
+        }
+        for other in [r#"["\u0061"]"#, r#"["x",]"#, r#"["x"]0"#, r#"["x\"#] {
+            assert!(compact_strings(other).is_none());
+        }
+    }
 
     #[test]
     fn map_bridge_split_boundaries_and_budget() {
