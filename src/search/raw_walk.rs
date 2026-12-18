@@ -66,17 +66,44 @@ pub(super) fn stdout_stat() -> Option<Stat> {
 // Require enough independent subtrees to keep file-heavy flat roots on
 // the ordinary work-stealing path. This sample never selects files.
 pub(super) fn wide_root(root: &Path, threads: usize, hidden: bool) -> bool {
-    let Ok(entries) = std::fs::read_dir(root) else { return false };
-    entries
-        .take(64)
-        .flatten()
-        .filter(|entry| {
-            entry.file_type().is_ok_and(|kind| kind.is_dir())
-                && (hidden || !entry.file_name().as_bytes().starts_with(b"."))
-        })
-        .take(threads * 2)
-        .count()
-        == threads * 2
+    let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC;
+    let Ok(fd) = openat(CWD, root, flags, Mode::empty()) else { return false };
+    // Sampling only needs the borrowed name and d_type. Unknown types
+    // contribute no evidence of width: the actual walk resolves them.
+    let mut buffer = [MaybeUninit::uninit(); 4096];
+    let mut entries = RawDir::new(&fd, &mut buffer);
+    let mut directories = 0;
+    let mut seen = 0;
+    while seen < 64 {
+        let Some(Ok(entry)) = entries.next() else { break };
+        let name = entry.file_name().to_bytes();
+        if matches!(name, b"." | b"..") {
+            continue;
+        }
+        seen += 1;
+        if entry.file_type() == FileType::Directory && (hidden || !name.starts_with(b".")) {
+            directories += 1;
+            if directories >= threads.saturating_mul(2) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+#[test]
+fn root_sample_counts_only_visible_directories() -> io::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let root = temp.path();
+    for name in ["first", "second", "third", ".hidden"] {
+        std::fs::create_dir(root.join(name))?;
+    }
+    std::fs::write(root.join("ordinary"), b"")?;
+    std::os::unix::fs::symlink(root.join("first"), root.join("alias"))?;
+    assert!(!wide_root(root, 2, false));
+    assert!(wide_root(root, 2, true));
+    assert!(!wide_root(&root.join("ordinary"), 1, true));
+    Ok(())
 }
 
 pub(super) fn visit_subtree(

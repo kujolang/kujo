@@ -147,7 +147,7 @@ jobs:
         shell: bash
         if: matrix.platform == 'linux-x64'
         run: |
-          baseline=2845dd2efc32ce4bd1f144e148ec3559fd27557b
+          baseline=b06c8eaa01f6c5508fe0258c380bb3e6ae4c8a3e
           before="$RUNNER_TEMP/kujo-search-before"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/kujo-search-release"
           git fetch --no-tags --depth 1 origin "$baseline"
