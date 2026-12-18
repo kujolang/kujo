@@ -1385,6 +1385,15 @@ fn parse_fast_run_cli() -> Option<RunCommandArgs> {
 
 fn main() {
     let fast_run_cli = parse_fast_run_cli();
+    // Synchronous VM scripts need a deep stack, but no executor or worker
+    // thread. Keep the same stack budget and unwind through stacker.
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    let fast_run_cli = match fast_run_cli {
+        Some(args) if !args.interpreter && !args.jit => {
+            return stacker::grow(VM_EXECUTION_STACK_SIZE, || run_script(args));
+        }
+        other => other,
+    };
     let runner = std::thread::Builder::new()
         .name("kujo-cli-runner".to_string())
         .stack_size(VM_EXECUTION_STACK_SIZE)
