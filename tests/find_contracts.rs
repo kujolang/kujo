@@ -1474,3 +1474,54 @@ fn staged_ignore_rules_cross_record_and_name_limits() {
         }
     }
 }
+
+#[test]
+fn wildcard_dispatch_preserves_mixed_path_and_basename_matches() {
+    use globset::{Candidate, GlobBuilder, GlobSetBuilder};
+
+    let mut builder = GlobSetBuilder::new();
+    let mut reference = Vec::new();
+    for pattern in [
+        "**/a*1",
+        "**/A*1",
+        "**/b*1",
+        "**/alpha*",
+        "**/z?z",
+        "**/c*2",
+        "**/[ab]*1",
+        "src/a*1",
+        "src/*1",
+        "else/b*1",
+        "**/a*1",
+        "**/é*1",
+    ] {
+        let glob = GlobBuilder::new(pattern).literal_separator(true).build().unwrap();
+        reference.push(glob.compile_matcher());
+        builder.add(glob);
+    }
+    let set = builder.build().unwrap();
+    let check = |set: &globset::GlobSet, path: &str| {
+        let expected = reference
+            .iter()
+            .enumerate()
+            .filter_map(|(i, glob)| glob.is_match(path).then_some(i))
+            .collect::<Vec<_>>();
+        assert_eq!(set.matches(path), expected, "{path}");
+        assert_eq!(
+            set.last_matching_index(&Candidate::new(path), |i| i % 2 == 0),
+            expected.into_iter().rev().find(|i| i % 2 == 0),
+            "{path}"
+        );
+    };
+    for path in ["", "..", "a1", "A1", "src/alpha1", "else/b1", "nested/é1", "src/zaz"] {
+        check(&set, path);
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let mut set = set;
+        set.restrict_to_component("src");
+        for path in ["src/a1", "src/b1", "src/alpha1", "src/c2", "src/é1"] {
+            check(&set, path);
+        }
+    }
+}

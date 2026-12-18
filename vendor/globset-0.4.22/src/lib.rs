@@ -380,7 +380,8 @@ impl GlobSet {
         for strategy in &mut self.strats {
             match strategy {
                 GlobSetMatchStrategy::Wildcard(globs) => {
-                    globs.retain(|(_, glob)| glob.may_match_under(component));
+                    globs.rules.retain(|(_, glob)| glob.may_match_under(component));
+                    globs.reindex();
                 }
                 GlobSetMatchStrategy::RequiredExtension(exts) => {
                     for group in exts.0.values_mut() {
@@ -408,7 +409,7 @@ impl GlobSet {
                 })
             }
             GlobSetMatchStrategy::Wildcard(globs) => {
-                globs.iter().all(|(_, glob)| glob.uses_basename())
+                globs.rules.iter().all(|(_, glob)| glob.uses_basename())
             }
             _ => false,
         })
@@ -718,7 +719,7 @@ impl GlobSet {
             }
         }
         if !wildcards.is_empty() {
-            strats.push(GlobSetMatchStrategy::Wildcard(wildcards));
+            strats.push(GlobSetMatchStrategy::Wildcard(WildcardGroup::new(wildcards)));
         }
 
         Ok(GlobSet { len, strats, pats })
@@ -861,6 +862,59 @@ impl<'a> Candidate<'a> {
     }
 }
 
+// A position is local to this group. The stored pattern ID still controls
+// precedence across groups. Folding bytes only adds candidates, and every
+// selected rule is checked by the ordinary wildcard matcher.
+#[derive(Clone, Debug)]
+struct LeadingBytes {
+    paths: [u64; 32],
+    names: [u64; 32],
+    always: u64,
+}
+
+impl LeadingBytes {
+    fn candidates(&self, candidate: &Candidate<'_>) -> u64 {
+        let mask = |table: &[u64; 32], bytes: &[u8]| {
+            bytes.first().map_or(0, |&b| table[usize::from(b & 31)])
+        };
+        self.always | mask(&self.paths, &candidate.path)
+            | mask(&self.names, candidate.basename_for_regex())
+    }
+}
+
+#[derive(Clone, Debug)]
+struct WildcardGroup {
+    rules: Vec<(usize, ShortWildcard)>,
+    index: Option<Box<LeadingBytes>>,
+}
+
+impl WildcardGroup {
+    fn new(rules: Vec<(usize, ShortWildcard)>) -> Self {
+        let mut group = Self { rules, index: None };
+        group.reindex();
+        group
+    }
+
+    fn reindex(&mut self) {
+        self.index = None;
+        if !(6..=64).contains(&self.rules.len()) {
+            return;
+        }
+        let mut index = LeadingBytes { paths: [0; 32], names: [0; 32], always: 0 };
+        for (i, (_, rule)) in self.rules.iter().enumerate() {
+            if let Some((basename, byte)) = rule.leading_byte() {
+                let table = if basename { &mut index.names } else { &mut index.paths };
+                table[usize::from(byte & 31)] |= 1 << i;
+            } else {
+                index.always |= 1 << i;
+            }
+        }
+        if self.rules.len() - index.always.count_ones() as usize >= 4 {
+            self.index = Some(Box::new(index));
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 enum GlobSetMatchStrategy {
     Literal(LiteralStrategy),
@@ -870,7 +924,7 @@ enum GlobSetMatchStrategy {
     Suffix(EdgeStrategy),
     RequiredExtension(RequiredExtensionStrategy),
     Regex(RegexSetStrategy),
-    Wildcard(Vec<(usize, ShortWildcard)>),
+    Wildcard(WildcardGroup),
 }
 
 impl GlobSetMatchStrategy {
@@ -888,7 +942,7 @@ impl GlobSetMatchStrategy {
             RequiredExtension(ref s) => s.is_match(candidate),
             Regex(ref s) => s.is_match(candidate),
             Wildcard(ref globs) => {
-                globs.iter().any(|(_, glob)| glob.is_match(candidate))
+                globs.rules.iter().any(|(_, glob)| glob.is_match(candidate))
             }
         }
     }
@@ -914,7 +968,19 @@ impl GlobSetMatchStrategy {
             RequiredExtension(ref s) => s.visit_matches(candidate, visit),
             Regex(ref s) => s.visit_matches(candidate, visit),
             Wildcard(ref globs) => {
-                for (index, glob) in globs {
+                if let Some(index) = &globs.index {
+                    let mut bits = index.candidates(candidate);
+                    while bits != 0 {
+                        let position = bits.trailing_zeros() as usize;
+                        bits &= bits - 1;
+                        let (id, glob) = &globs.rules[position];
+                        if glob.is_match(candidate) {
+                            visit(*id);
+                        }
+                    }
+                    return;
+                }
+                for (index, glob) in &globs.rules {
                     if glob.is_match(candidate) {
                         visit(*index);
                     }
@@ -937,7 +1003,7 @@ impl GlobSetMatchStrategy {
             RequiredExtension(ref s) => s.matches_all(candidate),
             Regex(ref s) => s.matches_all(candidate),
             Wildcard(ref globs) => {
-                globs.iter().all(|(_, glob)| glob.is_match(candidate))
+                globs.rules.iter().all(|(_, glob)| glob.is_match(candidate))
             }
         }
     }
@@ -1489,7 +1555,7 @@ mod tests {
         );
         let set = builder.into_set().unwrap();
         assert!(set.strats.iter().any(|strategy| {
-            matches!(strategy, GlobSetMatchStrategy::Wildcard(globs) if globs.len() == 24)
+            matches!(strategy, GlobSetMatchStrategy::Wildcard(globs) if globs.rules.len() == 24 && globs.index.is_some())
         }));
         assert_eq!(set.matches("deep/entry-003-suffix"), vec![3, 30]);
         assert_eq!(set.matches("deep/entry-025-suffix"), vec![25, 30]);

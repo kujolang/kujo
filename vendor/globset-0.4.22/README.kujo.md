@@ -38,3 +38,8 @@ classes. Other unsupported classes keep the regex path.
 The Linux leaf constructor takes a relative candidate and its known
 final component from the directory record. It preserves the existing
 extension rules and avoids scanning for the last separator again.
+
+Mixed short wildcard groups can index rule positions by the first byte
+of the path and basename. Prefix-free rules remain eligible on every
+input. Bucket collisions receive the same full match check as all other
+candidates. Component restriction rebuilds the index after removing rules.

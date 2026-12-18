@@ -202,6 +202,10 @@ fn class_sequence(tokens: &[Token]) -> Option<WildcardMiddle> {
 }
 
 impl ShortWildcard {
+    pub(crate) fn leading_byte(&self) -> Option<(bool, u8)> {
+        self.prefix.as_bytes().first().map(|&byte| (self.basename, byte))
+    }
+
     // Every candidate begins with this component, optionally followed by
     // a slash. A wildcard can consume the rest, but never the literal prefix.
     #[cfg(target_os = "linux")]
