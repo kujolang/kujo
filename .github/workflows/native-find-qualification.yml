@@ -128,6 +128,8 @@ jobs:
             --lib test_release_hardening_builtin_dispatch_coverage_for_declared_builtins \
             2>&1 | tee qualification/builtin-registry-runtime.log
           cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd \
+            --lib find::cli::tests::output_ 2>&1 | tee qualification/find-output-runtime.log
+          cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd \
             --lib find::regex_suffix::tests 2>&1 | tee qualification/find-regex-runtime.log
           cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd \
             --lib literal_shortcuts_match_unicode_regex_on_native_paths 2>&1 | tee qualification/find-literal-runtime.log

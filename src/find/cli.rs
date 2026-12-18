@@ -582,7 +582,7 @@ fn run<const STREAM_ONLY: bool>(
             && args.exec.is_empty()
             && args.exec_batch.is_empty()
     {
-        let writer = Mutex::new((output, None));
+        let writer = Mutex::new(SharedOutput::new(output));
         let found = AtomicBool::new(false);
         let result = visit_cli(options, !strip_prefix && !color, || {
             let mut chunk = PathOutput::new(&writer);
@@ -611,7 +611,7 @@ fn run<const STREAM_ONLY: bool>(
             report(&error, false)?;
             return Ok(if error.code == ErrorCode::InvalidOptions { 2 } else { 1 });
         }
-        if let Some(error) = writer.into_inner().unwrap().1 {
+        if let Some(error) = writer.into_inner().unwrap().error {
             return Err(error);
         }
         return Ok(u8::from(args.quiet && !found.load(Relaxed)));
@@ -773,19 +773,32 @@ impl Write for FindStdout {
     }
 }
 
+struct SharedOutput<'a, W> {
+    output: &'a mut W,
+    error: Option<io::Error>,
+    started: bool,
+}
+
+impl<'a, W> SharedOutput<'a, W> {
+    fn new(output: &'a mut W) -> Self {
+        Self { output, error: None, started: false }
+    }
+}
+
 // Workers render complete records locally and serialize only the bounded writes.
 struct PathOutput<'a, 'out, W: Write> {
-    writer: &'a Mutex<(&'out mut W, Option<io::Error>)>,
+    writer: &'a Mutex<SharedOutput<'out, W>>,
     bytes: Vec<u8>,
     threshold: usize,
 }
 
 impl<'a, 'out, W: Write> PathOutput<'a, 'out, W> {
+    const FIRST_BYTES: usize = 4096;
     const CHUNK_BYTES: usize = 64 * 1024;
     const MAX_PENDING_BYTES: usize = 2 * Self::CHUNK_BYTES;
 
-    fn new(writer: &'a Mutex<(&'out mut W, Option<io::Error>)>) -> Self {
-        Self { writer, bytes: Vec::new(), threshold: Self::CHUNK_BYTES }
+    fn new(writer: &'a Mutex<SharedOutput<'out, W>>) -> Self {
+        Self { writer, bytes: Vec::new(), threshold: Self::FIRST_BYTES }
     }
 
     fn flush_when_ready(&mut self) -> bool {
@@ -799,6 +812,9 @@ impl<'a, 'out, W: Write> PathOutput<'a, 'out, W> {
         match self.writer.try_lock() {
             Ok(mut shared) => {
                 self.threshold = Self::CHUNK_BYTES;
+                if shared.started && self.bytes.len() < Self::CHUNK_BYTES {
+                    return shared.error.is_none();
+                }
                 Self::write_pending(&mut self.bytes, &mut shared)
             }
             // Keep traversing during an overlapping write. Block at the
@@ -821,10 +837,15 @@ impl<'a, 'out, W: Write> PathOutput<'a, 'out, W> {
 
     fn write_pending(
         bytes: &mut Vec<u8>,
-        (output, error): &mut (&mut W, Option<io::Error>),
+        SharedOutput { output, error, started }: &mut SharedOutput<'_, W>,
     ) -> bool {
         if error.is_none() {
             *error = output.write_all(bytes).err();
+            // Let a downstream reader start while workers keep walking.
+            if !*started && bytes.len() >= Self::FIRST_BYTES && error.is_none() {
+                *started = true;
+                *error = output.flush().err();
+            }
         }
         bytes.clear();
         error.is_none()
@@ -943,9 +964,51 @@ mod tests {
     use super::*;
 
     #[test]
+    fn output_releases_one_complete_batch_before_the_steady_state_threshold() {
+        let mut sink = BufWriter::with_capacity(65536, Vec::new());
+        let writer = Mutex::new(SharedOutput::new(&mut sink));
+        let mut first = PathOutput::new(&writer);
+        let mut peer = PathOutput::new(&writer);
+        let record = b"dir/embedded\nnewline\0";
+        for chunk in [&mut first, &mut peer] {
+            while chunk.bytes.len() < 4096 {
+                chunk.bytes.extend_from_slice(record);
+            }
+            assert!(chunk.flush_when_ready());
+        }
+        assert!(first.bytes.is_empty());
+        assert_eq!(*writer.lock().unwrap().output.get_ref(), peer.bytes);
+        let expected = peer.bytes.repeat(2);
+        drop((first, peer));
+        assert!(writer.into_inner().unwrap().error.is_none());
+        assert_eq!(sink.into_inner().unwrap(), expected);
+    }
+
+    #[test]
+    fn output_propagates_first_batch_flush_failure() {
+        struct Closed;
+        impl Write for Closed {
+            fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+                Ok(buf.len())
+            }
+
+            fn flush(&mut self) -> io::Result<()> {
+                Err(io::ErrorKind::BrokenPipe.into())
+            }
+        }
+        let mut sink = Closed;
+        let writer = Mutex::new(SharedOutput::new(&mut sink));
+        let mut chunk = PathOutput::new(&writer);
+        chunk.bytes = b"dir/name\0".repeat(512);
+        assert!(!chunk.flush_when_ready());
+        drop(chunk);
+        assert_eq!(writer.into_inner().unwrap().error.unwrap().kind(), io::ErrorKind::BrokenPipe);
+    }
+
+    #[test]
     fn output_contention_defers_once_then_flushes_complete_records() {
         let mut output = Vec::new();
-        let writer = Mutex::new((&mut output, None));
+        let writer = Mutex::new(SharedOutput::new(&mut output));
         let mut chunk = PathOutput::new(&writer);
         let blocked = writer.lock().unwrap();
         let record = b"path with a newline\ninside\0";
@@ -954,7 +1017,7 @@ mod tests {
         }
         assert!(chunk.flush_when_ready());
         assert_eq!(chunk.threshold, PathOutput::<Vec<u8>>::MAX_PENDING_BYTES);
-        assert!(blocked.0.is_empty());
+        assert!(blocked.output.is_empty());
         drop(blocked);
 
         while chunk.bytes.len() < chunk.threshold {
