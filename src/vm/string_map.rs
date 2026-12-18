@@ -181,6 +181,38 @@ enum Slot<'a> {
     Record,
 }
 
+// Use the same bounded byte scan for split expressions and loop inputs.
+// A single-byte UTF-8 separator is ASCII, so each match is a char boundary.
+fn split_fields<'a>(
+    parts: &mut Vec<(&'a str, &'a str, &'a str)>,
+    text: &'a str,
+    delimiter: &'a str,
+) -> Option<Slot<'a>> {
+    let lo = parts.len();
+    if let [byte] = delimiter.as_bytes() {
+        let mut start = 0;
+        for end in memchr::memchr_iter(*byte, text.as_bytes()) {
+            if parts.len() >= 4095 {
+                return None;
+            }
+            parts.push((&text[start..end], text, delimiter));
+            start = end + 1;
+        }
+        if parts.len() >= 4096 {
+            return None;
+        }
+        parts.push((&text[start..], text, delimiter));
+    } else {
+        for field in text.split(delimiter) {
+            if parts.len() >= 4096 {
+                return None;
+            }
+            parts.push((field, text, delimiter));
+        }
+    }
+    Some(Slot::Parts(lo, parts.len()))
+}
+
 impl Slot<'_> {
     fn scalar(self, cache: &mut [Option<Arc<String>>; 64]) -> Option<Value> {
         Some(match self {
@@ -545,30 +577,7 @@ impl<'a> Plan<'a> {
                         return None;
                     };
                     let lo = parts.len();
-                    if let [byte] = delimiter.as_bytes() {
-                        // A single-byte UTF-8 delimiter is ASCII. Byte search
-                        // therefore always lands at a valid character boundary.
-                        let mut start = 0;
-                        for end in memchr::memchr_iter(*byte, t.as_bytes()) {
-                            if parts.len() >= 4095 {
-                                return None;
-                            }
-                            parts.push((&t[start..end], t, delimiter.as_str()));
-                            start = end + 1;
-                        }
-                        if parts.len() >= 4096 {
-                            return None;
-                        }
-                        parts.push((&t[start..], t, delimiter.as_str()));
-                    } else {
-                        for field in t.split(delimiter.as_str()) {
-                            if parts.len() >= 4096 {
-                                return None;
-                            }
-                            parts.push((field, t, delimiter.as_str()));
-                        }
-                    }
-                    *locals.get_mut(dest)? = Slot::Parts(lo, parts.len());
+                    *locals.get_mut(dest)? = split_fields(parts, t, delimiter)?;
                     ip += 5;
                     // Consume a following default assignment and length guard
                     // without re-entering dispatch. Never skip a write to dest.
@@ -797,20 +806,7 @@ impl<'a> Plan<'a> {
                         ("len", [Slot::Parts(lo, hi)]) => Slot::Int((hi - lo) as i64),
                         ("trim", [Slot::Text(text)]) => Slot::Text(text.trim()),
                         ("split", [Slot::Text(text), Slot::Text(delim)]) => {
-                            let start = parts.len();
-                            let add = |part: &'a str| {
-                                if parts.len() >= 4096 {
-                                    return None;
-                                }
-                                parts.push((part, *text, *delim));
-                                Some(())
-                            };
-                            if let [byte] = delim.as_bytes() {
-                                text.split(char::from(*byte)).try_for_each(add)?;
-                            } else {
-                                text.split(*delim).try_for_each(add)?;
-                            }
-                            Slot::Parts(start, parts.len())
+                            split_fields(parts, text, delim)?
                         }
                         ("slice", [Slot::Parts(start, end), Slot::Int(a), Slot::Int(b)]) => {
                             let (lo, hi) = collections::normalize_slice_bounds(end - start, *a, *b);
@@ -953,6 +949,24 @@ impl<'a> Plan<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn map_bridge_split_boundaries_and_budget() {
+        for sep in [":", "🌱", ""] {
+            let mut parts = Vec::new();
+            let text = ":a::🌱🌱b:";
+            split_fields(&mut parts, text, sep).unwrap();
+            assert_eq!(
+                parts.iter().map(|p| p.0).collect::<Vec<_>>(),
+                text.split(sep).collect::<Vec<_>>()
+            );
+        }
+        let text = ":".repeat(4095);
+        let mut parts = Vec::new();
+        assert!(split_fields(&mut parts, &text, ":").is_some());
+        assert_eq!(parts.len(), 4096);
+        assert!(split_fields(&mut parts, "", ":").is_none());
+    }
 
     #[test]
     fn map_bridge_string_blocks_match_json_escaping() {
