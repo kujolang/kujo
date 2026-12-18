@@ -23,11 +23,16 @@ fn as_text(v: &Value) -> Option<&str> {
     }
 }
 
-// Decode common short escapes directly into the map's stable text buffer.
-// Input is UTF-8. Only ASCII syntax splits spans. Reject raw controls in
-// the entire compact document, including whitespace outside strings, and
-// leave unicode escapes and all other forms to the full serde decoder.
-fn compact_strings(input: &str) -> Option<(String, Vec<usize>)> {
+// Keep scratch space independent of batch length. A long individual
+// string can exceed the page target, but is never split across callbacks.
+// Only ASCII syntax splits UTF-8 spans. Leave raw controls (including
+// pretty-printed whitespace) and unicode escapes to the full decoder.
+const PAGE_ROWS: usize = 1024;
+const PAGE_BYTES: usize = 64 << 10;
+fn compact_pages(
+    input: &str,
+    mut page: impl FnMut(&str, &[usize], usize) -> Option<()>,
+) -> Option<()> {
     let mut rest = input.strip_prefix("[\"")?;
     let bytes = input.as_bytes();
     let (blocks, tail) = bytes.as_chunks::<8>();
@@ -38,18 +43,24 @@ fn compact_strings(input: &str) -> Option<(String, Vec<usize>)> {
     {
         return None;
     }
-    let mut text = String::with_capacity(input.len().min(8 << 20));
-    let mut offsets = Vec::with_capacity((input.len() / 64).min(65536));
-    offsets.push(0);
+    let mut text = String::with_capacity(input.len().min(PAGE_BYTES));
+    let mut offsets = [0usize; PAGE_ROWS + 1];
+    let mut count = 0;
     loop {
         let end = memchr::memchr2(b'"', b'\\', rest.as_bytes())?;
         text.push_str(&rest[..end]);
         let term = rest.as_bytes()[end];
         rest = &rest[end + 1..];
         if term == b'"' {
-            offsets.push(text.len());
+            count += 1;
+            offsets[count] = text.len();
             if rest == "]" {
-                return Some((text, offsets));
+                return page(&text, &offsets[..=count], input.len());
+            }
+            if count == PAGE_ROWS || text.len() >= PAGE_BYTES {
+                page(&text, &offsets[..=count], input.len() - rest.len())?;
+                text.clear();
+                count = 0;
             }
             rest = rest.strip_prefix(", \"").or_else(|| rest.strip_prefix(",\""))?;
         } else {
@@ -106,12 +117,32 @@ pub(super) fn encode_strings(vm: &VM, func: &Value, input: &str, dest: &str) -> 
             Ok((text, offsets))
         }
     }
-    let (text, offsets) = compact_strings(input).or_else(|| {
-        let mut decoder = serde_json::Deserializer::from_str(input);
-        let rows = decoder.deserialize_seq(Rows(input.len())).ok()?;
-        decoder.end().ok()?;
-        Some(rows)
-    })?;
+    // Each plan borrows just one page. Only its private output survives
+    // across pages. A late syntax miss must discard even completed pages.
+    let mut json = Vec::new();
+    let mut failed = false;
+    let decoded = compact_pages(input, |text, offsets, consumed| {
+        let count = (offsets.len() - 1).saturating_mul(input.len()).div_ceil(consumed);
+        let rows = offsets.windows(2).map(|w| text.get(w[0]..w[1]));
+        if evaluate_page::<true>(vm, func, rows, &mut Vec::new(), Some(dest), &mut json, count)
+            .is_none()
+        {
+            failed = true;
+            return None;
+        }
+        Some(())
+    });
+    if failed {
+        return None;
+    }
+    if decoded.is_some() {
+        json.push(b']');
+        return runtime_limits::validated_text(json);
+    }
+    drop(json);
+    let mut decoder = serde_json::Deserializer::from_str(input);
+    let (text, offsets) = decoder.deserialize_seq(Rows(input.len())).ok()?;
+    decoder.end().ok()?;
     let rows = offsets.windows(2).map(|w| text.get(w[0]..w[1]));
     evaluate::<true>(vm, func, rows, &mut Vec::new(), Some(dest))
 }
@@ -139,6 +170,31 @@ fn evaluate<'a, const JSON: bool>(
     out: &mut Vec<Value>,
     pending: Option<&str>,
 ) -> Option<String> {
+    let mut json = Vec::new();
+    let count = rows.len();
+    evaluate_page::<JSON>(vm, func, rows, out, pending, &mut json, count)?;
+    if JSON {
+        json.push(b']');
+        runtime_limits::validated_text(json)
+    } else {
+        None
+    }
+}
+
+fn reserve_output(json: &mut Vec<u8>, estimate: usize) {
+    let target = estimate.saturating_add(estimate / 8).min(8 << 20);
+    json.reserve_exact(target.saturating_sub(json.len()));
+}
+
+fn evaluate_page<'a, const JSON: bool>(
+    vm: &VM,
+    func: &'a Value,
+    rows: impl ExactSizeIterator<Item = Option<&'a str>>,
+    out: &mut Vec<Value>,
+    pending: Option<&str>,
+    json: &mut Vec<u8>,
+    estimated_rows: usize,
+) -> Option<()> {
     if rows.len() == 0
         || vm.interpreter.task_cancellation.is_some()
         || measurement::is_enabled()
@@ -166,7 +222,9 @@ fn evaluate<'a, const JSON: bool>(
     }
     let _depth = runtime_limits::CallbackBridgeGuard::enter().ok()?;
     let count = rows.len();
-    if JSON {
+    let first = json.is_empty();
+    plan.json = std::mem::take(json);
+    if JSON && first {
         plan.json.reserve(count.min(64) * 96);
         plan.json.push(b'[');
     }
@@ -192,28 +250,23 @@ fn evaluate<'a, const JSON: bool>(
         } else {
             None
         };
-        if JSON && i != 0 {
+        if JSON && (i != 0 || !first) {
             plan.json.push(b',');
         }
         let result = plan.run::<JSON>(*param, row)?;
         // Estimate output from the first page of rows instead of copying
         // multi-megabyte buffers through repeated geometric growth.
-        if JSON && i == 63 && count > 64 {
+        if JSON && first && i == 63 && estimated_rows > 64 {
             let used = plan.json.len();
-            let estimate = used.saturating_mul(count).div_ceil(64);
-            let target = estimate.saturating_add(estimate / 8).min(8 << 20);
-            plan.json.reserve_exact(target.saturating_sub(used));
+            let estimate = used.saturating_mul(estimated_rows).div_ceil(64);
+            reserve_output(&mut plan.json, estimate);
         }
         if !JSON {
             out.push(result);
         }
     }
-    if JSON {
-        plan.json.push(b']');
-        runtime_limits::validated_text(plan.json)
-    } else {
-        None
-    }
+    *json = plan.json;
+    Some(())
 }
 
 // Slices borrow the immutable input or constant pool. A range in the
@@ -1024,6 +1077,17 @@ impl<'a> Plan<'a> {
 mod tests {
     use super::*;
 
+    fn compact_strings(input: &str) -> Option<(String, Vec<usize>)> {
+        let mut text = String::new();
+        let mut offsets = vec![0];
+        compact_pages(input, |page, ends, _| {
+            offsets.extend(ends[1..].iter().map(|n| n + text.len()));
+            text.push_str(page);
+            Some(())
+        })?;
+        Some((text, offsets))
+    }
+
     #[test]
     fn map_bridge_compact_strings_match_serde() {
         for raw in [r#"["","猫","x\\\"y","a\/b","\r\n\t\b\f"]"#, r#"["a", "b", ""]"#] {
@@ -1147,6 +1211,16 @@ mod tests {
             encode(&vm, &f, &values).unwrap(),
             crate::builtins::to_json(&Value::array(reference)).unwrap()
         );
+        let mut pages = vec!["a=one".to_owned(); PAGE_ROWS];
+        pages.push("猫".repeat(PAGE_BYTES / 3 + 1));
+        pages.push("b=last".to_owned());
+        let batch = serde_json::to_string(&pages).unwrap();
+        let all: Vec<_> = pages.into_iter().map(Value::str).collect();
+        let reference = encode(&vm, &f, &all).unwrap();
+        assert_eq!(encode_strings(&vm, &f, &batch, "data").unwrap(), reference);
+        let late_escape = batch.replace("last", r"l\u0061st");
+        assert_eq!(encode_strings(&vm, &f, &late_escape, "data").unwrap(), reference);
+        assert!(encode_strings(&vm, &f, &batch.replace("last", r"\q"), "data").is_none());
         let rows = serde_json::to_string(&[" a = b=c ; ;🌱= 4 ", "solo"]).unwrap();
         for invalid in [r#"["a",42]"#, r#"["a"] null"#, r#"["a","#, r#"["\ud800"]"#] {
             assert!(encode_strings(&vm, &f, invalid, "data").is_none());
