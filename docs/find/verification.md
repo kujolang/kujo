@@ -2942,3 +2942,17 @@ the baseline walker for this trial. Give readers one early complete-record
 batch after 4 KiB, then use 64 KiB worker batches with the existing
 128 KiB backpressure limit. Check first-write visibility, contention,
 reader failure and output equivalence. Use the unchanged 71eefa73 control.
+
+Run 50286637240 won 309/336 against 310 for its control. Run
+50286905222 won 293/336 versus 302. Keep the ambiguity regression
+and the output contention gate, and remove both candidate changes.
+
+### Per-directory rule offsets v1
+
+In 50286905222 the integrated Kubernetes default search took 278.513 ms
+at eight workers versus 254.872 for Blood. For path-sensitive ignore
+rules the Linux streamed leaf path strips a shared directory prefix and
+rediscovers the final component for each rule set on each file.
+Compute relative offsets at directory entry. Preserve rule order,
+root spelling, nested rule scopes and arbitrary bytes. Test against
+the ordinary path matcher, the existing fd parity suite and 71eefa73.
