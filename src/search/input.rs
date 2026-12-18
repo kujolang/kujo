@@ -849,15 +849,23 @@ impl Drop for DecodedFile {
 
 #[cfg(unix)]
 fn system_decoder(program: &str) -> bool {
-    use rustix::fs::{access, Access};
+    std::env::var_os("PATH").is_some_and(|path| system_decoder_on_path(program, &path))
+}
 
-    let Some(path) = std::env::var_os("PATH") else {
-        return false;
-    };
-    // A caller's custom executable takes precedence over the system codec.
-    for directory in std::env::split_paths(&path) {
-        let candidate = directory.join(program);
-        if candidate.is_file() && access(&candidate, Access::EXEC_OK).is_ok() {
+#[cfg(unix)]
+fn system_decoder_on_path(program: &str, path: &OsStr) -> bool {
+    use rustix::fs::{access, Access};
+    use std::os::unix::ffi::OsStrExt;
+
+    // Unix PATH components are raw bytes. Empty entries still mean the
+    // current directory. Reuse storage while looking for the first helper.
+    let mut candidate = std::path::PathBuf::new();
+    for part in path.as_bytes().split(|&byte| byte == b':') {
+        let directory = Path::new(OsStr::from_bytes(part));
+        candidate.clear();
+        candidate.push(directory);
+        candidate.push(program);
+        if access(&candidate, Access::EXEC_OK).is_ok() && candidate.is_file() {
             if directory == Path::new("/usr/bin") || directory == Path::new("/bin") {
                 return true;
             }
@@ -869,6 +877,30 @@ fn system_decoder(program: &str) -> bool {
         }
     }
     false
+}
+
+#[cfg(all(unix, test))]
+#[test]
+fn system_decoder_respects_custom_path_entries() -> io::Result<()> {
+    use std::os::unix::{ffi::OsStrExt, fs::PermissionsExt};
+    let root = tempfile::tempdir()?;
+    // A missing non-UTF-8 component must not hide a later override.
+    // macOS filesystems can reject creating such a directory.
+    let missing = root.path().join(OsStr::from_bytes(b"missing-\xff"));
+    let dir = root.path().join("custom tools");
+    std::fs::create_dir(&dir)?;
+    let shell = dir.join("sh");
+    let path =
+        std::env::join_paths([missing.as_path(), dir.as_path(), Path::new("/bin")]).unwrap();
+    assert!(system_decoder_on_path("sh", &path));
+    std::fs::write(&shell, b"")?;
+    std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o600))?;
+    assert!(system_decoder_on_path("sh", &path));
+    std::fs::remove_file(&shell)?;
+    std::os::unix::fs::symlink("/bin/sh", shell)?;
+    assert!(!system_decoder_on_path("sh", &path));
+    assert!(system_decoder_on_path("sh", OsStr::new("/bin")));
+    Ok(())
 }
 
 #[cfg(target_os = "linux")]
