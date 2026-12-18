@@ -38,6 +38,7 @@ use super::{
 mod worker_eof;
 
 const OUTPUT_BUFFER_CAPACITY: usize = 64 * 1024;
+const PREFIXED_FILE_BUFFER_CAPACITY: usize = 256 * 1024;
 const HELP: &str = include_str!("help.txt");
 const PARALLEL_OUTPUT_MEMORY: usize = 16 * 1024 * 1024;
 const MAX_IN_MEMORY_FILE_OUTPUT: usize = 4 * 1024 * 1024;
@@ -82,8 +83,6 @@ pub fn cli(args: impl IntoIterator<Item = OsString>, name: &str) -> ExitCode {
 }
 
 fn output_capacity(config: &Config, terminal: bool, is_regular: impl FnOnce() -> bool) -> usize {
-    const PREFIXED_FILE_BUFFER_CAPACITY: usize = 256 * 1024;
-
     if line_buffered(config, terminal) {
         0
     } else if config.output == Output::Normal && is_regular() {
@@ -2038,7 +2037,7 @@ fn write_numbered_run(
             }
         }
         // For long runs, encode the units digits once. A whole decade
-        // can then be appended to an in-memory spool with a single copy.
+        // can then be copied to the output buffer with a single write.
         if copies - i >= 40
             && template[end - 1] == b'0'
             && template.len() <= 512
@@ -2053,8 +2052,11 @@ fn write_numbered_run(
                 out.write_all(template)?;
                 i += 10;
                 // Leave a crossing group to the normal record writer.
-                // Preserve the existing per-record spill decision.
-                if copies - i < 10 || end - path_len == 1 || out.numbered_room() < template.len() {
+                // Preserve the scalar flush and spill boundaries.
+                if copies - i < 10
+                    || end - path_len == 1
+                    || out.numbered_room() < template.len()
+                {
                     break;
                 }
                 let mut pos = end - 2;
@@ -2123,6 +2125,16 @@ fn write_record_parts<const N: usize>(
 }
 
 impl<W: Write> RecordWrite for BufWriter<W> {
+    fn numbered_room(&self) -> usize {
+        // Only redirected numbered regular files use this capacity. Preserve
+        // the existing pipe, terminal and parallel spool flush boundaries.
+        if self.capacity() == PREFIXED_FILE_BUFFER_CAPACITY {
+            self.capacity() - self.buffer().len()
+        } else {
+            0
+        }
+    }
+
     fn write_joined(&mut self, record: &[u8], split: usize) -> io::Result<()> {
         if record.len() < self.capacity() && record.len() <= self.capacity() - self.buffer().len() {
             return self.write_all(record);
@@ -2301,6 +2313,14 @@ impl<W: Write> Write for HeadedWriter<'_, W> {
 }
 
 impl<W: RecordWrite> RecordWrite for HeadedWriter<'_, W> {
+    fn numbered_room(&self) -> usize {
+        if self.separator.is_some() {
+            0
+        } else {
+            self.out.numbered_room()
+        }
+    }
+
     fn reserve_run(&mut self, size: usize) {
         self.out.reserve_run(size);
     }
@@ -3124,6 +3144,31 @@ mod tests {
                     out.drain(&mut bytes).unwrap();
                     assert_eq!(bytes, expected);
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn redirected_numbered_batches_preserve_carries_tails_and_delimiters() {
+        for start in [1, 9, 10, 57, 99, 908, 9989, 99990, u64::MAX - 4999] {
+            for count in [39, 40, 41, 57, 5000] {
+                let mut out = BufWriter::with_capacity(PREFIXED_FILE_BUFFER_CAPACITY, Vec::new());
+                let mut path = b"src:".to_vec();
+                let body = [b'x'; 85];
+                let mut headed = HeadedWriter::new(&mut out, Some(b"--"));
+                assert_eq!(headed.numbered_room(), 0);
+                write_numbered_run(&mut headed, &mut path, 4, start, b"::", &body, count).unwrap();
+                assert!(headed.numbered_room() > 0);
+                assert_eq!(path, b"src:");
+                let mut expected = BufWriter::with_capacity(PREFIXED_FILE_BUFFER_CAPACITY, Vec::new());
+                expected.write_all(b"--\n").unwrap();
+                for i in 0..count {
+                    let prefix = format!("src:{}::", start + i as u64);
+                    expected.write_all(prefix.as_bytes()).unwrap();
+                    expected.write_all(&body).unwrap();
+                }
+                assert_eq!(out.get_ref(), expected.get_ref());
+                assert_eq!(out.buffer(), expected.buffer());
             }
         }
     }
