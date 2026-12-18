@@ -98,6 +98,12 @@ PREVIOUS_LOSSES = {
 PROFILE_WORKLOADS = PREVIOUS_LOSSES | {"tree-dense-four-threads", "tree-dense-one-thread"}
 
 
+def record_digest(name, records):
+    if name not in ("large-literal", "large-no-match", "large-regex", "common-prefixed-output"):
+        records = b"".join(sorted(records.splitlines(keepends=True)))
+    return hashlib.sha256(records).hexdigest()
+
+
 def profile_losses(binaries, output, scratch):
     home = scratch / "home"
     home.mkdir()
@@ -122,12 +128,18 @@ def profile_losses(binaries, output, scratch):
             run([tool, *args], stdout, trace=trace, stdin_path=stdin_path, env=env, status=status)
             records = stdout.read_bytes()
             output_bytes = len(records)
-            if name not in ("large-literal", "large-no-match", "large-regex", "common-prefixed-output"):
-                records = b"".join(sorted(records.splitlines(keepends=True)))
-            digest = hashlib.sha256(records).hexdigest()
+            digest = record_digest(name, records)
             if expected is not None and digest != expected:
                 raise RuntimeError(f"prior loss {name}: output differs for {label}")
             expected = digest
+            if name in ("common-prefixed-output", "tree-dense-one-thread"):
+                # Separate replay. Syscall CPU time omits waits on the output file.
+                wall = output / f"wall-{name}-{label}.strace.txt"
+                run(["strace", "-qq", "-f", "-c", "-w", "-e", "trace=write,writev",
+                     "-o", str(wall), "--", tool, *args],
+                    stdout, stdin_path=stdin_path, env=env, status=status)
+                if record_digest(name, stdout.read_bytes()) != digest:
+                    raise RuntimeError(f"write trace {name}: output differs for {label}")
         samples = {name: [] for name in binaries}
         order = list(binaries.items())
         for repetition in range(13):
