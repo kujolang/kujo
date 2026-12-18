@@ -1438,7 +1438,7 @@ mod tests {
             )
         );
         for (before, after) in
-            [("len(bits) == 2", "len(bits) == 3"), ("len(bits))," = "", "len(bits))," - "")]
+            [("len(bits) == 2", "len(bits) == 3"), (r#"len(bits)),"=""#, r#"len(bits)),"-""#)]
         {
             let changed = src.replace(before, after);
             assert_ne!(src, changed);
