@@ -53,3 +53,48 @@ fn auto_jit_conflicts_with_explicit_runtime_and_preserves_restrictions() {
         );
     }
 }
+
+#[test]
+fn seeded_integer_expressions_agree_across_tiers_and_repeated_calls() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("seeded.kujo");
+    let mut seed = 0x5ed5_5eed_u32;
+    let mut source = String::new();
+    let mut expected = String::new();
+    for case in 0..12 {
+        let mut draw = || {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            i64::from(seed)
+        };
+        let multiplier = 2 + draw() % 47;
+        let offset = draw() % 2001 - 1000;
+        let modulus = [2, 3, 7, 16, 31, 1000003][case % 6];
+        let initial = draw() % 10001 - 5000;
+        source.push_str(&format!(
+            "func step{case}(n, x) {{ mut i := 0 mut a := x while i < n {{ a = (a * {multiplier} + ({offset}) - i) % {modulus} i += 1 }} return a }}\n"
+        ));
+        for n in [5, 4097, 4013, 0] {
+            let mut a = initial;
+            for i in 0..n {
+                a = (a * multiplier + offset - i) % modulus;
+            }
+            expected.push_str(&format!("{a}\n"));
+            source.push_str(&format!("print(step{case}({n}, {initial}))\n"));
+        }
+    }
+    std::fs::write(&file, source).unwrap();
+    for mode in ["vm", "interpreter", "jit", "auto-jit"] {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_kujo"));
+        command.args(["run", "--scheduler-no-timeout"]);
+        if mode != "vm" {
+            command.arg(format!("--{mode}"));
+        }
+        let out = command.arg(&file).output().unwrap();
+        assert!(out.status.success(), "{mode}: {}", String::from_utf8_lossy(&out.stderr));
+        assert_eq!(
+            String::from_utf8(out.stdout).unwrap().replace("\r\n", "\n"),
+            expected,
+            "{mode}"
+        );
+    }
+}

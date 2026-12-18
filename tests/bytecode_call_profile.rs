@@ -90,7 +90,9 @@ fn call_allocation_budget_excludes_per_call_placeholder_chunks() {
     measure(1);
     let (small_count, small_bytes) = measure(100);
     let (large_count, large_bytes) = measure(1000);
-    assert!(large_count - small_count <= 13 * 900);
+    // Exact-arity VM calls transfer the existing stack window. A temporary
+    // argument Vec would add a third allocation on every iteration.
+    assert!(large_count - small_count <= 2 * 900);
     // Byte size is diagnostic only: Rust layouts may differ by target/toolchain.
     assert!(large_bytes > small_bytes);
 }
