@@ -120,7 +120,13 @@ jobs:
         run: |
           oracle="$RUNNER_TEMP/ripgrep-oracle"
           git init --quiet "$oracle"
-          git -C "$oracle" fetch --quiet --depth 1 https://github.com/BurntSushi/ripgrep.git "$ORACLE_REV"
+          for delay in 0 5 15 30; do
+            sleep "$delay"
+            if git -C "$oracle" fetch --quiet --depth 1 https://github.com/BurntSushi/ripgrep.git "$ORACLE_REV"; then
+              break
+            fi
+            if [[ "$delay" == 30 ]]; then exit 1; fi
+          done
           git -C "$oracle" checkout --quiet --detach FETCH_HEAD
           test "$(git -C "$oracle" rev-parse HEAD)" = "$ORACLE_REV"
           cargo +1.96.0 build --locked --release --features pcre2 \
@@ -150,7 +156,13 @@ jobs:
           baseline=b06c8eaa01f6c5508fe0258c380bb3e6ae4c8a3e
           before="$RUNNER_TEMP/kujo-search-before"
           export CARGO_TARGET_DIR="$RUNNER_TEMP/kujo-search-release"
-          git fetch --no-tags --depth 1 origin "$baseline"
+          for delay in 0 5 15 30; do
+            sleep "$delay"
+            if git fetch --no-tags --depth 1 origin "$baseline"; then
+              break
+            fi
+            if [[ "$delay" == 30 ]]; then exit 1; fi
+          done
           git worktree add --detach "$before" "$baseline"
           test "$(git -C "$before" rev-parse HEAD)" = "$baseline"
           features=runtime-network,search-rg,search-pcre2
