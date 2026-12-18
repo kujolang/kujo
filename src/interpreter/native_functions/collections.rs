@@ -780,6 +780,19 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
             if 1 != arg_values.len() {
                 strict_arity_error("sort", 1, arg_values.len())
             } else if let Some(Value::Array(arr)) = arg_values.first() {
+                // Equal integers are indistinguishable. Keep stable ordering for
+                // mixed numeric types, NaNs and all other values.
+                if arr.len() >= 64 && arr.iter().all(|v| matches!(v, Value::Int(_))) {
+                    let mut numbers: Vec<i64> = arr
+                        .iter()
+                        .map(|v| match v {
+                            Value::Int(n) => *n,
+                            _ => unreachable!(),
+                        })
+                        .collect();
+                    numbers.sort_unstable();
+                    return Some(Value::array(numbers.into_iter().map(Value::Int).collect()));
+                }
                 let mut sorted = (**arr).clone();
                 sorted.sort_by(sort_value_order);
                 Value::Array(Arc::new(sorted))
@@ -1923,6 +1936,32 @@ mod tests {
                 result
             );
         }
+    }
+
+    #[test]
+    fn packed_integer_sort_preserves_input_and_mixed_stability() {
+        let mut interpreter = Interpreter::new();
+        let mut numbers = vec![i64::MAX, i64::MIN, -1, 0];
+        numbers.extend((0..128).rev().map(|x| x % 9));
+        let original = Value::array(numbers.iter().copied().map(Value::Int).collect());
+        let before = numbers.clone();
+        numbers.sort();
+        let sorted = handle(&mut interpreter, "sort", std::slice::from_ref(&original)).unwrap();
+        assert!(Value::equals(
+            &sorted,
+            &Value::array(numbers.into_iter().map(Value::Int).collect())
+        ));
+        assert!(Value::equals(
+            &original,
+            &Value::array(before.into_iter().map(Value::Int).collect())
+        ));
+        let mut mixed = vec![Value::Int(1); 64];
+        mixed[31] = Value::Float(1.0);
+        let Some(Value::Array(xs)) = handle(&mut interpreter, "sort", &[Value::array(mixed)])
+        else {
+            panic!()
+        };
+        assert!(matches!(xs[31], Value::Float(_)));
     }
 
     #[test]
