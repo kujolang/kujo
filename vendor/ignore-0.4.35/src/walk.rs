@@ -2211,6 +2211,30 @@ impl WorkerWake {
     }
 }
 
+// Keep twice as many staged records in the same 4 KiB index on Linux
+// x86-64. The start is below the staging byte limit. The name (including
+// its terminator) fits inside one linux_dirent64 with a u16 d_reclen.
+#[cfg(target_os = "linux")]
+struct LinuxListingRecord {
+    ino: u64,
+    ty: rustix::fs::FileType,
+    start: u16,
+    len: u16,
+}
+
+#[cfg(target_os = "linux")]
+impl LinuxListingRecord {
+    fn bytes<'a>(&self, names: &'a [u8]) -> &'a [u8] {
+        let start = usize::from(self.start);
+        &names[start..start + usize::from(self.len)]
+    }
+
+    fn name<'a>(&self, names: &'a [u8]) -> &'a [u8] {
+        let bytes = self.bytes(names);
+        &bytes[..bytes.len() - 1]
+    }
+}
+
 /// A worker is responsible for descending into directories, updating the
 /// ignore matchers, producing new work and invoking the caller's callback.
 ///
@@ -2220,7 +2244,7 @@ impl WorkerWake {
 struct LinuxDirectoryBuffers {
     page: Vec<u8>,
     names: Vec<u8>,
-    prefix: Vec<(std::ops::Range<usize>, rustix::fs::FileType, u64)>,
+    prefix: Vec<LinuxListingRecord>,
     leaf_path: PathBuf,
     directory_prefix: Vec<u8>,
 }
@@ -2600,7 +2624,7 @@ impl<'s> Worker<'s> {
         let mut read_error = None;
         if let Some(cursor) = entries.as_mut() {
             if !self.follow_links && self.stop.is_none() && work.ignore.has_any_ignore_rules() {
-                while prefix.len() < 128 && names.len() < 8192 {
+                while prefix.len() < 256 && names.len() < 8192 {
                     if self.wake.is_stopped() {
                         return WalkState::Quit;
                     }
@@ -2610,9 +2634,14 @@ impl<'s> Worker<'s> {
                             if name == c"." || name == c".." {
                                 continue;
                             }
-                            let start = names.len();
-                            names.extend_from_slice(name.to_bytes_with_nul());
-                            prefix.push((start..names.len(), entry.file_type(), entry.ino()));
+                            let bytes = name.to_bytes_with_nul();
+                            prefix.push(LinuxListingRecord {
+                                ino: entry.ino(),
+                                ty: entry.file_type(),
+                                start: names.len() as u16,
+                                len: bytes.len() as u16,
+                            });
+                            names.extend_from_slice(bytes);
                         }
                         Some(Err(rustix::io::Errno::INTR)) => continue,
                         Some(Err(error)) => {
@@ -2628,15 +2657,15 @@ impl<'s> Worker<'s> {
             }
             // Case-folding filesystems can resolve a differently spelled
             // name, so ambiguous directory entries require ordinary probes.
-            let loaded = if complete && prefix.iter().all(|(index, _, _)| {
-                let name = &names[index.start..index.end - 1];
+            let loaded = if complete && prefix.iter().all(|record| {
+                let name = record.name(names);
                 name.is_ascii()
                     && !(name.starts_with(b".") && name.iter().any(u8::is_ascii_uppercase))
             }) {
                 Some(work.ignore.add_child_with_complete_names(
                     work.dent.path(),
-                    prefix.iter().map(|(index, _, _)| {
-                        OsStr::from_bytes(&names[index.start..index.end - 1])
+                    prefix.iter().map(|record| {
+                        OsStr::from_bytes(record.name(names))
                     }),
                 ))
             } else if self.follow_links {
@@ -2730,8 +2759,8 @@ impl<'s> Worker<'s> {
                 return WalkState::Quit;
             }
             let raw;
-            let (name, ty, ino) = if let Some((index, ty, ino)) = prefix.next() {
-                (CStr::from_bytes_with_nul(&names[index.clone()]).unwrap(), *ty, *ino)
+            let (name, ty, ino) = if let Some(record) = prefix.next() {
+                (CStr::from_bytes_with_nul(record.bytes(names)).unwrap(), record.ty, record.ino)
             } else {
                 if let Some(error) = read_error {
                     return self.visitor.visit(Err(
@@ -3146,16 +3175,7 @@ impl<'s> Worker<'s> {
         // The read-modify-write publishes the pushes to a worker that marks
         // itself idle afterward. If a worker is already idle, acquiring the
         // lock prevents a notification between its queue check and sleep.
-        let idle = self.wake.idle_count.fetch_or(0, AtomicOrdering::AcqRel);
-        if idle != 0 {
-            // The last active streaming worker drains its own deque before
-            // registering as idle. Leave one job for it, keeping that job
-            // stealable. A second job still wakes a waiting peer.
-            if self.streaming && self.notify_batch > 1
-                && idle + 1 == self.wake.threads && self.stack.len() == 1
-            {
-                return;
-            }
+        if self.wake.idle_count.fetch_or(0, AtomicOrdering::AcqRel) != 0 {
             let _idle = self.wake.lock();
             if self.wake.idle_count.load(AtomicOrdering::Relaxed) != 0 {
                 self.wake.available.notify_one();

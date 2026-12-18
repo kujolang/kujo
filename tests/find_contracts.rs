@@ -1444,3 +1444,33 @@ fn streaming_workers_finish_a_long_tail_and_its_new_branches() {
         assert_eq!(sorted(serial), sorted(parallel));
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn staged_ignore_rules_cross_record_and_name_limits() {
+    for (count, width) in [(127, 4), (128, 4), (254, 4), (255, 4), (256, 4), (46, 233)] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let mut expected = Vec::new();
+        for i in 0..count {
+            let ext = if i % 3 == 0 { "drop" } else { "keep" };
+            let name = format!("{i:0width$}.{ext}");
+            fs::write(root.join(&name), []).unwrap();
+            if ext == "keep" {
+                expected.push(name);
+            }
+        }
+        fs::write(root.join(".fdignore"), "*.drop\n").unwrap();
+        for jobs in ["1", "8"] {
+            let out = invoke(env!("CARGO_BIN_EXE_kujo"), root, &["-j", jobs, "-0", "-t", "f"]);
+            assert!(out.status.success(), "{:?}", out.stderr);
+            let output = String::from_utf8(out.stdout).unwrap();
+            let mut names = output
+                .split_terminator('\0')
+                .map(|path| Path::new(path).file_name().unwrap().to_str().unwrap())
+                .collect::<Vec<_>>();
+            names.sort_unstable();
+            assert_eq!(names, expected);
+        }
+    }
+}

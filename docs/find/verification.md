@@ -3028,3 +3028,13 @@ matrix. It does not change timing or the release gate. In 50316867747
 the candidate and control both had 309 wins. The candidate gained
 16 cases, lost 16 others and shared 11 losses with the control.
 Of 24 cold losses, 14 were control wins and ten were shared losses.
+
+### Compact listing index v1
+
+Restore ordinary worker notifications after 304 wins against a paired
+313. Test whether a 16-byte directory record can replace a 32-byte
+range tuple on x86-64 and let more complete listings avoid separate
+ignore probes. Keep the 8 KiB name threshold and 4 KiB maximum index.
+The start offset is bounded before append and the length is bounded
+by the Linux record size. Check ignore filtering across both record
+limits and the byte threshold, then compare with 39f2641a.
