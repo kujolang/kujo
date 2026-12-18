@@ -11,6 +11,9 @@ def summarize(reports):
         raise ValueError("expected the primary suite and both repeats")
     tools = ("before_kujo_rg", "kujo_rg", "bgrep")
     passes = []
+    if any(report.get("stdout_sink") != reports[0].get("stdout_sink")
+           or report.get("launch_order") != reports[0].get("launch_order") for report in reports):
+        raise ValueError("mixed benchmark protocols")
     for report in reports:
         for key in ("kujo_commit", "candidate_profile", "tool_environment", "bgrep"):
             if report["metadata"][key] != reports[0]["metadata"][key]:
@@ -38,6 +41,7 @@ def summarize(reports):
 
     lines = [
         "## Standalone Kujo rg against Blood",
+        reports[0].get("stdout_sink", "Unspecified output destination"),
         "",
         "| Pass | Prior wins | Wins | Saved ≥50% | Lost prior wins |",
         "| --- | ---: | ---: | ---: | --- |",

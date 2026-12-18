@@ -852,7 +852,23 @@ def benchmark_scenarios(root, env, *, include_rgrep):
     return scenarios, trees, sparse_tree, dense_tree
 
 
-def benchmark(commands, root, env, repeats, warmups, *, tool_environment=None, fresh_output=False):
+def trial_orders(tools, warmups, repeats, rng, balanced):
+    # Legacy schedules retain the old RNG sequence. In isolated mode,
+    # each complete cycle puts every tool in every launch slot once.
+    order = list(tools)
+    for i in range(warmups + repeats):
+        if not balanced or i < warmups:
+            rng.shuffle(order)
+            yield order.copy()
+            continue
+        shift = (i - warmups) % len(order)
+        if shift == 0:
+            rng.shuffle(order)
+        yield order[shift:] + order[:shift]
+
+
+def benchmark(commands, root, env, repeats, warmups, *, tool_environment=None, fresh_output=False,
+              order_seed=20261211):
     # Supplemental experiments can set child-only instrumentation without
     # introducing an extra process or changing the standard benchmark.
     execution_env = {tool: dict(env, **(tool_environment or {}).get(tool, {})) for tool in commands}
@@ -873,7 +889,7 @@ def benchmark(commands, root, env, repeats, warmups, *, tool_environment=None, f
     )
     results = []
     stdout_path = root / "benchmark.stdout"
-    rng = random.Random(20261211)
+    rng = random.Random(order_seed)
     for name, args, stdin_path, size, file_count in scenarios:
         with open(stdin_path, "rb") as stdin:
             stdin_bytes = stdin.read()
@@ -965,10 +981,10 @@ def benchmark(commands, root, env, repeats, warmups, *, tool_environment=None, f
             result["matched_lines"] = len(oracle.stdout.splitlines())
         timings = {tool: [] for tool in tool_args}
         tools = list(tool_args)
-        for iteration in range(warmups + repeats):
-            rng.shuffle(tools)
-            for tool in tools:
-                # Supplemental control. Do not charge this tool for removing
+        schedule = trial_orders(tools, warmups, repeats, rng, fresh_output)
+        for iteration, order in enumerate(schedule):
+            for tool in order:
+                # Do not charge this tool for removing
                 # the previous tool's output. File creation stays timed.
                 if fresh_output:
                     stdout_path.unlink(missing_ok=True)
@@ -1009,6 +1025,8 @@ def benchmark(commands, root, env, repeats, warmups, *, tool_environment=None, f
         "load_average_start": load_start,
         "load_average_end": os.getloadavg() if hasattr(os, "getloadavg") else None,
         "peak_rss_measurement": rss_method,
+        "order_seed": order_seed,
+        "launch_order": "rotating" if fresh_output else "shuffled",
         "stdout_sink": ("regular file, created for every timed trial" if fresh_output
                         else "regular file, truncated for every trial"),
         "scenarios": results,
@@ -1054,8 +1072,9 @@ def main():
     walk_mode = parser.add_mutually_exclusive_group()
     walk_mode.add_argument("--standard-walk", action="store_true", help="use the general walker on Linux")
     walk_mode.add_argument("--raw-walk", action="store_true", help="enable Linux rule-free traversal")
+    parser.add_argument("--order-seed", type=int, default=20261211)
     parser.add_argument("--fresh-output", action="store_true",
-                        help="supplemental benchmark with a newly created output file per trial")
+                        help="rotate launch positions and use a newly created output file per trial")
     options = parser.parse_args()
     if options.fresh_output and options.mode != "benchmark":
         parser.error("--fresh-output requires benchmark mode")
@@ -1114,7 +1133,8 @@ def main():
             bgrep = {"version": bgrep_version, "sha256": hashlib.sha256(options.bgrep.read_bytes()).hexdigest()}
         if options.mode == "benchmark":
             report = benchmark(commands, fixtures, env, options.repeat, options.warmup,
-                               tool_environment=overlay, fresh_output=options.fresh_output)
+                               tool_environment=overlay, fresh_output=options.fresh_output,
+                               order_seed=options.order_seed)
         else:
             report = differential(commands, fixtures, env, tool_environment=overlay)
     metadata = {
