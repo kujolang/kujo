@@ -2984,3 +2984,16 @@ record 309/336 for 16622691 against 309/336 for the paired baseline.
 Both commands beat the control and Blood on all cold startup rows.
 The previous 319/336 score did not repeat. The strict gate failed on
 24 cold searches and three warm cases.
+
+### Native entry and anonymous data v1
+
+The ordinary 39f2641a baseline won 309/336 with 24 cold losses and
+three warm losses. Two eight-worker integrated losses had no sample
+overlap, source default and generated traversal-only. On those cases
+Kujo fd won, respectively 0.505 and 0.616 ms faster than kujo find.
+The integrated ELF maps a 0x59000 entry offset against about 0x3f000
+standalone. Anonymous data in that gap includes a 22,926-byte grapheme
+automaton. Test placing anonymous constants together at the start of
+regular read-only data, keeping the entry close to the loader. Check
+read-only and executable segment permissions, both native tools, parity
+and the full unmodified ordinary release matrix against 39f2641a.

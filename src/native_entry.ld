@@ -5,7 +5,7 @@ SECTIONS {
   .kujo.constants : {
     *(.rodata.OPENSSL_cpuid_setup* .rodata.ctype_char_map .rodata.*3std* .rodata.*6lexopt*)
     *(.rodata.*4core* .rodata.*7globset* .rodata.*6memchr* .rodata.*6search4walk*)
-    *(.rodata.str1.* .rodata.cst* .rodata..Lanon.* .rodata.*4find* .rodata.*6ignore*)
+    *(.rodata.str1.* .rodata.cst* .rodata.*4find* .rodata.*6ignore*)
   }
   .init ALIGN(CONSTANT(MAXPAGESIZE)) : { KEEP(*(.init)) }
   .fini : { KEEP(*(.fini)) }
@@ -58,3 +58,9 @@ SECTIONS {
   }
   . = ALIGN(CONSTANT(MAXPAGESIZE));
 } INSERT AFTER .rela.plt;
+
+/* Anonymous tables include Unicode automata and other data that is
+   unrelated to argument decoding. Keep them out of the entry gap. */
+SECTIONS {
+  .kujo.tables : { *(.rodata..Lanon.*) }
+} INSERT BEFORE .rodata;
