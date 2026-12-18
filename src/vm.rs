@@ -4646,6 +4646,8 @@ impl VM {
                                                 call_name_len: func_name.len(),
                                                 native_call_depth: 0,
                                                 #[cfg(feature = "runtime-jit")]
+                                                scalar_budget: 0,
+                                                #[cfg(feature = "runtime-jit")]
                                                 native_stack_bases: Default::default(),
                                                 #[cfg(feature = "runtime-jit")]
                                                 field_receiver_pending: false,
@@ -4804,6 +4806,8 @@ impl VM {
                                                     call_name_len: func_name.len(),
                                                     native_call_depth: 0,
                                                     #[cfg(feature = "runtime-jit")]
+                                                    scalar_budget: 0,
+                                                    #[cfg(feature = "runtime-jit")]
                                                     native_stack_bases: Default::default(),
                                                     #[cfg(feature = "runtime-jit")]
                                                     field_receiver_pending: false,
@@ -4832,10 +4836,12 @@ impl VM {
                                                 };
 
                                                 // Execute direct-arg function - result is returned directly!
-                                                let result = invoke_compiled_fn_with_arg(
+                                                let result = Self::invoke_direct(
+                                                    self.remaining_native_depth(),
                                                     direct_fn,
                                                     &mut vm_context,
                                                     arg_val,
+                                                    func_name,
                                                 );
                                                 if let Some(error) = vm_context.runtime_error.take()
                                                 {
@@ -4989,6 +4995,8 @@ impl VM {
                                         call_name_ptr: func_name.as_ptr(),
                                         call_name_len: func_name.len(),
                                         native_call_depth: 0,
+                                        #[cfg(feature = "runtime-jit")]
+                                        scalar_budget: 0,
                                         #[cfg(feature = "runtime-jit")]
                                         native_stack_bases: Default::default(),
                                         #[cfg(feature = "runtime-jit")]
@@ -8835,6 +8843,32 @@ impl VM {
         self.native_call_depth = self.native_call_depth.saturating_sub(1);
     }
 
+    fn invoke_direct(
+        remaining: usize,
+        function: crate::jit::CompiledFnWithArg,
+        context: &mut crate::jit::VMContext,
+        arg: i64,
+        name: &str,
+    ) -> i64 {
+        #[cfg(feature = "runtime-jit")]
+        if context.arg_kinds[0] == crate::native_scalar::INTEGER
+            && context.task_cancellation.is_null()
+            && !measurement::is_enabled()
+        {
+            context.scalar_budget = remaining as i64;
+        }
+        let result = invoke_compiled_fn_with_arg(function, context, arg);
+        #[cfg(feature = "runtime-jit")]
+        if context.scalar_budget < 0 {
+            context.runtime_error = Some(format!(
+                "Maximum VM call stack depth of {} exceeded while calling {}",
+                runtime_limits::DEFAULT_MAX_VM_CALL_DEPTH,
+                name
+            ));
+        }
+        result
+    }
+
     fn record_jit_dispatch(&self, args: &[Value]) {
         // Disabled measurement does not scan arguments or allocate.
         if self.jit_enabled && measurement::is_enabled() {
@@ -9161,6 +9195,8 @@ impl VM {
                                         call_name_len: func_name.len(),
                                         native_call_depth: 0,
                                         #[cfg(feature = "runtime-jit")]
+                                        scalar_budget: 0,
+                                        #[cfg(feature = "runtime-jit")]
                                         native_stack_bases: Default::default(),
                                         #[cfg(feature = "runtime-jit")]
                                         field_receiver_pending: false,
@@ -9190,10 +9226,12 @@ impl VM {
 
                                     // Execute the direct-arg variant!
                                     // The function returns the actual result (not a status code)
-                                    let result = invoke_compiled_fn_with_arg(
+                                    let result = Self::invoke_direct(
+                                        self.remaining_native_depth(),
                                         direct_fn,
                                         &mut vm_context,
                                         arg_val,
+                                        func_name,
                                     );
                                     if let Some(error) = vm_context.runtime_error.take() {
                                         return Err(error);
@@ -9347,6 +9385,8 @@ impl VM {
                             call_name_ptr: func_name.as_ptr(),
                             call_name_len: func_name.len(),
                             native_call_depth: 0,
+                            #[cfg(feature = "runtime-jit")]
+                            scalar_budget: 0,
                             #[cfg(feature = "runtime-jit")]
                             native_stack_bases: Default::default(),
                             #[cfg(feature = "runtime-jit")]

@@ -5,6 +5,8 @@
 
 mod integer_analysis;
 
+mod scalar_recursion;
+
 use crate::benchmarks::profiler::runtime::{self as measurement, Metric};
 use crate::bytecode::{BytecodeBindingKind, BytecodeChunk, Constant, OpCode};
 use crate::interpreter::{
@@ -130,6 +132,8 @@ pub struct VMContext {
     pub call_name_ptr: *const u8,
     pub call_name_len: usize,
     pub native_call_depth: usize,
+    /// Zero selects generic frames. A negative value reports exhausted logical depth.
+    pub(crate) scalar_budget: i64,
     pub(crate) native_stack_bases: NativeStackBases,
     pub(crate) field_receiver_pending: bool,
     pub(crate) owned_roots: crate::native_owned::NativeCallRoots,
@@ -306,6 +310,7 @@ impl VMContext {
             call_name_ptr: std::ptr::null(),
             call_name_len: 0,
             native_call_depth: 0,
+            scalar_budget: 0,
             native_stack_bases: Default::default(),
             field_receiver_pending: false,
             owned_roots: Default::default(),
@@ -348,6 +353,7 @@ impl VMContext {
             call_name_ptr: std::ptr::null(),
             call_name_len: 0,
             native_call_depth: 0,
+            scalar_budget: 0,
             native_stack_bases: Default::default(),
             field_receiver_pending: false,
             owned_roots: Default::default(),
@@ -404,6 +410,7 @@ impl VMContext {
             call_name_ptr: std::ptr::null(),
             call_name_len: 0,
             native_call_depth: 0,
+            scalar_budget: 0,
             native_stack_bases: Default::default(),
             field_receiver_pending: false,
             owned_roots: Default::default(),
@@ -12340,10 +12347,9 @@ impl JitCompiler {
             .declare_function(&direct_name, Linkage::Export, &sig)
             .map_err(|e| format!("Failed to declare direct-arg function: {}", e))?;
 
-        // 5. Set function signature
+        // Only closed integer routines receive a second, frame-free inner ABI.
+        let worker = scalar_recursion::Worker::compile(&mut self.module, chunk, name)?;
         self.ctx.func.signature = sig;
-
-        // 6. Build function body
         {
             let mut builder_ctx = FunctionBuilderContext::new();
             let mut builder = FunctionBuilder::new(&mut self.ctx.func, &mut builder_ctx);
@@ -12386,6 +12392,18 @@ impl JitCompiler {
                 .set_local_names(chunk.local_names.clone(), chunk.local_binding_kinds.clone());
             translator.set_context_param(vm_context_param);
             let entry_block = translator.begin_function(&mut builder, entry_block)?;
+            let entry_block = if let Some(worker) = worker {
+                worker.dispatch(
+                    &mut self.module,
+                    &mut builder,
+                    &translator,
+                    entry_block,
+                    vm_context_param,
+                    direct_arg_param,
+                )
+            } else {
+                entry_block
+            };
             translator.set_direct_arg_mode(direct_arg_param, 1);
             let mut error_sig = self.module.make_signature();
             error_sig.params.push(AbiParam::new(types::I64));
