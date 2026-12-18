@@ -151,6 +151,11 @@ enum Quick {
     TrimAt(usize, usize, usize),
     LengthTest(usize, i64, bool),
     EmptyTest(usize, bool),
+    Copy(usize, usize),
+    Literal(usize, usize),
+    Split(usize, usize, usize),
+    TrimJoinedSuffix(usize, usize, usize, usize),
+    AppendFields(usize, usize, usize, usize),
 }
 fn lower(c: &BytecodeChunk, slots: &[usize]) -> Vec<Quick> {
     use OpCode::*;
@@ -165,6 +170,12 @@ fn lower(c: &BytecodeChunk, slots: &[usize]) -> Vec<Quick> {
     };
     let mut quick = vec![Quick::Normal; code.len()];
     for i in 0..code.len() {
+        if let [LoadConst(k), StoreVar(_) | StoreLocal(_) | DefineLocal(_), Pop, ..] = &code[i..] {
+            if let Some(dest) = local(i + 1) {
+                quick[i] = Quick::Literal(*k, dest);
+                continue;
+            }
+        }
         let Some(src) = local(i) else { continue };
         if !matches!(code[i], LoadVar(_) | LoadLocal(_)) {
             continue;
@@ -172,6 +183,43 @@ fn lower(c: &BytecodeChunk, slots: &[usize]) -> Vec<Quick> {
         let tail = &code[i + 1..];
         let store = |j: usize| matches!(code[j], StoreLocal(_) | DefineLocal(_) | StoreVar(_));
         quick[i] = match tail {
+            [StoreVar(_) | StoreLocal(_) | DefineLocal(_), Pop, ..] => {
+                let Some(dest) = local(i + 1) else { continue };
+                Quick::Copy(src, dest)
+            }
+            [LoadConst(k), _, Call(2), _, Pop, ..] if native(i + 2, "split") && store(i + 4) => {
+                let Some(dest) = local(i + 4) else { continue };
+                Quick::Split(src, *k, dest)
+            }
+            // join(slice(parts, start, len(parts)), original_separator)
+            // is one contiguous suffix. Keep the original byte offsets.
+            [LoadConst(start), LoadVar(_) | LoadLocal(_), _, Call(1), _, Call(3), LoadConst(sep), _, Call(2), _, Call(1), _, Pop, ..]
+                if local(i + 2) == Some(src)
+                    && native(i + 3, "len")
+                    && native(i + 5, "slice")
+                    && native(i + 8, "join")
+                    && native(i + 10, "trim")
+                    && store(i + 12) =>
+            {
+                let (Some(dest), Some(Constant::Int(start))) =
+                    (local(i + 12), c.constants.get(*start))
+                else {
+                    continue;
+                };
+                let Ok(start) = usize::try_from(*start) else { continue };
+                Quick::TrimJoinedSuffix(src, start, *sep, dest)
+            }
+            // A pair of local text fields can be encoded directly at a
+            // checked append. Reject different targets and unsorted keys.
+            [LoadLocal(_) | LoadVar(_), LoadLocal(_) | LoadVar(_), MakeDictWithKeys(keys), _, TryAppendAssign(MutationBinding::Named(target), end), ..]
+                if matches!(&code[i],LoadVar(name) if name==target)
+                    && (native(i + 4, "push") || native(i + 4, "append"))
+                    && keys.len() == 2
+                    && keys[0] < keys[1] =>
+            {
+                let (Some(a), Some(b)) = (local(i + 1), local(i + 2)) else { continue };
+                Quick::AppendFields(src, a, b, *end)
+            }
             [LoadLocal(_) | LoadVar(_), ForNext(end), _, Pop, ..] if store(i + 3) => {
                 let (Some(index), Some(dest)) = (local(i + 1), local(i + 3)) else { continue };
                 Quick::Next(src, index, dest, *end)
@@ -204,6 +252,38 @@ fn lower(c: &BytecodeChunk, slots: &[usize]) -> Vec<Quick> {
     quick
 }
 
+fn branch(code: &[OpCode], ip: &mut usize, stack: &mut Vec<Slot<'_>>, yes: bool) {
+    if let Some([OpCode::JumpIfFalse(end), OpCode::Pop, ..]) = code.get(*ip..) {
+        if matches!(code.get(*end), Some(OpCode::Pop)) {
+            *ip = if yes { *ip + 2 } else { *end + 1 };
+            return;
+        }
+    }
+    stack.push(Slot::Bool(yes));
+}
+
+type Layout<'a> = Option<(&'a [Arc<str>], Vec<Vec<u8>>)>;
+fn prefixes<'a, 'b>(layout: &'b mut Layout<'a>, keys: &'a [Arc<str>]) -> Option<&'b [Vec<u8>]> {
+    if layout.is_none() {
+        if !keys.windows(2).all(|p| p[0] < p[1]) {
+            return None;
+        }
+        let mut prefixes = Vec::with_capacity(keys.len());
+        for (i, key) in keys.iter().enumerate() {
+            let mut bytes = vec![if i == 0 { b'{' } else { b',' }];
+            serde_json::to_writer(&mut bytes, key.as_ref()).ok()?;
+            bytes.push(b':');
+            prefixes.push(bytes);
+        }
+        *layout = Some((keys, prefixes));
+    }
+    let (expected, prefixes) = layout.as_ref()?;
+    if !std::ptr::eq(*expected, keys) {
+        return None;
+    }
+    Some(prefixes)
+}
+
 struct Plan<'a> {
     quick: Vec<Quick>,
     chunk: &'a BytecodeChunk,
@@ -214,7 +294,7 @@ struct Plan<'a> {
     stack: Vec<Slot<'a>>,
     cache: [Option<Arc<String>>; 64],
     json: Vec<u8>,
-    layout: Option<(&'a [Arc<str>], Vec<Vec<u8>>)>,
+    layout: Layout<'a>,
     parts: Vec<(&'a str, &'a str, &'a str)>,
 }
 
@@ -321,6 +401,99 @@ impl<'a> Plan<'a> {
             }
             match self.quick[pos] {
                 Quick::Normal => {}
+                Quick::Copy(src, dest) => {
+                    let value = *locals.get(src)?;
+                    if matches!(value, Slot::Empty) {
+                        return None;
+                    }
+                    *locals.get_mut(dest)? = value;
+                    ip += 2;
+                    continue;
+                }
+                Quick::Literal(k, dest) => {
+                    *locals.get_mut(dest)? = match c.constants.get(k)? {
+                        Constant::String(v) => Slot::Text(v),
+                        Constant::Int(v) => Slot::Int(*v),
+                        _ => return None,
+                    };
+                    ip += 2;
+                    continue;
+                }
+                Quick::Split(src, k, dest) => {
+                    let (Slot::Text(t), Constant::String(delimiter)) =
+                        (*locals.get(src)?, c.constants.get(k)?)
+                    else {
+                        return None;
+                    };
+                    let lo = parts.len();
+                    if let [byte] = delimiter.as_bytes() {
+                        for field in t.split(char::from(*byte)) {
+                            if parts.len() >= 4096 {
+                                return None;
+                            }
+                            parts.push((field, t, delimiter.as_str()));
+                        }
+                    } else {
+                        for field in t.split(delimiter.as_str()) {
+                            if parts.len() >= 4096 {
+                                return None;
+                            }
+                            parts.push((field, t, delimiter.as_str()));
+                        }
+                    }
+                    *locals.get_mut(dest)? = Slot::Parts(lo, parts.len());
+                    ip += 5;
+                    continue;
+                }
+                Quick::TrimJoinedSuffix(src, start, k, dest) => {
+                    let (Slot::Parts(lo, hi), Constant::String(sep)) =
+                        (*locals.get(src)?, c.constants.get(k)?)
+                    else {
+                        return None;
+                    };
+                    let text = if start >= hi - lo {
+                        ""
+                    } else {
+                        let (first, source, delim) = parts[lo + start];
+                        if delim != sep.as_str() {
+                            return None;
+                        }
+                        let last = parts[hi - 1].0;
+                        let from =
+                            (first.as_ptr() as usize).checked_sub(source.as_ptr() as usize)?;
+                        let to = (last.as_ptr() as usize).checked_sub(source.as_ptr() as usize)?
+                            + last.len();
+                        source.get(from..to)?.trim()
+                    };
+                    *locals.get_mut(dest)? = Slot::Text(text);
+                    ip += 13;
+                    continue;
+                }
+                Quick::AppendFields(src, a, b, end) if JSON => {
+                    let (Slot::Output(n), Slot::Text(x), Slot::Text(y)) =
+                        (*locals.get(src)?, *locals.get(a)?, *locals.get(b)?)
+                    else {
+                        return None;
+                    };
+                    if n != emitted || record.is_some() {
+                        return None;
+                    }
+                    let MakeDictWithKeys(keys) = code.get(pos + 3)? else { return None };
+                    let prefixes = prefixes(&mut self.layout, keys)?;
+                    if emitted != 0 {
+                        self.json.push(b',');
+                    }
+                    self.json.extend_from_slice(&prefixes[0]);
+                    serde_json::to_writer(&mut self.json, x).ok()?;
+                    self.json.extend_from_slice(&prefixes[1]);
+                    serde_json::to_writer(&mut self.json, y).ok()?;
+                    self.json.push(b'}');
+                    emitted += 1;
+                    *locals.get_mut(src)? = Slot::Output(emitted);
+                    ip = end;
+                    continue;
+                }
+                Quick::AppendFields(..) => {}
                 Quick::Next(a, b, d, end) => {
                     let (Slot::Parts(lo, hi), Slot::Int(i)) = (*locals.get(a)?, *locals.get(b)?)
                     else {
@@ -355,14 +528,14 @@ impl<'a> Plan<'a> {
                 Quick::LengthTest(s, n, eq) => {
                     let Slot::Parts(lo, hi) = *locals.get(s)? else { return None };
                     let len = (hi - lo) as i64;
-                    stack.push(Slot::Bool(if eq { len == n } else { len > n }));
                     ip += 4;
+                    branch(code, &mut ip, stack, if eq { len == n } else { len > n });
                     continue;
                 }
                 Quick::EmptyTest(s, eq) => {
                     let Slot::Text(t) = *locals.get(s)? else { return None };
-                    stack.push(Slot::Bool(t.is_empty() == eq));
                     ip += 2;
+                    branch(code, &mut ip, stack, t.is_empty() == eq);
                     continue;
                 }
             }
@@ -493,23 +666,7 @@ impl<'a> Plan<'a> {
                         if output.is_none() || keys.is_empty() || keys.len() > 16 {
                             return None;
                         }
-                        if self.layout.is_none() {
-                            if !keys.windows(2).all(|p| p[0] < p[1]) {
-                                return None;
-                            }
-                            let mut prefixes = Vec::with_capacity(keys.len());
-                            for (i, key) in keys.iter().enumerate() {
-                                let mut bytes = vec![if i == 0 { b'{' } else { b',' }];
-                                serde_json::to_writer(&mut bytes, key.as_ref()).ok()?;
-                                bytes.push(b':');
-                                prefixes.push(bytes);
-                            }
-                            self.layout = Some((keys.as_slice(), prefixes));
-                        }
-                        let (expected, prefixes) = self.layout.as_ref()?;
-                        if !std::ptr::eq(*expected, keys.as_slice()) {
-                            return None;
-                        }
+                        let prefixes = prefixes(&mut self.layout, keys)?;
                         if emitted != 0 {
                             self.json.push(b',');
                         }
@@ -664,6 +821,15 @@ mod tests {
         let actual = crate::builtins::to_json(&Value::array(out)).unwrap();
         assert_eq!(encode(&vm, &f, &inputs[..2]).as_deref(), Some(actual.as_str()));
         assert!(encode(&vm, &f, &inputs).is_none());
+        let rows = vec![" a = b=c ; ;🌱= 4 ".to_string(), "solo".to_string()];
+        assert_eq!(encode_strings(&vm, &f, &rows, "data").as_deref(), Some(actual.as_str()));
+        assert!(encode_strings(&vm, &f, &rows, "clean").is_none());
+        let escaped = vec![" λ=🐕=; =\\ ; ; ;é=\" ".to_string(), String::new()];
+        let json = encode_strings(&vm, &f, &escaped, "data").unwrap();
+        assert_eq!(
+            json,
+            r#"[[{"key":"λ","value":"🐕="},{"key":"default","value":"\\"},{"key":"é","value":"\""}],[]]"#
+        );
         let mut script = VM::new();
         script.chunk.instructions = vec![OpCode::LoadVar("to_json".into()), OpCode::Call(1)];
         let args = [Value::array(vec![inputs[0].clone(); 32]), f.clone()];
