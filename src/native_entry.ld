@@ -1,4 +1,14 @@
+/* Keep loader metadata, startup constants and the first instructions
+   adjacent in the file. Start executable code on a fresh page so GNU ld
+   and LLD can keep the constants and deferred runtime non-executable. */
 SECTIONS {
+  .kujo.constants : {
+    *(.rodata.OPENSSL_cpuid_setup* .rodata.ctype_char_map .rodata.*3std* .rodata.*6lexopt*)
+    *(.rodata.*4core* .rodata.*7globset* .rodata.*6memchr* .rodata.*6search4walk*)
+    *(.rodata.str1.* .rodata.cst* .rodata..Lanon.* .rodata.*4find* .rodata.*6ignore*)
+  }
+  .init ALIGN(CONSTANT(MAXPAGESIZE)) : { KEEP(*(.init)) }
+  .fini : { KEEP(*(.fini)) }
   .kujo.entry : {
     /* The linked CPU initializer otherwise sits next to decompression code. */
     *(.text.OPENSSL_cpuid_setup .text.ossl_* .text.*___rust_alloc* .text.*___rust_realloc*)
@@ -36,11 +46,5 @@ SECTIONS {
     *(.text.*6memchr*packedpair* .text.*6memchr6memmem8searcher* .text.*memchr_aligned*)
     *(.text.*4core4iter8adapters11try_process* .text.*iter..adapters..take..Take* .text.*split_once*)
   }
-} INSERT BEFORE .text;
-SECTIONS {
-  .kujo.constants : {
-    *(.rodata.OPENSSL_cpuid_setup* .rodata.ctype_char_map .rodata.*3std* .rodata.*6lexopt*)
-    *(.rodata.*4core* .rodata.*7globset* .rodata.*6memchr* .rodata.*6search4walk*)
-    *(.rodata.str1.* .rodata.cst* .rodata..Lanon.* .rodata.*4find* .rodata.*6ignore*)
-  }
-} INSERT BEFORE .gcc_except_table;
+  . = ALIGN(CONSTANT(MAXPAGESIZE));
+} INSERT AFTER .rela.plt;

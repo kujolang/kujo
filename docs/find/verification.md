@@ -2859,3 +2859,15 @@ the rejected scheduling and descriptor experiments. Retain 53e98b54
 for the ignore fix. Run 50180652491 won 300/336 against Blood and the
 same-host control won 302/336. All 36 remaining losses are cold.
 The strict performance gate remains open.
+
+### Linux entry and constant adjacency v1
+
+The ordinary 1ddf61fd control won 300/336 in run 50180652491,
+with 36 cold losses. Its integrated entry started at file offset
+0x2cbe600, separated from constants at 0x19580 by the deferred
+runtime and other read-only data. Place initializers and entry code
+on the page following the constants, after loader relocations.
+Preserve distinct R and RX loads, GNU RELRO, and the read-only runtime.
+GNU ld and LLD reduced probes with a 40 MiB inert section matched
+the sorted NUL output of the prior generated search. Test both
+ordinary binaries and the on-demand runtime against 1ddf61fd.

@@ -70,8 +70,8 @@ fn main() {
     assert!(image.is_file(), "Kujo runtime image is missing");
     // Place the startup, argument parsing, allocation and walk families
     // together. LTO otherwise scatters these paths among large parsers.
-    // Keep small constants near loader data, ahead of exception tables on
-    // LLD. These are ordering hints only. A mangling change leaves any
+    // Keep startup constants and code beside loader data, ahead
+    // of the deferred runtime. These are ordering hints only. A mangling change leaves any
     // unmatched input sections in their normal linker-defined positions.
     if env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("x86_64") {
         let entry = out.join("native-entry.ld");
