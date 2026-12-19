@@ -19,6 +19,7 @@ fn main() {
             fields.next();
         }
         let (ret, convert, fallback) = match kind {
+            "void" => ("()", "Some(())".into(), "()".into()),
             "i32" | "i64" => (kind, format!("{kind}::try_from(code).ok()"), failure.to_string()),
             "handle" => {
                 assert_eq!(failure, 0);
@@ -36,6 +37,11 @@ fn main() {
             _ => panic!("unsupported result {kind}"),
         };
         let mut invoke = "invoke_once";
+        if fields.clone().next() == Some("dispatch") {
+            fields.next();
+            invoke = "invoke_visitors";
+            assert!(source.lines().any(|s| s.starts_with(&format!("export func {name}_resume("))));
+        }
         let mut extra = "None".to_string();
         let mut slot = None;
         let mut lease = None;
@@ -64,6 +70,29 @@ fn main() {
                     invoke = "invoke_vectors";
                     extra = format!("{arg},ctx{i}");
                     "Option<PairCallback>"
+                }
+                "visitor" => {
+                    assert!(i > 0);
+                    init += &format!("let token{i}=visitor_token(a0 as usize as i64,{arg});");
+                    inputs.push(format!("Value::Int(token{i}?)"));
+                    store+=&format!("if code==0 {{if let Some(cb)={arg} {{VISITORS.with(|m|m.borrow_mut().insert(token{i}?,(a0 as usize as i64,cb)));}}}}");
+                    "Option<Visitor>"
+                }
+                "forget" => {
+                    assert_eq!(i, 0);
+                    inputs.push("Value::Int(a0 as usize as i64)".into());
+                    store+="if code==0 {VISITORS.with(|m|m.borrow_mut().retain(|_,v|v.0!=a0 as usize as i64));clear_buffers(a0 as usize as i64,true);}";
+                    "*mut std::ffi::c_void"
+                }
+                s if s.starts_with("copy:") || s.starts_with("copyz:") => {
+                    let tag = s.split_once(':').unwrap().1.parse::<isize>().unwrap();
+                    init +=
+                        &format!("let copy{i}=Lease{{data:{arg},release:r{i},copy_tag:{tag}}};");
+                    inputs.push(format!(
+                        "unsafe {{copy{i}.copy(n{i},{})?}}",
+                        s.starts_with("copyz:")
+                    ));
+                    "*const u8"
                 }
                 "slot" => {
                     assert_eq!(i, 1);
@@ -128,7 +157,11 @@ fn main() {
                 _ => panic!("unsupported type {ty}"),
             };
             params.push(format!("{arg}:{native}"));
-            if ty.starts_with("lease:") || ty.starts_with("leasez:") {
+            if ty.starts_with("copy:")
+                || ty.starts_with("copyz:")
+                || ty.starts_with("lease:")
+                || ty.starts_with("leasez:")
+            {
                 params.push(format!("n{i}:i32"));
                 params.push(format!("r{i}:usize"));
             }

@@ -244,3 +244,65 @@ fn invoke_vectors(
         resume = next;
     }
 }
+
+type Visitor = unsafe extern "C" fn(*mut std::ffi::c_void, i32, *mut *mut std::ffi::c_void);
+thread_local! {
+    static VISITORS: RefCell<std::collections::BTreeMap<i64,(i64,Visitor)>> = const {RefCell::new(std::collections::BTreeMap::new())};
+    static NEXT_VISITOR: std::cell::Cell<i64> = const {std::cell::Cell::new(0)};
+}
+fn visitor_token(owner: i64, callback: Option<Visitor>) -> Option<i64> {
+    let Some(callback) = callback else { return Some(0) };
+    if let Some(id) = VISITORS.with(|map| {
+        map.borrow().iter().find_map(|(&id, &(key, f))| {
+            (key == owner && std::ptr::fn_addr_eq(f, callback)).then_some(id)
+        })
+    }) {
+        return Some(id);
+    }
+    NEXT_VISITOR.with(|counter| {
+        let id = counter.get().checked_add(1)?;
+        counter.set(id);
+        Some(id)
+    })
+}
+fn invoke_visitors(
+    name: &str,
+    args: Vec<Value>,
+    outputs: usize,
+    kind: &str,
+    _unused: Option<()>,
+) -> Option<(i64, Vec<i64>)> {
+    let continuation = format!("{name}_resume");
+    let mut entry = name;
+    let mut inputs = args;
+    loop {
+        let mut event = None;
+        let result = invoke_once(entry, inputs, outputs, kind, Some(&mut event))?;
+        let Some((Value::Int(id), Value::Int(ctx), Value::Array(items))) = event else {
+            return if event.is_none() { Some(result) } else { None };
+        };
+        let callback = VISITORS.with(|map| map.borrow().get(&id).copied())?.1;
+        let mut handles = items
+            .iter()
+            .map(|v| match v {
+                Value::Int(h) => Some(*h as usize as *mut std::ffi::c_void),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()?;
+        // No VM or registry borrow crosses a call into a registered visitor.
+        unsafe {
+            callback(
+                ctx as usize as *mut _,
+                i32::try_from(handles.len()).ok()?,
+                handles.as_mut_ptr(),
+            )
+        };
+        for handle in items.iter() {
+            if let Value::Int(owner) = handle {
+                clear_buffers(*owner, true)
+            }
+        }
+        entry = &continuation;
+        inputs = vec![Value::Int(ctx)];
+    }
+}

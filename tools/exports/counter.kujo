@@ -56,3 +56,28 @@ export func palette(previous, owner) {
 export func palette_refresh(previous, owner) {
     return [previous,owner]
 }
+
+// @abi register_brush -1 handle visitor
+export func register_brush(previous,key,brush) {
+    return [[brush,0],0]
+}
+
+// @abi paint -1 dispatch handle
+export func paint(previous,key) {
+    if previous[0] == 0 { return [previous,-2] }
+    return [previous,[previous[0],key,[12,24,48]]]
+}
+
+export func paint_resume(previous,key) {
+    return [previous,previous[1]]
+}
+
+// @abi set_pixel 0 ->void handle copy:-1
+export func set_pixel(previous,key,channels) {
+    return [[previous[0],channels[1]],0]
+}
+
+// @abi release_brush -1 forget
+export func release_brush(previous,key) {
+    return [null,0]
+}

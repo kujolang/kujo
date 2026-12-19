@@ -26,7 +26,21 @@ static int visit(void *ctx,int n,char **values,char **keys) {
     else { assert(!strcmp(values[1],"blue") && !strcmp(keys[1],"B")); }
     return ++*index==2 ? 17 : 0;
 }
+extern int register_brush(void*,void(*)(void*,int,void**));
+extern int paint(void*);
+extern int release_brush(void*);
+extern void set_pixel(void*,const void*,int,void(*)(void*));
+static void brush(void *p,int n,void **v) {
+    assert(p==(void*)42 && n==3 && v[0]==(void*)12 && v[2]==(void*)48);
+    unsigned char rgb[]={20,31,45};
+    set_pixel(p,rgb,3,release);
+}
 int main(void) {
+    assert(register_brush((void*)42,brush)==0 && paint((void*)42)==31 && disposed==1);
+    assert(register_brush((void*)42,NULL)==0 && paint((void*)42)==-2);
+    assert(release_brush((void*)42)==0);
+    disposed=0;
+
     assert(accumulate(17)==17);
     assert(distance(1)==9007199254740993LL);
     assert(echo_offset(9007199254740993LL)==9007199254740993LL);

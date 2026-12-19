@@ -84,3 +84,27 @@ its status in Kujo and keep continuations bounded. Foreign code must
 return normally. This facility does not authorize reentry during release
 callbacks. The counter test traverses paired color labels, reenters
 the exported scale operation and returns an early-stop code.
+
+## Registered handle visitors
+
+The brush example in counter.kujo registers a nullable `visitor` input
+after an initial owner handle. Its C type is void (*)(void *, int, void **).
+The Kujo function receives zero for null or a thread-local token. A zero
+status installs the pointer. Keep the foreign code valid until successful
+`forget` on the owner, which removes its entries and output buffers.
+Repeated registration of the same address and owner reuses the token.
+Do not reuse a token after forgetting its owner or across threads.
+
+Put `dispatch` before the native parameters to allow the exported function
+to yield [state, [visitorToken, contextHandle, argumentHandles]]. The bridge
+calls the registered visitor outside the VM borrow and resumes the Kujo
+function named by appending _resume with updated state and contextHandle.
+Use fresh argument handles. Their pinned output buffers expire at visitor
+return. Visitors may reenter the same instance and must return normally.
+A continuation can yield again. Kujo owns termination and context cleanup.
+
+`->void` discards the Kujo status on return. The input forms `copy:-1`
+and `copyz:-1` take the same pointer, length and release arguments as
+lease and leasez. They release the input at function return without storing
+a lease. The caller must provide a valid span and a valid release function,
+null or the designated copy sentinel.
