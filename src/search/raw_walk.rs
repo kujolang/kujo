@@ -113,7 +113,9 @@ fn descend(
                 Ok(_) => return Ok(ControlFlow::Continue(())),
                 Err(error) => {
                     return callback(Err(directory_error(
-                        &file.path, error, options.terse_io_errors,
+                        &file.path,
+                        error,
+                        options.terse_io_errors,
                     )))
                 }
             }
@@ -156,8 +158,8 @@ fn descend(
     // Only pin rule-free children. Rule discovery must use the same path
     // as the directory open, and overlong paths must still fail as before.
     let opened = match relative {
-        Some((parent, name)) if parents.is_none()
-            && file.path.as_os_str().len() < libc::PATH_MAX as usize =>
+        Some((parent, name))
+            if parents.is_none() && file.path.as_os_str().len() < libc::PATH_MAX as usize =>
         {
             openat(parent, name, flags, Mode::empty())
         }
@@ -430,11 +432,22 @@ fn missing_subtree_keeps_parallel_diagnostics() {
     let (builder, _) = prepare_walk(&[dir.path().to_owned()], &options).unwrap();
     let (parents, _) = builder.directory_rules(dir.path());
     let mut errors = Vec::new();
-    let _ = descend(&mut file, &options, None, Some(&parents), None, None, 4, &|| false, &mut |entry| {
-        let Err(error) = entry else { panic!("missing directory yielded a file") };
-        errors.push(error.message);
-        Ok(ControlFlow::Continue(()))
-    }).unwrap();
+    let _ = descend(
+        &mut file,
+        &options,
+        None,
+        Some(&parents),
+        None,
+        None,
+        4,
+        &|| false,
+        &mut |entry| {
+            let Err(error) = entry else { panic!("missing directory yielded a file") };
+            errors.push(error.message);
+            Ok(ControlFlow::Continue(()))
+        },
+    )
+    .unwrap();
     assert_eq!(errors.len(), 1);
     assert!(!errors[0].contains("IO error for operation"));
     assert!(errors[0].starts_with(&format!("{}: ", file.path.display())));

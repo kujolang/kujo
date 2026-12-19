@@ -395,7 +395,10 @@ where
     }
 
     #[cfg(target_os = "linux")]
-    fn buffered_root(&mut self, entries: &mut dyn Iterator<Item = (&std::ffi::OsStr, std::fs::FileType)>) {
+    fn buffered_root(
+        &mut self,
+        entries: &mut dyn Iterator<Item = (&std::ffi::OsStr, std::fs::FileType)>,
+    ) {
         use std::os::unix::ffi::OsStrExt;
         let Some((split, threads, hidden)) = self.policy else { return };
         // A mixed root benefits from stealing individual files. Only give
@@ -465,15 +468,23 @@ mod tests {
             }
             let trees = AtomicUsize::new(0);
             let files = AtomicUsize::new(0);
-            walk_parallel(&[root.to_owned()], &options, 4, true, || false, || {
-                |result| {
-                    match result.unwrap() {
-                        TreeTask::Subtree(..) => trees.fetch_add(1, Ordering::Relaxed),
-                        TreeTask::File(_) => files.fetch_add(1, Ordering::Relaxed),
-                    };
-                    WalkState::Continue
-                }
-            }).unwrap();
+            walk_parallel(
+                &[root.to_owned()],
+                &options,
+                4,
+                true,
+                || false,
+                || {
+                    |result| {
+                        match result.unwrap() {
+                            TreeTask::Subtree(..) => trees.fetch_add(1, Ordering::Relaxed),
+                            TreeTask::File(_) => files.fetch_add(1, Ordering::Relaxed),
+                        };
+                        WalkState::Continue
+                    }
+                },
+            )
+            .unwrap();
             assert_eq!((trees.into_inner(), files.into_inner()), expected);
         }
     }
@@ -493,15 +504,23 @@ mod tests {
             let options = WalkOptions { ignore: false, hidden, ..Default::default() };
             let trees = AtomicUsize::new(0);
             let files = AtomicUsize::new(0);
-            walk_parallel(&[root.to_owned()], &options, 2, true, || false, || {
-                |result| {
-                    match result.unwrap() {
-                        TreeTask::Subtree(..) => trees.fetch_add(1, Ordering::Relaxed),
-                        TreeTask::File(_) => files.fetch_add(1, Ordering::Relaxed),
-                    };
-                    WalkState::Continue
-                }
-            }).unwrap();
+            walk_parallel(
+                &[root.to_owned()],
+                &options,
+                2,
+                true,
+                || false,
+                || {
+                    |result| {
+                        match result.unwrap() {
+                            TreeTask::Subtree(..) => trees.fetch_add(1, Ordering::Relaxed),
+                            TreeTask::File(_) => files.fetch_add(1, Ordering::Relaxed),
+                        };
+                        WalkState::Continue
+                    }
+                },
+            )
+            .unwrap();
             assert_eq!((trees.into_inner(), files.into_inner()), expected);
         }
     }
@@ -597,7 +616,10 @@ mod tests {
             builder.threads(threads).build_parallel().run_with_caller(|| {
                 Box::new(|entry| {
                     if let Some(file) = selected_entry(entry.unwrap()).0 {
-                        found.lock().unwrap().push(file.path.strip_prefix(root).unwrap().to_owned());
+                        found
+                            .lock()
+                            .unwrap()
+                            .push(file.path.strip_prefix(root).unwrap().to_owned());
                     }
                     WalkState::Continue
                 })
@@ -760,17 +782,11 @@ mod tests {
             ..WalkOptions::default()
         };
         let files = |options: &WalkOptions| {
-            walk(&roots, options)
-                .unwrap()
-                .map(|entry| entry.unwrap().path)
-                .collect::<Vec<_>>()
+            walk(&roots, options).unwrap().map(|entry| entry.unwrap().path).collect::<Vec<_>>()
         };
         assert_eq!(files(&options), roots.each_ref().map(|path| path.join("nested/keep.txt")));
         options.globs.push(("restore.tmp".into(), false));
-        assert_eq!(
-            files(&options),
-            roots.each_ref().map(|path| path.join("nested/restore.tmp"))
-        );
+        assert_eq!(files(&options), roots.each_ref().map(|path| path.join("nested/restore.tmp")));
     }
 
     #[test]

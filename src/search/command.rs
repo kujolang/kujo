@@ -394,14 +394,8 @@ fn run(
     {
         let threads = tree_workers(&config, threads).min(rayon::max_num_threads());
         log::debug!("searching {:?} with {threads} worker(s)", config.roots);
-        let totals = search_parallel_tree(
-            &config,
-            &walk_options,
-            &search,
-            threads,
-            implicit_root,
-            out,
-        )?;
+        let totals =
+            search_parallel_tree(&config, &walk_options, &search, threads, implicit_root, out)?;
         return finish_run(&config, totals, start, out);
     }
 
@@ -764,9 +758,8 @@ fn search_parallel_tree(
     #[cfg(all(target_os = "linux", not(feature = "search-worker-eof")))]
     let batch_eof = false;
     #[cfg(target_os = "linux")]
-    let split_directories = !batch_eof
-        && walk_options.globs.is_empty()
-        && search.directory_reader(walk_options);
+    let split_directories =
+        !batch_eof && walk_options.globs.is_empty() && search.directory_reader(walk_options);
     #[cfg(target_os = "linux")]
     let stdout = &std::sync::OnceLock::new();
     let walked = walk_parallel(
@@ -2076,10 +2069,7 @@ fn write_numbered_run(
                 i += 10;
                 // Leave a crossing group to the normal record writer.
                 // Preserve the scalar flush and spill boundaries.
-                if copies - i < 10
-                    || end - path_len == 1
-                    || out.numbered_room() < template.len()
-                {
+                if copies - i < 10 || end - path_len == 1 || out.numbered_room() < template.len() {
                     break;
                 }
                 let mut pos = end - 2;
@@ -3083,8 +3073,8 @@ mod tests {
                 2 * BUFFER_CAPACITY + input::BOM_PROBE,
                 4 * BUFFER_CAPACITY + input::BOM_PROBE,
             ]
-                .into_iter()
-                .flat_map(|boundary| (0..=hit.len()).map(move |split| (boundary, split)))
+            .into_iter()
+            .flat_map(|boundary| (0..=hit.len()).map(move |split| (boundary, split)))
             {
                 let mut data = vec![b'x'; boundary - split];
                 data.extend_from_slice(hit);
@@ -3213,7 +3203,8 @@ mod tests {
                 write_numbered_run(&mut headed, &mut path, 4, start, b"::", &body, count).unwrap();
                 assert!(headed.numbered_room() > 0);
                 assert_eq!(path, b"src:");
-                let mut expected = BufWriter::with_capacity(PREFIXED_FILE_BUFFER_CAPACITY, Vec::new());
+                let mut expected =
+                    BufWriter::with_capacity(PREFIXED_FILE_BUFFER_CAPACITY, Vec::new());
                 expected.write_all(b"--\n").unwrap();
                 for i in 0..count {
                     let prefix = format!("src:{}::", start + i as u64);
@@ -3323,7 +3314,8 @@ mod tests {
             std::fs::create_dir(sub.join("ignored")).unwrap();
             std::fs::write(sub.join(".ignore"), "!from-parent\nlocal\n").unwrap();
             std::fs::write(sub.join(".rgignore"), "private\n").unwrap();
-            for name in ["from-git", "local", "private", "ignored/hit", ".hidden", "a/b/c/d/local"] {
+            for name in ["from-git", "local", "private", "ignored/hit", ".hidden", "a/b/c/d/local"]
+            {
                 std::fs::write(sub.join(name), "needle\n").unwrap();
             }
             for name in ["from-parent", "a/b/c/d/keep"] {
@@ -3346,7 +3338,8 @@ mod tests {
             };
             let mut out = Vec::new();
             assert_eq!(run(config, "rg", false, &mut out).unwrap(), 0);
-            let mut found: Vec<_> = String::from_utf8(out).unwrap().lines().map(PathBuf::from).collect();
+            let mut found: Vec<_> =
+                String::from_utf8(out).unwrap().lines().map(PathBuf::from).collect();
             found.sort();
             assert_eq!(found, expected);
         }

@@ -918,8 +918,7 @@ fn system_decoder_respects_custom_path_entries() -> io::Result<()> {
     let dir = root.path().join("custom tools");
     std::fs::create_dir(&dir)?;
     let shell = dir.join("sh");
-    let path =
-        std::env::join_paths([missing.as_path(), dir.as_path(), Path::new("/bin")]).unwrap();
+    let path = std::env::join_paths([missing.as_path(), dir.as_path(), Path::new("/bin")]).unwrap();
     assert!(system_decoder_on_path("sh", &path));
     std::fs::write(&shell, b"")?;
     std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o600))?;

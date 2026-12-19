@@ -54,7 +54,7 @@ mod process_lifetime;
 mod repl;
 mod reserved_names;
 mod runtime_limits;
-mod search;
+pub mod search;
 mod serve_http;
 mod type_checker;
 mod upgrade;
