@@ -137,6 +137,28 @@ static void *color_worker(void *key) {
     }
     return NULL;
 }
+extern int paint_source(void*,int,void*,const char*,void(*)(void*));
+extern void paint_scratch(void*,void*,void(*)(void*));
+extern int release_sources(void*,void*);
+static int drops;
+static void drop_source(void *p) {
+    assert(p==(void*)17 || !p);
+    assert(scale(1.5)==3.0);
+    ++drops;
+}
+static void check_sources(void) {
+    int first,second;
+    assert(paint_source(&first,-1,(void*)17,"RGB",drop_source)==7 && drops==1);
+    assert(!paint_source(&first,1,(void*)17,"RGB",drop_source) && drops==1);
+    assert(!paint_source(&first,1,NULL,"RGB",drop_source) && drops==2);
+    assert(!paint_source(&first,1,(void*)17,"RGB",drop_source) && drops==3);
+    assert(!paint_source(&first,2,(void*)17,"RGB",drop_source));
+    paint_scratch(&second,(void*)17,drop_source);
+    assert(!release_sources(&first,&second) && drops==6);
+    assert(!release_sources(&first,&second) && drops==6);
+    assert(!paint_source(&first,1,(void*)17,"RGB",NULL));
+    assert(!label_drop(&first) && drops==6);
+}
 static void check_locks(void) {
     alarm(60);
     assert(!palette_lock(-1,0) && !palette_action(NULL,ENTER));
@@ -179,6 +201,7 @@ static void check_locks(void) {
 }
 int main(void) {
     check_locks();
+    check_sources();
     {
         extern int swatch_info(void*,int,const char**,int*,const unsigned char**,int*);
         struct { int before, low, middle, high, after; } slots={11,0,22,0,33};

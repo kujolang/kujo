@@ -252,3 +252,18 @@ export func palette_action_resume(state,ok) { return [state,ok] }
 // @abi palette_unlock 0 ->void synchronize handle
 export func palette_unlock(state,handle) { return [state,["leave",handle,false]] }
 export func palette_unlock_resume(state,result) { return [state,result] }
+
+// Keep opaque paint resources without copying bytes from a foreign address.
+// @abi paint_source -1 handle slot opaque zbytes release
+export func paint_source(state,key,slot,resource,tag) {
+    if slot < 0 { return [state,7] }
+    if tag != bytes([82,71,66]) { return [state,8] }
+    return [state,0]
+}
+
+// @abi paint_scratch 0 ->void handle opaque release
+export func paint_scratch(state,key,resource) { return [state,0] }
+
+// @abi release_sources -1 dispatch handle handle
+export func release_sources(state,key,other) { return [state,["unlease",key,[key,other]]] }
+export func release_sources_resume(state,key) { return [state,0] }

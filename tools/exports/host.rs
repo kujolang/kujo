@@ -216,11 +216,19 @@ type Key = (i64, i64);
 struct Lease {
     data: usize,
     release: usize,
-    copy_tag: isize,
+    copy_tag: Option<isize>,
+}
+impl Lease {
+    fn needs_release(&self) -> bool {
+        self.release != 0 && match self.copy_tag {
+            Some(tag) => self.data != 0 && self.release as isize != tag,
+            None => true, // A foreign resource may intentionally use a null token.
+        }
+    }
 }
 impl Drop for Lease {
     fn drop(&mut self) {
-        if self.data != 0 && self.release != 0 && self.release as isize != self.copy_tag {
+        if self.needs_release() {
             // SAFETY: caller promises a valid void(void*) or declared sentinel.
             let release: unsafe extern "C" fn(*mut u8) =
                 unsafe { std::mem::transmute(self.release) };
@@ -249,7 +257,7 @@ fn replace_lease(key: Key, next: Option<Lease>) {
     let old = LEASES.with(|cell| {
         let mut map = cell.borrow_mut();
         if let Some(item) = next {
-            if item.data != 0 && item.release != 0 && item.release as isize != item.copy_tag {
+            if item.needs_release() {
                 return map.insert(key, item);
             }
         }
@@ -520,6 +528,14 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
     // unrelated workspace, leases, or buffers when retiring visitors.
     if matches!(action, Value::Str(name) if name.as_ref() == "retire") && items.is_empty() {
         VISITORS.with(|m| m.borrow_mut().retain(|_, (owner, _)| *owner != ctx));
+        return Some(None);
+    }
+    if matches!(action, Value::Str(name) if name.as_ref() == "unlease") {
+        // Validate the whole batch before invoking any release callbacks.
+        if !items.iter().all(|v| matches!(v, Value::Int(_))) { return None; }
+        for item in items {
+            if let Value::Int(owner) = item { clear_leases(*owner); }
+        }
         return Some(None);
     }
     let Value::Int(id) = action else { return None };
