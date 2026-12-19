@@ -248,6 +248,16 @@ macro_rules! export_state {
                     lease = Some("Some(lease)");
                     "*const u8"
                 }
+                "owned_sample" => {
+                    assert_eq!(i + 1, arguments.len());
+                    assert_eq!(invoke, "invoke_once");
+                    assert!(arguments[..i].iter().all(|s| matches!(*s, "i32" | "out32" | "out64")));
+                    assert!(source.lines().any(|s| s.starts_with(&format!("export func {name}_reset("))));
+                    gather = format!(r#"let mut args=args;
+                        let (mask, _) = invoke_once("{name}_reset", args.clone(), 0, "i64", None)?;
+                        args.push(owned_sample(mask)?);"#);
+                    continue;
+                }
                 "owned_bytes" => {
                     assert_eq!(arguments.len(), 1, "owned_bytes takes no foreign arguments");
                     inputs.push("owned_bytes()?".to_string());
@@ -294,11 +304,13 @@ macro_rules! export_state {
                     inputs.push(format!("unsafe {{ text({arg}, n{i})? }}"));
                     "*const i8"
                 }
-                "out32" | "outbuf" => {
+                "out32" | "out64" | "outbuf" => {
                     let index = outputs.len();
                     outputs.push(arg.clone());
                     let (symbol, native, zero, cast) = if ty == "out32" {
                         ('i', "*mut i32", "0", "i32")
+                    } else if ty == "out64" {
+                        ('q', "*mut i64", "0", "i64")
                     } else {
                         ('b', "*mut *const u8", "std::ptr::null()", "*const u8")
                     };
@@ -359,7 +371,7 @@ macro_rules! export_state {
             );
         }
         let typed;
-        let invoke_kind = if layout.contains(['i', 'b']) {
+        let invoke_kind = if layout.contains(['i', 'b', 'q']) {
             assert_eq!(kind, "i32", "typed outputs require an i32 status");
             assert_eq!(invoke, "invoke_once", "typed outputs require a direct call");
             typed = format!("outputs:{layout}");

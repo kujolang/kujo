@@ -252,3 +252,9 @@ export func palette_action_resume(state,ok) { return [state,ok] }
 // @abi palette_unlock 0 ->void synchronize handle
 export func palette_unlock(state,handle) { return [state,["leave",handle,false]] }
 export func palette_unlock_resume(state,result) { return [state,result] }
+
+// @abi paint_metrics -1 i32 out64 out64 out64 owned_sample
+export func paint_metrics_reset(state,mask) { return [state,mask] }
+export func paint_metrics(state,mask,stats) {
+    return [state,stats[2],stats[1],stats[3],stats[5]]
+}

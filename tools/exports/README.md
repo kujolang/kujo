@@ -282,7 +282,7 @@ relinks from another directory and requires byte-identical libraries.
 The sole input descriptor `owned_bytes` adds no foreign argument. Kujo
 receives a signed integer equal to the sum of `extent` values for all
 live owned blocks in the library, across threads. The snapshot holds the
-ownership mutex for one pass over the blocks, then releases it before VM
+ownership mutex to read the maintained total, then releases it before VM
 dispatch. Shrinking a block changes its reported logical size even when
 its backing Vec keeps extra capacity. VM heap, borrowed buffers, workspace
 and allocator metadata are outside this counter. See `paint_total` in
@@ -418,3 +418,23 @@ calls using these tokens first. Serialize registration and retirement for
 a given owner, including during re-entry. Retiring a token cannot cancel
 a callback that has already started. The progress example in `counter.kujo`
 tests both forms and verifies that stale tokens cannot invoke foreign code.
+
+### Owned memory samples
+
+Previously a caller could measure only live bytes and miss short-lived
+allocations. A final synthetic `owned_sample` on direct exports appends
+a snapshot of live bytes, peak bytes, live blocks, peak blocks, zero and
+largest successful byte request. The VM first calls `<name>_reset` with
+state and the ordinary i32 inputs. The returned integer mask selects
+which maxima to reset after sampling (1 bytes, 2 blocks, 4 request).
+Values outside 0 through 7 fail before sampling. Sampling and reset are
+atomic under the ownership mutex. A later VM failure does not undo a reset.
+Use a side-effect-free selector. Two VM calls can interleave with other
+threads. The snapshot describes the instant the pool lock was held.
+The sample excludes other heap allocations and the VM itself.
+
+`out64` writes a signed 64-bit output to an optional caller-provided
+destination. Like out32, it starts at zero. The paint_metrics fixture
+covers growth, shrink, failed resize, independent resets and a worker
+thread releasing the final block. Run `tools/exports/test --dynamic-only`
+with an absolute lean rlib path on Intel macOS.

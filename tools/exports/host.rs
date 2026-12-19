@@ -66,32 +66,62 @@ export_state! {static INSTANCE:RefCell<Option<Instance>>=const{RefCell::new(None
 // A foreign caller owns each allocation until release. Track the actual
 // Vec so resize never trusts caller-provided lengths or dereferences a
 // foreign address. Moving the Vec header does not move the backing store.
-static OWNED: Mutex<std::collections::BTreeMap<usize, Vec<u64>>> =
-    Mutex::new(std::collections::BTreeMap::new());
-
-// Snapshot the logical extents while holding the same lock used by
-// resize, release and temporary output transfers. Exclude Vec capacity.
-fn owned_bytes() -> Option<Value> {
-    let pool = OWNED.lock().ok()?;
-    let words = pool.values().try_fold(0usize, |sum, v| sum.checked_add(v.len()))?;
-    Some(Value::Int(i64::try_from(words.checked_mul(8)?).ok()?))
+struct OwnedPool {
+    blocks: std::collections::BTreeMap<usize, Vec<u64>>,
+    bytes: usize,
+    peaks: [usize; 3],
 }
+
+impl OwnedPool {
+    fn remove(&mut self, key: &usize) -> Option<Vec<u64>> {
+        let data = self.blocks.remove(key)?;
+        self.bytes -= data.len() * 8;
+        Some(data)
+    }
+}
+
+static OWNED: Mutex<OwnedPool> = Mutex::new(OwnedPool {
+    blocks: std::collections::BTreeMap::new(),
+    bytes: 0,
+    peaks: [0; 3],
+});
+
+fn owned_bytes() -> Option<Value> {
+    Some(Value::Int(i64::try_from(OWNED.lock().ok()?.bytes).ok()?))
+}
+
+// Capture and reset under the allocation lock. No VM or foreign callback
+// executes while the pool is borrowed.
+fn owned_sample(mask: i64) -> Option<Value> {
+    if !(0..=7).contains(&mask) { return None; }
+    let mut pool = OWNED.lock().ok()?;
+    let current = [pool.bytes, pool.blocks.len(), 0];
+    let mut sample = Vec::with_capacity(6);
+    for (i, n) in current.into_iter().enumerate() {
+        sample.push(Value::Int(i64::try_from(n).ok()?));
+        sample.push(Value::Int(i64::try_from(pool.peaks[i]).ok()?));
+        if mask & (1 << i) != 0 { pool.peaks[i] = n; }
+    }
+    Some(Value::Array(sample.into()))
+}
+
 
 fn owned_extent(address: usize) -> Option<Value> {
     let pool = OWNED.lock().ok()?;
-    Some(Value::Int(pool.get(&address).map_or(0, |v| (v.len() * 8) as i64)))
+    Some(Value::Int(pool.blocks.get(&address).map_or(0, |v| (v.len() * 8) as i64)))
 }
 
 fn owned_resize(address: usize, length: i64, initial: Option<&[u8]>) -> Option<i64> {
     let bytes = usize::try_from(length).ok()?;
     let words = bytes.checked_add(7)? / 8;
     let mut pool = OWNED.lock().ok()?;
+    let before = pool.blocks.get(&address).map_or(0, |v| v.len() * 8);
     if words == 0 {
         pool.remove(&address);
         return Some(0);
     }
     let mut fresh = Vec::new();
-    let data = if address == 0 { &mut fresh } else { pool.get_mut(&address)? };
+    let data = if address == 0 { &mut fresh } else { pool.blocks.get_mut(&address)? };
     if words > data.len() {
         data.try_reserve_exact(words - data.len()).ok()?;
     }
@@ -105,11 +135,15 @@ fn owned_resize(address: usize, length: i64, initial: Option<&[u8]>) -> Option<i
     }
     let key = data.as_mut_ptr() as usize;
     if address == 0 {
-        pool.insert(key, fresh);
+        pool.blocks.insert(key, fresh);
     } else if key != address {
-        let moved = pool.remove(&address)?;
-        pool.insert(key, moved);
+        let moved = pool.blocks.remove(&address)?;
+        pool.blocks.insert(key, moved);
     }
+    pool.bytes = pool.bytes - before + words * 8;
+    pool.peaks[0] = pool.peaks[0].max(pool.bytes);
+    pool.peaks[1] = pool.peaks[1].max(pool.blocks.len());
+    pool.peaks[2] = pool.peaks[2].max(bytes);
     Some(key as i64)
 }
 
@@ -292,7 +326,7 @@ fn typed_outputs(layout: &str, fields: &[Value]) -> Option<Vec<i64>> {
     for (tag, field) in layout.bytes().zip(fields) {
         let value = match (tag, field) {
             (b'i', Value::Int(n)) => i64::from(i32::try_from(*n).ok()?),
-            (b'p', Value::Int(n)) => *n,
+            (b'p' | b'q', Value::Int(n)) => *n,
             (b'b', Value::Array(item)) => {
                 let [Value::Null | Value::Str(_) | Value::Bytes(_), Value::Int(owner), Value::Int(slot)] =
                     item.as_slice() else { return None };
