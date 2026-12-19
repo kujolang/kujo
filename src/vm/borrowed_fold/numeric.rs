@@ -117,6 +117,7 @@ impl Plan {
 
 // Resolve additive counter updates and weighted reductions once. Do not
 // reassociate expressions or turn a failed subtraction into a wrapping add.
+#[derive(Clone, Copy)]
 pub(super) enum Weight {
     Constant(i64),
     Key(i64),
@@ -180,18 +181,54 @@ impl Counter {
         }
     }
 
+    // Each cell receives at most n updates. Bound every intermediate by
+    // absolute magnitude, including the accumulator after any prefix. Reject
+    // MIN, unrepresentable bounds and tables expensive to scan. This proof
+    // is independent of which keys pass the per-access bounds check.
+    fn bounded(&self, values: &[i64], n: usize, acc: i64) -> Option<()> {
+        if values.len() > n / 2 || n == 0 {
+            return None;
+        }
+        let n = u64::try_from(n).ok()?;
+        let start = values.iter().map(|v| v.unsigned_abs()).max()?;
+        let cell = self.delta.unsigned_abs().checked_mul(n)?.checked_add(start)?;
+        let weight = match self.weight {
+            Weight::Constant(w) => w.unsigned_abs(),
+            Weight::Key(w) => w.unsigned_abs().checked_add(u64::from(u16::MAX))?,
+            Weight::Position(w) => w.unsigned_abs().checked_add(n - 1)?,
+        };
+        let total = cell.checked_mul(weight)?.checked_mul(n)?.checked_add(acc.unsigned_abs())?;
+        (cell.max(weight).max(total).max(n) <= i64::MAX as u64).then_some(())
+    }
+
     // The view proves the key type and representation only. Recheck each
     // index against this call's table length, which may differ on every call.
-    pub fn packed(
-        &self,
-        values: &mut [i64],
-        keys: &[u16],
-        mut acc: i64,
-        weight: impl Fn(i64, i64) -> Option<i64>,
-    ) -> Option<i64> {
+    pub fn packed(&self, values: &mut [i64], keys: &[u16], mut acc: i64) -> Option<i64> {
+        if self.bounded(values, keys.len(), acc).is_some() {
+            let delta = self.delta;
+            let sign = if self.subtract { -1 } else { 1 };
+            let mut fold = |factor: &dyn Fn(i64, i64) -> i64| {
+                for (i, &key) in keys.iter().enumerate() {
+                    let cell = values.get_mut(usize::from(key))?;
+                    *cell += delta;
+                    acc += *cell * factor(i as i64, i64::from(key)) * sign;
+                }
+                Some(acc)
+            };
+            return match self.weight {
+                Weight::Constant(w) => fold(&|_, _| w),
+                Weight::Key(w) => fold(&|_, k| k + w),
+                Weight::Position(w) => fold(&|i, _| i + w),
+            };
+        }
         for (index, &key) in keys.iter().enumerate() {
             let cell = values.get_mut(usize::from(key))?;
-            acc = self.step(cell, acc, weight(index as i64, i64::from(key))?)?;
+            let factor = match self.weight {
+                Weight::Constant(w) => w,
+                Weight::Key(w) => i64::from(key).checked_add(w)?,
+                Weight::Position(w) => (index as i64).checked_add(w)?,
+            };
+            acc = self.step(cell, acc, factor)?;
         }
         Some(acc)
     }
@@ -216,6 +253,34 @@ impl Counter {
 mod tests {
     use super::*;
     use Term::*;
+    #[test]
+    fn packed_proof_covers_all_weights_and_preserves_checked_fallback() {
+        let keys = [2u16, 0, 1, 0, 2, 2, 1, 2, 0, 1];
+        for weight in [Weight::Constant(-2), Weight::Position(-4), Weight::Key(7)] {
+            for subtract in [false, true] {
+                let counter = Counter { weight, delta: -3, subtract };
+                let mut values = [4, -7, 0];
+                let mut expected = values;
+                let mut acc = 41;
+                assert!(counter.bounded(&values, keys.len(), acc).is_some());
+                for (i, &k) in keys.iter().enumerate() {
+                    let factor = match counter.weight {
+                        Weight::Constant(v) => v,
+                        Weight::Position(v) => i as i64 + v,
+                        Weight::Key(v) => i64::from(k) + v,
+                    };
+                    acc = counter.step(&mut expected[k as usize], acc, factor).unwrap();
+                }
+                assert_eq!(counter.packed(&mut values, &keys, 41), Some(acc));
+                assert_eq!(values, expected);
+                assert_eq!(counter.packed(&mut values[..2], &keys, 41), None);
+                assert!(counter.bounded(&[i64::MIN], 10, 0).is_none());
+                assert!(counter.bounded(&values, 10, i64::MAX).is_none());
+                assert_eq!(counter.packed(&mut [i64::MIN], &[0; 10], 0), None);
+            }
+        }
+    }
+
     #[test]
     fn fused_counters_match_checked_evaluation_at_each_boundary() {
         let edges = [i64::MIN, -17, -1, 0, 1, 42, i64::MAX];
@@ -243,14 +308,10 @@ mod tests {
                                 });
                             assert_eq!(result, expected);
                             let mut compact = [0, 0, cell];
-                            let packed =
-                                op.packed(&mut compact, &[2], acc, |_, key| key.checked_add(shift));
+                            let packed = op.packed(&mut compact, &[2], acc);
                             assert_eq!(packed, expected);
                             assert_eq!(compact, values);
-                            assert_eq!(
-                                op.packed(&mut compact[..2], &[2], acc, |_, _| Some(1)),
-                                None
-                            );
+                            assert_eq!(op.packed(&mut compact[..2], &[2], acc), None);
                             if result.is_some() {
                                 assert_eq!(values[2], row.cell);
                             }

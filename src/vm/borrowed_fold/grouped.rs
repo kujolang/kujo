@@ -37,17 +37,7 @@ impl Table<'_> {
                             if debug {
                                 eprintln!("VM: packed grouped indices");
                             }
-                            return match counter.weight {
-                                Weight::Constant(n) => {
-                                    counter.packed(values, keys, acc, |_, _| Some(n))
-                                }
-                                Weight::Key(offset) => {
-                                    counter.packed(values, keys, acc, |_, k| k.checked_add(offset))
-                                }
-                                Weight::Position(offset) => {
-                                    counter.packed(values, keys, acc, |i, _| i.checked_add(offset))
-                                }
-                            };
+                            return counter.packed(values, keys, acc);
                         }
                     }
                 }
