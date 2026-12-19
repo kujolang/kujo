@@ -37,3 +37,35 @@ print(result["bytes"] == len(result["pdf_bytes"]))
 KUJO
 "$cli" run "$d/assets.kujo" -- "$d/logo.png" tests/fixtures/pdf/Sansation-Regular.ttf > "$d/result"
 diff -u "$d/expected" "$d/result"
+# Keep the same native image alive across aliases. Check transformed copies,
+# saving, reopening, and sharing one module with a subsequent PDF request.
+cat > "$d/images.kujo" <<'KUJO'
+img := load_image(args()[0])
+alias_img := img
+large := img.resize(4, 3)
+changed := img.set_pixel(0, 0, 12, 34, 56, 255)
+print(alias_img.get_pixel(0, 0)[1] == 34)
+rotated := large.rotate(90)
+cut := rotated.crop(0, 0, 2, 3)
+gray := cut.to_grayscale()
+flipped := gray.flip("horizontal")
+smooth := flipped.blur(1.0)
+lighter := smooth.adjust_brightness(0.1)
+final_img := lighter.adjust_contrast(0.2)
+print(final_img.save(args()[1]))
+copy_img := load_image(args()[1])
+print(copy_img.height() == 3)
+receipt := pdf_render_html("<p>Image ready</p>", {}, {})
+print(receipt["ok"])
+KUJO
+for mode in vm interpreter; do
+    args=()
+    if [[ "$mode" == interpreter ]]; then args+=(--interpreter); fi
+    LD_DEBUG=files "$cli" run "$d/images.kujo" "${args[@]}" -- "$d/logo.png" "$d/$mode.png" > "$d/result" 2> "$d/load" || {
+        tail -60 "$d/load" >&2
+        exit 1
+    }
+    diff -u "$d/expected" "$d/result"
+    test "$(grep -c 'calling init: /proc/self/fd/' "$d/load")" = 1
+done
+cmp "$d/vm.png" "$d/interpreter.png"
