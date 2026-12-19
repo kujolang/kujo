@@ -6,6 +6,10 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Compile Linux Find basename checks once, avoid regex parsing for plain
+  anchored smart-case literals and reserve output space on first use.
+  See the [ordinary Linux results](docs/find/evidence/ordinary-runtime/round3/README.md).
+
 - Reuse Linux directory paths in Native Find and skip directory output
   callbacks when the requested file types exclude directories.
 

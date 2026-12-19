@@ -3206,3 +3206,12 @@ after a match. If the writer is busy, reserve for the existing second
 chunk. Keep the 64 and 128 KiB flush thresholds, untruncated long paths
 and the same output destinations. Check growth at both thresholds and
 compare the full combined build against aa6c9e1d.
+
+### Record processing qualification
+
+The [eight ordinary Linux trials](evidence/ordinary-runtime/round3/README.md)
+passed correctness and failed the strict speed gate. Retain depth-first
+traversal with compiled leaf checks, an isolated stop flag, literal
+smart-case detection, adjacent matcher code, shared strings and lazy
+output capacity. The final build won 312/336 against 310 for its paired
+control. Nineteen cold and five warm comparisons remain open.
