@@ -1,0 +1,42 @@
+name: "Kujo native search"
+version: "0.1.0"
+goal: "Ship a shared, local search engine through kujo grep, an opt-in rg executable, and std.search."
+background: "Kujo programs and command-line consumers need byte-oriented search without starting a helper process."
+scope: "Matcher and scan core, ignore-aware filesystem selection, CLI and standard library integration, differential verification, measured performance, distribution."
+non_goals:
+  - "Install over a system ripgrep executable."
+  - "Require network access, model calls, or telemetry for a search."
+  - "Publish or merge from the implementation workcell."
+relevant_systems:
+  - "Kujo compiler, VM, interpreter, standard library and release matrix"
+  - "Software Factory, RunLedger, Spec, Eval and ShipCheck"
+  - "ripgrep 16.0.0 differential oracle"
+likely_files:
+  - "src/search/"
+  - "src/interpreter/native_functions/search.rs"
+  - "modules/search.kujo"
+  - "src/bin/rg.rs"
+  - "tests/search_native_contracts.rs"
+acceptance_criteria:
+  - "Both executable entry points call the same matcher, scanner, walker and renderer."
+  - "VM and interpreter can stream results through std.search with filesystem capability enforcement."
+  - "Differential cases compare both executables to the pinned upstream process and preserve mismatches."
+  - "Performance reports check result equivalence before comparing warm-cache wall, CPU and peak RSS."
+  - "Distribution checks keep rg opt-in and separate from system paths."
+  - "A release claim requires passing compatibility, reliability, consumer and platform gates."
+risks:
+  - risk: "Output or ignore-rule differences break existing callers."
+    severity: "high"
+  - risk: "Long records, multiline input, dense spans and sorted traversal amplify memory."
+    severity: "high"
+  - risk: "Filesystem capabilities, context callbacks and task cancellation must hold in both runtimes."
+    severity: "high"
+dependencies:
+  - "Kujo runtime and existing Rust dependency lockfile."
+  - "Pinned upstream oracle only for compatibility and performance verification."
+review_expectations:
+  - "Independent matcher, traversal and API boundary review."
+  - "Versioned flag inventory and fixture evidence for known deviations."
+  - "Platform reports distinguish local execution from CI targets."
+priority: "high"
+tags: ["search", "stdlib", "cli", "performance"]

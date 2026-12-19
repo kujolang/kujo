@@ -1,0 +1,2 @@
+fixture
+native_search_receipt

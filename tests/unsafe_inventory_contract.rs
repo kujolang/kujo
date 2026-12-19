@@ -167,8 +167,8 @@ fn unsafe_inventory_enforces_current_executable_budget() {
     // destruction remains unchanged. Candidate platform acceptance is pending.
     // Preserve exact total and module counts so new FFI requires explicit review.
     assert_eq!(
-        executable_count, 275,
-        "executable unsafe budget changed: expected 275, got {executable_count}"
+        executable_count, 283,
+        "executable unsafe budget changed: expected 283, got {executable_count}"
     );
 
     let csv = fs::read_to_string(&output_csv).expect("unsafe inventory csv should exist");
@@ -204,6 +204,12 @@ fn unsafe_inventory_enforces_current_executable_budget() {
         .count();
     assert_eq!(confined_write_count, 6, "review any new confined-write FFI site");
     for (path, expected) in [
+        // Search uses Windows platform calls, initialized spool copies,
+        // feature-checked SIMD loads and opt-in queued Linux reads.
+        ("src/search/command.rs", 3),
+        ("src/search/presentation.rs", 1),
+        ("src/search/probe.rs", 3),
+        ("src/search/worker_eof.rs", 1),
         ("src/process_lifetime.rs", 4),
         ("src/interpreter/native_functions/process_job_windows.rs", 12),
         ("tests/process_lifetime_contracts.rs", 4),

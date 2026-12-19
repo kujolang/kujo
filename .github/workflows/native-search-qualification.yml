@@ -1,0 +1,313 @@
+name: native-search-qualification
+
+on:
+  workflow_dispatch:
+    inputs:
+      eof_experiment:
+        description: Profile experimental Linux EOF batching
+        type: boolean
+        default: false
+      worker_eof:
+        description: Verify and benchmark worker-owned Linux EOF batching
+        type: boolean
+        default: false
+  push:
+    branches: [codex/native-search]
+    paths:
+      - '.github/workflows/native-search-qualification.yml'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'modules/search.kujo'
+      - 'scripts/native_search_verify.py'
+      - 'scripts/native_search_profile.py'
+      - 'scripts/native_search_scores.py'
+      - 'scripts/native_search_eof_*'
+      - 'scripts/native_search_worker_eof.py'
+      - 'src/bin/rg.rs'
+      - 'src/interpreter/native_functions/search.rs'
+      - 'src/main.rs'
+      - 'src/path_security.rs'
+      - 'src/search/**'
+      - 'vendor/globset-*/**'
+      - 'vendor/ignore-*/**'
+      - 'vendor/walkdir-*/**'
+      - 'tests/search_*_contracts.rs'
+  pull_request:
+    paths:
+      - '.github/workflows/native-search-qualification.yml'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'modules/search.kujo'
+      - 'scripts/native_search_verify.py'
+      - 'scripts/native_search_profile.py'
+      - 'scripts/native_search_scores.py'
+      - 'scripts/native_search_eof_*'
+      - 'scripts/native_search_worker_eof.py'
+      - 'src/bin/rg.rs'
+      - 'src/interpreter/native_functions/search.rs'
+      - 'src/main.rs'
+      - 'src/path_security.rs'
+      - 'src/search/**'
+      - 'vendor/globset-*/**'
+      - 'vendor/ignore-*/**'
+      - 'vendor/walkdir-*/**'
+      - 'tests/search_*_contracts.rs'
+
+permissions:
+  contents: read
+
+jobs:
+  differential:
+    name: Differential search (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-22.04, platform: linux-x64}
+          - {os: ubuntu-24.04-arm, platform: linux-arm64}
+          - {os: macos-15-intel, platform: macos-x64}
+          - {os: macos-15, platform: macos-arm64}
+          - {os: windows-latest, platform: windows-x64}
+    env:
+      ORACLE_REV: 669cb4c755db20b26c3af3d923c042ae224c7496
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      PCRE2_SYS_STATIC: '1'
+      SEARCH_WORKER_EOF: ${{ matrix.platform == 'linux-x64' && github.event_name == 'workflow_dispatch' && inputs.worker_eof && '1' || '0' }}
+    steps:
+      - name: Check out Kujo
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+
+      - name: Set up the qualification toolchain
+        run: rustup toolchain install 1.96.0 --profile minimal
+
+      - name: Build Kujo search entry points
+        if: env.SEARCH_WORKER_EOF != '1'
+        run: cargo +1.96.0 build --locked --features search-rg,search-pcre2 --bin kujo --bin rg
+
+      - name: Build Kujo search entry points with worker EOF batching
+        if: env.SEARCH_WORKER_EOF == '1'
+        run: cargo +1.96.0 build --locked --features search-rg,search-pcre2,search-worker-eof --bin kujo --bin rg
+
+      - name: Verify command and native API contracts
+        run: cargo +1.96.0 test --locked --features search-rg,search-pcre2 --test search_cli_contracts --test search_native_contracts
+
+      - name: Verify the scalar listing reader against append and BOM fixtures
+        if: matrix.platform == 'linux-x64'
+        run: cargo +1.96.0 test --locked --features search-rg,search-pcre2 --lib sequential_listing_reads_growth_and_decodes_from_start
+
+      - name: Verify the spool copy and spill boundary
+        if: matrix.platform == 'linux-x64'
+        run: cargo +1.96.0 test --locked --features search-rg,search-pcre2 --lib spool_record_copies_match_across_widths_and_spill_boundary
+
+      - name: Check record boundaries, literal counts and Linux traversal
+        if: matrix.platform == 'linux-x64'
+        run: |
+          cargo +1.96.0 test --locked --features search-rg,search-pcre2 --lib -- \
+            record_parts_preserve_stdout larger_stdout_buffer repeated_records_preserve literal_run_hints block_count_matches nul_or_anchor_matches_ordered_byte_search system_decoder_respects_custom_path_entries reused_cli_buffers reused_directory_buffers sparse_directory_scans ignore_buffer_boundaries wildcard_starts parallel_wake_ fused_count_ raw_walk:: buffered_and_streaming_roots streaming_root_preserves \
+            ordered_pattern_sources pattern_files_preserve shared_prefix_ verified_text_requires prefetched_file_preserves bounded_native_gzip reusable_native_zstd literal_existence_
+
+      - name: Verify an append between staging and EOF dispatch
+        if: env.SEARCH_WORKER_EOF == '1'
+        run: cargo +1.96.0 test --locked --features search-rg,search-pcre2,search-worker-eof --lib append_after_staging_replaces_tentative_unterminated_match
+
+      - name: Check packed file type definitions
+        if: matrix.platform == 'linux-x64'
+        shell: bash
+        run: |
+          rustc +1.96.0 --edition 2024 --test vendor/ignore-0.4.35/src/default_types.rs -o "$RUNNER_TEMP/type-check"
+          "$RUNNER_TEMP/type-check"
+
+      - name: Build the pinned ripgrep oracle
+        shell: bash
+        run: |
+          oracle="$RUNNER_TEMP/ripgrep-oracle"
+          git init --quiet "$oracle"
+          for delay in 0 5 15 30; do
+            sleep "$delay"
+            if git -C "$oracle" fetch --quiet --depth 1 https://github.com/BurntSushi/ripgrep.git "$ORACLE_REV"; then
+              break
+            fi
+            if [[ "$delay" == 30 ]]; then exit 1; fi
+          done
+          git -C "$oracle" checkout --quiet --detach FETCH_HEAD
+          test "$(git -C "$oracle" rev-parse HEAD)" = "$ORACLE_REV"
+          cargo +1.96.0 build --locked --release --features pcre2 \
+            --manifest-path "$oracle/Cargo.toml" --target-dir "$oracle/target"
+
+      - name: Compare both entry points against ripgrep
+        shell: bash
+        run: |
+          suffix=''
+          python=python3
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            suffix=.exe
+            python=python
+          fi
+          extra=()
+          if [[ "$SEARCH_WORKER_EOF" == 1 ]]; then extra+=(--worker-eof); fi
+          "$python" scripts/native_search_verify.py differential "${extra[@]}" \
+            --upstream "$RUNNER_TEMP/ripgrep-oracle/target/release/rg$suffix" \
+            --kujo "target/debug/kujo$suffix" --kujo-rg "target/debug/rg$suffix" \
+            --candidate-profile 'Rust 1.96.0; Kujo locked dev without debuginfo, search-rg and search-pcre2; ripgrep locked release with pcre2' \
+            --report target/native-search-differential.json
+
+      - name: Benchmark both optimized entry points on the same runner
+        shell: bash
+        if: matrix.platform == 'linux-x64'
+        run: |
+          baseline=0976621ee704fd8a1711dc78a5bc592858a6efdd
+          before="$RUNNER_TEMP/kujo-search-before"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/kujo-search-release"
+          for delay in 0 5 15 30; do
+            sleep "$delay"
+            if git fetch --no-tags --depth 1 origin "$baseline"; then
+              break
+            fi
+            if [[ "$delay" == 30 ]]; then exit 1; fi
+          done
+          git worktree add --detach "$before" "$baseline"
+          test "$(git -C "$before" rev-parse HEAD)" = "$baseline"
+          features=runtime-network,search-rg,search-pcre2
+          cargo +1.96.0 build --manifest-path "$before/Cargo.toml" --locked --release \
+            --target-dir "$RUNNER_TEMP/kujo-before-target" \
+            --no-default-features --features "$features" --bin kujo --bin rg
+          before_rg="$RUNNER_TEMP/kujo-before-target/release/rg"
+          before_kujo="$RUNNER_TEMP/kujo-before-target/release/kujo"
+          extra=()
+          if [[ "$SEARCH_WORKER_EOF" == 1 ]]; then
+            features+=,search-worker-eof
+            extra+=(--worker-eof)
+          fi
+          cargo +1.96.0 build --locked --release --no-default-features \
+            --features "$features" --bin kujo --bin rg
+          sha256sum "$before_kujo" "$before_rg" "$CARGO_TARGET_DIR/release/"{kujo,rg}
+          for binary in "$before_rg" "$CARGO_TARGET_DIR/release/rg"; do
+            readelf -Wr "$binary" | awk -v file="$binary" '$3 == "R_X86_64_RELATIVE" { n++ } END { print file, n+0 }'
+          done > target/native-search-relocations.txt
+          bgrep="$RUNNER_TEMP/bgrep-0.1.7"
+          mkdir "$bgrep"
+          curl --fail --silent --show-error --location --retry 3 --max-time 90 \
+            --output "$bgrep/release.tar.gz" \
+            https://blood-lang.org/releases/bgrep/v0.1.7/bgrep-0.1.7-linux-x86_64.tar.gz
+          printf '%s  %s\n' '586cddd2dbc54117ced66a79bc00991a5af8ebf37966ae2d01c52ecd222769fe' \
+            "$bgrep/release.tar.gz" | sha256sum --check
+          tar -xzf "$bgrep/release.tar.gz" -C "$bgrep" bgrep
+          printf 'gzip helper: %s\nzstd helper: %s\n' "$(command -v gzip)" "$(command -v zstd)"
+          # Retain every run. The original report remains the primary score.
+          reports=(target/native-search-benchmark.json)
+          if [[ "$SEARCH_WORKER_EOF" == 0 ]]; then
+            reports+=(target/native-search-repeat-{2,3}.json)
+          fi
+          run_benchmark() {
+            local report=$1
+            shift
+            python3 scripts/native_search_verify.py benchmark "${extra[@]}" "$@" \
+              --upstream "$RUNNER_TEMP/ripgrep-oracle/target/release/rg" \
+              --kujo "$CARGO_TARGET_DIR/release/kujo" --kujo-rg "$CARGO_TARGET_DIR/release/rg" \
+              --before-kujo "$before_kujo" --before-rg "$before_rg" \
+              --rgrep "$(command -v grep)" --bgrep "$bgrep/bgrep" --repeat 11 --warmup 2 \
+              --candidate-profile "Rust 1.96.0 locked release with $features, baseline $baseline" \
+              --report "$report"
+          }
+          seed=20261211
+          for report in "${reports[@]}"; do
+            run_benchmark "$report" --fresh-output --order-seed "$seed"
+            seed=$((seed + 1))
+          done
+          if [[ "$SEARCH_WORKER_EOF" == 0 ]]; then
+            python3 scripts/native_search_scores.py "${reports[@]}" >> "$GITHUB_STEP_SUMMARY"
+            # Retain the historical shared-file benchmark as a separate control.
+            run_benchmark target/native-search-legacy.json
+          fi
+
+      - name: Compare the general Linux walker with default directory traversal
+        if: matrix.platform == 'linux-x64' && env.SEARCH_WORKER_EOF == '0'
+        shell: bash
+        run: |
+          release="$RUNNER_TEMP/kujo-search-release/release"
+          oracle="$RUNNER_TEMP/ripgrep-oracle/target/release/rg"
+          python3 scripts/native_search_verify.py differential --standard-walk \
+            --upstream "$oracle" --kujo "$release/kujo" --kujo-rg "$release/rg" \
+            --candidate-profile 'Rust 1.96.0 Linux general traversal' \
+            --report target/search-raw-walk/differential.json
+          python3 scripts/native_search_verify.py benchmark --standard-walk \
+            --upstream "$oracle" --kujo "$release/kujo" --kujo-rg "$release/rg" \
+            --before-kujo "$release/kujo" --before-rg "$release/rg" \
+            --rgrep "$(command -v grep)" --bgrep "$RUNNER_TEMP/bgrep-0.1.7/bgrep" \
+            --repeat 11 --warmup 2 \
+            --candidate-profile 'Rust 1.96.0 Linux general traversal versus same binary' \
+            --report target/search-raw-walk/benchmark.json
+
+      - name: Profile the repository search gap after timing
+        if: matrix.platform == 'linux-x64'
+        shell: bash
+        run: |
+          if ! command -v strace >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y strace
+          fi
+          export LC_ALL=C
+          unset RIPGREP_CONFIG_PATH
+          bgrep="$RUNNER_TEMP/bgrep-0.1.7/bgrep"
+          mkdir -p target/search-profile/{prior,current}
+          python3 scripts/native_search_profile.py \
+            "$RUNNER_TEMP/kujo-before-target/release/rg" "$bgrep" target/search-profile/prior
+          python3 scripts/native_search_profile.py \
+            "$RUNNER_TEMP/kujo-search-release/release/rg" "$bgrep" target/search-profile/current \
+            "$RUNNER_TEMP/kujo-before-target/release/rg"
+
+      - name: Profile worker-owned EOF batching and verify append
+        if: env.SEARCH_WORKER_EOF == '1'
+        shell: bash
+        run: |
+          hook="$RUNNER_TEMP/kujo-eof-grow.so"
+          cc -O2 -Wall -Wextra -Werror -shared -fPIC scripts/native_search_eof_grow.c -o "$hook" -ldl
+          python3 scripts/native_search_worker_eof.py \
+            "$RUNNER_TEMP/kujo-search-release/release/rg" \
+            "$RUNNER_TEMP/kujo-search-release/release/kujo" \
+            "$RUNNER_TEMP/bgrep-0.1.7/bgrep" \
+            "$RUNNER_TEMP/ripgrep-oracle/target/release/rg" "$hook" target/search-worker-eof
+
+      - name: Compare batched EOF reads with the ordinary reader
+        if: matrix.platform == 'linux-x64' && github.event_name == 'workflow_dispatch' && inputs.eof_experiment
+        shell: bash
+        run: |
+          if ! pkg-config --exists liburing; then
+            sudo apt-get update -qq
+            sudo apt-get install -y liburing-dev
+          fi
+          experiment="$RUNNER_TEMP/kujo-eof-experiment"
+          mkdir -p "$experiment"
+          cc -O2 -Wall -Wextra -Werror -fPIC -shared scripts/native_search_eof_probe.c \
+            -o "$experiment/probe.so" -luring -ldl -pthread
+          cc -O2 -Wall -Wextra -Werror scripts/native_search_eof_append.c \
+            -o "$experiment/append-test"
+          python3 scripts/native_search_eof_profile.py \
+            "$RUNNER_TEMP/kujo-search-release/release/rg" \
+            "$RUNNER_TEMP/kujo-search-release/release/kujo" \
+            "$RUNNER_TEMP/ripgrep-oracle/target/release/rg" \
+            "$RUNNER_TEMP/bgrep-0.1.7/bgrep" "$(command -v grep)" \
+            "$experiment/probe.so" "$experiment/append-test" target/search-eof-profile
+
+      - name: Preserve differential evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-search-${{ matrix.platform }}
+          path: |
+            target/native-search-differential.json
+            target/native-search-benchmark.json
+            target/native-search-repeat-*.json
+            target/native-search-legacy.json
+            target/native-search-relocations.txt
+            target/search-profile/
+            target/search-raw-walk/
+            target/search-eof-profile/
+            target/search-worker-eof/
+          if-no-files-found: ignore
+          retention-days: 7

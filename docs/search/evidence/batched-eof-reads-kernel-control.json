@@ -1,0 +1,942 @@
+{
+  "append": {
+    "ring_error": 0,
+    "groups": 3,
+    "largest_group": 1,
+    "queued_reads": 3,
+    "zero_results": 1,
+    "submit_calls": 3
+  },
+  "kernel": {
+    "file_count": 159,
+    "checksum": 508799128,
+    "warmups": 5,
+    "repetitions": 51,
+    "samples": {
+      "0": [
+        {
+          "wall_ns": 237749,
+          "operations_wall_ns": 229113,
+          "cpu_ns": 231335,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 313226,
+          "operations_wall_ns": 304062,
+          "cpu_ns": 306026,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 1412786,
+          "operations_wall_ns": 1392920,
+          "cpu_ns": 1394132,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 245112,
+          "operations_wall_ns": 233630,
+          "cpu_ns": 236541,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 236302,
+          "operations_wall_ns": 228746,
+          "cpu_ns": 230578,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 245478,
+          "operations_wall_ns": 236021,
+          "cpu_ns": 239164,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 394642,
+          "operations_wall_ns": 382236,
+          "cpu_ns": 386152,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 240141,
+          "operations_wall_ns": 231941,
+          "cpu_ns": 234606,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 223149,
+          "operations_wall_ns": 214008,
+          "cpu_ns": 217379,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 249498,
+          "operations_wall_ns": 238734,
+          "cpu_ns": 240748,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 392219,
+          "operations_wall_ns": 383409,
+          "cpu_ns": 384657,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 334465,
+          "operations_wall_ns": 319233,
+          "cpu_ns": 324052,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 198027,
+          "operations_wall_ns": 191330,
+          "cpu_ns": 192562,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 303715,
+          "operations_wall_ns": 291214,
+          "cpu_ns": 294485,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 515007,
+          "operations_wall_ns": 501629,
+          "cpu_ns": 503665,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 354938,
+          "operations_wall_ns": 327162,
+          "cpu_ns": 330886,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 370225,
+          "operations_wall_ns": 360140,
+          "cpu_ns": 362658,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 330492,
+          "operations_wall_ns": 319612,
+          "cpu_ns": 322245,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 175323,
+          "operations_wall_ns": 170180,
+          "cpu_ns": 171021,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 218627,
+          "operations_wall_ns": 210315,
+          "cpu_ns": 212588,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 253657,
+          "operations_wall_ns": 244475,
+          "cpu_ns": 246628,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 423157,
+          "operations_wall_ns": 413821,
+          "cpu_ns": 415227,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 346757,
+          "operations_wall_ns": 335010,
+          "cpu_ns": 337436,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 182620,
+          "operations_wall_ns": 176657,
+          "cpu_ns": 177834,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 183605,
+          "operations_wall_ns": 178103,
+          "cpu_ns": 179040,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 224390,
+          "operations_wall_ns": 217864,
+          "cpu_ns": 219090,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 214310,
+          "operations_wall_ns": 207103,
+          "cpu_ns": 207872,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 571264,
+          "operations_wall_ns": 559823,
+          "cpu_ns": 561736,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 234737,
+          "operations_wall_ns": 225949,
+          "cpu_ns": 228003,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 277702,
+          "operations_wall_ns": 269388,
+          "cpu_ns": 270895,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 189885,
+          "operations_wall_ns": 182875,
+          "cpu_ns": 184427,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 291094,
+          "operations_wall_ns": 281725,
+          "cpu_ns": 283907,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 367644,
+          "operations_wall_ns": 356427,
+          "cpu_ns": 359128,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 1411716,
+          "operations_wall_ns": 1396519,
+          "cpu_ns": 1394990,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 288306,
+          "operations_wall_ns": 279597,
+          "cpu_ns": 281477,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 252038,
+          "operations_wall_ns": 242807,
+          "cpu_ns": 244667,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 188506,
+          "operations_wall_ns": 179875,
+          "cpu_ns": 181125,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 214954,
+          "operations_wall_ns": 207770,
+          "cpu_ns": 208965,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 237483,
+          "operations_wall_ns": 229730,
+          "cpu_ns": 231682,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 435630,
+          "operations_wall_ns": 424341,
+          "cpu_ns": 426644,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 1895698,
+          "operations_wall_ns": 1880596,
+          "cpu_ns": 1875685,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 251008,
+          "operations_wall_ns": 239506,
+          "cpu_ns": 242275,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 337253,
+          "operations_wall_ns": 324053,
+          "cpu_ns": 328460,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 208184,
+          "operations_wall_ns": 201308,
+          "cpu_ns": 202415,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 289113,
+          "operations_wall_ns": 279210,
+          "cpu_ns": 281793,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 190381,
+          "operations_wall_ns": 184153,
+          "cpu_ns": 185148,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 201525,
+          "operations_wall_ns": 195339,
+          "cpu_ns": 196394,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 180159,
+          "operations_wall_ns": 174828,
+          "cpu_ns": 175698,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 206817,
+          "operations_wall_ns": 199080,
+          "cpu_ns": 201006,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 206678,
+          "operations_wall_ns": 199728,
+          "cpu_ns": 201804,
+          "submit_calls": 0
+        },
+        {
+          "wall_ns": 228845,
+          "operations_wall_ns": 219072,
+          "cpu_ns": 221986,
+          "submit_calls": 0
+        }
+      ],
+      "4": [
+        {
+          "wall_ns": 8999379,
+          "operations_wall_ns": 8779432,
+          "cpu_ns": 6966786,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 30927623,
+          "operations_wall_ns": 30658503,
+          "cpu_ns": 10415207,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 13810895,
+          "operations_wall_ns": 13573202,
+          "cpu_ns": 6654381,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 21111916,
+          "operations_wall_ns": 20841723,
+          "cpu_ns": 4334158,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 13376251,
+          "operations_wall_ns": 13157535,
+          "cpu_ns": 6701796,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 10287824,
+          "operations_wall_ns": 10050267,
+          "cpu_ns": 6796792,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 9019203,
+          "operations_wall_ns": 8770109,
+          "cpu_ns": 5894863,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 16273783,
+          "operations_wall_ns": 15987393,
+          "cpu_ns": 9818455,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 11819778,
+          "operations_wall_ns": 11475215,
+          "cpu_ns": 10219624,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 20329455,
+          "operations_wall_ns": 19886698,
+          "cpu_ns": 12023772,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 15083284,
+          "operations_wall_ns": 14736612,
+          "cpu_ns": 9548276,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 14775310,
+          "operations_wall_ns": 14467935,
+          "cpu_ns": 7537320,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 9963612,
+          "operations_wall_ns": 9757653,
+          "cpu_ns": 6849948,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 22064103,
+          "operations_wall_ns": 21283722,
+          "cpu_ns": 30634614,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 9389157,
+          "operations_wall_ns": 8973915,
+          "cpu_ns": 7473961,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 25674071,
+          "operations_wall_ns": 25443152,
+          "cpu_ns": 7405179,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 41099578,
+          "operations_wall_ns": 40676575,
+          "cpu_ns": 8762812,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 9248639,
+          "operations_wall_ns": 9028743,
+          "cpu_ns": 6543011,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 9553502,
+          "operations_wall_ns": 9313728,
+          "cpu_ns": 7255525,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 9653624,
+          "operations_wall_ns": 9324970,
+          "cpu_ns": 6501056,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 14241798,
+          "operations_wall_ns": 13981604,
+          "cpu_ns": 8322658,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 8954802,
+          "operations_wall_ns": 8636779,
+          "cpu_ns": 6295000,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 11966811,
+          "operations_wall_ns": 11746563,
+          "cpu_ns": 6737423,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 8890559,
+          "operations_wall_ns": 8629067,
+          "cpu_ns": 6031881,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 9724716,
+          "operations_wall_ns": 9545755,
+          "cpu_ns": 6658801,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 9277892,
+          "operations_wall_ns": 8977320,
+          "cpu_ns": 7076666,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 7995033,
+          "operations_wall_ns": 7576555,
+          "cpu_ns": 6219618,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 10277880,
+          "operations_wall_ns": 10074137,
+          "cpu_ns": 6780682,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 18302701,
+          "operations_wall_ns": 18036671,
+          "cpu_ns": 8303105,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 27079946,
+          "operations_wall_ns": 26812730,
+          "cpu_ns": 10527304,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 9151214,
+          "operations_wall_ns": 8959231,
+          "cpu_ns": 6722485,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 9618756,
+          "operations_wall_ns": 9380263,
+          "cpu_ns": 6730869,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 16143933,
+          "operations_wall_ns": 15915279,
+          "cpu_ns": 9938120,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 8822905,
+          "operations_wall_ns": 8226470,
+          "cpu_ns": 6591639,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 11866270,
+          "operations_wall_ns": 11621347,
+          "cpu_ns": 8099645,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 2243487,
+          "operations_wall_ns": 1733501,
+          "cpu_ns": 1745988,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 10635236,
+          "operations_wall_ns": 10385238,
+          "cpu_ns": 7696647,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 9976900,
+          "operations_wall_ns": 9745090,
+          "cpu_ns": 7095375,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 12648898,
+          "operations_wall_ns": 12364736,
+          "cpu_ns": 7333384,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 10303634,
+          "operations_wall_ns": 10058623,
+          "cpu_ns": 7683191,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 10610181,
+          "operations_wall_ns": 10400430,
+          "cpu_ns": 7708701,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 10075222,
+          "operations_wall_ns": 9870594,
+          "cpu_ns": 7259789,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 8029710,
+          "operations_wall_ns": 7842840,
+          "cpu_ns": 5866836,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 9092727,
+          "operations_wall_ns": 8902173,
+          "cpu_ns": 6374814,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 11972894,
+          "operations_wall_ns": 11765502,
+          "cpu_ns": 8102620,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 9941020,
+          "operations_wall_ns": 9629536,
+          "cpu_ns": 7188197,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 10878384,
+          "operations_wall_ns": 10670556,
+          "cpu_ns": 6934141,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 8541905,
+          "operations_wall_ns": 8348110,
+          "cpu_ns": 6174482,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 10264881,
+          "operations_wall_ns": 9546927,
+          "cpu_ns": 6883989,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 10512436,
+          "operations_wall_ns": 10225382,
+          "cpu_ns": 7584409,
+          "submit_calls": 40
+        },
+        {
+          "wall_ns": 10540700,
+          "operations_wall_ns": 10240401,
+          "cpu_ns": 6691836,
+          "submit_calls": 40
+        }
+      ],
+      "16": [
+        {
+          "wall_ns": 592721,
+          "operations_wall_ns": 431187,
+          "cpu_ns": 583607,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 11990208,
+          "operations_wall_ns": 11751736,
+          "cpu_ns": 3140277,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 586976,
+          "operations_wall_ns": 436691,
+          "cpu_ns": 578713,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 17386035,
+          "operations_wall_ns": 17161894,
+          "cpu_ns": 3714447,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 3691626,
+          "operations_wall_ns": 3461695,
+          "cpu_ns": 2939616,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 803218,
+          "operations_wall_ns": 590758,
+          "cpu_ns": 792844,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 10886487,
+          "operations_wall_ns": 6475498,
+          "cpu_ns": 8076380,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 3836106,
+          "operations_wall_ns": 3642784,
+          "cpu_ns": 2216163,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 2527155,
+          "operations_wall_ns": 2266279,
+          "cpu_ns": 2403847,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 2801679,
+          "operations_wall_ns": 2550512,
+          "cpu_ns": 2589652,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 2654657,
+          "operations_wall_ns": 2366841,
+          "cpu_ns": 2526951,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 2874225,
+          "operations_wall_ns": 2669074,
+          "cpu_ns": 2037821,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 3917748,
+          "operations_wall_ns": 3561858,
+          "cpu_ns": 3450522,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 3549602,
+          "operations_wall_ns": 3160179,
+          "cpu_ns": 3458043,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 1139877,
+          "operations_wall_ns": 704179,
+          "cpu_ns": 1125891,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 3349195,
+          "operations_wall_ns": 3053343,
+          "cpu_ns": 3028233,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 2489248,
+          "operations_wall_ns": 2201668,
+          "cpu_ns": 2309762,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 8144679,
+          "operations_wall_ns": 7928934,
+          "cpu_ns": 7381917,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 6015781,
+          "operations_wall_ns": 5728567,
+          "cpu_ns": 4078949,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 3126046,
+          "operations_wall_ns": 2870216,
+          "cpu_ns": 2629971,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 8669835,
+          "operations_wall_ns": 8266128,
+          "cpu_ns": 3970181,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 5267280,
+          "operations_wall_ns": 5038381,
+          "cpu_ns": 2082480,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 3921807,
+          "operations_wall_ns": 3627354,
+          "cpu_ns": 2427250,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 2824846,
+          "operations_wall_ns": 2332072,
+          "cpu_ns": 2527962,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 3332471,
+          "operations_wall_ns": 3077316,
+          "cpu_ns": 3700280,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 3267330,
+          "operations_wall_ns": 3019571,
+          "cpu_ns": 2760973,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 3213100,
+          "operations_wall_ns": 2606622,
+          "cpu_ns": 2954821,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 2859051,
+          "operations_wall_ns": 2682333,
+          "cpu_ns": 2701250,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 3576282,
+          "operations_wall_ns": 3345217,
+          "cpu_ns": 3337684,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 3811244,
+          "operations_wall_ns": 3509935,
+          "cpu_ns": 3390614,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 2119438,
+          "operations_wall_ns": 1935586,
+          "cpu_ns": 1836992,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 2430113,
+          "operations_wall_ns": 2237389,
+          "cpu_ns": 2090425,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 3630925,
+          "operations_wall_ns": 3434214,
+          "cpu_ns": 2796161,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 2861493,
+          "operations_wall_ns": 2618380,
+          "cpu_ns": 2197931,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 4823385,
+          "operations_wall_ns": 4623014,
+          "cpu_ns": 2709320,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 2458593,
+          "operations_wall_ns": 2243268,
+          "cpu_ns": 2378873,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 2627808,
+          "operations_wall_ns": 2366119,
+          "cpu_ns": 2571566,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 3013271,
+          "operations_wall_ns": 2822202,
+          "cpu_ns": 2653344,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 3064915,
+          "operations_wall_ns": 2828874,
+          "cpu_ns": 2814504,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 3454838,
+          "operations_wall_ns": 3227844,
+          "cpu_ns": 3162752,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 2654285,
+          "operations_wall_ns": 2401560,
+          "cpu_ns": 2491433,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 2711067,
+          "operations_wall_ns": 2506135,
+          "cpu_ns": 1976149,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 5026490,
+          "operations_wall_ns": 4714574,
+          "cpu_ns": 3485538,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 2911003,
+          "operations_wall_ns": 2721153,
+          "cpu_ns": 2363490,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 3115683,
+          "operations_wall_ns": 2746384,
+          "cpu_ns": 2342115,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 3956027,
+          "operations_wall_ns": 3714334,
+          "cpu_ns": 3164971,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 2662941,
+          "operations_wall_ns": 2523158,
+          "cpu_ns": 1924576,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 3162878,
+          "operations_wall_ns": 2906753,
+          "cpu_ns": 2906638,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 2014413,
+          "operations_wall_ns": 1840588,
+          "cpu_ns": 1801964,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 2842471,
+          "operations_wall_ns": 2536998,
+          "cpu_ns": 1931871,
+          "submit_calls": 10
+        },
+        {
+          "wall_ns": 2186845,
+          "operations_wall_ns": 1946930,
+          "cpu_ns": 2087987,
+          "submit_calls": 10
+        }
+      ]
+    }
+  }
+}

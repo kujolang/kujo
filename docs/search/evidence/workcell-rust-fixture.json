@@ -1,0 +1,106 @@
+{
+  "schema": "kujo.factory.cli-runtime-evaluation/v1",
+  "profile": "rust-cli",
+  "version": "1.100.0",
+  "sourceHash": "082db4f91798a2cc43aff17f05139f8179d9955283e9b4c2e497edfa8b16351f",
+  "casesFileSha256": "a4dd8123b781022c221e0d378a75afb8ca627c59ea8ea6ec974ae0be4c23f0df",
+  "sourceLockSha256": "de693fdd2945f9b9fdf968ada03c72d1d8ea99b1845ab24dad968ea14d8776e9",
+  "workcellSource": {
+    "commit": "144ab49da88a17fd0d786d01d98030d7ec7798cb",
+    "expectedCommit": "144ab49da88a17fd0d786d01d98030d7ec7798cb",
+    "clean": true,
+    "trackedFiles": 270,
+    "trackedBytes": 1820045,
+    "trackedInventorySha256": "8d3fce926a99fdab023288284d7d9fe22cab7c3b6644825a0392529fa9ff8175",
+    "scope": "Pinned tracked Git blob bytes and executable modes; ignored files and generated caches are not authenticated"
+  },
+  "qualification": "qualified-cli-fixtures-linux-amd64",
+  "casesHash": "2a609dc73d0058f4397b30bacc3fc5ff75bd43972c9c3e29d212dc7fba74d80e",
+  "ok": true,
+  "results": [
+    {
+      "index": 0,
+      "ok": true,
+      "expected": {
+        "args": [
+          "TODO line",
+          "foo",
+          "another TODO"
+        ],
+        "stdout": "2\n",
+        "exitCode": 0
+      },
+      "commands": {
+        "version": [
+          "/usr/local/cargo/bin/rustc",
+          "--version"
+        ],
+        "build": [
+          "/usr/local/cargo/bin/rustc",
+          "--edition=2024",
+          "/tmp/factory-source/source/main.rs",
+          "-o",
+          "/tmp/factory-data/program"
+        ],
+        "execute": [
+          "/workspace/compiled-input/.factory-executable/program",
+          "TODO line",
+          "foo",
+          "another TODO"
+        ],
+        "executionBoundary": "docker exec as uid/gid 65534 in the recorded Workcell lease; no host candidate execution"
+      },
+      "toolVersion": {
+        "code": 0,
+        "out": "rustc 1.100.0 (0ef1bc386 2026-11-09)\n",
+        "err": "",
+        "reason": "",
+        "durationMs": 85
+      },
+      "build": {
+        "code": 0,
+        "out": "",
+        "err": "",
+        "reason": "",
+        "durationMs": 193
+      },
+      "staged": {
+        "schema": "kujo.factory.compiled-export/v1",
+        "architecture": "x64",
+        "bytes": 4537816,
+        "sha256": "eb05afff9aea3193401831f1eda43edf918637348d15a52c5c8df51c80504281"
+      },
+      "observed": {
+        "code": 0,
+        "out": "2\n",
+        "err": "",
+        "reason": "",
+        "durationMs": 100
+      },
+      "imageId": "sha256:e53cfae50d0430337eaecd02e188a9d9220d604af38360003ba9fd4ddd7e88bc",
+      "executionImageId": "sha256:e53cfae50d0430337eaecd02e188a9d9220d604af38360003ba9fd4ddd7e88bc",
+      "workcellRecords": {
+        "preflight.json": "0008cde0341a230085fd80f1a92210e83e3ff650fb000faadfef9735f846bb62",
+        "definition.json": "534a4a7131afef08b663b6a9a43797432a475497c6f951c0e4de523b186476d5",
+        "execution-profile.json": "d3a42c3d0f741f9520e651876115011b4285b366643d176784a332b161f69ac0",
+        "effective.json": "9b71510bb9e4a66c7d35f36309a215debf6875159556072da9bd527604a8c757",
+        "cleanup.json": "76fca77e553545f603b7272ba64d64b5dd7d99a3aedb978b46b57a1cf41c8487",
+        "compiled-export-command.json": "4e01ce394e83bf7d9f6b32a6381232f19e13e7e86c133f3a51dfec5ab406446a",
+        "compiled-artifact.json": "489a38dce8c142e201a0b1bbe85b45ea0ff83deee3e8d6936535f34b81f13ab9"
+      },
+      "executionRecords": {
+        "preflight.json": "0008cde0341a230085fd80f1a92210e83e3ff650fb000faadfef9735f846bb62",
+        "definition.json": "41a18edaa8f01f5bbdb5829569ef8829e963246b6a43dff808b72aaed1687928",
+        "execution-profile.json": "46c4b7cf58f60e4866f9737f1fac1d7538a330147f6850ed6142b81432ec219b",
+        "effective.json": "d88d32fbb26097b86bfa37a9dc3460812afdd9418b15fd264d9cd33802ea47b1",
+        "container.json": "3932d67ad819cf6832d6a68c4a1c03426ef5ba25d4ddcb95de8a192812dcb5ee",
+        "compiled-artifact.json": "489a38dce8c142e201a0b1bbe85b45ea0ff83deee3e8d6936535f34b81f13ab9",
+        "cleanup.json": "80599583cd6e0dddb013f583c4bb52271f6e5df55cf381bedba2261db064b15d"
+      },
+      "executionEvidence": "case-0-execute",
+      "evidence": "case-0"
+    }
+  ],
+  "scope": "CLI standard-library cases only; no application/framework qualification",
+  "deploymentAuthorized": false
+}

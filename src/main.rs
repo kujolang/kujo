@@ -49,6 +49,7 @@ mod process_lifetime;
 mod repl;
 mod reserved_names;
 mod runtime_limits;
+pub mod search;
 mod serve_http;
 mod type_checker;
 mod upgrade;
@@ -221,6 +222,8 @@ struct FastRunCli {
 
 #[derive(Subcommand)]
 enum Commands {
+    /// Search files using the native Kujo search engine
+    Grep,
     /// Upgrade the standalone runtime from official stable GitHub releases
     Upgrade {
         #[arg(value_parser = upgrade::parse_version)]
@@ -1291,6 +1294,7 @@ fn is_known_cli_subcommand(name: &str) -> bool {
     matches!(
         name,
         "run"
+            | "grep"
             | "upgrade"
             | "mcp"
             | "check"
@@ -1380,7 +1384,12 @@ fn parse_fast_run_cli() -> Option<RunCommandArgs> {
     )
 }
 
-fn main() {
+fn main() -> std::process::ExitCode {
+    let mut args = std::env::args_os().skip(1);
+    if args.next().as_deref() == Some(std::ffi::OsStr::new("grep")) {
+        return search::cli(args, "kujo grep");
+    }
+
     let fast_run_cli = parse_fast_run_cli();
     // Synchronous VM scripts need a deep stack, but no executor or worker
     // thread. Keep the same stack budget and unwind through stacker.
@@ -1406,6 +1415,7 @@ fn main() {
     if let Err(payload) = runner.join() {
         std::panic::resume_unwind(payload);
     }
+    std::process::ExitCode::SUCCESS
 }
 
 fn run_script(args: RunCommandArgs) {
@@ -1726,6 +1736,12 @@ async fn async_main(cli: Option<Cli>) {
     let command = cli.command.unwrap();
 
     match command {
+        Commands::Grep => {
+            let code = search::cli(std::iter::empty(), "kujo grep");
+            if code != std::process::ExitCode::SUCCESS {
+                std::process::exit(2);
+            }
+        }
         Commands::Upgrade { version, check, json, allow_downgrade } => {
             let result =
                 tokio::task::spawn_blocking(move || upgrade::run(version, check, allow_downgrade))

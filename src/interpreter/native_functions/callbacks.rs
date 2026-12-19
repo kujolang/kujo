@@ -3,7 +3,7 @@ use super::{Interpreter, Value};
 use crate::{builtins, runtime_limits};
 use std::sync::{Arc, Mutex};
 
-fn callable(value: &Value) -> bool {
+pub(super) fn callable(value: &Value) -> bool {
     matches!(value, Value::Function(..) | Value::BytecodeFunction { .. } | Value::NativeFunction(_))
 }
 

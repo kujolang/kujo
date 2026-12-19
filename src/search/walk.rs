@@ -1,0 +1,866 @@
+//! Ignore-aware file selection shared by CLI and language entry points.
+
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+use ignore::overrides::OverrideBuilder;
+use ignore::types::{FileTypeDef, Types, TypesBuilder};
+use ignore::{DirEntry, WalkBuilder, WalkState};
+
+#[derive(Clone, Debug)]
+pub enum TypeChange {
+    Clear(String),
+    Add(String),
+    Select(String),
+    Negate(String),
+}
+
+#[derive(Clone, Debug)]
+pub struct WalkOptions {
+    pub hidden: bool,
+    pub follow: bool,
+    pub ignore: bool,
+    pub ignore_parent: bool,
+    pub ignore_vcs: bool,
+    pub ignore_global: bool,
+    pub ignore_dot: bool,
+    pub ignore_exclude: bool,
+    pub require_git: bool,
+    pub one_file_system: bool,
+    pub max_depth: Option<usize>,
+    pub max_filesize: Option<u64>,
+    /// Glob expressions paired with a case-insensitivity flag, in precedence order.
+    pub globs: Vec<(String, bool)>,
+    pub type_changes: Vec<TypeChange>,
+    pub ignore_files: Vec<PathBuf>,
+    pub ignore_explicit_files: bool,
+    pub ignore_files_case_insensitive: bool,
+    pub sorted: bool,
+    pub skip_stdout: bool,
+    /// Prefer the underlying OS diagnostic format used by parallel traversal.
+    pub terse_io_errors: bool,
+    /// Treat a root consisting of `-` as standard input.
+    pub stdin: bool,
+}
+
+impl Default for WalkOptions {
+    fn default() -> Self {
+        Self {
+            hidden: false,
+            follow: false,
+            ignore: true,
+            ignore_parent: true,
+            ignore_vcs: true,
+            ignore_global: true,
+            ignore_dot: true,
+            ignore_exclude: true,
+            require_git: true,
+            one_file_system: false,
+            max_depth: None,
+            max_filesize: None,
+            globs: Vec::new(),
+            type_changes: Vec::new(),
+            ignore_files: Vec::new(),
+            ignore_explicit_files: true,
+            ignore_files_case_insensitive: false,
+            sorted: false,
+            skip_stdout: false,
+            terse_io_errors: false,
+            stdin: false,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct SearchFile {
+    pub path: PathBuf,
+    /// An explicit non-directory root or stdin. Filters do not suppress these inputs.
+    pub explicit: bool,
+    pub stdin: bool,
+}
+
+#[derive(Debug)]
+pub struct WalkDiagnostic {
+    pub message: String,
+    /// Ignore file issues permit other valid rules and entries to be processed.
+    pub ignore: bool,
+}
+
+impl WalkDiagnostic {
+    fn new(error: ignore::Error, ignore: bool) -> Self {
+        Self { message: error.to_string(), ignore }
+    }
+
+    pub(super) fn traversal_error(error: ignore::Error, terse: bool) -> Self {
+        if terse {
+            if let ignore::Error::WithPath { path, err } = &error {
+                if let Some(cause) = err
+                    .io_error()
+                    .and_then(std::io::Error::get_ref)
+                    .and_then(std::error::Error::source)
+                {
+                    return Self { message: format!("{}: {cause}", path.display()), ignore: false };
+                }
+            }
+        }
+        Self::new(error, false)
+    }
+}
+
+impl fmt::Display for WalkDiagnostic {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for WalkDiagnostic {}
+
+fn types(options: &WalkOptions) -> Result<Types, String> {
+    let mut builder = TypesBuilder::new();
+    builder.add_defaults();
+    for change in &options.type_changes {
+        match change {
+            TypeChange::Clear(name) => {
+                builder.clear(name);
+            }
+            TypeChange::Add(definition) => {
+                builder.add_def(definition).map_err(|error| error.to_string())?;
+            }
+            TypeChange::Select(name) => {
+                builder.select(name);
+            }
+            TypeChange::Negate(name) => {
+                builder.negate(name);
+            }
+        }
+    }
+    builder.build().map_err(|error| error.to_string())
+}
+
+pub fn type_definitions(options: &WalkOptions) -> Result<Vec<FileTypeDef>, String> {
+    Ok(types(options)?.definitions().to_vec())
+}
+
+pub(super) fn prepare_overrides(
+    cwd: &Path,
+    options: &WalkOptions,
+) -> Result<Option<ignore::overrides::Override>, String> {
+    Ok(if options.globs.is_empty() {
+        None
+    } else {
+        let mut overrides = OverrideBuilder::new(cwd);
+        for (glob, case_insensitive) in &options.globs {
+            overrides.case_insensitive(*case_insensitive).map_err(|error| error.to_string())?;
+            overrides.add(glob).map_err(|error| error.to_string())?;
+        }
+        Some(overrides.build().map_err(|error| error.to_string())?)
+    })
+}
+
+pub(super) fn prepare_walk(
+    roots: &[PathBuf],
+    options: &WalkOptions,
+) -> Result<(WalkBuilder, Vec<WalkDiagnostic>), String> {
+    let cwd = std::env::current_dir()
+        .map_err(|error| format!("cannot get current directory: {error}"))?;
+    let overrides = prepare_overrides(&cwd, options)?;
+    let paths = roots.iter().map(|path| {
+        if !options.stdin && path.as_os_str() == "-" {
+            Path::new("./-")
+        } else {
+            path.as_path()
+        }
+    });
+    let mut builder = WalkBuilder::from_iter(paths);
+    builder.scoped_parent_ignores(
+        roots.len() == 1 && !options.follow && !log::log_enabled!(log::Level::Debug),
+    );
+    builder
+        .current_dir(cwd)
+        .max_depth(options.max_depth)
+        .follow_links(options.follow)
+        .max_filesize(options.max_filesize)
+        .same_file_system(options.one_file_system)
+        .skip_stdout(options.skip_stdout)
+        .hidden(!options.hidden)
+        .parents(options.ignore && options.ignore_parent)
+        .ignore(options.ignore && options.ignore_dot)
+        .git_global(options.ignore && options.ignore_vcs && options.ignore_global)
+        .git_ignore(options.ignore && options.ignore_vcs)
+        .git_exclude(options.ignore && options.ignore_vcs && options.ignore_exclude)
+        .require_git(options.require_git)
+        .ignore_case_insensitive(options.ignore_files_case_insensitive);
+    if let Some(overrides) = overrides {
+        builder.overrides(overrides);
+    }
+    if !options.type_changes.is_empty() {
+        builder.types(types(options)?);
+    }
+    if options.ignore && options.ignore_dot {
+        builder.add_custom_ignore_filename(".rgignore");
+    }
+    if options.sorted {
+        builder.sort_by_file_name(|a, b| a.cmp(b));
+    }
+    let mut diagnostics = Vec::new();
+    if options.ignore_explicit_files {
+        for path in &options.ignore_files {
+            if let Some(error) = builder.add_ignore(path) {
+                diagnostics.push(WalkDiagnostic::new(error, true));
+            }
+        }
+    }
+
+    Ok((builder, diagnostics))
+}
+
+fn selected_entry(entry: DirEntry) -> (Option<SearchFile>, Option<WalkDiagnostic>) {
+    let kind = entry.file_type();
+    let explicit = entry.depth() == 0
+        && !kind.is_some_and(|kind| kind.is_dir())
+        && !(entry.path_is_symlink() && entry.path().is_dir());
+    let diagnostic = entry.error().cloned().map(|error| WalkDiagnostic::new(error, true));
+    let file = (explicit || kind.is_some_and(|kind| kind.is_file())).then(|| {
+        let stdin = entry.is_stdin();
+        SearchFile { path: entry.into_path(), explicit, stdin }
+    });
+    (file, diagnostic)
+}
+
+/// Iterate selected files and diagnostics without collecting the directory tree.
+/// Dropping the iterator stops traversal. A root that does not exist yields a
+/// diagnostic and leaves the remaining roots eligible for traversal.
+pub fn walk(
+    roots: &[PathBuf],
+    options: &WalkOptions,
+) -> Result<impl Iterator<Item = Result<SearchFile, WalkDiagnostic>>, String> {
+    let terse = options.terse_io_errors;
+    walk_with_preview(roots, options, false, None, move || terse)
+}
+
+pub(super) fn walk_with_preview(
+    roots: &[PathBuf],
+    options: &WalkOptions,
+    preview_ignore_names: bool,
+    single_root_type: Option<std::fs::FileType>,
+    terse_io_errors: impl Fn() -> bool,
+) -> Result<impl Iterator<Item = Result<SearchFile, WalkDiagnostic>>, String> {
+    let (mut pending_file, mut entries, diagnostics) =
+        if let Some(file) = single_explicit_entry(roots, options, single_root_type) {
+            // Preserve the normal walker diagnostic for a missing cwd.
+            std::env::current_dir()
+                .map_err(|error| format!("cannot get current directory: {error}"))?;
+            (Some(file), None, Vec::new())
+        } else {
+            let (mut builder, diagnostics) = prepare_walk(roots, options)?;
+            builder.preview_directory_ignore_names(preview_ignore_names);
+            (None, Some(builder.build()), diagnostics)
+        };
+    let selected = std::iter::from_fn(move || {
+        if let Some(file) = pending_file.take() {
+            return Some(Ok(file));
+        }
+        for result in entries.as_mut()? {
+            let entry = match result {
+                Ok(entry) => entry,
+                Err(error) => {
+                    return Some(Err(WalkDiagnostic::traversal_error(error, terse_io_errors())));
+                }
+            };
+            let (file, diagnostic) = selected_entry(entry);
+            if let Some(error) = diagnostic {
+                pending_file = file;
+                return Some(Err(error));
+            }
+            if let Some(file) = file {
+                return Some(Ok(file));
+            }
+        }
+        None
+    });
+    Ok(diagnostics.into_iter().map(Err).chain(selected))
+}
+
+// A single explicit file or stdin is exempt from walk filters. Keep the
+// regular walker when application of options can emit diagnostics.
+fn single_explicit_entry(
+    roots: &[PathBuf],
+    options: &WalkOptions,
+    root_type: Option<std::fs::FileType>,
+) -> Option<SearchFile> {
+    let [path] = roots else { return None };
+    if !options.globs.is_empty()
+        || !options.type_changes.is_empty()
+        || options.ignore_explicit_files && !options.ignore_files.is_empty()
+        || options.follow
+        || options.one_file_system
+        || log::log_enabled!(log::Level::Debug)
+    {
+        return None;
+    }
+    let stdin = path.as_os_str() == "-";
+    if (stdin && options.stdin)
+        || (!stdin && root_type.map_or_else(|| path.is_file(), |kind| kind.is_file()))
+    {
+        return Some(SearchFile { path: path.clone(), explicit: true, stdin });
+    }
+    None
+}
+
+pub(super) enum TreeTask {
+    File(SearchFile),
+    #[cfg(target_os = "linux")]
+    Subtree(SearchFile, ignore::DirectoryRules),
+}
+
+pub(super) fn walk_parallel<V>(
+    roots: &[PathBuf],
+    options: &WalkOptions,
+    threads: usize,
+    #[cfg(target_os = "linux")] split_directories: bool,
+    should_stop: impl Fn() -> bool + Sync,
+    mut make_visitor: impl FnMut() -> V,
+) -> Result<(), String>
+where
+    V: FnMut(Result<TreeTask, WalkDiagnostic>) -> WalkState + Send,
+{
+    let (mut builder, diagnostics) = prepare_walk(roots, options)?;
+    if !diagnostics.is_empty() {
+        let mut visitor = make_visitor();
+        for error in diagnostics {
+            if visitor(Err(error)) == WalkState::Quit {
+                return Ok(());
+            }
+        }
+    }
+    #[cfg(target_os = "linux")]
+    let split = std::sync::atomic::AtomicBool::new(false);
+    let mut visitors = TreeVisitors(|| TreeVisitor {
+        callback: make_visitor(),
+        stopped: &should_stop,
+        terse: options.terse_io_errors,
+        #[cfg(target_os = "linux")]
+        policy: split_directories.then_some((&split, threads, options.hidden)),
+    });
+    builder.threads(threads).build_parallel().visit_with_caller(&mut visitors);
+    Ok(())
+}
+
+struct TreeVisitors<F>(F);
+
+impl<'s, F, V> ignore::ParallelVisitorBuilder<'s> for TreeVisitors<F>
+where
+    F: FnMut() -> V,
+    V: ignore::ParallelVisitor + 's,
+{
+    fn build(&mut self) -> Box<dyn ignore::ParallelVisitor + 's> {
+        Box::new((self.0)())
+    }
+}
+
+struct TreeVisitor<'a, V> {
+    callback: V,
+    stopped: &'a (dyn Fn() -> bool + Sync),
+    terse: bool,
+    #[cfg(target_os = "linux")]
+    policy: Option<(&'a std::sync::atomic::AtomicBool, usize, bool)>,
+}
+
+impl<V> ignore::ParallelVisitor for TreeVisitor<'_, V>
+where
+    V: FnMut(Result<TreeTask, WalkDiagnostic>) -> WalkState + Send,
+{
+    fn visit(&mut self, result: Result<DirEntry, ignore::Error>) -> WalkState {
+        if (self.stopped)() {
+            return WalkState::Quit;
+        }
+        let entry = match result {
+            Ok(entry) => entry,
+            Err(error) => {
+                return (self.callback)(Err(WalkDiagnostic::traversal_error(error, self.terse)));
+            }
+        };
+        let (file, diagnostic) = selected_entry(entry);
+        if let Some(error) = diagnostic {
+            if (self.callback)(Err(error)) == WalkState::Quit {
+                return WalkState::Quit;
+            }
+        }
+        file.map_or(WalkState::Continue, |file| (self.callback)(Ok(TreeTask::File(file))))
+    }
+
+    #[cfg(target_os = "linux")]
+    fn preview_streaming_root(&self) -> bool {
+        self.policy.is_some()
+    }
+
+    #[cfg(target_os = "linux")]
+    fn buffered_root(
+        &mut self,
+        entries: &mut dyn Iterator<Item = (&std::ffi::OsStr, std::fs::FileType)>,
+    ) {
+        use std::os::unix::ffi::OsStrExt;
+        let Some((split, threads, hidden)) = self.policy else { return };
+        // A mixed root benefits from stealing individual files. Only give
+        // workers whole subtrees when directories dominate the preview.
+        let mut dirs = 0;
+        let mut files = 0;
+        for (name, kind) in entries.take(64) {
+            if hidden || !name.as_bytes().starts_with(b".") {
+                dirs += usize::from(kind.is_dir());
+                files += usize::from(kind.is_file());
+            }
+        }
+        split.store(dirs >= threads * 2 && dirs > files, std::sync::atomic::Ordering::Release);
+    }
+
+    #[cfg(target_os = "linux")]
+    fn visit_boundary(&mut self, path: &Path, rules: ignore::DirectoryRules) -> Option<WalkState> {
+        if !self.policy?.0.load(std::sync::atomic::Ordering::Acquire) {
+            return None;
+        }
+        if (self.stopped)() {
+            return Some(WalkState::Quit);
+        }
+        let file = SearchFile { path: path.to_owned(), explicit: false, stdin: false };
+        Some((self.callback)(Ok(TreeTask::Subtree(file, rules))))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{fs, io};
+
+    use super::*;
+
+    fn fixture(root: &Path, name: &str, data: &str) -> io::Result<()> {
+        let path = root.join(name);
+        fs::create_dir_all(path.parent().unwrap())?;
+        fs::write(path, data)
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn buffered_and_streaming_roots_delegate_wide_trees() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        for i in 0..8 {
+            fixture(root, &format!("dir{i}/leaf"), "x").unwrap();
+        }
+        // CLI --no-ignore switches off individual rule sources while
+        // leaving the API's master ignore option at its default.
+        for (rules, extra, expected) in [
+            (false, 0, (8, 0)),
+            (true, 0, (8, 0)),
+            (true, 12, (0, 20)),
+            (false, 12, (0, 20)),
+            (false, 96, (0, 104)),
+        ] {
+            let options = WalkOptions {
+                ignore_parent: false,
+                ignore_dot: rules,
+                ignore_vcs: rules,
+                ..Default::default()
+            };
+            for i in 0..extra {
+                fixture(root, &format!("leaf{i}"), "x").unwrap();
+            }
+            let trees = AtomicUsize::new(0);
+            let files = AtomicUsize::new(0);
+            walk_parallel(
+                &[root.to_owned()],
+                &options,
+                4,
+                true,
+                || false,
+                || {
+                    |result| {
+                        match result.unwrap() {
+                            TreeTask::Subtree(..) => trees.fetch_add(1, Ordering::Relaxed),
+                            TreeTask::File(_) => files.fetch_add(1, Ordering::Relaxed),
+                        };
+                        WalkState::Continue
+                    }
+                },
+            )
+            .unwrap();
+            assert_eq!((trees.into_inner(), files.into_inner()), expected);
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn streaming_root_preserves_hidden_and_non_directory_entries() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        for name in ["first", "second", "third", ".hidden"] {
+            fixture(root, &format!("{name}/leaf"), "x").unwrap();
+        }
+        fixture(root, "ordinary", "x").unwrap();
+        std::os::unix::fs::symlink(root.join("first"), root.join("alias")).unwrap();
+        for (hidden, expected) in [(false, (0, 4)), (true, (4, 1))] {
+            let options = WalkOptions { ignore: false, hidden, ..Default::default() };
+            let trees = AtomicUsize::new(0);
+            let files = AtomicUsize::new(0);
+            walk_parallel(
+                &[root.to_owned()],
+                &options,
+                2,
+                true,
+                || false,
+                || {
+                    |result| {
+                        match result.unwrap() {
+                            TreeTask::Subtree(..) => trees.fetch_add(1, Ordering::Relaxed),
+                            TreeTask::File(_) => files.fetch_add(1, Ordering::Relaxed),
+                        };
+                        WalkState::Continue
+                    }
+                },
+            )
+            .unwrap();
+            assert_eq!((trees.into_inner(), files.into_inner()), expected);
+        }
+    }
+
+    fn selected(root: &Path, options: &WalkOptions) -> Vec<PathBuf> {
+        walk(&[root.to_owned()], options)
+            .unwrap()
+            .map(|result| result.unwrap().path.strip_prefix(root).unwrap().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn parallel_wake_drains_partial_batches_and_quits() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let mut expected = Vec::new();
+        // Mix leaves with directory jobs across the root preview limit.
+        for n in 0..137 {
+            let leaf = format!("root-{n}");
+            fixture(root, &leaf, "").unwrap();
+            expected.push(root.join(leaf));
+        }
+        for dir in 0..9 {
+            for index in 0..dir {
+                let leaf = format!("{dir}/{index}");
+                fixture(root, &leaf, "").unwrap();
+                expected.push(root.join(leaf));
+            }
+        }
+        let (mut builder, _) = prepare_walk(&[root.to_owned()], &WalkOptions::default()).unwrap();
+        expected.sort();
+        for threads in [2, 4, 8] {
+            for quit in [false, true] {
+                let hits = std::sync::Mutex::new(Vec::new());
+                builder.threads(threads).build_parallel().run_with_caller(|| {
+                    Box::new(|entry| {
+                        if let Some(file) = selected_entry(entry.unwrap()).0 {
+                            hits.lock().unwrap().push(file.path);
+                            if quit {
+                                return WalkState::Quit;
+                            }
+                        }
+                        WalkState::Continue
+                    })
+                });
+                let mut found = hits.into_inner().unwrap();
+                if quit {
+                    assert!((1..=threads).contains(&found.len()));
+                } else {
+                    found.sort();
+                    assert_eq!(found, expected);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn reused_directory_buffers_keep_non_dot_rule_names() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        fixture(root, "child/RULES", "excluded\n").unwrap();
+        fixture(root, "child/excluded", "").unwrap();
+        fixture(root, "child/kept", "").unwrap();
+        let (mut builder, _) = prepare_walk(&[root.to_owned()], &WalkOptions::default()).unwrap();
+        builder.add_custom_ignore_filename("RULES").threads(2);
+        let found = std::sync::Mutex::new(Vec::new());
+        builder.build_parallel().run_with_caller(|| {
+            Box::new(|entry| {
+                if let Some(file) = selected_entry(entry.unwrap()).0 {
+                    found.lock().unwrap().push(file.path);
+                }
+                WalkState::Continue
+            })
+        });
+        let mut got = found.into_inner().unwrap();
+        got.sort();
+        assert_eq!(got, [root.join("child/RULES"), root.join("child/kept")]);
+    }
+
+    #[test]
+    fn reused_directory_buffers_isolate_sibling_rules() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        for (dir, excluded) in [("a", "first"), ("b", "second"), ("c", "none")] {
+            fixture(root, &format!("{dir}/.ignore"), excluded).unwrap();
+            for name in ["first", "second"] {
+                fixture(root, &format!("{dir}/{name}"), "").unwrap();
+            }
+        }
+        let (mut builder, _) = prepare_walk(&[root.to_owned()], &WalkOptions::default()).unwrap();
+        for threads in [1, 4] {
+            let found = std::sync::Mutex::new(Vec::new());
+            builder.threads(threads).build_parallel().run_with_caller(|| {
+                Box::new(|entry| {
+                    if let Some(file) = selected_entry(entry.unwrap()).0 {
+                        found
+                            .lock()
+                            .unwrap()
+                            .push(file.path.strip_prefix(root).unwrap().to_owned());
+                    }
+                    WalkState::Continue
+                })
+            });
+            let mut got = found.into_inner().unwrap();
+            got.sort();
+            assert_eq!(got, ["a/second", "b/first", "c/first", "c/second"].map(PathBuf::from));
+        }
+    }
+
+    #[test]
+    fn wildcard_starts_preserve_basename_path_and_last_rule() {
+        let rules = [
+            "alpha*",
+            "Alpha*",
+            "/top*/child*",
+            "a*b*c",
+            "b?d*",
+            "!alpha-keep*",
+            "!/top*/child-keep*",
+            "*/other*",
+            "é*tail",
+            "/z*only/",
+            "?x*y",
+            "*/**/deep*",
+        ];
+        let build = |lines: &[&str]| {
+            let mut builder = ignore::gitignore::GitignoreBuilder::new(".");
+            for &line in lines {
+                builder.add_line(None, line).unwrap();
+            }
+            builder.build().unwrap()
+        };
+        let together = build(&rules);
+        let separate: Vec<_> = rules.chunks(1).map(build).collect();
+        for path in [
+            "",
+            "alpha",
+            "Alpha",
+            "aBCbc",
+            "x/alpha-keep2",
+            "x/Alpha",
+            "x/bad",
+            "top1/child2",
+            "top1/child-keep3",
+            "x/other",
+            "é-tail",
+            "z-only",
+            "a/b/deep",
+            "fx-y",
+            "x/no-match",
+        ] {
+            for dir in [false, true] {
+                let expected = separate
+                    .iter()
+                    .rev()
+                    .map(|r| r.matched(path, dir))
+                    .find(|m| !m.is_none())
+                    .unwrap_or(ignore::Match::None);
+                let actual = together.matched(path, dir);
+                assert_eq!(actual.is_ignore(), expected.is_ignore(), "{path} {dir}");
+                assert_eq!(actual.is_whitelist(), expected.is_whitelist(), "{path} {dir}");
+            }
+        }
+    }
+
+    #[test]
+    fn ignore_buffer_boundaries_keep_rule_order_and_line_errors() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let path = root.join(".ignore");
+        for size in [8191, 8192, 8193, 32768] {
+            let mut data = b"\xef\xbb\xbf*.tmp\r\n!keep.tmp\n#".to_vec();
+            data.resize(size, b'x');
+            data.extend_from_slice("é\r\n\nblocked\n".as_bytes());
+            data.extend_from_slice(b"\xff\n!blocked\r\nlast");
+            fs::write(&path, data).unwrap();
+            let mut builder = ignore::gitignore::GitignoreBuilder::new(root);
+            let err = builder.add(&path).unwrap().to_string();
+            assert!(err.contains("line 6:"), "{err}");
+            let rules = builder.build().unwrap();
+            assert!(rules.matched(root.join("x.tmp"), false).is_ignore());
+            assert!(rules.matched(root.join("keep.tmp"), false).is_whitelist());
+            assert!(rules.matched(root.join("blocked"), false).is_whitelist());
+            assert!(rules.matched(root.join("last"), false).is_ignore());
+        }
+    }
+
+    #[test]
+    fn ignore_precedence_and_explicit_file_override() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        fixture(root, ".git/HEAD", "ref: refs/heads/main\n").unwrap();
+        fixture(root, ".gitignore", "*.txt\n").unwrap();
+        fixture(root, ".ignore", "!keep.txt\n*.log\n").unwrap();
+        fixture(root, ".rgignore", "!keep.log\n").unwrap();
+        for file in ["bad.txt", "keep.txt", "bad.log", "keep.log", ".hidden"] {
+            fixture(root, file, "fixture").unwrap();
+        }
+        let options = WalkOptions { sorted: true, ..WalkOptions::default() };
+        assert_eq!(
+            selected(root, &options),
+            [PathBuf::from("keep.log"), PathBuf::from("keep.txt")]
+        );
+        let explicit = root.join("bad.txt");
+        let found =
+            walk(std::slice::from_ref(&explicit), &options).unwrap().next().unwrap().unwrap();
+        assert!(found.explicit);
+        assert_eq!(found.path, explicit);
+    }
+
+    #[test]
+    fn ordered_globs_type_changes_and_limits() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        fixture(root, "good.kujo", "x").unwrap();
+        fixture(root, "nested/good.kujo", "x").unwrap();
+        fixture(root, "large.kujo", "too big").unwrap();
+        fixture(root, "skip.txt", "x").unwrap();
+        let options = WalkOptions {
+            type_changes: vec![
+                TypeChange::Add("example:*.txt".into()),
+                TypeChange::Clear("example".into()),
+                TypeChange::Add("example:*.kujo".into()),
+                TypeChange::Select("example".into()),
+            ],
+            max_depth: Some(1),
+            max_filesize: Some(1),
+            ..WalkOptions::default()
+        };
+        assert_eq!(selected(root, &options), [PathBuf::from("good.kujo")]);
+        let options = WalkOptions {
+            globs: vec![("*.KUJO".into(), true), ("!large.kujo".into(), false)],
+            sorted: true,
+            ..WalkOptions::default()
+        };
+        assert_eq!(
+            selected(root, &options),
+            [PathBuf::from("good.kujo"), PathBuf::from("nested/good.kujo")]
+        );
+    }
+
+    #[test]
+    fn serial_walk_keeps_explicit_filters_without_directory_rules() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        fixture(root, "rules", "*.tmp\n").unwrap();
+        for prefix in ["one", "two"] {
+            fixture(root, &format!("{prefix}/nested/keep.txt"), "x").unwrap();
+            fixture(root, &format!("{prefix}/nested/blocked.txt"), "x").unwrap();
+            fixture(root, &format!("{prefix}/nested/restore.tmp"), "x").unwrap();
+            fixture(root, &format!("{prefix}/.ignore"), "*.txt\n").unwrap();
+        }
+        let roots = [root.join("one"), root.join("two")];
+        let mut options = WalkOptions {
+            ignore: false,
+            globs: vec![("!blocked.txt".into(), false)],
+            ignore_files: vec![root.join("rules")],
+            sorted: true,
+            ..WalkOptions::default()
+        };
+        let files = |options: &WalkOptions| {
+            walk(&roots, options).unwrap().map(|entry| entry.unwrap().path).collect::<Vec<_>>()
+        };
+        assert_eq!(files(&options), roots.each_ref().map(|path| path.join("nested/keep.txt")));
+        options.globs.push(("restore.tmp".into(), false));
+        assert_eq!(files(&options), roots.each_ref().map(|path| path.join("nested/restore.tmp")));
+    }
+
+    #[test]
+    fn missing_path_does_not_end_traversal() {
+        let temp = tempfile::tempdir().unwrap();
+        fixture(temp.path(), "exists", "fixture").unwrap();
+        let roots = [temp.path().join("missing"), temp.path().join("exists")];
+        let mut entries = walk(&roots, &WalkOptions::default()).unwrap();
+        assert!(!entries.next().unwrap().unwrap_err().ignore);
+        assert_eq!(entries.next().unwrap().unwrap().path, roots[1]);
+        assert!(entries.next().is_none());
+
+        let opts = WalkOptions { terse_io_errors: true, ..WalkOptions::default() };
+        let diagnostic = walk(&roots, &opts).unwrap().next().unwrap().unwrap_err();
+        let cause = fs::metadata(&roots[0]).unwrap_err();
+        assert_eq!(diagnostic.message, format!("{}: {cause}", roots[0].display()));
+    }
+
+    #[test]
+    fn parent_repository_rules_can_be_disabled_independently() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        fixture(root, ".git/HEAD", "ref: refs/heads/main\n").unwrap();
+        fixture(root, ".git/info/exclude", "local.txt\n").unwrap();
+        fixture(root, ".gitignore", "tracked.txt\n").unwrap();
+        fixture(root, ".ignore", "tool.txt\n").unwrap();
+        for file in ["local.txt", "tracked.txt", "tool.txt", "visible.txt"] {
+            fixture(root, &format!("child/{file}"), "fixture").unwrap();
+        }
+        let child = root.join("child");
+        let options = WalkOptions { sorted: true, ..WalkOptions::default() };
+        assert_eq!(selected(&child, &options), [PathBuf::from("visible.txt")]);
+        let options = WalkOptions { ignore_vcs: false, ..options };
+        assert_eq!(
+            selected(&child, &options),
+            ["local.txt", "tracked.txt", "visible.txt"].map(PathBuf::from)
+        );
+        let options = WalkOptions { ignore_parent: false, ..options };
+        assert_eq!(
+            selected(&child, &options),
+            ["local.txt", "tool.txt", "tracked.txt", "visible.txt"].map(PathBuf::from)
+        );
+    }
+
+    // The default macOS volume rejects names that are not valid UTF-8.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn file_paths_preserve_non_utf8_bytes() {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt;
+
+        let temp = tempfile::tempdir().unwrap();
+        let name = OsStr::from_bytes(b"invalid-\xff.txt");
+        fs::write(temp.path().join(name), "fixture").unwrap();
+        assert_eq!(selected(temp.path(), &WalkOptions::default()), [PathBuf::from(name)]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn following_symlinks_reports_cycles() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        fixture(root, "file", "fixture").unwrap();
+        std::os::unix::fs::symlink(root, root.join("cycle")).unwrap();
+        assert_eq!(selected(root, &WalkOptions::default()), [PathBuf::from("file")]);
+        let results: Vec<_> =
+            walk(&[root.to_owned()], &WalkOptions { follow: true, ..WalkOptions::default() })
+                .unwrap()
+                .collect();
+        assert!(results
+            .iter()
+            .any(|result| result.as_ref().is_err_and(|err| err.message.contains("loop"))));
+        assert!(results
+            .iter()
+            .any(|result| result.as_ref().is_ok_and(|file| file.path == root.join("file"))));
+    }
+}

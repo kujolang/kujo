@@ -1,0 +1,13 @@
+{
+  "build": "Kujo dev, macOS x86-64",
+  "fixture": "benchmarks/native-search-api.kujo",
+  "bytes": 2800019,
+  "warmup_ms": 209,
+  "trials_ms": [
+    207,
+    207,
+    207,
+    207,
+    208
+  ]
+}

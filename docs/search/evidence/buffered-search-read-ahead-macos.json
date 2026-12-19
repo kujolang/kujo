@@ -1,0 +1,2684 @@
+{
+  "large-literal": {
+    "output": [
+      0,
+      3,
+      "2115cdb6bfcfb008eb2bab2bb79347cb064a48e4e7c4115ccbe4469c787bb6c4"
+    ],
+    "samples": {
+      "prior": [
+        {
+          "wall_ns": 15970723,
+          "user_seconds": 0.005523999999999999,
+          "system_seconds": 0.00739,
+          "exit_status": 0,
+          "peak_rss_bytes": 1282048
+        },
+        {
+          "wall_ns": 18332899,
+          "user_seconds": 0.005627999999999999,
+          "system_seconds": 0.010053,
+          "exit_status": 0,
+          "peak_rss_bytes": 1294336
+        },
+        {
+          "wall_ns": 14570679,
+          "user_seconds": 0.005020999999999999,
+          "system_seconds": 0.006659,
+          "exit_status": 0,
+          "peak_rss_bytes": 1294336
+        },
+        {
+          "wall_ns": 16396224,
+          "user_seconds": 0.005069,
+          "system_seconds": 0.007023,
+          "exit_status": 0,
+          "peak_rss_bytes": 1282048
+        },
+        {
+          "wall_ns": 15563043,
+          "user_seconds": 0.005072999999999999,
+          "system_seconds": 0.007977,
+          "exit_status": 0,
+          "peak_rss_bytes": 1282048
+        },
+        {
+          "wall_ns": 15901210,
+          "user_seconds": 0.005081,
+          "system_seconds": 0.00698,
+          "exit_status": 0,
+          "peak_rss_bytes": 1282048
+        },
+        {
+          "wall_ns": 14856865,
+          "user_seconds": 0.005102,
+          "system_seconds": 0.006305,
+          "exit_status": 0,
+          "peak_rss_bytes": 1294336
+        },
+        {
+          "wall_ns": 16953585,
+          "user_seconds": 0.005761,
+          "system_seconds": 0.008485,
+          "exit_status": 0,
+          "peak_rss_bytes": 1294336
+        },
+        {
+          "wall_ns": 16023137,
+          "user_seconds": 0.005045,
+          "system_seconds": 0.00805,
+          "exit_status": 0,
+          "peak_rss_bytes": 1294336
+        },
+        {
+          "wall_ns": 18368041,
+          "user_seconds": 0.005836999999999999,
+          "system_seconds": 0.009511,
+          "exit_status": 0,
+          "peak_rss_bytes": 1294336
+        },
+        {
+          "wall_ns": 17377309,
+          "user_seconds": 0.005548,
+          "system_seconds": 0.008949,
+          "exit_status": 0,
+          "peak_rss_bytes": 1314816
+        },
+        {
+          "wall_ns": 20695154,
+          "user_seconds": 0.005567,
+          "system_seconds": 0.011276,
+          "exit_status": 0,
+          "peak_rss_bytes": 1294336
+        },
+        {
+          "wall_ns": 18304939,
+          "user_seconds": 0.005647,
+          "system_seconds": 0.010001999999999999,
+          "exit_status": 0,
+          "peak_rss_bytes": 1294336
+        },
+        {
+          "wall_ns": 18488126,
+          "user_seconds": 0.005522,
+          "system_seconds": 0.009778,
+          "exit_status": 0,
+          "peak_rss_bytes": 1294336
+        },
+        {
+          "wall_ns": 16163702,
+          "user_seconds": 0.005279,
+          "system_seconds": 0.007332999999999999,
+          "exit_status": 0,
+          "peak_rss_bytes": 1282048
+        },
+        {
+          "wall_ns": 19289955,
+          "user_seconds": 0.00543,
+          "system_seconds": 0.010295,
+          "exit_status": 0,
+          "peak_rss_bytes": 1310720
+        },
+        {
+          "wall_ns": 14993187,
+          "user_seconds": 0.005036,
+          "system_seconds": 0.0073609999999999995,
+          "exit_status": 0,
+          "peak_rss_bytes": 1282048
+        },
+        {
+          "wall_ns": 14360538,
+          "user_seconds": 0.004914,
+          "system_seconds": 0.0062629999999999995,
+          "exit_status": 0,
+          "peak_rss_bytes": 1294336
+        },
+        {
+          "wall_ns": 17312158,
+          "user_seconds": 0.005775,
+          "system_seconds": 0.008296,
+          "exit_status": 0,
+          "peak_rss_bytes": 1327104
+        },
+        {
+          "wall_ns": 16262322,
+          "user_seconds": 0.005474,
+          "system_seconds": 0.007467,
+          "exit_status": 0,
+          "peak_rss_bytes": 1282048
+        },
+        {
+          "wall_ns": 13668179,
+          "user_seconds": 0.004887,
+          "system_seconds": 0.005797999999999999,
+          "exit_status": 0,
+          "peak_rss_bytes": 1282048
+        },
+        {
+          "wall_ns": 18739205,
+          "user_seconds": 0.005593,
+          "system_seconds": 0.009837,
+          "exit_status": 0,
+          "peak_rss_bytes": 1294336
+        },
+        {
+          "wall_ns": 15338630,
+          "user_seconds": 0.005051,
+          "system_seconds": 0.006797,
+          "exit_status": 0,
+          "peak_rss_bytes": 1282048
+        },
+        {
+          "wall_ns": 18570558,
+          "user_seconds": 0.005234,
+          "system_seconds": 0.009311,
+          "exit_status": 0,
+          "peak_rss_bytes": 1294336
+        },
+        {
+          "wall_ns": 15126255,
+          "user_seconds": 0.005089,
+          "system_seconds": 0.0066749999999999995,
+          "exit_status": 0,
+          "peak_rss_bytes": 1282048
+        },
+        {
+          "wall_ns": 14363979,
+          "user_seconds": 0.004931,
+          "system_seconds": 0.006403,
+          "exit_status": 0,
+          "peak_rss_bytes": 1282048
+        },
+        {
+          "wall_ns": 16487635,
+          "user_seconds": 0.005653,
+          "system_seconds": 0.007698,
+          "exit_status": 0,
+          "peak_rss_bytes": 1282048
+        },
+        {
+          "wall_ns": 14260039,
+          "user_seconds": 0.005121,
+          "system_seconds": 0.006259,
+          "exit_status": 0,
+          "peak_rss_bytes": 1282048
+        },
+        {
+          "wall_ns": 17096397,
+          "user_seconds": 0.005842,
+          "system_seconds": 0.00835,
+          "exit_status": 0,
+          "peak_rss_bytes": 1282048
+        },
+        {
+          "wall_ns": 15418362,
+          "user_seconds": 0.00515,
+          "system_seconds": 0.006762,
+          "exit_status": 0,
+          "peak_rss_bytes": 1282048
+        },
+        {
+          "wall_ns": 18701091,
+          "user_seconds": 0.005561,
+          "system_seconds": 0.009597,
+          "exit_status": 0,
+          "peak_rss_bytes": 1282048
+        }
+      ],
+      "candidate": [
+        {
+          "wall_ns": 17632580,
+          "user_seconds": 0.005339,
+          "system_seconds": 0.008505,
+          "exit_status": 0,
+          "peak_rss_bytes": 1482752
+        },
+        {
+          "wall_ns": 14746051,
+          "user_seconds": 0.005156,
+          "system_seconds": 0.006566,
+          "exit_status": 0,
+          "peak_rss_bytes": 1503232
+        },
+        {
+          "wall_ns": 20078954,
+          "user_seconds": 0.005765,
+          "system_seconds": 0.010629999999999999,
+          "exit_status": 0,
+          "peak_rss_bytes": 1495040
+        },
+        {
+          "wall_ns": 15527267,
+          "user_seconds": 0.0051979999999999995,
+          "system_seconds": 0.006114,
+          "exit_status": 0,
+          "peak_rss_bytes": 1490944
+        },
+        {
+          "wall_ns": 16337535,
+          "user_seconds": 0.0057469999999999995,
+          "system_seconds": 0.007326,
+          "exit_status": 0,
+          "peak_rss_bytes": 1482752
+        },
+        {
+          "wall_ns": 17537053,
+          "user_seconds": 0.006072999999999999,
+          "system_seconds": 0.009026,
+          "exit_status": 0,
+          "peak_rss_bytes": 1482752
+        },
+        {
+          "wall_ns": 17153846,
+          "user_seconds": 0.005386,
+          "system_seconds": 0.008596,
+          "exit_status": 0,
+          "peak_rss_bytes": 1490944
+        },
+        {
+          "wall_ns": 18596600,
+          "user_seconds": 0.006222999999999999,
+          "system_seconds": 0.008884,
+          "exit_status": 0,
+          "peak_rss_bytes": 1511424
+        },
+        {
+          "wall_ns": 14305290,
+          "user_seconds": 0.005229999999999999,
+          "system_seconds": 0.006114,
+          "exit_status": 0,
+          "peak_rss_bytes": 1482752
+        },
+        {
+          "wall_ns": 18411332,
+          "user_seconds": 0.005375,
+          "system_seconds": 0.009247,
+          "exit_status": 0,
+          "peak_rss_bytes": 1482752
+        },
+        {
+          "wall_ns": 15114020,
+          "user_seconds": 0.005169,
+          "system_seconds": 0.006613,
+          "exit_status": 0,
+          "peak_rss_bytes": 1482752
+        },
+        {
+          "wall_ns": 21735663,
+          "user_seconds": 0.007207,
+          "system_seconds": 0.010832999999999999,
+          "exit_status": 0,
+          "peak_rss_bytes": 1527808
+        },
+        {
+          "wall_ns": 15552620,
+          "user_seconds": 0.005338,
+          "system_seconds": 0.007149,
+          "exit_status": 0,
+          "peak_rss_bytes": 1482752
+        },
+        {
+          "wall_ns": 18221117,
+          "user_seconds": 0.005934,
+          "system_seconds": 0.008551999999999999,
+          "exit_status": 0,
+          "peak_rss_bytes": 1495040
+        },
+        {
+          "wall_ns": 15703252,
+          "user_seconds": 0.005385,
+          "system_seconds": 0.007658,
+          "exit_status": 0,
+          "peak_rss_bytes": 1495040
+        },
+        {
+          "wall_ns": 19561748,
+          "user_seconds": 0.006044,
+          "system_seconds": 0.010133999999999999,
+          "exit_status": 0,
+          "peak_rss_bytes": 1527808
+        },
+        {
+          "wall_ns": 14675248,
+          "user_seconds": 0.005209,
+          "system_seconds": 0.006371,
+          "exit_status": 0,
+          "peak_rss_bytes": 1482752
+        },
+        {
+          "wall_ns": 21558324,
+          "user_seconds": 0.006182,
+          "system_seconds": 0.011458999999999999,
+          "exit_status": 0,
+          "peak_rss_bytes": 1482752
+        },
+        {
+          "wall_ns": 17638019,
+          "user_seconds": 0.005415,
+          "system_seconds": 0.0077659999999999995,
+          "exit_status": 0,
+          "peak_rss_bytes": 1495040
+        },
+        {
+          "wall_ns": 17055415,
+          "user_seconds": 0.005849,
+          "system_seconds": 0.008112,
+          "exit_status": 0,
+          "peak_rss_bytes": 1495040
+        },
+        {
+          "wall_ns": 17914269,
+          "user_seconds": 0.006503999999999999,
+          "system_seconds": 0.008858,
+          "exit_status": 0,
+          "peak_rss_bytes": 1482752
+        },
+        {
+          "wall_ns": 16334652,
+          "user_seconds": 0.005307,
+          "system_seconds": 0.008194,
+          "exit_status": 0,
+          "peak_rss_bytes": 1482752
+        },
+        {
+          "wall_ns": 16888473,
+          "user_seconds": 0.005323,
+          "system_seconds": 0.008504,
+          "exit_status": 0,
+          "peak_rss_bytes": 1482752
+        },
+        {
+          "wall_ns": 16172714,
+          "user_seconds": 0.005425,
+          "system_seconds": 0.008183,
+          "exit_status": 0,
+          "peak_rss_bytes": 1482752
+        },
+        {
+          "wall_ns": 17089801,
+          "user_seconds": 0.0054329999999999995,
+          "system_seconds": 0.007319999999999999,
+          "exit_status": 0,
+          "peak_rss_bytes": 1482752
+        },
+        {
+          "wall_ns": 16606960,
+          "user_seconds": 0.0058649999999999996,
+          "system_seconds": 0.007802,
+          "exit_status": 0,
+          "peak_rss_bytes": 1482752
+        },
+        {
+          "wall_ns": 17056670,
+          "user_seconds": 0.0057599999999999995,
+          "system_seconds": 0.008309,
+          "exit_status": 0,
+          "peak_rss_bytes": 1503232
+        },
+        {
+          "wall_ns": 18533957,
+          "user_seconds": 0.005614999999999999,
+          "system_seconds": 0.010235,
+          "exit_status": 0,
+          "peak_rss_bytes": 1495040
+        },
+        {
+          "wall_ns": 16274099,
+          "user_seconds": 0.005698,
+          "system_seconds": 0.007109,
+          "exit_status": 0,
+          "peak_rss_bytes": 1495040
+        },
+        {
+          "wall_ns": 15283453,
+          "user_seconds": 0.005386999999999999,
+          "system_seconds": 0.0072629999999999995,
+          "exit_status": 0,
+          "peak_rss_bytes": 1482752
+        },
+        {
+          "wall_ns": 16140513,
+          "user_seconds": 0.005411,
+          "system_seconds": 0.007819999999999999,
+          "exit_status": 0,
+          "peak_rss_bytes": 1495040
+        }
+      ]
+    }
+  },
+  "large-no-match": {
+    "output": [
+      1,
+      0,
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ],
+    "samples": {
+      "prior": [
+        {
+          "wall_ns": 13995839,
+          "user_seconds": 0.004984,
+          "system_seconds": 0.006483999999999999,
+          "exit_status": 1,
+          "peak_rss_bytes": 1265664
+        },
+        {
+          "wall_ns": 14230966,
+          "user_seconds": 0.005071,
+          "system_seconds": 0.006331,
+          "exit_status": 1,
+          "peak_rss_bytes": 1253376
+        },
+        {
+          "wall_ns": 14973755,
+          "user_seconds": 0.005075,
+          "system_seconds": 0.006758999999999999,
+          "exit_status": 1,
+          "peak_rss_bytes": 1253376
+        },
+        {
+          "wall_ns": 13847144,
+          "user_seconds": 0.004863999999999999,
+          "system_seconds": 0.006247,
+          "exit_status": 1,
+          "peak_rss_bytes": 1253376
+        },
+        {
+          "wall_ns": 17071657,
+          "user_seconds": 0.0054859999999999996,
+          "system_seconds": 0.008723999999999999,
+          "exit_status": 1,
+          "peak_rss_bytes": 1265664
+        },
+        {
+          "wall_ns": 17388634,
+          "user_seconds": 0.005477,
+          "system_seconds": 0.008690999999999999,
+          "exit_status": 1,
+          "peak_rss_bytes": 1265664
+        },
+        {
+          "wall_ns": 16170409,
+          "user_seconds": 0.005317,
+          "system_seconds": 0.007908,
+          "exit_status": 1,
+          "peak_rss_bytes": 1253376
+        },
+        {
+          "wall_ns": 14356523,
+          "user_seconds": 0.004947,
+          "system_seconds": 0.006657,
+          "exit_status": 1,
+          "peak_rss_bytes": 1265664
+        },
+        {
+          "wall_ns": 16169299,
+          "user_seconds": 0.005268999999999999,
+          "system_seconds": 0.0071449999999999994,
+          "exit_status": 1,
+          "peak_rss_bytes": 1273856
+        },
+        {
+          "wall_ns": 15703834,
+          "user_seconds": 0.005582999999999999,
+          "system_seconds": 0.007378999999999999,
+          "exit_status": 1,
+          "peak_rss_bytes": 1265664
+        },
+        {
+          "wall_ns": 17643257,
+          "user_seconds": 0.00545,
+          "system_seconds": 0.009714,
+          "exit_status": 1,
+          "peak_rss_bytes": 1265664
+        },
+        {
+          "wall_ns": 16513264,
+          "user_seconds": 0.005311,
+          "system_seconds": 0.008202,
+          "exit_status": 1,
+          "peak_rss_bytes": 1265664
+        },
+        {
+          "wall_ns": 13988804,
+          "user_seconds": 0.0049559999999999995,
+          "system_seconds": 0.006018,
+          "exit_status": 1,
+          "peak_rss_bytes": 1265664
+        },
+        {
+          "wall_ns": 16364815,
+          "user_seconds": 0.006046999999999999,
+          "system_seconds": 0.007463,
+          "exit_status": 1,
+          "peak_rss_bytes": 1253376
+        },
+        {
+          "wall_ns": 13235524,
+          "user_seconds": 0.00487,
+          "system_seconds": 0.005703,
+          "exit_status": 1,
+          "peak_rss_bytes": 1253376
+        },
+        {
+          "wall_ns": 16357280,
+          "user_seconds": 0.005349,
+          "system_seconds": 0.008076,
+          "exit_status": 1,
+          "peak_rss_bytes": 1265664
+        },
+        {
+          "wall_ns": 15126600,
+          "user_seconds": 0.005123,
+          "system_seconds": 0.007170999999999999,
+          "exit_status": 1,
+          "peak_rss_bytes": 1253376
+        },
+        {
+          "wall_ns": 15582557,
+          "user_seconds": 0.005007999999999999,
+          "system_seconds": 0.006697,
+          "exit_status": 1,
+          "peak_rss_bytes": 1253376
+        },
+        {
+          "wall_ns": 17430673,
+          "user_seconds": 0.006012,
+          "system_seconds": 0.008562,
+          "exit_status": 1,
+          "peak_rss_bytes": 1265664
+        },
+        {
+          "wall_ns": 15101046,
+          "user_seconds": 0.0052,
+          "system_seconds": 0.006886,
+          "exit_status": 1,
+          "peak_rss_bytes": 1253376
+        },
+        {
+          "wall_ns": 15875591,
+          "user_seconds": 0.005199,
+          "system_seconds": 0.00731,
+          "exit_status": 1,
+          "peak_rss_bytes": 1253376
+        },
+        {
+          "wall_ns": 18874502,
+          "user_seconds": 0.005234,
+          "system_seconds": 0.009925,
+          "exit_status": 1,
+          "peak_rss_bytes": 1253376
+        },
+        {
+          "wall_ns": 17041129,
+          "user_seconds": 0.005392999999999999,
+          "system_seconds": 0.008452,
+          "exit_status": 1,
+          "peak_rss_bytes": 1265664
+        },
+        {
+          "wall_ns": 15359442,
+          "user_seconds": 0.00511,
+          "system_seconds": 0.007174,
+          "exit_status": 1,
+          "peak_rss_bytes": 1265664
+        },
+        {
+          "wall_ns": 16432020,
+          "user_seconds": 0.005131,
+          "system_seconds": 0.007619,
+          "exit_status": 1,
+          "peak_rss_bytes": 1265664
+        },
+        {
+          "wall_ns": 17542208,
+          "user_seconds": 0.005548,
+          "system_seconds": 0.009229,
+          "exit_status": 1,
+          "peak_rss_bytes": 1265664
+        },
+        {
+          "wall_ns": 16653493,
+          "user_seconds": 0.005264,
+          "system_seconds": 0.008399,
+          "exit_status": 1,
+          "peak_rss_bytes": 1265664
+        },
+        {
+          "wall_ns": 18045367,
+          "user_seconds": 0.00585,
+          "system_seconds": 0.009039,
+          "exit_status": 1,
+          "peak_rss_bytes": 1302528
+        },
+        {
+          "wall_ns": 18056783,
+          "user_seconds": 0.005233,
+          "system_seconds": 0.009485,
+          "exit_status": 1,
+          "peak_rss_bytes": 1253376
+        },
+        {
+          "wall_ns": 14596123,
+          "user_seconds": 0.004997,
+          "system_seconds": 0.006666,
+          "exit_status": 1,
+          "peak_rss_bytes": 1265664
+        },
+        {
+          "wall_ns": 15136661,
+          "user_seconds": 0.005658,
+          "system_seconds": 0.006816999999999999,
+          "exit_status": 1,
+          "peak_rss_bytes": 1253376
+        }
+      ],
+      "candidate": [
+        {
+          "wall_ns": 16277748,
+          "user_seconds": 0.005156,
+          "system_seconds": 0.006682,
+          "exit_status": 1,
+          "peak_rss_bytes": 1454080
+        },
+        {
+          "wall_ns": 17551890,
+          "user_seconds": 0.005326,
+          "system_seconds": 0.008957,
+          "exit_status": 1,
+          "peak_rss_bytes": 1454080
+        },
+        {
+          "wall_ns": 16841822,
+          "user_seconds": 0.005443,
+          "system_seconds": 0.008884999999999999,
+          "exit_status": 1,
+          "peak_rss_bytes": 1466368
+        },
+        {
+          "wall_ns": 16199430,
+          "user_seconds": 0.00541,
+          "system_seconds": 0.00784,
+          "exit_status": 1,
+          "peak_rss_bytes": 1466368
+        },
+        {
+          "wall_ns": 16993137,
+          "user_seconds": 0.006215999999999999,
+          "system_seconds": 0.007566,
+          "exit_status": 1,
+          "peak_rss_bytes": 1454080
+        },
+        {
+          "wall_ns": 14672612,
+          "user_seconds": 0.005216,
+          "system_seconds": 0.006408,
+          "exit_status": 1,
+          "peak_rss_bytes": 1454080
+        },
+        {
+          "wall_ns": 17935876,
+          "user_seconds": 0.0054069999999999995,
+          "system_seconds": 0.009018,
+          "exit_status": 1,
+          "peak_rss_bytes": 1466368
+        },
+        {
+          "wall_ns": 15034855,
+          "user_seconds": 0.00532,
+          "system_seconds": 0.006624,
+          "exit_status": 1,
+          "peak_rss_bytes": 1466368
+        },
+        {
+          "wall_ns": 15472447,
+          "user_seconds": 0.005574,
+          "system_seconds": 0.006973999999999999,
+          "exit_status": 1,
+          "peak_rss_bytes": 1454080
+        },
+        {
+          "wall_ns": 13812547,
+          "user_seconds": 0.005122,
+          "system_seconds": 0.005842,
+          "exit_status": 1,
+          "peak_rss_bytes": 1466368
+        },
+        {
+          "wall_ns": 17319687,
+          "user_seconds": 0.005319,
+          "system_seconds": 0.008043,
+          "exit_status": 1,
+          "peak_rss_bytes": 1454080
+        },
+        {
+          "wall_ns": 16139626,
+          "user_seconds": 0.005484,
+          "system_seconds": 0.007921,
+          "exit_status": 1,
+          "peak_rss_bytes": 1454080
+        },
+        {
+          "wall_ns": 15583417,
+          "user_seconds": 0.005667,
+          "system_seconds": 0.006957,
+          "exit_status": 1,
+          "peak_rss_bytes": 1466368
+        },
+        {
+          "wall_ns": 15996607,
+          "user_seconds": 0.0055769999999999995,
+          "system_seconds": 0.0073279999999999994,
+          "exit_status": 1,
+          "peak_rss_bytes": 1466368
+        },
+        {
+          "wall_ns": 15007621,
+          "user_seconds": 0.0051719999999999995,
+          "system_seconds": 0.007048,
+          "exit_status": 1,
+          "peak_rss_bytes": 1466368
+        },
+        {
+          "wall_ns": 18521082,
+          "user_seconds": 0.005456,
+          "system_seconds": 0.009323999999999999,
+          "exit_status": 1,
+          "peak_rss_bytes": 1466368
+        },
+        {
+          "wall_ns": 14348718,
+          "user_seconds": 0.005111,
+          "system_seconds": 0.006254,
+          "exit_status": 1,
+          "peak_rss_bytes": 1454080
+        },
+        {
+          "wall_ns": 15735323,
+          "user_seconds": 0.005599,
+          "system_seconds": 0.007231,
+          "exit_status": 1,
+          "peak_rss_bytes": 1454080
+        },
+        {
+          "wall_ns": 13619098,
+          "user_seconds": 0.005124999999999999,
+          "system_seconds": 0.005712999999999999,
+          "exit_status": 1,
+          "peak_rss_bytes": 1454080
+        },
+        {
+          "wall_ns": 20005856,
+          "user_seconds": 0.005961999999999999,
+          "system_seconds": 0.010896999999999999,
+          "exit_status": 1,
+          "peak_rss_bytes": 1486848
+        },
+        {
+          "wall_ns": 17492319,
+          "user_seconds": 0.005508,
+          "system_seconds": 0.009075,
+          "exit_status": 1,
+          "peak_rss_bytes": 1454080
+        },
+        {
+          "wall_ns": 17962318,
+          "user_seconds": 0.005697,
+          "system_seconds": 0.008988,
+          "exit_status": 1,
+          "peak_rss_bytes": 1466368
+        },
+        {
+          "wall_ns": 16788853,
+          "user_seconds": 0.005534,
+          "system_seconds": 0.007984999999999999,
+          "exit_status": 1,
+          "peak_rss_bytes": 1466368
+        },
+        {
+          "wall_ns": 18003620,
+          "user_seconds": 0.00577,
+          "system_seconds": 0.008634,
+          "exit_status": 1,
+          "peak_rss_bytes": 1466368
+        },
+        {
+          "wall_ns": 15488597,
+          "user_seconds": 0.005273,
+          "system_seconds": 0.0060929999999999995,
+          "exit_status": 1,
+          "peak_rss_bytes": 1454080
+        },
+        {
+          "wall_ns": 13407426,
+          "user_seconds": 0.005069,
+          "system_seconds": 0.005640999999999999,
+          "exit_status": 1,
+          "peak_rss_bytes": 1454080
+        },
+        {
+          "wall_ns": 15954357,
+          "user_seconds": 0.0058059999999999995,
+          "system_seconds": 0.0071719999999999996,
+          "exit_status": 1,
+          "peak_rss_bytes": 1454080
+        },
+        {
+          "wall_ns": 14829296,
+          "user_seconds": 0.0052,
+          "system_seconds": 0.006729,
+          "exit_status": 1,
+          "peak_rss_bytes": 1466368
+        },
+        {
+          "wall_ns": 16728631,
+          "user_seconds": 0.005536,
+          "system_seconds": 0.008003,
+          "exit_status": 1,
+          "peak_rss_bytes": 1454080
+        },
+        {
+          "wall_ns": 14096415,
+          "user_seconds": 0.005013999999999999,
+          "system_seconds": 0.006339999999999999,
+          "exit_status": 1,
+          "peak_rss_bytes": 1454080
+        },
+        {
+          "wall_ns": 15769049,
+          "user_seconds": 0.00547,
+          "system_seconds": 0.007488,
+          "exit_status": 1,
+          "peak_rss_bytes": 1454080
+        }
+      ]
+    }
+  },
+  "common-prefixed-output": {
+    "output": [
+      0,
+      46608904,
+      "5c8a8a2607ce452e866784261338ebfc32769dfe9ce07d81e75cae5b6a502b49"
+    ],
+    "samples": {
+      "prior": [
+        {
+          "wall_ns": 314897853,
+          "user_seconds": 0.033663,
+          "system_seconds": 0.15511,
+          "exit_status": 0,
+          "peak_rss_bytes": 1540096
+        },
+        {
+          "wall_ns": 319695626,
+          "user_seconds": 0.034011,
+          "system_seconds": 0.152409,
+          "exit_status": 0,
+          "peak_rss_bytes": 1540096
+        },
+        {
+          "wall_ns": 328237327,
+          "user_seconds": 0.033922,
+          "system_seconds": 0.16383999999999999,
+          "exit_status": 0,
+          "peak_rss_bytes": 1540096
+        },
+        {
+          "wall_ns": 333492746,
+          "user_seconds": 0.033606,
+          "system_seconds": 0.165264,
+          "exit_status": 0,
+          "peak_rss_bytes": 1540096
+        },
+        {
+          "wall_ns": 332939150,
+          "user_seconds": 0.034949999999999995,
+          "system_seconds": 0.157291,
+          "exit_status": 0,
+          "peak_rss_bytes": 1540096
+        },
+        {
+          "wall_ns": 299404630,
+          "user_seconds": 0.032914,
+          "system_seconds": 0.141127,
+          "exit_status": 0,
+          "peak_rss_bytes": 1540096
+        },
+        {
+          "wall_ns": 323643071,
+          "user_seconds": 0.033385,
+          "system_seconds": 0.160908,
+          "exit_status": 0,
+          "peak_rss_bytes": 1527808
+        },
+        {
+          "wall_ns": 340455491,
+          "user_seconds": 0.033796,
+          "system_seconds": 0.169101,
+          "exit_status": 0,
+          "peak_rss_bytes": 1540096
+        },
+        {
+          "wall_ns": 375028324,
+          "user_seconds": 0.034975,
+          "system_seconds": 0.17019199999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 1527808
+        },
+        {
+          "wall_ns": 301885455,
+          "user_seconds": 0.032884,
+          "system_seconds": 0.148495,
+          "exit_status": 0,
+          "peak_rss_bytes": 1527808
+        },
+        {
+          "wall_ns": 278197871,
+          "user_seconds": 0.031733,
+          "system_seconds": 0.137485,
+          "exit_status": 0,
+          "peak_rss_bytes": 1527808
+        },
+        {
+          "wall_ns": 308188249,
+          "user_seconds": 0.033256,
+          "system_seconds": 0.150187,
+          "exit_status": 0,
+          "peak_rss_bytes": 1527808
+        },
+        {
+          "wall_ns": 322792400,
+          "user_seconds": 0.034504,
+          "system_seconds": 0.162294,
+          "exit_status": 0,
+          "peak_rss_bytes": 1540096
+        },
+        {
+          "wall_ns": 341027323,
+          "user_seconds": 0.034592,
+          "system_seconds": 0.170674,
+          "exit_status": 0,
+          "peak_rss_bytes": 1540096
+        },
+        {
+          "wall_ns": 330825097,
+          "user_seconds": 0.033139,
+          "system_seconds": 0.15961699999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 1540096
+        },
+        {
+          "wall_ns": 306933788,
+          "user_seconds": 0.036746,
+          "system_seconds": 0.151032,
+          "exit_status": 0,
+          "peak_rss_bytes": 1527808
+        },
+        {
+          "wall_ns": 343019749,
+          "user_seconds": 0.041328,
+          "system_seconds": 0.17690799999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 1527808
+        },
+        {
+          "wall_ns": 315363439,
+          "user_seconds": 0.035914,
+          "system_seconds": 0.15045,
+          "exit_status": 0,
+          "peak_rss_bytes": 1560576
+        },
+        {
+          "wall_ns": 351820451,
+          "user_seconds": 0.038905999999999996,
+          "system_seconds": 0.18240399999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 1613824
+        },
+        {
+          "wall_ns": 327081231,
+          "user_seconds": 0.034246,
+          "system_seconds": 0.16161699999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 1540096
+        },
+        {
+          "wall_ns": 316461018,
+          "user_seconds": 0.034949,
+          "system_seconds": 0.157631,
+          "exit_status": 0,
+          "peak_rss_bytes": 1552384
+        },
+        {
+          "wall_ns": 310374296,
+          "user_seconds": 0.033708,
+          "system_seconds": 0.14704399999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 1540096
+        },
+        {
+          "wall_ns": 313350003,
+          "user_seconds": 0.033208999999999995,
+          "system_seconds": 0.166368,
+          "exit_status": 0,
+          "peak_rss_bytes": 1527808
+        },
+        {
+          "wall_ns": 302012374,
+          "user_seconds": 0.033378,
+          "system_seconds": 0.140403,
+          "exit_status": 0,
+          "peak_rss_bytes": 1527808
+        },
+        {
+          "wall_ns": 316476048,
+          "user_seconds": 0.034707,
+          "system_seconds": 0.15343099999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 1552384
+        },
+        {
+          "wall_ns": 304821957,
+          "user_seconds": 0.033198,
+          "system_seconds": 0.151492,
+          "exit_status": 0,
+          "peak_rss_bytes": 1540096
+        },
+        {
+          "wall_ns": 278058841,
+          "user_seconds": 0.03281,
+          "system_seconds": 0.132798,
+          "exit_status": 0,
+          "peak_rss_bytes": 1540096
+        },
+        {
+          "wall_ns": 314932416,
+          "user_seconds": 0.032985,
+          "system_seconds": 0.145972,
+          "exit_status": 0,
+          "peak_rss_bytes": 1540096
+        },
+        {
+          "wall_ns": 338417117,
+          "user_seconds": 0.034302,
+          "system_seconds": 0.14560499999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 1576960
+        },
+        {
+          "wall_ns": 337336301,
+          "user_seconds": 0.032951,
+          "system_seconds": 0.179649,
+          "exit_status": 0,
+          "peak_rss_bytes": 1540096
+        },
+        {
+          "wall_ns": 309468563,
+          "user_seconds": 0.032028,
+          "system_seconds": 0.15534599999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 1540096
+        }
+      ],
+      "candidate": [
+        {
+          "wall_ns": 305725291,
+          "user_seconds": 0.033423999999999995,
+          "system_seconds": 0.146682,
+          "exit_status": 0,
+          "peak_rss_bytes": 1740800
+        },
+        {
+          "wall_ns": 314810538,
+          "user_seconds": 0.035765,
+          "system_seconds": 0.15677,
+          "exit_status": 0,
+          "peak_rss_bytes": 1740800
+        },
+        {
+          "wall_ns": 305948477,
+          "user_seconds": 0.032840999999999995,
+          "system_seconds": 0.150647,
+          "exit_status": 0,
+          "peak_rss_bytes": 1740800
+        },
+        {
+          "wall_ns": 345825589,
+          "user_seconds": 0.033507999999999996,
+          "system_seconds": 0.168741,
+          "exit_status": 0,
+          "peak_rss_bytes": 1728512
+        },
+        {
+          "wall_ns": 317052860,
+          "user_seconds": 0.033999999999999996,
+          "system_seconds": 0.15573099999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 1740800
+        },
+        {
+          "wall_ns": 324715381,
+          "user_seconds": 0.033684,
+          "system_seconds": 0.15903499999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 1740800
+        },
+        {
+          "wall_ns": 303971903,
+          "user_seconds": 0.032943,
+          "system_seconds": 0.150948,
+          "exit_status": 0,
+          "peak_rss_bytes": 1740800
+        },
+        {
+          "wall_ns": 628763953,
+          "user_seconds": 0.050892,
+          "system_seconds": 0.196382,
+          "exit_status": 0,
+          "peak_rss_bytes": 1753088
+        },
+        {
+          "wall_ns": 324069543,
+          "user_seconds": 0.032844,
+          "system_seconds": 0.161345,
+          "exit_status": 0,
+          "peak_rss_bytes": 1740800
+        },
+        {
+          "wall_ns": 299726012,
+          "user_seconds": 0.033195999999999996,
+          "system_seconds": 0.14352099999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 1740800
+        },
+        {
+          "wall_ns": 321983647,
+          "user_seconds": 0.034048,
+          "system_seconds": 0.158525,
+          "exit_status": 0,
+          "peak_rss_bytes": 1740800
+        },
+        {
+          "wall_ns": 296923469,
+          "user_seconds": 0.033145,
+          "system_seconds": 0.13860699999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 1740800
+        },
+        {
+          "wall_ns": 294458106,
+          "user_seconds": 0.032039,
+          "system_seconds": 0.145043,
+          "exit_status": 0,
+          "peak_rss_bytes": 1740800
+        },
+        {
+          "wall_ns": 331476498,
+          "user_seconds": 0.033781,
+          "system_seconds": 0.16841499999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 1740800
+        },
+        {
+          "wall_ns": 336525550,
+          "user_seconds": 0.033715999999999996,
+          "system_seconds": 0.151283,
+          "exit_status": 0,
+          "peak_rss_bytes": 1740800
+        },
+        {
+          "wall_ns": 314372108,
+          "user_seconds": 0.034817,
+          "system_seconds": 0.158513,
+          "exit_status": 0,
+          "peak_rss_bytes": 1757184
+        },
+        {
+          "wall_ns": 329058904,
+          "user_seconds": 0.040471,
+          "system_seconds": 0.161186,
+          "exit_status": 0,
+          "peak_rss_bytes": 1740800
+        },
+        {
+          "wall_ns": 337407259,
+          "user_seconds": 0.033677,
+          "system_seconds": 0.149568,
+          "exit_status": 0,
+          "peak_rss_bytes": 1740800
+        },
+        {
+          "wall_ns": 342219968,
+          "user_seconds": 0.034656,
+          "system_seconds": 0.162359,
+          "exit_status": 0,
+          "peak_rss_bytes": 1740800
+        },
+        {
+          "wall_ns": 338146802,
+          "user_seconds": 0.035334,
+          "system_seconds": 0.16322699999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 1740800
+        },
+        {
+          "wall_ns": 301187214,
+          "user_seconds": 0.031793999999999996,
+          "system_seconds": 0.15131899999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 1740800
+        },
+        {
+          "wall_ns": 294364003,
+          "user_seconds": 0.032857,
+          "system_seconds": 0.147069,
+          "exit_status": 0,
+          "peak_rss_bytes": 1740800
+        },
+        {
+          "wall_ns": 346564903,
+          "user_seconds": 0.035781,
+          "system_seconds": 0.156776,
+          "exit_status": 0,
+          "peak_rss_bytes": 1777664
+        },
+        {
+          "wall_ns": 324100156,
+          "user_seconds": 0.033915,
+          "system_seconds": 0.165789,
+          "exit_status": 0,
+          "peak_rss_bytes": 1728512
+        },
+        {
+          "wall_ns": 318669129,
+          "user_seconds": 0.033323,
+          "system_seconds": 0.14426899999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 1748992
+        },
+        {
+          "wall_ns": 310317208,
+          "user_seconds": 0.033794,
+          "system_seconds": 0.14809,
+          "exit_status": 0,
+          "peak_rss_bytes": 1740800
+        },
+        {
+          "wall_ns": 301561857,
+          "user_seconds": 0.033689,
+          "system_seconds": 0.147534,
+          "exit_status": 0,
+          "peak_rss_bytes": 1740800
+        },
+        {
+          "wall_ns": 299613753,
+          "user_seconds": 0.032889,
+          "system_seconds": 0.143899,
+          "exit_status": 0,
+          "peak_rss_bytes": 1740800
+        },
+        {
+          "wall_ns": 289690851,
+          "user_seconds": 0.031601,
+          "system_seconds": 0.143428,
+          "exit_status": 0,
+          "peak_rss_bytes": 1740800
+        },
+        {
+          "wall_ns": 302621954,
+          "user_seconds": 0.032347,
+          "system_seconds": 0.148862,
+          "exit_status": 0,
+          "peak_rss_bytes": 1740800
+        },
+        {
+          "wall_ns": 313820642,
+          "user_seconds": 0.033631,
+          "system_seconds": 0.158667,
+          "exit_status": 0,
+          "peak_rss_bytes": 1740800
+        }
+      ]
+    }
+  },
+  "repo-fn-output": {
+    "output": [
+      0,
+      965973,
+      "fba6d5c545f911d17e52e0c2fd7215d1b0ee2a10ca5ca2c31d5d02f47b1af5e6"
+    ],
+    "samples": {
+      "prior": [
+        {
+          "wall_ns": 20392750,
+          "user_seconds": 0.011155,
+          "system_seconds": 0.027357,
+          "exit_status": 0,
+          "peak_rss_bytes": 4366336
+        },
+        {
+          "wall_ns": 24400484,
+          "user_seconds": 0.011446,
+          "system_seconds": 0.032184,
+          "exit_status": 0,
+          "peak_rss_bytes": 4349952
+        },
+        {
+          "wall_ns": 20349242,
+          "user_seconds": 0.011661,
+          "system_seconds": 0.028208,
+          "exit_status": 0,
+          "peak_rss_bytes": 4513792
+        },
+        {
+          "wall_ns": 21262470,
+          "user_seconds": 0.012794999999999999,
+          "system_seconds": 0.034963999999999995,
+          "exit_status": 0,
+          "peak_rss_bytes": 4354048
+        },
+        {
+          "wall_ns": 25397442,
+          "user_seconds": 0.013215999999999999,
+          "system_seconds": 0.034435,
+          "exit_status": 0,
+          "peak_rss_bytes": 4489216
+        },
+        {
+          "wall_ns": 24913927,
+          "user_seconds": 0.012196,
+          "system_seconds": 0.034606,
+          "exit_status": 0,
+          "peak_rss_bytes": 4521984
+        },
+        {
+          "wall_ns": 21290278,
+          "user_seconds": 0.011439999999999999,
+          "system_seconds": 0.029653,
+          "exit_status": 0,
+          "peak_rss_bytes": 4354048
+        },
+        {
+          "wall_ns": 23559306,
+          "user_seconds": 0.011824999999999999,
+          "system_seconds": 0.030757999999999997,
+          "exit_status": 0,
+          "peak_rss_bytes": 4354048
+        },
+        {
+          "wall_ns": 20078693,
+          "user_seconds": 0.011647999999999999,
+          "system_seconds": 0.030816,
+          "exit_status": 0,
+          "peak_rss_bytes": 4407296
+        },
+        {
+          "wall_ns": 22830090,
+          "user_seconds": 0.012150999999999999,
+          "system_seconds": 0.032161999999999996,
+          "exit_status": 0,
+          "peak_rss_bytes": 4321280
+        },
+        {
+          "wall_ns": 22582435,
+          "user_seconds": 0.013108999999999999,
+          "system_seconds": 0.036042,
+          "exit_status": 0,
+          "peak_rss_bytes": 4419584
+        },
+        {
+          "wall_ns": 20080139,
+          "user_seconds": 0.011105,
+          "system_seconds": 0.02758,
+          "exit_status": 0,
+          "peak_rss_bytes": 4370432
+        },
+        {
+          "wall_ns": 18581737,
+          "user_seconds": 0.010846,
+          "system_seconds": 0.026524,
+          "exit_status": 0,
+          "peak_rss_bytes": 4489216
+        },
+        {
+          "wall_ns": 20209064,
+          "user_seconds": 0.011807999999999999,
+          "system_seconds": 0.031097999999999997,
+          "exit_status": 0,
+          "peak_rss_bytes": 4415488
+        },
+        {
+          "wall_ns": 23563272,
+          "user_seconds": 0.011994999999999999,
+          "system_seconds": 0.031904999999999996,
+          "exit_status": 0,
+          "peak_rss_bytes": 4349952
+        },
+        {
+          "wall_ns": 21345583,
+          "user_seconds": 0.011757,
+          "system_seconds": 0.032448,
+          "exit_status": 0,
+          "peak_rss_bytes": 4255744
+        },
+        {
+          "wall_ns": 23434856,
+          "user_seconds": 0.01179,
+          "system_seconds": 0.033277,
+          "exit_status": 0,
+          "peak_rss_bytes": 4345856
+        },
+        {
+          "wall_ns": 32446136,
+          "user_seconds": 0.011075999999999999,
+          "system_seconds": 0.028026,
+          "exit_status": 0,
+          "peak_rss_bytes": 4423680
+        },
+        {
+          "wall_ns": 20500493,
+          "user_seconds": 0.011944999999999999,
+          "system_seconds": 0.03149,
+          "exit_status": 0,
+          "peak_rss_bytes": 4341760
+        },
+        {
+          "wall_ns": 23783724,
+          "user_seconds": 0.010842,
+          "system_seconds": 0.027569,
+          "exit_status": 0,
+          "peak_rss_bytes": 4325376
+        },
+        {
+          "wall_ns": 20182189,
+          "user_seconds": 0.012237,
+          "system_seconds": 0.033011,
+          "exit_status": 0,
+          "peak_rss_bytes": 4501504
+        },
+        {
+          "wall_ns": 20654392,
+          "user_seconds": 0.011085999999999999,
+          "system_seconds": 0.027434,
+          "exit_status": 0,
+          "peak_rss_bytes": 4464640
+        },
+        {
+          "wall_ns": 20130580,
+          "user_seconds": 0.011469,
+          "system_seconds": 0.027979,
+          "exit_status": 0,
+          "peak_rss_bytes": 4321280
+        },
+        {
+          "wall_ns": 25482279,
+          "user_seconds": 0.011951999999999999,
+          "system_seconds": 0.032944,
+          "exit_status": 0,
+          "peak_rss_bytes": 4259840
+        },
+        {
+          "wall_ns": 25725116,
+          "user_seconds": 0.011703999999999999,
+          "system_seconds": 0.030371,
+          "exit_status": 0,
+          "peak_rss_bytes": 4395008
+        },
+        {
+          "wall_ns": 20983524,
+          "user_seconds": 0.011014999999999999,
+          "system_seconds": 0.027919,
+          "exit_status": 0,
+          "peak_rss_bytes": 4333568
+        },
+        {
+          "wall_ns": 20169289,
+          "user_seconds": 0.011378,
+          "system_seconds": 0.028374,
+          "exit_status": 0,
+          "peak_rss_bytes": 4345856
+        },
+        {
+          "wall_ns": 26404611,
+          "user_seconds": 0.012003,
+          "system_seconds": 0.033070999999999996,
+          "exit_status": 0,
+          "peak_rss_bytes": 4366336
+        },
+        {
+          "wall_ns": 22018727,
+          "user_seconds": 0.011628,
+          "system_seconds": 0.029644,
+          "exit_status": 0,
+          "peak_rss_bytes": 4505600
+        },
+        {
+          "wall_ns": 24836465,
+          "user_seconds": 0.011441999999999999,
+          "system_seconds": 0.029793999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 4448256
+        },
+        {
+          "wall_ns": 21614479,
+          "user_seconds": 0.011696999999999999,
+          "system_seconds": 0.028870999999999997,
+          "exit_status": 0,
+          "peak_rss_bytes": 4493312
+        }
+      ],
+      "candidate": [
+        {
+          "wall_ns": 21854058,
+          "user_seconds": 0.013231999999999999,
+          "system_seconds": 0.028991,
+          "exit_status": 0,
+          "peak_rss_bytes": 6918144
+        },
+        {
+          "wall_ns": 19664916,
+          "user_seconds": 0.012254,
+          "system_seconds": 0.028744,
+          "exit_status": 0,
+          "peak_rss_bytes": 7229440
+        },
+        {
+          "wall_ns": 19122010,
+          "user_seconds": 0.012594,
+          "system_seconds": 0.030303,
+          "exit_status": 0,
+          "peak_rss_bytes": 7180288
+        },
+        {
+          "wall_ns": 22369010,
+          "user_seconds": 0.013696,
+          "system_seconds": 0.034321,
+          "exit_status": 0,
+          "peak_rss_bytes": 7106560
+        },
+        {
+          "wall_ns": 22135200,
+          "user_seconds": 0.012157999999999999,
+          "system_seconds": 0.029806,
+          "exit_status": 0,
+          "peak_rss_bytes": 6619136
+        },
+        {
+          "wall_ns": 23554285,
+          "user_seconds": 0.013191,
+          "system_seconds": 0.032081,
+          "exit_status": 0,
+          "peak_rss_bytes": 6717440
+        },
+        {
+          "wall_ns": 32386828,
+          "user_seconds": 0.014176999999999999,
+          "system_seconds": 0.033521999999999996,
+          "exit_status": 0,
+          "peak_rss_bytes": 6881280
+        },
+        {
+          "wall_ns": 19559063,
+          "user_seconds": 0.013248,
+          "system_seconds": 0.030965,
+          "exit_status": 0,
+          "peak_rss_bytes": 7049216
+        },
+        {
+          "wall_ns": 26877241,
+          "user_seconds": 0.013885999999999999,
+          "system_seconds": 0.037937,
+          "exit_status": 0,
+          "peak_rss_bytes": 7245824
+        },
+        {
+          "wall_ns": 23115368,
+          "user_seconds": 0.012817,
+          "system_seconds": 0.031597,
+          "exit_status": 0,
+          "peak_rss_bytes": 7184384
+        },
+        {
+          "wall_ns": 23555463,
+          "user_seconds": 0.014483,
+          "system_seconds": 0.035136,
+          "exit_status": 0,
+          "peak_rss_bytes": 6987776
+        },
+        {
+          "wall_ns": 26193289,
+          "user_seconds": 0.014953,
+          "system_seconds": 0.038980999999999995,
+          "exit_status": 0,
+          "peak_rss_bytes": 6971392
+        },
+        {
+          "wall_ns": 21832542,
+          "user_seconds": 0.013583,
+          "system_seconds": 0.032625999999999995,
+          "exit_status": 0,
+          "peak_rss_bytes": 7180288
+        },
+        {
+          "wall_ns": 22535285,
+          "user_seconds": 0.013262999999999999,
+          "system_seconds": 0.03301,
+          "exit_status": 0,
+          "peak_rss_bytes": 7049216
+        },
+        {
+          "wall_ns": 22611885,
+          "user_seconds": 0.012428999999999999,
+          "system_seconds": 0.031256,
+          "exit_status": 0,
+          "peak_rss_bytes": 7016448
+        },
+        {
+          "wall_ns": 20212965,
+          "user_seconds": 0.012882999999999999,
+          "system_seconds": 0.030618999999999997,
+          "exit_status": 0,
+          "peak_rss_bytes": 7360512
+        },
+        {
+          "wall_ns": 24154868,
+          "user_seconds": 0.013233,
+          "system_seconds": 0.031684,
+          "exit_status": 0,
+          "peak_rss_bytes": 6926336
+        },
+        {
+          "wall_ns": 22553028,
+          "user_seconds": 0.012707999999999999,
+          "system_seconds": 0.029359999999999997,
+          "exit_status": 0,
+          "peak_rss_bytes": 7139328
+        },
+        {
+          "wall_ns": 19917449,
+          "user_seconds": 0.012206,
+          "system_seconds": 0.028673999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 6967296
+        },
+        {
+          "wall_ns": 21381162,
+          "user_seconds": 0.012796,
+          "system_seconds": 0.028010999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 7086080
+        },
+        {
+          "wall_ns": 19998207,
+          "user_seconds": 0.012990999999999999,
+          "system_seconds": 0.028702,
+          "exit_status": 0,
+          "peak_rss_bytes": 6967296
+        },
+        {
+          "wall_ns": 20151726,
+          "user_seconds": 0.012529,
+          "system_seconds": 0.030324,
+          "exit_status": 0,
+          "peak_rss_bytes": 6819840
+        },
+        {
+          "wall_ns": 21636512,
+          "user_seconds": 0.012761,
+          "system_seconds": 0.028901999999999997,
+          "exit_status": 0,
+          "peak_rss_bytes": 7045120
+        },
+        {
+          "wall_ns": 20882859,
+          "user_seconds": 0.012605,
+          "system_seconds": 0.032071999999999996,
+          "exit_status": 0,
+          "peak_rss_bytes": 7266304
+        },
+        {
+          "wall_ns": 23432144,
+          "user_seconds": 0.012475,
+          "system_seconds": 0.028907,
+          "exit_status": 0,
+          "peak_rss_bytes": 6930432
+        },
+        {
+          "wall_ns": 20487855,
+          "user_seconds": 0.013533,
+          "system_seconds": 0.034813,
+          "exit_status": 0,
+          "peak_rss_bytes": 7057408
+        },
+        {
+          "wall_ns": 24375621,
+          "user_seconds": 0.013694999999999999,
+          "system_seconds": 0.034697,
+          "exit_status": 0,
+          "peak_rss_bytes": 7233536
+        },
+        {
+          "wall_ns": 23315860,
+          "user_seconds": 0.013375,
+          "system_seconds": 0.034034,
+          "exit_status": 0,
+          "peak_rss_bytes": 7344128
+        },
+        {
+          "wall_ns": 23927508,
+          "user_seconds": 0.012461,
+          "system_seconds": 0.030618999999999997,
+          "exit_status": 0,
+          "peak_rss_bytes": 7200768
+        },
+        {
+          "wall_ns": 34153684,
+          "user_seconds": 0.012820999999999999,
+          "system_seconds": 0.030062,
+          "exit_status": 0,
+          "peak_rss_bytes": 7278592
+        },
+        {
+          "wall_ns": 19961271,
+          "user_seconds": 0.012830999999999999,
+          "system_seconds": 0.032878,
+          "exit_status": 0,
+          "peak_rss_bytes": 7348224
+        }
+      ]
+    }
+  },
+  "repo-fn-file-list": {
+    "output": [
+      0,
+      19928,
+      "d4826d637779c39ac6a10033dbe5fbc21266ba75564ce640bb6bdb046b95cfbf"
+    ],
+    "samples": {
+      "prior": [
+        {
+          "wall_ns": 15830409,
+          "user_seconds": 0.008626,
+          "system_seconds": 0.029432999999999997,
+          "exit_status": 0,
+          "peak_rss_bytes": 3207168
+        },
+        {
+          "wall_ns": 15110810,
+          "user_seconds": 0.008487999999999999,
+          "system_seconds": 0.027774,
+          "exit_status": 0,
+          "peak_rss_bytes": 3178496
+        },
+        {
+          "wall_ns": 14151205,
+          "user_seconds": 0.007599,
+          "system_seconds": 0.02318,
+          "exit_status": 0,
+          "peak_rss_bytes": 3186688
+        },
+        {
+          "wall_ns": 14303688,
+          "user_seconds": 0.007558,
+          "system_seconds": 0.022805,
+          "exit_status": 0,
+          "peak_rss_bytes": 3153920
+        },
+        {
+          "wall_ns": 14437450,
+          "user_seconds": 0.008048999999999999,
+          "system_seconds": 0.024673,
+          "exit_status": 0,
+          "peak_rss_bytes": 3223552
+        },
+        {
+          "wall_ns": 16087746,
+          "user_seconds": 0.008811,
+          "system_seconds": 0.025726,
+          "exit_status": 0,
+          "peak_rss_bytes": 3194880
+        },
+        {
+          "wall_ns": 12974258,
+          "user_seconds": 0.007598,
+          "system_seconds": 0.022838999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 3186688
+        },
+        {
+          "wall_ns": 14971451,
+          "user_seconds": 0.008603,
+          "system_seconds": 0.027776,
+          "exit_status": 0,
+          "peak_rss_bytes": 3215360
+        },
+        {
+          "wall_ns": 13547963,
+          "user_seconds": 0.0077599999999999995,
+          "system_seconds": 0.025307,
+          "exit_status": 0,
+          "peak_rss_bytes": 3207168
+        },
+        {
+          "wall_ns": 16386676,
+          "user_seconds": 0.008617999999999999,
+          "system_seconds": 0.025389,
+          "exit_status": 0,
+          "peak_rss_bytes": 3174400
+        },
+        {
+          "wall_ns": 14063744,
+          "user_seconds": 0.007824,
+          "system_seconds": 0.024562999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 3174400
+        },
+        {
+          "wall_ns": 15372185,
+          "user_seconds": 0.008355,
+          "system_seconds": 0.025686999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 3211264
+        },
+        {
+          "wall_ns": 13463859,
+          "user_seconds": 0.0075959999999999995,
+          "system_seconds": 0.022279999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 3190784
+        },
+        {
+          "wall_ns": 14210943,
+          "user_seconds": 0.008494,
+          "system_seconds": 0.028635999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 3178496
+        },
+        {
+          "wall_ns": 15339262,
+          "user_seconds": 0.008642,
+          "system_seconds": 0.027986,
+          "exit_status": 0,
+          "peak_rss_bytes": 3223552
+        },
+        {
+          "wall_ns": 13241298,
+          "user_seconds": 0.007837,
+          "system_seconds": 0.024311,
+          "exit_status": 0,
+          "peak_rss_bytes": 3182592
+        },
+        {
+          "wall_ns": 15241663,
+          "user_seconds": 0.008352,
+          "system_seconds": 0.025282,
+          "exit_status": 0,
+          "peak_rss_bytes": 3194880
+        },
+        {
+          "wall_ns": 13508953,
+          "user_seconds": 0.007705,
+          "system_seconds": 0.025099999999999997,
+          "exit_status": 0,
+          "peak_rss_bytes": 3207168
+        },
+        {
+          "wall_ns": 16880307,
+          "user_seconds": 0.009202,
+          "system_seconds": 0.032732,
+          "exit_status": 0,
+          "peak_rss_bytes": 3166208
+        },
+        {
+          "wall_ns": 13819352,
+          "user_seconds": 0.007862,
+          "system_seconds": 0.024318,
+          "exit_status": 0,
+          "peak_rss_bytes": 3194880
+        },
+        {
+          "wall_ns": 15983894,
+          "user_seconds": 0.008329999999999999,
+          "system_seconds": 0.024364999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 3182592
+        },
+        {
+          "wall_ns": 13437571,
+          "user_seconds": 0.0076619999999999995,
+          "system_seconds": 0.022570999999999997,
+          "exit_status": 0,
+          "peak_rss_bytes": 3149824
+        },
+        {
+          "wall_ns": 15761271,
+          "user_seconds": 0.008624999999999999,
+          "system_seconds": 0.026893999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 3215360
+        },
+        {
+          "wall_ns": 14976676,
+          "user_seconds": 0.008258999999999999,
+          "system_seconds": 0.025051,
+          "exit_status": 0,
+          "peak_rss_bytes": 3125248
+        },
+        {
+          "wall_ns": 15096860,
+          "user_seconds": 0.008679,
+          "system_seconds": 0.028033,
+          "exit_status": 0,
+          "peak_rss_bytes": 3207168
+        },
+        {
+          "wall_ns": 15545651,
+          "user_seconds": 0.007821999999999999,
+          "system_seconds": 0.024964,
+          "exit_status": 0,
+          "peak_rss_bytes": 3194880
+        },
+        {
+          "wall_ns": 13622360,
+          "user_seconds": 0.007683,
+          "system_seconds": 0.02421,
+          "exit_status": 0,
+          "peak_rss_bytes": 3207168
+        },
+        {
+          "wall_ns": 15668821,
+          "user_seconds": 0.007861,
+          "system_seconds": 0.025157,
+          "exit_status": 0,
+          "peak_rss_bytes": 3174400
+        },
+        {
+          "wall_ns": 14557289,
+          "user_seconds": 0.008043,
+          "system_seconds": 0.02546,
+          "exit_status": 0,
+          "peak_rss_bytes": 3194880
+        },
+        {
+          "wall_ns": 14192398,
+          "user_seconds": 0.008694,
+          "system_seconds": 0.028811999999999997,
+          "exit_status": 0,
+          "peak_rss_bytes": 3194880
+        },
+        {
+          "wall_ns": 13760397,
+          "user_seconds": 0.00778,
+          "system_seconds": 0.024627,
+          "exit_status": 0,
+          "peak_rss_bytes": 3203072
+        }
+      ],
+      "candidate": [
+        {
+          "wall_ns": 14481608,
+          "user_seconds": 0.008558,
+          "system_seconds": 0.028406999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 3137536
+        },
+        {
+          "wall_ns": 13634268,
+          "user_seconds": 0.007637,
+          "system_seconds": 0.023098,
+          "exit_status": 0,
+          "peak_rss_bytes": 3174400
+        },
+        {
+          "wall_ns": 15314071,
+          "user_seconds": 0.008124,
+          "system_seconds": 0.023688999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 3174400
+        },
+        {
+          "wall_ns": 15775451,
+          "user_seconds": 0.007866999999999999,
+          "system_seconds": 0.025366999999999997,
+          "exit_status": 0,
+          "peak_rss_bytes": 3190784
+        },
+        {
+          "wall_ns": 15230027,
+          "user_seconds": 0.008435,
+          "system_seconds": 0.026563999999999997,
+          "exit_status": 0,
+          "peak_rss_bytes": 3198976
+        },
+        {
+          "wall_ns": 14448793,
+          "user_seconds": 0.008133,
+          "system_seconds": 0.0241,
+          "exit_status": 0,
+          "peak_rss_bytes": 3170304
+        },
+        {
+          "wall_ns": 14187557,
+          "user_seconds": 0.008251,
+          "system_seconds": 0.027492,
+          "exit_status": 0,
+          "peak_rss_bytes": 3182592
+        },
+        {
+          "wall_ns": 16431683,
+          "user_seconds": 0.009037,
+          "system_seconds": 0.032868,
+          "exit_status": 0,
+          "peak_rss_bytes": 3182592
+        },
+        {
+          "wall_ns": 13993304,
+          "user_seconds": 0.007887,
+          "system_seconds": 0.023577999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 3178496
+        },
+        {
+          "wall_ns": 15277963,
+          "user_seconds": 0.007757999999999999,
+          "system_seconds": 0.023372,
+          "exit_status": 0,
+          "peak_rss_bytes": 3182592
+        },
+        {
+          "wall_ns": 15186927,
+          "user_seconds": 0.008036999999999999,
+          "system_seconds": 0.025595,
+          "exit_status": 0,
+          "peak_rss_bytes": 3186688
+        },
+        {
+          "wall_ns": 14866845,
+          "user_seconds": 0.008518999999999999,
+          "system_seconds": 0.024478999999999997,
+          "exit_status": 0,
+          "peak_rss_bytes": 3194880
+        },
+        {
+          "wall_ns": 15648783,
+          "user_seconds": 0.008513999999999999,
+          "system_seconds": 0.026744,
+          "exit_status": 0,
+          "peak_rss_bytes": 3141632
+        },
+        {
+          "wall_ns": 15919216,
+          "user_seconds": 0.008853999999999999,
+          "system_seconds": 0.032931,
+          "exit_status": 0,
+          "peak_rss_bytes": 3207168
+        },
+        {
+          "wall_ns": 13982214,
+          "user_seconds": 0.007862,
+          "system_seconds": 0.024227,
+          "exit_status": 0,
+          "peak_rss_bytes": 3186688
+        },
+        {
+          "wall_ns": 14367221,
+          "user_seconds": 0.008047,
+          "system_seconds": 0.02557,
+          "exit_status": 0,
+          "peak_rss_bytes": 3178496
+        },
+        {
+          "wall_ns": 14799483,
+          "user_seconds": 0.008296,
+          "system_seconds": 0.025044999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 3203072
+        },
+        {
+          "wall_ns": 14931828,
+          "user_seconds": 0.008256,
+          "system_seconds": 0.026373999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 3137536
+        },
+        {
+          "wall_ns": 14600128,
+          "user_seconds": 0.007995,
+          "system_seconds": 0.024058,
+          "exit_status": 0,
+          "peak_rss_bytes": 3096576
+        },
+        {
+          "wall_ns": 16109312,
+          "user_seconds": 0.008161,
+          "system_seconds": 0.024558,
+          "exit_status": 0,
+          "peak_rss_bytes": 3166208
+        },
+        {
+          "wall_ns": 15327426,
+          "user_seconds": 0.007784999999999999,
+          "system_seconds": 0.023953,
+          "exit_status": 0,
+          "peak_rss_bytes": 3174400
+        },
+        {
+          "wall_ns": 15436041,
+          "user_seconds": 0.007797999999999999,
+          "system_seconds": 0.025023999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 3190784
+        },
+        {
+          "wall_ns": 15485443,
+          "user_seconds": 0.008388999999999999,
+          "system_seconds": 0.024047,
+          "exit_status": 0,
+          "peak_rss_bytes": 3174400
+        },
+        {
+          "wall_ns": 13473886,
+          "user_seconds": 0.007715,
+          "system_seconds": 0.023687999999999997,
+          "exit_status": 0,
+          "peak_rss_bytes": 3145728
+        },
+        {
+          "wall_ns": 15391968,
+          "user_seconds": 0.00878,
+          "system_seconds": 0.030899,
+          "exit_status": 0,
+          "peak_rss_bytes": 3170304
+        },
+        {
+          "wall_ns": 14490472,
+          "user_seconds": 0.00792,
+          "system_seconds": 0.025348,
+          "exit_status": 0,
+          "peak_rss_bytes": 3207168
+        },
+        {
+          "wall_ns": 15112590,
+          "user_seconds": 0.008291,
+          "system_seconds": 0.02529,
+          "exit_status": 0,
+          "peak_rss_bytes": 3211264
+        },
+        {
+          "wall_ns": 14591359,
+          "user_seconds": 0.008175,
+          "system_seconds": 0.024704999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 3207168
+        },
+        {
+          "wall_ns": 13193866,
+          "user_seconds": 0.007678,
+          "system_seconds": 0.02435,
+          "exit_status": 0,
+          "peak_rss_bytes": 3203072
+        },
+        {
+          "wall_ns": 15139461,
+          "user_seconds": 0.008114999999999999,
+          "system_seconds": 0.026074,
+          "exit_status": 0,
+          "peak_rss_bytes": 3149824
+        },
+        {
+          "wall_ns": 13554949,
+          "user_seconds": 0.00769,
+          "system_seconds": 0.024142999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 3190784
+        }
+      ]
+    }
+  },
+  "repo-fn-line-count": {
+    "output": [
+      0,
+      20353,
+      "f9f96f56fff64a4c0eb032d9bcc2ab3dcd3e174c62d7b02375a0eca21e5657c8"
+    ],
+    "samples": {
+      "prior": [
+        {
+          "wall_ns": 16439724,
+          "user_seconds": 0.010499,
+          "system_seconds": 0.030026999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 3235840
+        },
+        {
+          "wall_ns": 16885680,
+          "user_seconds": 0.010199,
+          "system_seconds": 0.025665999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 3252224
+        },
+        {
+          "wall_ns": 23413159,
+          "user_seconds": 0.009314,
+          "system_seconds": 0.025507,
+          "exit_status": 0,
+          "peak_rss_bytes": 3166208
+        },
+        {
+          "wall_ns": 15292504,
+          "user_seconds": 0.010145999999999999,
+          "system_seconds": 0.027941999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 3239936
+        },
+        {
+          "wall_ns": 15619646,
+          "user_seconds": 0.009895,
+          "system_seconds": 0.025932,
+          "exit_status": 0,
+          "peak_rss_bytes": 3248128
+        },
+        {
+          "wall_ns": 13446567,
+          "user_seconds": 0.009394999999999999,
+          "system_seconds": 0.024949,
+          "exit_status": 0,
+          "peak_rss_bytes": 3260416
+        },
+        {
+          "wall_ns": 15352780,
+          "user_seconds": 0.010206999999999999,
+          "system_seconds": 0.029318999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 3244032
+        },
+        {
+          "wall_ns": 14813927,
+          "user_seconds": 0.010196,
+          "system_seconds": 0.028766999999999997,
+          "exit_status": 0,
+          "peak_rss_bytes": 3252224
+        },
+        {
+          "wall_ns": 16139439,
+          "user_seconds": 0.011108999999999999,
+          "system_seconds": 0.032958,
+          "exit_status": 0,
+          "peak_rss_bytes": 3223552
+        },
+        {
+          "wall_ns": 13924384,
+          "user_seconds": 0.00947,
+          "system_seconds": 0.025564999999999997,
+          "exit_status": 0,
+          "peak_rss_bytes": 3227648
+        },
+        {
+          "wall_ns": 17462579,
+          "user_seconds": 0.010439,
+          "system_seconds": 0.03188,
+          "exit_status": 0,
+          "peak_rss_bytes": 3264512
+        },
+        {
+          "wall_ns": 15283271,
+          "user_seconds": 0.009427,
+          "system_seconds": 0.025280999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 3252224
+        },
+        {
+          "wall_ns": 15725408,
+          "user_seconds": 0.009659,
+          "system_seconds": 0.02571,
+          "exit_status": 0,
+          "peak_rss_bytes": 3231744
+        },
+        {
+          "wall_ns": 18351507,
+          "user_seconds": 0.009930999999999999,
+          "system_seconds": 0.050402999999999996,
+          "exit_status": 0,
+          "peak_rss_bytes": 3235840
+        },
+        {
+          "wall_ns": 15306501,
+          "user_seconds": 0.009918,
+          "system_seconds": 0.025856,
+          "exit_status": 0,
+          "peak_rss_bytes": 3235840
+        },
+        {
+          "wall_ns": 15594879,
+          "user_seconds": 0.009921,
+          "system_seconds": 0.025904,
+          "exit_status": 0,
+          "peak_rss_bytes": 3268608
+        },
+        {
+          "wall_ns": 15268252,
+          "user_seconds": 0.010077,
+          "system_seconds": 0.02631,
+          "exit_status": 0,
+          "peak_rss_bytes": 3239936
+        },
+        {
+          "wall_ns": 13538982,
+          "user_seconds": 0.009241,
+          "system_seconds": 0.023535,
+          "exit_status": 0,
+          "peak_rss_bytes": 3231744
+        },
+        {
+          "wall_ns": 17562259,
+          "user_seconds": 0.010334999999999999,
+          "system_seconds": 0.028862,
+          "exit_status": 0,
+          "peak_rss_bytes": 3256320
+        },
+        {
+          "wall_ns": 14749913,
+          "user_seconds": 0.009934,
+          "system_seconds": 0.028211999999999997,
+          "exit_status": 0,
+          "peak_rss_bytes": 3244032
+        },
+        {
+          "wall_ns": 15213321,
+          "user_seconds": 0.010073,
+          "system_seconds": 0.026095999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 3252224
+        },
+        {
+          "wall_ns": 15498553,
+          "user_seconds": 0.010093999999999999,
+          "system_seconds": 0.026586,
+          "exit_status": 0,
+          "peak_rss_bytes": 3276800
+        },
+        {
+          "wall_ns": 16274168,
+          "user_seconds": 0.010072,
+          "system_seconds": 0.026664,
+          "exit_status": 0,
+          "peak_rss_bytes": 3260416
+        },
+        {
+          "wall_ns": 13678870,
+          "user_seconds": 0.00971,
+          "system_seconds": 0.027777,
+          "exit_status": 0,
+          "peak_rss_bytes": 3219456
+        },
+        {
+          "wall_ns": 16530816,
+          "user_seconds": 0.010742999999999999,
+          "system_seconds": 0.034727,
+          "exit_status": 0,
+          "peak_rss_bytes": 3235840
+        },
+        {
+          "wall_ns": 14819693,
+          "user_seconds": 0.009757,
+          "system_seconds": 0.026577999999999997,
+          "exit_status": 0,
+          "peak_rss_bytes": 3252224
+        },
+        {
+          "wall_ns": 13970284,
+          "user_seconds": 0.009536,
+          "system_seconds": 0.026477,
+          "exit_status": 0,
+          "peak_rss_bytes": 3211264
+        },
+        {
+          "wall_ns": 15256091,
+          "user_seconds": 0.009152,
+          "system_seconds": 0.023268,
+          "exit_status": 0,
+          "peak_rss_bytes": 3264512
+        },
+        {
+          "wall_ns": 13365986,
+          "user_seconds": 0.009234,
+          "system_seconds": 0.026462,
+          "exit_status": 0,
+          "peak_rss_bytes": 3235840
+        },
+        {
+          "wall_ns": 15491889,
+          "user_seconds": 0.010005,
+          "system_seconds": 0.026156,
+          "exit_status": 0,
+          "peak_rss_bytes": 3227648
+        },
+        {
+          "wall_ns": 16580699,
+          "user_seconds": 0.010832,
+          "system_seconds": 0.031623,
+          "exit_status": 0,
+          "peak_rss_bytes": 3231744
+        }
+      ],
+      "candidate": [
+        {
+          "wall_ns": 15332485,
+          "user_seconds": 0.011092999999999999,
+          "system_seconds": 0.027091,
+          "exit_status": 0,
+          "peak_rss_bytes": 5931008
+        },
+        {
+          "wall_ns": 22845368,
+          "user_seconds": 0.01189,
+          "system_seconds": 0.029973,
+          "exit_status": 0,
+          "peak_rss_bytes": 6438912
+        },
+        {
+          "wall_ns": 38672020,
+          "user_seconds": 0.011954999999999999,
+          "system_seconds": 0.031114,
+          "exit_status": 0,
+          "peak_rss_bytes": 6311936
+        },
+        {
+          "wall_ns": 15229996,
+          "user_seconds": 0.011396,
+          "system_seconds": 0.030383,
+          "exit_status": 0,
+          "peak_rss_bytes": 6049792
+        },
+        {
+          "wall_ns": 16232481,
+          "user_seconds": 0.011601,
+          "system_seconds": 0.027684,
+          "exit_status": 0,
+          "peak_rss_bytes": 6086656
+        },
+        {
+          "wall_ns": 16477932,
+          "user_seconds": 0.012372,
+          "system_seconds": 0.03303,
+          "exit_status": 0,
+          "peak_rss_bytes": 6066176
+        },
+        {
+          "wall_ns": 15822289,
+          "user_seconds": 0.011217999999999999,
+          "system_seconds": 0.025530999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 5730304
+        },
+        {
+          "wall_ns": 15299021,
+          "user_seconds": 0.011523,
+          "system_seconds": 0.029108,
+          "exit_status": 0,
+          "peak_rss_bytes": 6295552
+        },
+        {
+          "wall_ns": 17276780,
+          "user_seconds": 0.013092999999999999,
+          "system_seconds": 0.039568,
+          "exit_status": 0,
+          "peak_rss_bytes": 6311936
+        },
+        {
+          "wall_ns": 14846723,
+          "user_seconds": 0.011014,
+          "system_seconds": 0.029362,
+          "exit_status": 0,
+          "peak_rss_bytes": 5337088
+        },
+        {
+          "wall_ns": 15336971,
+          "user_seconds": 0.010928,
+          "system_seconds": 0.024827,
+          "exit_status": 0,
+          "peak_rss_bytes": 6447104
+        },
+        {
+          "wall_ns": 14684022,
+          "user_seconds": 0.011432999999999999,
+          "system_seconds": 0.02754,
+          "exit_status": 0,
+          "peak_rss_bytes": 6397952
+        },
+        {
+          "wall_ns": 16975762,
+          "user_seconds": 0.011889,
+          "system_seconds": 0.028596,
+          "exit_status": 0,
+          "peak_rss_bytes": 6377472
+        },
+        {
+          "wall_ns": 15185888,
+          "user_seconds": 0.011337999999999999,
+          "system_seconds": 0.029765999999999997,
+          "exit_status": 0,
+          "peak_rss_bytes": 6303744
+        },
+        {
+          "wall_ns": 15999649,
+          "user_seconds": 0.01137,
+          "system_seconds": 0.026990999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 6094848
+        },
+        {
+          "wall_ns": 13825573,
+          "user_seconds": 0.010778999999999999,
+          "system_seconds": 0.025401,
+          "exit_status": 0,
+          "peak_rss_bytes": 6021120
+        },
+        {
+          "wall_ns": 16741116,
+          "user_seconds": 0.011712,
+          "system_seconds": 0.029441,
+          "exit_status": 0,
+          "peak_rss_bytes": 5898240
+        },
+        {
+          "wall_ns": 16113979,
+          "user_seconds": 0.011668,
+          "system_seconds": 0.028565999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 5951488
+        },
+        {
+          "wall_ns": 15844646,
+          "user_seconds": 0.011734,
+          "system_seconds": 0.028221999999999997,
+          "exit_status": 0,
+          "peak_rss_bytes": 6242304
+        },
+        {
+          "wall_ns": 16204972,
+          "user_seconds": 0.011637,
+          "system_seconds": 0.027363,
+          "exit_status": 0,
+          "peak_rss_bytes": 6135808
+        },
+        {
+          "wall_ns": 16087537,
+          "user_seconds": 0.011928999999999999,
+          "system_seconds": 0.029522999999999997,
+          "exit_status": 0,
+          "peak_rss_bytes": 6090752
+        },
+        {
+          "wall_ns": 14695156,
+          "user_seconds": 0.011094999999999999,
+          "system_seconds": 0.026202999999999997,
+          "exit_status": 0,
+          "peak_rss_bytes": 6397952
+        },
+        {
+          "wall_ns": 16640775,
+          "user_seconds": 0.013101,
+          "system_seconds": 0.037689,
+          "exit_status": 0,
+          "peak_rss_bytes": 6389760
+        },
+        {
+          "wall_ns": 16305113,
+          "user_seconds": 0.012634999999999999,
+          "system_seconds": 0.034346999999999996,
+          "exit_status": 0,
+          "peak_rss_bytes": 6316032
+        },
+        {
+          "wall_ns": 15543300,
+          "user_seconds": 0.011165999999999999,
+          "system_seconds": 0.029459,
+          "exit_status": 0,
+          "peak_rss_bytes": 6037504
+        },
+        {
+          "wall_ns": 15823469,
+          "user_seconds": 0.011082999999999999,
+          "system_seconds": 0.027830999999999998,
+          "exit_status": 0,
+          "peak_rss_bytes": 5963776
+        },
+        {
+          "wall_ns": 16649597,
+          "user_seconds": 0.011424,
+          "system_seconds": 0.027375,
+          "exit_status": 0,
+          "peak_rss_bytes": 5820416
+        },
+        {
+          "wall_ns": 16761312,
+          "user_seconds": 0.010957999999999999,
+          "system_seconds": 0.027999,
+          "exit_status": 0,
+          "peak_rss_bytes": 5672960
+        },
+        {
+          "wall_ns": 15883631,
+          "user_seconds": 0.012034999999999999,
+          "system_seconds": 0.030747,
+          "exit_status": 0,
+          "peak_rss_bytes": 6332416
+        },
+        {
+          "wall_ns": 16690750,
+          "user_seconds": 0.012393,
+          "system_seconds": 0.030719,
+          "exit_status": 0,
+          "peak_rss_bytes": 6250496
+        },
+        {
+          "wall_ns": 14197947,
+          "user_seconds": 0.01079,
+          "system_seconds": 0.026025,
+          "exit_status": 0,
+          "peak_rss_bytes": 5824512
+        }
+      ]
+    }
+  }
+}

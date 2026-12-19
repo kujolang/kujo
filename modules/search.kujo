@@ -1,0 +1,81 @@
+# Native search façade. The scan and traversal primitives also serve kujo grep.
+
+export func compile(patterns, options) {
+    return search_compile(patterns, options)
+}
+
+export let visit := search_scan
+export let visit_file := search_scan_file
+
+export func start_file(path, pattern, options, visitor) {
+    func scan_file() {
+        return visit_file(path, pattern, options, visitor)
+    }
+    return spawn_task(scan_file)
+}
+
+export let visit_stdin := search_scan_stdin
+export let visit_paths := search_walk
+
+# Charge retained payload and structural metadata against one budget. The fixed
+# charges cover owned dictionaries, array entries, and their allocation overhead.
+func remaining_collection_budget(event, budget) {
+    mut remaining := budget - len(event["bytes"]) - 4096
+    if remaining < 0 {
+        return remaining
+    }
+    for span in event["submatches"] {
+        remaining -= 2048
+        if remaining < 0 {
+            return remaining
+        }
+        let groups := get_default(span, "groups", null)
+        if groups != null {
+            for group in groups {
+                remaining -= 2048
+                let name := group["name"]
+                if name != null {
+                    remaining -= len(name) * 4
+                }
+                if remaining < 0 {
+                    return remaining
+                }
+            }
+        }
+    }
+    return remaining
+}
+
+# Collect a bounded number of matching/context records. The callback interface
+# can stream records when callers do not need to retain them.
+export func collect_matches(input, pattern, options, max_records) {
+    if !is_int(max_records) || max_records < 1 || max_records > 10000 {
+        throw "max_records must be an integer from 1 to 10000"
+    }
+    mut records := []
+    mut remaining_bytes := 8388608
+    mut truncated := false
+    func retain(event) {
+        if event == null {
+            return {"records": records, "truncated": truncated}
+        }
+        if len(records) == max_records {
+            truncated = true
+            return false
+        }
+        let remaining := remaining_collection_budget(event, remaining_bytes)
+        if remaining < 0 {
+            truncated = true
+            return false
+        }
+        records = push(records, event)
+        remaining_bytes = remaining
+        return true
+    }
+    let stats := visit(input, pattern, options, retain)
+    let retained := retain(null)
+    return {"records": retained["records"], "statistics": stats, "truncated": retained["truncated"]}
+}
+
+# The multi-file visitor runs in the caller's scope, as the single-file visitor does.
+export let visit_files := search_scan_files

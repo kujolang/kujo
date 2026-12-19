@@ -1,0 +1,164 @@
+{
+  "training": {
+    "cases": [
+      {
+        "args": [
+          "--files",
+          "<training>"
+        ],
+        "exit_status": 0,
+        "output_bytes": 1073
+      },
+      {
+        "args": [
+          "-Fi",
+          "FUNCTION",
+          "<training>/LANGUAGE_SPEC.md"
+        ],
+        "exit_status": 0,
+        "output_bytes": 1582
+      },
+      {
+        "args": [
+          "-Hn",
+          "-e",
+          "id=[0-9a-f]{2}.*unit=kelvin",
+          "<training>/records"
+        ],
+        "exit_status": 0,
+        "output_bytes": 124702
+      },
+      {
+        "args": [
+          "-lF",
+          "calibration",
+          "<training>/records"
+        ],
+        "exit_status": 0,
+        "output_bytes": 804
+      },
+      {
+        "args": [
+          "-Fc",
+          "barometer",
+          "<training>/records"
+        ],
+        "exit_status": 0,
+        "output_bytes": 68
+      },
+      {
+        "args": [
+          "-nC1",
+          "-F",
+          "pascal",
+          "<training>/records/metrics.log"
+        ],
+        "exit_status": 0,
+        "output_bytes": 87981
+      },
+      {
+        "args": [
+          "--json",
+          "-i",
+          "CAF\u00c9",
+          "<training>/records"
+        ],
+        "exit_status": 0,
+        "output_bytes": 159595
+      },
+      {
+        "args": [
+          "-z",
+          "-F",
+          "barometer",
+          "<training>/records/metrics.log"
+        ],
+        "exit_status": 0,
+        "output_bytes": 26624
+      },
+      {
+        "args": [
+          "--null-data",
+          "-Fa",
+          "alpha",
+          "<training>/records/delimited.bin"
+        ],
+        "exit_status": 0,
+        "output_bytes": 6
+      },
+      {
+        "args": [
+          "-F",
+          "symbol-free sentinel",
+          "<training>"
+        ],
+        "exit_status": 1,
+        "output_bytes": 0
+      }
+    ],
+    "files": {
+      ".ignore": "bb1aa666fd6ad90d04ecff9c442ea7fe66d702991388efa2512df1bb723e117f",
+      "CLI_MACHINE_READABLE_CONTRACTS.md": "d7cc75051fe48d9acfb19469c869b9f19ed65f99ac21810ef55f527787637e28",
+      "LANGUAGE_SPEC.md": "4612aca8a98fe8a3a30b6c8cf5fc42575a960e6bec86fe71e043d772efd338d6",
+      "ignored.bak": "25c685a2c6386339822707086a95d41f6ab7a6c4eabf1952a730b63c0bbd1222",
+      "records/delimited.bin": "b1635d53e528975417cd540f5f6e6c44da3b2b461ced74d8647af319354b0dd6",
+      "records/metrics.log": "8d3edc9a95eb568c64c8eb5c01c64fcea09ce00bd5d05676b6bfc4d9e0b5381d",
+      "records/section-00.txt": "4a924d5f436fd5d24153f95454759a35a5c23eaf2075ac6d3436fdb9dc79a09c",
+      "records/section-01.txt": "6099caee581016f488097e151124ab2384e6d4f4168334c22d848a4d9cf3da2a",
+      "records/section-02.txt": "1d7b59d37621648ec8750ea84f96333f5bcf307c427e6003e98bcfa10b13beed",
+      "records/section-03.txt": "ec26948124a8ff4d2818456b497664227c4826ff8c331125481e300db6ca32d1",
+      "records/section-04.txt": "904f658fc9333d4217019a408b9e10bfdce33b34069bb9993fa98e5eadea2428",
+      "records/section-05.txt": "f5585b9f8c892374bf7944a51ddae51a284c0ca4a33b614ea390fa161f6a059f",
+      "records/section-06.txt": "94d7708ea0d7d35ddcf7ed7dbbc6ceb63371bae5c9216aae24647321f4fda0cd",
+      "records/section-07.txt": "9c3d49c4d9279165e71d6043e43711e829ee9a0970d9b8c49f6ba5aec12a849c",
+      "records/section-08.txt": "f87c178bdf27079a696bb3016856e1e000bf3589c1a3777121c95f6acb73aeb5",
+      "records/section-09.txt": "bb5b20808c75d4c36064d99822497c772908592af946923063772946b93dd449",
+      "records/section-10.txt": "50dd78ccd937b27bc880f9c81eaf73535a53258daa395de495a97e55c7fd12e4",
+      "records/section-11.txt": "895a751cf9cc539e36213896c15ca4ae04bb9aec04fd14da95037b31445101ac"
+    }
+  },
+  "profile": "Instrumentation level: IR  entry_first = 0  instrument_loop_entries = 0\nTotal functions: 43626\nMaximum function count: 106640\nMaximum internal block count: 47542\nTotal number of blocks: 790224\nTotal count: 4265863\n",
+  "profile_sha256": "b707fac609bf6bfa40195a6d0587ee90394a2f09557f06e1cb1aef5dcff28bc0",
+  "binary_sha256": {
+    "scalar-kujo": "d079749c7af33efb9ed8e0c69731be4a958e4b02c98ac8b7de2da9d20f768c08",
+    "scalar-rg": "7aff66c38f7995d6019ad27904634b6cf88111724deeee72748cc8c4a8fd0f0b",
+    "pgo-kujo": "a9e96eac0c2f6c579f381f4224e339f4a15defd2e415de437acb1f3fe9452c6d",
+    "pgo-rg": "74ce6975725e1750ab1994238dc38bd345188547aa69e1a800c9bdd582c38887"
+  },
+  "differential": {
+    "metadata": {
+      "kujo_commit": "6ac5938b778581d9ae5bc416dc0ac7e03e6aec15",
+      "kujo_worktree_clean": true,
+      "upstream_version": "ripgrep 16.0.0 (rev 669cb4c755)\n\nfeatures:+pcre2\nsimd(compile):+SSE2,-SSSE3,-AVX2\nsimd(runtime):+SSE2,+SSSE3,+AVX2\n\nPCRE2 10.45 is available (JIT is available)\n",
+      "rgrep_version": null,
+      "bgrep": null,
+      "candidate_profile": "Rust 1.96.0 profile-guided release, same commit as scalar control",
+      "tool_environment": {},
+      "platform": "Linux-6.8.0-1073-azure-x86_64-with-glibc2.35",
+      "machine": "x86_64",
+      "hardware": {
+        "logical_cores": 4,
+        "model name": "AMD EPYC 7763 64-Core Processor",
+        "flags": "fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ht syscall nx mmxext fxsr_opt pdpe1gb rdtscp lm constant_tsc rep_good nopl tsc_reliable nonstop_tsc cpuid extd_apicid aperfmperf tsc_known_freq pni pclmulqdq ssse3 fma cx16 pcid sse4_1 sse4_2 movbe popcnt aes xsave avx f16c rdrand hypervisor lahf_lm cmp_legacy svm cr8_legacy abm sse4a misalignsse 3dnowprefetch osvw topoext vmmcall fsgsbase bmi1 avx2 smep bmi2 erms invpcid rdseed adx smap clflushopt clwb sha_ni xsaveopt xsavec xgetbv1 xsaves user_shstk clzero xsaveerptr rdpru arat npt nrip_save tsc_scale vmcb_clean flushbyasid decodeassists pausefilter pfthreshold v_vmsave_vmload umip vaes vpclmulqdq rdpid fsrm",
+        "mem_total": "MemTotal:       16372436 kB"
+      },
+      "commands": {
+        "upstream": [
+          "/home/runner/work/_temp/ripgrep-oracle/target/release/rg"
+        ],
+        "kujo_rg": [
+          "/home/runner/work/_temp/pgo/use/x86_64-unknown-linux-gnu/release/rg"
+        ],
+        "kujo_grep": [
+          "/home/runner/work/_temp/pgo/use/x86_64-unknown-linux-gnu/release/kujo",
+          "grep"
+        ]
+      },
+      "python": "3.10.12",
+      "fixture_volume_free_bytes": 86977675264
+    },
+    "passing": 234,
+    "failing": 0,
+    "skipped": []
+  }
+}

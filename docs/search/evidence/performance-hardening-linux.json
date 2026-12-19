@@ -1,0 +1,2608 @@
+{
+  "metadata": {
+    "kujo_commit": "3a6570709d24fe1335b67e70bc9ab1743af729af",
+    "kujo_worktree_clean": true,
+    "upstream_version": "ripgrep 16.0.0 (rev 669cb4c755)\n\nfeatures:+pcre2\nsimd(compile):+SSE2,-SSSE3,-AVX2\nsimd(runtime):+SSE2,+SSSE3,+AVX2\n\nPCRE2 10.45 is available (JIT is available)\n",
+    "rgrep_version": "grep (GNU grep) 3.7\nCopyright (C) 2021 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by Mike Haertel and others; see\n<https://git.sv.gnu.org/cgit/grep.git/tree/AUTHORS>.\n",
+    "candidate_profile": "Rust 1.96.0; locked release, search-rg and search-pcre2, default runtime features disabled",
+    "platform": "Linux-6.8.0-1073-azure-x86_64-with-glibc2.35",
+    "machine": "x86_64",
+    "hardware": {
+      "logical_cores": 4,
+      "model name": "AMD EPYC 9V74 80-Core Processor",
+      "flags": "fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ht syscall nx mmxext fxsr_opt pdpe1gb rdtscp lm constant_tsc rep_good nopl tsc_reliable nonstop_tsc cpuid extd_apicid aperfmperf tsc_known_freq pni pclmulqdq ssse3 fma cx16 pcid sse4_1 sse4_2 movbe popcnt aes xsave avx f16c rdrand hypervisor lahf_lm cmp_legacy svm cr8_legacy abm sse4a misalignsse 3dnowprefetch osvw topoext vmmcall fsgsbase bmi1 avx2 smep bmi2 erms invpcid avx512f avx512dq rdseed adx smap avx512ifma clflushopt clwb avx512cd sha_ni avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves user_shstk avx512_bf16 clzero xsaveerptr rdpru amd_ibpb_ret arat npt nrip_save tsc_scale vmcb_clean flushbyasid decodeassists pausefilter pfthreshold v_vmsave_vmload avx512vbmi umip avx512_vbmi2 gfni vaes vpclmulqdq avx512_vnni avx512_bitalg avx512_vpopcntdq rdpid fsrm",
+      "mem_total": "MemTotal:       16372436 kB"
+    },
+    "commands": {
+      "upstream": [
+        "<oracle-build>/target/release/rg"
+      ],
+      "kujo_rg": [
+        "<kujo-worktree>/target/release/rg"
+      ],
+      "rgrep": [
+        "/usr/bin/grep",
+        "-r"
+      ]
+    },
+    "python": "3.10.12",
+    "fixture_volume_free_bytes": 86706388992
+  },
+  "cache": "warm",
+  "repetitions": 5,
+  "warmups": 1,
+  "cwd": "<kujo-worktree>",
+  "load_average_start": [
+    1.96240234375,
+    2.53076171875,
+    1.45751953125
+  ],
+  "load_average_end": [
+    1.74853515625,
+    2.45458984375,
+    1.44921875
+  ],
+  "peak_rss_measurement": {
+    "method": "gnu-time",
+    "executable": "/usr/bin/time",
+    "separate_trials": true
+  },
+  "stdout_sink": "regular file, truncated for every trial",
+  "scenarios": [
+    {
+      "name": "startup",
+      "args": [
+        "-F",
+        "absent",
+        "<benchmark-fixture>/fixtures/tree/scope-00/source-00.txt"
+      ],
+      "tool_args": {
+        "upstream": [
+          "-F",
+          "absent",
+          "<benchmark-fixture>/fixtures/tree/scope-00/source-00.txt"
+        ],
+        "kujo_rg": [
+          "-F",
+          "absent",
+          "<benchmark-fixture>/fixtures/tree/scope-00/source-00.txt"
+        ],
+        "rgrep": [
+          "-F",
+          "absent",
+          "<benchmark-fixture>/fixtures/tree/scope-00/source-00.txt"
+        ]
+      },
+      "bytes": 5478,
+      "file_count": 1,
+      "deviations": {
+        "upstream": [],
+        "kujo_rg": [],
+        "rgrep": []
+      },
+      "output_bytes": 0,
+      "matched_lines": 0,
+      "samples": {
+        "upstream": [
+          {
+            "wall_ns": 2189900,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002082,
+            "exit_status": 1,
+            "peak_rss_bytes": 6422528
+          },
+          {
+            "wall_ns": 2047126,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0019779999999999997,
+            "exit_status": 1,
+            "peak_rss_bytes": 6553600
+          },
+          {
+            "wall_ns": 2025844,
+            "user_seconds": 0.00098,
+            "system_seconds": 0.00098,
+            "exit_status": 1,
+            "peak_rss_bytes": 6553600
+          },
+          {
+            "wall_ns": 2012704,
+            "user_seconds": 0.000972,
+            "system_seconds": 0.000972,
+            "exit_status": 1,
+            "peak_rss_bytes": 6553600
+          },
+          {
+            "wall_ns": 2099654,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0019459999999999998,
+            "exit_status": 1,
+            "peak_rss_bytes": 6553600
+          }
+        ],
+        "kujo_rg": [
+          {
+            "wall_ns": 1620134,
+            "user_seconds": 0.000776,
+            "system_seconds": 0.000776,
+            "exit_status": 1,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 1589238,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0015229999999999998,
+            "exit_status": 1,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 1617861,
+            "user_seconds": 0.0007729999999999999,
+            "system_seconds": 0.0007729999999999999,
+            "exit_status": 1,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 1604961,
+            "user_seconds": 0.0,
+            "system_seconds": 0.001535,
+            "exit_status": 1,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 1569719,
+            "user_seconds": 0.001485,
+            "system_seconds": 0.0,
+            "exit_status": 1,
+            "peak_rss_bytes": 5242880
+          }
+        ],
+        "rgrep": [
+          {
+            "wall_ns": 817458,
+            "user_seconds": 0.0,
+            "system_seconds": 0.000749,
+            "exit_status": 1,
+            "peak_rss_bytes": 1966080
+          },
+          {
+            "wall_ns": 784278,
+            "user_seconds": 0.000722,
+            "system_seconds": 0.0,
+            "exit_status": 1,
+            "peak_rss_bytes": 1966080
+          },
+          {
+            "wall_ns": 810017,
+            "user_seconds": 0.0,
+            "system_seconds": 0.000743,
+            "exit_status": 1,
+            "peak_rss_bytes": 1966080
+          },
+          {
+            "wall_ns": 887754,
+            "user_seconds": 0.0,
+            "system_seconds": 0.000767,
+            "exit_status": 1,
+            "peak_rss_bytes": 1966080
+          },
+          {
+            "wall_ns": 786772,
+            "user_seconds": 0.0,
+            "system_seconds": 0.000725,
+            "exit_status": 1,
+            "peak_rss_bytes": 1966080
+          }
+        ]
+      },
+      "summary": {
+        "upstream": {
+          "median_wall_ns": 2047126,
+          "median_relative_to_upstream": 1.0,
+          "variance_wall_ns2": 4176776629.44,
+          "min_wall_ns": 2012704,
+          "max_wall_ns": 2189900,
+          "median_peak_rss_bytes": 6553600,
+          "peak_rss_samples": 5
+        },
+        "kujo_rg": {
+          "median_wall_ns": 1604961,
+          "median_relative_to_upstream": 0.7840069443698141,
+          "variance_wall_ns2": 356206497.84,
+          "min_wall_ns": 1569719,
+          "max_wall_ns": 1620134,
+          "median_peak_rss_bytes": 5111808,
+          "peak_rss_samples": 5
+        },
+        "rgrep": {
+          "median_wall_ns": 810017,
+          "median_relative_to_upstream": 0.3956849749355926,
+          "variance_wall_ns2": 1407846933.76,
+          "min_wall_ns": 784278,
+          "max_wall_ns": 887754,
+          "median_peak_rss_bytes": 1966080,
+          "peak_rss_samples": 5
+        }
+      }
+    },
+    {
+      "name": "large-literal",
+      "args": [
+        "-j1",
+        "-Fc",
+        "KUJO_SEARCH_NEEDLE",
+        "<benchmark-fixture>/fixtures/large.txt"
+      ],
+      "tool_args": {
+        "upstream": [
+          "-j1",
+          "-Fc",
+          "KUJO_SEARCH_NEEDLE",
+          "<benchmark-fixture>/fixtures/large.txt"
+        ],
+        "kujo_rg": [
+          "-j1",
+          "-Fc",
+          "KUJO_SEARCH_NEEDLE",
+          "<benchmark-fixture>/fixtures/large.txt"
+        ],
+        "rgrep": [
+          "-Fc",
+          "KUJO_SEARCH_NEEDLE",
+          "<benchmark-fixture>/fixtures/large.txt"
+        ]
+      },
+      "bytes": 17281248,
+      "file_count": 1,
+      "deviations": {
+        "upstream": [],
+        "kujo_rg": [],
+        "rgrep": []
+      },
+      "output_bytes": 3,
+      "matched_lines": 32,
+      "samples": {
+        "upstream": [
+          {
+            "wall_ns": 87627375,
+            "user_seconds": 0.0010379999999999999,
+            "system_seconds": 0.004155,
+            "exit_status": 0,
+            "peak_rss_bytes": 23724032
+          },
+          {
+            "wall_ns": 4328104,
+            "user_seconds": 0.001022,
+            "system_seconds": 0.003067,
+            "exit_status": 0,
+            "peak_rss_bytes": 23855104
+          },
+          {
+            "wall_ns": 4547153,
+            "user_seconds": 0.003251,
+            "system_seconds": 0.001083,
+            "exit_status": 0,
+            "peak_rss_bytes": 23724032
+          },
+          {
+            "wall_ns": 4401023,
+            "user_seconds": 0.0,
+            "system_seconds": 0.004201,
+            "exit_status": 0,
+            "peak_rss_bytes": 23724032
+          },
+          {
+            "wall_ns": 4358249,
+            "user_seconds": 0.002078,
+            "system_seconds": 0.002078,
+            "exit_status": 0,
+            "peak_rss_bytes": 23855104
+          }
+        ],
+        "kujo_rg": [
+          {
+            "wall_ns": 4632981,
+            "user_seconds": 0.0010999999999999998,
+            "system_seconds": 0.0033,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 4680683,
+            "user_seconds": 0.001109,
+            "system_seconds": 0.0033269999999999997,
+            "exit_status": 0,
+            "peak_rss_bytes": 5242880
+          },
+          {
+            "wall_ns": 13172503,
+            "user_seconds": 0.001132,
+            "system_seconds": 0.003397,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 20199982,
+            "user_seconds": 0.0015849999999999998,
+            "system_seconds": 0.0031699999999999996,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 4265369,
+            "user_seconds": 0.0024289999999999997,
+            "system_seconds": 0.001619,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          }
+        ],
+        "rgrep": [
+          {
+            "wall_ns": 5010619,
+            "user_seconds": 0.003841,
+            "system_seconds": 0.0009599999999999999,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          },
+          {
+            "wall_ns": 5377951,
+            "user_seconds": 0.002044,
+            "system_seconds": 0.0030659999999999997,
+            "exit_status": 0,
+            "peak_rss_bytes": 1966080
+          },
+          {
+            "wall_ns": 5297860,
+            "user_seconds": 0.001999,
+            "system_seconds": 0.002999,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          },
+          {
+            "wall_ns": 5347174,
+            "user_seconds": 0.002029,
+            "system_seconds": 0.003044,
+            "exit_status": 0,
+            "peak_rss_bytes": 1966080
+          },
+          {
+            "wall_ns": 5022877,
+            "user_seconds": 0.002878,
+            "system_seconds": 0.001918,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          }
+        ]
+      },
+      "summary": {
+        "upstream": {
+          "median_wall_ns": 4401023,
+          "median_relative_to_upstream": 1.0,
+          "variance_wall_ns2": 1108063117016467.4,
+          "min_wall_ns": 4328104,
+          "max_wall_ns": 87627375,
+          "median_peak_rss_bytes": 23724032,
+          "peak_rss_samples": 5
+        },
+        "kujo_rg": {
+          "median_wall_ns": 4680683,
+          "median_relative_to_upstream": 1.063544316855422,
+          "variance_wall_ns2": 40446355716695.84,
+          "min_wall_ns": 4265369,
+          "max_wall_ns": 20199982,
+          "median_peak_rss_bytes": 5111808,
+          "peak_rss_samples": 5
+        },
+        "rgrep": {
+          "median_wall_ns": 5297860,
+          "median_relative_to_upstream": 1.2037792122422446,
+          "variance_wall_ns2": 25900604778.96,
+          "min_wall_ns": 5010619,
+          "max_wall_ns": 5377951,
+          "median_peak_rss_bytes": 2097152,
+          "peak_rss_samples": 5
+        }
+      }
+    },
+    {
+      "name": "large-no-match",
+      "args": [
+        "-j1",
+        "-F",
+        "not found anywhere",
+        "<benchmark-fixture>/fixtures/large.txt"
+      ],
+      "tool_args": {
+        "upstream": [
+          "-j1",
+          "-F",
+          "not found anywhere",
+          "<benchmark-fixture>/fixtures/large.txt"
+        ],
+        "kujo_rg": [
+          "-j1",
+          "-F",
+          "not found anywhere",
+          "<benchmark-fixture>/fixtures/large.txt"
+        ],
+        "rgrep": [
+          "-F",
+          "not found anywhere",
+          "<benchmark-fixture>/fixtures/large.txt"
+        ]
+      },
+      "bytes": 17281248,
+      "file_count": 1,
+      "deviations": {
+        "upstream": [],
+        "kujo_rg": [],
+        "rgrep": []
+      },
+      "output_bytes": 0,
+      "matched_lines": 0,
+      "samples": {
+        "upstream": [
+          {
+            "wall_ns": 4229293,
+            "user_seconds": 0.003081,
+            "system_seconds": 0.001027,
+            "exit_status": 1,
+            "peak_rss_bytes": 23855104
+          },
+          {
+            "wall_ns": 3979417,
+            "user_seconds": 0.003875,
+            "system_seconds": 0.0,
+            "exit_status": 1,
+            "peak_rss_bytes": 23724032
+          },
+          {
+            "wall_ns": 4223925,
+            "user_seconds": 0.001027,
+            "system_seconds": 0.003081,
+            "exit_status": 1,
+            "peak_rss_bytes": 23724032
+          },
+          {
+            "wall_ns": 4185117,
+            "user_seconds": 0.001024,
+            "system_seconds": 0.0030729999999999998,
+            "exit_status": 1,
+            "peak_rss_bytes": 23724032
+          },
+          {
+            "wall_ns": 4498828,
+            "user_seconds": 0.001746,
+            "system_seconds": 0.00262,
+            "exit_status": 1,
+            "peak_rss_bytes": 23855104
+          }
+        ],
+        "kujo_rg": [
+          {
+            "wall_ns": 3853529,
+            "user_seconds": 0.001254,
+            "system_seconds": 0.002509,
+            "exit_status": 1,
+            "peak_rss_bytes": 4980736
+          },
+          {
+            "wall_ns": 4180390,
+            "user_seconds": 0.002041,
+            "system_seconds": 0.002041,
+            "exit_status": 1,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 4218417,
+            "user_seconds": 0.001035,
+            "system_seconds": 0.0031049999999999997,
+            "exit_status": 1,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 4101621,
+            "user_seconds": 0.001,
+            "system_seconds": 0.003,
+            "exit_status": 1,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 5043866,
+            "user_seconds": 0.001963,
+            "system_seconds": 0.0029449999999999997,
+            "exit_status": 1,
+            "peak_rss_bytes": 5111808
+          }
+        ],
+        "rgrep": [
+          {
+            "wall_ns": 6686264,
+            "user_seconds": 0.0046819999999999995,
+            "system_seconds": 0.0018729999999999999,
+            "exit_status": 1,
+            "peak_rss_bytes": 1966080
+          },
+          {
+            "wall_ns": 7032864,
+            "user_seconds": 0.006882,
+            "system_seconds": 0.0,
+            "exit_status": 1,
+            "peak_rss_bytes": 1966080
+          },
+          {
+            "wall_ns": 6908738,
+            "user_seconds": 0.005823999999999999,
+            "system_seconds": 0.0009699999999999999,
+            "exit_status": 1,
+            "peak_rss_bytes": 1966080
+          },
+          {
+            "wall_ns": 7073215,
+            "user_seconds": 0.002982,
+            "system_seconds": 0.0039759999999999995,
+            "exit_status": 1,
+            "peak_rss_bytes": 1966080
+          },
+          {
+            "wall_ns": 7031031,
+            "user_seconds": 0.001982,
+            "system_seconds": 0.0049559999999999995,
+            "exit_status": 1,
+            "peak_rss_bytes": 1966080
+          }
+        ]
+      },
+      "summary": {
+        "upstream": {
+          "median_wall_ns": 4223925,
+          "median_relative_to_upstream": 1.0,
+          "variance_wall_ns2": 27377768671.2,
+          "min_wall_ns": 3979417,
+          "max_wall_ns": 4498828,
+          "median_peak_rss_bytes": 23724032,
+          "peak_rss_samples": 5
+        },
+        "kujo_rg": {
+          "median_wall_ns": 4180390,
+          "median_relative_to_upstream": 0.9896932355569761,
+          "variance_wall_ns2": 162180303512.24,
+          "min_wall_ns": 3853529,
+          "max_wall_ns": 5043866,
+          "median_peak_rss_bytes": 5111808,
+          "peak_rss_samples": 5
+        },
+        "rgrep": {
+          "median_wall_ns": 7031031,
+          "median_relative_to_upstream": 1.6645728794900478,
+          "variance_wall_ns2": 19961927182.64,
+          "min_wall_ns": 6686264,
+          "max_wall_ns": 7073215,
+          "median_peak_rss_bytes": 1966080,
+          "peak_rss_samples": 5
+        }
+      }
+    },
+    {
+      "name": "large-literals",
+      "args": [
+        "-j1",
+        "-Fc",
+        "-eKUJO_SEARCH_NEEDLE",
+        "-ecaf\u00e9",
+        "<benchmark-fixture>/fixtures/large.txt"
+      ],
+      "tool_args": {
+        "upstream": [
+          "-j1",
+          "-Fc",
+          "-eKUJO_SEARCH_NEEDLE",
+          "-ecaf\u00e9",
+          "<benchmark-fixture>/fixtures/large.txt"
+        ],
+        "kujo_rg": [
+          "-j1",
+          "-Fc",
+          "-eKUJO_SEARCH_NEEDLE",
+          "-ecaf\u00e9",
+          "<benchmark-fixture>/fixtures/large.txt"
+        ],
+        "rgrep": [
+          "-Fc",
+          "-eKUJO_SEARCH_NEEDLE",
+          "-ecaf\u00e9",
+          "<benchmark-fixture>/fixtures/large.txt"
+        ]
+      },
+      "bytes": 17281248,
+      "file_count": 1,
+      "deviations": {
+        "upstream": [],
+        "kujo_rg": [],
+        "rgrep": []
+      },
+      "output_bytes": 3,
+      "matched_lines": 32,
+      "samples": {
+        "upstream": [
+          {
+            "wall_ns": 5141543,
+            "user_seconds": 0.0029519999999999998,
+            "system_seconds": 0.0019679999999999997,
+            "exit_status": 0,
+            "peak_rss_bytes": 23724032
+          },
+          {
+            "wall_ns": 5068594,
+            "user_seconds": 0.0009699999999999999,
+            "system_seconds": 0.0038829999999999997,
+            "exit_status": 0,
+            "peak_rss_bytes": 23724032
+          },
+          {
+            "wall_ns": 5114623,
+            "user_seconds": 0.0009809999999999999,
+            "system_seconds": 0.003927,
+            "exit_status": 0,
+            "peak_rss_bytes": 23724032
+          },
+          {
+            "wall_ns": 5548374,
+            "user_seconds": 0.002131,
+            "system_seconds": 0.0031969999999999998,
+            "exit_status": 0,
+            "peak_rss_bytes": 23724032
+          },
+          {
+            "wall_ns": 5388645,
+            "user_seconds": 0.0030919999999999997,
+            "system_seconds": 0.002061,
+            "exit_status": 0,
+            "peak_rss_bytes": 23724032
+          }
+        ],
+        "kujo_rg": [
+          {
+            "wall_ns": 4355333,
+            "user_seconds": 0.0,
+            "system_seconds": 0.004168,
+            "exit_status": 0,
+            "peak_rss_bytes": 5242880
+          },
+          {
+            "wall_ns": 4497236,
+            "user_seconds": 0.002142,
+            "system_seconds": 0.002142,
+            "exit_status": 0,
+            "peak_rss_bytes": 5242880
+          },
+          {
+            "wall_ns": 4296453,
+            "user_seconds": 0.0016339999999999998,
+            "system_seconds": 0.0024519999999999998,
+            "exit_status": 0,
+            "peak_rss_bytes": 5242880
+          },
+          {
+            "wall_ns": 4686550,
+            "user_seconds": 0.001116,
+            "system_seconds": 0.003349,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 5160151,
+            "user_seconds": 0.001972,
+            "system_seconds": 0.0029579999999999997,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          }
+        ],
+        "rgrep": [
+          {
+            "wall_ns": 7887708,
+            "user_seconds": 0.005758,
+            "system_seconds": 0.001919,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          },
+          {
+            "wall_ns": 7877072,
+            "user_seconds": 0.0038339999999999997,
+            "system_seconds": 0.0038339999999999997,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          },
+          {
+            "wall_ns": 7814739,
+            "user_seconds": 0.003787,
+            "system_seconds": 0.003787,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          },
+          {
+            "wall_ns": 8165326,
+            "user_seconds": 0.00528,
+            "system_seconds": 0.00264,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          },
+          {
+            "wall_ns": 8371204,
+            "user_seconds": 0.00607,
+            "system_seconds": 0.002023,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          }
+        ]
+      },
+      "summary": {
+        "upstream": {
+          "median_wall_ns": 5141543,
+          "median_relative_to_upstream": 1.0,
+          "variance_wall_ns2": 34243944149.36,
+          "min_wall_ns": 5068594,
+          "max_wall_ns": 5548374,
+          "median_peak_rss_bytes": 23724032,
+          "peak_rss_samples": 5
+        },
+        "kujo_rg": {
+          "median_wall_ns": 4497236,
+          "median_relative_to_upstream": 0.8746860621412678,
+          "variance_wall_ns2": 96763909709.84,
+          "min_wall_ns": 4296453,
+          "max_wall_ns": 5160151,
+          "median_peak_rss_bytes": 5242880,
+          "peak_rss_samples": 5
+        },
+        "rgrep": {
+          "median_wall_ns": 7887708,
+          "median_relative_to_upstream": 1.5341130084879189,
+          "variance_wall_ns2": 44894809276.16,
+          "min_wall_ns": 7814739,
+          "max_wall_ns": 8371204,
+          "median_peak_rss_bytes": 2097152,
+          "peak_rss_samples": 5
+        }
+      }
+    },
+    {
+      "name": "large-regex",
+      "args": [
+        "-j1",
+        "-c",
+        "KUJO_[A-Z]+_NEEDLE",
+        "<benchmark-fixture>/fixtures/large.txt"
+      ],
+      "tool_args": {
+        "upstream": [
+          "-j1",
+          "-c",
+          "KUJO_[A-Z]+_NEEDLE",
+          "<benchmark-fixture>/fixtures/large.txt"
+        ],
+        "kujo_rg": [
+          "-j1",
+          "-c",
+          "KUJO_[A-Z]+_NEEDLE",
+          "<benchmark-fixture>/fixtures/large.txt"
+        ],
+        "rgrep": [
+          "-E",
+          "-c",
+          "KUJO_[A-Z]+_NEEDLE",
+          "<benchmark-fixture>/fixtures/large.txt"
+        ]
+      },
+      "bytes": 17281248,
+      "file_count": 1,
+      "deviations": {
+        "upstream": [],
+        "kujo_rg": [],
+        "rgrep": []
+      },
+      "output_bytes": 3,
+      "matched_lines": 32,
+      "samples": {
+        "upstream": [
+          {
+            "wall_ns": 4509093,
+            "user_seconds": 0.001067,
+            "system_seconds": 0.003202,
+            "exit_status": 0,
+            "peak_rss_bytes": 23724032
+          },
+          {
+            "wall_ns": 4555773,
+            "user_seconds": 0.00172,
+            "system_seconds": 0.00258,
+            "exit_status": 0,
+            "peak_rss_bytes": 23724032
+          },
+          {
+            "wall_ns": 4301511,
+            "user_seconds": 0.001018,
+            "system_seconds": 0.003054,
+            "exit_status": 0,
+            "peak_rss_bytes": 23724032
+          },
+          {
+            "wall_ns": 4307280,
+            "user_seconds": 0.0,
+            "system_seconds": 0.004079999999999999,
+            "exit_status": 0,
+            "peak_rss_bytes": 23724032
+          },
+          {
+            "wall_ns": 4417736,
+            "user_seconds": 0.002528,
+            "system_seconds": 0.0016849999999999999,
+            "exit_status": 0,
+            "peak_rss_bytes": 23855104
+          }
+        ],
+        "kujo_rg": [
+          {
+            "wall_ns": 5011137,
+            "user_seconds": 0.0010789999999999999,
+            "system_seconds": 0.0032389999999999997,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 4411937,
+            "user_seconds": 0.002104,
+            "system_seconds": 0.002104,
+            "exit_status": 0,
+            "peak_rss_bytes": 5242880
+          },
+          {
+            "wall_ns": 4344566,
+            "user_seconds": 0.0010379999999999999,
+            "system_seconds": 0.003114,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 4447280,
+            "user_seconds": 0.001052,
+            "system_seconds": 0.0031579999999999998,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 4513670,
+            "user_seconds": 0.001076,
+            "system_seconds": 0.00323,
+            "exit_status": 0,
+            "peak_rss_bytes": 5242880
+          }
+        ],
+        "rgrep": [
+          {
+            "wall_ns": 2925474,
+            "user_seconds": 0.000901,
+            "system_seconds": 0.001803,
+            "exit_status": 0,
+            "peak_rss_bytes": 2228224
+          },
+          {
+            "wall_ns": 2813997,
+            "user_seconds": 0.000868,
+            "system_seconds": 0.001736,
+            "exit_status": 0,
+            "peak_rss_bytes": 2228224
+          },
+          {
+            "wall_ns": 2703551,
+            "user_seconds": 0.001238,
+            "system_seconds": 0.001238,
+            "exit_status": 0,
+            "peak_rss_bytes": 2228224
+          },
+          {
+            "wall_ns": 2542089,
+            "user_seconds": 0.0007819999999999999,
+            "system_seconds": 0.0015639999999999999,
+            "exit_status": 0,
+            "peak_rss_bytes": 2359296
+          },
+          {
+            "wall_ns": 3114669,
+            "user_seconds": 0.001733,
+            "system_seconds": 0.0008659999999999999,
+            "exit_status": 0,
+            "peak_rss_bytes": 2228224
+          }
+        ]
+      },
+      "summary": {
+        "upstream": {
+          "median_wall_ns": 4417736,
+          "median_relative_to_upstream": 1.0,
+          "variance_wall_ns2": 10621524261.04,
+          "min_wall_ns": 4301511,
+          "max_wall_ns": 4555773,
+          "median_peak_rss_bytes": 23724032,
+          "peak_rss_samples": 5
+        },
+        "kujo_rg": {
+          "median_wall_ns": 4447280,
+          "median_relative_to_upstream": 1.006687588393693,
+          "variance_wall_ns2": 57138288554.8,
+          "min_wall_ns": 4344566,
+          "max_wall_ns": 5011137,
+          "median_peak_rss_bytes": 5111808,
+          "peak_rss_samples": 5
+        },
+        "rgrep": {
+          "median_wall_ns": 2813997,
+          "median_relative_to_upstream": 0.6369771756392867,
+          "variance_wall_ns2": 37757100817.6,
+          "min_wall_ns": 2542089,
+          "max_wall_ns": 3114669,
+          "median_peak_rss_bytes": 2228224,
+          "peak_rss_samples": 5
+        }
+      }
+    },
+    {
+      "name": "common-count-lines",
+      "args": [
+        "-j1",
+        "-Fc",
+        "ordinary",
+        "<benchmark-fixture>/fixtures/large.txt"
+      ],
+      "tool_args": {
+        "upstream": [
+          "-j1",
+          "-Fc",
+          "ordinary",
+          "<benchmark-fixture>/fixtures/large.txt"
+        ],
+        "kujo_rg": [
+          "-j1",
+          "-Fc",
+          "ordinary",
+          "<benchmark-fixture>/fixtures/large.txt"
+        ],
+        "rgrep": [
+          "-Fc",
+          "ordinary",
+          "<benchmark-fixture>/fixtures/large.txt"
+        ]
+      },
+      "bytes": 17281248,
+      "file_count": 1,
+      "deviations": {
+        "upstream": [],
+        "kujo_rg": [],
+        "rgrep": []
+      },
+      "output_bytes": 7,
+      "matched_lines": 320000,
+      "samples": {
+        "upstream": [
+          {
+            "wall_ns": 15629818,
+            "user_seconds": 0.013432,
+            "system_seconds": 0.001918,
+            "exit_status": 0,
+            "peak_rss_bytes": 23724032
+          },
+          {
+            "wall_ns": 15741725,
+            "user_seconds": 0.014447999999999999,
+            "system_seconds": 0.001032,
+            "exit_status": 0,
+            "peak_rss_bytes": 23724032
+          },
+          {
+            "wall_ns": 15744310,
+            "user_seconds": 0.014528999999999999,
+            "system_seconds": 0.000968,
+            "exit_status": 0,
+            "peak_rss_bytes": 23724032
+          },
+          {
+            "wall_ns": 15575226,
+            "user_seconds": 0.011229999999999999,
+            "system_seconds": 0.004083,
+            "exit_status": 0,
+            "peak_rss_bytes": 23724032
+          },
+          {
+            "wall_ns": 15731170,
+            "user_seconds": 0.0124,
+            "system_seconds": 0.0031,
+            "exit_status": 0,
+            "peak_rss_bytes": 23724032
+          }
+        ],
+        "kujo_rg": [
+          {
+            "wall_ns": 12521218,
+            "user_seconds": 0.00919,
+            "system_seconds": 0.0030629999999999998,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 12260376,
+            "user_seconds": 0.009831,
+            "system_seconds": 0.0021839999999999997,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 12147907,
+            "user_seconds": 0.00893,
+            "system_seconds": 0.002976,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 12065734,
+            "user_seconds": 0.00887,
+            "system_seconds": 0.002956,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 12080176,
+            "user_seconds": 0.009852,
+            "system_seconds": 0.00197,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          }
+        ],
+        "rgrep": [
+          {
+            "wall_ns": 9268623,
+            "user_seconds": 0.002003,
+            "system_seconds": 0.007012999999999999,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          },
+          {
+            "wall_ns": 9297566,
+            "user_seconds": 0.009061,
+            "system_seconds": 0.0,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          },
+          {
+            "wall_ns": 8968301,
+            "user_seconds": 0.005826,
+            "system_seconds": 0.002913,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          },
+          {
+            "wall_ns": 8970995,
+            "user_seconds": 0.005813,
+            "system_seconds": 0.0029059999999999997,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          },
+          {
+            "wall_ns": 9007750,
+            "user_seconds": 0.008785,
+            "system_seconds": 0.0,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          }
+        ]
+      },
+      "summary": {
+        "upstream": {
+          "median_wall_ns": 15731170,
+          "median_relative_to_upstream": 1.0,
+          "variance_wall_ns2": 4792188244.96,
+          "min_wall_ns": 15575226,
+          "max_wall_ns": 15744310,
+          "median_peak_rss_bytes": 23724032,
+          "peak_rss_samples": 5
+        },
+        "kujo_rg": {
+          "median_wall_ns": 12147907,
+          "median_relative_to_upstream": 0.7722189131514058,
+          "variance_wall_ns2": 28157546299.36,
+          "min_wall_ns": 12065734,
+          "max_wall_ns": 12521218,
+          "median_peak_rss_bytes": 5111808,
+          "peak_rss_samples": 5
+        },
+        "rgrep": {
+          "median_wall_ns": 9007750,
+          "median_relative_to_upstream": 0.5726052162680844,
+          "variance_wall_ns2": 21985597313.2,
+          "min_wall_ns": 8968301,
+          "max_wall_ns": 9297566,
+          "median_peak_rss_bytes": 2097152,
+          "peak_rss_samples": 5
+        }
+      }
+    },
+    {
+      "name": "common-output",
+      "args": [
+        "-j1",
+        "-F",
+        "ordinary",
+        "<benchmark-fixture>/fixtures/large.txt"
+      ],
+      "tool_args": {
+        "upstream": [
+          "-j1",
+          "-F",
+          "ordinary",
+          "<benchmark-fixture>/fixtures/large.txt"
+        ],
+        "kujo_rg": [
+          "-j1",
+          "-F",
+          "ordinary",
+          "<benchmark-fixture>/fixtures/large.txt"
+        ],
+        "rgrep": [
+          "-F",
+          "ordinary",
+          "<benchmark-fixture>/fixtures/large.txt"
+        ]
+      },
+      "bytes": 17281248,
+      "file_count": 1,
+      "deviations": {
+        "upstream": [],
+        "kujo_rg": [],
+        "rgrep": []
+      },
+      "output_bytes": 17280000,
+      "matched_lines": 320000,
+      "samples": {
+        "upstream": [
+          {
+            "wall_ns": 95567632,
+            "user_seconds": 0.029521,
+            "system_seconds": 0.012379999999999999,
+            "exit_status": 0,
+            "peak_rss_bytes": 23855104
+          },
+          {
+            "wall_ns": 96268223,
+            "user_seconds": 0.019386,
+            "system_seconds": 0.022446999999999998,
+            "exit_status": 0,
+            "peak_rss_bytes": 23855104
+          },
+          {
+            "wall_ns": 97295327,
+            "user_seconds": 0.014853,
+            "system_seconds": 0.026735,
+            "exit_status": 0,
+            "peak_rss_bytes": 23986176
+          },
+          {
+            "wall_ns": 95981984,
+            "user_seconds": 0.011918,
+            "system_seconds": 0.029795,
+            "exit_status": 0,
+            "peak_rss_bytes": 23724032
+          },
+          {
+            "wall_ns": 96792201,
+            "user_seconds": 0.023306999999999998,
+            "system_seconds": 0.01824,
+            "exit_status": 0,
+            "peak_rss_bytes": 23855104
+          }
+        ],
+        "kujo_rg": [
+          {
+            "wall_ns": 87594134,
+            "user_seconds": 0.018019999999999998,
+            "system_seconds": 0.017019,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 79705485,
+            "user_seconds": 0.016087,
+            "system_seconds": 0.018098,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 91311709,
+            "user_seconds": 0.009994,
+            "system_seconds": 0.024985,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 82207123,
+            "user_seconds": 0.014114,
+            "system_seconds": 0.020163999999999998,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 89482541,
+            "user_seconds": 0.021799,
+            "system_seconds": 0.012457,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          }
+        ],
+        "rgrep": [
+          {
+            "wall_ns": 82709037,
+            "user_seconds": 0.01487,
+            "system_seconds": 0.019826999999999997,
+            "exit_status": 0,
+            "peak_rss_bytes": 1966080
+          },
+          {
+            "wall_ns": 91715996,
+            "user_seconds": 0.016545,
+            "system_seconds": 0.018491999999999998,
+            "exit_status": 0,
+            "peak_rss_bytes": 1966080
+          },
+          {
+            "wall_ns": 89639957,
+            "user_seconds": 0.012065999999999999,
+            "system_seconds": 0.023128,
+            "exit_status": 0,
+            "peak_rss_bytes": 1966080
+          },
+          {
+            "wall_ns": 83081817,
+            "user_seconds": 0.011129,
+            "system_seconds": 0.024281999999999998,
+            "exit_status": 0,
+            "peak_rss_bytes": 1966080
+          },
+          {
+            "wall_ns": 82309847,
+            "user_seconds": 0.013146,
+            "system_seconds": 0.021235,
+            "exit_status": 0,
+            "peak_rss_bytes": 1966080
+          }
+        ]
+      },
+      "summary": {
+        "upstream": {
+          "median_wall_ns": 96268223,
+          "median_relative_to_upstream": 1.0,
+          "variance_wall_ns2": 367716004360.24,
+          "min_wall_ns": 95567632,
+          "max_wall_ns": 97295327,
+          "median_peak_rss_bytes": 23855104,
+          "peak_rss_samples": 5
+        },
+        "kujo_rg": {
+          "median_wall_ns": 87594134,
+          "median_relative_to_upstream": 0.9098966540599799,
+          "variance_wall_ns2": 19374464662571.84,
+          "min_wall_ns": 79705485,
+          "max_wall_ns": 91311709,
+          "median_peak_rss_bytes": 5111808,
+          "peak_rss_samples": 5
+        },
+        "rgrep": {
+          "median_wall_ns": 83081817,
+          "median_relative_to_upstream": 0.8630243128098459,
+          "variance_wall_ns2": 15765262182197.76,
+          "min_wall_ns": 82309847,
+          "max_wall_ns": 91715996,
+          "median_peak_rss_bytes": 1966080,
+          "peak_rss_samples": 5
+        }
+      }
+    },
+    {
+      "name": "common-prefixed-output",
+      "args": [
+        "-j1",
+        "-FHn",
+        "ordinary",
+        "<benchmark-fixture>/fixtures/large.txt"
+      ],
+      "tool_args": {
+        "upstream": [
+          "-j1",
+          "-FHn",
+          "ordinary",
+          "<benchmark-fixture>/fixtures/large.txt"
+        ],
+        "kujo_rg": [
+          "-j1",
+          "-FHn",
+          "ordinary",
+          "<benchmark-fixture>/fixtures/large.txt"
+        ],
+        "rgrep": [
+          "-FHn",
+          "ordinary",
+          "<benchmark-fixture>/fixtures/large.txt"
+        ]
+      },
+      "bytes": 17281248,
+      "file_count": 1,
+      "deviations": {
+        "upstream": [],
+        "kujo_rg": [],
+        "rgrep": []
+      },
+      "output_bytes": 36048904,
+      "matched_lines": 320000,
+      "samples": {
+        "upstream": [
+          {
+            "wall_ns": 288312476,
+            "user_seconds": 0.03378,
+            "system_seconds": 0.047088,
+            "exit_status": 0,
+            "peak_rss_bytes": 23986176
+          },
+          {
+            "wall_ns": 188674267,
+            "user_seconds": 0.041506999999999995,
+            "system_seconds": 0.041506999999999995,
+            "exit_status": 0,
+            "peak_rss_bytes": 23855104
+          },
+          {
+            "wall_ns": 607899296,
+            "user_seconds": 0.029859999999999998,
+            "system_seconds": 0.053749,
+            "exit_status": 0,
+            "peak_rss_bytes": 23855104
+          },
+          {
+            "wall_ns": 179117561,
+            "user_seconds": 0.03562,
+            "system_seconds": 0.047493999999999995,
+            "exit_status": 0,
+            "peak_rss_bytes": 23855104
+          },
+          {
+            "wall_ns": 209106137,
+            "user_seconds": 0.036606,
+            "system_seconds": 0.046499,
+            "exit_status": 0,
+            "peak_rss_bytes": 23855104
+          }
+        ],
+        "kujo_rg": [
+          {
+            "wall_ns": 328414528,
+            "user_seconds": 0.031755,
+            "system_seconds": 0.035725,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 348398878,
+            "user_seconds": 0.025178,
+            "system_seconds": 0.042298999999999996,
+            "exit_status": 0,
+            "peak_rss_bytes": 4980736
+          },
+          {
+            "wall_ns": 168496603,
+            "user_seconds": 0.033889999999999997,
+            "system_seconds": 0.035944,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 179161876,
+            "user_seconds": 0.032323,
+            "system_seconds": 0.036364,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 168700331,
+            "user_seconds": 0.030806999999999998,
+            "system_seconds": 0.036768999999999996,
+            "exit_status": 0,
+            "peak_rss_bytes": 5242880
+          }
+        ],
+        "rgrep": [
+          {
+            "wall_ns": 169524949,
+            "user_seconds": 0.026876999999999998,
+            "system_seconds": 0.047783,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          },
+          {
+            "wall_ns": 179267622,
+            "user_seconds": 0.037003999999999995,
+            "system_seconds": 0.038003999999999996,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          },
+          {
+            "wall_ns": 188642873,
+            "user_seconds": 0.029963999999999998,
+            "system_seconds": 0.047943,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          },
+          {
+            "wall_ns": 188679804,
+            "user_seconds": 0.023063999999999998,
+            "system_seconds": 0.053148999999999995,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          },
+          {
+            "wall_ns": 189120132,
+            "user_seconds": 0.035819,
+            "system_seconds": 0.051739,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          }
+        ]
+      },
+      "summary": {
+        "upstream": {
+          "median_wall_ns": 209106137,
+          "median_relative_to_upstream": 1.0,
+          "variance_wall_ns2": 2.6012326932668628e+16,
+          "min_wall_ns": 179117561,
+          "max_wall_ns": 607899296,
+          "median_peak_rss_bytes": 23855104,
+          "peak_rss_samples": 5
+        },
+        "kujo_rg": {
+          "median_wall_ns": 179161876,
+          "median_relative_to_upstream": 0.8567987461793146,
+          "variance_wall_ns2": 6691155540028017.0,
+          "min_wall_ns": 168496603,
+          "max_wall_ns": 348398878,
+          "median_peak_rss_bytes": 5111808,
+          "peak_rss_samples": 5
+        },
+        "rgrep": {
+          "median_wall_ns": 188642873,
+          "median_relative_to_upstream": 0.9021393427587445,
+          "variance_wall_ns2": 59410953821714.8,
+          "min_wall_ns": 169524949,
+          "max_wall_ns": 189120132,
+          "median_peak_rss_bytes": 2097152,
+          "peak_rss_samples": 5
+        }
+      }
+    },
+    {
+      "name": "standard-input",
+      "args": [
+        "-Fc",
+        "KUJO_SEARCH_NEEDLE",
+        "-"
+      ],
+      "tool_args": {
+        "upstream": [
+          "-Fc",
+          "KUJO_SEARCH_NEEDLE",
+          "-"
+        ],
+        "kujo_rg": [
+          "-Fc",
+          "KUJO_SEARCH_NEEDLE",
+          "-"
+        ],
+        "rgrep": [
+          "-Fc",
+          "KUJO_SEARCH_NEEDLE",
+          "-"
+        ]
+      },
+      "bytes": 17281248,
+      "file_count": 1,
+      "deviations": {
+        "upstream": [],
+        "kujo_rg": [],
+        "rgrep": []
+      },
+      "output_bytes": 3,
+      "matched_lines": 32,
+      "samples": {
+        "upstream": [
+          {
+            "wall_ns": 5034482,
+            "user_seconds": 0.002346,
+            "system_seconds": 0.002346,
+            "exit_status": 0,
+            "peak_rss_bytes": 6422528
+          },
+          {
+            "wall_ns": 4720656,
+            "user_seconds": 0.002248,
+            "system_seconds": 0.002248,
+            "exit_status": 0,
+            "peak_rss_bytes": 6422528
+          },
+          {
+            "wall_ns": 4442273,
+            "user_seconds": 0.0,
+            "system_seconds": 0.004234,
+            "exit_status": 0,
+            "peak_rss_bytes": 6422528
+          },
+          {
+            "wall_ns": 4596365,
+            "user_seconds": 0.000877,
+            "system_seconds": 0.003509,
+            "exit_status": 0,
+            "peak_rss_bytes": 6422528
+          },
+          {
+            "wall_ns": 4658418,
+            "user_seconds": 0.000891,
+            "system_seconds": 0.003564,
+            "exit_status": 0,
+            "peak_rss_bytes": 6422528
+          }
+        ],
+        "kujo_rg": [
+          {
+            "wall_ns": 9243956,
+            "user_seconds": 0.002401,
+            "system_seconds": 0.002401,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 4444737,
+            "user_seconds": 0.0031479999999999998,
+            "system_seconds": 0.001049,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 4396444,
+            "user_seconds": 0.001049,
+            "system_seconds": 0.003147,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 4300981,
+            "user_seconds": 0.001022,
+            "system_seconds": 0.003068,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 4850346,
+            "user_seconds": 0.002777,
+            "system_seconds": 0.001851,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          }
+        ],
+        "rgrep": [
+          {
+            "wall_ns": 5243026,
+            "user_seconds": 0.002012,
+            "system_seconds": 0.003019,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          },
+          {
+            "wall_ns": 5247983,
+            "user_seconds": 0.003015,
+            "system_seconds": 0.00201,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          },
+          {
+            "wall_ns": 4914612,
+            "user_seconds": 0.0037489999999999997,
+            "system_seconds": 0.000937,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          },
+          {
+            "wall_ns": 5099530,
+            "user_seconds": 0.000978,
+            "system_seconds": 0.003915,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          },
+          {
+            "wall_ns": 5312360,
+            "user_seconds": 0.004073,
+            "system_seconds": 0.001018,
+            "exit_status": 0,
+            "peak_rss_bytes": 1966080
+          }
+        ]
+      },
+      "summary": {
+        "upstream": {
+          "median_wall_ns": 4658418,
+          "median_relative_to_upstream": 1.0,
+          "variance_wall_ns2": 38148055682.16,
+          "min_wall_ns": 4442273,
+          "max_wall_ns": 5034482,
+          "median_peak_rss_bytes": 6422528,
+          "peak_rss_samples": 5
+        },
+        "kujo_rg": {
+          "median_wall_ns": 4444737,
+          "median_relative_to_upstream": 0.9541301360247191,
+          "variance_wall_ns2": 3638885802331.76,
+          "min_wall_ns": 4300981,
+          "max_wall_ns": 9243956,
+          "median_peak_rss_bytes": 5111808,
+          "peak_rss_samples": 5
+        },
+        "rgrep": {
+          "median_wall_ns": 5243026,
+          "median_relative_to_upstream": 1.1254949641702399,
+          "variance_wall_ns2": 20331691796.96,
+          "min_wall_ns": 4914612,
+          "max_wall_ns": 5312360,
+          "median_peak_rss_bytes": 2097152,
+          "peak_rss_samples": 5
+        }
+      }
+    },
+    {
+      "name": "tree-one-thread",
+      "args": [
+        "-j1",
+        "-Fl",
+        "--no-ignore-parent",
+        "KUJO_SEARCH_NEEDLE",
+        "<benchmark-fixture>/fixtures/tree"
+      ],
+      "tool_args": {
+        "upstream": [
+          "-j1",
+          "-Fl",
+          "--no-ignore-parent",
+          "KUJO_SEARCH_NEEDLE",
+          "<benchmark-fixture>/fixtures/tree"
+        ],
+        "kujo_rg": [
+          "-j1",
+          "-Fl",
+          "--no-ignore-parent",
+          "KUJO_SEARCH_NEEDLE",
+          "<benchmark-fixture>/fixtures/tree"
+        ],
+        "rgrep": [
+          "--exclude-dir=ignored",
+          "--exclude=.ignore",
+          "-Fl",
+          "KUJO_SEARCH_NEEDLE",
+          "<benchmark-fixture>/fixtures/tree"
+        ]
+      },
+      "bytes": 1051776,
+      "file_count": 192,
+      "deviations": {
+        "upstream": [],
+        "kujo_rg": [],
+        "rgrep": []
+      },
+      "output_bytes": 13440,
+      "files_with_matches": 192,
+      "samples": {
+        "upstream": [
+          {
+            "wall_ns": 5385549,
+            "user_seconds": 0.001731,
+            "system_seconds": 0.003463,
+            "exit_status": 0,
+            "peak_rss_bytes": 6422528
+          },
+          {
+            "wall_ns": 5353182,
+            "user_seconds": 0.0020659999999999997,
+            "system_seconds": 0.0030989999999999998,
+            "exit_status": 0,
+            "peak_rss_bytes": 6553600
+          },
+          {
+            "wall_ns": 5354313,
+            "user_seconds": 0.003096,
+            "system_seconds": 0.002064,
+            "exit_status": 0,
+            "peak_rss_bytes": 6553600
+          },
+          {
+            "wall_ns": 5374874,
+            "user_seconds": 0.0020759999999999997,
+            "system_seconds": 0.0031149999999999997,
+            "exit_status": 0,
+            "peak_rss_bytes": 6553600
+          },
+          {
+            "wall_ns": 5369626,
+            "user_seconds": 0.002071,
+            "system_seconds": 0.003107,
+            "exit_status": 0,
+            "peak_rss_bytes": 6422528
+          }
+        ],
+        "kujo_rg": [
+          {
+            "wall_ns": 3807880,
+            "user_seconds": 0.001813,
+            "system_seconds": 0.001813,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 3856843,
+            "user_seconds": 0.001215,
+            "system_seconds": 0.00243,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 3912317,
+            "user_seconds": 0.0018499999999999999,
+            "system_seconds": 0.0018499999999999999,
+            "exit_status": 0,
+            "peak_rss_bytes": 5242880
+          },
+          {
+            "wall_ns": 3820549,
+            "user_seconds": 0.000909,
+            "system_seconds": 0.002728,
+            "exit_status": 0,
+            "peak_rss_bytes": 5242880
+          },
+          {
+            "wall_ns": 3781781,
+            "user_seconds": 0.000899,
+            "system_seconds": 0.002699,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          }
+        ],
+        "rgrep": [
+          {
+            "wall_ns": 2311382,
+            "user_seconds": 0.00106,
+            "system_seconds": 0.00106,
+            "exit_status": 0,
+            "peak_rss_bytes": 1966080
+          },
+          {
+            "wall_ns": 2338413,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002136,
+            "exit_status": 0,
+            "peak_rss_bytes": 1966080
+          },
+          {
+            "wall_ns": 2345803,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002127,
+            "exit_status": 0,
+            "peak_rss_bytes": 1966080
+          },
+          {
+            "wall_ns": 2290691,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002103,
+            "exit_status": 0,
+            "peak_rss_bytes": 1966080
+          },
+          {
+            "wall_ns": 2340966,
+            "user_seconds": 0.002156,
+            "system_seconds": 0.0,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          }
+        ]
+      },
+      "summary": {
+        "upstream": {
+          "median_wall_ns": 5369626,
+          "median_relative_to_upstream": 1.0,
+          "variance_wall_ns2": 152712771.76,
+          "min_wall_ns": 5353182,
+          "max_wall_ns": 5385549,
+          "median_peak_rss_bytes": 6553600,
+          "peak_rss_samples": 5
+        },
+        "kujo_rg": {
+          "median_wall_ns": 3820549,
+          "median_relative_to_upstream": 0.7115111927720851,
+          "variance_wall_ns2": 2045560704,
+          "min_wall_ns": 3781781,
+          "max_wall_ns": 3912317,
+          "median_peak_rss_bytes": 5111808,
+          "peak_rss_samples": 5
+        },
+        "rgrep": {
+          "median_wall_ns": 2338413,
+          "median_relative_to_upstream": 0.435488989363505,
+          "variance_wall_ns2": 445825386.8,
+          "min_wall_ns": 2290691,
+          "max_wall_ns": 2345803,
+          "median_peak_rss_bytes": 1966080,
+          "peak_rss_samples": 5
+        }
+      }
+    },
+    {
+      "name": "tree-four-threads",
+      "args": [
+        "-j4",
+        "-Fl",
+        "--no-ignore-parent",
+        "KUJO_SEARCH_NEEDLE",
+        "<benchmark-fixture>/fixtures/tree"
+      ],
+      "tool_args": {
+        "upstream": [
+          "-j4",
+          "-Fl",
+          "--no-ignore-parent",
+          "KUJO_SEARCH_NEEDLE",
+          "<benchmark-fixture>/fixtures/tree"
+        ],
+        "kujo_rg": [
+          "-j4",
+          "-Fl",
+          "--no-ignore-parent",
+          "KUJO_SEARCH_NEEDLE",
+          "<benchmark-fixture>/fixtures/tree"
+        ]
+      },
+      "bytes": 1051776,
+      "file_count": 192,
+      "deviations": {
+        "upstream": [],
+        "kujo_rg": []
+      },
+      "output_bytes": 13440,
+      "files_with_matches": 192,
+      "samples": {
+        "upstream": [
+          {
+            "wall_ns": 5384809,
+            "user_seconds": 0.0,
+            "system_seconds": 0.006872,
+            "exit_status": 0,
+            "peak_rss_bytes": 6946816
+          },
+          {
+            "wall_ns": 6665743,
+            "user_seconds": 0.002018,
+            "system_seconds": 0.005046999999999999,
+            "exit_status": 0,
+            "peak_rss_bytes": 7077888
+          },
+          {
+            "wall_ns": 5657939,
+            "user_seconds": 0.002636,
+            "system_seconds": 0.0043939999999999995,
+            "exit_status": 0,
+            "peak_rss_bytes": 7208960
+          },
+          {
+            "wall_ns": 5772732,
+            "user_seconds": 0.0,
+            "system_seconds": 0.006729,
+            "exit_status": 0,
+            "peak_rss_bytes": 7077888
+          },
+          {
+            "wall_ns": 5642796,
+            "user_seconds": 0.001026,
+            "system_seconds": 0.006157999999999999,
+            "exit_status": 0,
+            "peak_rss_bytes": 6946816
+          }
+        ],
+        "kujo_rg": [
+          {
+            "wall_ns": 4182172,
+            "user_seconds": 0.0066809999999999994,
+            "system_seconds": 0.0028629999999999997,
+            "exit_status": 0,
+            "peak_rss_bytes": 5767168
+          },
+          {
+            "wall_ns": 4457005,
+            "user_seconds": 0.003704,
+            "system_seconds": 0.005926,
+            "exit_status": 0,
+            "peak_rss_bytes": 5767168
+          },
+          {
+            "wall_ns": 4130645,
+            "user_seconds": 0.003104,
+            "system_seconds": 0.006208,
+            "exit_status": 0,
+            "peak_rss_bytes": 5767168
+          },
+          {
+            "wall_ns": 4252448,
+            "user_seconds": 0.001187,
+            "system_seconds": 0.008312,
+            "exit_status": 0,
+            "peak_rss_bytes": 6029312
+          },
+          {
+            "wall_ns": 9150795,
+            "user_seconds": 0.005463,
+            "system_seconds": 0.004097,
+            "exit_status": 0,
+            "peak_rss_bytes": 5767168
+          }
+        ]
+      },
+      "summary": {
+        "upstream": {
+          "median_wall_ns": 5657939,
+          "median_relative_to_upstream": 1.0,
+          "variance_wall_ns2": 192891267043.76,
+          "min_wall_ns": 5384809,
+          "max_wall_ns": 6665743,
+          "median_peak_rss_bytes": 7077888,
+          "peak_rss_samples": 5
+        },
+        "kujo_rg": {
+          "median_wall_ns": 4252448,
+          "median_relative_to_upstream": 0.7515895805875602,
+          "variance_wall_ns2": 3846436229903.6,
+          "min_wall_ns": 4130645,
+          "max_wall_ns": 9150795,
+          "median_peak_rss_bytes": 5767168,
+          "peak_rss_samples": 5
+        }
+      }
+    },
+    {
+      "name": "tree-dense-one-thread",
+      "args": [
+        "-j1",
+        "-Fn",
+        "--no-ignore-parent",
+        "ordinary",
+        "<benchmark-fixture>/fixtures/dense-tree"
+      ],
+      "tool_args": {
+        "upstream": [
+          "-j1",
+          "-Fn",
+          "--no-ignore-parent",
+          "ordinary",
+          "<benchmark-fixture>/fixtures/dense-tree"
+        ],
+        "kujo_rg": [
+          "-j1",
+          "-Fn",
+          "--no-ignore-parent",
+          "ordinary",
+          "<benchmark-fixture>/fixtures/dense-tree"
+        ],
+        "rgrep": [
+          "-Fn",
+          "ordinary",
+          "<benchmark-fixture>/fixtures/dense-tree"
+        ]
+      },
+      "bytes": 6912000,
+      "file_count": 8,
+      "deviations": {
+        "upstream": [],
+        "kujo_rg": [],
+        "rgrep": []
+      },
+      "output_bytes": 15911152,
+      "matched_lines": 128000,
+      "samples": {
+        "upstream": [
+          {
+            "wall_ns": 81288537,
+            "user_seconds": 0.012681,
+            "system_seconds": 0.02146,
+            "exit_status": 0,
+            "peak_rss_bytes": 6684672
+          },
+          {
+            "wall_ns": 74402914,
+            "user_seconds": 0.013127999999999999,
+            "system_seconds": 0.021568,
+            "exit_status": 0,
+            "peak_rss_bytes": 6684672
+          },
+          {
+            "wall_ns": 74028571,
+            "user_seconds": 0.013092999999999999,
+            "system_seconds": 0.021151,
+            "exit_status": 0,
+            "peak_rss_bytes": 6684672
+          },
+          {
+            "wall_ns": 80527013,
+            "user_seconds": 0.014388,
+            "system_seconds": 0.019525999999999998,
+            "exit_status": 0,
+            "peak_rss_bytes": 6684672
+          },
+          {
+            "wall_ns": 81473545,
+            "user_seconds": 0.01311,
+            "system_seconds": 0.021178,
+            "exit_status": 0,
+            "peak_rss_bytes": 6684672
+          }
+        ],
+        "kujo_rg": [
+          {
+            "wall_ns": 75409075,
+            "user_seconds": 0.011266,
+            "system_seconds": 0.018435999999999998,
+            "exit_status": 0,
+            "peak_rss_bytes": 5242880
+          },
+          {
+            "wall_ns": 75090547,
+            "user_seconds": 0.012007,
+            "system_seconds": 0.018011,
+            "exit_status": 0,
+            "peak_rss_bytes": 5373952
+          },
+          {
+            "wall_ns": 76952594,
+            "user_seconds": 0.013361,
+            "system_seconds": 0.016444,
+            "exit_status": 0,
+            "peak_rss_bytes": 5242880
+          },
+          {
+            "wall_ns": 76279813,
+            "user_seconds": 0.011075,
+            "system_seconds": 0.018458,
+            "exit_status": 0,
+            "peak_rss_bytes": 5111808
+          },
+          {
+            "wall_ns": 70013270,
+            "user_seconds": 0.011028,
+            "system_seconds": 0.019048,
+            "exit_status": 0,
+            "peak_rss_bytes": 5242880
+          }
+        ],
+        "rgrep": [
+          {
+            "wall_ns": 77377412,
+            "user_seconds": 0.014513,
+            "system_seconds": 0.017624,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          },
+          {
+            "wall_ns": 71921166,
+            "user_seconds": 0.012135,
+            "system_seconds": 0.020225,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          },
+          {
+            "wall_ns": 77550632,
+            "user_seconds": 0.012714,
+            "system_seconds": 0.019561,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          },
+          {
+            "wall_ns": 79348333,
+            "user_seconds": 0.011706,
+            "system_seconds": 0.020486,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          },
+          {
+            "wall_ns": 72012233,
+            "user_seconds": 0.013406,
+            "system_seconds": 0.018563,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          }
+        ]
+      },
+      "summary": {
+        "upstream": {
+          "median_wall_ns": 80527013,
+          "median_relative_to_upstream": 1.0,
+          "variance_wall_ns2": 11476996411144,
+          "min_wall_ns": 74028571,
+          "max_wall_ns": 81473545,
+          "median_peak_rss_bytes": 6684672,
+          "peak_rss_samples": 5
+        },
+        "kujo_rg": {
+          "median_wall_ns": 75409075,
+          "median_relative_to_upstream": 0.93644445746423,
+          "variance_wall_ns2": 6035741386331.76,
+          "min_wall_ns": 70013270,
+          "max_wall_ns": 76952594,
+          "median_peak_rss_bytes": 5242880,
+          "peak_rss_samples": 5
+        },
+        "rgrep": {
+          "median_wall_ns": 77377412,
+          "median_relative_to_upstream": 0.9608876464845405,
+          "variance_wall_ns2": 9482249869573.36,
+          "min_wall_ns": 71921166,
+          "max_wall_ns": 79348333,
+          "median_peak_rss_bytes": 2097152,
+          "peak_rss_samples": 5
+        }
+      }
+    },
+    {
+      "name": "tree-dense-four-threads",
+      "args": [
+        "-j4",
+        "-Fn",
+        "--no-ignore-parent",
+        "ordinary",
+        "<benchmark-fixture>/fixtures/dense-tree"
+      ],
+      "tool_args": {
+        "upstream": [
+          "-j4",
+          "-Fn",
+          "--no-ignore-parent",
+          "ordinary",
+          "<benchmark-fixture>/fixtures/dense-tree"
+        ],
+        "kujo_rg": [
+          "-j4",
+          "-Fn",
+          "--no-ignore-parent",
+          "ordinary",
+          "<benchmark-fixture>/fixtures/dense-tree"
+        ]
+      },
+      "bytes": 6912000,
+      "file_count": 8,
+      "deviations": {
+        "upstream": [],
+        "kujo_rg": []
+      },
+      "output_bytes": 15911152,
+      "matched_lines": 128000,
+      "samples": {
+        "upstream": [
+          {
+            "wall_ns": 67739302,
+            "user_seconds": 0.018539999999999997,
+            "system_seconds": 0.024395,
+            "exit_status": 0,
+            "peak_rss_bytes": 14811136
+          },
+          {
+            "wall_ns": 62122123,
+            "user_seconds": 0.016652,
+            "system_seconds": 0.024978999999999998,
+            "exit_status": 0,
+            "peak_rss_bytes": 14942208
+          },
+          {
+            "wall_ns": 71079018,
+            "user_seconds": 0.016825,
+            "system_seconds": 0.025731999999999998,
+            "exit_status": 0,
+            "peak_rss_bytes": 14942208
+          },
+          {
+            "wall_ns": 63143427,
+            "user_seconds": 0.026765999999999998,
+            "system_seconds": 0.018201,
+            "exit_status": 0,
+            "peak_rss_bytes": 14942208
+          },
+          {
+            "wall_ns": 69271352,
+            "user_seconds": 0.016336,
+            "system_seconds": 0.025946,
+            "exit_status": 0,
+            "peak_rss_bytes": 15073280
+          }
+        ],
+        "kujo_rg": [
+          {
+            "wall_ns": 76660963,
+            "user_seconds": 0.025921999999999997,
+            "system_seconds": 0.033898,
+            "exit_status": 0,
+            "peak_rss_bytes": 6029312
+          },
+          {
+            "wall_ns": 69279495,
+            "user_seconds": 0.022446999999999998,
+            "system_seconds": 0.037086999999999995,
+            "exit_status": 0,
+            "peak_rss_bytes": 6029312
+          },
+          {
+            "wall_ns": 78661698,
+            "user_seconds": 0.020513999999999998,
+            "system_seconds": 0.039075,
+            "exit_status": 0,
+            "peak_rss_bytes": 6029312
+          },
+          {
+            "wall_ns": 76388593,
+            "user_seconds": 0.019103,
+            "system_seconds": 0.040116,
+            "exit_status": 0,
+            "peak_rss_bytes": 5898240
+          },
+          {
+            "wall_ns": 77381335,
+            "user_seconds": 0.018723999999999998,
+            "system_seconds": 0.04161,
+            "exit_status": 0,
+            "peak_rss_bytes": 6160384
+          }
+        ]
+      },
+      "summary": {
+        "upstream": {
+          "median_wall_ns": 67739302,
+          "median_relative_to_upstream": 1.0,
+          "variance_wall_ns2": 12093955119406.64,
+          "min_wall_ns": 62122123,
+          "max_wall_ns": 71079018,
+          "median_peak_rss_bytes": 14942208,
+          "peak_rss_samples": 5
+        },
+        "kujo_rg": {
+          "median_wall_ns": 76660963,
+          "median_relative_to_upstream": 1.1317058300955034,
+          "variance_wall_ns2": 10843152917372.16,
+          "min_wall_ns": 69279495,
+          "max_wall_ns": 78661698,
+          "median_peak_rss_bytes": 6029312,
+          "peak_rss_samples": 5
+        }
+      }
+    },
+    {
+      "name": "kujo-source-tree",
+      "args": [
+        "-j1",
+        "-Fc",
+        "TODO",
+        "-g*.rs",
+        "<kujo-worktree>/src"
+      ],
+      "tool_args": {
+        "upstream": [
+          "-j1",
+          "-Fc",
+          "TODO",
+          "-g*.rs",
+          "<kujo-worktree>/src"
+        ],
+        "kujo_rg": [
+          "-j1",
+          "-Fc",
+          "TODO",
+          "-g*.rs",
+          "<kujo-worktree>/src"
+        ]
+      },
+      "bytes": null,
+      "file_count": null,
+      "deviations": {
+        "upstream": [],
+        "kujo_rg": []
+      },
+      "output_bytes": 200,
+      "matched_lines": 27,
+      "samples": {
+        "upstream": [
+          {
+            "wall_ns": 8323232,
+            "user_seconds": 0.003038,
+            "system_seconds": 0.005064,
+            "exit_status": 0,
+            "peak_rss_bytes": 7733248
+          },
+          {
+            "wall_ns": 8311866,
+            "user_seconds": 0.0069359999999999995,
+            "system_seconds": 0.001156,
+            "exit_status": 0,
+            "peak_rss_bytes": 7733248
+          },
+          {
+            "wall_ns": 8157484,
+            "user_seconds": 0.00497,
+            "system_seconds": 0.002982,
+            "exit_status": 0,
+            "peak_rss_bytes": 7733248
+          },
+          {
+            "wall_ns": 8076072,
+            "user_seconds": 0.003935999999999999,
+            "system_seconds": 0.003935999999999999,
+            "exit_status": 0,
+            "peak_rss_bytes": 7602176
+          },
+          {
+            "wall_ns": 8295070,
+            "user_seconds": 0.0050349999999999995,
+            "system_seconds": 0.003021,
+            "exit_status": 0,
+            "peak_rss_bytes": 7733248
+          }
+        ],
+        "kujo_rg": [
+          {
+            "wall_ns": 8607729,
+            "user_seconds": 0.005233,
+            "system_seconds": 0.00314,
+            "exit_status": 0,
+            "peak_rss_bytes": 6291456
+          },
+          {
+            "wall_ns": 8097794,
+            "user_seconds": 0.003939,
+            "system_seconds": 0.003939,
+            "exit_status": 0,
+            "peak_rss_bytes": 6291456
+          },
+          {
+            "wall_ns": 7847928,
+            "user_seconds": 0.005447,
+            "system_seconds": 0.002179,
+            "exit_status": 0,
+            "peak_rss_bytes": 6291456
+          },
+          {
+            "wall_ns": 7962009,
+            "user_seconds": 0.002904,
+            "system_seconds": 0.00484,
+            "exit_status": 0,
+            "peak_rss_bytes": 6291456
+          },
+          {
+            "wall_ns": 8096762,
+            "user_seconds": 0.0049239999999999996,
+            "system_seconds": 0.002954,
+            "exit_status": 0,
+            "peak_rss_bytes": 6291456
+          }
+        ]
+      },
+      "summary": {
+        "upstream": {
+          "median_wall_ns": 8295070,
+          "median_relative_to_upstream": 1.0,
+          "variance_wall_ns2": 9708616496.96,
+          "min_wall_ns": 8076072,
+          "max_wall_ns": 8323232,
+          "median_peak_rss_bytes": 7733248,
+          "peak_rss_samples": 5
+        },
+        "kujo_rg": {
+          "median_wall_ns": 8096762,
+          "median_relative_to_upstream": 0.9760932698578795,
+          "variance_wall_ns2": 67573428465.84,
+          "min_wall_ns": 7847928,
+          "max_wall_ns": 8607729,
+          "median_peak_rss_bytes": 6291456,
+          "peak_rss_samples": 5
+        }
+      }
+    },
+    {
+      "name": "source-tree-file-list",
+      "args": [
+        "-j1",
+        "-Fl",
+        "--no-ignore",
+        "--hidden",
+        "-g*.rs",
+        "TODO",
+        "<kujo-worktree>/src"
+      ],
+      "tool_args": {
+        "upstream": [
+          "-j1",
+          "-Fl",
+          "--no-ignore",
+          "--hidden",
+          "-g*.rs",
+          "TODO",
+          "<kujo-worktree>/src"
+        ],
+        "kujo_rg": [
+          "-j1",
+          "-Fl",
+          "--no-ignore",
+          "--hidden",
+          "-g*.rs",
+          "TODO",
+          "<kujo-worktree>/src"
+        ],
+        "rgrep": [
+          "-Fl",
+          "--include=*.rs",
+          "TODO",
+          "<kujo-worktree>/src"
+        ]
+      },
+      "bytes": null,
+      "file_count": null,
+      "deviations": {
+        "upstream": [],
+        "kujo_rg": [],
+        "rgrep": []
+      },
+      "output_bytes": 190,
+      "files_with_matches": 4,
+      "samples": {
+        "upstream": [
+          {
+            "wall_ns": 3791215,
+            "user_seconds": 0.0023929999999999997,
+            "system_seconds": 0.001196,
+            "exit_status": 0,
+            "peak_rss_bytes": 6291456
+          },
+          {
+            "wall_ns": 3894891,
+            "user_seconds": 0.000923,
+            "system_seconds": 0.002771,
+            "exit_status": 0,
+            "peak_rss_bytes": 6291456
+          },
+          {
+            "wall_ns": 4021680,
+            "user_seconds": 0.000954,
+            "system_seconds": 0.002862,
+            "exit_status": 0,
+            "peak_rss_bytes": 6291456
+          },
+          {
+            "wall_ns": 3951786,
+            "user_seconds": 0.0018549999999999999,
+            "system_seconds": 0.0018549999999999999,
+            "exit_status": 0,
+            "peak_rss_bytes": 6291456
+          },
+          {
+            "wall_ns": 3874780,
+            "user_seconds": 0.0,
+            "system_seconds": 0.003639,
+            "exit_status": 0,
+            "peak_rss_bytes": 6291456
+          }
+        ],
+        "kujo_rg": [
+          {
+            "wall_ns": 3853539,
+            "user_seconds": 0.0012159999999999999,
+            "system_seconds": 0.002433,
+            "exit_status": 0,
+            "peak_rss_bytes": 4718592
+          },
+          {
+            "wall_ns": 3802642,
+            "user_seconds": 0.001807,
+            "system_seconds": 0.001807,
+            "exit_status": 0,
+            "peak_rss_bytes": 4587520
+          },
+          {
+            "wall_ns": 3771154,
+            "user_seconds": 0.0,
+            "system_seconds": 0.003578,
+            "exit_status": 0,
+            "peak_rss_bytes": 4718592
+          },
+          {
+            "wall_ns": 3947510,
+            "user_seconds": 0.001859,
+            "system_seconds": 0.001859,
+            "exit_status": 0,
+            "peak_rss_bytes": 4587520
+          },
+          {
+            "wall_ns": 3715701,
+            "user_seconds": 0.002353,
+            "system_seconds": 0.001176,
+            "exit_status": 0,
+            "peak_rss_bytes": 4587520
+          }
+        ],
+        "rgrep": [
+          {
+            "wall_ns": 3015800,
+            "user_seconds": 0.001883,
+            "system_seconds": 0.000941,
+            "exit_status": 0,
+            "peak_rss_bytes": 2228224
+          },
+          {
+            "wall_ns": 3030142,
+            "user_seconds": 0.0019,
+            "system_seconds": 0.00095,
+            "exit_status": 0,
+            "peak_rss_bytes": 2097152
+          },
+          {
+            "wall_ns": 3005214,
+            "user_seconds": 0.0018789999999999998,
+            "system_seconds": 0.000939,
+            "exit_status": 0,
+            "peak_rss_bytes": 2228224
+          },
+          {
+            "wall_ns": 3200287,
+            "user_seconds": 0.001958,
+            "system_seconds": 0.000979,
+            "exit_status": 0,
+            "peak_rss_bytes": 2228224
+          },
+          {
+            "wall_ns": 3010492,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002797,
+            "exit_status": 0,
+            "peak_rss_bytes": 2228224
+          }
+        ]
+      },
+      "summary": {
+        "upstream": {
+          "median_wall_ns": 3894891,
+          "median_relative_to_upstream": 1.0,
+          "variance_wall_ns2": 5949625344.24,
+          "min_wall_ns": 3791215,
+          "max_wall_ns": 4021680,
+          "median_peak_rss_bytes": 6291456,
+          "peak_rss_samples": 5
+        },
+        "kujo_rg": {
+          "median_wall_ns": 3802642,
+          "median_relative_to_upstream": 0.9763153834086756,
+          "variance_wall_ns2": 6186260455.76,
+          "min_wall_ns": 3715701,
+          "max_wall_ns": 3947510,
+          "median_peak_rss_bytes": 4587520,
+          "peak_rss_samples": 5
+        },
+        "rgrep": {
+          "median_wall_ns": 3015800,
+          "median_relative_to_upstream": 0.7742963795392477,
+          "variance_wall_ns2": 5537668309.6,
+          "min_wall_ns": 3005214,
+          "max_wall_ns": 3200287,
+          "median_peak_rss_bytes": 2228224,
+          "peak_rss_samples": 5
+        }
+      }
+    }
+  ]
+}

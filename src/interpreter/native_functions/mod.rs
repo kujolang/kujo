@@ -102,6 +102,7 @@ pub mod pdf {
     }
 }
 pub mod schema;
+pub(crate) mod search;
 pub mod strings;
 pub mod system;
 #[cfg(feature = "runtime-network")]
@@ -300,6 +301,10 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
     };
     if let Some(value) = io_result {
         return value;
+    }
+    #[cfg(not(kujo_data))]
+    if let Some(result) = search::handle(interp, canonical_name, arg_values) {
+        return result;
     }
 
     // Try async operations first (high priority for async functions)
