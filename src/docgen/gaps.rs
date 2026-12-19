@@ -891,6 +891,28 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(feature = "runtime-network"))]
+    fn featureless_external_links_never_create_clients_or_report_unchecked_failures() {
+        let _guard = lock_test_mutex(&LINK_VALIDATION_COUNTER_TEST_MUTEX);
+        reset_link_validation_test_counters();
+        let root = unique_temp_dir("external_network_disabled");
+        let project = doc_project_with_symbol(
+            &root,
+            vec!["[one](http://localhost:9/service-a) [two](http://localhost:9/service-b)".into()],
+        );
+        let options = LinkValidationOptions {
+            validate_external_links: true,
+            external_link_allowlist: BTreeSet::from(["localhost".to_owned()]),
+            allow_private_network_links: true,
+            ..Default::default()
+        };
+        let report = detect_broken_doc_links(&root, &project, options);
+        assert!(report.broken_links.is_empty());
+        assert_eq!(link_validation_test_counters(), (0, 0));
+    }
+
+    #[test]
+    #[cfg(feature = "runtime-network")]
     fn repeated_external_host_checks_reuse_single_http_client() {
         let _guard = lock_test_mutex(&LINK_VALIDATION_COUNTER_TEST_MUTEX);
         reset_link_validation_test_counters();
