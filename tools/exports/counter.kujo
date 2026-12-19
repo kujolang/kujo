@@ -1,0 +1,8 @@
+// @abi accumulate -1 i32
+export func accumulate(previous, increment) {
+    mut total := increment
+    if previous != null {
+        total += previous
+    }
+    return [total, total]
+}

@@ -1,0 +1,49 @@
+#!/bin/bash
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../.." && pwd)
+source_file=${1:?usage: build program.kujo output-directory}
+mkdir -p "${2:?output-directory required}"
+out=$(cd "$2" && pwd)
+rustc --edition=2021 "$root/tools/exports/generate.rs" -o "$out/generate"
+"$out/generate" "$source_file" >"$out/lib.rs"
+unit=kujo_exports_$(shasum -a 256 "$out/lib.rs" | cut -c1-16)
+cat >"$out/Cargo.toml" <<TOML
+[package]
+name = "$unit"
+version = "0.1.0"
+edition = "2021"
+[lib]
+path = "lib.rs"
+crate-type = ["cdylib", "staticlib"]
+[dependencies]
+kujolang = {path = "$root", default-features = false}
+[workspace]
+[patch.crates-io]
+tiny_http = { path = "$root/vendor/tiny_http-0.12.0" }
+TOML
+if test "$#" -eq 3; then
+  cp "$3" "$out/program.kujo"
+  cat >"$out/main.rs" <<'RUST'
+#![allow(dead_code)]
+const SOURCE: &str = include_str!("program.kujo");
+include!("host.rs");
+fn main() {
+    if Instance::new().is_none() {
+        eprintln!("Embedded Kujo program failed");
+        std::process::exit(1);
+    }
+}
+RUST
+  cp "$root/tools/exports/host.rs" "$out/host.rs"
+  printf '\n[[bin]]\nname = "embedded"\npath = "main.rs"\n' >>"$out/Cargo.toml"
+fi
+cp "$root/Cargo.lock" "$out/Cargo.lock"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$root/target}"
+export CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0
+cargo build --offline --manifest-path "$out/Cargo.toml"
+cargo tree --locked --manifest-path "$out/Cargo.toml" -e normal >"$out/dependencies.txt"
+for ext in dylib so a; do
+  file="$CARGO_TARGET_DIR/debug/lib${unit}.$ext"
+  if test -f "$file"; then cp "$file" "$out/libkujo_exports.$ext"; fi
+done
+if test "$#" -eq 3; then cp "$CARGO_TARGET_DIR/debug/embedded" "$out/embedded"; fi

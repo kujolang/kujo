@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+d=$(mktemp -d)
+trap 'rm -rf "$d"' EXIT
+./build counter.kujo "$d"
+cc -x c - -L"$d" -lkujo_exports -o "$d/check" <<'C'
+#include <assert.h>
+extern int accumulate(int);
+int main(void) {
+    assert(accumulate(17)==17);
+    assert(accumulate(-3)==14);
+}
+C
+DYLD_LIBRARY_PATH="$d" LD_LIBRARY_PATH="$d" "$d/check"
