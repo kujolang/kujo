@@ -592,6 +592,7 @@ fn run<const STREAM_ONLY: bool>(
                     found.store(true, Relaxed);
                     return false;
                 }
+                chunk.prepare_record();
                 match path {
                     CliPath::Path(path, kind) => {
                         write_entry(&mut chunk.bytes, path, kind, args.print0, color, strip_prefix)
@@ -788,6 +789,15 @@ impl<'a, 'out, W: Write> PathOutput<'a, 'out, W> {
         Self { writer, bytes: Vec::new(), threshold: Self::CHUNK_BYTES }
     }
 
+    // Reserve only after the first match. Keep room for a complete
+    // record crossing the flush threshold without doubling the buffer.
+    // Longer paths remain valid and grow the Vec normally.
+    fn prepare_record(&mut self) {
+        if self.bytes.capacity() == 0 {
+            self.bytes.reserve_exact(Self::CHUNK_BYTES + 4096);
+        }
+    }
+
     fn flush_when_ready(&mut self) -> bool {
         if self.bytes.len() < self.threshold {
             return true;
@@ -805,6 +815,7 @@ impl<'a, 'out, W: Write> PathOutput<'a, 'out, W> {
             // upper limit to bound memory and propagate output failures.
             Err(std::sync::TryLockError::WouldBlock) => {
                 self.threshold = Self::MAX_PENDING_BYTES;
+                self.bytes.reserve_exact(self.threshold + 4096 - self.bytes.len());
                 true
             }
             Err(std::sync::TryLockError::Poisoned(error)) => panic!("{error}"),
@@ -947,19 +958,26 @@ mod tests {
         let mut output = Vec::new();
         let writer = Mutex::new((&mut output, None));
         let mut chunk = PathOutput::new(&writer);
+        assert_eq!(chunk.bytes.capacity(), 0);
+        chunk.prepare_record();
+        let initial = chunk.bytes.capacity();
         let blocked = writer.lock().unwrap();
         let record = b"path with a newline\ninside\0";
         while chunk.bytes.len() < PathOutput::<Vec<u8>>::CHUNK_BYTES {
             chunk.bytes.extend_from_slice(record);
         }
+        assert_eq!(chunk.bytes.capacity(), initial);
         assert!(chunk.flush_when_ready());
         assert_eq!(chunk.threshold, PathOutput::<Vec<u8>>::MAX_PENDING_BYTES);
+        let deferred = chunk.bytes.capacity();
+        assert!(deferred >= chunk.threshold + 4096);
         assert!(blocked.0.is_empty());
         drop(blocked);
 
         while chunk.bytes.len() < chunk.threshold {
             chunk.bytes.extend_from_slice(record);
         }
+        assert_eq!(chunk.bytes.capacity(), deferred);
         let expected = chunk.bytes.clone();
         assert!(chunk.flush_when_ready());
         assert!(chunk.bytes.is_empty());

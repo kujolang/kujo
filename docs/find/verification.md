@@ -3196,3 +3196,13 @@ page includes String::clone. Both specialized filters cloned a string
 already owned by the immutable shared filter. Share the compiled filter
 with each callback and use the same single-pattern route for exact
 matches. Check the page ranges and both commands against aa6c9e1d.
+
+### Lazy complete-record capacity v1
+
+Eight of the 20 losses on e2d97062 involved sorted output. The
+eight-worker unrestricted million-entry integrated listing also lost.
+Test reserving one output chunk and 4 KiB of record headroom only
+after a match. If the writer is busy, reserve for the existing second
+chunk. Keep the 64 and 128 KiB flush thresholds, untruncated long paths
+and the same output destinations. Check growth at both thresholds and
+compare the full combined build against aa6c9e1d.
