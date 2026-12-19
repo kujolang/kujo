@@ -503,12 +503,12 @@ impl JitCompiler {
         let offset = std::mem::offset_of!(VMContext, scalar_budget) as i32;
         let depth = b.ins().load(types::I64, MemFlags::new(), ctx, offset);
         let call = if chunk.params.len() == 2 {
-            // This private wrapper owns the unused scalar return slot until exit.
+            // The owned boundary resets return slots before invoking this wrapper.
             let other = b.ins().load(
                 types::I64,
                 MemFlags::new(),
                 ctx,
-                std::mem::offset_of!(VMContext, return_value) as i32,
+                std::mem::offset_of!(VMContext, scalar_second) as i32,
             );
             b.ins().call(body, &[arg, other, depth])
         } else {
@@ -588,7 +588,7 @@ impl JitCompiler {
         let mut values = HashMap::new();
         let mut ctx = VMContext::new(&mut stack, &mut locals, &mut values);
         ctx.scalar_budget = depth as i64;
-        ctx.return_value = other;
+        ctx.scalar_second = other;
         let value = invoke_compiled_fn_with_arg(entry, &mut ctx, *arg);
         if ctx.scalar_budget == 0 && ctx.runtime_error.is_none() {
             return Some(value);

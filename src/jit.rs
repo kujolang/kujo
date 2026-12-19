@@ -153,6 +153,8 @@ pub struct VMContext {
     pub native_call_depth: usize,
     /// Zero selects generic frames. A negative value reports exhausted logical depth.
     pub(crate) scalar_budget: i64,
+    /// Private recursive entry input, independent of return-slot initialization.
+    pub(crate) scalar_second: i64,
     pub(crate) native_stack_bases: NativeStackBases,
     pub(crate) field_receiver_pending: bool,
     pub(crate) owned_roots: crate::native_owned::NativeCallRoots,
@@ -330,6 +332,7 @@ impl VMContext {
             call_name_len: 0,
             native_call_depth: 0,
             scalar_budget: 0,
+            scalar_second: 0,
             native_stack_bases: Default::default(),
             field_receiver_pending: false,
             owned_roots: Default::default(),
@@ -373,6 +376,7 @@ impl VMContext {
             call_name_len: 0,
             native_call_depth: 0,
             scalar_budget: 0,
+            scalar_second: 0,
             native_stack_bases: Default::default(),
             field_receiver_pending: false,
             owned_roots: Default::default(),
@@ -430,6 +434,7 @@ impl VMContext {
             call_name_len: 0,
             native_call_depth: 0,
             scalar_budget: 0,
+            scalar_second: 0,
             native_stack_bases: Default::default(),
             field_receiver_pending: false,
             owned_roots: Default::default(),
