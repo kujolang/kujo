@@ -89,3 +89,26 @@ export func brush_labels(previous,key,enabled,cursor,status) {
     if cursor == 1 && enabled { return [previous,[["red",null],["R","none"],2]] }
     return [previous,previous[1]+status]
 }
+
+// @abi set_printer 0 ->handle handle notice handle
+export func set_printer(previous,key,cb,data) {
+    mut old := 0
+    if previous != null { old = previous[1] }
+    return [[cb,data],old]
+}
+
+// @abi print_color -1 dispatch handle
+export func print_color(previous,key) {
+    if previous[0] == 0 { return [previous,0] }
+    return [previous,[previous[0],key,[previous[1],"blue π"]]]
+}
+export func print_color_resume(previous,key) { return [previous,1] }
+
+// @abi set_filter -1 handle filter4
+export func set_filter(previous,key,cb) { return [cb,0] }
+
+// @abi filter_color -1 dispatch handle
+export func filter_color(previous,key) {
+    return [previous,[previous,key,[key,42,"cyan",null,"","α"]]]
+}
+export func filter_color_resume(previous,key,response) { return [previous,response] }

@@ -127,3 +127,18 @@ Within a vectors export, yield [state, [visitorToken, contextHandle,
 or between vector calls. The next invocation receives the continuation
 and status zero. The visitor and vector callbacks have separate lifetimes.
 The brush_labels example sends one brush event followed by a color label.
+
+## Text notifications and decisions
+
+A nullable `notice` callback has signature `void(void*, const char*)`.
+Yield [state, [token, continuationHandle, [userHandle, text]]] to send a
+notification. A nullable `filter4` callback returns int and takes a void
+pointer, an int and four const char pointers. Yield with payload
+[userHandle, tag, a, b, c, d]. Fields a through d may be null. UTF-8
+strings must be NUL-free and live only inside the callback. The filter
+status follows the continuation handle in the resume function or becomes
+the status input when using vectors. Tokens distinguish callback signatures.
+Registration returning a handle installs the callback regardless of the
+previous handle returned. Integer registrations still require status zero.
+Release all registrations via forget. See set_printer and set_filter in
+counter.kujo for replacement, null and signed-status examples.

@@ -233,8 +233,7 @@ fn invoke_vectors(
         let Some((left, right, next)) = pair else { return Some(result) };
         if let (Value::Int(id), Value::Int(ctx), Value::Array(payload)) = (&left, &right, &next) {
             let [Value::Array(handles), cursor] = payload.as_slice() else { return None };
-            call_visitor(*id, *ctx, handles.as_slice())?;
-            status = 0;
+            status = call_visitor(*id, *ctx, handles.as_slice())?.unwrap_or(0);
             resume = cursor.clone();
             continue;
         }
@@ -253,17 +252,42 @@ fn invoke_vectors(
     }
 }
 
+type Notice = unsafe extern "C" fn(*mut std::ffi::c_void, *const i8);
+type Filter4 = unsafe extern "C" fn(
+    *mut std::ffi::c_void,
+    i32,
+    *const i8,
+    *const i8,
+    *const i8,
+    *const i8,
+) -> i32;
+#[derive(Clone, Copy)]
+enum Registered {
+    Visitor(Visitor),
+    Notice(Notice),
+    Filter4(Filter4),
+}
+impl Registered {
+    fn same(self, other: Self) -> bool {
+        match (self, other) {
+            (Self::Visitor(a), Self::Visitor(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::Notice(a), Self::Notice(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::Filter4(a), Self::Filter4(b)) => std::ptr::fn_addr_eq(a, b),
+            _ => false,
+        }
+    }
+}
 type Visitor = unsafe extern "C" fn(*mut std::ffi::c_void, i32, *mut *mut std::ffi::c_void);
 export_state! {
-    static VISITORS: RefCell<std::collections::BTreeMap<i64,(i64,Visitor)>> = const {RefCell::new(std::collections::BTreeMap::new())};
+    static VISITORS: RefCell<std::collections::BTreeMap<i64,(i64,Registered)>> = const {RefCell::new(std::collections::BTreeMap::new())};
     static NEXT_VISITOR: std::cell::Cell<i64> = const {std::cell::Cell::new(0)};
 }
-fn visitor_token(owner: i64, callback: Option<Visitor>) -> Option<i64> {
+fn visitor_token(owner: i64, callback: Option<Registered>) -> Option<i64> {
     let Some(callback) = callback else { return Some(0) };
     if let Some(id) = VISITORS.with(|map| {
-        map.borrow().iter().find_map(|(&id, &(key, f))| {
-            (key == owner && std::ptr::fn_addr_eq(f, callback)).then_some(id)
-        })
+        map.borrow()
+            .iter()
+            .find_map(|(&id, &(key, f))| (key == owner && f.same(callback)).then_some(id))
     }) {
         return Some(id);
     }
@@ -289,14 +313,52 @@ fn invoke_visitors(
         let Some((Value::Int(id), Value::Int(ctx), Value::Array(items))) = event else {
             return if event.is_none() { Some(result) } else { None };
         };
-        call_visitor(id, ctx, items.as_slice())?;
+        let answer = call_visitor(id, ctx, items.as_slice())?;
         entry = &continuation;
         inputs = vec![Value::Int(ctx)];
+        if let Some(code) = answer {
+            inputs.push(Value::Int(code));
+        }
     }
 }
 
-fn call_visitor(id: i64, ctx: i64, items: &[Value]) -> Option<()> {
+fn call_visitor(id: i64, ctx: i64, items: &[Value]) -> Option<Option<i64>> {
     let callback = VISITORS.with(|map| map.borrow().get(&id).copied())?.1;
+    let callback = match callback {
+        Registered::Notice(send) => {
+            let [Value::Int(user), Value::Str(text)] = items else { return None };
+            let message = std::ffi::CString::new(text.as_bytes()).ok()?;
+            unsafe { send(*user as usize as *mut _, message.as_ptr()) };
+            return Some(None);
+        }
+        Registered::Filter4(filter) => {
+            let [Value::Int(user), Value::Int(tag), fields @ ..] = items else { return None };
+            if fields.len() != 4 {
+                return None;
+            }
+            let strings = fields
+                .iter()
+                .map(|v| match v {
+                    Value::Null => Some(None),
+                    Value::Str(s) => Some(Some(std::ffi::CString::new(s.as_bytes()).ok()?)),
+                    _ => None,
+                })
+                .collect::<Option<Vec<_>>>()?;
+            let arg = |i: usize| strings[i].as_ref().map_or(std::ptr::null(), |s| s.as_ptr());
+            let status = unsafe {
+                filter(
+                    *user as usize as *mut _,
+                    i32::try_from(*tag).ok()?,
+                    arg(0),
+                    arg(1),
+                    arg(2),
+                    arg(3),
+                )
+            };
+            return Some(Some(i64::from(status)));
+        }
+        Registered::Visitor(visit) => visit,
+    };
     let mut handles = items
         .iter()
         .map(|v| match v {
@@ -313,5 +375,5 @@ fn call_visitor(id: i64, ctx: i64, items: &[Value]) -> Option<()> {
             clear_buffers(*owner, true)
         }
     }
-    Some(())
+    Some(None)
 }

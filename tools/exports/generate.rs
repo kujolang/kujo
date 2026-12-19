@@ -93,12 +93,18 @@ macro_rules! export_state {
                     extra = format!("{arg},ctx{i}");
                     "Option<PairCallback>"
                 }
-                "visitor" => {
+                "visitor" | "notice" | "filter4" => {
                     assert!(i > 0);
-                    init += &format!("let token{i}=visitor_token(a0 as usize as i64,{arg});");
+                    let (variant, native) = match ty {
+                        "notice" => ("Notice", "Option<Notice>"),
+                        "filter4" => ("Filter4", "Option<Filter4>"),
+                        _ => ("Visitor", "Option<Visitor>"),
+                    };
+                    let success = if kind == "handle" { "true" } else { "code==0" };
+                    init+=&format!("let cb{i}={arg}.map(Registered::{variant});let token{i}=visitor_token(a0 as usize as i64,cb{i});");
                     inputs.push(format!("Value::Int(token{i}?)"));
-                    store+=&format!("if code==0 {{if let Some(cb)={arg} {{VISITORS.with(|m|m.borrow_mut().insert(token{i}?,(a0 as usize as i64,cb)));}}}}");
-                    "Option<Visitor>"
+                    store+=&format!("if {success} {{if let Some(cb)=cb{i} {{VISITORS.with(|m|m.borrow_mut().insert(token{i}?,(a0 as usize as i64,cb)));}}}}");
+                    native
                 }
                 "forget" => {
                     assert_eq!(i, 0);

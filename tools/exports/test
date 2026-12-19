@@ -38,6 +38,14 @@ static void brush(void *p,int n,void **v) {
     set_pixel(p,rgb,3,release);
 }
 static void *thread_paint(void *key) { assert(paint(key)==31); return NULL; }
+extern void *set_printer(void*,void(*)(void*,const char*),void*);
+extern int print_color(void*);
+extern int set_filter(void*,int(*)(void*,int,const char*,const char*,const char*,const char*));
+extern int filter_color(void*);
+static void notice(void *p,const char *s) {assert(p==(void*)55 && !strcmp(s,"blue π") && scale(2.0)==4.0);}
+static int filter(void *p,int n,const char *a,const char *b,const char *c,const char *d) {
+    assert(p==(void*)42 && n==42 && !strcmp(a,"cyan") && !b && !*c && !strcmp(d,"α"));return -7;
+}
 int main(void) {
     assert(register_brush((void*)42,brush)==0);
     pthread_t worker; assert(!pthread_create(&worker,NULL,thread_paint,(void*)42));
@@ -46,6 +54,11 @@ int main(void) {
     assert(register_brush((void*)42,NULL)==0 && paint((void*)42)==-2);
     assert(release_brush((void*)42)==0);
     disposed=0;
+    void *owner=(void*)42;
+    assert(!set_printer(owner,notice,(void*)55) && print_color(owner)==1);
+    assert(set_printer(owner,notice,(void*)56)==(void*)55);
+    assert(set_printer(owner,NULL,NULL)==(void*)56 && !print_color(owner));
+    assert(!set_filter(owner,filter) && filter_color(owner)==-7 && !release_brush(owner));
 
     assert(accumulate(17)==17);
     assert(distance(1)==9007199254740993LL);
