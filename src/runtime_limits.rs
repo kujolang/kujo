@@ -56,6 +56,9 @@ pub(crate) fn read_regular_file_bounded(
     }
     // Reserve from the opened handle, but still enforce the limit at read time
     // in case the file grows. Cap speculative allocation for sparse files.
+    if metadata.len() == 0 {
+        return read_bounded(file, limit);
+    }
     read_with_hint(file, limit, (metadata.len() as usize).min(MAX_FILE_IO_BYTES))
 }
 

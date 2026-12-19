@@ -217,7 +217,7 @@ path,line,kind,classification,text
 "src/process_lifetime.rs",37,"executable","src_executable_other","    let configured = unsafe {"
 "src/process_lifetime.rs",47,"executable","src_executable_other","    if configured == 0 || unsafe { AssignProcessToJobObject(job, GetCurrentProcess()) } == 0 {"
 "src/process_lifetime.rs",51,"executable","src_executable_other","        unsafe { CloseHandle(job) };"
-"src/runtime_limits.rs",71,"executable","src_executable_other","    Some(unsafe { String::from_utf8_unchecked(bytes) })"
+"src/runtime_limits.rs",74,"executable","src_executable_other","    Some(unsafe { String::from_utf8_unchecked(bytes) })"
 "src/search/command.rs",1066,"executable","src_executable_other","        let kind = unsafe { GetFileType(stdin.as_raw_handle()) };"
 "src/search/command.rs",2241,"executable","src_executable_other","                unsafe { bytes.set_len(end) };"
 "src/search/command.rs",2258,"executable","src_executable_other","    unsafe {"

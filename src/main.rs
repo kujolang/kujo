@@ -1396,7 +1396,8 @@ fn main() -> std::process::ExitCode {
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     let fast_run_cli = match fast_run_cli {
         Some(args) if !args.interpreter && !args.jit => {
-            return stacker::grow(VM_EXECUTION_STACK_SIZE, || run_script(args));
+            stacker::grow(VM_EXECUTION_STACK_SIZE, || run_script(args));
+            return std::process::ExitCode::SUCCESS;
         }
         other => other,
     };
