@@ -87,5 +87,5 @@ for host in hosts {
             cell(m.base_vm.warm_ns.median/1000.0)+" → "+cell(m.final_vm.warm_ns.median/1000.0),
             cell(m.base_jit.warm_ns.median/1000.0)+" → "+cell(m.final_jit.warm_ns.median/1000.0)])
     }
-    print("")
+    if host!=hosts[len(hosts)-1] { print("") }
 }
