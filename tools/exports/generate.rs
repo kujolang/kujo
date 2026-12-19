@@ -294,6 +294,15 @@ macro_rules! export_state {
                     inputs.push(format!("unsafe {{ text({arg}, n{i})? }}"));
                     "*const i8"
                 }
+                "optout32" => {
+                    let index = outputs.len();
+                    outputs.push(arg.clone());
+                    layout.push('o');
+                    store += &format!(
+                        "if !{arg}.is_null() && values[{index}] != i64::MIN {{unsafe {{ {arg}.cast::<i32>().write_unaligned(values[{index}] as i32); }} }}"
+                    );
+                    "*mut std::ffi::c_void"
+                }
                 "out32" | "outbuf" => {
                     let index = outputs.len();
                     outputs.push(arg.clone());
@@ -359,7 +368,7 @@ macro_rules! export_state {
             );
         }
         let typed;
-        let invoke_kind = if layout.contains(['i', 'b']) {
+        let invoke_kind = if layout.contains(['i', 'b', 'o']) {
             assert_eq!(kind, "i32", "typed outputs require an i32 status");
             assert_eq!(invoke, "invoke_once", "typed outputs require a direct call");
             typed = format!("outputs:{layout}");

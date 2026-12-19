@@ -252,3 +252,12 @@ export func palette_action_resume(state,ok) { return [state,ok] }
 // @abi palette_unlock 0 ->void synchronize handle
 export func palette_unlock(state,handle) { return [state,["leave",handle,false]] }
 export func palette_unlock_resume(state,result) { return [state,result] }
+
+// @abi temperature -71 i32 optout32
+export func temperature(state,mode) {
+    if mode == 1 { return [state,0,-2147483648] }
+    if mode == 2 { return [state,0,2147483647] }
+    if mode == 3 { return [state,0,2147483648] }
+    if mode == 4 { return [state,0,0] }
+    return [state,19,null]
+}

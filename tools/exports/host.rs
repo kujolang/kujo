@@ -291,7 +291,8 @@ fn typed_outputs(layout: &str, fields: &[Value]) -> Option<Vec<i64>> {
     let mut values = Vec::with_capacity(fields.len());
     for (tag, field) in layout.bytes().zip(fields) {
         let value = match (tag, field) {
-            (b'i', Value::Int(n)) => i64::from(i32::try_from(*n).ok()?),
+            (b'o', Value::Null) => i64::MIN,
+            (b'i' | b'o', Value::Int(n)) => i64::from(i32::try_from(*n).ok()?),
             (b'p', Value::Int(n)) => *n,
             (b'b', Value::Array(item)) => {
                 let [Value::Null | Value::Str(_) | Value::Bytes(_), Value::Int(owner), Value::Int(slot)] =
