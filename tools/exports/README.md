@@ -252,3 +252,8 @@ supplies a capacity and writable pointer. Kujo receives the capacity,
 omitting the pointer, and returns [state,text]. The bridge writes at most
 capacity minus one bytes plus a zero terminator when capacity is positive.
 The temporary allocation is freed before return. A failed call returns null.
+
+The chars and chars_at descriptor pairs count complete UTF-8 scalars.
+The utf8_abs_at and chars_abs_at forms use the absolute value of a prior
+signed int, with INT_MIN indicating a terminated string. The caller must
+provide readable complete characters up to the specified count or a NUL.

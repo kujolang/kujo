@@ -21,17 +21,23 @@ unsafe fn collect_arguments(
     }
     let mut values = Vec::with_capacity(types.len());
     for descriptor in types.iter() {
+        let mut characters = false;
         let (tag, limit) = match descriptor {
             Value::Str(s) => (s.as_str(), -1),
             Value::Array(pair) => {
                 let [Value::Str(tag), Value::Int(n)] = pair.as_slice() else { return None };
+                characters = tag.starts_with("chars");
                 let length = match tag.as_str() {
-                    "utf8" => *n,
-                    "utf8_at" => {
+                    "utf8" | "chars" => *n,
+                    "utf8_at" | "utf8_abs_at" | "chars_at" | "chars_abs_at" => {
                         let Value::Int(v) = values.get(usize::try_from(*n).ok()?)? else {
                             return None;
                         };
-                        *v
+                        if tag.ends_with("_abs_at") {
+                            i32::try_from(*v).ok()?.checked_abs().unwrap_or(-1) as i64
+                        } else {
+                            *v
+                        }
                     }
                     _ => return None,
                 };
@@ -56,7 +62,33 @@ unsafe fn collect_arguments(
         let value = match kind {
             4 => Value::Float(f64::from_bits(raw)),
             6 => {
-                let bound = if limit < 0 { None } else { Some(limit) };
+                let bound = if limit < 0 {
+                    None
+                } else if characters && raw != 0 {
+                    let mut offset = 0usize;
+                    let p = raw as *const u8;
+                    for _ in 0..limit {
+                        let b = unsafe { p.add(offset).read() };
+                        let width = match b {
+                            0 => break,
+                            1..=127 => 1,
+                            194..=223 => 2,
+                            224..=239 => 3,
+                            240..=244 => 4,
+                            _ => return None,
+                        };
+                        // Validate each continuation before advancing past a possible terminator.
+                        for j in 1..width {
+                            if unsafe { p.add(offset + j).read() } & 0xc0 != 0x80 {
+                                return None;
+                            }
+                        }
+                        offset += width;
+                    }
+                    Some(i32::try_from(offset).ok()?)
+                } else {
+                    Some(limit)
+                };
                 match unsafe { zbytes(raw as *const u8, bound)? } {
                     Value::Null => Value::Null,
                     Value::Bytes(b) => Value::Str(std::str::from_utf8(&b).ok()?.to_owned().into()),

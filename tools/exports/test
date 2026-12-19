@@ -185,7 +185,8 @@ int main(void){
     assert(tally(0)==-1);
     assert(tally(10,-3,~0u,0.125,9007199254740993LL,1,2,3,4,5,6)==9007199254741011LL);
     const char prefix[3]={'a','b','c'};
-    check("RGB:",3,prefix,"def");
+    const char suffix[3]={'d','e','f'};
+    check("RGB:",3,prefix,suffix);
 }
 C
 cc "$d/var.c" "$d/libkujo_exports.dylib" -Wl,-rpath,"$d" -o "$d/dynamic"

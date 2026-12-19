@@ -9,7 +9,7 @@ export func tally(state,count,items) {
 }
 
 // @abi swatches 0 ->write i32 destination utf8 valist
-export func swatches_types(size,label) { return ["i32",["utf8_at",0],"utf8"] }
+export func swatches_types(size,label) { return ["i32",["utf8_abs_at",0],["chars",3]] }
 export func swatches(state,size,label,items) {
     return [state,label+items[1]+items[2]]
 }
