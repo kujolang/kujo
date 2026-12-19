@@ -99,7 +99,7 @@ pub struct VM {
     exception_handlers: Vec<ExceptionHandlerFrame>,
 
     /// JIT compiler for hot code paths
-    jit_compiler: Option<JitCompiler>,
+    jit_compiler: Option<Box<JitCompiler>>,
 
     /// JIT enabled flag (can be disabled for debugging)
     jit_enabled: bool,
@@ -975,7 +975,7 @@ impl VM {
         }
         match JitCompiler::new_with_cancellation(self.interpreter.task_cancellation.is_some()) {
             Ok(compiler) => {
-                self.jit_compiler = Some(compiler);
+                self.jit_compiler = Some(Box::new(compiler));
                 #[cfg(feature = "runtime-jit")]
                 if self.warmup.is_some() {
                     self.jit_compiler.as_mut().unwrap().set_admission_limits(true);
@@ -998,7 +998,7 @@ impl VM {
 
     /// Get JIT compilation statistics
     pub fn jit_stats(&self) -> crate::jit::JitStats {
-        self.jit_compiler.as_ref().map_or(
+        self.jit_compiler.as_deref().map_or(
             crate::jit::JitStats {
                 total_functions: 0,
                 compiled_functions: 0,
@@ -2901,9 +2901,21 @@ impl VM {
                         OpCode::LessEqual => "<=",
                         _ => ">=",
                     };
-                    let Ok(condition) = Value::compare_order(&left.value(), symbol, &right.value())
-                    else {
-                        break;
+                    let condition = match (left, right) {
+                        (LocalNumber::Int(a), LocalNumber::Int(b)) => match op {
+                            OpCode::LessThan => a < b,
+                            OpCode::GreaterThan => a > b,
+                            OpCode::LessEqual => a <= b,
+                            _ => a >= b,
+                        },
+                        _ => {
+                            let Ok(condition) =
+                                Value::compare_order(&left.value(), symbol, &right.value())
+                            else {
+                                break;
+                            };
+                            condition
+                        }
                     };
                     self.ip = next + 2;
                     // On fallthrough the compiler discards the condition. A
@@ -2921,7 +2933,17 @@ impl VM {
             };
             left = match (left, right) {
                 (LocalNumber::Int(a), LocalNumber::Int(b)) => {
-                    let Ok(result) = Value::checked_int_arithmetic(a, operator, b) else { break };
+                    // A failed check falls through to ordinary dispatch for
+                    // the source diagnostic, without formatting a discarded error.
+                    let result = match op {
+                        OpCode::Add => a.checked_add(b),
+                        OpCode::Sub => a.checked_sub(b),
+                        OpCode::Mul => a.checked_mul(b),
+                        OpCode::Div => a.checked_div(b),
+                        OpCode::Mod => a.checked_rem(b),
+                        _ => None,
+                    };
+                    let Some(result) = result else { break };
                     LocalNumber::Int(result)
                 }
                 _ => {
@@ -4663,19 +4685,30 @@ impl VM {
                         && self.interpreter.task_cancellation.is_none()
                         && !measurement::is_enabled()
                     {
+                        let depth = self.remaining_native_depth();
                         if let (Some(compiler), Value::BytecodeFunction { chunk, captured, .. }) =
-                            (self.jit_compiler.as_ref(), &function)
+                            (self.jit_compiler.as_mut(), &function)
                         {
                             let start = self.stack.len() - arg_count;
-                            if captured.is_empty() && chunk.call_metadata().has_loop {
-                                if let Some(value) = compiler.run_closed_loop(
-                                    chunk,
-                                    &self.stack[start..],
-                                    &self.globals,
-                                    self.remaining_native_depth(),
-                                ) {
+                            if captured.is_empty() {
+                                let value = if chunk.call_metadata().has_loop {
+                                    compiler.run_closed_loop(
+                                        chunk,
+                                        &self.stack[start..],
+                                        &self.globals,
+                                        depth,
+                                    )
+                                } else {
+                                    compiler.run_private_recursion(
+                                        chunk,
+                                        &self.stack[start..],
+                                        &self.globals,
+                                        depth,
+                                    )
+                                };
+                                if let Some(n) = value {
                                     self.stack.truncate(start);
-                                    self.stack.push(Value::Int(value));
+                                    self.stack.push(Value::Int(n));
                                     continue;
                                 }
                             }
@@ -5342,9 +5375,16 @@ impl VM {
                                 // A large counted loop can amortize compilation on its first
                                 // invocation. Saturate its heat even on failure, so it is
                                 // never retried at the ordinary promotion threshold.
-                                let predicted = call_count == 1
-                                    && self.warmup.is_some()
-                                    && tiering::large_loop(chunk, &args);
+                                // Branching self-calls repeatedly pay for full VM frames.
+                                // Count actual recursion before paying for code generation.
+                                let predicted = self.warmup.is_some() && ((call_count == 1
+                                    && tiering::large_loop(chunk, &args)) ||
+                                    (call_count == 512 && tiering::Warmup::threshold(chunk.instructions.len()) > call_count
+                                    && self.chunk.code_identity() == chunk.code_identity()
+                                    && !measurement::is_enabled() && !self.task_async_entry
+                                    && self.interpreter.task_cancellation.is_none()
+                                    && chunk.instructions.windows(2).filter(|pair| matches!(pair,
+                                      [OpCode::LoadVar(name), OpCode::Call(_)] if Some(name)==chunk.name.as_ref())).take(2).count()==2));
                                 if predicted {
                                     *count = tiering::Warmup::threshold(chunk.instructions.len());
                                 }
@@ -5383,27 +5423,41 @@ impl VM {
                                         && matches!(&function, Value::BytecodeFunction {captured,..} if captured.is_empty())
                                         && args.iter().all(|v| matches!(v, Value::Int(_)))
                                         && self.remaining_native_depth() >= 2
-                                        && self
-                                            .jit_compiler
-                                            .as_mut()
-                                            .unwrap()
-                                            .compile_closed_loop(chunk, &self.globals)
                                     {
-                                        if let Some(value) =
-                                            self.jit_compiler.as_ref().unwrap().run_closed_loop(
-                                                chunk,
-                                                &args,
-                                                &self.globals,
-                                                self.remaining_native_depth(),
-                                            )
-                                        {
-                                            self.stack.push(Value::Int(value));
-                                        } else if let Err(error) =
-                                            self.call_bytecode_function(function, Vec::new(), args)
-                                        {
-                                            self.throw_runtime_value(Value::Error(error))?;
+                                        let depth = self.remaining_native_depth();
+                                        let compiler = self.jit_compiler.as_mut().unwrap();
+                                        let result =
+                                            if compiler.compile_closed_loop(chunk, &self.globals) {
+                                                Some(compiler.run_closed_loop(
+                                                    chunk,
+                                                    &args,
+                                                    &self.globals,
+                                                    depth,
+                                                ))
+                                            } else if compiler
+                                                .compile_private_recursion(chunk, &self.globals)
+                                            {
+                                                Some(compiler.run_private_recursion(
+                                                    chunk,
+                                                    &args,
+                                                    &self.globals,
+                                                    depth,
+                                                ))
+                                            } else {
+                                                None
+                                            };
+                                        if let Some(value) = result {
+                                            if let Some(n) = value {
+                                                self.stack.push(Value::Int(n));
+                                            } else if let Err(error) = self.call_bytecode_function(
+                                                function,
+                                                Vec::new(),
+                                                args,
+                                            ) {
+                                                self.throw_runtime_value(Value::Error(error))?;
+                                            }
+                                            continue;
                                         }
-                                        continue;
                                     }
 
                                     // Attempt to compile the function with enhanced info

@@ -5477,9 +5477,6 @@ pub struct JitCompiler {
     /// Cranelift JIT module
     module: JITModule,
 
-    /// Code generation context
-    ctx: codegen::Context,
-
     /// Execution counter for hot path detection
     execution_counts: HashMap<usize, usize>,
     loop_execution_counts: HashMap<(u64, usize, usize), LoopAdmission>,
@@ -5506,6 +5503,7 @@ pub struct JitCompiler {
     integer_loops: HashMap<u64, CompiledFn>,
     guarded_loops: HashMap<u64, (CompiledFn, leaf_loop::Binding)>,
     closed_only: HashSet<u64>,
+    recursive_entries: HashMap<u64, CompiledFnWithArg>,
     admission: admission::Admission,
     // Key-vector allocations embedded in native instructions must outlive code.
     dictionary_keys: HashMap<usize, Arc<Vec<Arc<str>>>>,
@@ -10566,105 +10564,102 @@ impl JitCompiler {
 
         let mut builder = JITBuilder::with_isa(isa, cranelift_module::default_libcall_names());
 
-        // Register runtime helper symbols so JIT can find them
-        builder.symbol("jit_load_variable", jit_load_variable as *const u8);
-        builder.symbol("jit_load_operand", jit_load_operand as *const u8);
-        builder.symbol("jit_indexed_read", jit_indexed_read as *const u8);
-        builder.symbol("jit_indexed_read_cached", jit_indexed_read_cached as *const u8);
-        builder.symbol("jit_for_next", jit_for_next as *const u8);
-        builder.symbol("jit_indexed_write", jit_indexed_write as *const u8);
-        builder.symbol("jit_update_binding_path", jit_update_binding_path as *const u8);
-        builder.symbol("jit_append_binding_path", jit_append_binding_path as *const u8);
-        builder.symbol("jit_guard_append_path", jit_guard_append_path as *const u8);
-        builder.symbol("jit_try_pop_rebind", jit_try_pop_rebind as *const u8);
-        builder.symbol("jit_loop_resume_guard", jit_loop_resume_guard as *const u8);
-        builder.symbol("jit_loop_resume_prepare", jit_loop_resume_prepare as *const u8);
-        builder.symbol("jit_loop_dense_view", jit_loop_dense_view as *const u8);
-        builder.symbol("jit_loop_indexed_read", jit_loop_indexed_read as *const u8);
-        builder.symbol("jit_duplicate_operand", jit_duplicate_operand as *const u8);
-        builder.symbol("jit_release_operand", jit_release_operand as *const u8);
-        builder.symbol("jit_release_dead_local", jit_release_dead_local as *const u8);
-        builder.symbol("jit_append_local", jit_append_local as *const u8);
-        builder.symbol("jit_append_result", jit_append_result as *const u8);
-        builder.symbol("jit_try_string_append", jit_try_string_append as *const u8);
-        builder.symbol("jit_try_append", jit_try_append as *const u8);
-        builder.symbol("jit_release_rebind", jit_release_rebind as *const u8);
-        builder.symbol("jit_store_variable", jit_store_variable as *const u8);
-        builder.symbol("jit_assign_variable", jit_assign_variable as *const u8);
-        builder.symbol("jit_runtime_failed", jit_runtime_failed as *const u8);
-        builder.symbol("jit_arithmetic_error", jit_arithmetic_error as *const u8);
-        builder.symbol("jit_scalar_type_error", jit_scalar_type_error as *const u8);
-        builder.symbol("jit_local_initialization", jit_local_initialization as *const u8);
-        builder.symbol("jit_load_local_slot", jit_load_local_slot as *const u8);
-        builder.symbol("jit_store_local_slot", jit_store_local_slot as *const u8);
-        builder.symbol("jit_store_variable_from_stack", jit_store_variable_from_stack as *const u8);
-        builder.symbol("jit_stack_push", jit_stack_push as *const u8);
-        builder.symbol("jit_stack_pop", jit_stack_pop as *const u8);
-        builder.symbol("jit_obj_push_string", jit_obj_push_string as *const u8);
-        builder.symbol("jit_obj_to_vm_stack", jit_obj_to_vm_stack as *const u8);
-        builder.symbol("jit_load_variable_float", jit_load_variable_float as *const u8);
-        builder.symbol("jit_store_variable_float", jit_store_variable_float as *const u8);
-        builder.symbol("jit_check_type_int", jit_check_type_int as *const u8);
-        builder.symbol("jit_check_type_float", jit_check_type_float as *const u8);
-        builder.symbol("jit_call_function", jit_call_function as *const u8);
-        builder.symbol("jit_push_int", jit_push_int as *const u8);
-        builder.symbol("jit_float_remainder", jit_float_remainder as *const u8);
-        builder.symbol("jit_set_return_int", jit_set_return_int as *const u8);
-        builder.symbol("kujo_decimal_width", local_collections::decimal_width as *const u8);
-        builder.symbol("jit_set_return_scalar", jit_set_return_scalar as *const u8);
-        builder.symbol("jit_return_scalar_kind", jit_return_scalar_kind as *const u8);
-        builder.symbol("jit_owned_truth", jit_owned_truth as *const u8);
-        builder.symbol("jit_load_literal", jit_load_literal as *const u8);
-        builder.symbol("jit_take_parameter", jit_take_parameter as *const u8);
-        builder.symbol("jit_owned_equal", jit_owned_equal as *const u8);
-        builder.symbol("jit_owned_operator", jit_owned_operator as *const u8);
-        builder.symbol("jit_stack_push_scalar", jit_stack_push_scalar as *const u8);
-        builder.symbol("jit_stack_take_scalar", jit_stack_take_scalar as *const u8);
-        builder.symbol("jit_get_return_int", jit_get_return_int as *const u8);
-        builder.symbol("jit_get_arg", jit_get_arg as *const u8);
-        builder.symbol("jit_enter_function", jit_enter_function as *const u8);
-        builder.symbol("jit_leave_function", jit_leave_function as *const u8);
-        builder.symbol("jit_dict_get", jit_dict_get as *const u8);
-        builder.symbol("jit_dict_set", jit_dict_set as *const u8);
-        builder.symbol("jit_local_slot_dict_get", jit_local_slot_dict_get as *const u8);
-        builder.symbol("jit_local_slot_dict_set", jit_local_slot_dict_set as *const u8);
-        builder.symbol("jit_local_slot_int_dict_get", jit_local_slot_int_dict_get as *const u8);
-        builder.symbol("jit_local_slot_int_dict_set", jit_local_slot_int_dict_set as *const u8);
-        builder.symbol("jit_int_dict_unique_ptr", jit_int_dict_unique_ptr as *const u8);
-        builder.symbol("jit_int_dict_get_ptr", jit_int_dict_get_ptr as *const u8);
-        builder.symbol("jit_int_dict_set_ptr", jit_int_dict_set_ptr as *const u8);
-        builder
-            .symbol("jit_dense_int_dict_int_get_ptr", jit_dense_int_dict_int_get_ptr as *const u8);
-        builder
-            .symbol("jit_dense_int_dict_int_set_ptr", jit_dense_int_dict_int_set_ptr as *const u8);
-        builder.symbol(
-            "jit_dense_int_dict_int_full_get_ptr",
-            jit_dense_int_dict_int_full_get_ptr as *const u8,
-        );
-        builder.symbol(
-            "jit_dense_int_dict_int_full_set_ptr",
-            jit_dense_int_dict_int_full_set_ptr as *const u8,
-        );
-        builder.symbol("jit_prepare_field_call", jit_prepare_field_call as *const u8);
-        builder.symbol("jit_field_read", jit_field_read as *const u8);
-        builder.symbol("jit_field_write", jit_field_write as *const u8);
-        builder.symbol("jit_index_set_result", jit_index_set_result as *const u8);
-        builder.symbol("jit_make_struct", jit_make_struct as *const u8);
-        builder.symbol("jit_make_array", jit_make_array as *const u8);
-        builder.symbol("jit_make_dict", jit_make_dict as *const u8);
-        builder.symbol("jit_make_dict_with_keys", jit_make_dict_with_keys as *const u8);
-        builder.symbol(
-            "jit_append_const_string_in_place",
-            jit_append_const_string_in_place as *const u8,
-        );
-        builder
-            .symbol("jit_append_const_char_in_place", jit_append_const_char_in_place as *const u8);
+        // Resolve runtime symbols only when referenced by finalized code.
+        // Closed workers need few or none of the generic VM callbacks.
+        builder.symbol_lookup_fn(Box::new(|name| {
+            Some(match name {
+                "jit_load_variable" => jit_load_variable as *const u8,
+                "jit_load_operand" => jit_load_operand as *const u8,
+                "jit_indexed_read" => jit_indexed_read as *const u8,
+                "jit_indexed_read_cached" => jit_indexed_read_cached as *const u8,
+                "jit_for_next" => jit_for_next as *const u8,
+                "jit_indexed_write" => jit_indexed_write as *const u8,
+                "jit_update_binding_path" => jit_update_binding_path as *const u8,
+                "jit_append_binding_path" => jit_append_binding_path as *const u8,
+                "jit_guard_append_path" => jit_guard_append_path as *const u8,
+                "jit_try_pop_rebind" => jit_try_pop_rebind as *const u8,
+                "jit_loop_resume_guard" => jit_loop_resume_guard as *const u8,
+                "jit_loop_resume_prepare" => jit_loop_resume_prepare as *const u8,
+                "jit_loop_dense_view" => jit_loop_dense_view as *const u8,
+                "jit_loop_indexed_read" => jit_loop_indexed_read as *const u8,
+                "jit_duplicate_operand" => jit_duplicate_operand as *const u8,
+                "jit_release_operand" => jit_release_operand as *const u8,
+                "jit_release_dead_local" => jit_release_dead_local as *const u8,
+                "jit_append_local" => jit_append_local as *const u8,
+                "jit_append_result" => jit_append_result as *const u8,
+                "jit_try_string_append" => jit_try_string_append as *const u8,
+                "jit_try_append" => jit_try_append as *const u8,
+                "jit_release_rebind" => jit_release_rebind as *const u8,
+                "jit_store_variable" => jit_store_variable as *const u8,
+                "jit_assign_variable" => jit_assign_variable as *const u8,
+                "jit_runtime_failed" => jit_runtime_failed as *const u8,
+                "jit_arithmetic_error" => jit_arithmetic_error as *const u8,
+                "jit_scalar_type_error" => jit_scalar_type_error as *const u8,
+                "jit_local_initialization" => jit_local_initialization as *const u8,
+                "jit_load_local_slot" => jit_load_local_slot as *const u8,
+                "jit_store_local_slot" => jit_store_local_slot as *const u8,
+                "jit_store_variable_from_stack" => jit_store_variable_from_stack as *const u8,
+                "jit_stack_push" => jit_stack_push as *const u8,
+                "jit_stack_pop" => jit_stack_pop as *const u8,
+                "jit_obj_push_string" => jit_obj_push_string as *const u8,
+                "jit_obj_to_vm_stack" => jit_obj_to_vm_stack as *const u8,
+                "jit_load_variable_float" => jit_load_variable_float as *const u8,
+                "jit_store_variable_float" => jit_store_variable_float as *const u8,
+                "jit_check_type_int" => jit_check_type_int as *const u8,
+                "jit_check_type_float" => jit_check_type_float as *const u8,
+                "jit_call_function" => jit_call_function as *const u8,
+                "jit_push_int" => jit_push_int as *const u8,
+                "jit_float_remainder" => jit_float_remainder as *const u8,
+                "jit_set_return_int" => jit_set_return_int as *const u8,
+                "kujo_decimal_width" => local_collections::decimal_width as *const u8,
+                "jit_set_return_scalar" => jit_set_return_scalar as *const u8,
+                "jit_return_scalar_kind" => jit_return_scalar_kind as *const u8,
+                "jit_owned_truth" => jit_owned_truth as *const u8,
+                "jit_load_literal" => jit_load_literal as *const u8,
+                "jit_take_parameter" => jit_take_parameter as *const u8,
+                "jit_owned_equal" => jit_owned_equal as *const u8,
+                "jit_owned_operator" => jit_owned_operator as *const u8,
+                "jit_stack_push_scalar" => jit_stack_push_scalar as *const u8,
+                "jit_stack_take_scalar" => jit_stack_take_scalar as *const u8,
+                "jit_get_return_int" => jit_get_return_int as *const u8,
+                "jit_get_arg" => jit_get_arg as *const u8,
+                "jit_enter_function" => jit_enter_function as *const u8,
+                "jit_leave_function" => jit_leave_function as *const u8,
+                "jit_dict_get" => jit_dict_get as *const u8,
+                "jit_dict_set" => jit_dict_set as *const u8,
+                "jit_local_slot_dict_get" => jit_local_slot_dict_get as *const u8,
+                "jit_local_slot_dict_set" => jit_local_slot_dict_set as *const u8,
+                "jit_local_slot_int_dict_get" => jit_local_slot_int_dict_get as *const u8,
+                "jit_local_slot_int_dict_set" => jit_local_slot_int_dict_set as *const u8,
+                "jit_int_dict_unique_ptr" => jit_int_dict_unique_ptr as *const u8,
+                "jit_int_dict_get_ptr" => jit_int_dict_get_ptr as *const u8,
+                "jit_int_dict_set_ptr" => jit_int_dict_set_ptr as *const u8,
+                "jit_dense_int_dict_int_get_ptr" => jit_dense_int_dict_int_get_ptr as *const u8,
+                "jit_dense_int_dict_int_set_ptr" => jit_dense_int_dict_int_set_ptr as *const u8,
+                "jit_dense_int_dict_int_full_get_ptr" => {
+                    jit_dense_int_dict_int_full_get_ptr as *const u8
+                }
+                "jit_dense_int_dict_int_full_set_ptr" => {
+                    jit_dense_int_dict_int_full_set_ptr as *const u8
+                }
+                "jit_prepare_field_call" => jit_prepare_field_call as *const u8,
+                "jit_field_read" => jit_field_read as *const u8,
+                "jit_field_write" => jit_field_write as *const u8,
+                "jit_index_set_result" => jit_index_set_result as *const u8,
+                "jit_make_struct" => jit_make_struct as *const u8,
+                "jit_make_array" => jit_make_array as *const u8,
+                "jit_make_dict" => jit_make_dict as *const u8,
+                "jit_make_dict_with_keys" => jit_make_dict_with_keys as *const u8,
+                "jit_append_const_string_in_place" => jit_append_const_string_in_place as *const u8,
+                "jit_append_const_char_in_place" => jit_append_const_char_in_place as *const u8,
+                _ => return None,
+            })
+        }));
 
         let module = JITModule::new(builder);
 
         Ok(JitCompiler {
             module,
-            ctx: codegen::Context::new(),
             execution_counts: HashMap::new(),
             loop_execution_counts: HashMap::new(),
             blocked_loop_sites: HashSet::new(),
@@ -10678,6 +10673,7 @@ impl JitCompiler {
             integer_loops: HashMap::new(),
             guarded_loops: HashMap::new(),
             closed_only: HashSet::new(),
+            recursive_entries: HashMap::new(),
             admission: admission::Admission::default(),
             dictionary_keys: HashMap::new(),
             struct_shapes: HashMap::new(),
@@ -10950,7 +10946,7 @@ impl JitCompiler {
         measurement::add(Metric::JitCompileEntries, 1);
         let _measurement = measurement::Span::new(Metric::JitCompileWallNs);
         // Clear previous context
-        self.ctx.clear();
+        let mut codegen_context = self.module.make_context();
 
         // Create function signature: fn(*mut Value) -> i64
         let mut sig = self.module.make_signature();
@@ -10965,7 +10961,7 @@ impl JitCompiler {
         }
         .map_err(|e| format!("Failed to declare function: {}", e))?;
 
-        self.ctx.func.signature = sig;
+        codegen_context.func.signature = sig;
 
         // Declare external runtime helper functions
         // jit_load_variable: fn(*mut VMContext, *const u8, usize) -> i64
@@ -11270,7 +11266,7 @@ impl JitCompiler {
         // Build the function with a fresh builder context
         {
             let mut builder_ctx = FunctionBuilderContext::new();
-            let mut builder = FunctionBuilder::new(&mut self.ctx.func, &mut builder_ctx);
+            let mut builder = FunctionBuilder::new(&mut codegen_context.func, &mut builder_ctx);
 
             // Import the external functions into this function's scope
             let load_var_func_ref =
@@ -11663,14 +11659,14 @@ impl JitCompiler {
         }
 
         // Compile the function
-        self.module.define_function(func_id, &mut self.ctx).map_err(|e| {
+        self.module.define_function(func_id, &mut codegen_context).map_err(|e| {
             if std::env::var("DEBUG_JIT").is_ok() {
                 eprintln!("JIT define_function error: {:#?}", e);
             }
             format!("Failed to define function: {}", e)
         })?;
 
-        self.module.clear_context(&mut self.ctx);
+        drop(codegen_context);
         self.module.finalize_definitions().map_err(|e| format!("Failed to finalize: {}", e))?;
 
         // Get the compiled function pointer
@@ -11717,7 +11713,7 @@ impl JitCompiler {
         }
 
         // 2. Clear previous context
-        self.ctx.clear();
+        let mut codegen_context = self.module.make_context();
 
         // 3. Create Cranelift function signature
         //    Takes VMContext pointer, returns status code (i64)
@@ -11736,13 +11732,13 @@ impl JitCompiler {
             .map_err(|e| format!("Failed to declare function: {}", e))?;
 
         // 5. Set function signature
-        self.ctx.func.signature = sig;
+        codegen_context.func.signature = sig;
 
         let supports_positional_arguments;
         // 6. Build function body
         {
             let mut builder_ctx = FunctionBuilderContext::new();
-            let mut builder = FunctionBuilder::new(&mut self.ctx.func, &mut builder_ctx);
+            let mut builder = FunctionBuilder::new(&mut codegen_context.func, &mut builder_ctx);
 
             let entry_block = builder.create_block();
             builder.append_block_params_for_function_params(entry_block);
@@ -12351,18 +12347,18 @@ impl JitCompiler {
         // 7. Compile the function
         // Debug: Print IR before compilation if DEBUG_JIT is set
         if let Ok(level) = std::env::var("DEBUG_JIT_IR") {
-            self.ctx.set_disasm(level == "asm");
-            eprintln!("JIT IR for '{}':\n{}", name, self.ctx.func.display());
+            codegen_context.set_disasm(level == "asm");
+            eprintln!("JIT IR for '{}':\n{}", name, codegen_context.func.display());
         }
 
-        self.module.define_function(func_id, &mut self.ctx).map_err(|e| {
+        self.module.define_function(func_id, &mut codegen_context).map_err(|e| {
             // Get more details about the error
             let err_msg = format!("{:?}", e);
             format!("Failed to define function: {}", err_msg)
         })?;
 
-        print_machine_code(&self.ctx, name);
-        self.module.clear_context(&mut self.ctx);
+        print_machine_code(&codegen_context, name);
+        drop(codegen_context);
         self.module.finalize_definitions().map_err(|e| format!("Failed to finalize: {}", e))?;
 
         // 8. Get function pointer
@@ -12408,7 +12404,7 @@ impl JitCompiler {
         }
 
         // 2. Clear previous context
-        self.ctx.clear();
+        let mut codegen_context = self.module.make_context();
 
         // 3. Create Cranelift function signature with direct argument
         //    Takes VMContext pointer + arg0, returns computed result (i64)
@@ -12426,10 +12422,10 @@ impl JitCompiler {
 
         // Only closed integer routines receive a second, frame-free inner ABI.
         let worker = scalar_recursion::Worker::compile(&mut self.module, chunk, name)?;
-        self.ctx.func.signature = sig;
+        codegen_context.func.signature = sig;
         {
             let mut builder_ctx = FunctionBuilderContext::new();
-            let mut builder = FunctionBuilder::new(&mut self.ctx.func, &mut builder_ctx);
+            let mut builder = FunctionBuilder::new(&mut codegen_context.func, &mut builder_ctx);
 
             let entry_block = builder.create_block();
             builder.append_block_params_for_function_params(entry_block);
@@ -12628,16 +12624,16 @@ impl JitCompiler {
 
         // 7. Compile the function
         if let Ok(level) = std::env::var("DEBUG_JIT_IR") {
-            self.ctx.set_disasm(level == "asm");
-            eprintln!("JIT IR for '{}' (direct-arg):\n{}", name, self.ctx.func.display());
+            codegen_context.set_disasm(level == "asm");
+            eprintln!("JIT IR for '{}' (direct-arg):\n{}", name, codegen_context.func.display());
         }
 
         self.module
-            .define_function(func_id, &mut self.ctx)
+            .define_function(func_id, &mut codegen_context)
             .map_err(|e| format!("Failed to define direct-arg function: {:?}", e))?;
 
-        print_machine_code(&self.ctx, name);
-        self.module.clear_context(&mut self.ctx);
+        print_machine_code(&codegen_context, name);
+        drop(codegen_context);
         self.module
             .finalize_definitions()
             .map_err(|e| format!("Failed to finalize direct-arg: {}", e))?;
@@ -12833,7 +12829,7 @@ impl JitCompiler {
         }
 
         // Clear previous context
-        self.ctx.clear();
+        let mut codegen_context = self.module.make_context();
 
         // Create function signature (same as compile_function)
         let mut sig = self.module.make_signature();
@@ -12846,12 +12842,12 @@ impl JitCompiler {
             .declare_function(name, Linkage::Export, &sig)
             .map_err(|e| format!("Failed to declare script: {}", e))?;
 
-        self.ctx.func.signature = sig;
+        codegen_context.func.signature = sig;
 
         // Build function body
         {
             let mut builder_ctx = FunctionBuilderContext::new();
-            let mut builder = FunctionBuilder::new(&mut self.ctx.func, &mut builder_ctx);
+            let mut builder = FunctionBuilder::new(&mut codegen_context.func, &mut builder_ctx);
 
             let entry_block = builder.create_block();
             builder.append_block_params_for_function_params(entry_block);
@@ -13309,16 +13305,16 @@ impl JitCompiler {
 
         // Compile the function
         if let Ok(level) = std::env::var("DEBUG_JIT_IR") {
-            self.ctx.set_disasm(level == "asm");
-            eprintln!("JIT IR for script '{}':\n{}", name, self.ctx.func.display());
+            codegen_context.set_disasm(level == "asm");
+            eprintln!("JIT IR for script '{}':\n{}", name, codegen_context.func.display());
         }
 
         self.module
-            .define_function(func_id, &mut self.ctx)
+            .define_function(func_id, &mut codegen_context)
             .map_err(|e| format!("Failed to define script: {:?}", e))?;
 
-        print_machine_code(&self.ctx, name);
-        self.module.clear_context(&mut self.ctx);
+        print_machine_code(&codegen_context, name);
+        drop(codegen_context);
         self.module.finalize_definitions().map_err(|e| format!("Failed to finalize: {}", e))?;
 
         // Get function pointer
