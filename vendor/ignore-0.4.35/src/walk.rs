@@ -2195,12 +2195,6 @@ impl WorkerStack {
     }
 }
 
-// Every streaming record observes cancellation. Keep this read-mostly
-// flag out of the cache line modified by queue publication and parking.
-// The aligned wrapper also reserves its trailing padding within the Arc.
-#[cfg_attr(all(target_os = "linux", target_arch = "x86_64"), repr(align(64)))]
-struct StopFlag(AtomicBool);
-
 /// Batch stealing and the transition to idle share a lock. A producer
 /// only takes it to wake an idle worker.
 struct WorkerWake {
@@ -2208,7 +2202,7 @@ struct WorkerWake {
     idle_count: AtomicUsize,
     available: Condvar,
     threads: usize,
-    stopped: StopFlag,
+    stopped: AtomicBool,
 }
 
 impl WorkerWake {
@@ -2218,7 +2212,7 @@ impl WorkerWake {
             idle_count: AtomicUsize::new(0),
             available: Condvar::new(),
             threads,
-            stopped: StopFlag(AtomicBool::new(false)),
+            stopped: AtomicBool::new(false),
         }
     }
 
@@ -2228,12 +2222,12 @@ impl WorkerWake {
 
     // Caller holds the idle lock.
     fn stop(&self) {
-        self.stopped.0.store(true, AtomicOrdering::Release);
+        self.stopped.store(true, AtomicOrdering::Release);
         self.available.notify_all();
     }
 
     fn is_stopped(&self) -> bool {
-        self.stopped.0.load(AtomicOrdering::Acquire)
+        self.stopped.load(AtomicOrdering::Acquire)
     }
 }
 
