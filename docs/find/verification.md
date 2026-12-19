@@ -3264,3 +3264,13 @@ at 0x2ea9000 integrated and 0x2ce000 standalone. The integrated map
 places Vec::push_mut at file offset 0x2ea9510. The extension parser
 pushes an owned string. Test grouping this helper with vector growth
 and check both extension ranges against control and complete results.
+
+### Occupied worker frontier v1
+
+Both eight-worker cold sorted source walks lost on 50495541109.
+Traced producer writes took under 0.1 ms each in total. The root
+timer resets even when there is already a directory for every worker.
+Keep the startup grace period for underfilled leaf-heavy queues and
+use elapsed root latency when the queue is full enough to engage all
+workers. Test the transition before the record budget, keep all
+single-worker behavior and compare against the same ordinary control.
