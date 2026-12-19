@@ -286,3 +286,12 @@ emit only a closed worker. It rechecks argument types, dependencies and
 logical depth on entry. Only a successful scalar result becomes visible.
 The VM retains the original arguments on a miss. Admission limits bound
 new compilation work without invalidating code still referenced by callers.
+
+[Phase V](audits/native-runtime-phase-5.md) adds a private recursive
+worker for verified integer expressions with one or two parameters.
+The wrapper rechecks the original binding, supplies the remaining logical
+depth and transfers only a scalar result on success. A failed speculative
+attempt disables that entry and resumes the untouched VM call. Effectful
+bodies, captures, instrumentation and cancellable execution remain outside
+this path. The VM also specializes repeated grouped reductions independently
+of the JIT.

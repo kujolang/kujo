@@ -1,5 +1,10 @@
 # v1.0.0 Release Artifact Checklist
 
+Development-only rollout evidence lives in the
+[Phase V readiness matrix](audits/native-runtime-phase-5/readiness.md).
+Do not infer a change in release features from a trial build. Verify the
+selected Cargo features and explicit rollback on each artifact platform.
+
 ## Artifact Requirements
 
 - [x] Tagged-release workflow publishes prebuilt binaries for Linux, macOS, and Windows (`.github/workflows/release-binaries.yml`)

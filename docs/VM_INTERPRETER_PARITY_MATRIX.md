@@ -242,3 +242,9 @@ retry and checked reductions. See `tests/phase4_tiering.rs` for VM error
 parity, `tests/phase4_arrays.rs` for private counter state and
 `tests/phase4_text.rs` for shadowed predicates, escaped values and split
 semantics. Successful rollout tests alone do not certify a platform release.
+
+Phase V regression cases in `tests/phase5_recursion.rs` and
+`tests/phase5_arrays.rs` compare typed and generic calls, overflow,
+depth errors, reordered labels, changed widths, aliases and COW writes.
+The [generated corpus](../benchmarks/cross-language/native-runtime/phase5/differential.kujo)
+compares six modes. No new language divergence is accepted.

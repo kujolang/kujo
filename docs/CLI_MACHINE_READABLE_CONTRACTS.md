@@ -414,3 +414,7 @@ The development flag `run --vm` conflicts with `--auto-jit`, `--jit` and
 tiering for unflagged trusted runs without measurements or DEBUG_VM.
 DISABLE_JIT disables automatic compilation. No output fields change.
 See the [engineering record](audits/native-runtime-performance-2026-12-18.md).
+
+Phase V preserves the selection rules and JSON schemas. Worker diagnostics
+are developer traces on stderr. A guard miss is internal and does not
+create a new exit code or success payload.

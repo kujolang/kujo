@@ -238,6 +238,12 @@ Operational guidance:
 - Set `KUJO_AI_ALLOWED_ENDPOINTS` for shared automation and agent runs that must call only approved provider endpoints.
 - Review committed cassettes because they can contain model output even when credentials are redacted.
 
+On Windows, docgen snapshots and cassettes publish a complete sibling
+through a pinned directory handle. The staging file uses a protected
+owner-rights ACL. Unsupported operations return an error without a
+delete-then-rename fallback. This protects publication visibility and
+does not encrypt cassette contents. See the [Windows verification record](audits/native-runtime-phase-5/windows.md).
+
 ### 4.4 Filesystem and Archive APIs
 
 Whole-file readers, including `read_file_async`, require a regular file and enforce the 8 MiB ceiling while reading the opened file. The confined file APIs also apply their caller-provided bounds.

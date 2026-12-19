@@ -1,5 +1,13 @@
 # Experimental native owned-value lifetime mechanism
 
+The [Phase V workers](audits/native-runtime-phase-5.md) hold only integers
+across private recursive calls. Their code remains owned by the JIT module
+even when a failed entry is removed from selection. A VM may retain one
+weak array identity and up to 64 KiB of decoded keys. It retains no pointer
+into element storage. Writes must detach through copy-on-write. Acquiring
+a raw writable dense dictionary view requires exclusive access through
+`Arc::get_mut`. Table width and arithmetic safety are rechecked per call.
+
 Status: **typed owned arguments connected; broader native coverage and acceptance incomplete**.
 Native functions transfer arguments into frame-local roots after frame entry.
 The compiled callback bridge can move its incoming argument vector directly when

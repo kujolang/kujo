@@ -6,6 +6,11 @@ repeatable commands in this repository.
 
 ## Runtime Posture
 
+[Phase V](audits/native-runtime-phase-5.md) reports checked recursion,
+fixed and data-dependent arrays, startup, retained memory and paired C
+comparisons. The [reproduction guide](../benchmarks/cross-language/native-runtime/phase5/README.md)
+separates local engineering builds from platform release-profile trials.
+
 [Phase IV](audits/native-runtime-phase-4.md) compares matched trial builds
 with explicit VM, JIT and Clang, including cumulative first-use cost,
 peak RSS, per-workload regressions and platform status.

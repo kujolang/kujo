@@ -19,6 +19,10 @@ Use `kujo run --vm` to disable Cranelift in these development builds.
 [Phase IV](docs/audits/native-runtime-phase-4.md) measures first-use costs,
 peak memory and the remaining platform gates.
 
+[Phase V](docs/audits/native-runtime-phase-5.md) compares recursive calls,
+fixed arrays and dynamic reductions with Phase IV and optimized C.
+Automatic native execution remains a development trial.
+
 ## Install
 
 On macOS or Linux, the Kujo installer sets up the current runtime and the core

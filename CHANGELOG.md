@@ -6,6 +6,11 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Specialize guarded integer recursion, counted indexing and repeated
+  grouped reductions. Keep automatic execution opt-in.
+- Publish complete docgen cache and AI cassette snapshots on Windows
+  with private staging and tested concurrent replacement.
+
 - Reduce automatic compilation work for closed integer loops, limit new
   compilation attempts and specialize checked counter, text and JSON folds.
   The experimental build feature remains opt-in.

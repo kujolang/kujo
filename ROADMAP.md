@@ -23,6 +23,11 @@ native execution gated on platform parity and first-use cost evidence.
 while Windows library checks and per-platform cost validation remain open.
 Published artifacts remain unchanged.
 
+[Phase V](docs/audits/native-runtime-phase-5.md) resolves the eight Windows
+control failures. The next decision depends on per-platform cold latency,
+memory and correctness evidence. A standalone native executable still
+requires relocatable code, runtime linkage and compatible fallback.
+
 - `kujo run` uses the bytecode VM by default. The interpreter remains a fallback
   and debugging path.
 - The language, CLI, LSP, capability model, AI runtime primitives, and supported

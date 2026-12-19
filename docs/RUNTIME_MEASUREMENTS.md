@@ -139,3 +139,9 @@ execution keeps the generic path. To inspect uninstrumented selection,
 run separately with `DEBUG_JIT=1` and look for closed worker compilation,
 emitted bytes and automatic admission counts on stderr. Bytecode charges
 and generated instruction bytes do not measure heap usage or peak RSS.
+
+Phase V also excludes private recursion from instrumented execution.
+Use a separate unmeasured timing process. For coverage, set
+`DEBUG_JIT=1` and look for `private recursion` or `packed grouped indices`.
+The latter describes a VM reduction. `DEBUG_JIT_IR=asm` records code size
+for emitted functions. It does not measure executable-page residency.
