@@ -49,7 +49,7 @@ impl Instance {
     }
 }
 thread_local! {static INSTANCE:RefCell<Option<Instance>>=const{RefCell::new(None)};}
-fn invoke(name: &str, mut args: Vec<Value>, outputs: usize) -> Option<(i32, Vec<i64>)> {
+fn invoke(name: &str, mut args: Vec<Value>, outputs: usize) -> Option<(i64, Vec<i64>)> {
     INSTANCE.with(|cell| {
         let mut slot = cell.try_borrow_mut().ok()?;
         if slot.is_none() {
@@ -67,7 +67,6 @@ fn invoke(name: &str, mut args: Vec<Value>, outputs: usize) -> Option<(i32, Vec<
             return None;
         }
         let Value::Int(code) = result[1] else { return None };
-        let code = i32::try_from(code).ok()?;
         let values = result[2..]
             .iter()
             .map(|v| match v {

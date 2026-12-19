@@ -7,8 +7,10 @@ trap 'rm -rf "$d"' EXIT
 cc -x c - -L"$d" -lkujo_exports -o "$d/check" <<'C'
 #include <assert.h>
 extern int accumulate(int);
+extern long long distance(int);
 int main(void) {
     assert(accumulate(17)==17);
+    assert(distance(1)==9007199254740993LL);
     assert(accumulate(-3)==14);
 }
 C

@@ -31,3 +31,4 @@ compiled into the adjacent embedded executable. The VM compiles bytecode
 without the optional optimizer to keep debug statistics off host stderr.
 For macOS static clients, link the archive with -Wl,-dead_strip -liconv.
 The unrelated counter is tested through the dynamic route.
+Add ->i64 after the fallback code to return a signed 64-bit integer.

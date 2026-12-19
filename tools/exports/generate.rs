@@ -14,6 +14,12 @@ fn main() {
         );
         assert!(source.lines().any(|s| s.starts_with(&format!("export func {name}("))));
         let failure = fields.next().unwrap().parse::<i32>().unwrap();
+        let ret = if fields.clone().next() == Some("->i64") {
+            fields.next();
+            "i64"
+        } else {
+            "i32"
+        };
         let mut params = Vec::new();
         let mut inputs = Vec::new();
         let mut outputs = Vec::new();
@@ -67,13 +73,13 @@ fn main() {
         println!(
             r#"
 #[no_mangle]
-pub unsafe extern "C" fn {name}({}) -> i32 {{
+pub unsafe extern "C" fn {name}({}) -> {ret} {{
     {init}
-    std::panic::catch_unwind(|| -> Option<i32> {{
+    std::panic::catch_unwind(|| -> Option<{ret}> {{
         let (code, _values)=invoke("{name}", vec![{}], {})?;
         let _ = &_values;
         {store}
-        Some(code)
+        {ret}::try_from(code).ok()
     }}).ok().flatten().unwrap_or({failure})
 }}"#,
             params.join(","),

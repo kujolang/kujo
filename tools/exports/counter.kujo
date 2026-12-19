@@ -6,3 +6,8 @@ export func accumulate(previous, increment) {
     }
     return [total, total]
 }
+
+// @abi distance -1 ->i64 i32
+export func distance(previous, offset) {
+    return [previous, 9007199254740992 + offset]
+}
