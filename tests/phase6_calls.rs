@@ -45,3 +45,36 @@ fn recursive_literal_ranges_preserve_order_and_outside_values() {
         assert!(trace.contains("private recursion declined"), "{source} {trace}");
     }
 }
+
+#[test]
+fn dynamic_record_loops_do_not_compile_bridge_calls_in_auto_mode() {
+    let mut expected = None;
+    for mode in ["--vm", "--auto-jit"] {
+        let out = Command::new(env!("CARGO_BIN_EXE_kujo"))
+            .args([
+                "run",
+                mode,
+                "--scheduler-no-timeout",
+                "benchmarks/cross-language/native-runtime/phase6/records.kujo",
+                "probe",
+                "4500",
+            ])
+            .env("DEBUG_JIT", "1")
+            .output()
+            .unwrap();
+        let trace = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{trace}");
+        assert!(!trace.contains("Successfully compiled function 'split_lines'"), "{trace}");
+        assert!(!trace.contains("Successfully compiled function 'parse_lines'"), "{trace}");
+        let checks: Vec<_> = String::from_utf8(out.stdout)
+            .unwrap()
+            .lines()
+            .map(|s| serde_json::from_str::<serde_json::Value>(s).unwrap()["checksum"].clone())
+            .collect();
+        assert_eq!(checks.len(), 4);
+        if let Some(previous) = expected {
+            assert_eq!(checks, previous);
+        }
+        expected = Some(checks);
+    }
+}

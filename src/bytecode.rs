@@ -506,6 +506,7 @@ pub(crate) struct CallMetadata {
     pub(crate) has_loop: bool,
     pub(crate) has_try: bool,
     pub(crate) has_map_fusion: bool,
+    pub(crate) has_record_loop: bool,
 }
 
 impl std::fmt::Debug for BytecodeStorage {
@@ -651,10 +652,24 @@ impl BytecodeChunk {
                     || self.lexical_self.is_some(),
                 ..CallMetadata::default()
             };
-            for instruction in &self.instructions {
+            for (pc, instruction) in self.instructions.iter().enumerate() {
                 match instruction {
                     OpCode::MakeClosure(_) => metadata.requires_closure_vm = true,
-                    OpCode::JumpBack(_) => metadata.has_loop = true,
+                    OpCode::JumpBack(start) => {
+                        // Short record loops repeatedly cross the generic callback ABI.
+                        // This hint only affects automatic promotion. A shadowed name
+                        // still dispatches normally in the VM. Bound the scan per edge.
+                        metadata.has_record_loop = !metadata.has_loop
+                            && pc.saturating_sub(*start) <= 64
+                            && self.instructions.get(*start..pc).is_some_and(|body| {
+                                body.windows(3).any(|ops| match ops {
+                                    [OpCode::LoadLocal(_), OpCode::LoadVar(name), OpCode::Call(argc)] =>
+                                        matches!((name.as_str(), *argc), ("split", 2) | ("parse_json", 1)),
+                                    _ => false,
+                                })
+                            });
+                        metadata.has_loop = true;
+                    }
                     OpCode::BeginTry(_) => metadata.has_try = true,
                     OpCode::SumIntMapUntilLocalInPlace(_, _, _, _)
                     | OpCode::FillIntMapWithDoubleUntilLocalInPlace(_, _, _) => {
@@ -830,7 +845,8 @@ mod sharing_tests {
                 requires_closure_vm: true,
                 has_loop: true,
                 has_try: true,
-                has_map_fusion: true
+                has_map_fusion: true,
+                has_record_loop: false,
             }
         );
         assert_eq!(*original.call_metadata(), CallMetadata::default());

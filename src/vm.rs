@@ -3279,7 +3279,9 @@ impl VM {
 
         let debug_vm = std::env::var("DEBUG_VM").is_ok();
         // Interpreter fallback or JIT disabled
-        let contains_map_fusion_op = self.jit_enabled && self.chunk.call_metadata().has_map_fusion;
+        let keep_loop_in_vm = self.jit_enabled
+            && (self.chunk.call_metadata().has_map_fusion
+                || (self.warmup.is_some() && self.chunk.call_metadata().has_record_loop));
 
         loop {
             if self.interpreter.task_is_cancelled() {
@@ -3291,7 +3293,7 @@ impl VM {
             }
 
             // Check if we should JIT compile this hot path
-            if self.jit_enabled && !contains_map_fusion_op {
+            if self.jit_enabled && !keep_loop_in_vm {
                 // For loops (backward jumps), check if we should compile
                 let jump_target = match self.chunk.instructions.get(self.ip) {
                     Some(OpCode::JumpBack(target)) => Some(*target),
@@ -5400,6 +5402,8 @@ impl VM {
                                 if (self.promote_function(call_count, chunk) || predicted)
                                     && std::env::var("DISABLE_FUNCTION_JIT").is_err()
                                     && !chunk.call_metadata().has_map_fusion
+                                    && (self.warmup.is_none()
+                                        || !chunk.call_metadata().has_record_loop)
                                     && self.ensure_jit_compiler()
                                 {
                                     if std::env::var("DEBUG_JIT").is_ok() {
