@@ -28,6 +28,27 @@ class TimingTests(unittest.TestCase):
             rng.shuffle(tools)
             self.assertEqual(order, tools)
 
+    def test_paired_report_surfaces_builtin_regression_and_checks_raw_samples(self):
+        times = dict(before_kujo_grep=100, kujo_grep=143, before_kujo_rg=80, kujo_rg=60, bgrep=90)
+        report = {
+            "metadata": dict(kujo_commit="test", candidate_profile="test", tool_environment={}, bgrep={}),
+            "warmups": 2, "repetitions": 11,
+            "scenarios": [
+                {
+                    "name": f"case-{i}", "deviations": {},
+                    "samples": {k: [{"wall_ns": v}] * 11 for k, v in times.items()},
+                    "summary": {k: {"median_wall_ns": v} for k, v in times.items()},
+                }
+                for i in range(26)
+            ],
+        }
+        result = summarize([report] * 3)
+        self.assertIn("| case-0 | -43.00% | 25.00% |", result)
+        self.assertIn("| **Overall** | -43.00% | 25.00% |", result)
+        report["scenarios"][0]["summary"]["kujo_grep"]["median_wall_ns"] = 99
+        with self.assertRaisesRegex(ValueError, "incorrect median for case-0/kujo_grep"):
+            summarize([report] * 3)
+
     def test_mixed_protocols_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "mixed benchmark protocols"):
             summarize([{"stdout_sink": sink} for sink in ("fresh", "shared", "fresh")])
