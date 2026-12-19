@@ -1,10 +1,13 @@
 //! Private, versioned boundary between two parts of the same release.
 //! Borrow slices only for the duration of a call. Each side allocates and
 //! drops its own Rust objects. No runtime Value or file path crosses the ABI.
-use super::{AssetMap, RenderOptions, RenderedPdf};
+#[cfg(kujo_lazy_pdf)]
+use super::RenderedPdf;
+use super::{AssetMap, RenderOptions};
 use std::ffi::c_void;
 
 type Reply = unsafe extern "C" fn(*mut c_void, *const u8, usize, usize, usize);
+#[cfg(kujo_lazy_pdf)]
 type Entry = unsafe extern "C" fn(*const u8, usize, *const u8, usize, *mut c_void, Reply);
 type Sizes = Vec<(String, usize)>;
 type Request = (String, RenderOptions, Sizes, Sizes);
@@ -142,11 +145,11 @@ mod host {
         Ok(output)
     }
 
-    pub(crate) fn validate_font_data(bytes: &[u8]) -> Result<(), String> {
+    pub(in super::super) fn validate_font_data(bytes: &[u8]) -> Result<(), String> {
         invoke(&[], bytes).map(|_| ())
     }
 
-    pub(crate) fn render_document(
+    pub(in super::super) fn render_document(
         html: String,
         options: RenderOptions,
         images: AssetMap,

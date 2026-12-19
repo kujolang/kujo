@@ -34,6 +34,7 @@ const MAX_IMAGE_BYTES: usize = 5 * 1024 * 1024;
 const MAX_FONT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_ASSET_BYTES: usize = 16 * 1024 * 1024;
 const MAX_OUTPUT_BYTES: usize = 32 * 1024 * 1024;
+#[cfg(not(kujo_lazy_pdf))]
 const MAX_PAGES: usize = 256;
 const MAX_RENDER_SECONDS: u64 = 30;
 const MAX_CONCURRENT_RENDERS: usize = 4;
