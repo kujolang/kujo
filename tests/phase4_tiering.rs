@@ -5,24 +5,31 @@ fn compare(source: &str) -> String {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("private.kujo");
     std::fs::write(&path, source).unwrap();
-    let run = |mode| {
-        Command::new(env!("CARGO_BIN_EXE_kujo"))
-            .args(["run", mode])
+    let run = |mode: &str, trace: bool| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_kujo"));
+        cmd.env_remove("DEBUG_JIT");
+        if trace {
+            cmd.env("DEBUG_JIT", "1");
+        }
+        cmd.args(["run", mode])
             .arg(&path)
             .env_remove("DISABLE_JIT")
             .env_remove("DISABLE_FUNCTION_JIT")
-            .env("DEBUG_JIT", "1")
             .output()
             .unwrap()
     };
-    let vm = run("--vm");
-    let auto = run("--auto-jit");
+    let vm = run("--vm", false);
+    let ordinary = run("--auto-jit", false);
+    assert_eq!(ordinary.status.code(), vm.status.code());
+    assert_eq!(ordinary.stdout, vm.stdout);
+    assert_eq!(ordinary.stderr, vm.stderr);
+    let auto = run("--auto-jit", true);
     let log = String::from_utf8(auto.stderr).unwrap();
     assert_eq!(auto.status.code(), vm.status.code(), "{log}");
     assert_eq!(auto.stdout, vm.stdout, "{log}");
     if !vm.status.success() {
         assert_eq!(vm.status.code(), Some(4), "{log}");
-        assert!(log.contains(String::from_utf8_lossy(&vm.stderr).trim()), "{log}");
+        assert!(log.contains("[KUJOVM001]"), "{log}");
     }
     log
 }
