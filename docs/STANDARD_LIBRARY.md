@@ -322,6 +322,7 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `io_open_update` | `io_open_update(path)` | exact 1 | filehandle | See retained files below. | `filesystem-read + filesystem-write` | `io_open_update(path)` |
 | `io_handle_close` | `io_handle_close(handle)` | exact 1 | bool | See retained files below. | `filesystem-read` | `io_handle_close(handle)` |
 | `io_handle_sync` | `io_handle_sync(handle)` | exact 1 | bool | See retained files below. | `filesystem-write` | `io_handle_sync(handle)` |
+| `io_handle_truncate` | `io_handle_truncate(handle, size)` | exact 2 | bool | Sets the retained file length in bytes to a nonnegative integer. Requires a writable handle. Sync separately. | `filesystem-write` | `io_handle_truncate(handle, 32)` |
 | `io_handle_matches` | `io_handle_matches(handle, path)` | exact 2 | bool | See retained files below. | `filesystem-read` | `io_handle_matches(handle, path)` |
 | `io_range_lock` | `io_range_lock(handle, start, count, mode)` | exact 4 | bool | See retained files below. | `filesystem-write` | `io_range_lock(handle, start, count, mode)` |
 | `io_handle_read_at` | `io_handle_read_at(handle, offset, count)` | exact 3 | bytes | See retained files below. | `filesystem-read` | `io_handle_read_at(handle, offset, count)` |

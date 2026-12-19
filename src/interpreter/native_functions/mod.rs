@@ -560,6 +560,7 @@ mod tests {
             "io_open_update",
             "io_handle_close",
             "io_handle_sync",
+            "io_handle_truncate",
             "io_handle_matches",
             "io_range_lock",
             "io_handle_read_at",

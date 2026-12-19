@@ -884,6 +884,7 @@ impl Interpreter {
             "io_open_update",
             "io_handle_close",
             "io_handle_sync",
+            "io_handle_truncate",
             "io_handle_matches",
             "io_range_lock",
             "io_handle_read_at",
@@ -1560,6 +1561,7 @@ impl Interpreter {
             "io_open_update",
             "io_handle_close",
             "io_handle_sync",
+            "io_handle_truncate",
             "io_handle_matches",
             "io_range_lock",
             "io_handle_read_at",
@@ -5033,6 +5035,9 @@ impl Interpreter {
             "io_open_update" => CallableArity::exact(name, vec!["path".to_string()]),
             "io_handle_close" => CallableArity::exact(name, vec!["handle".to_string()]),
             "io_handle_sync" => CallableArity::exact(name, vec!["handle".to_string()]),
+            "io_handle_truncate" => {
+                CallableArity::exact(name, vec!["handle".to_string(), "size".to_string()])
+            }
             "io_handle_matches" => {
                 CallableArity::exact(name, vec!["handle".to_string(), "path".to_string()])
             }

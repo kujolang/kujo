@@ -229,6 +229,7 @@ pub fn capability_for_native_function(name: &str) -> Option<NativeCapability> {
         | "io_open_update"
         | "io_handle_write_at"
         | "io_handle_sync"
+        | "io_handle_truncate"
         | "io_range_lock"
         | "io_set_permissions"
         | "io_write_private_file"

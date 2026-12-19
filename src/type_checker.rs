@@ -2918,6 +2918,13 @@ impl TypeChecker {
             FunctionSignature { param_types: vec![None], return_type: Some(TypeAnnotation::Bool) },
         );
         self.functions.insert(
+            "io_handle_truncate".to_string(),
+            FunctionSignature {
+                param_types: vec![None, Some(TypeAnnotation::Int)],
+                return_type: Some(TypeAnnotation::Bool),
+            },
+        );
+        self.functions.insert(
             "io_handle_sync".to_string(),
             FunctionSignature { param_types: vec![None], return_type: Some(TypeAnnotation::Bool) },
         );

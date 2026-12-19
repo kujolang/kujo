@@ -423,6 +423,7 @@ flags (`--allow-fs-read`, `--allow-fs-write`, and/or `--allow-fs-delete`).
 | `io_open_update` | preview | `io_open_update(path)` |
 | `io_handle_close` | preview | `io_handle_close(handle)` |
 | `io_handle_sync` | preview | `io_handle_sync(handle)` |
+| `io_handle_truncate` | preview | `io_handle_truncate(handle, 32)` |
 | `io_handle_matches` | preview | `io_handle_matches(handle, path)` |
 | `io_range_lock` | preview | `io_range_lock(handle, start, count, mode)` |
 | `io_handle_read_at` | preview | `io_handle_read_at(handle, offset, count)` |

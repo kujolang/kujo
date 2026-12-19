@@ -4,7 +4,8 @@ use crate::interpreter::Value;
 pub fn handle(name: &str, args: &[Value]) -> Option<Value> {
     match name {
         "io_open_read" | "io_open_update" | "io_handle_read_at" | "io_handle_write_at"
-        | "io_handle_sync" | "io_handle_matches" | "io_range_lock" | "io_handle_close" => {}
+        | "io_handle_truncate" | "io_handle_sync" | "io_handle_matches" | "io_range_lock"
+        | "io_handle_close" => {}
         _ => return None,
     }
     #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -86,6 +87,10 @@ mod unix {
         match (name, rest) {
             ("io_range_lock", [Value::Int(start), Value::Int(count), Value::Str(mode)]) => {
                 try_lock(file, *start, *count, mode)
+            }
+            ("io_handle_truncate", [Value::Int(size)]) if *size >= 0 => {
+                file.set_len(*size as u64)?;
+                Ok(Value::Bool(true))
             }
             ("io_handle_sync", []) => {
                 file.sync_all()?;

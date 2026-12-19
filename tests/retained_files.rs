@@ -62,6 +62,7 @@ fn disabled_effects_reject_even_existing_handles() {
     for (func, args) in [
         ("io_open_update", vec![name.clone()]),
         ("io_handle_sync", vec![open.clone()]),
+        ("io_handle_truncate", vec![open.clone(), Value::Int(0)]),
         ("io_handle_write_at", vec![open.clone(), Value::bytes(vec![9]), Value::Int(0)]),
         (
             "io_range_lock",
