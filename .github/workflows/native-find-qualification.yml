@@ -563,11 +563,12 @@ jobs:
               bfd) command=("$tools/bfd") ;;
             esac
             readelf -SW "${command[0]}" > "$root/pages-$tool.sections"
-            for workload in startup first default all regex parallel source-default generated-default; do
+            for workload in startup first default all regex parallel source-default generated-default anchored; do
               directory="$GITHUB_WORKSPACE/src"
               case "$workload" in
                 startup) args=(--version) ;;
                 first) args=(-j 1 -q -u -t f '' .) ;;
+                anchored) args=(-j 8 -u -t f -0 '^Makefile$' .) ;;
                 parallel) args=(-j 8 -u -t f -0 '' .) ;;
                 source-default) args=(-j 8 -t f -0 '' .) ;;
                 generated-default) directory="$RUNNER_TEMP/native-find-corpus"; args=(-j 8 -t f -0 '' .) ;;

@@ -3165,3 +3165,14 @@ against its paired control. The predicate and stop flag trials gained
 two and ten wins respectively, with lower elapsed medians than their
 controls in 106 and 109 of 160 cold cases. Test both changes together
 against aa6c9e1d without changing timed steps or output validation.
+
+### Literal smart case without AST loading v1
+
+All three completely separated losses in run 50449520679 were integrated
+traversal-only searches. An uppercase string between anchors reached
+the regex AST parser solely to decide case sensitivity before compiling
+as an exact literal. For plain literals with optional outer anchors,
+inspect the literal scalars directly. Preserve parsing for metacharacters,
+escapes and named captures. Verify Unicode and byte matching and compare
+against aa6c9e1d. Add an untimed anchored Makefile page trace after
+benchmarking to measure the parser footprint with an independent query.

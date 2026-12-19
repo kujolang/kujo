@@ -61,6 +61,8 @@ def report(root, regions=False):
             queries.append("parallel")
         if any(any(root.glob(f"pages-*-{case}-default.json")) for case in ("source", "generated")):
             queries.extend(["source-default", "generated-default"])
+        if any(root.glob("pages-*-anchored.json")):
+            queries.append("anchored")
         for query in queries:
             sample = root / f"{base}-{query}.json"
             row = json.loads(sample.read_text())

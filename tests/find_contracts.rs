@@ -1762,3 +1762,29 @@ fn serial_sibling_groups_keep_inherited_rules_across_queue_boundaries() {
         assert_eq!(files, expected);
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn smart_case_anchors_distinguish_literals_from_syntax() {
+    let tmp = tempfile::tempdir().unwrap();
+    for name in ["Makefile", "makefile", "Été", "été"] {
+        fs::write(tmp.path().join(name), []).unwrap();
+    }
+    for jobs in ["1", "8"] {
+        for (expr, expected) in [
+            ("^Makefile$", vec!["./Makefile"]),
+            ("^makefile$", vec!["./Makefile", "./makefile"]),
+            ("^Été$", vec!["./Été"]),
+            ("^été$", vec!["./Été", "./été"]),
+            ("^(?P<File>makefile)$", vec!["./Makefile", "./makefile"]),
+            (r"^\x4dakefile$", vec!["./Makefile"]),
+        ] {
+            let out = invoke(env!("CARGO_BIN_EXE_kujo"), tmp.path(), &["-0", "-j", jobs, expr]);
+            assert!(out.status.success(), "{expr:?} {:?}", out.stderr);
+            let text = String::from_utf8(out.stdout).unwrap();
+            let mut paths = text.split_terminator('\0').collect::<Vec<_>>();
+            paths.sort_unstable();
+            assert_eq!(paths, expected, "{expr:?}");
+        }
+    }
+}

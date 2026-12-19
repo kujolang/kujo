@@ -508,6 +508,14 @@ fn has_uppercase(source: &str, kind: PatternKind) -> bool {
         {
             return false;
         }
+        // With only optional outer anchors there is no syntax that can
+        // hide an uppercase character in a flag, group name or escape.
+        // Keep the AST path for every other expression and its diagnostics.
+        let body = source.strip_prefix('^').unwrap_or(source);
+        let body = body.strip_suffix('$').unwrap_or(body);
+        if !body.chars().any(regex_syntax::is_meta_character) {
+            return body.chars().any(char::is_uppercase);
+        }
         regex_syntax::ast::parse::Parser::new().parse(source).is_ok_and(|ast| upper(&ast))
     } else {
         source.chars().any(char::is_uppercase)
@@ -1467,6 +1475,12 @@ mod tests {
             b".ABC",
             b"AABBCCDD",
         ];
+        for source in ["AbC", "^AbC", "AbC$", "^AbC$", "^Été$", "Ω", "^Σ$"] {
+            assert!(has_uppercase(source, PatternKind::Regex), "{source}");
+        }
+        for source in ["^é$", "(?P<UPPER>lower)", r"\x61", r"\p{Lu}", "(?U)abc", "A["] {
+            assert!(!has_uppercase(source, PatternKind::Regex), "{source}");
+        }
         for kind in [PatternKind::Regex, PatternKind::Fixed] {
             for source in ["abc", "AbC", "ABC", "k", "S", "café", ".ABC", "a+b", "abc/"] {
                 let expression = if kind == PatternKind::Fixed {
