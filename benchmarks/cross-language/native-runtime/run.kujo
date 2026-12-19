@@ -41,9 +41,10 @@ func runtime_argv(path, mode, script) {
 }
 
 let options := args()
-assert(len(options) == 8 || len(options) == 9, "Expected BASE BASE_REV FINAL FINAL_REV OUT quick|full PROCESSES WARM_SAMPLES [auto|phase3]")
+assert(len(options) == 8 || len(options) == 9, "Expected BASE BASE_REV FINAL FINAL_REV OUT quick|full PROCESSES WARM_SAMPLES [auto|phase3|phase4]")
 let auto := len(options) == 9
-let phase3 := auto && options[8] == "phase3"
+let phase4 := auto && options[8] == "phase4"
+let phase3 := phase4 || auto && options[8] == "phase3"
 if auto && !phase3 { assert_equal(options[8],"auto") }
 let out := options[4]
 let profile := options[5]
@@ -85,6 +86,11 @@ mut commands := {
 if phase3 {
     commands["final_default"] = commands["final_vm"]
     commands["final_vm"] = push(commands["final_vm"],"--vm")
+}
+if phase4 {
+    systems = push(systems,"base_default")
+    commands["base_default"] = commands["base_vm"]
+    commands["base_vm"] = push(commands["base_vm"],"--vm")
 }
 mut sources := {}
 for file in ["kernels.kujo","kernels.c","kernels.go","kernels.rs","startup.kujo","latency.rs","run.kujo","compare.kujo"] {

@@ -69,9 +69,11 @@ func summarize(runs, systems, names, rounds) {
         let gap := times.final_jit.median_ns / times.clang.median_ns
         mut row := {"timings":times,"vm_speedup":vm,"jit_speedup":jit,"auto_speedup":auto,"jit_over_clang":gap}
         if has_key(times,"final_default") == 1 {
-            row["default_speedup"] = times.base_vm.median_ns / times.final_default.median_ns
+            mut baseline := times.base_vm
+            if has_key(times,"base_default") { baseline = times.base_default }
+            row["default_speedup"] = baseline.median_ns / times.final_default.median_ns
             row["default_over_clang"] = times.final_default.median_ns / times.clang.median_ns
-            row["first_default_speedup"] = times.base_vm.first_ns / times.final_default.first_ns
+            row["first_default_speedup"] = baseline.first_ns / times.final_default.first_ns
             row["first_default_over_clang"] = times.final_default.first_ns / times.clang.first_ns
             print(name + "  default speedup " + str(row["default_speedup"]) + "x  default/C " + str(row["default_over_clang"]))
         }
@@ -83,8 +85,9 @@ func summarize(runs, systems, names, rounds) {
 
 let args_list := args()
 # Optional trailing phase3 requires a candidate with an explicit --vm switch.
-let phase3 := len(args_list) == 8 && args_list[7] == "phase3"
-assert(len(args_list) == 7 || phase3,"Expected seven arguments and optional phase3")
+let phase4 := len(args_list) == 8 && args_list[7] == "phase4"
+let phase3 := phase4 || len(args_list) == 8 && args_list[7] == "phase3"
+assert(len(args_list) == 7 || phase3,"Expected seven arguments and optional phase3 or phase4")
 let before := args_list[0]
 let after := args_list[2]
 let out := args_list[4]
@@ -128,6 +131,12 @@ if phase3 {
     commands["final_default"] = [after,"run",probe]
     # Lower locality than compact/wide. Frozen via Clang, Phase II VM and interpreter.
     profiles = push(profiles,["sparse",4093,2017,65537,[30243,8414962,19851037,19564,84395841,84395841]])
+}
+if phase4 {
+    schema = "kujo-held-out/v3"
+    systems = push(systems,"base_default")
+    commands["base_default"] = [before,"run",probe]
+    commands["base_vm"] = [before,"run","--vm",probe]
 }
 mut results := {}
 for spec in profiles {

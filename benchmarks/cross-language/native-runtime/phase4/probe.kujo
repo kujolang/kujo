@@ -1,0 +1,79 @@
+# Keep the Phase III nested-call kernel for continuity. Run only one
+# workload per process so the other kernels cannot initialize its compiler.
+func advance(x, delta, divisor) {
+    return (x * 37 + delta) % divisor
+}
+
+func calls(n, seed, width) {
+    mut x := seed
+    mut i := 0
+    while i < n {
+        x = advance(advance(x, i, 99991), width, 65521)
+        i += 1
+    }
+    return x
+}
+
+# Independent signed data flow with a runtime divisor and two callees.
+func debit(x, t) { return x * 23 - t }
+func settle(x, scale) { return (x + 53) % scale }
+func balance(n, initial, scale) {
+    mut state := initial
+    mut tick := 0
+    while tick < n {
+        state = settle(debit(state, tick), scale)
+        tick += 1
+    }
+    return state
+}
+
+# Independent private table. The initial state, sign and weight depend
+# on different sources than the historical occurrence-count checksum.
+func inventory(keys, width) {
+    mut bins := []
+    mut j := 0
+    while j < width {
+        bins = push(bins, 11)
+        j += 1
+    }
+    mut total := 7
+    j = 0
+    while j < len(keys) {
+        let k := keys[j]
+        bins[k] -= 2
+        total += bins[k] * (j + 3)
+        j += 1
+    }
+    return total
+}
+
+let opts := args()
+let kind := opts[0]
+let steps := to_int(opts[1])
+let seed := to_int(opts[2])
+let width := to_int(opts[3])
+let count := to_int(opts[4])
+mut data := []
+if kind == "inventory" {
+    data = parse_json(read_file(opts[5]))
+    assert_equal(len(data), steps)
+}
+
+mut pass := 0
+while pass < count {
+    mut start := 0
+    mut result := 0
+    if kind == "nested" {
+        start = time_ns()
+        result = calls(steps, seed, width)
+    } else if kind == "balance" {
+        start = time_ns()
+        result = balance(steps, seed, width)
+    } else {
+        start = time_ns()
+        result = inventory(data, width)
+    }
+    let elapsed := time_ns() - start
+    print(str(pass) + " " + str(result) + " " + str(elapsed))
+    pass += 1
+}

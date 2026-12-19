@@ -54,7 +54,8 @@ func validate(doc) {
     assert(cfg.processes > 0 && cfg.samples > 0, "Empty campaign")
     mut systems := ["base_vm","final_vm","clang","rust","go","base_jit","final_jit","final_interpreter"]
     if len(cfg.systems) >= 9 { systems = push(systems,"final_auto") }
-    if len(cfg.systems) == 10 { systems = push(systems,"final_default") }
+    if len(cfg.systems) >= 10 { systems = push(systems,"final_default") }
+    if len(cfg.systems) == 11 { systems = push(systems,"base_default") }
     assert_equal(cfg.systems,systems)
     assert_equal(cfg.names,["arithmetic","recursion","calls","arrays","dictionaries","strings","json","log_report"])
     if cfg.profile == "quick" {
@@ -72,7 +73,8 @@ func validate(doc) {
         for run in doc.runs {
             if run.system == system {
                 assert_equal(run.round, next)
-                if len(systems) == 10 && system == "final_vm" { assert(index_of(run.argv,"--vm") >= 0,"Missing explicit VM") }
+                if len(systems) >= 10 && system == "final_vm" { assert(index_of(run.argv,"--vm") >= 0,"Missing explicit VM") }
+                if len(systems) == 11 && system == "base_vm" { assert(index_of(run.argv,"--vm") >= 0,"Missing baseline VM") }
                 let offset := len(run.argv) - len(cfg.input)
                 assert_equal(run.argv[offset-1], str(cfg.samples + 1))
                 mut k := 0
@@ -136,7 +138,11 @@ func summarize(doc) {
             kernels[name]["auto_vs_vm"] = compare(samples.final_vm, samples.final_auto)
         }
         if has_key(samples,"final_default") {
-            kernels[name]["default_vs_phase2"] = compare(samples.base_vm,samples.final_default)
+            if has_key(samples,"base_default") {
+                kernels[name]["default_vs_phase3"] = compare(samples.base_default,samples.final_default)
+            } else {
+                kernels[name]["default_vs_phase2"] = compare(samples.base_vm,samples.final_default)
+            }
             kernels[name]["default_over_clang"] = timings.final_default.process_medians.median_ns / timings.clang.process_medians.median_ns
         }
         print(name + "  VM " + str(vm.speedup) + "x " + vm.signal + "  JIT " + str(jit.speedup) + "x " + jit.signal + "  JIT/C " + str(gap))
