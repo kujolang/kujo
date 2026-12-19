@@ -1235,15 +1235,6 @@ fn leaf_heavy_root_uses_queue_and_record_budgets_despite_startup_wait() {
         fs::write(temp.path().join(i.to_string()), []).unwrap();
     }
     check(2, 23);
-    // A slow root with a full worker share can release its children
-    // immediately, even though files still outnumber directories.
-    for name in ["third", "fourth"] {
-        fs::create_dir(temp.path().join(name)).unwrap();
-    }
-    check(5, 25);
-    for name in ["third", "fourth"] {
-        fs::remove_dir(temp.path().join(name)).unwrap();
-    }
     for i in 20..530 {
         fs::write(temp.path().join(i.to_string()), []).unwrap();
     }

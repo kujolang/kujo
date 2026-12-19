@@ -2359,9 +2359,9 @@ impl<'s> Worker<'s> {
                 }
                 if worker.wake.threads == 1 {
                     // Startup faults and parent rules can dominate the first
-                    // directory. Restart the clock for leaf-heavy roots
-                    // only if there is too little work to occupy the pool.
-                    if prefix == 1 && threads.is_some_and(|n| worker.stack.len() < n)
+                    // directory. When most records did not enqueue work,
+                    // measure sibling waits from the end of root processing.
+                    if prefix == 1 && timer.is_some()
                         && RECORD_BUDGET - bootstrap.remaining > 2 * worker.stack.len()
                     {
                         timer = Some(std::time::Instant::now());
