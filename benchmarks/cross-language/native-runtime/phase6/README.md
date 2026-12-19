@@ -1,0 +1,58 @@
+# Phase VI production controls
+
+Run the manual [native-costs workflow](../../../../.github/workflows/native-costs.yml)
+on the candidate branch. It builds ae7a8c4d and the selected revision
+from separate source trees with the same locked toolchain dependencies,
+thin LTO, one codegen unit, symbol stripping and the native-default
+feature. The [Phase V driver](../phase5/README.md) supplies its extended
+11-process corpus, Clang reference, six-mode comparison and 160-site
+growth check. Its historical console labels IV/V mean control/candidate.
+Use the revisions in the JSON for every comparison.
+
+The extra probes use the control as a fixed VM host. Run from the repository
+root with fresh output paths. Use native executable paths including the
+Windows suffix where applicable.
+
+```sh
+p=benchmarks/cross-language/native-runtime
+"$control" run --vm --scheduler-no-timeout "$p/phase6/launch.kujo" "$control" "$candidate" "$out/launch.json"
+"$control" run --vm --scheduler-no-timeout "$p/phase6/records.kujo" "$control" "$candidate" "$out/records.json"
+rustc --edition=2021 -O "$p/phase5/run.rs" -o "$out/timer"
+"$control" run --vm --scheduler-no-timeout "$p/phase5/growth.kujo" "$out/timer" "$control" "$candidate" "$out" 3 large
+```
+
+The optional large diagnostic generates 1,000 distinct functions, then
+calls the first function another 1,000 times. It uses pipe handshakes
+and verifies every cumulative sum. Use a separate output directory
+from the standard campaign. Both binaries must support automatic trials.
+Set KUJO_BENCH_PROFILE to the actual build settings.
+
+Launch measures elapsed child-process time including spawn and output
+collection, with 40 paired rounds and alternating first binary. Version
+is a loader and parser control. Check includes source reading, parsing
+and bytecode generation. VM and unflagged runs print the same ready marker.
+The standard campaign's separate OS memory wrapper adds different overhead.
+Never join the two latency series. Records times JSON object decoding,
+a split miss and a split hit. Each of 11 processes per binary verifies four
+passes. Compare medians of per-process warm medians separately from pass zero.
+
+## Review a campaign
+
+Verify archive SHA-256 digests against GitHub before extraction. Place the
+five fresh artifact directories under one root, named linux-x86_64,
+linux-aarch64, macos-x86_64, macos-aarch64 and windows-x86_64.
+Pass the complete measured commit ID. Run the checker in a trusted checkout
+with a locally built control executable.
+
+```sh
+"$control" run --vm "$p/phase6/readiness.kujo" test
+"$control" run --vm --scheduler-no-timeout "$p/phase6/verify.kujo" "$control" "$root" "$revision" > "$out/readiness.json"
+jq -e '.memory_pass == true' "$out/readiness.json"
+```
+
+The verifier rebuilds summaries from the raw samples, checks identities
+and counts, and emits each workload's process peaks and percentage.
+An incomplete or mismatched campaign fails validation. A complete campaign
+can still report false. Exactly 15% fails. A memory pass alone never enables
+a runtime feature. Review startup, applications, capability, platform parity
+and release controls independently. Shared runners have no wall-clock CI gate.
