@@ -34,7 +34,58 @@ def run(command, destination, *, trace=None, stdin_path=os.devnull, status=0, en
     return elapsed
 
 
+def allocator_control(prior, candidate, output):
+    """Isolate allocator page policy outside the scored benchmark."""
+    with tempfile.TemporaryDirectory(prefix="kujo-allocator-") as scratch:
+        root = Path(scratch)
+        env = base_environment(root)
+        env.pop("MIMALLOC_ALLOW_THP", None)
+        builds = {
+            "prior": (prior, env),
+            "prior-no-thp": (prior, dict(env, MIMALLOC_ALLOW_THP="0")),
+            "candidate": (candidate, env),
+        }
+        source = root / "sample"
+        source.write_bytes(b"ordinary text\n")
+        cases = {
+            "startup": ["grep", "-F", "ordinary", str(source)],
+            "listing": ["grep", "-0Fl", "fn ", str(Path("src").resolve())],
+        }
+        samples = {}
+        for name, args in cases.items():
+            samples[name] = {key: [] for key in builds}
+            expected = None
+            for key, (exe, settings) in builds.items():
+                trace = output / f"allocator-{name}-{key}.trace"
+                traced = subprocess.run(
+                    ["strace", "-qq", "-f", "-e", "trace=madvise,prctl", "-o", trace,
+                     exe, *args], check=True, env=settings, stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE, timeout=30,
+                )
+                # Parallel listing order varies. Compare the multiset of NUL-delimited paths.
+                records = sorted(traced.stdout.split(b"\0")) if name == "listing" else traced.stdout
+                if expected is None:
+                    expected = records
+                if traced.stderr or not traced.stdout or records != expected:
+                    raise RuntimeError(f"allocator control output mismatch: {key}/{name}")
+            order = list(builds)
+            for i in range(24):
+                for key in order:
+                    exe, settings = builds[key]
+                    trial = measure([str(exe)], args, os.devnull, settings)
+                    if trial["exit_status"]:
+                        raise RuntimeError(f"allocator control failed: {key}/{name}")
+                    if i >= 3:
+                        samples[name][key].append(trial)
+                order = order[1:] + order[:1]
+        policy = Path("/sys/kernel/mm/transparent_hugepage/enabled")
+        report = {"samples": samples, "thp": policy.read_text().strip() if policy.exists() else None}
+        (output / "allocator.json").write_text(json.dumps(report, indent=2) + "\n")
+
+
 def main():
+    if sys.argv[1:2] == ["--allocator"]:
+        return allocator_control(*map(Path, sys.argv[2:]))
     kujo, blood, output, *comparison = map(Path, sys.argv[1:])
     binaries = {"kujo-rg": kujo.resolve(), "bgrep": blood.resolve()}
     with tempfile.TemporaryDirectory(prefix="kujo-search-profile-") as temp:
