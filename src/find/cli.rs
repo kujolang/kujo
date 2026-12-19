@@ -437,20 +437,12 @@ fn run_cli_args<const STREAM_ONLY: bool>(args: Args, name: &'static str, json_er
             || matches!(args.color, Color::Auto)
                 && io::stdout().is_terminal()
                 && std::env::var_os("NO_COLOR").is_none());
-    let capacity = if quiet { 0 } else { 64 * 1024 };
-    let stdout = FindStdout {
+    let mut stdout = FindStdout {
         stdout: None,
         #[cfg(unix)]
         raw: args.print0 && !args.json,
     };
-    let mut output = BufWriter::with_capacity(capacity, stdout);
-    let result = run::<STREAM_ONLY>(args, &mut output, color).and_then(|status| {
-        if !quiet {
-            output.flush()?;
-        }
-        Ok(status)
-    });
-    match result {
+    match run::<STREAM_ONLY>(args, &mut stdout, color) {
         Ok(status) => status,
         Err(error) if error.kind() == io::ErrorKind::BrokenPipe => 0,
         Err(error) => {
@@ -612,11 +604,19 @@ fn run<const STREAM_ONLY: bool>(
             report(&error, false)?;
             return Ok(if error.code == ErrorCode::InvalidOptions { 2 } else { 1 });
         }
-        if let Some(error) = writer.into_inner().unwrap().1 {
+        let (output, error) = writer.into_inner().unwrap();
+        if let Some(error) = error {
             return Err(error);
+        }
+        if !args.quiet {
+            output.flush()?;
         }
         return Ok(u8::from(args.quiet && !found.load(Relaxed)));
     }
+    // Streaming workers already buffer complete records. Only the
+    // per-entry writer below needs an additional output buffer.
+    let mut buffered = BufWriter::with_capacity(if args.quiet { 0 } else { 64 * 1024 }, output);
+    let output = &mut buffered;
     let batch_size = if options.max_results.is_some()
         || options.timeout.is_some()
         || !args.exec.is_empty()
@@ -681,6 +681,7 @@ fn run<const STREAM_ONLY: bool>(
     if !batch.is_empty() {
         failed |= !execute(&args.exec_batch, &batch, args.json)?;
     }
+    output.flush()?;
     Ok(u8::from(failed || args.quiet && !found))
 }
 
@@ -952,6 +953,20 @@ fn execution_path(path: &Path) -> OsString {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn output_tail_retries_short_writes_and_reports_failure() {
+        let mut storage = [0u8; 3];
+        let mut sink = storage.as_mut_slice();
+        let writer = Mutex::new((&mut sink, None));
+        {
+            let mut chunk = PathOutput::new(&writer);
+            chunk.bytes.extend_from_slice(b"ok\0next\0");
+        }
+        let error = writer.into_inner().unwrap().1.unwrap();
+        assert_eq!(error.kind(), io::ErrorKind::WriteZero);
+        assert_eq!(&storage, b"ok\0");
+    }
 
     #[test]
     fn output_contention_defers_once_then_flushes_complete_records() {

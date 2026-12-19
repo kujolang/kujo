@@ -3225,3 +3225,12 @@ notifications by that count under the existing lock. Preserve publication,
 termination and batch stealing. Check repeated parking, quit and exact
 membership. Add untimed producer traces with the same downstream sort
 after scoring. Compare both ordinary binaries against 564e2848 and Blood.
+
+### Single buffering for streamed output v1
+
+Independently restore the original scheduler. Streaming already batches
+complete paths in each worker. Remove the second 64 KiB allocation and
+tail copy for that path. Keep the outer buffer for structured output.
+Check short writes and errors on the final partial chunk, all matrices,
+and the producer write count including small parallel tails. The latter
+can increase when the final writes no longer coalesce.
