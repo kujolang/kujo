@@ -354,6 +354,25 @@ macro_rules! export_state {
                     inputs.push(format!("unsafe {{ text({arg}, n{i})? }}"));
                     "*const i8"
                 }
+                token if token.starts_with("fill:") => {
+                    let length = token[5..].parse::<usize>().expect("capacity index");
+                    assert_eq!(arguments.get(length), Some(&"i32"));
+                    assert_eq!(invoke, "invoke_once");
+                    assert!(matches!(kind, "i32" | "void"));
+                    assert!(arguments.iter().all(|s| matches!(*s, "handle" | "i32" | "i64" | "utf8") || s.starts_with("record:") || s.starts_with("fill:")));
+                    invoke = "invoke_fill";
+                    extra = format!("{arg},a{length}");
+                    "*mut u8"
+                }
+                "outdouble" => {
+                    let index = outputs.len();
+                    outputs.push(arg.clone());
+                    layout.push('d');
+                    store += &format!(
+                        "if !{arg}.is_null() {{unsafe {{ {arg}.write_unaligned(f64::from_bits(values[{index}] as u64)); }} }}"
+                    );
+                    "*mut f64"
+                }
                 "optcount64" => {
                     let index = outputs.len();
                     outputs.push(arg.clone());
@@ -439,7 +458,7 @@ macro_rules! export_state {
             );
         }
         let typed;
-        let invoke_kind = if layout.contains(['i', 'b', 'o', 'q', 'n']) {
+        let invoke_kind = if layout.contains(['i', 'b', 'o', 'q', 'n', 'd']) {
             assert_eq!(kind, "i32", "typed outputs require an i32 status");
             assert_eq!(invoke, "invoke_once", "typed outputs require a direct call");
             typed = format!("outputs:{layout}");

@@ -333,6 +333,7 @@ fn typed_outputs(layout: &str, fields: &[Value]) -> Option<Vec<i64>> {
     let mut values = Vec::with_capacity(fields.len());
     for (tag, field) in layout.bytes().zip(fields) {
         let value = match (tag, field) {
+            (b'd', Value::Float(n)) => n.to_bits() as i64,
             (b'n', Value::Null) => -1,
             (b'n', Value::Int(n)) if *n >= 0 => *n,
             (b'o', Value::Null) => i64::MIN,
@@ -701,4 +702,37 @@ unsafe fn units16(data: *const u8, n: i32) -> Option<Value> {
     };
     let bytes = unsafe { std::slice::from_raw_parts(data, len) };
     Some(Value::Bytes(Arc::new(bytes.to_vec())))
+}
+
+// For a caller-owned slice, validate the result and byte count before
+// changing either foreign storage or Kujo state. No address enters Kujo.
+unsafe fn invoke_fill(
+    name: &str,
+    mut args: Vec<Value>,
+    _: usize,
+    _: &str,
+    dest: *mut u8,
+    capacity: i32,
+) -> Option<(i64, Vec<i64>)> {
+    let capacity = usize::try_from(capacity).ok()?;
+    if capacity != 0 && dest.is_null() { return None; }
+    INSTANCE.with(|cell| {
+        let mut slot = cell.try_borrow_mut().ok()?;
+        if slot.is_none() { *slot = Instance::new(); }
+        let host = slot.as_mut()?;
+        let function = host.globals.lock().ok()?.get(name)?;
+        args.insert(0, host.state.clone());
+        let Value::Array(result) =
+            host.vm.call_bytecode_function_from_interpreter(function, args).ok()?
+        else { return None; };
+        let [state, Value::Int(code), Value::Bytes(bytes)] = result.as_slice()
+            else { return None; };
+        i32::try_from(*code).ok()?;
+        if bytes.len() > capacity { return None; }
+        if !bytes.is_empty() {
+            unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), dest, bytes.len()); }
+        }
+        host.state = state.clone();
+        Some((*code, Vec::new()))
+    })
 }

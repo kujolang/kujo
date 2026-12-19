@@ -308,3 +308,11 @@ export func paint_channel(state,key,channel,table) {
 }
 // @abi paint_table 0 ->handle record:PAINT
 export func paint_table(state,table) { return [state,table] }
+
+// @abi paint_pixels -2 fill:1 i32
+export func paint_pixels(state,capacity) {
+    if capacity == 0 { return [state,0,bytes([])] }
+    return [state,3,bytes([9,0,255])]
+}
+// @abi paint_ratio -1 outdouble
+export func paint_ratio(state) { return [state,0,1.125] }

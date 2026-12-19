@@ -260,6 +260,16 @@ int main(void) {
     assert(paint_total()==0);
     long long peak, blocks, request;
     assert(paint_metrics(7,&peak,&blocks,&request)==0);
+    extern int paint_pixels(unsigned char *,int);
+    extern int paint_ratio(double *);
+    double ratio=0;
+    unsigned char pixel[]={1,2,3,4,5};
+    assert(!paint_ratio(&ratio) && ratio==1.125);
+    assert(paint_pixels(NULL,0)==0 && paint_pixels(NULL,1)==-2);
+    assert(paint_pixels(pixel+1,-1)==-2 && paint_pixels(pixel+1,2)==-2);
+    assert(pixel[1]==2 && pixel[2]==3 && pixel[3]==4);
+    assert(paint_pixels(pixel+1,3)==3);
+    assert(pixel[0]==1 && pixel[1]==9 && pixel[2]==0 && pixel[3]==255 && pixel[4]==5);
     struct palette_api {
         int version, width; void *next; const char *name;
         int (*channel)(void *, int);

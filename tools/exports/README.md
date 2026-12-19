@@ -520,3 +520,17 @@ the correct structure and function signatures, treat all fields as
 read-only and keep the library loaded. This is for targets with matching
 data and function pointer layout. Intel macOS is tested by paint_table
 in tools/exports/test. The generator rejects missing entrypoints.
+
+### Caller-owned byte and floating-point outputs
+
+Use `fill:N` once in a direct i32 or void export, where N is the
+zero-based descriptor index of an i32 capacity argument. A capacity
+may follow the destination. Return [state, status, bytes]. Neither
+the caller's memory nor the new state is published if the length
+exceeds capacity or the result is malformed. A negative capacity or
+nonzero capacity with null destination selects the fallback without
+executing the function. The caller owns the writable range and must
+supply its true length. No NUL is added. See paint_pixels for sentinels,
+embedded zero, invalid sizes and exact fit. The `outdouble` descriptor
+on an i32 status export writes a validated floating-point result to
+an optional double pointer. See paint_ratio.
