@@ -472,6 +472,30 @@ mod tests {
 
     #[cfg(feature = "runtime-db")]
     #[test]
+    fn database_pool_rejects_expired_new_and_reused_leases() {
+        for warm in [false, true] {
+            let pool = queued_pool(1000);
+            if warm {
+                pool.warm_minimum().unwrap();
+            }
+            let start = std::time::Instant::now();
+            let end = start + pool.acquisition_timeout;
+            let first = std::cell::Cell::new(true);
+            let result = pool.acquire_until(end, || if first.replace(false) { start } else { end });
+            assert!(matches!(result, Err(e) if e.contains("deadline exceeded")));
+            let stats = pool.stats();
+            assert_eq!(stats["acquire_timeouts"], 1);
+            assert_eq!(stats["evictions"], 1);
+            assert_eq!(stats["total"], 0);
+            assert_eq!(stats["in_use"], 0);
+            assert!(pool.state.lock().unwrap().waiters.is_empty());
+            pool.release(pool.acquire().unwrap()).unwrap();
+            assert_eq!(pool.stats()["available"], 1);
+        }
+    }
+
+    #[cfg(feature = "runtime-db")]
+    #[test]
     fn database_pool_serves_queued_callers_before_reacquisition() {
         let pool = Arc::new(queued_pool(2000));
         let held = pool.acquire().unwrap();
@@ -1082,7 +1106,17 @@ impl ConnectionPool {
     }
 
     pub fn acquire(&self) -> Result<DatabaseConnection, String> {
-        let deadline = std::time::Instant::now() + self.acquisition_timeout;
+        self.acquire_until(
+            std::time::Instant::now() + self.acquisition_timeout,
+            std::time::Instant::now,
+        )
+    }
+
+    fn acquire_until(
+        &self,
+        deadline: std::time::Instant,
+        clock: impl Fn() -> std::time::Instant,
+    ) -> Result<DatabaseConnection, String> {
         loop {
             // Admission is FIFO, but connection setup/health checks run outside
             // the queue so one slow socket cannot block other available slots.
@@ -1099,7 +1133,7 @@ impl ConnectionPool {
                     if self.closed.load(Ordering::Acquire) {
                         return Err("database pool is closed".to_string());
                     }
-                    let now = std::time::Instant::now();
+                    let now = clock();
                     if now >= deadline {
                         state.metrics.acquire_timeout_count += 1;
                         return Err("database pool acquisition deadline exceeded".to_string());
@@ -1139,12 +1173,19 @@ impl ConnectionPool {
                     self.evict_connection();
                     continue;
                 }
-                return self.checkout(candidate.connection, candidate.created_at);
+                return self.checkout(candidate.connection, candidate.created_at, deadline, clock);
             }
 
             if reserved {
                 match self.create_connection() {
-                    Ok(connection) => return self.checkout(connection, std::time::Instant::now()),
+                    Ok(connection) => {
+                        return self.checkout(
+                            connection,
+                            std::time::Instant::now(),
+                            deadline,
+                            clock,
+                        )
+                    }
                     Err(error) => {
                         let mut state =
                             self.state.lock().map_err(|_| "database pool lock poisoned")?;
@@ -1162,12 +1203,22 @@ impl ConnectionPool {
         &self,
         connection: DatabaseConnection,
         created_at: std::time::Instant,
+        deadline: std::time::Instant,
+        clock: impl Fn() -> std::time::Instant,
     ) -> Result<DatabaseConnection, String> {
         let key = connection_key(&connection);
         let mut state = self.state.lock().map_err(|_| "database pool lock poisoned")?;
         if self.closed.load(Ordering::Acquire) {
             state.total = state.total.saturating_sub(1);
             return Err("database pool is closed".to_string());
+        }
+        // A successful connect or probe may have consumed the remaining budget.
+        if clock() >= deadline {
+            state.total = state.total.saturating_sub(1);
+            state.metrics.acquire_timeout_count += 1;
+            state.metrics.eviction_count += 1;
+            self.changed.notify_all();
+            return Err("database pool acquisition deadline exceeded".to_string());
         }
         state.checked_out.insert(key, created_at);
         Ok(connection)

@@ -97,3 +97,7 @@ returns or the pool closes; acquisition no longer polls every 20 milliseconds.
 Timeouts and connection failures remove their admission ticket so later callers
 can proceed. This bounds admission by the configured deadline; it does not
 guarantee application latency or replace workload capacity testing.
+
+## Acquisition deadlines
+
+The monotonic budget covers queueing, retries, setup and the final grant. An expired candidate is retired and counts once as an eviction and an acquisition timeout. Blocking I/O can finish after expiry. The deadline prevents late grants and cannot interrupt in-flight I/O.

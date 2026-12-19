@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Reject expired database leases at the final handoff after connection setup or health checks.
+
 - Render arrays, dictionaries, and print arguments into one text buffer and reuse strings passed to `to_string`.
 - Match small wildcard groups directly and skip unrelated anchored parent ignore rules during single-subtree searches.
 - Defer regex text for ignore globs and publish parallel search output directly from traversal workers. Preserve match status when a downstream reader closes during parallel search.
