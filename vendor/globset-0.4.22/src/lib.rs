@@ -1518,6 +1518,87 @@ mod tests {
     }
 
     #[test]
+    fn bounded_affix_sets_keep_overlaps_duplicates_and_order() {
+        use super::Candidate;
+
+        for n in 1..=5 {
+            let patterns = ["src*", "*main", "src/*", "*main", "s*", "*ain",
+                            "src*", "*in", "src/m*", "*n"];
+            let patterns = &patterns[..2 * n];
+            let set = build_glob_set(patterns);
+            let oracle: Vec<_> = patterns.iter()
+                .map(|p| Glob::new(p).unwrap().compile_matcher())
+                .collect();
+            for path in ["src/main", "src/main/", "main", "s", "x/main", ""] {
+                let hits: Vec<_> = oracle.iter().enumerate()
+                    .filter_map(|(i, glob)| glob.is_match(path).then_some(i))
+                    .collect();
+                assert_eq!(set.matches(path), hits);
+                assert_eq!(set.is_match(path), !hits.is_empty());
+                assert_eq!(set.matches_all(path), hits.len() == patterns.len());
+                assert_eq!(
+                    set.last_matching_index(&Candidate::new(path), |i| i % 2 == 0),
+                    hits.into_iter().rev().find(|i| i % 2 == 0),
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn bounded_globs_match_regex_with_mixed_strategies() {
+        use super::Candidate;
+
+        let short = vec![
+            "**/a[bc]*.txt".to_owned(),
+            "a/**/[!b]?.txt".to_owned(),
+            "a/**/z*?.txt".to_owned(),
+            "a/**".to_owned(),
+            "{a,b}/*.txt".to_owned(),
+            "b/**/*.md".to_owned(),
+        ];
+        let long = (0..40).map(|i| format!("**/name{i:02}*[ab]?.txt")).collect();
+        for separator in [false, true] {
+            for patterns in [&short, &long] {
+                let mut builder = GlobSetBuilder::new();
+                let mut regexes = Vec::new();
+                for pattern in patterns {
+                    let glob = GlobBuilder::new(pattern)
+                        .literal_separator(separator)
+                        .build()
+                        .unwrap();
+                    regexes.push(glob.compile_matcher());
+                    builder.add(glob);
+                }
+                let set = builder.build().unwrap();
+                let mut found = Vec::new();
+                for path in [
+                    "", ".", "/", "ac.txt", "a/ac.txt", "a/nested/ac.txt",
+                    "a/b7.txt", "a/nested/z7.txt", "b/a.md", "b/deep/a.md",
+                    "name00ab.txt", "src/name23ab.txt", "src/name24ab.txt",
+                    "src/name39ab.txt", "src/name40ab.txt", "a/zé.txt",
+                    "a/z\n.txt",
+                ] {
+                    let candidate = Candidate::new(path);
+                    let expected: Vec<_> = regexes
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(i, regex)| {
+                            regex.is_match_candidate(&candidate).then_some(i)
+                        })
+                        .collect();
+                    set.matches_candidate_into(&candidate, &mut found);
+                    assert_eq!(found, expected, "{path:?}, separator={separator}");
+                    assert_eq!(set.is_match_candidate(&candidate), !expected.is_empty());
+                    assert_eq!(
+                        set.matches_all_candidate(&candidate),
+                        expected.len() == patterns.len(),
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn literal_edge_strategies_match_with_and_without_an_automaton() {
         use super::{EdgeMatcher, GlobSetMatchStrategy};
 

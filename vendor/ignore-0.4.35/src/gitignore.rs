@@ -952,6 +952,40 @@ mod tests {
     }
 
     #[test]
+    fn scoped_extension_rules_keep_matches_and_invalid_diagnostics() {
+        use super::unrelated_anchored_rule;
+
+        for rule in [
+            "/data/*.db", "!tests/run*.out", "artifacts/*-info.json/",
+            "/*.sqlite", "/video-*/captions.ass", "!/src-*/test.rs",
+        ] {
+            assert!(unrelated_anchored_rule(rule, "src"), "{rule:?}");
+        }
+        for rule in [
+            "/src/*.rs", "*.db", "docs.1/chapter*", "/src*/test.rs",
+            "/*src/one.rs", "/s*c/two.rs",
+            "docs/**/x.rs", "docs/[ab]*.rs", "docs/{a,b}.rs", "docs/*.",
+            "docs/*.rs/{", "docs//*",
+        ] {
+            assert!(!unrelated_anchored_rule(rule, "src"), "{rule:?}");
+        }
+    }
+
+    #[test]
+    fn last_applicable_rule_wins_across_match_strategies() {
+        let gi = gi_from_str(
+            ".",
+            "*.rs\n!keep.rs\n/keep.rs/\n**/keep.r?\n!keep.rs/\n",
+        );
+        assert!(gi.matched("keep.rs", false).is_ignore());
+        assert!(gi.matched("keep.rs", true).is_whitelist());
+
+        let gi = gi_from_str(".", "*.rs\n!keep.rs\n/keep.rs/\n");
+        assert!(gi.matched("keep.rs", false).is_whitelist());
+        assert!(gi.matched("keep.rs", true).is_ignore());
+    }
+
+    #[test]
     fn invalid_utf8_preserves_later_patterns() {
         let td = TempDir::new().unwrap();
         let path = td.path().join(".gitignore");
