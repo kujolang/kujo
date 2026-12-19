@@ -1731,3 +1731,34 @@ fn parallel_quit_stops_visitors_during_wide_directory_transfers() {
         assert!((21..=20 + jobs).contains(&files.load(Ordering::Relaxed)));
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn serial_sibling_groups_keep_inherited_rules_across_queue_boundaries() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut expected = Vec::new();
+    for (branch, count) in [1, 7, 8, 9, 64, 72].into_iter().enumerate() {
+        let dir = tmp.path().join(format!("root-{branch}"));
+        fs::create_dir(&dir).unwrap();
+        let ignored = branch % 2;
+        fs::write(dir.join(".ignore"), format!("value-{ignored}\n")).unwrap();
+        for child in 0..count {
+            let prefix = format!("root-{branch}/{child}/leaf");
+            let leaf = tmp.path().join(&prefix);
+            fs::create_dir_all(&leaf).unwrap();
+            for n in [0, 1] {
+                fs::write(leaf.join(format!("value-{n}")), []).unwrap();
+            }
+            expected.push(format!("./{prefix}/value-{}", 1 - ignored));
+        }
+    }
+    expected.sort_unstable();
+    for jobs in ["1", "8"] {
+        let out = invoke(env!("CARGO_BIN_EXE_kujo"), tmp.path(), &["-j", jobs, "-0", "-t", "f"]);
+        assert!(out.status.success(), "{:?}", out.stderr);
+        let text = String::from_utf8(out.stdout).unwrap();
+        let mut files = text.split_terminator('\0').collect::<Vec<_>>();
+        files.sort_unstable();
+        assert_eq!(files, expected);
+    }
+}

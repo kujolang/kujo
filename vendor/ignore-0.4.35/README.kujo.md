@@ -51,3 +51,7 @@ acceptance its path allocation becomes the worker's listing prefix.
 Declining the borrow preserves the existing owned visitor callback.
 A terminal visitor can also decline all directory output while keeping
 descent, ignore loading and traversal error callbacks active.
+
+Single-root callers without an ordering contract can opt into a Linux
+serial deque. It favors nearby siblings on short queues and depth-first
+work when the queue grows. The original inline overflow limit applies.

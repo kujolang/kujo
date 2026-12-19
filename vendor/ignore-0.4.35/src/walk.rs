@@ -828,6 +828,8 @@ impl WalkBuilder {
             #[cfg(target_os = "linux")]
             leaf_parts: false,
             #[cfg(target_os = "linux")]
+            group_siblings: false,
+            #[cfg(target_os = "linux")]
             batch_workers: false,
             streaming: self.streaming,
         }
@@ -1685,6 +1687,8 @@ pub struct WalkParallel {
     #[cfg(target_os = "linux")]
     leaf_parts: bool,
     #[cfg(target_os = "linux")]
+    group_siblings: bool,
+    #[cfg(target_os = "linux")]
     batch_workers: bool,
     streaming: bool,
 }
@@ -1736,6 +1740,13 @@ impl WalkParallel {
             .into_iter()
             .map(linux_leaf_type_bit)
             .fold(0, |mask, bit| mask | bit);
+    }
+
+    /// Keep short runs of queued siblings together on a plain serial
+    /// walk. Only callers without observable ordering constraints opt in.
+    #[cfg(target_os = "linux")]
+    pub fn linux_group_siblings(&mut self) {
+        self.group_siblings = true;
     }
 
     /// A terminal consumer that cannot emit directories may opt out of
@@ -1870,7 +1881,15 @@ impl WalkParallel {
         };
         if threads == 1 {
             stack.reverse();
-            let current = make_worker(WorkerStack::Serial(stack), Arc::new(WorkerWake::new(1)), 1);
+            let stack = WorkerStack::Serial(stack);
+            #[cfg(target_os = "linux")]
+            let stack = match stack {
+                WorkerStack::Serial(roots) if self.group_siblings && roots.len() == 1 => {
+                    WorkerStack::Local(roots.into())
+                }
+                other => other,
+            };
+            let current = make_worker(stack, Arc::new(WorkerWake::new(1)), 1);
             current.run();
             return;
         }
@@ -2162,6 +2181,8 @@ impl Stack {
 /// Serial traversal keeps pending work in the same vector used for roots.
 enum WorkerStack {
     Serial(Vec<Work>),
+    #[cfg(target_os = "linux")]
+    Local(std::collections::VecDeque<Work>),
     Parallel(Stack),
 }
 
@@ -2169,6 +2190,8 @@ impl WorkerStack {
     fn len(&self) -> usize {
         match self {
             Self::Serial(stack) => stack.len(),
+            #[cfg(target_os = "linux")]
+            Self::Local(queue) => queue.len(),
             Self::Parallel(stack) => stack.deque.len(),
         }
     }
@@ -2176,6 +2199,8 @@ impl WorkerStack {
     fn push(&mut self, work: Work) {
         match self {
             Self::Serial(stack) => stack.push(work),
+            #[cfg(target_os = "linux")]
+            Self::Local(queue) => queue.push_back(work),
             Self::Parallel(stack) => stack.push(work),
         }
     }
@@ -2183,6 +2208,13 @@ impl WorkerStack {
     fn pop_local(&mut self) -> Option<Work> {
         match self {
             Self::Serial(stack) => stack.pop(),
+            #[cfg(target_os = "linux")]
+            Self::Local(queue) => {
+                // Leave most of the 64 slots for a large directory. Once
+                // a short frontier fills, resume depth-first descent instead
+                // of letting breadth-first growth force inline recursion.
+                if queue.len() <= 8 { queue.pop_front() } else { queue.pop_back() }
+            },
             Self::Parallel(stack) => stack.deque.pop(),
         }
     }
@@ -2190,6 +2222,8 @@ impl WorkerStack {
     fn pop_or_steal(&mut self) -> Option<Work> {
         match self {
             Self::Serial(stack) => stack.pop(),
+            #[cfg(target_os = "linux")]
+            Self::Local(_) => self.pop_local(),
             Self::Parallel(stack) => stack.pop(),
         }
     }

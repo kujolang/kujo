@@ -3146,3 +3146,14 @@ from those writes on Linux x86-64 while retaining the same atomics and
 wake protocol. Compare to aa6c9e1d independently of matcher changes.
 Check quit propagation during work transfers and verify both output
 and elapsed medians on the complete ordinary matrix.
+
+### Short serial sibling groups v1
+
+All 15 single-worker cold losses in 50436715506 used less median CPU
+time than Blood. Four sorted comparisons include another process.
+Measure a change in directory access order on unlimited, single-root
+Linux CLI searches. Consume the oldest job when at most eight jobs
+are pending and the newest above that threshold. Preserve the 64-item
+queue limit, inline overflow, directory rule ownership and ordered,
+limited, followed-link and boundary-aware routes. Verify exact membership
+across both queue thresholds and compare independently with aa6c9e1d.

@@ -1309,6 +1309,13 @@ where
     let walk = {
         let mut walk = walk;
         walk.linux_serial_frontier(max_depth);
+        if threads == 1
+            && filter.options.max_results.is_none()
+            && !filter.options.follow
+            && !filter.options.one_file_system
+        {
+            walk.linux_group_siblings();
+        }
         // Only the CLI can omit these callbacks: structured visitors also
         // use them for budgets, cancellation and directory diagnostics.
         if !filter.options.follow && !filter.accepts_kind(Kind::Directory) {
