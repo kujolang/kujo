@@ -3283,3 +3283,14 @@ Coalesce short worker tails in parallel while passing full chunks
 through directly and leaving serial capacity at zero. Restore the
 original root promotion heuristic. Verify short writes and errors,
 source pipe writes, extension locality and the full ordinary matrix.
+
+### Buffered flush locality v1
+
+Run 50510473723 passed all 176 warm rows, as did the control, but
+lost 32 cold rows. The sorted source probe returned to one producer
+write. Unrestricted output cached 262 and 217 executable pages versus
+229 and 186 for control. The integrated map locates the 44-byte
+BufWriter Write::flush implementation at file offset 0x2ef6210 in
+the first page of the extra range. Keep this trait method with the
+already grouped inherent buffer helpers. Verify both executable
+ranges and all 336 comparisons against the unchanged control.
