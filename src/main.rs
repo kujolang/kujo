@@ -9,7 +9,8 @@ mod agent_project;
 mod analyzed_program;
 mod ast;
 mod benchmarks;
-mod builtins;
+// Keep the shared public builtin API visible when compiled into the CLI.
+pub mod builtins;
 mod bytecode;
 mod cli_output;
 mod compiler;

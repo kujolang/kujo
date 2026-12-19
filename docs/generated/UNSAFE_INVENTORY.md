@@ -1,6 +1,6 @@
 # Unsafe Inventory
 
-Generated: 2026-12-18
+Generated: 2026-12-19
 Command: grep -RInE --include='*.rs' --exclude-dir=target --exclude='unsafe_inventory_contract.rs' '\<unsafe\>' src tests benches fuzz
 
 ## Summary
