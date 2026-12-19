@@ -7,7 +7,13 @@ use crate::interpreter::{DictMap, Value};
 use html5ever::tokenizer::{
     BufferQueue, TagKind, Token, TokenSink, TokenSinkResult, Tokenizer, TokenizerOpts,
 };
+#[cfg(not(kujo_lazy_pdf))]
 use printpdf::{Base64OrRaw, GeneratePdfOptions, PdfDocument, PdfSaveOptions};
+
+#[cfg(any(kujo_pdf_image, kujo_lazy_pdf))]
+mod bridge;
+#[cfg(kujo_lazy_pdf)]
+use bridge::{render_document, validate_font_data};
 use sha2::{Digest, Sha256};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashSet};
@@ -46,6 +52,7 @@ fn reserve_render_slot(counter: &AtomicUsize, limit: usize) -> Result<(), String
 }
 
 #[derive(Clone)]
+#[cfg_attr(any(kujo_pdf_image, kujo_lazy_pdf), derive(serde::Serialize, serde::Deserialize))]
 struct RenderOptions {
     page_width_mm: f32,
     page_height_mm: f32,
@@ -94,6 +101,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
     format!("{:x}", digest.finalize())
 }
 
+#[cfg(not(kujo_lazy_pdf))]
 fn canonicalize_pdf_identifier(bytes: &[u8], source: &[u8]) -> Result<Vec<u8>, String> {
     use lopdf::Object::{Array, String as PdfString};
     use lopdf::StringFormat::Literal;
@@ -294,6 +302,11 @@ fn validate_font(bytes: &[u8]) -> Result<(), String> {
     if signature != [0, 1, 0, 0] && signature != b"OTTO" {
         return Err("pdf font asset must be a single OpenType or TrueType font".to_string());
     }
+    validate_font_data(bytes)
+}
+
+#[cfg(not(kujo_lazy_pdf))]
+fn validate_font_data(bytes: &[u8]) -> Result<(), String> {
     let mut warnings = Vec::new();
     if printpdf::ParsedFont::from_bytes(bytes, 0, &mut warnings).is_none() {
         return Err("pdf font asset is malformed or unsupported".to_string());
@@ -301,7 +314,8 @@ fn validate_font(bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-type PdfAssets = (BTreeMap<String, Base64OrRaw>, BTreeMap<String, Base64OrRaw>);
+type AssetMap = BTreeMap<String, Vec<u8>>;
+type PdfAssets = (AssetMap, AssetMap);
 
 fn parse_assets(value: &Value) -> Result<PdfAssets, String> {
     let assets = dictionary(value, "pdf assets")?;
@@ -336,7 +350,7 @@ fn parse_assets(value: &Value) -> Result<PdfAssets, String> {
             total_bytes = total_bytes
                 .checked_add(bytes.len())
                 .ok_or_else(|| "pdf asset byte total overflow".to_string())?;
-            destination.insert(name.to_string(), Base64OrRaw::Raw(bytes.to_vec()));
+            destination.insert(name.to_string(), bytes.to_vec());
         }
     }
     if total_count > MAX_ASSET_COUNT || total_bytes > MAX_ASSET_BYTES {
@@ -746,79 +760,85 @@ pub(crate) fn validate_html_for_fuzz(html: &str) -> Result<(), String> {
 fn render(
     html: String,
     options: RenderOptions,
-    images: BTreeMap<String, Base64OrRaw>,
-    fonts: BTreeMap<String, Base64OrRaw>,
+    images: AssetMap,
+    fonts: AssetMap,
 ) -> Result<RenderedPdf, String> {
     let permit = RenderPermit::acquire()?;
     let (sender, receiver) = mpsc::sync_channel(1);
     let wait = options.timeout;
     std::thread::spawn(move || {
         let _permit = permit;
-        let result = std::panic::catch_unwind(|| {
-            let font_bytes: BTreeMap<String, Vec<u8>> = fonts
-                .iter()
-                .filter_map(|(name, value)| match value {
-                    Base64OrRaw::Raw(bytes) => Some((name.clone(), bytes.clone())),
-                    Base64OrRaw::B64(_) => None,
-                })
-                .collect();
-            let pool = printpdf::html::build_font_pool(&font_bytes, Some(&[]));
-            let generate = GeneratePdfOptions {
-                font_embedding: Some(true),
-                page_width: Some(options.page_width_mm),
-                page_height: Some(options.page_height_mm),
-                margin_top: Some(options.margin_top_mm),
-                margin_right: Some(options.margin_right_mm),
-                margin_bottom: Some(options.margin_bottom_mm),
-                margin_left: Some(options.margin_left_mm),
-                image_optimization: None,
-                show_page_numbers: Some(options.show_page_numbers),
-                header_text: options.header_text.clone(),
-                footer_text: options.footer_text.clone(),
-                skip_first_page: Some(false),
-            };
-            let mut warnings = Vec::new();
-            let mut document = PdfDocument::from_html_with_cache(
-                &html,
-                &images,
-                &fonts,
-                &generate,
-                &mut warnings,
-                Some(pool),
-            )?;
-            if document.pages.is_empty() {
-                return Err("pdf renderer produced no pages".to_string());
-            }
-            if document.pages.len() > MAX_PAGES {
-                return Err(format!("pdf output page limit of {MAX_PAGES} exceeded"));
-            }
-            document.metadata.info.document_title = options.title;
-            document.metadata.info.creator = "Kujo".to_string();
-            document.metadata.info.producer = RENDERER_VERSION.to_string();
-            let pages = document.pages.len();
-            let mut save_warnings = Vec::new();
-            let serialized = document.save(&PdfSaveOptions::default(), &mut save_warnings);
-            let bytes = canonicalize_pdf_identifier(&serialized, html.as_bytes())?;
-            let warning_count = warnings.len() + save_warnings.len();
-            if bytes.len() > options.max_output_bytes {
-                return Err("pdf output byte limit exceeded".to_string());
-            }
-            if !bytes.starts_with(b"%PDF-") {
-                return Err("pdf renderer produced an invalid header".to_string());
-            }
-            Ok(RenderedPdf {
-                bytes,
-                pages,
-                width_mm: options.page_width_mm,
-                height_mm: options.page_height_mm,
-                warning_count,
-                warning_codes: vec!["renderer_warning".to_string(); warning_count],
-            })
-        })
-        .unwrap_or_else(|_| Err("pdf renderer failed safely".to_string()));
+        let result = std::panic::catch_unwind(|| render_document(html, options, images, fonts))
+            .unwrap_or_else(|_| Err("pdf renderer failed safely".to_string()));
         let _ = sender.send(result);
     });
     receive_before_deadline(receiver, wait)?
+}
+
+#[cfg(not(kujo_lazy_pdf))]
+fn render_document(
+    html: String,
+    options: RenderOptions,
+    images: AssetMap,
+    fonts: AssetMap,
+) -> Result<RenderedPdf, String> {
+    fn raw(assets: AssetMap) -> BTreeMap<String, Base64OrRaw> {
+        assets.into_iter().map(|(key, bytes)| (key, Base64OrRaw::Raw(bytes))).collect()
+    }
+    let pool = printpdf::html::build_font_pool(&fonts, Some(&[]));
+    let images = raw(images);
+    let fonts = raw(fonts);
+    let generate = GeneratePdfOptions {
+        font_embedding: Some(true),
+        page_width: Some(options.page_width_mm),
+        page_height: Some(options.page_height_mm),
+        margin_top: Some(options.margin_top_mm),
+        margin_right: Some(options.margin_right_mm),
+        margin_bottom: Some(options.margin_bottom_mm),
+        margin_left: Some(options.margin_left_mm),
+        image_optimization: None,
+        show_page_numbers: Some(options.show_page_numbers),
+        header_text: options.header_text.clone(),
+        footer_text: options.footer_text.clone(),
+        skip_first_page: Some(false),
+    };
+    let mut warnings = Vec::new();
+    let mut document = PdfDocument::from_html_with_cache(
+        &html,
+        &images,
+        &fonts,
+        &generate,
+        &mut warnings,
+        Some(pool),
+    )?;
+    if document.pages.is_empty() {
+        return Err("pdf renderer produced no pages".to_string());
+    }
+    if document.pages.len() > MAX_PAGES {
+        return Err(format!("pdf output page limit of {MAX_PAGES} exceeded"));
+    }
+    document.metadata.info.document_title = options.title;
+    document.metadata.info.creator = "Kujo".to_string();
+    document.metadata.info.producer = RENDERER_VERSION.to_string();
+    let pages = document.pages.len();
+    let mut save_warnings = Vec::new();
+    let serialized = document.save(&PdfSaveOptions::default(), &mut save_warnings);
+    let bytes = canonicalize_pdf_identifier(&serialized, html.as_bytes())?;
+    let warning_count = warnings.len() + save_warnings.len();
+    if bytes.len() > options.max_output_bytes {
+        return Err("pdf output byte limit exceeded".to_string());
+    }
+    if !bytes.starts_with(b"%PDF-") {
+        return Err("pdf renderer produced an invalid header".to_string());
+    }
+    Ok(RenderedPdf {
+        bytes,
+        pages,
+        width_mm: options.page_width_mm,
+        height_mm: options.page_height_mm,
+        warning_count,
+        warning_codes: vec!["renderer_warning".to_string(); warning_count],
+    })
 }
 
 fn receipt(
