@@ -481,6 +481,7 @@ fn workspace(owner: i64, bytes: i64) -> i64 {
         pointer
     })
 }
+type Poll = unsafe extern "C" fn(*mut std::ffi::c_void) -> i32;
 type Progress = unsafe extern "C" fn(*mut std::ffi::c_void, i32) -> i32;
 type TaggedNotice =
     unsafe extern "C" fn(*mut std::ffi::c_void, *mut std::ffi::c_void, i32, *const i8);
@@ -499,6 +500,7 @@ enum Registered {
     Notice(Notice),
     TaggedNotice(TaggedNotice),
     PairBytes(PairBytes),
+    Poll(Poll),
     Progress(Progress),
     Finalizer(Finalizer),
     Destructor(Finalizer),
@@ -513,6 +515,7 @@ impl Registered {
             (Self::PairBytes(a), Self::PairBytes(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Destructor(a), Self::Destructor(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Finalizer(a), Self::Finalizer(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::Poll(a), Self::Poll(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Progress(a), Self::Progress(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Filter4(a), Self::Filter4(b)) => std::ptr::fn_addr_eq(a, b),
             _ => false,
@@ -613,6 +616,10 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
             unsafe { end(ctx as usize as *mut _) };
             WORKSPACES.with(|store| store.borrow_mut().remove(&ctx));
             return Some(None);
+        }
+        Registered::Poll(check) => {
+            let [Value::Int(user)] = items else { return None };
+            return Some(Some(i64::from(unsafe { check(*user as usize as *mut _) })));
         }
         Registered::Progress(check) => {
             let [Value::Int(user), Value::Int(count)] = items else { return None };

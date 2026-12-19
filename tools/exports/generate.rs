@@ -171,7 +171,7 @@ macro_rules! export_state {
                     "Option<PairCallback>"
                 }
                 "visitor" | "notice" | "tagged_notice" | "filter4" | "progress" | "pair_bytes"
-                | "finalizer" | "destructor" => {
+                | "finalizer" | "destructor" | "poll" => {
                     assert!(i > 0);
                     let (variant, native) = match ty {
                         "destructor" => ("Destructor", "Option<Finalizer>"),
@@ -179,6 +179,7 @@ macro_rules! export_state {
                         "tagged_notice" => ("TaggedNotice", "Option<TaggedNotice>"),
                         "notice" => ("Notice", "Option<Notice>"),
                         "pair_bytes" => ("PairBytes", "Option<PairBytes>"),
+                        "poll" => ("Poll", "Option<Poll>"),
                         "progress" => ("Progress", "Option<Progress>"),
                         "filter4" => ("Filter4", "Option<Filter4>"),
                         _ => ("Visitor", "Option<Visitor>"),

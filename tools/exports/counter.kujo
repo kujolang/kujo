@@ -322,3 +322,13 @@ export func paint_open(state,owner,table) {
     if owner == 0 { return [state,1,0] }
     return [state,0,table]
 }
+
+// @abi on_paint_cancel 0 ->void handle poll handle
+export func on_paint_cancel(previous,key,check,user) { return [[check,user],0] }
+
+// @abi poll_paint -1 dispatch handle
+export func poll_paint(previous,key) {
+    if previous[0] == 0 { return [previous,0] }
+    return [previous,[previous[0],key,[previous[1]]]]
+}
+export func poll_paint_resume(previous,key,result) { return [previous,result] }

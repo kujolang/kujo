@@ -540,3 +540,15 @@ an opaque key. This supports caller-owned objects whose first field is
 a pointer to an immutable method table. The caller must supply a
 properly aligned writable pointer slot and keep the object stable until
 close. The paint_open example checks null and successful publication.
+
+## Polling a caller-owned state object
+
+In 45ab6ab3, the `progress` visitor requires a separate signed integer
+count. A callback of type `int (*)(void *)` needs its own calling
+convention. Declare it with `poll` and yield `[state,[token,context,[user]]]`.
+Kujo receives the signed C result in the resume function and controls
+when to poll and how to interpret it. The host passes user data through
+without dereferencing it and releases the VM guard during the callback.
+Use zero to represent an absent callback and forget the owner before
+unloading its code. The paint fixture tests re-entry, state mutation,
+a negative result and a null callback.
