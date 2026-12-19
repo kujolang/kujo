@@ -223,3 +223,32 @@ On rejection, return a nonzero status for leased inputs so the new lease
 is released without replacing the prior slot. The `u8` descriptor accepts
 an unsigned byte. The counter test exercises both ownership paths, 255
 and UINT64_MAX with a three-byte fixture.
+
+### Variable argument exports on Darwin
+
+Rust 1.96 rejects definitions of C variadic functions with E0658.
+For declarations ending in `varargs` or `valist`, the generator emits
+variadic.c and exports.txt. The target C compiler implements va_start,
+va_copy, typed va_arg and va_end. The build adds the resulting object to
+the archive and links the dynamic library using the public symbol list.
+Only the Intel macOS route has been exercised.
+
+See variadic.kujo and tools/exports/test. An exported function named
+tally_types receives the fixed inputs without state and supplies the list
+of promoted types before tally receives state, fixed inputs and a value
+array. A non-array rejects the call. At most 4096 entries are accepted.
+Use i32, u32, long, ulong, i64, u64, f64, ptr, utf8 or take. The 64-bit
+types use long long. Unsigned high bits survive as signed integer bits.
+The caller must provide exactly the requested types and enough arguments.
+An incorrect descriptor is unsafe. The types function must be pure.
+A valist export copies the input cursor and leaves the original untouched.
+
+The utf8 descriptor reads a terminated string. ["utf8",n] limits the read
+to n bytes and ["utf8_at",i] uses earlier argument i as the limit. Negative
+limits require termination. A take descriptor consumes an owned NUL-terminated
+buffer from this library, including when a later argument fails. Invalid
+UTF-8 selects the fallback. With `->write i32 destination`, the caller
+supplies a capacity and writable pointer. Kujo receives the capacity,
+omitting the pointer, and returns [state,text]. The bridge writes at most
+capacity minus one bytes plus a zero terminator when capacity is positive.
+The temporary allocation is freed before return. A failed call returns null.

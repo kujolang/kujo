@@ -3,7 +3,9 @@ set -euo pipefail
 cd "$(dirname "$0")"
 d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
-./build counter.kujo "$d"
+cp counter.kujo "$d/program.kujo"
+if test "$(uname -s)" = Darwin; then cat variadic.kujo >>"$d/program.kujo"; fi
+./build "$d/program.kujo" "$d"
 cc -pthread -x c - -L"$d" -lkujo_exports -o "$d/check" <<'C'
 #include <assert.h>
 #include <pthread.h>
@@ -162,3 +164,33 @@ int main(void) {
 }
 C
 DYLD_LIBRARY_PATH="$d" LD_LIBRARY_PATH="$d" "$d/check"
+if test "$(uname -s)" != Darwin; then exit 0; fi
+cat >"$d/var.c" <<'C'
+#include <assert.h>
+#include <stdarg.h>
+#include <string.h>
+extern long long tally(int,...);
+extern char *swatches(int,char *,const char *,va_list);
+static void check(const char *label,...) {
+    va_list args;
+    va_start(args,label);
+    char out[12]="XXXXXXXXXXX";
+    assert(swatches(0,out,label,args)==out && out[0]=='X');
+    assert(swatches(5,out,label,args)==out && !strcmp(out,"RGB:") && out[5]=='X');
+    assert(swatches(12,out,label,args)==out && !strcmp(out,"RGB:abcdef"));
+    assert(va_arg(args,int)==3);
+    va_end(args);
+}
+int main(void){
+    assert(tally(0)==-1);
+    assert(tally(10,-3,~0u,0.125,9007199254740993LL,1,2,3,4,5,6)==9007199254741011LL);
+    const char prefix[3]={'a','b','c'};
+    check("RGB:",3,prefix,"def");
+}
+C
+cc "$d/var.c" "$d/libkujo_exports.dylib" -Wl,-rpath,"$d" -o "$d/dynamic"
+cc "$d/var.c" "$d/libkujo_exports.a" -Wl,-dead_strip -liconv -o "$d/static"
+"$d/dynamic"
+"$d/static"
+nm -gU "$d/libkujo_exports.dylib" | awk '{print $NF}' | LC_ALL=C sort >"$d/actual"
+LC_ALL=C sort "$d/exports.txt" | diff -u - "$d/actual"

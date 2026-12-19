@@ -1,7 +1,12 @@
 //! Generate C ABI entry points from // @abi declarations in a trusted Kujo source.
+mod variadic;
 use std::{env, fs};
 fn main() {
     let source = fs::read_to_string(env::args().nth(1).expect("source file")).unwrap();
+    if env::args().nth(2).as_deref() == Some("--variadic") {
+        return variadic::emit(&source);
+    }
+    let mut helper = false;
     println!("const SOURCE: &str = {source:?};");
     if source.lines().any(|line| line == "// @shared") {
         print!(
@@ -43,6 +48,14 @@ macro_rules! export_state {
         let (ret, convert, fallback) = match kind {
             "void" => ("()", "{let _=code; Some(())}".into(), "()".into()),
             "i32" | "i64" => (kind, format!("{kind}::try_from(code).ok()"), failure.to_string()),
+            "write" => {
+                assert_eq!(failure, 0);
+                (
+                    "*mut std::ffi::c_void",
+                    "unsafe {write_result(a1,a0,code)}".into(),
+                    "std::ptr::null_mut()".into(),
+                )
+            }
             "workspace" | "handle" | "owned" | "resize" => {
                 assert_eq!(failure, 0);
                 (
@@ -75,9 +88,31 @@ macro_rules! export_state {
         let mut init = String::new();
         let mut store = String::new();
         let arguments = fields.clone().collect::<Vec<_>>();
+        let mut exported = name.to_string();
+        let mut gather = String::new();
+        if kind == "write" {
+            assert!(arguments.starts_with(&["i32", "destination"]));
+        }
         for (i, ty) in fields.enumerate() {
             let arg = format!("a{i}");
             let native = match ty {
+                "destination" => {
+                    assert!(kind == "write" && i == 1);
+                    "*mut std::ffi::c_void"
+                }
+                "varargs" | "valist" => {
+                    assert!(i > 0 && i + 1 == arguments.len() && invoke == "invoke_once");
+                    assert!(source
+                        .lines()
+                        .any(|s| s.starts_with(&format!("export func {name}_types("))));
+                    if !helper {
+                        print!("{}", include_str!("variadic_host.rs"));
+                        helper = true;
+                    }
+                    exported = format!("kujo_va_{name}");
+                    gather=format!("let mut args=args; unsafe {{collect_arguments(\"{name}_types\",&mut args,{arg},pull)?;}}");
+                    "*mut std::ffi::c_void,pull:Pull"
+                }
                 "u8" => {
                     inputs.push(format!("Value::Int({arg} as i64)"));
                     "u8"
@@ -278,13 +313,21 @@ macro_rules! export_state {
                 "if code==0 {{replace_lease((a0 as usize as i64,{index} as i64),{next});}}"
             );
         }
+        let invoke_kind = if kind == "write" {
+            assert!(!gather.is_empty());
+            "owned"
+        } else {
+            kind
+        };
         println!(
             r#"
 #[no_mangle]
-pub unsafe extern "C" fn {name}({}) -> {ret} {{
+pub unsafe extern "C" fn {exported}({}) -> {ret} {{
     {init}
     std::panic::catch_unwind(|| -> Option<{ret}> {{
-        let (code, _values)={invoke}("{name}", vec![{}], {}, "{kind}",{extra})?;
+        let args=vec![{}];
+        {gather}
+        let (code, _values)={invoke}("{name}", args, {}, "{invoke_kind}",{extra})?;
         let _ = &_values;
         {store}
         {convert}

@@ -1,0 +1,82 @@
+// Generate the platform-dependent parts with the target C compiler. Never
+// inspect register save areas or assume va_list is assignable or a pointer.
+pub fn emit(source: &str) {
+    let mut first = true;
+    for line in source.lines().filter_map(|s| s.strip_prefix("// @abi ")) {
+        let mut words = line.split_whitespace();
+        let name = words.next().unwrap();
+        let _failure = words.next().unwrap();
+        let mut args = words.collect::<Vec<_>>();
+        let Some(last @ ("varargs" | "valist")) = args.pop() else { continue };
+        assert!(
+            name.starts_with(|c: char| c.is_ascii_alphabetic())
+                && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        );
+        let result = match args.first() {
+            Some(&"->owned") | Some(&"->write") => {
+                args.remove(0);
+                "char *"
+            }
+            Some(&"->i64") => {
+                args.remove(0);
+                "long long"
+            }
+            Some(&"->i32") => {
+                args.remove(0);
+                "int"
+            }
+            _ => "int",
+        };
+        assert!(!args.is_empty());
+        if first {
+            first = false;
+            println!("#include <stdarg.h>\n#include <stdint.h>\n#include <string.h>");
+            println!("static uint64_t pull(void *opaque, int kind) {{\n  va_list *ap = opaque;\n  switch(kind) {{");
+            for (i, ty) in [
+                "int",
+                "unsigned int",
+                "long long",
+                "unsigned long long",
+                "double",
+                "void *",
+                "const char *",
+                "char *",
+                "long",
+                "unsigned long",
+            ]
+            .iter()
+            .enumerate()
+            {
+                let convert = match *ty {
+                    "double" => "uint64_t bits; memcpy(&bits,&value,sizeof bits); return bits;",
+                    "void *" | "const char *" | "char *" => "return (uintptr_t)value;",
+                    _ => "return (uint64_t)value;",
+                };
+                println!("    case {i}: {{ {ty} value = va_arg(*ap,{ty}); {convert} }}");
+            }
+            println!("    default: return 0;\n  }}\n}}");
+        }
+        let mut params = Vec::new();
+        let mut names = Vec::new();
+        for (i, t) in args.iter().enumerate() {
+            let ty = match *t {
+                "i32" => "int",
+                "handle" => "void *",
+                "utf8" => "const char *",
+                "destination" => "char *",
+                _ => panic!("unsupported fixed argument {t}"),
+            };
+            params.push(format!("{ty} a{i}"));
+            names.push(format!("a{i}"));
+        }
+        let fixed = params.join(", ");
+        let names = names.join(", ");
+        let (tail, start) = if last == "valist" {
+            ("va_list original", "va_copy(cursor,original)".to_string())
+        } else {
+            ("...", format!("va_start(cursor,a{})", args.len() - 1))
+        };
+        println!("extern {result} kujo_va_{name}({fixed},void *,uint64_t (*)(void *,int));");
+        println!("{result} {name}({fixed}, {tail}) {{\n  va_list cursor;\n  {start};\n  {result} answer=kujo_va_{name}({names},&cursor,pull);\n  va_end(cursor);\n  return answer;\n}}");
+    }
+}

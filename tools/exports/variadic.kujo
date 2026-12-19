@@ -1,0 +1,15 @@
+// @abi tally -1 ->i64 i32 varargs
+export func tally_types(count) {
+    if count != 10 { return null }
+    return ["i32","u32","f64","i64","i32","i32","i32","i32","i32","i32"]
+}
+export func tally(state,count,items) {
+    if items[2] != 0.125 || items[1] != 4294967295 { return [state,-2] }
+    return [state,items[0]+items[3]+items[4]+items[5]+items[6]+items[7]+items[8]+items[9]]
+}
+
+// @abi swatches 0 ->write i32 destination utf8 valist
+export func swatches_types(size,label) { return ["i32",["utf8_at",0],"utf8"] }
+export func swatches(state,size,label,items) {
+    return [state,label+items[1]+items[2]]
+}
