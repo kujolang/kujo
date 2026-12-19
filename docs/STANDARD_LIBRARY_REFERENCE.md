@@ -434,6 +434,9 @@ flags (`--allow-fs-read`, `--allow-fs-write`, and/or `--allow-fs-delete`).
 | `io_range_lock` | preview | `io_range_lock(handle, start, count, mode)` |
 | `io_handle_read_at` | preview | `io_handle_read_at(handle, offset, count)` |
 | `io_handle_write_at` | preview | `io_handle_write_at(handle, bytes, offset)` |
+| `io_handle_store_u16` | preview | `io_handle_store_u16(handle, offset, value)` |
+| `io_handle_store_u32` | preview | `io_handle_store_u32(handle, offset, value)` |
+| `io_handle_fence` | preview | `io_handle_fence(handle)` |
 | `io_seek_read` | preview | `chunk := io_seek_read("in.bin", 128, 32)` |
 | `io_file_metadata` | preview | `meta := io_file_metadata("in.bin")` |
 | `io_set_permissions` | preview | `io_set_permissions("secret.txt", 384)` |

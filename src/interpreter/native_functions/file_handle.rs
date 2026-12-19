@@ -3,8 +3,17 @@ use crate::interpreter::Value;
 
 pub fn handle(name: &str, args: &[Value]) -> Option<Value> {
     match name {
-        "io_open_read" | "io_open_update" | "io_handle_read_at" | "io_handle_write_at"
-        | "io_handle_truncate" | "io_handle_sync" | "io_handle_matches" | "io_range_lock"
+        "io_open_read"
+        | "io_open_update"
+        | "io_handle_read_at"
+        | "io_handle_write_at"
+        | "io_handle_truncate"
+        | "io_handle_sync"
+        | "io_handle_matches"
+        | "io_range_lock"
+        | "io_handle_store_u16"
+        | "io_handle_store_u32"
+        | "io_handle_fence"
         | "io_handle_close" => {}
         _ => return None,
     }
@@ -64,6 +73,91 @@ mod unix {
         }
     }
 
+    fn require_update(file: &File) -> io::Result<()> {
+        // SAFETY: The handle mutex keeps the descriptor open. F_GETFL takes no argument.
+        let flags = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETFL) };
+        if flags < 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if flags & libc::O_ACCMODE != libc::O_RDWR {
+            return Err(io::Error::other("expected an update handle"));
+        }
+        Ok(())
+    }
+
+    #[cfg(all(target_has_atomic = "16", target_has_atomic = "32"))]
+    fn store_word(file: &File, offset: i64, value: i64, width: i64) -> io::Result<Value> {
+        use std::sync::atomic::{AtomicU16, AtomicU32, Ordering};
+
+        // Exclude differently sized stores through independently opened handles
+        // in this runtime. Other participants must agree on the word layout.
+        static STORES: Mutex<()> = Mutex::new(());
+        let invalid = || io::Error::other("invalid mapped word, alignment or file extent");
+        let end = offset.checked_add(width).ok_or_else(invalid)?;
+        if offset < 0
+            || offset % width != 0
+            || value < 0
+            || value > if width == 2 { u16::MAX as i64 } else { u32::MAX as i64 }
+        {
+            return Err(invalid());
+        }
+        require_update(file)?;
+        let _guard = STORES.lock().map_err(|_| io::Error::other("poisoned mapped store"))?;
+        if end as u64 > file.metadata()?.len() {
+            return Err(invalid());
+        }
+        // SAFETY: sysconf only reads the system page size.
+        let page = i64::from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) });
+        if page <= 0 || page % width != 0 {
+            return Err(invalid());
+        }
+        let delta = offset % page;
+        let base: libc::off_t = (offset - delta).try_into().map_err(|_| invalid())?;
+        let len = usize::try_from(delta + width).map_err(|_| invalid())?;
+        // SAFETY: page-aligned file offset on a retained regular update file.
+        // No fixed address, no mapping escapes. Callers must prevent external
+        // truncation and backing-store faults for the duration of this operation.
+        let map = unsafe {
+            libc::mmap(
+                std::ptr::null_mut(),
+                len,
+                libc::PROT_READ | libc::PROT_WRITE,
+                libc::MAP_SHARED,
+                file.as_raw_fd(),
+                base,
+            )
+        };
+        if map == libc::MAP_FAILED {
+            return Err(io::Error::last_os_error());
+        }
+        let word = map.cast::<u8>().wrapping_add(delta as usize);
+        let aligned = if width == 2 {
+            word.cast::<AtomicU16>().is_aligned()
+        } else {
+            word.cast::<AtomicU32>().is_aligned()
+        };
+        if !map.is_null() && aligned {
+            // SAFETY: This release store covers exactly the final aligned word
+            // in the writable mapping. The atomic borrow ends before munmap.
+            // No Rust slice or non-atomic reference aliases the mapped bytes.
+            unsafe {
+                if width == 2 {
+                    AtomicU16::from_ptr(word.cast()).store(value as u16, Ordering::Release);
+                } else {
+                    AtomicU32::from_ptr(word.cast()).store(value as u32, Ordering::Release);
+                }
+            }
+        }
+        // SAFETY: Same pointer and length returned by the successful mmap.
+        if unsafe { libc::munmap(map, len) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if map.is_null() || !aligned {
+            return Err(invalid());
+        }
+        Ok(Value::Bool(true))
+    }
+
     pub(super) fn dispatch(name: &str, args: &[Value]) -> io::Result<Value> {
         let invalid = || io::Error::other("invalid arguments or transfer range");
         if matches!(name, "io_open_read" | "io_open_update") {
@@ -85,6 +179,26 @@ mod unix {
         }
         let file = guard.as_ref().ok_or_else(|| io::Error::other("closed file handle"))?;
         match (name, rest) {
+            ("io_handle_fence", []) => {
+                require_update(file)?;
+                std::sync::atomic::fence(std::sync::atomic::Ordering::SeqCst);
+                Ok(Value::Bool(true))
+            }
+            (
+                "io_handle_store_u16" | "io_handle_store_u32",
+                [Value::Int(offset), Value::Int(value)],
+            ) => {
+                #[cfg(all(target_has_atomic = "16", target_has_atomic = "32"))]
+                {
+                    let width = if name == "io_handle_store_u16" { 2 } else { 4 };
+                    store_word(file, *offset, *value, width)
+                }
+                #[cfg(not(all(target_has_atomic = "16", target_has_atomic = "32")))]
+                {
+                    let _ = (offset, value);
+                    Err(io::Error::other("mapped atomic words unavailable on this platform"))
+                }
+            }
             ("io_range_lock", [Value::Int(start), Value::Int(count), Value::Str(mode)]) => {
                 try_lock(file, *start, *count, mode)
             }

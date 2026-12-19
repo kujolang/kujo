@@ -329,6 +329,9 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `io_range_lock` | `io_range_lock(handle, start, count, mode)` | exact 4 | bool | See retained files below. | `filesystem-write` | `io_range_lock(handle, start, count, mode)` |
 | `io_handle_read_at` | `io_handle_read_at(handle, offset, count)` | exact 3 | bytes | See retained files below. | `filesystem-read` | `io_handle_read_at(handle, offset, count)` |
 | `io_handle_write_at` | `io_handle_write_at(handle, bytes, offset)` | exact 3 | bool | See retained files below. | `filesystem-write` | `io_handle_write_at(handle, bytes, offset)` |
+| `io_handle_store_u16` | `io_handle_store_u16(handle, offset, value)` | exact 3 | bool | See retained files below. | `filesystem-write` | `io_handle_store_u16(editor, 2, 42)` |
+| `io_handle_store_u32` | `io_handle_store_u32(handle, offset, value)` | exact 3 | bool | See retained files below. | `filesystem-write` | `io_handle_store_u32(editor, 4, 1)` |
+| `io_handle_fence` | `io_handle_fence(handle)` | exact 1 | bool | See retained files below. | `filesystem-write` | `io_handle_fence(editor)` |
 | `io_seek_read` | `io_seek_read(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-read` | `result := io_seek_read(...)` |
 | `io_file_metadata` | `io_file_metadata(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-read` | `result := io_file_metadata(...)` |
 | `io_set_permissions` | `io_set_permissions(path, mode)` | exact 2 | dictionary | Fails closed off Unix; rejects special bits; returns the requested and handle-verified actual POSIX mode. | `filesystem-write` | `receipt := io_set_permissions("private.pem", 384)` |
@@ -947,3 +950,29 @@ error. There is no process-lock fallback. Exclusive locks require a writable
 descriptor. All lock operations require filesystem-write permission, including
 shared locks. The capability is independent of the file's own permissions.
 On other platforms these operations report unsupported.
+
+### Publishing words to a shared mapping (preview)
+
+On Linux and macOS with native 16-bit and 32-bit atomics, use
+`io_handle_store_u16(handle, offset, value)` or
+`io_handle_store_u32(handle, offset, value)` on a trusted, preallocated
+regular file. Each operation maps a single page region with `MAP_SHARED`,
+performs a native-endian release store, then unmaps it. Offsets are
+nonnegative byte positions aligned to the word width. The whole word must
+fit inside the current file. Values must fit the unsigned width.
+`io_handle_fence(handle)` issues a sequentially consistent memory fence.
+All three require an open update handle and filesystem-write permission,
+return true on success and raise errors on invalid input. An unmap error
+may follow a completed store. Use separate sync calls for durability.
+
+All participants must keep the file length and backing storage stable
+and agree on alignment, word width and synchronization. Readers need a
+compatible atomic acquire operation or external synchronization.
+Concurrent truncation or a backing-store failure can cause **SIGBUS**
+and terminate the process even after the length check. Use only with
+trusted peers and a filesystem that supports coherent shared mappings.
+Never race a store with overlapping non-atomic or mixed-width accesses.
+
+See `tests/fixtures/io/publish.kujo` for an audio meter example. Its
+host creates a 65,540-byte file and observes the updated sample and
+generation through an independent mapping.

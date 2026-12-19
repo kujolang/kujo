@@ -2930,6 +2930,19 @@ impl TypeChecker {
             "io_handle_sync".to_string(),
             FunctionSignature { param_types: vec![None], return_type: Some(TypeAnnotation::Bool) },
         );
+        for name in ["io_handle_store_u16", "io_handle_store_u32"] {
+            self.functions.insert(
+                name.to_string(),
+                FunctionSignature {
+                    param_types: vec![None, Some(TypeAnnotation::Int), Some(TypeAnnotation::Int)],
+                    return_type: Some(TypeAnnotation::Bool),
+                },
+            );
+        }
+        self.functions.insert(
+            "io_handle_fence".to_string(),
+            FunctionSignature { param_types: vec![None], return_type: Some(TypeAnnotation::Bool) },
+        );
         self.functions.insert(
             "io_handle_matches".to_string(),
             FunctionSignature {

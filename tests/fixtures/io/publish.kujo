@@ -1,0 +1,6 @@
+// Publish an audio meter reading and a generation number in an existing file.
+let meter := io_open_update("meter.raw")
+assert_equal(io_handle_store_u16(meter,65534,49152),true)
+assert_equal(io_handle_fence(meter),true)
+assert_equal(io_handle_store_u32(meter,65536,4275878552),true)
+assert_equal(io_handle_close(meter),true)
