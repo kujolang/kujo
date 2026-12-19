@@ -130,6 +130,16 @@ The brush_labels example sends one brush event followed by a color label.
 
 ## Text notifications and decisions
 
+Use `tagged_notice` when a notification needs an object pointer and a
+signed tag in addition to the user pointer and text. The nullable callback
+has signature `void(void*, void*, int, const char*)`. Yield
+`[state, [token, continuationHandle, [userHandle, objectHandle, tag, text]]]`.
+The callback may re-enter the library. Both handles are opaque. The
+NUL-free UTF-8 string lives through callback return. Invalid payloads or
+tags outside signed 32-bit range fail before calling native code.
+Like other void callbacks this resumes with the continuation alone, or
+with a trailing zero status under `dispatch_status`. See `request_swatch`.
+
 A nullable `notice` callback has signature `void(void*, const char*)`.
 Yield [state, [token, continuationHandle, [userHandle, text]]] to send a
 notification. A nullable `filter4` callback returns int and takes a void

@@ -64,6 +64,14 @@ static void brush(void *p,int n,void **v) {
 static void *thread_paint(void *key) { assert(paint(key)==31); return NULL; }
 extern void *set_printer(void*,void(*)(void*,const char*),void*);
 extern int print_color(void*);
+extern int set_palette(void*,void*,void(*)(void*,void*,int,const char*));
+extern int request_swatch(void*,long long,const char*);
+static int requests;
+static void on_palette(void *user,void *object,int tag,const char *name) {
+    assert(user==&requests && object==(void*)42 && tag==-9);
+    assert(scale(2.0)==4.0 && !strcmp(name,"jade π"));
+    requests++;
+}
 extern int set_filter(void*,int(*)(void*,int,const char*,const char*,const char*,const char*));
 extern int filter_color(void*);
 static void notice(void *p,const char *s) {assert(p==(void*)55 && !strcmp(s,"blue π") && scale(2.0)==4.0);}
@@ -291,6 +299,10 @@ int main(void) {
     assert(!set_printer(owner,notice,(void*)55) && print_color(owner)==1);
     assert(set_printer(owner,notice,(void*)56)==(void*)55);
     assert(set_printer(owner,NULL,NULL)==(void*)56 && !print_color(owner));
+    assert(!set_palette(owner,&requests,on_palette));
+    assert(request_swatch(owner,2147483648LL,"outside")==-1 && requests==0);
+    assert(request_swatch(owner,-9,"jade π")==1 && requests==1);
+    assert(!set_palette(owner,NULL,NULL) && !request_swatch(owner,-9,"ignored") && requests==1);
     assert(!set_filter(owner,filter) && filter_color(owner)==-7 && !release_brush(owner));
     assert(!set_matcher(owner,match) && match_swatches(owner)==-17);
     assert(!set_matcher(owner,NULL) && match_swatches(owner)==-2 && !release_brush(owner));
