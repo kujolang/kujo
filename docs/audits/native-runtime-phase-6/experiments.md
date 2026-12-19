@@ -171,3 +171,12 @@ end-to-end time was 34.65 → 36.76 ms. Candidate VM was 36.09 ms and
 explicit automatic 35.57 ms. The automatic regression deserves another
 controlled run before rollout. All comparisons include startup, file IO
 and output capture. No provider requests or secrets were required.
+
+A [six-run recheck](engineering/replay-recheck.json) reversed both argument
+slots and included identical-binary controls. All 672 outputs matched.
+The four mixed batches gave unflagged V → VI medians of 36.89 → 29.00,
+34.47 → 29.42, 38.03 → 28.19 and 34.45 → 28.72 ms. Same-binary medians
+were 31.02 vs 32.47 ms for V and 27.71 vs 27.20 ms for VI. The original
+slowdown did not recur. Each batch drops one warmup, retains 15 rounds
+and uses KUJO_REPLAY_BENCH_VM=1. This local result does not certify
+production application latency on the five release targets.
