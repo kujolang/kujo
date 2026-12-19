@@ -232,3 +232,7 @@ See the [engineering record](audits/native-runtime-performance-2026-12-18.md).
 shape changes, bounds and late conversion errors. `jit_inline_leaf` covers
 nested calls, rebinding and generic diagnostic retry. See the
 [Phase II study](audits/native-runtime-phase-2.md).
+
+The [Phase III trial](audits/native-runtime-phase-3.md) checks explicit
+`--vm`, automatic entry, opt-out, restricted mode and interpreter agreement
+for typed updates, split projections and streaming JSON fallback.

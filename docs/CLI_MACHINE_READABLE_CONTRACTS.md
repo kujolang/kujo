@@ -408,4 +408,9 @@ and https://learn.microsoft.com/en-us/windows/win32/procthread/nested-jobs.
 ## Experimental automatic tiering (unreleased)
 
 The experimental boolean `run --auto-jit` conflicts with `--jit` and `--interpreter` (usage exit 2). With DISABLE_JIT set or without runtime-jit it stays on the VM. Existing diagnostic JSON, measurement schema and exit codes are unchanged.
+
+The development flag `run --vm` conflicts with `--auto-jit`, `--jit` and
+`--interpreter` (usage exit 2). A `native-default` build selects automatic
+tiering for unflagged trusted runs without measurements or DEBUG_VM.
+DISABLE_JIT disables automatic compilation. No output fields change.
 See the [engineering record](audits/native-runtime-performance-2026-12-18.md).

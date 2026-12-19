@@ -17,6 +17,10 @@ post-release validation.
 
 ## Where Kujo stands
 
+The [Phase III trial](docs/audits/native-runtime-phase-3.md) keeps automatic
+native execution gated on platform parity and first-use cost evidence.
+Published artifacts remain unchanged.
+
 - `kujo run` uses the bytecode VM by default. The interpreter remains a fallback
   and debugging path.
 - The language, CLI, LSP, capability model, AI runtime primitives, and supported

@@ -129,3 +129,7 @@ Measurement mode retains ordinary frames for speculative integer calls,
 local aggregate workers and borrowed reductions. Use a separate unmeasured
 run for timing and a diagnostic run with `DEBUG_JIT=1` for selection evidence.
 See the [Phase II record](audits/native-runtime-phase-2.md).
+
+Unflagged measurement runs retain VM counters in the native-default trial.
+Request `--auto-jit` explicitly for tier counters. Use separate uninstrumented
+timings and DEBUG_JIT traces for private reductions and guarded entries.

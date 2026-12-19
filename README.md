@@ -13,6 +13,10 @@ Development builds offer experimental `kujo run --auto-jit` for hot loops and
 functions. See the [runtime engineering record](docs/audits/native-runtime-performance-2026-12-18.md)
 for eligibility, verification and benchmark limits.
 
+The [Phase III trial](docs/audits/native-runtime-phase-3.md) enables automatic
+tiering for ordinary trusted runs in builds made with `--features native-default`.
+Use `kujo run --vm` to disable Cranelift in these development builds.
+
 ## Install
 
 On macOS or Linux, the Kujo installer sets up the current runtime and the core

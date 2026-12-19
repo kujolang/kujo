@@ -6,6 +6,9 @@ repeatable commands in this repository.
 
 ## Runtime Posture
 
+For development builds, see [Phase III](audits/native-runtime-phase-3.md)
+for the automatic tiering trial, explicit VM control and paired comparisons.
+
 Kujo is VM-first for normal execution:
 
 ```bash

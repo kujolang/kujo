@@ -358,6 +358,11 @@ For high-risk or shared environments, apply host/container controls in addition 
 
 ## 8. VM/JIT Unsafe Boundary Policy
 
+The development native-default feature leaves restricted runs on the VM
+unless the caller explicitly selects a native mode. The private reductions
+accept no host effects and reject task cancellation contexts. They can only
+publish a checked integer after complete validation of the consumed input.
+
 Kujo's JIT/VM internals still require `unsafe` for FFI pointer boundaries and generated function-pointer execution. For v1 hardening work, the policy is:
 
 - concentrate function-pointer `unsafe` invocation behind shared wrapper helpers

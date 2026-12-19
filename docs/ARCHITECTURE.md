@@ -275,3 +275,8 @@ See the [engineering record](audits/native-runtime-performance-2026-12-18.md).
 [Phase II](audits/native-runtime-phase-2.md) adds private integer call and
 collection variants. The VM can also evaluate proven array reductions using
 borrowed rows before selecting a JIT tier. Both paths retain generic retry.
+
+[Phase III](audits/native-runtime-phase-3.md) adds checked typed reductions,
+streaming scalar records and literal propagation across inlined arguments.
+The VM can predict a large counted loop from its bound at call entry.
+This hint changes compilation timing only.
