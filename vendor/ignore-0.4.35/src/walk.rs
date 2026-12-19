@@ -824,6 +824,8 @@ impl WalkBuilder {
             #[cfg(target_os = "linux")]
             leaf_type_mask: u16::MAX,
             #[cfg(target_os = "linux")]
+            skip_directory_output: false,
+            #[cfg(target_os = "linux")]
             leaf_parts: false,
             #[cfg(target_os = "linux")]
             batch_workers: false,
@@ -1679,6 +1681,8 @@ pub struct WalkParallel {
     #[cfg(target_os = "linux")]
     leaf_type_mask: u16,
     #[cfg(target_os = "linux")]
+    skip_directory_output: bool,
+    #[cfg(target_os = "linux")]
     leaf_parts: bool,
     #[cfg(target_os = "linux")]
     batch_workers: bool,
@@ -1732,6 +1736,13 @@ impl WalkParallel {
             .into_iter()
             .map(linux_leaf_type_bit)
             .fold(0, |mask, bit| mask | bit);
+    }
+
+    /// A terminal consumer that cannot emit directories may opt out of
+    /// directory callbacks. Traversal, rule loading and errors are unchanged.
+    #[cfg(target_os = "linux")]
+    pub fn linux_skip_directory_output(&mut self) {
+        self.skip_directory_output = true;
     }
 
     /// Allow a leaf visitor to consume the directory prefix and name as slices.
@@ -1851,6 +1862,8 @@ impl WalkParallel {
             leaf_filter: self.leaf_filter.clone(),
             #[cfg(target_os = "linux")]
             leaf_type_mask: self.leaf_type_mask,
+            #[cfg(target_os = "linux")]
+            skip_directory_output: self.skip_directory_output,
             #[cfg(target_os = "linux")]
             leaf_parts: self.leaf_parts,
             streaming: self.streaming,
@@ -2284,6 +2297,8 @@ struct Worker<'s> {
     #[cfg(target_os = "linux")]
     leaf_type_mask: u16,
     #[cfg(target_os = "linux")]
+    skip_directory_output: bool,
+    #[cfg(target_os = "linux")]
     leaf_parts: bool,
     streaming: bool,
 }
@@ -2680,7 +2695,7 @@ impl<'s> Worker<'s> {
         // scratch allocation to the child path pool. Owning visitors still
         // require a separate prefix before the entry leaves this worker.
         use std::os::unix::ffi::OsStringExt;
-        let borrowed = if should_visit {
+        let borrowed = if should_visit && !self.skip_directory_output {
             self.visitor.visit_borrowed_linux_directory(&work.dent)
         } else {
             Some(WalkState::Continue)
@@ -2812,6 +2827,8 @@ impl<'s> Worker<'s> {
         basename: &std::ffi::CStr,
         ty: rustix::fs::FileType,
         ino: u64,
+        skip_directory_output: bool,
+        #[cfg(target_os = "linux")]
         leaf_parts: bool,
         hidden_only: Option<bool>,
         leaf_rules: Option<&LinuxLeafRules<'_>>,
@@ -3431,6 +3448,8 @@ mod tests {
                 leaf_filter: None,
                 #[cfg(target_os = "linux")]
                 leaf_type_mask: u16::MAX,
+                #[cfg(target_os = "linux")]
+                skip_directory_output: false,
                 #[cfg(target_os = "linux")]
                 leaf_parts: false,
                 streaming: false,

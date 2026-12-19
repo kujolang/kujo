@@ -3104,3 +3104,15 @@ per steal. Publish transferred work to newly parked peers, and keep
 the locked queue recheck before sleeping or declaring completion.
 Stress exact membership on skewed trees. Isolate from directory prefix
 ownership by using 34a3f06f for both the walker base and paired control.
+
+### Directory output eligibility v1
+
+Borrowed prefixes were ahead of the paired control in 106/160 cold
+cases. Active batch transfers were ahead in 75/160 and increased
+futex calls in both generated default traces at eight workers. Restore
+locked steals. For CLI queries that exclude directories, avoid the
+directory output callback after opening the listing and loading rules.
+Never suppress descent, errors or structured visitor callbacks. Leave
+followed links on the ordinary route. Test directory, file and mixed
+types with depth limits, nested ignore rules and one or eight workers.
+Qualify with borrowed prefixes against the same 34a3f06f control.

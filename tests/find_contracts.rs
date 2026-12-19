@@ -1632,3 +1632,34 @@ fn streaming_batch_steals_preserve_each_path_on_skewed_trees() {
         assert_eq!(paths, expected);
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn file_only_output_still_descends_and_reports_selected_directories() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::create_dir_all(root.join("outer/inner")).unwrap();
+    fs::write(root.join("outer/.ignore"), "omit\n").unwrap();
+    for file in ["keep", "omit"] {
+        fs::write(root.join("outer/inner").join(file), []).unwrap();
+    }
+    for jobs in ["1", "8"] {
+        for (flags, expected) in [
+            (vec!["-t", "f"], vec!["./outer/inner/keep"]),
+            (vec!["-t", "d"], vec!["./outer/", "./outer/inner/"]),
+            (vec!["-t", "d", "-t", "f"], vec!["./outer/", "./outer/inner/", "./outer/inner/keep"]),
+            (vec!["-t", "f", "-d", "1"], vec![]),
+        ] {
+            let out = invoke(
+                env!("CARGO_BIN_EXE_kujo"),
+                root,
+                &[&["-j", jobs, "-0"][..], &flags].concat(),
+            );
+            assert!(out.status.success(), "{:?}", out.stderr);
+            let text = String::from_utf8(out.stdout).unwrap();
+            let mut paths = text.split_terminator('\0').collect::<Vec<_>>();
+            paths.sort_unstable();
+            assert_eq!(paths, expected);
+        }
+    }
+}

@@ -1309,6 +1309,11 @@ where
     let walk = {
         let mut walk = walk;
         walk.linux_serial_frontier(max_depth);
+        // Only the CLI can omit these callbacks: structured visitors also
+        // use them for budgets, cancellation and directory diagnostics.
+        if !filter.options.follow && !filter.accepts_kind(Kind::Directory) {
+            walk.linux_skip_directory_output();
+        }
         if _plain_paths
             && filter.cwd.is_none()
             && !filter.options.empty

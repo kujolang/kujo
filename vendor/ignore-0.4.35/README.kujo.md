@@ -49,3 +49,5 @@ path matcher. The offsets live only for the current listing.
 Linux streaming visitors can borrow a directory synchronously. On
 acceptance its path allocation becomes the worker's listing prefix.
 Declining the borrow preserves the existing owned visitor callback.
+A terminal visitor can also decline all directory output while keeping
+descent, ignore loading and traversal error callbacks active.
