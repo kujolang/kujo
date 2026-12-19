@@ -91,6 +91,7 @@ default-features = false
 version = "1.0.6"
 
 [dependencies.walkdir]
+path = "../walkdir-2.5.0"
 version = "2.4.0"
 
 [dev-dependencies.bstr]
