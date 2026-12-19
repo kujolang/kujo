@@ -417,7 +417,7 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `search_walk` | `search_walk(roots, options, visitor)` | exact 3 | statistics dictionary | Invalid paths or options, visitor error, or budget. | `filesystem-read` | `search_walk(["."], {}, visit)` |
 | `find_open` | `find_open(roots, options)` | exact 2 | cursor or diagnostic | Invalid discovery options or roots. | `filesystem-read` | `find_open(["."], {})` |
 | `find_next` | `find_next(cursor)` | exact 1 | entry, diagnostic, or null | Traversal, cancellation, or budget diagnostics. | `filesystem-read` | `find_next(cursor)` |
-| `find_close` | `find_close(cursor)` | exact 1 | null | Invalid cursor. | None | `find_close(cursor)` |
+| `find_close` | `find_close(cursor)` | exact 1 | null | Invalid cursor. | `none` | `find_close(cursor)` |
 | `find_visit` | `find_visit(roots, options, callback)` | exact 3 | statistics or diagnostic | A visitor may propagate an error. | `filesystem-read` | `find_visit(["."], {}, callback)` |
 | `find_collect` | `find_collect(roots, options, limit)` | exact 3 | events and truncation, or diagnostic | Count limit must be 1–10,000. | `filesystem-read` | `find_collect(["."], {}, 100)` |
 | `regex_count` | `regex_count(text, pattern)` | exact 2 | integer | Invalid pattern or non-string arguments raise errors. Counts non-overlapping matches without allocating matched strings. | `none` | `regex_count("a12 b34", "[0-9]+")` |

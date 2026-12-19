@@ -65,7 +65,9 @@ if closed {
 if file_exists("test_archive.zip") {
     print("✓ Zip file created successfully")
     let size := file_size("test_archive.zip")
-    print("  Zip file size: ${size} bytes")
+    # The supported DEFLATE backends encode this fixture in 175 or 177 bytes.
+    assert_equal(size == 175 || size == 177, true)
+    print("  ✓ Zip file size matches a supported encoder")
 } else {
     print("✗ Zip file not found")
 }
@@ -76,7 +78,8 @@ print("Extracted files: ${len(extracted)}")
 for file in extracted {
     print("  - ${file}")
     if file_exists(file) {
-        print("    ✓ File exists")
+        assert_equal(read_file(file), read_file(test_file))
+        print("    ✓ File content matches")
     }
 }
 

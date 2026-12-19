@@ -175,8 +175,8 @@ fn unsafe_inventory_enforces_current_executable_budget() {
     // environment access. The arithmetic test invokes one live compiled function.
     // Preserve exact total and module counts so new FFI requires explicit review.
     assert_eq!(
-        executable_count, 307,
-        "executable unsafe budget changed: expected 307, got {executable_count}"
+        executable_count, 314,
+        "executable unsafe budget changed: expected 314, got {executable_count}"
     );
 
     let csv = fs::read_to_string(&output_csv).expect("unsafe inventory csv should exist");
@@ -212,6 +212,8 @@ fn unsafe_inventory_enforces_current_executable_budget() {
         .count();
     assert_eq!(confined_write_count, 6, "review any new confined-write FFI site");
     for (path, expected) in [
+        // Embedded Linux runtime entry, page handling and dynamic loader diagnostics.
+        ("src/runtime_image.rs", 7),
         ("src/runtime_limits.rs", 1),
         ("src/interpreter/native_functions/media.rs", 10),
         ("src/interpreter/native_functions/pdf/bridge.rs", 9),
