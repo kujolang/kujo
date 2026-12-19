@@ -97,6 +97,16 @@ impl Plan {
 
     #[inline]
     pub fn run(&self, row: &Row<'_>) -> Option<i64> {
+        // Short sums and weighted sums avoid the operator loop. Keep
+        // the precise operand order, including each overflow boundary.
+        match &self.rest[..self.len] {
+            [(Binary::Add, left)] => return left.read(row)?.checked_add(self.first.read(row)?),
+            [(Binary::Add, a), (Binary::Mul, b), (Binary::Add, c)] => {
+                let offset = c.read(row)?.checked_add(self.first.read(row)?)?;
+                return a.read(row)?.checked_add(b.read(row)?.checked_mul(offset)?);
+            }
+            _ => {}
+        }
         let mut n = self.first.read(row)?;
         for &(op, lhs) in self.rest[..self.len].iter().rev() {
             n = op.apply(lhs.read(row)?, n)?;
@@ -116,6 +126,13 @@ mod tests {
             seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
             let key = Value::Int(seed as i64);
             let row = super::Row { key: &key, index: i, acc: !i, cell: seed as i64 };
+            for rhs in [i64::MAX, i64::MIN, 0, 7, -2] {
+                let weighted = [Acc, Cell, Index, Number(rhs), Plus, Times, Plus];
+                assert_eq!(
+                    Plan::lower(&weighted).unwrap().run(&row),
+                    super::super::eval(&weighted, &key, &[], row.acc, i, row.cell)
+                );
+            }
             for op in [Plus, Minus, Times, Remainder] {
                 for rhs in [0, -1, 1, i64::MIN, i64::MAX, seed as i64] {
                     let terms = [Acc, Cell, Term::Row, Number(rhs), op, Minus, Plus];
