@@ -5,9 +5,9 @@ Command: grep -RInE --include='*.rs' --exclude-dir=target --exclude='unsafe_inve
 
 ## Summary
 
-- Total matches: 313
-- Executable matches: 283
-- Non-executable matches: 30
+- Total matches: 334
+- Executable matches: 303
+- Non-executable matches: 31
 - Unknown classifications: 0
 
 ## Rows
@@ -23,14 +23,34 @@ Command: grep -RInE --include='*.rs' --exclude-dir=target --exclude='unsafe_inve
 | src/interpreter/native_functions/confined_write_windows.rs | 134 | executable | src_executable_other |     let result = unsafe { |
 | src/interpreter/native_functions/confined_write_windows.rs | 153 | executable | src_executable_other |     status_result(unsafe { |
 | src/interpreter/native_functions/crypto.rs | 2370 | non_executable | src_comment_or_string |         fs::write(&invalid_path, b""unsafe \r\n"").unwrap(); |
-| src/interpreter/native_functions/filesystem.rs | 3073 | executable | src_executable_other |         assert_eq!(unsafe { libc::mkfifo(fifo_c.as_ptr(), 0o600) }, 0); |
-| src/interpreter/native_functions/io.rs | 759 | non_executable | src_comment_or_string |                                     ""Refusing unsafe private spool directory '{}' (must be a directory without group/other write permission)"", |
-| src/interpreter/native_functions/io.rs | 1573 | non_executable | src_comment_or_string |             matches!(refused, Value::Error(message) if message.contains(""unsafe private spool directory"")) |
-| src/interpreter/native_functions/pdf.rs | 658 | non_executable | src_comment_or_string |                         ""unsupported or unsafe pdf HTML attribute '{key}' on '{name}'"" |
-| src/interpreter/native_functions/pdf.rs | 1098 | non_executable | src_comment_or_string |             ""<p onclick=\""steal()\"">unsafe</p>"", |
-| src/interpreter/native_functions/pdf.rs | 1099 | non_executable | src_comment_or_string |             ""<p style=\""background:url(https://attacker.test/x)\"">unsafe</p>"", |
-| src/interpreter/native_functions/pdf.rs | 1102 | non_executable | src_comment_or_string |             let error = render_html(html).expect_err(""unsafe HTML must fail closed""); |
-| src/interpreter/native_functions/pdf.rs | 1105 | non_executable | src_comment_or_string |                     \|\| error.contains(""unsafe"") |
+| src/interpreter/native_functions/filesystem.rs | 3081 | executable | src_executable_other |         assert_eq!(unsafe { libc::mkfifo(fifo_c.as_ptr(), 0o600) }, 0); |
+| src/interpreter/native_functions/io.rs | 765 | non_executable | src_comment_or_string |                                     ""Refusing unsafe private spool directory '{}' (must be a directory without group/other write permission)"", |
+| src/interpreter/native_functions/io.rs | 1579 | non_executable | src_comment_or_string |             matches!(refused, Value::Error(message) if message.contains(""unsafe private spool directory"")) |
+| src/interpreter/native_functions/media.rs | 32 | executable | src_executable_other | type ErrorSink = unsafe extern ""C"" fn(*mut c_void, *const u8, usize); |
+| src/interpreter/native_functions/media.rs | 35 | executable | src_executable_other |     unsafe extern ""C"" fn(*mut c_void, Op, *const u8, usize, *mut c_void, ErrorSink) -> Response; |
+| src/interpreter/native_functions/media.rs | 55 | executable | src_executable_other | unsafe extern ""C"" fn kujo_image_v1( |
+| src/interpreter/native_functions/media.rs | 66 | executable | src_executable_other |         let path = std::str::from_utf8(unsafe { std::slice::from_raw_parts(path, len) }) |
+| src/interpreter/native_functions/media.rs | 77 | executable | src_executable_other |             drop(unsafe { Box::from_raw(ptr) }); |
+| src/interpreter/native_functions/media.rs | 81 | executable | src_executable_other |         let img = unsafe { &mut *ptr }; |
+| src/interpreter/native_functions/media.rs | 115 | executable | src_executable_other |         unsafe { fail(ctx, message.as_ptr(), message.len()) }; |
+| src/interpreter/native_functions/media.rs | 134 | non_executable | src_comment_or_string |     unsafe impl Send for Image {} |
+| src/interpreter/native_functions/media.rs | 136 | executable | src_executable_other |     unsafe extern ""C"" fn fail(ctx: *mut c_void, bytes: *const u8, len: usize) { |
+| src/interpreter/native_functions/media.rs | 139 | executable | src_executable_other |         unsafe { |
+| src/interpreter/native_functions/media.rs | 149 | executable | src_executable_other |         let response = unsafe { |
+| src/interpreter/native_functions/pdf.rs | 682 | non_executable | src_comment_or_string |                         ""unsupported or unsafe pdf HTML attribute '{key}' on '{name}'"" |
+| src/interpreter/native_functions/pdf.rs | 1128 | non_executable | src_comment_or_string |             ""<p onclick=\""steal()\"">unsafe</p>"", |
+| src/interpreter/native_functions/pdf.rs | 1129 | non_executable | src_comment_or_string |             ""<p style=\""background:url(https://attacker.test/x)\"">unsafe</p>"", |
+| src/interpreter/native_functions/pdf.rs | 1132 | non_executable | src_comment_or_string |             let error = render_html(html).expect_err(""unsafe HTML must fail closed""); |
+| src/interpreter/native_functions/pdf.rs | 1135 | non_executable | src_comment_or_string |                     \|\| error.contains(""unsafe"") |
+| src/interpreter/native_functions/pdf/bridge.rs | 9 | executable | src_executable_other | type Reply = unsafe extern ""C"" fn(*mut c_void, *const u8, usize, usize, usize); |
+| src/interpreter/native_functions/pdf/bridge.rs | 11 | executable | src_executable_other | type Entry = unsafe extern ""C"" fn(*const u8, usize, *const u8, usize, *mut c_void, Reply); |
+| src/interpreter/native_functions/pdf/bridge.rs | 50 | executable | src_executable_other | unsafe extern ""C"" fn kujo_pdf_v1( |
+| src/interpreter/native_functions/pdf/bridge.rs | 60 | executable | src_executable_other |         unsafe { |
+| src/interpreter/native_functions/pdf/bridge.rs | 70 | executable | src_executable_other |     unsafe { reply(ctx, bytes.as_ptr(), bytes.len(), pages, warnings) } |
+| src/interpreter/native_functions/pdf/bridge.rs | 107 | executable | src_executable_other |         unsafe { |
+| src/interpreter/native_functions/pdf/bridge.rs | 128 | executable | src_executable_other |     unsafe extern ""C"" fn receive( |
+| src/interpreter/native_functions/pdf/bridge.rs | 137 | executable | src_executable_other |         unsafe { |
+| src/interpreter/native_functions/pdf/bridge.rs | 147 | executable | src_executable_other |         unsafe { |
 | src/interpreter/native_functions/platform.rs | 54 | executable | src_executable_other |                     let uid = unsafe { libc::geteuid() }; |
 | src/interpreter/native_functions/platform.rs | 73 | executable | src_executable_other |                     let uid = unsafe { libc::geteuid() }; |
 | src/interpreter/native_functions/process_job_windows.rs | 33 | executable | src_executable_other |         let raw = unsafe { CreateJobObjectW(ptr::null(), ptr::null()) }; |
@@ -207,11 +227,12 @@ Command: grep -RInE --include='*.rs' --exclude-dir=target --exclude='unsafe_inve
 | src/jit.rs | 16296 | executable | jit_executable |         assert_eq!(unsafe { jit_load_variable(&mut context, hash as i64, 0) }, 9); |
 | src/jit.rs | 16315 | executable | jit_executable |         unsafe { |
 | src/jit.rs | 17441 | executable | jit_executable |         unsafe { |
-| src/module.rs | 1063 | non_executable | src_comment_or_string |             ""expected unsafe traversal error, got: {}"", |
+| src/module.rs | 1098 | non_executable | src_comment_or_string |             ""expected unsafe traversal error, got: {}"", |
 | src/process_lifetime.rs | 29 | executable | src_executable_other |     let job = unsafe { CreateJobObjectW(ptr::null(), ptr::null()) }; |
 | src/process_lifetime.rs | 37 | executable | src_executable_other |     let configured = unsafe { |
 | src/process_lifetime.rs | 47 | executable | src_executable_other |     if configured == 0 \|\| unsafe { AssignProcessToJobObject(job, GetCurrentProcess()) } == 0 { |
 | src/process_lifetime.rs | 51 | executable | src_executable_other |         unsafe { CloseHandle(job) }; |
+| src/runtime_limits.rs | 71 | executable | src_executable_other |     Some(unsafe { String::from_utf8_unchecked(bytes) }) |
 | src/search/command.rs | 1066 | executable | src_executable_other |         let kind = unsafe { GetFileType(stdin.as_raw_handle()) }; |
 | src/search/command.rs | 2241 | executable | src_executable_other |                 unsafe { bytes.set_len(end) }; |
 | src/search/command.rs | 2258 | executable | src_executable_other |     unsafe { |
@@ -225,25 +246,25 @@ Command: grep -RInE --include='*.rs' --exclude-dir=target --exclude='unsafe_inve
 | src/upgrade.rs | 504 | non_executable | src_comment_or_string |         return Err(""unsafe upgrade lock path"".into()); |
 | src/upgrade/tests.rs | 317 | executable | src_executable_other |     if unsafe { libc::geteuid() } != 0 { |
 | src/upgrade/tests.rs | 499 | non_executable | src_comment_or_string |     archive.extend(tar_bytes(&[(""../unsafe"", b""evil"", b'0')])); |
-| src/vm.rs | 428 | executable | vm_executable |             unsafe { compiler.free_vm_owned_memory() }; |
-| src/vm.rs | 8759 | executable | vm_executable |     pub(crate) unsafe fn take_native_arguments(vm: *mut Self, count: usize) -> Vec<Value> { |
-| src/vm.rs | 8764 | executable | vm_executable |         let pool = unsafe { &mut *std::ptr::addr_of_mut!((*vm).native_argument_pool) }; |
-| src/vm.rs | 8792 | executable | vm_executable |     pub(crate) unsafe fn take_native_path_depth_cache( |
-| src/vm.rs | 8799 | executable | vm_executable |         unsafe { std::mem::take(&mut *std::ptr::addr_of_mut!((*vm).path_depth_valid)) } |
-| src/vm.rs | 8807 | executable | vm_executable |     pub(crate) unsafe fn restore_native_path_depth_cache( |
-| src/vm.rs | 8815 | executable | vm_executable |         unsafe { *std::ptr::addr_of_mut!((*vm).path_depth_valid) = cache }; |
-| src/vm.rs | 10467 | executable | vm_executable |                 assert_eq!(unsafe { jit_enter_function(&mut ctx) }, 0); |
-| src/vm.rs | 10487 | executable | vm_executable |                 unsafe { |
-| src/vm.rs | 10512 | executable | vm_executable |                 unsafe { jit_leave_function(&mut ctx) }; |
-| src/vm.rs | 10573 | executable | vm_executable |             let result = unsafe { |
-| src/vm.rs | 11390 | executable | vm_executable |         let first = unsafe { VM::take_native_arguments(&mut vm, 3) }; |
-| src/vm.rs | 11393 | executable | vm_executable |         let second = unsafe { VM::take_native_arguments(&mut vm, 3) }; |
-| src/vm.rs | 11397 | executable | vm_executable |         let mut reused = unsafe { VM::take_native_arguments(&mut vm, 3) }; |
-| src/vm.rs | 11422 | executable | vm_executable |         assert_eq!(unsafe { crate::jit::jit_call_function(&mut context, std::ptr::null(), 1) }, 0); |
-| src/vm.rs | 11436 | executable | vm_executable |             let mut args = unsafe { VM::take_native_arguments(&mut vm, 1) }; |
-| src/vm.rs | 13054 | executable | vm_executable |             unsafe extern ""C"" { |
-| src/vm.rs | 13074 | executable | vm_executable |             let status = unsafe { |
-| src/vm.rs | 13087 | executable | vm_executable |                 assert_eq!(unsafe { mach_port_deallocate(mach_task_self_, object) }, 0); |
+| src/vm.rs | 430 | executable | vm_executable |             unsafe { compiler.free_vm_owned_memory() }; |
+| src/vm.rs | 8949 | executable | vm_executable |     pub(crate) unsafe fn take_native_arguments(vm: *mut Self, count: usize) -> Vec<Value> { |
+| src/vm.rs | 8954 | executable | vm_executable |         let pool = unsafe { &mut *std::ptr::addr_of_mut!((*vm).native_argument_pool) }; |
+| src/vm.rs | 8982 | executable | vm_executable |     pub(crate) unsafe fn take_native_path_depth_cache( |
+| src/vm.rs | 8989 | executable | vm_executable |         unsafe { std::mem::take(&mut *std::ptr::addr_of_mut!((*vm).path_depth_valid)) } |
+| src/vm.rs | 8997 | executable | vm_executable |     pub(crate) unsafe fn restore_native_path_depth_cache( |
+| src/vm.rs | 9005 | executable | vm_executable |         unsafe { *std::ptr::addr_of_mut!((*vm).path_depth_valid) = cache }; |
+| src/vm.rs | 10673 | executable | vm_executable |                 assert_eq!(unsafe { jit_enter_function(&mut ctx) }, 0); |
+| src/vm.rs | 10693 | executable | vm_executable |                 unsafe { |
+| src/vm.rs | 10718 | executable | vm_executable |                 unsafe { jit_leave_function(&mut ctx) }; |
+| src/vm.rs | 10779 | executable | vm_executable |             let result = unsafe { |
+| src/vm.rs | 11655 | executable | vm_executable |         let first = unsafe { VM::take_native_arguments(&mut vm, 3) }; |
+| src/vm.rs | 11658 | executable | vm_executable |         let second = unsafe { VM::take_native_arguments(&mut vm, 3) }; |
+| src/vm.rs | 11662 | executable | vm_executable |         let mut reused = unsafe { VM::take_native_arguments(&mut vm, 3) }; |
+| src/vm.rs | 11687 | executable | vm_executable |         assert_eq!(unsafe { crate::jit::jit_call_function(&mut context, std::ptr::null(), 1) }, 0); |
+| src/vm.rs | 11701 | executable | vm_executable |             let mut args = unsafe { VM::take_native_arguments(&mut vm, 1) }; |
+| src/vm.rs | 13319 | executable | vm_executable |             unsafe extern ""C"" { |
+| src/vm.rs | 13339 | executable | vm_executable |             let status = unsafe { |
+| src/vm.rs | 13352 | executable | vm_executable |                 assert_eq!(unsafe { mach_port_deallocate(mach_task_self_, object) }, 0); |
 | tests/benchmark_publication_policy_contract.rs | 58 | non_executable | test_comment_or_string |             ""retired launch-unsafe artifact should stay removed: {path}"" |
 | tests/bytecode_call_profile.rs | 40 | non_executable | test_comment_or_string | unsafe impl GlobalAlloc for CountingAllocator { |
 | tests/bytecode_call_profile.rs | 41 | executable | test_executable |     unsafe fn alloc(&self, layout: Layout) -> *mut u8 { |

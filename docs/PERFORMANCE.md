@@ -21,7 +21,7 @@ The build script opts into a reduced native library. Each invocation reads,
 parses and compiles the source and runs it in a fresh VM. The runner does
 not cache scripts or results. Its only execution command is `run FILE [-- ARGS...]`.
 Use the regular CLI for database, network, HTTP server, media, PDF, JIT,
-archive, compression, platform, crypto, token, web or XML functionality.
+archive, compression, platform, crypto, token, native search, web or XML functionality.
 
 **Only run trusted code.** File access, imports and system operations remain
 available. The runner rejects `--untrusted` and provides no sandbox. Treat
