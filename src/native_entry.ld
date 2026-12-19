@@ -31,6 +31,9 @@ SECTIONS {
     *(.text.*from_ascii_radix* .text.*PartialEq2eq*)
     *(.text.*DoubleEndedIterator* .text.*6lexopt* .text.*lexopt..* .text.*9once_lock*)
     *(.text.*4find3cli* .text.*4find6Filter* .text.*4find9visit_cli* .text.*4find15prepare_ambient*)
+    /* Keep filename tests beside Filter::compile. Otherwise each can
+       fault a separate text region beyond the embedded runtime. */
+    *(.text.*4find15ascii_extension* .text.*4find7Pattern7matches* .text.*4bstr4utf811decode_last*)
     *(.text.*4find8validate* .text.*CliVisitor* .text.*drop_in_place*..find..* .text.*WalkOptions*)
     *(.text.*6search4walk16prepare_walk_for* .text.*6rustix4path* .text.*WalkDiagnostic*)
     *(.text.*6ignore4walk* .text.*6ignore3dir* .text.*drop_in_place*ignore..*)

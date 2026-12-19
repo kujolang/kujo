@@ -3176,3 +3176,13 @@ inspect the literal scalars directly. Preserve parsing for metacharacters,
 escapes and named captures. Verify Unicode and byte matching and compare
 against aa6c9e1d. Add an untimed anchored Makefile page trace after
 benchmarking to measure the parser footprint with an independent query.
+
+### File matcher locality v1
+
+Run 50449520679 tracked a distinct 32-page cached range at 0x2ebf000
+for integrated regex and 0x2d6000 standalone. The integrated linker map
+put Pattern::matches at virtual address 0x2ec17d0 in that first region
+and ascii_extension at 0x2ec11e0. Group both and the reverse UTF-8
+decoder with the CLI filter code. Verify actual residency with an added
+untimed extension trace, retain segment permission checks, and qualify
+the combined changes against the same aa6c9e1d control.
