@@ -180,3 +180,12 @@ were 31.02 vs 32.47 ms for V and 27.71 vs 27.20 ms for VI. The original
 slowdown did not recur. Each batch drops one warmup, retains 15 rounds
 and uses KUJO_REPLAY_BENCH_VM=1. This local result does not certify
 production application latency on the five release targets.
+
+## Frontend diagnostics
+
+[31 alternating VM pairs](engineering/frontend.json) ran the portable
+probe with the collector enabled. Local median source read and parse
+took 745 → 723 µs, bytecode generation 596 → 622 µs and VM setup
+246 → 253 µs. All 62 checksums matched. No JIT compilation was recorded.
+These small, mixed changes do not support a compilation speedup claim.
+They exclude process launch and do not measure executable compilation.

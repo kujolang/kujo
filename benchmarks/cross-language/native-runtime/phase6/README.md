@@ -90,3 +90,11 @@ The paired intervals use sorted round ratios with one-based ranks 14 and
 are distribution-free median intervals with nominal coverage of about
 96% and 98.8% under independent continuous observations. Scheduling,
 ties and correlated load can affect coverage on shared hosts.
+
+Run the optional frontend diagnostic separately from process timing.
+It needs a new scratch directory for the 62 measurement files.
+
+```sh
+scratch=$(mktemp -d)
+"$control" run --vm --scheduler-no-timeout "$p/phase6/frontend.kujo" "$control" "$candidate" "$scratch" >"$out/frontend.json"
+```
