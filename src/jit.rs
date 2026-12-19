@@ -6,6 +6,7 @@
 mod constant_division;
 mod integer_analysis;
 mod leaf_loop;
+mod local_collections;
 
 mod scalar_recursion;
 
@@ -10602,6 +10603,7 @@ impl JitCompiler {
         builder.symbol("jit_push_int", jit_push_int as *const u8);
         builder.symbol("jit_float_remainder", jit_float_remainder as *const u8);
         builder.symbol("jit_set_return_int", jit_set_return_int as *const u8);
+        builder.symbol("kujo_decimal_width", local_collections::decimal_width as *const u8);
         builder.symbol("jit_set_return_scalar", jit_set_return_scalar as *const u8);
         builder.symbol("jit_return_scalar_kind", jit_return_scalar_kind as *const u8);
         builder.symbol("jit_owned_truth", jit_owned_truth as *const u8);
@@ -12702,6 +12704,15 @@ impl JitCompiler {
                             eprintln!("JIT: integer specialization skipped for {name}: {reason}");
                         }
                     }
+                }
+            }
+        }
+
+        if !persist_return_locals && self.guarded_loops.len() < 64 {
+            if let Some((entry, builtins)) = local_collections::compile(&mut self.module, chunk) {
+                self.register_guarded_loop(chunk, entry, &builtins);
+                if std::env::var_os("DEBUG_JIT").is_some() {
+                    eprintln!("JIT: guarded local collections for {name}");
                 }
             }
         }

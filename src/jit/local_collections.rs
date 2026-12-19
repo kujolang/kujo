@@ -1,0 +1,442 @@
+//! Scalar replacement for closed, single-loop functions. All state is private
+//! until the terminal integer return. A failed guard can therefore restart the
+//! generic entry without replaying an effect or restoring a VM stack window.
+use super::*;
+use cranelift::prelude::Value as Reg;
+
+#[derive(Clone)]
+enum Item<'a> {
+    Int(Reg, Option<i64>),
+    // Selector and finite set of immutable UTF-8 alternatives. Selectors are
+    // always bounds checked at the original array access.
+    Text(Reg, Vec<&'a str>),
+    Parts(Reg, Vec<&'a str>, &'a str),
+    Strings(Vec<&'a str>),
+    Vector(StackSlot, usize),
+    Map(StackSlot, Vec<&'a str>),
+    JsonLength(Reg),
+    Predicate(Reg),
+}
+
+impl<'a> Item<'a> {
+    fn int(&self) -> Option<Reg> {
+        match self {
+            Self::Int(x, _) => Some(*x),
+            _ => None,
+        }
+    }
+    fn literal(&self) -> Option<&'a str> {
+        match self {
+            Self::Text(_, t) if t.len() == 1 => Some(t[0]),
+            _ => None,
+        }
+    }
+}
+
+// A compact JSON integer has one decimal digit for zero, no leading zeroes,
+// and an optional sign. unsigned_abs handles i64::MIN without overflow.
+pub(super) extern "C" fn decimal_width(x: i64) -> i64 {
+    i64::from(x.unsigned_abs().checked_ilog10().unwrap_or(0)) + 1 + i64::from(x < 0)
+}
+
+fn guard(b: &mut FunctionBuilder, failure: Block, bad: Reg) {
+    let ok = b.create_block();
+    b.ins().brif(bad, failure, &[], ok, &[]);
+    b.switch_to_block(ok);
+}
+
+fn choose(b: &mut FunctionBuilder, index: Reg, values: impl Iterator<Item = i64>) -> Option<Reg> {
+    let mut options = values.enumerate();
+    let mut result = b.ins().iconst(types::I64, options.next()?.1);
+    for (i, value) in options {
+        let matched = b.ins().icmp_imm(IntCC::Equal, index, i as i64);
+        let val = b.ins().iconst(types::I64, value);
+        result = b.ins().select(matched, val, result);
+    }
+    Some(result)
+}
+
+fn checked_index(b: &mut FunctionBuilder, failure: Block, index: Reg, len: usize) {
+    // A negative index also takes the generic path, including any language
+    // normalization and exact out-of-range diagnostics.
+    let bad = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, index, len as i64);
+    guard(b, failure, bad);
+}
+
+fn address(b: &mut FunctionBuilder, failure: Block, container: &Item, key: Item) -> Option<Reg> {
+    let (slot, i) = match container {
+        Item::Vector(slot, len) => {
+            let i = key.int()?;
+            checked_index(b, failure, i, *len);
+            (*slot, i)
+        }
+        Item::Map(slot, keys) => {
+            let Item::Text(index, domain) = key else { return None };
+            // Every possible key must exist. No insertion, aliases or resizing.
+            let indices = domain
+                .iter()
+                .map(|k| keys.iter().position(|s| s == k).map(|i| i as i64))
+                .collect::<Option<Vec<_>>>()?;
+            (*slot, choose(b, index, indices.into_iter())?)
+        }
+        _ => return None,
+    };
+    // i is strictly below the exact allocation length, either by unsigned
+    // comparison or by construction from a position in the unique key list.
+    let base = b.ins().stack_addr(types::I64, slot, 0);
+    let offset = b.ins().ishl_imm(i, 3);
+    Some(b.ins().iadd(base, offset))
+}
+
+fn emit<'a>(
+    b: &mut FunctionBuilder,
+    chunk: &'a BytecodeChunk,
+    width: FuncRef,
+    ret: FuncRef,
+) -> Option<Vec<&'static str>> {
+    use OpCode::*;
+    let code = &chunk.instructions;
+    let mut builtins = Vec::new();
+    let entry = b.create_block();
+    b.append_block_params_for_function_params(entry);
+    b.switch_to_block(entry);
+    let ctx = b.block_params(entry)[0];
+    let zero = b.ins().iconst(types::I64, 0);
+    let failure = b.create_block();
+    let head = b.create_block();
+    let exit = b.create_block();
+    let mut locals = vec![None; chunk.local_names.len()];
+    let mut stack: Vec<Item<'a>> = Vec::new();
+    let mut vars = Vec::new();
+    for i in 0..locals.len() {
+        let v = Variable::from_u32(i as u32);
+        b.declare_var(v, types::I64);
+        vars.push(v);
+    }
+    for (i, offset) in [
+        std::mem::offset_of!(VMContext, arg0),
+        std::mem::offset_of!(VMContext, arg1),
+        std::mem::offset_of!(VMContext, arg2),
+        std::mem::offset_of!(VMContext, arg3),
+    ]
+    .into_iter()
+    .take(chunk.params.len())
+    .enumerate()
+    {
+        let x = b.ins().load(types::I64, MemFlags::new(), ctx, offset as i32);
+        b.def_var(vars[i], x);
+        locals[i] = Some(Item::Int(x, None));
+    }
+    let (back, start) = code.iter().enumerate().find_map(|(i, op)| {
+        if let JumpBack(s) = op {
+            Some((i, *s))
+        } else {
+            None
+        }
+    })?;
+    if start >= back || !matches!(code.get(back + 1), Some(Pop)) {
+        return None;
+    }
+    let mut pc = 0;
+    let mut branched = false;
+    let mut preheader = None;
+    let mut useful = false;
+    let mut allocation = 0;
+    let mutable =
+        |i: usize| matches!(chunk.local_binding_kinds.get(i), Some(BytecodeBindingKind::Mutable));
+    while pc < code.len() {
+        if pc == start {
+            if !stack.is_empty() {
+                return None;
+            }
+            preheader = Some(locals.clone());
+            b.ins().jump(head, &[]);
+            b.switch_to_block(head);
+        }
+        match &code[pc] {
+            LoadConst(idx) => stack.push(match chunk.constants.get(*idx)? {
+                Constant::Int(x) => Item::Int(b.ins().iconst(types::I64, *x), Some(*x)),
+                Constant::String(s) if s.len() <= 1024 => Item::Text(zero, vec![s]),
+                _ => return None,
+            }),
+            LoadLocal(i) => {
+                let value = match locals.get(*i)?.as_ref()? {
+                    Item::Int(..) => Item::Int(b.use_var(vars[*i]), None),
+                    v @ (Item::Text(..) | Item::JsonLength(..)) => v.clone(),
+                    _ => return None, // no first-class container aliases
+                };
+                stack.push(value);
+            }
+            StoreLocal(i) | DefineLocal(i) => {
+                let binding = locals.get_mut(*i)?;
+                let v = stack.last()?;
+                if matches!(code[pc], StoreLocal(_)) {
+                    if !mutable(*i) || binding.as_ref()?.int().is_none() || v.int().is_none() {
+                        return None;
+                    }
+                } else if binding.is_some() {
+                    return None;
+                }
+                if let Some(x) = v.int() {
+                    b.def_var(vars[*i], x);
+                }
+                *binding = Some(v.clone());
+                if !matches!(code.get(pc + 1), Some(Pop)) {
+                    return None;
+                }
+            }
+            Pop => {
+                stack.pop()?;
+            }
+            Add | Sub | Mul => {
+                let y = stack.pop()?.int()?;
+                let x = stack.pop()?.int()?;
+                let (val, overflow) = match code[pc] {
+                    Add => b.ins().sadd_overflow(x, y),
+                    Sub => b.ins().ssub_overflow(x, y),
+                    _ => b.ins().smul_overflow(x, y),
+                };
+                guard(b, failure, overflow);
+                stack.push(Item::Int(val, None));
+            }
+            Mod | Div => {
+                let Item::Int(_, Some(d)) = stack.pop()? else { return None };
+                if d == 0 || d == -1 {
+                    return None;
+                }
+                let x = stack.pop()?.int()?;
+                let val = constant_division::lower(b, x, d, matches!(code[pc], Mod));
+                stack.push(Item::Int(val, None));
+            }
+            LessThan | LessEqual | GreaterThan | GreaterEqual => {
+                let y = stack.pop()?.int()?;
+                let x = stack.pop()?.int()?;
+                let cc = match code[pc] {
+                    LessThan => IntCC::SignedLessThan,
+                    LessEqual => IntCC::SignedLessThanOrEqual,
+                    GreaterThan => IntCC::SignedGreaterThan,
+                    _ => IntCC::SignedGreaterThanOrEqual,
+                };
+                stack.push(Item::Predicate(b.ins().icmp(cc, x, y)));
+            }
+            JumpIfFalse(end) if pc >= start && pc < back && *end == back + 1 && !branched => {
+                let Item::Predicate(cond) = stack.pop()? else { return None };
+                if !stack.is_empty() || !matches!(code.get(pc + 1), Some(Pop)) {
+                    return None;
+                }
+                branched = true;
+                let body = b.create_block();
+                b.ins().brif(cond, body, &[], exit, &[]);
+                b.switch_to_block(body);
+                pc += 1;
+            }
+            JumpBack(_) if pc == back && branched && stack.is_empty() => {
+                b.ins().jump(head, &[]);
+                b.switch_to_block(exit);
+                // A body-local value cannot escape a possibly empty loop.
+                locals = preheader.take()?;
+                pc += 1;
+            }
+            TryStringAppendAssign(..)
+                if stack.len() >= 2 && stack.iter().rev().take(2).all(|v| v.int().is_some()) => {}
+            MakeArray(_) | MakeDictWithKeys(_) => {
+                let n = match &code[pc] {
+                    MakeArray(n) => *n,
+                    MakeDictWithKeys(keys) => keys.len(),
+                    _ => return None,
+                };
+                if !(1..=32).contains(&n) {
+                    return None;
+                }
+                let values = stack.split_off(stack.len().checked_sub(n)?);
+                useful = true;
+                if matches!(code[pc], MakeArray(_))
+                    && matches!(code.get(pc+1),Some(LoadVar(s)) if s=="to_json")
+                    && matches!(code.get(pc + 2), Some(Call(1)))
+                {
+                    // Materialization is elided only if all consumers accept a
+                    // length-only string. Every other use rejects the function.
+                    builtins.push("to_json");
+                    let mut len = b.ins().iconst(types::I64, (n + 1) as i64);
+                    for v in values {
+                        let call = b.ins().call(width, &[v.int()?]);
+                        let digits = b.inst_results(call)[0];
+                        len = b.ins().iadd(len, digits);
+                    }
+                    stack.push(Item::JsonLength(len));
+                    pc += 2;
+                } else if matches!(code[pc], MakeArray(_)) && values[0].literal().is_some() {
+                    stack.push(Item::Strings(
+                        values.iter().map(Item::literal).collect::<Option<_>>()?,
+                    ));
+                } else {
+                    allocation += n;
+                    if allocation > 128 {
+                        return None;
+                    }
+                    let slot = b.create_sized_stack_slot(StackSlotData::new(
+                        StackSlotKind::ExplicitSlot,
+                        (n * 8) as u32,
+                        3,
+                    ));
+                    for (i, x) in values.iter().enumerate() {
+                        b.ins().stack_store(x.int()?, slot, (i * 8) as i32);
+                    }
+                    stack.push(if let MakeDictWithKeys(keys) = &code[pc] {
+                        let keys: Vec<&str> = keys.iter().map(|k| k.as_ref()).collect();
+                        if keys.iter().any(|k| k.len() > 1024)
+                            || keys.iter().collect::<HashSet<_>>().len() != n
+                        {
+                            return None;
+                        }
+                        Item::Map(slot, keys)
+                    } else {
+                        Item::Vector(slot, n)
+                    });
+                }
+            }
+            IndexGetInPlace(i) => {
+                let key = stack.pop()?;
+                let item = locals.get(*i)?.as_ref()?;
+                let v = match item {
+                    Item::Strings(strings) => {
+                        let index = key.int()?;
+                        checked_index(b, failure, index, strings.len());
+                        Item::Text(index, strings.clone())
+                    }
+                    Item::Parts(index, strings, delimiter) => {
+                        let Item::Int(_, Some(k)) = key else { return None };
+                        let k = usize::try_from(k).ok()?;
+                        Item::Text(
+                            *index,
+                            strings
+                                .iter()
+                                .map(|s| s.split(*delimiter).nth(k))
+                                .collect::<Option<_>>()?,
+                        )
+                    }
+                    _ => {
+                        let addr = address(b, failure, item, key)?;
+                        Item::Int(b.ins().load(types::I64, MemFlags::new(), addr, 0), None)
+                    }
+                };
+                stack.push(v);
+            }
+            IndexSetInPlace(i) if mutable(*i) && matches!(code.get(pc + 1), Some(Pop)) => {
+                let key = stack.pop()?;
+                let x = stack.pop()?.int()?;
+                let addr = address(b, failure, locals.get(*i)?.as_ref()?, key)?;
+                b.ins().store(MemFlags::new(), x, addr, 0);
+                pc += 1;
+            }
+            LoadVar(name) => {
+                let Some(Call(argc)) = code.get(pc + 1) else { return None };
+                match (name.as_str(), *argc) {
+                    ("len", 1) => {
+                        builtins.push("len");
+                        let len = match stack.pop()? {
+                            Item::Text(idx, strings) => {
+                                choose(b, idx, strings.iter().map(|s| s.chars().count() as i64))?
+                            }
+                            Item::JsonLength(len) => len,
+                            _ => return None,
+                        };
+                        stack.push(Item::Int(len, None));
+                    }
+                    ("contains", 2) | ("split", 2) => {
+                        let pattern = stack.pop()?.literal()?;
+                        let Item::Text(idx, strings) = stack.pop()? else { return None };
+                        if name == "split" {
+                            builtins.push("split");
+                            stack.push(Item::Parts(idx, strings, pattern));
+                        } else {
+                            builtins.push("contains");
+                            let hit = choose(
+                                b,
+                                idx,
+                                strings.iter().map(|s| i64::from(s.contains(pattern))),
+                            )?;
+                            stack.push(Item::Int(hit, None));
+                        }
+                    }
+                    _ => return None,
+                }
+                pc += 1;
+            }
+            Return
+                if pc > back
+                    && stack.len() == 1
+                    && useful
+                    && (pc + 1 == code.len() || matches!(&code[pc + 1..], [ReturnNone])) =>
+            {
+                let result = stack.pop()?.int()?;
+                b.ins().call(ret, &[ctx, result, zero]);
+                b.ins().return_(&[zero]);
+                b.switch_to_block(failure);
+                b.set_cold_block(failure);
+                let retry = b.ins().iconst(types::I64, -1);
+                b.ins().return_(&[retry]);
+                b.seal_all_blocks();
+                builtins.sort_unstable();
+                builtins.dedup();
+                if builtins.iter().any(|s| chunk.local_names.iter().any(|n| n == *s)) {
+                    return None;
+                }
+                return Some(builtins);
+            }
+            _ => return None,
+        }
+        pc += 1;
+    }
+    None
+}
+
+pub(super) fn compile(
+    module: &mut JITModule,
+    chunk: &BytecodeChunk,
+) -> Option<(CompiledFn, Vec<&'static str>)> {
+    if !(1..=4).contains(&chunk.params.len())
+        || chunk.is_generator
+        || chunk.is_async
+        || chunk.lexical_self.is_some()
+        || !chunk.upvalues.is_empty()
+        || !chunk.exception_handlers.is_empty()
+        || chunk.call_metadata().requires_closure_vm
+        || !chunk.call_metadata().has_loop
+        || chunk.local_names.len() > 64
+        || chunk.instructions.len() > 256
+        || !chunk.local_names.starts_with(&chunk.params)
+        || chunk.local_names.iter().collect::<HashSet<_>>().len() != chunk.local_names.len()
+        || !chunk
+            .instructions
+            .iter()
+            .any(|op| matches!(op, OpCode::MakeArray(_) | OpCode::MakeDictWithKeys(_)))
+    {
+        return None;
+    }
+    let mut sig = module.make_signature();
+    sig.params.push(AbiParam::new(types::I64));
+    sig.returns.push(AbiParam::new(types::I64));
+    let width = module.declare_function("kujo_decimal_width", Linkage::Import, &sig).ok()?;
+    let mut ret_sig = sig.clone();
+    ret_sig.params.extend([AbiParam::new(types::I64); 2]);
+    let ret = module.declare_function("jit_set_return_scalar", Linkage::Import, &ret_sig).ok()?;
+    let mut context = module.make_context();
+    context.func.signature = sig;
+    let mut fc = FunctionBuilderContext::new();
+    let mut b = FunctionBuilder::new(&mut context.func, &mut fc);
+    let width = module.declare_func_in_func(width, b.func);
+    let ret = module.declare_func_in_func(ret, b.func);
+    let guards = emit(&mut b, chunk, width, ret)?;
+    b.finalize();
+    let name = format!("kujo_collections_{}", chunk.code_identity());
+    let id = module.declare_function(&name, Linkage::Local, &context.func.signature).ok()?;
+    if let Ok(level) = std::env::var("DEBUG_JIT_IR") {
+        context.set_disasm(level == "asm");
+        eprintln!("JIT IR {name}:\n{}", context.func.display());
+    }
+    module.define_function(id, &mut context).ok()?;
+    print_machine_code(&context, &name);
+    module.finalize_definitions().ok()?;
+    Some((compiled_fn_from_code_ptr(module.get_finalized_function(id)), guards))
+}
