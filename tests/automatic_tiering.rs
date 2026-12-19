@@ -138,3 +138,33 @@ fn native_rollout_and_vm_override_have_distinct_entry_policies() {
         assert_eq!(run(&["--vm", other], false).status.code(), Some(2));
     }
 }
+
+#[test]
+fn local_dictionary_setup_can_precede_a_large_predicted_loop() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("dict.kujo");
+    std::fs::write(
+        &file,
+        r#"
+        func tally(n) {
+            mut counts := {"ok":1}
+            mut i := 0
+            while i < n { counts["ok"] += 2 i += 1 }
+            return counts["ok"]
+        }
+        print(tally(17000))
+    "#,
+    )
+    .unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_kujo"))
+        .args(["run", "--auto-jit"])
+        .arg(file)
+        .env("DEBUG_JIT", "1")
+        .env_remove("DISABLE_JIT")
+        .output()
+        .unwrap();
+    let log = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "{log}");
+    assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "34001");
+    assert!(log.contains("Function 'tally' hit threshold (1 calls)"), "{log}");
+}

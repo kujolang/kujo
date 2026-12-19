@@ -84,7 +84,7 @@ pub(super) fn large_loop(chunk: &super::BytecodeChunk, args: &[super::Value]) ->
                 }) && code[pc + 4..].contains(&JumpBack(pc));
             }
             LoadLocal(_) | LoadConst(_) | DefineLocal(_) | Pop | MakeArray(_) | MakeDict(_)
-            | ReleaseDeadLocal(_) => {}
+            | MakeDictWithKeys(_) | ReleaseDeadLocal(_) => {}
             _ => return false,
         }
     }
