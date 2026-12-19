@@ -25,7 +25,7 @@ fn recursive_literal_ranges_preserve_order_and_outside_values() {
             try {{ print(descend(0)) }} except e {{ print("depth") }}
         "#
         );
-        std::fs::write(&program, source).unwrap();
+        std::fs::write(&program, &source).unwrap();
         let run = |mode: &str| {
             Command::new(env!("CARGO_BIN_EXE_kujo"))
                 .args(["run", "--scheduler-no-timeout", mode])
