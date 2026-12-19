@@ -95,7 +95,14 @@ func evaluate(dir,platform,revision) {
     assert_equal(meta.harness,revision)
     assert_equal(meta.dirty,false)
     assert_equal(launch.sha256,[meta.sha256.base,meta.sha256.candidate])
-    assert_equal(record.sha256,[meta.sha256.base,meta.sha256.candidate,sha256_file("benchmarks/cross-language/native-runtime/phase6/records.kujo")])
+    # Reconstruct the checkout bytes for the hosted Windows runner.
+    let source := read_file("benchmarks/cross-language/native-runtime/phase6/records.kujo")
+    let lf := replace(source,"\r\n","\n")
+    mut expected := sha256(lf)
+    if platform=="windows-x86_64" && record.sha256[2]!=expected {
+        expected=sha256(replace(lf,"\n","\r\n"))
+    }
+    assert_equal(record.sha256,[meta.sha256.base,meta.sha256.candidate,expected])
     assert_equal([growth.baseline,growth.candidate,growth.timer],[meta.sha256.base,meta.sha256.candidate,meta.sha256.timer])
     assert_equal(growth.profile,data.config.build)
     assert_equal(growth.stages,[0,1,2,10,64,100,128,160,1160])
