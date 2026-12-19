@@ -113,3 +113,7 @@ Pass an optional non-negative integer remaining budget in milliseconds to db_poo
 ## Structured statement outcomes
 
 On PostgreSQL, pass the literal "diagnostics" as the fourth argument to db_execute or db_query after an explicit parameter array. Always check ok. Statement failures return a dictionary instead of throwing. Both outcomes carry ok, operation (query or execute), phase (complete, handle, driver or server), sqlstate (five-character server code or null), and value (normal success payload or null on failure). No driver message, query or bind is copied into failure fields. Success rows still contain application data. Capability and invalid argument failures remain errors. There is no retry or implicit rollback. Existing two- and three-argument calls are unchanged.
+
+## Local regression probes
+
+After building the release CLI, run `scripts/test-local-pg-pool.sh` as an unprivileged user with OpenSSL and PostgreSQL tools on PATH and loopback port 55483 available. Set KUJO_BIN to select another binary. The script provisions a temporary cluster, runs both engines and shuts it down. The budget probe deliberately holds one session while eight callers compete for one waiting slot. The diagnostics probe covers server failures, rollback, role denial, zero queue capacity, released handles and typed rows.
