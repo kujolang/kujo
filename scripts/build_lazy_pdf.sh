@@ -10,6 +10,12 @@ cargo rustc --locked --release --lib --no-default-features --features runtime-pd
     --crate-type cdylib -- --cfg kujo_pdf_image
 image="$(realpath "$CARGO_TARGET_DIR/release/libkujo.so")"
 exports="$(nm -D --defined-only "$image" | awk '$2 == "T" {print $3}')"
-[[ "$exports" == kujo_pdf_v1 ]] || { echo "Unexpected PDF image exports" >&2; exit 1; }
+# Native dependencies may publish their own C entrypoints. Check the Kujo
+# ABI and the absence of the VM callbacks explicitly.
+printf '%s\n' "$exports" | grep -E '^(kujo_|jit_)' || true
+[[ "$(grep -E '^(kujo_|jit_)' <<< "$exports")" == kujo_pdf_v1 ]] || {
+    echo "Missing PDF entry or unexpected runtime exports" >&2
+    exit 1
+}
 stat -c 'PDF image bytes %s' "$image"
 KUJO_PDF_IMAGE="$image" cargo rustc --locked --release --bin kujo -- --cfg kujo_lazy_pdf
