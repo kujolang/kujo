@@ -452,6 +452,7 @@ enum Registered {
     PairBytes(PairBytes),
     Progress(Progress),
     Finalizer(Finalizer),
+    Destructor(Finalizer),
     Filter4(Filter4),
 }
 impl Registered {
@@ -460,6 +461,7 @@ impl Registered {
             (Self::Visitor(a), Self::Visitor(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Notice(a), Self::Notice(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::PairBytes(a), Self::PairBytes(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::Destructor(a), Self::Destructor(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Finalizer(a), Self::Finalizer(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Progress(a), Self::Progress(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Filter4(a), Self::Filter4(b)) => std::ptr::fn_addr_eq(a, b),
@@ -529,6 +531,13 @@ fn call_visitor(id: i64, ctx: i64, items: &[Value]) -> Option<Option<i64>> {
                 )
             };
             return Some(Some(i64::from(status)));
+        }
+        Registered::Destructor(release) => {
+            let [Value::Int(data)] = items else { return None };
+            // A caller-owned pointer may coincide with a workspace key.
+            // Only a Finalizer event owns and removes that workspace.
+            unsafe { release(*data as usize as *mut _) };
+            return Some(None);
         }
         Registered::Finalizer(end) => {
             if !items.is_empty() {

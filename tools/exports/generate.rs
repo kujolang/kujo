@@ -137,9 +137,10 @@ macro_rules! export_state {
                     extra = format!("{arg},ctx{i}");
                     "Option<PairCallback>"
                 }
-                "visitor" | "notice" | "filter4" | "progress" | "pair_bytes" | "finalizer" => {
+                "visitor" | "notice" | "filter4" | "progress" | "pair_bytes" | "finalizer" | "destructor" => {
                     assert!(i > 0);
                     let (variant, native) = match ty {
+                        "destructor" => ("Destructor", "Option<Finalizer>"),
                         "finalizer" => ("Finalizer", "Option<Finalizer>"),
                         "notice" => ("Notice", "Option<Notice>"),
                         "pair_bytes" => ("PairBytes", "Option<PairBytes>"),

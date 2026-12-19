@@ -146,6 +146,21 @@ export func match_swatches(previous,key) {
 }
 export func match_swatches_resume(previous,key,result) { return [previous,result] }
 
+// @abi canvas_label -1 handle handle destructor
+export func canvas_label(previous,key,data,callback) {
+    return [[key,data,callback],0]
+}
+
+// @abi drop_label -1 dispatch handle
+export func drop_label(previous,key) {
+    if previous[0] != key || previous[2] == 0 { return [previous,-2] }
+    return [[key,0,0],[previous[2],key,[previous[1]]]]
+}
+export func drop_label_resume(previous,key) {
+    if previous[0] != key { return [previous,-3] }
+    return [previous,0]
+}
+
 // @abi brush_end -1 handle finalizer
 export func brush_end(previous,key,callback) { return [callback,0] }
 

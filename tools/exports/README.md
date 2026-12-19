@@ -181,6 +181,20 @@ The caller must respect the original size, serialize access and dispatch
 the finalizer exactly once. On return the bridge releases the allocation
 and every borrowed pointer expires. The canvas test covers these lifetimes.
 
+A nullable `destructor` accepts the same C signature, `void(void*)`, for
+an opaque caller-owned resource. Dispatch with
+`[state,[token,continuation,[pointer]]]`. The callback receives the pointer
+and the Kujo resume function receives the independent continuation handle.
+The host never reads the resource or releases workspace storage on this
+path. Keep the callback code live until the owner is forgotten. The Kujo
+program controls when to dispatch and must avoid releasing a pointer twice.
+
+The canvas test models a pointer that also names a live workspace. On
+ed345fd2, passing this pointer as a `finalizer` context called the function
+once and erased that workspace. A label attached to a canvas needs an
+independent lifetime. The test releases the label, checks that the same
+workspace is still reachable, then finalizes the canvas separately.
+
 ## Caller-owned buffers
 
 Retained slots cannot return two independent mutable copies or let callers
