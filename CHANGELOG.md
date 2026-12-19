@@ -6,6 +6,9 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Reuse Linux directory paths in Native Find and skip directory output
+  callbacks when the requested file types exclude directories.
+
 - Reduce repeated wildcard checks in Native Find and reuse prepared
   ignore rules for eligible Linux directories. See the [ordinary Linux
   comparisons](docs/find/evidence/ordinary-runtime/frontier2/README.md).

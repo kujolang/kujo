@@ -3116,3 +3116,11 @@ Never suppress descent, errors or structured visitor callbacks. Leave
 followed links on the ordinary route. Test directory, file and mixed
 types with depth limits, nested ignore rules and one or eight workers.
 Qualify with borrowed prefixes against the same 34a3f06f control.
+
+### Directory path qualification results
+
+[All three completed ordinary runs](evidence/ordinary-runtime/serial2/README.md)
+passed correctness and failed the speed gate. Keep synchronous directory
+borrowing and the CLI output eligibility check. Restore locked batch
+transfers. The final ordinary build won 149 integrated and 158 standalone
+comparisons, with 23 cold and six warm losses.
