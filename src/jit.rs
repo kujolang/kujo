@@ -5736,6 +5736,9 @@ struct BytecodeTranslator {
     /// Whole-function VM calls discard local maps after successful returns.
     /// Error/loop synchronization remains independent of this switch.
     persist_successful_return_locals: bool,
+    /// Enabled after whole-function parameters are initialized. Create the
+    /// shared exit only if the body actually emits a checked helper call.
+    body_failure: Option<std::cell::OnceCell<Block>>,
 
     // Phase 7 Step 12: Direct JIT Recursion support
     /// Whether this function is compiled with direct-arg signature
@@ -5864,6 +5867,7 @@ impl BytecodeTranslator {
             int_dict_set_ptr_dense_int_full_func: None,
             persist_locals_on_return: true,
             persist_successful_return_locals: true,
+            body_failure: None,
             direct_arg_mode: false,
             direct_arg_param: None,
             param_count: 0,
@@ -6759,6 +6763,19 @@ impl BytecodeTranslator {
         status: cranelift::prelude::Value,
     ) {
         let failed = builder.ins().icmp_imm(IntCC::NotEqual, status, 0);
+        if let Some(exit) = &self.body_failure {
+            let failure = *exit.get_or_init(|| {
+                let block = builder.create_block();
+                builder.append_block_param(block, types::I64);
+                builder.set_cold_block(block);
+                block
+            });
+            let success = builder.create_block();
+            builder.ins().brif(failed, failure, &[status], success, &[]);
+            builder.seal_block(success);
+            builder.switch_to_block(success);
+            return;
+        }
         let failure = builder.create_block();
         let success = builder.create_block();
         builder.ins().brif(failed, failure, &[], success, &[]);
@@ -7540,20 +7557,7 @@ impl BytecodeTranslator {
                     let arg_count_val = builder.ins().iconst(types::I64, *arg_count as i64);
                     let call_inst = builder.ins().call(call_func, &[ctx, null_ptr, arg_count_val]);
                     let status = builder.inst_results(call_inst)[0];
-                    let failed = builder.ins().icmp_imm(IntCC::NotEqual, status, 0);
-                    let failure_block = builder.create_block();
-                    let success_block = builder.create_block();
-                    builder.ins().brif(failed, failure_block, &[], success_block, &[]);
-                    builder.seal_block(failure_block);
-                    builder.seal_block(success_block);
-                    builder.switch_to_block(failure_block);
-                    // A later store in this loop's bytecode may already have run
-                    // on a prior iteration. Persist every integer local here.
-                    self.persist_local_slots(builder, true);
-                    // Direct-argument functions return a value rather than a status.
-                    // The owning context carries the failure in both conventions.
-                    self.emit_return(builder, status);
-                    builder.switch_to_block(success_block);
+                    self.exit_on_assignment_error(builder, status);
 
                     // Pop the result from VM stack
                     if let Some(stack_pop) = self.stack_pop_func {
@@ -9401,6 +9405,19 @@ impl BytecodeTranslator {
         }
     }
 
+    // Inspect only the kind tag. A payload can be an integer literal and
+    // still represent a root handle. Unknown tags keep the runtime guard.
+    fn immediate_kind(builder: &FunctionBuilder, kind: cranelift::prelude::Value) -> bool {
+        use cranelift::codegen::ir::{InstructionData, Opcode, ValueDef};
+        let dfg = &builder.func.dfg;
+        let ValueDef::Result(inst, _) = dfg.value_def(kind) else { return false };
+        matches!(
+            dfg.insts[inst],
+            InstructionData::UnaryImm { opcode: Opcode::Iconst, imm }
+                if imm.bits() != crate::native_owned::OWNED
+        )
+    }
+
     fn duplicate_operand(
         &mut self,
         builder: &mut FunctionBuilder,
@@ -9410,6 +9427,9 @@ impl BytecodeTranslator {
             return value;
         };
         let kind = self.scalar_kind(builder, value);
+        if Self::immediate_kind(builder, kind) {
+            return value;
+        }
         let owned = builder.ins().icmp_imm(IntCC::Equal, kind, crate::native_owned::OWNED);
         let copy = builder.create_block();
         let immediate = builder.create_block();
@@ -9440,6 +9460,9 @@ impl BytecodeTranslator {
             return;
         };
         let kind = self.scalar_kind(builder, value);
+        if Self::immediate_kind(builder, kind) {
+            return;
+        }
         let owned = builder.ins().icmp_imm(IntCC::Equal, kind, crate::native_owned::OWNED);
         let release = builder.create_block();
         let join = builder.create_block();
@@ -12209,6 +12232,9 @@ impl JitCompiler {
             let entry_block =
                 translator.finish_parameter_initialization(&mut builder, entry_block)?;
 
+            // Entry and argument failures have different cleanup obligations.
+            translator.body_failure = Some(std::cell::OnceCell::new());
+
             // Add entry block to block map
             if !translator.blocks.contains_key(&0) {
                 translator.blocks.insert(0, entry_block);
@@ -12332,6 +12358,17 @@ impl JitCompiler {
                         eprintln!("JIT: Late-sealing function block at PC {}", pc);
                     }
                 }
+            }
+
+            // Seal only after all body edges and loop back-edges exist.
+            // Cranelift merges the live payload and kind of each local here,
+            // including writes from previous iterations. Status is explicit.
+            if let Some(exit) = translator.body_failure.take().and_then(|cell| cell.into_inner()) {
+                builder.seal_block(exit);
+                builder.switch_to_block(exit);
+                let status = builder.block_params(exit)[0];
+                translator.persist_local_slots(&mut builder, true);
+                translator.emit_return(&mut builder, status);
             }
 
             // Finalize the function
