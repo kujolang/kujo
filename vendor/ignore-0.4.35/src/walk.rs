@@ -2382,13 +2382,7 @@ impl<'s> Worker<'s> {
         // take the lock to serialize the notification with parking.
         if self.wake.waiters.fetch_add(0, AtomicOrdering::AcqRel) != 0 {
             let _idle = self.wake.lock();
-            let waiting = self.wake.waiters.load(AtomicOrdering::Relaxed);
-            // For a small pool, release parked thieves together if the
-            // local queue can supply a pair of jobs per peer. Otherwise
-            // let a successful thief pass the wakeup on as before.
-            if waiting > 1 && self.wake.threads <= 4 && self.stack.deque.len() >= waiting * 2 {
-                self.wake.available.notify_all();
-            } else if waiting != 0 {
+            if self.wake.waiters.load(AtomicOrdering::Relaxed) != 0 {
                 self.wake.available.notify_one();
             }
         }
