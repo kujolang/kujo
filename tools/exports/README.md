@@ -342,3 +342,62 @@ function still returns a state and integer status. The C caller gets
 no result. On Darwin the dynamic-only test includes an editable tile
 with internal zeros, two positions of editbuf, both variadic forms,
 and reuse of the caller's original va_list.
+
+## Waiting outside a shared VM
+
+On db5768e5 the shared VM guard covers each Kujo invocation. Waiting for
+a lock inside one invocation would block another thread from entering
+Kujo to release it. A `synchronize` export now yields one operation. The
+generated bridge drops the VM guard before starting that operation. It
+re-enters only after dropping the lock registry guard and resumes against
+the latest shared state. There is no foreign pointer dereference.
+
+```kujo
+// @shared
+// @abi new_gate 0 ->handle synchronize i32
+export func new_gate(state,recursive) {
+    return [state,["new",0,recursive != 0]]
+}
+export func new_gate_resume(state,handle) { return [state,handle] }
+
+// @abi take_gate -1 synchronize handle
+export func take_gate(state,gate) { return [state,["enter",gate,false]] }
+export func take_gate_resume(state,ok) { return [state,ok] }
+```
+
+Use this form only with `// @shared`. Inputs may be `i32`, `i64` and
+`handle`. Results may be `i32`, `i64`, `->handle` or `->void`. An immediate
+`[state,integer]` skips the operation and the continuation. Otherwise use
+`[state,[operation,key,recursive]]` with an integer key and Boolean mode.
+
+| Operation | Key | Result passed to resume |
+| --- | --- | --- |
+| new | zero | Fresh lock handle |
+| open | positive name | Same handle for repeated opens with the same mode |
+| enter | handle | 1 after acquisition, blocking for a different owner |
+| try | handle | 1 on immediate acquisition |
+| held | handle | 1 if the calling thread owns it |
+| waiting | handle | Current number of blocked callers |
+| leave | handle | 1 after releasing one level of ownership |
+| free | handle | 1 after removing an idle lock with no waiters |
+
+Zero indicates a failed operation or false predicate. Only new and open
+accept a true recursive flag. Re-entering a nonrecursive lock from the
+same thread fails immediately. A conflicting mode for an existing name
+fails. Tokens are pointer-width positive integers above 65535 and are
+never recycled in one library instance. Named opens do not add references.
+Coordinate their final release. After free, opening the same name creates
+a fresh handle. A released or unknown handle cannot affect an existing lock.
+
+An acquired lock spans calls. Balance each successful enter or try with
+leave on the same thread, including errors. No fairness, dead-owner recovery,
+thread cancellation or automatic release on a failing resume is provided.
+Use simple, total continuations. Join all workers and free lock handles
+before unloading. Multiple exports can interleave between yield and resume.
+Keep per-call state out of unprotected shared scratch slots.
+
+The palette in `counter.kujo` and `test` exercises concurrent named opens,
+four blocked workers, recursive depth, wrong-thread checks, unrelated
+operations during waits, stale handles and a balanced final release.
+Run `tools/exports/test --dynamic-only "$PWD/target/debug/libkujo.rlib"`
+after building the lean library.

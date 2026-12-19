@@ -8,7 +8,8 @@ fn main() {
     }
     let mut helper = false;
     println!("const SOURCE: &str = {source:?};");
-    if source.lines().any(|line| line == "// @shared") {
+    let shared = source.lines().any(|line| line == "// @shared");
+    if shared {
         print!(
             "{}",
             r#"
@@ -31,6 +32,7 @@ macro_rules! export_state {
     }
     print!("{}", include_str!("host.rs"));
 
+    let mut locks = false;
     let mut count = 0;
     for line in source.lines().filter_map(|s| s.strip_prefix("// @abi ")) {
         let mut fields = line.split_whitespace();
@@ -77,6 +79,18 @@ macro_rules! export_state {
             fields.next();
             invoke = "invoke_visitors";
             assert!(source.lines().any(|s| s.starts_with(&format!("export func {name}_resume("))));
+        }
+        if fields.clone().next() == Some("synchronize") {
+            fields.next();
+            assert!(shared && invoke == "invoke_once", "synchronize requires a shared direct export");
+            assert!(matches!(kind, "i32" | "i64" | "void" | "handle"));
+            assert!(fields.clone().all(|t| matches!(t, "handle" | "i32" | "i64")));
+            assert!(source.lines().any(|s| s.starts_with(&format!("export func {name}_resume("))));
+            if !locks {
+                print!("{}", include_str!("synchronize.rs"));
+                locks = true;
+            }
+            invoke = "invoke_synchronized";
         }
         let mut extra = if force_status { "Some(())" } else { "None" }.to_string();
         let mut slot = None;

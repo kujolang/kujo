@@ -23,6 +23,11 @@ else
     if test "$(uname -s)" = Darwin; then cat variadic.kujo >>"$d/program.kujo"; fi
     ./build "$d/program.kujo" "$d"
 fi
+# Waiting on a thread-local instance cannot provide shared state. Reject
+# the configuration at generation time instead of emitting a broken ABI.
+sed '/^\/\/ @shared$/d' "$d/program.kujo" >"$d/local.kujo"
+if "$d/generate" "$d/local.kujo" >/dev/null 2>"$d/local.err"; then exit 1; fi
+grep -Fq 'synchronize requires a shared direct export' "$d/local.err"
 cc -pthread -x c - -L"$d" -lkujo_exports -o "$d/check" <<'C'
 #include <assert.h>
 #include <pthread.h>
@@ -104,7 +109,74 @@ extern int swatch_length(const unsigned char *,int);
 extern int pigment(const unsigned char *);
 extern int paint_wide(void *,int,const void *,unsigned long long,void(*)(void *),unsigned char);
 extern int paint_sample(const void *,unsigned long long,void(*)(void *));
+#include <sched.h>
+#include <stdatomic.h>
+#include <unistd.h>
+extern void *palette_lock(int,int);
+extern int palette_action(void*,int);
+extern void palette_unlock(void*);
+enum { ENTER, TRY, LEAVE, HELD, FREE, WAITING };
+enum { WORKERS=4, SWATCHES=16 };
+static _Atomic int inside;
+static void *open_palette(void *unused) {
+    (void)unused;
+    return palette_lock(151,1);
+}
+static void *color_worker(void *key) {
+    assert(palette_lock(151,1)==key && !palette_action(key,HELD));
+    assert(!palette_action(key,TRY) && !palette_action(key,LEAVE));
+    assert(!palette_action(key,FREE));
+    for (int i=0;i<SWATCHES;i++) {
+        assert(palette_action(key,ENTER)==1 && palette_action(key,HELD)==1);
+        assert(atomic_fetch_add(&inside,1)==0);
+        assert(accumulate(1)>0);
+        assert(atomic_fetch_sub(&inside,1)==1);
+        palette_unlock(key);
+    }
+    return NULL;
+}
+static void check_locks(void) {
+    alarm(60);
+    assert(!palette_lock(-1,0) && !palette_action(NULL,ENTER));
+    void *a=palette_lock(0,0), *b=palette_lock(0,0);
+    assert(a && b && a!=b && palette_action(a,TRY)==1);
+    assert(!palette_action(a,TRY) && !palette_action(a,ENTER));
+    assert(!palette_action(a,FREE) && palette_action(a,HELD)==1);
+    assert(palette_action(a,LEAVE)==1 && !palette_action(a,LEAVE));
+    assert(palette_action(a,FREE)==1 && !palette_action(a,FREE));
+    assert(!palette_action(a,ENTER) && !palette_action(a,TRY));
+    pthread_t workers[WORKERS];
+    for (int i=0;i<WORKERS;i++) assert(!pthread_create(workers+i,NULL,open_palette,NULL));
+    void *key=NULL;
+    for (int i=0;i<WORKERS;i++) {
+        void *got=NULL;
+        assert(!pthread_join(workers[i],&got) && got);
+        if (!i) key=got;
+        assert(got==key);
+    }
+    assert(key!=a && key!=b && !palette_lock(151,0));
+    assert(palette_action(key,ENTER)==1 && palette_action(key,TRY)==1);
+    for (int i=0;i<WORKERS;i++) assert(!pthread_create(workers+i,NULL,color_worker,key));
+    // Observe actual waiters. If the waiting bridge holds the VM, even this
+    // query cannot run and the watchdog terminates the blocked test.
+    while (palette_action(key,WAITING)!=WORKERS) sched_yield();
+    assert(palette_action(key,LEAVE)==1 && palette_action(key,HELD)==1);
+    assert(palette_action(key,WAITING)==WORKERS);
+    assert(palette_action(b,TRY)==1 && palette_action(b,LEAVE)==1);
+    assert(palette_action(b,FREE)==1 && !palette_action(key,FREE));
+    assert(accumulate(11)==11);
+    palette_unlock(key);
+    for (int i=0;i<WORKERS;i++) assert(!pthread_join(workers[i],NULL));
+    assert(accumulate(-11-WORKERS*SWATCHES)==0);
+    assert(!palette_action(key,HELD) && !palette_action(key,WAITING));
+    assert(palette_action(key,FREE)==1);
+    void *next=palette_lock(151,1);
+    assert(next && key!=next && !palette_action(key,ENTER));
+    assert(palette_action(next,FREE)==1);
+    alarm(0);
+}
 int main(void) {
+    check_locks();
     {
         extern int swatch_info(void*,int,const char**,int*,const unsigned char**,int*);
         struct { int before, low, middle, high, after; } slots={11,0,22,0,33};

@@ -220,3 +220,24 @@ export func swatch_info(previous, owner, mode) {
     if mode == 3 { return [previous,0,[null,owner,100],0,raw,0] }
     return [previous,0,label,-2147483648,raw,2147483647]
 }
+
+// The palette can be protected across multiple independent export calls.
+// @abi palette_lock 0 ->handle synchronize i32 i32
+export func palette_lock(state,key,recursive) {
+    if key < 0 { return [state,0] }
+    if key == 0 { return [state,["new",0,recursive != 0]] }
+    return [state,["open",key,recursive != 0]]
+}
+export func palette_lock_resume(state,handle) { return [state,handle] }
+
+// @abi palette_action -1 synchronize handle i32
+export func palette_action(state,handle,op) {
+    let actions := ["enter","try","leave","held","free","waiting"]
+    if op < 0 || op >= len(actions) { return [state,-2] }
+    return [state,[actions[op],handle,false]]
+}
+export func palette_action_resume(state,ok) { return [state,ok] }
+
+// @abi palette_unlock 0 ->void synchronize handle
+export func palette_unlock(state,handle) { return [state,["leave",handle,false]] }
+export func palette_unlock_resume(state,result) { return [state,result] }
