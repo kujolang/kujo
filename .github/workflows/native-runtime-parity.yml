@@ -1,8 +1,5 @@
 name: native-runtime-parity
 on:
-  push:
-    branches: [codex/native-performance-phase-5]
-    paths: [".github/workflows/native-runtime-parity.yml", "tests/phase5_*.rs"]
   workflow_dispatch:
   pull_request:
     paths:
