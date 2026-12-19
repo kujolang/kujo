@@ -1,4 +1,4 @@
-//! Opt-in VM warmup policy. Counters control compilation only. The ordinary
+//! VM warmup policy. Counters control compilation only. The ordinary
 //! chunk identity guards, loop blacklist and deoptimization rules still apply.
 
 const SITES: usize = 64;
@@ -51,7 +51,48 @@ impl Warmup {
     }
 }
 
+// Predict large first calls only for a canonical zero-based loop prefix.
+// This is a profitability hint, never a type or bounds proof. Conditional
+// exits or a modified bound can reduce actual work. All guards still apply.
+pub(super) fn large_loop(chunk: &super::BytecodeChunk, args: &[super::Value]) -> bool {
+    use super::{Constant, OpCode::*, Value};
+    if !chunk.call_metadata().has_loop
+        || chunk.instructions.len() > 256
+        || !args.iter().all(|v| matches!(v, Value::Int(_)))
+    {
+        return false;
+    }
+    let code = &chunk.instructions;
+    for (pc, op) in code.iter().enumerate() {
+        match op {
+            LoadLocal(counter)
+                if matches!(
+                    code.get(pc + 1..pc + 4),
+                    Some([LoadLocal(_), LessThan, JumpIfFalse(_)])
+                ) =>
+            {
+                let LoadLocal(bound) = code[pc + 1] else { return false };
+                if !args.iter().zip(chunk.parameter_bindings()).any(|(arg, binding)| {
+                    *binding == (Some(bound), false) && matches!(arg, Value::Int(n) if *n >= 16384)
+                }) {
+                    return false;
+                }
+                return code[..pc].windows(3).any(|ops| {
+                    matches!(ops,
+                    [LoadConst(k), DefineLocal(slot), Pop] if slot == counter &&
+                    matches!(chunk.constants.get(*k), Some(Constant::Int(0))))
+                }) && code[pc + 4..].contains(&JumpBack(pc));
+            }
+            LoadLocal(_) | LoadConst(_) | DefineLocal(_) | Pop | MakeArray(_) | MakeDict(_)
+            | ReleaseDeadLocal(_) => {}
+            _ => return false,
+        }
+    }
+    false
+}
+
 #[cfg(test)]
+
 mod tests {
     use super::*;
     #[test]

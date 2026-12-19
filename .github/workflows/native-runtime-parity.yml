@@ -7,6 +7,8 @@ on:
       - 'src/jit/**'
       - 'tests/jit_inline_leaf.rs'
       - 'tests/native_collections.rs'
+      - "tests/automatic_tiering.rs"
+      - "Cargo.toml"
       - 'src/interpreter/native_functions/mod.rs'
       - 'src/vm.rs'
       - 'src/vm/**'
@@ -40,6 +42,11 @@ jobs:
           --test imported_global_owner_contracts --test bytecode_call_profile
           --test jit_argument_guards --test jit_callback_depth
           --test task_jit_policy --test jit_error_propagation
+      - name: Native default rollout and rollback
+        run: >-
+          cargo test --locked --features native-default --no-fail-fast
+          --test automatic_tiering --test native_collections --test jit_inline_leaf
+          --test jit_error_propagation --test task_jit_policy --test cli_json_contracts
       - name: Checked benchmark smoke without timing assertions
         if: runner.os == 'Linux' && runner.arch == 'X64'
         shell: bash

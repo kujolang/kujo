@@ -188,6 +188,10 @@ struct RunCommandArgs {
     #[arg(long, default_value_t = false)]
     jit: bool,
 
+    /// Force bytecode execution without Cranelift, including in native-default builds.
+    #[arg(long, conflicts_with_all = ["interpreter", "jit", "auto_jit"])]
+    vm: bool,
+
     /// Experimental automatic tiering. Start on the VM and promote hot loops and functions.
     #[arg(long, conflicts_with_all = ["interpreter", "jit"])]
     auto_jit: bool,
@@ -1468,6 +1472,7 @@ async fn async_main(cli: Option<Cli>) {
             interpreter,
             jit,
             auto_jit,
+            vm: vm_only,
             scheduler_timeout_ms,
             measurements,
             scheduler_no_timeout,
@@ -1517,6 +1522,14 @@ async fn async_main(cli: Option<Cli>) {
             let source_parse_started = std::time::Instant::now();
             let (code, filename, stmts) = parse_kujo_program(&file);
             let source_parse_wall_ns = source_parse_started.elapsed().as_nanos();
+            // The rollout build never silently changes restricted or diagnostic runs.
+            let automatic_default = cfg!(feature = "native-default")
+                && !vm_only
+                && !jit
+                && !interpreter
+                && measurements.is_none()
+                && capability_policy == RuntimeCapabilityPolicy::trusted()
+                && std::env::var_os("DEBUG_VM").is_none();
             let mut measurement_output = measurements.map(|path| {
                 let mut options = fs::OpenOptions::new();
                 options.write(true).create_new(true);
@@ -1571,7 +1584,7 @@ async fn async_main(cli: Option<Cli>) {
                                     vm.add_module_search_path(search_path);
                                 }
                                 let jit_requested = jit && std::env::var("DISABLE_JIT").is_err();
-                                if auto_jit && cfg!(feature = "runtime-jit") && std::env::var_os("DISABLE_JIT").is_none() {
+                                if (auto_jit || automatic_default) && cfg!(feature = "runtime-jit") && std::env::var_os("DISABLE_JIT").is_none() {
                                     vm.enable_auto_jit();
                                 } else {
                                     vm.set_jit_enabled(jit_requested);

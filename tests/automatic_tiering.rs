@@ -98,3 +98,43 @@ fn seeded_integer_expressions_agree_across_tiers_and_repeated_calls() {
         );
     }
 }
+
+#[test]
+fn native_rollout_and_vm_override_have_distinct_entry_policies() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("policy.kujo");
+    std::fs::write(
+        &script,
+        "func tick(n,seed) { mut x := seed mut i := 0 while i < n { x += 1 i += 1 } return x } print(tick(20001,0))",
+    )
+    .unwrap();
+    let run = |flags: &[&str], disabled: bool| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_kujo"));
+        cmd.arg("run")
+            .args(flags)
+            .arg(&script)
+            .env("DEBUG_JIT", "1")
+            .env_remove("DEBUG_VM")
+            .env_remove("DISABLE_JIT");
+        if disabled {
+            cmd.env("DISABLE_JIT", "1");
+        }
+        cmd.output().unwrap()
+    };
+    for (flags, disabled, expected) in [
+        (&[][..], false, cfg!(feature = "native-default")),
+        (&["--vm"], false, false),
+        (&["--untrusted"], false, false),
+        (&["--auto-jit"], false, true),
+        (&[], true, false),
+    ] {
+        let output = run(flags, disabled);
+        let log = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{log}");
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), "20001");
+        assert_eq!(log.contains("Successfully compiled function 'tick'"), expected, "{log}");
+    }
+    for other in ["--jit", "--auto-jit", "--interpreter"] {
+        assert_eq!(run(&["--vm", other], false).status.code(), Some(2));
+    }
+}

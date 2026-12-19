@@ -33,6 +33,7 @@ runtime-pdf = ["dep:printpdf", "dep:lopdf", "runtime-image"]
 # Gates language APIs; native CLI upgrade always needs archive readers.
 runtime-archive = []
 runtime-network = ["dep:reqwest", "dep:hickory-resolver", "dep:keyring-core", "dep:apple-native-keyring-store", "dep:windows-native-keyring-store", "dep:dbus-secret-service-keyring-store"]
+native-default = ["runtime-jit"]
 runtime-jit = [
     "dep:cranelift",
     "dep:cranelift-module",

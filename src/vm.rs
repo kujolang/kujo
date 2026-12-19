@@ -5271,8 +5271,17 @@ impl VM {
                                 *count = count.saturating_add(1);
                                 let call_count = *count;
 
-                                // Check if we should JIT-compile this function
-                                if self.promote_function(call_count, chunk)
+                                // A large counted loop can amortize compilation on its first
+                                // invocation. Saturate its heat even on failure, so it is
+                                // never retried at the ordinary promotion threshold.
+                                let predicted = call_count == 1
+                                    && self.warmup.is_some()
+                                    && tiering::large_loop(chunk, &args);
+                                if predicted {
+                                    *count = tiering::Warmup::threshold(chunk.instructions.len());
+                                }
+
+                                if (self.promote_function(call_count, chunk) || predicted)
                                     && std::env::var("DISABLE_FUNCTION_JIT").is_err()
                                     && !chunk.call_metadata().has_map_fusion
                                     && self.ensure_jit_compiler()
