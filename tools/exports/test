@@ -67,7 +67,40 @@ extern int percentage(void*);
 static int progress(void *p,int v){ assert(p==(void*)42 && v==73);return 4; }
 extern int glyph_bytes(const void*);
 extern int label_wide(void*,int,const void*,int,void(*)(void*));
+extern char *paint_copy(const char *);
+extern void *paint_resize(void *,long long);
+extern long long paint_size(const void *);
+extern void paint_release(void *);
+static void *release_paint(void *ptr){
+    assert(!strcmp(ptr,"violet"));
+    paint_release(ptr);
+    return NULL;
+}
+extern int swatch_length(const unsigned char *,int);
+extern int pigment(const unsigned char *);
 int main(void) {
+    unsigned char ink[]={255,42,0};
+    assert(pigment(ink)==255 && swatch_length(ink,1)==1);
+    assert(swatch_length(ink,200)==2 && swatch_length(ink,-1)==0);
+    assert(swatch_length(NULL,3)==-2);
+    char *one=paint_copy("violet"), *two=paint_copy("violet");
+    assert(one && two && one!=two && paint_size(one)>=7 && !paint_copy(NULL));
+    one[0]='V';
+    assert(!paint_resize(one,-1) && !strcmp(one,"Violet"));
+    one=paint_resize(one,257);
+    assert(one && paint_size(one)>=257 && !strcmp(one,"Violet"));
+    one[256]=9;
+    one=paint_resize(one,7);
+    assert(one && !strcmp(one,"Violet"));
+    assert(!paint_resize(one,0) && !paint_size(NULL));
+    pthread_t releaser;
+    assert(!pthread_create(&releaser,NULL,release_paint,two));
+    assert(!pthread_join(releaser,NULL));
+    paint_release(NULL);
+    void *raw=paint_resize(NULL,19);
+    assert(raw && paint_size(raw)>=19);
+    paint_release(raw);
+
     assert(register_brush((void*)42,brush)==0);
     pthread_t worker; assert(!pthread_create(&worker,NULL,thread_paint,(void*)42));
     assert(!pthread_join(worker,NULL) && disposed==1);

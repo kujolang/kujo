@@ -158,3 +158,24 @@ export func finish_canvas_resume(previous,key,answer) { return [previous,answer]
 
 // @abi paint_memory 0 ->workspace handle i32
 export func paint_memory(previous,key,n) { return [previous,key,n] }
+
+// @abi paint_copy 0 ->owned utf8
+export func paint_copy(state,label) { return [state,label] }
+
+// @abi paint_resize 0 ->resize handle i64
+export func paint_resize(state,key,n) { return [state,key,n] }
+
+// @abi paint_size 0 ->i64 extent
+export func paint_size(state,n) { return [state,n] }
+
+// @abi paint_release 0 ->void release_owned
+export func paint_release(state,key) { return [state,0] }
+
+// @abi swatch_length -1 zbytes:1 i32
+export func swatch_length(state,data,limit) {
+    if data == null { return [state,-2] }
+    return [state,len(data)]
+}
+
+// @abi pigment -1 zbytes
+export func pigment(state,data) { return [state,data[0]] }

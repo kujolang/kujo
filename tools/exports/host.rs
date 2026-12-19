@@ -9,6 +9,20 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+// Read one byte at a time for bounded inputs. A caller may supply a
+// short terminated string even when the upper bound is much larger.
+unsafe fn zbytes(p: *const u8, limit: Option<i32>) -> Option<Value> {
+    if p.is_null() {
+        return Some(Value::Null);
+    }
+    let mut n = 0;
+    let end = limit.map_or(isize::MAX as usize, |count| count.max(0) as usize);
+    while n < end && unsafe { p.add(n).read() } != 0 {
+        n += 1;
+    }
+    Some(Value::Bytes(unsafe { std::slice::from_raw_parts(p, n) }.to_vec().into()))
+}
+
 unsafe fn text(p: *const i8, n: i32) -> Option<Value> {
     if p.is_null() {
         return Some(Value::Null);
@@ -49,6 +63,48 @@ impl Instance {
     }
 }
 export_state! {static INSTANCE:RefCell<Option<Instance>>=const{RefCell::new(None)};}
+// A foreign caller owns each allocation until release. Track the actual
+// Vec so resize never trusts caller-provided lengths or dereferences a
+// foreign address. Moving the Vec header does not move the backing store.
+static OWNED: Mutex<std::collections::BTreeMap<usize, Vec<u64>>> =
+    Mutex::new(std::collections::BTreeMap::new());
+
+fn owned_extent(address: usize) -> Option<Value> {
+    let pool = OWNED.lock().ok()?;
+    Some(Value::Int(pool.get(&address).map_or(0, |v| (v.len() * 8) as i64)))
+}
+
+fn owned_resize(address: usize, length: i64, initial: Option<&[u8]>) -> Option<i64> {
+    let bytes = usize::try_from(length).ok()?;
+    let words = bytes.checked_add(7)? / 8;
+    let mut pool = OWNED.lock().ok()?;
+    if words == 0 {
+        pool.remove(&address);
+        return Some(0);
+    }
+    let mut fresh = Vec::new();
+    let data = if address == 0 { &mut fresh } else { pool.get_mut(&address)? };
+    if words > data.len() {
+        data.try_reserve_exact(words - data.len()).ok()?;
+    }
+    data.resize(words, 0u64);
+    if let Some(src) = initial {
+        // Only called with a fresh zero-filled block of src.len()+1 bytes.
+        assert!(src.len() < bytes);
+        unsafe {
+            std::ptr::copy_nonoverlapping(src.as_ptr(), data.as_mut_ptr().cast::<u8>(), src.len());
+        }
+    }
+    let key = data.as_mut_ptr() as usize;
+    if address == 0 {
+        pool.insert(key, fresh);
+    } else if key != address {
+        let moved = pool.remove(&address)?;
+        pool.insert(key, moved);
+    }
+    Some(key as i64)
+}
+
 fn invoke_once(
     name: &str,
     mut args: Vec<Value>,
@@ -78,6 +134,28 @@ fn invoke_once(
                 host.state = state.clone();
                 return Some((0, Vec::new()));
             }
+        }
+        if kind == "owned" || kind == "resize" {
+            if outputs != 0 {
+                return None;
+            }
+            let ptr = match (kind, result.as_slice()) {
+                ("owned", [_, Value::Null]) => 0,
+                ("owned", [_, value]) => {
+                    let src: &[u8] = match value {
+                        Value::Bytes(b) => b,
+                        Value::Str(s) => s.as_bytes(),
+                        _ => return None,
+                    };
+                    owned_resize(0, i64::try_from(src.len()).ok()?.checked_add(1)?, Some(src))?
+                }
+                ("resize", [_, Value::Int(address), Value::Int(length)]) => {
+                    owned_resize(*address as usize, *length, None)?
+                }
+                _ => return None,
+            };
+            host.state = result[0].clone();
+            return Some((ptr, Vec::new()));
         }
         if kind == "workspace" {
             let [state, Value::Int(owner), Value::Int(length)] = result.as_slice() else {

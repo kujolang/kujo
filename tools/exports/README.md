@@ -180,3 +180,32 @@ resizing. A nonpositive request only looks up an existing allocation.
 The caller must respect the original size, serialize access and dispatch
 the finalizer exactly once. On return the bridge releases the allocation
 and every borrowed pointer expires. The canvas test covers these lifetimes.
+
+## Caller-owned buffers
+
+Retained slots cannot return two independent mutable copies or let callers
+resize one after the original owner has closed. The counter fixture tests
+both operations, failed resize, embedded non-UTF-8 input, and release from
+another thread. Run `tools/exports/test` with the cached lean dependencies.
+
+- `->owned` returns a fresh mutable pointer from `[state, string_or_bytes]`.
+  One zero byte follows the data. A null value returns a null pointer.
+- `->resize` returns a mutable pointer from `[state, address, byte_count]`.
+  Address zero allocates. Size zero releases. A negative count or failed
+  reservation returns null and leaves the previous allocation live.
+  Growth preserves existing bytes and zeroes new words. Sizes are rounded
+  up to eight bytes. Apply application limits before requesting memory.
+- `extent` accepts a pointer and passes its rounded allocation size to Kujo.
+  `release_owned` on a void export passes the pointer as a handle and
+  releases it after a successful zero result. Null release is harmless.
+- `zbytes` copies an unsigned byte string up to the first zero.
+  `zbytes:1` bounds the copy by the i32 at declaration argument index 1
+  (zero-based, before expansion). Negative limits copy no bytes. Null
+  pointers give null. Supply readable bytes through the terminator or limit.
+
+Allocation records are shared within one loaded library. Only supply live
+pointers returned by that library or null. Release each allocation once,
+before unloading. Never concurrently use and resize or release a pointer.
+A successful resize invalidates the old pointer. These functions do not
+replace the process allocator or manage pointers from other libraries.
+Trusted native callers remain responsible for pointer validity and limits.

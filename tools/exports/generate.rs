@@ -43,7 +43,7 @@ macro_rules! export_state {
         let (ret, convert, fallback) = match kind {
             "void" => ("()", "{let _=code; Some(())}".into(), "()".into()),
             "i32" | "i64" => (kind, format!("{kind}::try_from(code).ok()"), failure.to_string()),
-            "workspace" | "handle" => {
+            "workspace" | "handle" | "owned" | "resize" => {
                 assert_eq!(failure, 0);
                 (
                     "*mut std::ffi::c_void",
@@ -74,6 +74,7 @@ macro_rules! export_state {
         let mut outputs = Vec::new();
         let mut init = String::new();
         let mut store = String::new();
+        let arguments = fields.clone().collect::<Vec<_>>();
         for (i, ty) in fields.enumerate() {
             let arg = format!("a{i}");
             let native = match ty {
@@ -170,9 +171,30 @@ macro_rules! export_state {
                     lease = Some("Some(lease)");
                     "*const u8"
                 }
+                "extent" => {
+                    inputs.push(format!("owned_extent({arg} as usize)?"));
+                    "*const std::ffi::c_void"
+                }
+                "release_owned" => {
+                    assert_eq!(kind, "void");
+                    inputs.push(format!("Value::Int({arg} as usize as i64)"));
+                    store += &format!("if code==0 {{owned_resize({arg} as usize,0,None)?;}}");
+                    "*mut std::ffi::c_void"
+                }
                 "handle" => {
                     inputs.push(format!("Value::Int({arg} as usize as i64)"));
                     "*mut std::ffi::c_void"
+                }
+                s if s == "zbytes" || s.starts_with("zbytes:") => {
+                    let limit = if let Some(field) = s.strip_prefix("zbytes:") {
+                        let index: usize = field.parse().expect("invalid length argument");
+                        assert_eq!(arguments.get(index), Some(&"i32"));
+                        format!("Some(a{index})")
+                    } else {
+                        "None".to_owned()
+                    };
+                    inputs.push(format!("unsafe {{ zbytes({arg}, {limit})? }}"));
+                    "*const u8"
                 }
                 "utf8" => {
                     inputs.push(format!("unsafe {{ text({arg}, -1)? }}"));
