@@ -15,7 +15,13 @@ pub(super) struct Stage {
 pub(super) struct Sample<'a>(&'a Stage, Instant);
 
 fn add(counter: &AtomicUsize, n: usize) {
-    let _ = counter.fetch_update(Relaxed, Relaxed, |old| Some(old.saturating_add(n)));
+    let mut old = counter.load(Relaxed);
+    loop {
+        match counter.compare_exchange_weak(old, old.saturating_add(n), Relaxed, Relaxed) {
+            Ok(_) => return,
+            Err(actual) => old = actual,
+        }
+    }
 }
 
 impl Stage {
@@ -85,5 +91,28 @@ impl Timings {
         ] {
             stage.snapshot(key, out);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn timing_totals_saturate_under_contention() {
+        let counter = AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    for _ in 0..1000 {
+                        add(&counter, 1);
+                    }
+                });
+            }
+        });
+        assert_eq!(counter.load(Relaxed), 4000);
+        add(&counter, usize::MAX);
+        add(&counter, 1);
+        assert_eq!(counter.load(Relaxed), usize::MAX);
     }
 }
