@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add opt-in, bounded database pool stage timings without changing default stats.
+
 - Reject expired database leases at the final handoff after connection setup or health checks.
 
 - Render arrays, dictionaries, and print arguments into one text buffer and reuse strings passed to `to_string`.

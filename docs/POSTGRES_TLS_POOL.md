@@ -101,3 +101,7 @@ guarantee application latency or replace workload capacity testing.
 ## Acquisition deadlines
 
 The monotonic budget covers queueing, retries, setup and the final grant. An expired candidate is retired and counts once as an eviction and an acquisition timeout. Blocking I/O can finish after expiry. The deadline prevents late grants and cannot interrupt in-flight I/O.
+
+## Pool timing
+
+Set `timing` to true in pool options to extend db_pool_stats. waiters and waiter_peak count FIFO tickets including immediately admitted callers. Stages checkout, queue, connect (on demand), probe, detach, reset, rollback, discard and restore each expose suffixes _active, _peak, _total_us, _max_us and four exclusive counts _lt_1ms, _1_10ms, _10_100ms, _ge_100ms. Lower bounds are inclusive. Counts include failed attempts. Counters saturate and active snapshots are approximate. Checkout includes queue and retries. Reset includes its SQL stages. Never add nested durations. Measure application dispatch from scheduled arrival to the call separately, with performance_now(). No per-request identifiers or SQL are stored.

@@ -496,6 +496,31 @@ mod tests {
 
     #[cfg(feature = "runtime-db")]
     #[test]
+    fn database_pool_timings_are_opt_in_and_bounded() {
+        assert!(!queued_pool(100).stats().contains_key("queue_peak"));
+        let pool = ConnectionPool::new(
+            "sqlite".into(),
+            ":memory:".into(),
+            HashMap::from([("timing".into(), Value::Bool(true))]),
+        )
+        .unwrap();
+        pool.release(pool.acquire().unwrap()).unwrap();
+        let s = pool.stats();
+        assert_eq!(s["checkout_active"], 0);
+        assert_eq!(s["waiter_peak"], 1);
+        for name in ["queue", "checkout", "connect", "detach"] {
+            assert_eq!(
+                ["lt_1ms", "1_10ms", "10_100ms", "ge_100ms"]
+                    .iter()
+                    .map(|k| s[&format!("{name}_{k}")])
+                    .sum::<usize>(),
+                1
+            );
+        }
+    }
+
+    #[cfg(feature = "runtime-db")]
+    #[test]
     fn database_pool_serves_queued_callers_before_reacquisition() {
         let pool = Arc::new(queued_pool(2000));
         let held = pool.acquire().unwrap();
@@ -921,6 +946,7 @@ struct AvailableConnection {
 #[cfg(feature = "runtime-db")]
 #[derive(Default)]
 struct PoolMetrics {
+    waiter_peak: usize,
     acquire_timeout_count: usize,
     connection_error_count: usize,
     eviction_count: usize,
@@ -955,6 +981,10 @@ impl Drop for PoolWaiter<'_> {
     }
 }
 
+#[cfg(feature = "runtime-db")]
+#[path = "pool_timing.rs"]
+mod pool_timing;
+
 /// Bounded database connection pool with verified-TLS PostgreSQL support.
 #[cfg(feature = "runtime-db")]
 #[derive(Clone)]
@@ -969,6 +999,7 @@ pub struct ConnectionPool {
     max_lifetime: std::time::Duration,
     statement_timeout_ms: u64,
     health_check: bool,
+    timing: Option<Arc<pool_timing::Timings>>,
     transport: PoolTransport,
     state: Arc<Mutex<PoolState>>,
     changed: Arc<std::sync::Condvar>,
@@ -1036,6 +1067,7 @@ impl ConnectionPool {
             "max_lifetime_seconds",
             "statement_timeout_ms",
             "health_check",
+            "timing",
         ];
         if strict {
             for key in config.keys() {
@@ -1067,6 +1099,11 @@ impl ConnectionPool {
             Self::integer_option(&config, "max_lifetime_seconds", 1800, 1, 86_400)?;
         let statement_timeout_ms =
             Self::integer_option(&config, "statement_timeout_ms", 30_000, 1, 300_000)?;
+        let timing = match config.get("timing") {
+            Some(Value::Bool(true)) => Some(Arc::new(pool_timing::Timings::default())),
+            None | Some(Value::Bool(false)) => None,
+            _ => return Err("pool option 'timing' must be a boolean".to_string()),
+        };
         let health_check = match config.get("health_check") {
             None => true,
             Some(Value::Bool(value)) => *value,
@@ -1083,6 +1120,7 @@ impl ConnectionPool {
             max_lifetime: std::time::Duration::from_secs(max_lifetime_seconds),
             statement_timeout_ms,
             health_check,
+            timing,
             transport,
             state: Arc::new(Mutex::new(PoolState::default())),
             changed: Arc::new(std::sync::Condvar::new()),
@@ -1117,16 +1155,21 @@ impl ConnectionPool {
         deadline: std::time::Instant,
         clock: impl Fn() -> std::time::Instant,
     ) -> Result<DatabaseConnection, String> {
+        let _checkout = self.timing.as_ref().map(|t| t.checkout.start());
         loop {
             // Admission is FIFO, but connection setup/health checks run outside
             // the queue so one slow socket cannot block other available slots.
             let (candidate, reserved) = {
                 let waiter = PoolWaiter { pool: self, ticket: Arc::new(()) };
-                self.state
-                    .lock()
-                    .map_err(|_| "database pool lock poisoned")?
-                    .waiters
-                    .push_back(Arc::clone(&waiter.ticket));
+                let _queue = self.timing.as_ref().map(|t| t.queue.start());
+                {
+                    let mut state = self.state.lock().map_err(|_| "database pool lock poisoned")?;
+                    state.waiters.push_back(Arc::clone(&waiter.ticket));
+                    if self.timing.is_some() {
+                        state.metrics.waiter_peak =
+                            state.metrics.waiter_peak.max(state.waiters.len());
+                    }
+                }
 
                 loop {
                     let mut state = self.state.lock().map_err(|_| "database pool lock poisoned")?;
@@ -1177,7 +1220,11 @@ impl ConnectionPool {
             }
 
             if reserved {
-                match self.create_connection() {
+                let result = {
+                    let _connect = self.timing.as_ref().map(|t| t.connect.start());
+                    self.create_connection()
+                };
+                match result {
                     Ok(connection) => {
                         return self.checkout(
                             connection,
@@ -1234,7 +1281,11 @@ impl ConnectionPool {
                 .ok_or_else(|| "connection is not checked out from this pool".to_string())?
         };
         // A returned lease must never remain an alias of the next borrower's handle.
-        let connection = match connection.detach() {
+        let detached = {
+            let _detach = self.timing.as_ref().map(|t| t.detach.start());
+            connection.detach()
+        };
+        let connection = match detached {
             Ok(Some(connection)) => connection,
             result => {
                 let mut state = self.state.lock().map_err(|_| "database pool lock poisoned")?;
@@ -1293,6 +1344,12 @@ impl ConnectionPool {
         stats.insert("evictions".to_string(), state.metrics.eviction_count);
         stats.insert("health_check_failures".to_string(), state.metrics.health_check_failure_count);
         stats.insert("reset_failures".to_string(), state.metrics.reset_failure_count);
+        if let Some(timing) = &self.timing {
+            stats.insert("waiters".into(), state.waiters.len());
+            stats.insert("waiter_peak".into(), state.metrics.waiter_peak);
+            drop(state);
+            timing.snapshot(&mut stats);
+        }
         stats
     }
 
@@ -1350,6 +1407,7 @@ impl ConnectionPool {
     }
 
     fn connection_is_healthy(&self, connection: &DatabaseConnection) -> bool {
+        let _probe = self.timing.as_ref().map(|t| t.probe.start());
         match connection {
             DatabaseConnection::Postgres(client) => {
                 let client = Arc::clone(client);
@@ -1367,19 +1425,27 @@ impl ConnectionPool {
             DatabaseConnection::Postgres(client) => {
                 let client = Arc::clone(client);
                 let statement_timeout_ms = self.statement_timeout_ms;
+                let _reset = self.timing.as_ref().map(|t| t.reset.start());
+                let timing = self.timing.clone();
                 AsyncRuntime::run_runtime_safe_blocking(move || {
                     let mut client = client
                         .lock()
                         .map_err(|_| "database pool connection lock poisoned".to_string())?;
-                    client
-                        .batch_execute("ROLLBACK")
-                        .and_then(|_| client.batch_execute("DISCARD ALL"))
-                        .and_then(|_| {
-                            client.batch_execute(&format!(
-                                "SET statement_timeout = {statement_timeout_ms}"
-                            ))
+                    let run = |client: &mut RuntimeSafePostgresClient,
+                               sql: &str,
+                               stage: Option<&pool_timing::Stage>| {
+                        let _sample = stage.map(|s| s.start());
+                        client.batch_execute(sql).map_err(|_| {
+                            "database pool could not reset PostgreSQL session".to_string()
                         })
-                        .map_err(|_| "database pool could not reset PostgreSQL session".to_string())
+                    };
+                    run(&mut client, "ROLLBACK", timing.as_ref().map(|t| &t.rollback))?;
+                    run(&mut client, "DISCARD ALL", timing.as_ref().map(|t| &t.discard))?;
+                    run(
+                        &mut client,
+                        &format!("SET statement_timeout = {statement_timeout_ms}"),
+                        timing.as_ref().map(|t| &t.restore),
+                    )
                 })
             }
             _ => Ok(()),
