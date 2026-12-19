@@ -1574,3 +1574,32 @@ fn prepared_directory_rules_preserve_precedence_and_directory_only_scopes() {
         );
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn borrowed_directory_prefix_preserves_native_bytes_and_root_spelling() {
+    use std::os::unix::ffi::OsStrExt;
+    let temp = tempfile::tempdir().unwrap();
+    let mut expected = Vec::new();
+    for i in 0..97 {
+        let component = format!("node-{i:03}-{}", "x".repeat(i % 29));
+        let dir = temp.path().join(&component);
+        fs::create_dir(&dir).unwrap();
+        let nested = dir.join(std::ffi::OsStr::from_bytes(b"child-\xff\n"));
+        fs::create_dir(&nested).unwrap();
+        fs::write(nested.join("leaf"), []).unwrap();
+        for suffix in [b"".as_slice(), b"child-\xff\n/", b"child-\xff\n/leaf"] {
+            expected.push([b"./", component.as_bytes(), b"/", suffix].concat());
+        }
+    }
+    expected.sort_unstable();
+    for threads in ["1", "8"] {
+        let out =
+            invoke(env!("CARGO_BIN_EXE_kujo"), temp.path(), &["-0", "-j", threads, ".", "./"]);
+        assert!(out.status.success(), "{:?}", out.stderr);
+        let mut paths =
+            out.stdout.strip_suffix(&[0]).unwrap().split(|&b| b == 0).collect::<Vec<_>>();
+        paths.sort_unstable();
+        assert_eq!(paths, expected);
+    }
+}

@@ -45,3 +45,7 @@ relative byte offset once for a directory ending in a separator.
 The name from the directory record supplies the final component.
 Ambiguous root overlap and absolute parent rewrites keep the ordinary
 path matcher. The offsets live only for the current listing.
+
+Linux streaming visitors can borrow a directory synchronously. On
+acceptance its path allocation becomes the worker's listing prefix.
+Declining the borrow preserves the existing owned visitor callback.

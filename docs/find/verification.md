@@ -3080,3 +3080,15 @@ cover all 27 prior losses. Retained wildcard indexing, prepared directory
 rules and leading class dispatch at f99c5f44 won 312/336 against 289 for
 the same-host control. Twenty cold and four warm losses remain.
 The 336/336 speed requirement is open.
+
+### Borrowed Linux directory prefixes v1
+
+Run 50415631181 recorded 312/336 with four warm and twenty cold
+losses. Twelve cold losses used one worker. Integrated Linux kernel
+default spent about 115 ms of 1108 ms on CPU with 6140 voluntary
+context switches. Blood took 1079 ms with 6149 switches. Beneath that
+wait time every directory path was copied even when the CLI immediately
+returned ownership. Allow a synchronous visitor to borrow the directory,
+then transfer its path into the listing buffer. Keep the prior owned
+callback and reuse limit. Verify exact native bytes, trailing separators,
+recursion, multiple workers and every ordinary comparison against 34a3f06f.
