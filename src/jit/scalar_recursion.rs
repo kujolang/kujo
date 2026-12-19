@@ -232,7 +232,7 @@ impl Worker {
             b.ins().return_(&[zero, one]);
             b.switch_to_block(start);
             Expression { steps, this, error, ctx, exhausted, failed, zero }
-                .emit(&mut b, arg, second, remaining, None);
+                .emit(&mut b, arg, second, remaining, None, 0);
             b.seal_all_blocks();
             b.finalize();
         }
@@ -305,6 +305,7 @@ impl Expression<'_> {
         second: Option<Reg>,
         remaining: Reg,
         join_exit: Option<Block>,
+        level: usize,
     ) {
         let Self { steps, this, error, ctx, exhausted, failed, zero } = *self;
         let next = b.ins().iadd_imm(remaining, -1);
@@ -320,20 +321,34 @@ impl Expression<'_> {
             }
             _ => None,
         };
-        // A single terminal guard dominates every child of this
+        // Two disjoint literal returns can share a child selection.
+        // Keep ordered tests for other predicates and nonliteral arms.
+        let pair = match steps {
+            [Step::Argument, Step::Constant(a), Step::Branch(IntCC::Equal), Step::Constant(x), Step::Return, Step::Argument, Step::Constant(b), Step::Branch(IntCC::Equal), Step::Constant(y), Step::Return, ..]
+                if ctx.is_none() && leaf.is_some() && a != b =>
+            {
+                Some((*b, *x, *y))
+            }
+            _ => None,
+        };
+        let prefix = if pair.is_some() { 10 } else { 5 };
+        // The complete terminal prefix dominates every child of this
         // straight-line expression. Check its shared depth budget once
         // at the first call, after evaluating that argument. No sibling
         // can consume depth while a previous call is still active.
-        let straight = leaf.is_some() && !steps[5..].iter().any(|s| matches!(s, Step::Branch(_)));
+        let straight =
+            leaf.is_some() && !steps[prefix..].iter().any(|s| matches!(s, Step::Branch(_)));
         let mut checked = false;
-        // One extra level only for small two-way expression trees. The
+        // At most two extra levels for small two-way expression trees. The
         // caller selects the terminal result before entering a nested body.
         let expand = ctx.is_none()
-            && join_exit.is_none()
+            && level < 2
             && straight
-            && steps.len() <= 20
+            && steps.len() - prefix <= 19
             && steps.iter().filter(|s| matches!(s, Step::Recur)).count() == 2;
-        for (pc, &step) in steps.iter().enumerate().skip(if join_exit.is_some() { 5 } else { 0 }) {
+        for (pc, &step) in
+            steps.iter().enumerate().skip(if join_exit.is_some() { prefix } else { 0 })
+        {
             match step {
                 Step::Argument => stack.push(arg),
                 Step::Second => stack.push(second.unwrap()),
@@ -362,16 +377,28 @@ impl Expression<'_> {
                         // Even a terminal child consumes one logical frame.
                         // Exhaustion must reach the normal error path.
                         let matches = b.ins().icmp_imm(cc, input, limit);
+                        let (matches, value) =
+                            if let Some((second, first_result, second_result)) = pair {
+                                let other_match = b.ins().icmp_imm(IntCC::Equal, input, second);
+                                let first = b.ins().iconst(types::I64, first_result);
+                                let last = b.ins().iconst(types::I64, second_result);
+                                (
+                                    b.ins().bor(matches, other_match),
+                                    b.ins().select(matches, first, last),
+                                )
+                            } else {
+                                let value = match result {
+                                    Step::Constant(n) => b.ins().iconst(types::I64, n),
+                                    Step::Second => other.unwrap(),
+                                    _ => input,
+                                };
+                                (matches, value)
+                            };
                         let skip = if straight {
                             matches
                         } else {
                             let enough = b.ins().icmp_imm(IntCC::SignedGreaterThan, next, 0);
                             b.ins().band(enough, matches)
-                        };
-                        let value = match result {
-                            Step::Constant(n) => b.ins().iconst(types::I64, n),
-                            Step::Second => other.unwrap(),
-                            _ => input,
                         };
                         let join = b.create_block();
                         b.append_block_param(join, types::I64);
@@ -382,7 +409,7 @@ impl Expression<'_> {
                     });
                     if expand {
                         let done = join.expect("inlined child has a guarded base case");
-                        self.emit(b, input, other, next, Some(done));
+                        self.emit(b, input, other, next, Some(done), level + 1);
                         b.switch_to_block(done);
                         stack.push(b.block_params(done)[0]);
                         continue;

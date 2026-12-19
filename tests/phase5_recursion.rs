@@ -99,3 +99,24 @@ fn second_argument_is_passed_to_both_arms_and_guarded() {
     assert!(trace.contains("function 'split' (private recursion"), "{trace}");
     assert!(trace.contains("private recursion declined"), "{trace}");
 }
+
+#[test]
+fn literal_returns_share_only_disjoint_guards_and_depth_stays_logical() {
+    let trace = check(
+        r#"
+        func branch(n) {
+            if n == -1 { return 7 }
+            if n == 0 { return -3 }
+            return branch(n-2) + branch(n-1)
+        }
+        print(branch(19))
+        print(branch(-1))
+        print(branch(0))
+        print(branch(3))
+        try { print(branch(-2)) } except e { print("depth") }
+        print(branch(6))
+    "#,
+    );
+    assert!(trace.contains("function 'branch' (private recursion"), "{trace}");
+    assert!(trace.contains("private recursion declined"), "{trace}");
+}
