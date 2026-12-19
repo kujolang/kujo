@@ -16,6 +16,42 @@ impl Table<'_> {
             _ => None,
         }
     }
+
+    // The private table is already packed. Traverse tagged guest keys once,
+    // checking each tag and bound at the point of access. Select the weight
+    // operation outside the dense loop to keep dispatch out of the recurrence.
+    fn accumulate(
+        &mut self,
+        rows: &[Value],
+        mut acc: i64,
+        counter: numeric::Counter,
+    ) -> Option<i64> {
+        use numeric::Weight;
+        match self {
+            Self::Dense(values) => match counter.weight {
+                Weight::Constant(n) => counter.dense(values, rows, acc, |_, _| Some(n)),
+                Weight::Key(offset) => {
+                    counter.dense(values, rows, acc, |_, key| key.checked_add(offset))
+                }
+                Weight::Position(offset) => {
+                    counter.dense(values, rows, acc, |index, _| index.checked_add(offset))
+                }
+            },
+            Self::Named(values) => {
+                for (i, key) in rows.iter().enumerate() {
+                    let Value::Str(s) = key else { return None };
+                    let cell = values.get_mut(s.as_str())?;
+                    let weight = match counter.weight {
+                        Weight::Constant(n) => n,
+                        Weight::Key(_) => return None,
+                        Weight::Position(offset) => (i as i64).checked_add(offset)?,
+                    };
+                    acc = counter.step(cell, acc, weight)?;
+                }
+                Some(acc)
+            }
+        }
+    }
 }
 
 fn number(c: &BytecodeChunk, idx: usize) -> Option<i64> {
@@ -141,6 +177,13 @@ pub(super) fn run(vm: &VM, c: &BytecodeChunk, rows: &[Value], initial: &Value) -
     if let (Some(write), Some(read)) =
         (numeric::Plan::lower(&update), numeric::Plan::lower(&reduce))
     {
+        if let Some(counter) = numeric::Counter::lower(&write, &read) {
+            let result = table.accumulate(rows, acc, counter)?;
+            if std::env::var_os("DEBUG_JIT").is_some() {
+                eprintln!("VM: fused typed grouped reduction for {:?}", c.name);
+            }
+            return Some(result);
+        }
         for (index, key) in rows.iter().enumerate() {
             let cell = table.cell(key)?;
             let mut row = numeric::Row { key, index: index as i64, acc, cell: *cell };

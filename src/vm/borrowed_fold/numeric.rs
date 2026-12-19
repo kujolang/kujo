@@ -115,10 +115,131 @@ impl Plan {
     }
 }
 
+// Resolve additive counter updates and weighted reductions once. Do not
+// reassociate expressions or turn a failed subtraction into a wrapping add.
+pub(super) enum Weight {
+    Constant(i64),
+    Key(i64),
+    Position(i64),
+}
+
+pub(super) struct Counter {
+    pub weight: Weight,
+    delta: i64,
+    subtract: bool,
+}
+
+impl Counter {
+    pub fn lower(write: &Plan, read: &Plan) -> Option<Self> {
+        use Binary::*;
+        use Input::*;
+        let delta = match (&write.rest[..write.len], write.first) {
+            ([(Add, Cell)], Literal(n)) => n,
+            ([(Add, Literal(n))], Cell) => *n,
+            ([(Sub, Cell)], Literal(n)) => n.checked_neg()?,
+            _ => return None,
+        };
+        let (&(action, Acc), factor) = read.rest[..read.len].split_first()? else {
+            return None;
+        };
+        let subtract = match action {
+            Add => false,
+            Sub => true,
+            _ => return None,
+        };
+        let weight = match (factor, read.first) {
+            ([], Cell) => Weight::Constant(1),
+            ([(Mul, Cell)], Literal(n)) => Weight::Constant(n),
+            ([(Mul, Cell)], Index) => Weight::Position(0),
+            ([(Mul, Cell)], Key) => Weight::Key(0),
+            ([(Mul, Cell), (op, source)], Literal(n)) => {
+                let offset = match op {
+                    Add => n,
+                    Sub => n.checked_neg()?,
+                    _ => return None,
+                };
+                match source {
+                    Index => Weight::Position(offset),
+                    Key => Weight::Key(offset),
+                    _ => return None,
+                }
+            }
+            _ => return None,
+        };
+        Some(Self { weight, delta, subtract })
+    }
+
+    #[inline]
+    pub fn step(&self, cell: &mut i64, acc: i64, weight: i64) -> Option<i64> {
+        *cell = cell.checked_add(self.delta)?;
+        let term = cell.checked_mul(weight)?;
+        if self.subtract {
+            acc.checked_sub(term)
+        } else {
+            acc.checked_add(term)
+        }
+    }
+
+    pub fn dense(
+        &self,
+        values: &mut [i64],
+        rows: &[Value],
+        mut acc: i64,
+        weight: impl Fn(i64, i64) -> Option<i64>,
+    ) -> Option<i64> {
+        for (index, row) in rows.iter().enumerate() {
+            let Value::Int(key) = row else { return None };
+            let cell = values.get_mut(usize::try_from(*key).ok()?)?;
+            acc = self.step(cell, acc, weight(index as i64, *key)?)?;
+        }
+        Some(acc)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use Term::*;
+    #[test]
+    fn fused_counters_match_checked_evaluation_at_each_boundary() {
+        let edges = [i64::MIN, -17, -1, 0, 1, 42, i64::MAX];
+        let key = Value::Int(2);
+        for delta in edges {
+            let write = Plan::lower(&[Cell, Number(delta), Plus]).unwrap();
+            for action in [Plus, Minus] {
+                for offset in edges {
+                    let read =
+                        Plan::lower(&[Acc, Cell, Term::Row, Number(offset), Plus, Times, action])
+                            .unwrap();
+                    let op = Counter::lower(&write, &read).unwrap();
+                    for cell in edges {
+                        for acc in edges {
+                            let mut row = super::Row { key: &key, index: 0, acc, cell };
+                            let expected = write.run(&row).and_then(|value| {
+                                row.cell = value;
+                                read.run(&row)
+                            });
+                            let mut values = [0, 0, cell];
+                            let Weight::Key(shift) = op.weight else { panic!("expected key") };
+                            let result =
+                                op.dense(&mut values, std::slice::from_ref(&key), acc, |_, key| {
+                                    key.checked_add(shift)
+                                });
+                            assert_eq!(result, expected);
+                            if result.is_some() {
+                                assert_eq!(values[2], row.cell);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let difference = Plan::lower(&[Cell, Number(i64::MIN), Minus]).unwrap();
+        let sum = Plan::lower(&[Acc, Cell, Plus]).unwrap();
+        assert!(Counter::lower(&difference, &sum).is_none());
+        assert!(Counter::lower(&sum, &difference).is_none());
+    }
+
     #[test]
     fn compare_all_operators_and_overflow_with_stack_evaluator() {
         let mut seed = 58u64;
