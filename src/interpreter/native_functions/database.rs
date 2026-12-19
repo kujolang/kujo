@@ -760,12 +760,24 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
         }
 
         "db_pool_acquire" => {
-            if arg_values.len() > 1 {
+            if arg_values.len() > 2 {
                 return Some(Value::Error("db_pool_acquire requires a database pool".to_string()));
             }
 
             if let Some(Value::DatabasePool { pool }) = arg_values.first() {
-                match pool.acquire() {
+                let acquired = match arg_values.get(1) {
+                    None => pool.acquire(),
+                    Some(Value::Int(ms)) if *ms >= 0 => {
+                        pool.acquire_for(std::time::Duration::from_millis(*ms as u64))
+                    }
+                    _ => {
+                        return Some(Value::Error(
+                            "db_pool_acquire budget must be non-negative integer milliseconds"
+                                .into(),
+                        ))
+                    }
+                };
+                match acquired {
                     Ok(connection) => Value::Database {
                         connection,
                         db_type: pool.db_type.clone(),

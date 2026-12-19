@@ -2078,7 +2078,11 @@ impl TypeChecker {
             },
         );
 
-        for name in ["db_pool_acquire", "db_pool_stats", "db_pool_close"] {
+        self.functions.insert(
+            "db_pool_acquire".to_string(),
+            FunctionSignature { param_types: vec![None, None], return_type: None },
+        );
+        for name in ["db_pool_stats", "db_pool_close"] {
             self.functions.insert(
                 name.to_string(),
                 FunctionSignature { param_types: vec![None], return_type: None },

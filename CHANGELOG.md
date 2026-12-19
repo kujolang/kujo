@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Support optional per-call acquisition budgets and bounded FIFO wait queues with separate overload counters.
+
 - Add opt-in, bounded database pool stage timings without changing default stats.
 
 - Reject expired database leases at the final handoff after connection setup or health checks.
