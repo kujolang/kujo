@@ -1,9 +1,7 @@
 # Kujo-maintained ignore patch
 
 Parallel traversal parks idle workers on a condition variable. Work
-publication to sleepers shares the idle lock with the final queue check.
-An active Linux streaming worker can take a batch before registering as
-idle, publishing leftover work to any peers entering the idle state.
+publication and batch steals share the idle lock with the final queue check.
 A worker can remove its own work without that lock. The last idle worker
 ends traversal after verifying that the queues are empty. Cancellation,
 visitor panics, and worker launch failures wake every parked worker.
@@ -47,3 +45,7 @@ relative byte offset once for a directory ending in a separator.
 The name from the directory record supplies the final component.
 Ambiguous root overlap and absolute parent rewrites keep the ordinary
 path matcher. The offsets live only for the current listing.
+
+Linux streaming visitors can borrow a directory synchronously. On
+acceptance its path allocation becomes the worker's listing prefix.
+Declining the borrow preserves the existing owned visitor callback.

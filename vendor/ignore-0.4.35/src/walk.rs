@@ -1592,6 +1592,13 @@ pub trait ParallelVisitor: Send {
         (self.visit(Ok(entry)), None)
     }
 
+    /// Process a directory by reference. Returning None requests the
+    /// ordinary owned callback instead, with no prior visitor effects.
+    #[cfg(target_os = "linux")]
+    fn visit_borrowed_linux_directory(&mut self, _entry: &DirEntry) -> Option<WalkState> {
+        None
+    }
+
     /// Receive a known leaf after the walker has applied its path policy.
     /// Returning `None` requests the normal visitor with a complete path.
     #[cfg(target_os = "linux")]
@@ -2175,8 +2182,8 @@ impl WorkerStack {
     }
 }
 
-/// The final queue check and transition to idle share a lock. Active
-/// streaming workers can first try to steal without registering as idle.
+/// Batch stealing and the transition to idle share a lock. A producer
+/// only takes it to wake an idle worker.
 struct WorkerWake {
     idle_lock: Mutex<()>,
     idle_count: AtomicUsize,
@@ -2668,33 +2675,43 @@ impl<'s> Worker<'s> {
                 }
             }
         }
-        // The visitor owns the directory entry. Retain its bytes in the same
-        // buffer used to form child paths and preserve the original spelling
-        // for diagnostics independently of the appended separator.
-        directory_prefix.clear();
-        if fd.is_some() || open_error.is_some() {
+        // The CLI consumes a borrowed entry synchronously. Rotate that
+        // entry's allocation into the active prefix and release the previous
+        // scratch allocation to the child path pool. Owning visitors still
+        // require a separate prefix before the entry leaves this worker.
+        use std::os::unix::ffi::OsStringExt;
+        let borrowed = if should_visit {
+            self.visitor.visit_borrowed_linux_directory(&work.dent)
+        } else {
+            Some(WalkState::Continue)
+        };
+        let directory_len = work.dent.path().as_os_str().len();
+        if let Some(state) = borrowed {
+            if !state.is_continue() {
+                return state;
+            }
+            let path = work.dent.into_path().into_os_string().into_vec();
+            let spare = std::mem::replace(directory_prefix, path);
+            if self.directory_paths.len() < 64 && (1..=4096).contains(&spare.capacity()) {
+                self.directory_paths.push(PathBuf::from(std::ffi::OsString::from_vec(spare)));
+            }
+        } else {
+            directory_prefix.clear();
             directory_prefix.extend_from_slice(work.dent.path().as_os_str().as_bytes());
+            let (state, path) = self.visitor.visit_linux_directory(work.dent);
+            if !state.is_continue() {
+                return state;
+            }
+            if let Some(path) = path {
+                if self.directory_paths.len() < 64 && path.capacity() <= 4096 {
+                    self.directory_paths.push(path);
+                }
+            }
         }
-        let directory_len = directory_prefix.len();
         fn directory_path(prefix: &[u8], length: usize) -> &Path {
             Path::new(OsStr::from_bytes(&prefix[..length]))
         }
 
-        let (state, path) = if should_visit {
-            self.visitor.visit_linux_directory(work.dent)
-        } else {
-            (WalkState::Continue, Some(work.dent.into_path()))
-        };
-        if !state.is_continue() {
-            return state;
-        }
-        // Recycle only paths relinquished by the visitor. The directory
-        // prefix above remains live while this worker processes children.
-        if let Some(path) = path {
-            if self.directory_paths.len() < 64 && path.capacity() <= 4096 {
-                self.directory_paths.push(path);
-            }
-        }
         if let Some(error) = open_error {
             return self.visitor.visit(Err(
                 Error::Io(error.into())
@@ -2877,7 +2894,8 @@ impl<'s> Worker<'s> {
             Vec::new()
         };
         path.clear();
-        path.reserve(directory_prefix.len() + name.len());
+        // Leave room for the separator when a directory becomes the prefix.
+        path.reserve(directory_prefix.len() + name.len() + usize::from(ty == FileType::Directory));
         path.extend_from_slice(directory_prefix);
         path.extend_from_slice(name);
         let mut checked_directory = false;
@@ -3102,24 +3120,6 @@ impl<'s> Worker<'s> {
         }
         if self.wake.threads == 1 || next.is_some() {
             return next;
-        }
-
-        // An active worker is still counted as running throughout the
-        // transfer. Never let a failed speculative steal decide termination:
-        // register under the idle lock and recheck every queue below.
-        #[cfg(target_os = "linux")]
-        if self.notify_batch > 1 && self.wake.idle_count.load(AtomicOrdering::Relaxed) == 0 {
-            if let WorkerStack::Parallel(stack) = &self.stack {
-                if let Some(work) = stack.steal() {
-                    // Publish the rest of the batch to peers that started
-                    // parking while the work moved between queues.
-                    if !stack.deque.is_empty() {
-                        self.pending_notifications = 1;
-                        self.notify_pending();
-                    }
-                    return (!self.wake.is_stopped()).then_some(work);
-                }
-            }
         }
 
         let mut idle = self.wake.lock();
