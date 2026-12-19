@@ -1551,7 +1551,7 @@ pub fn env_list() -> HashMap<String, String> {
 
 /// Get command-line arguments
 pub fn get_args() -> Vec<String> {
-    if crate::module::isolated_imports_enabled() {
+    if cfg!(kujo_data) || crate::module::isolated_imports_enabled() {
         if let Ok(json) = env::var("KUJO_SCRIPT_ARGS_JSON") {
             if let Ok(args) = serde_json::from_str::<Vec<String>>(&json) {
                 return args;
@@ -2738,9 +2738,11 @@ pub fn format_debug_value(value: &Value) -> String {
         Value::ZipArchive { path, .. } => format!("ZipArchive(path: {})", path),
         Value::TcpListener { addr, .. } => format!("TcpListener(addr: {})", addr),
         Value::TcpStream { peer_addr, .. } => format!("TcpStream(peer: {})", peer_addr),
+        #[cfg(not(kujo_data))]
         Value::TlsStream { peer_addr, protocol, cipher, .. } => {
             format!("TlsStream(peer: {}, protocol: {}, cipher: {})", peer_addr, protocol, cipher)
         }
+        #[cfg(not(kujo_data))]
         Value::TlsAcceptor { certificate_sha256, min_protocol, .. } => {
             format!(
                 "TlsAcceptor(certificate_sha256: {}, min_protocol: {})",

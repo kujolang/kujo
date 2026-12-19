@@ -319,6 +319,7 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
     if let Some(result) = vector::handle(canonical_name, arg_values) {
         return result;
     }
+    #[cfg(not(kujo_data))]
     if let Some(result) = token::handle(canonical_name, arg_values) {
         return result;
     }
@@ -328,6 +329,7 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
     if let Some(result) = collections::handle(interp, canonical_name, arg_values) {
         return result;
     }
+    #[cfg(not(kujo_data))]
     if let Some(result) = compression::handle(canonical_name, arg_values) {
         return result;
     }
@@ -350,21 +352,25 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
     if let Some(result) = json::handle(canonical_name, arg_values) {
         return result;
     }
+    #[cfg(not(kujo_data))]
     if let Some(result) = platform::handle(interp, canonical_name, arg_values) {
         return result;
     }
     if let Some(result) = pdf::handle(canonical_name, arg_values) {
         return result;
     }
+    #[cfg(not(kujo_data))]
     if let Some(result) = web_data::handle(interp, canonical_name, arg_values) {
         return result;
     }
+    #[cfg(not(kujo_data))]
     if let Some(result) = xml::handle(canonical_name, arg_values) {
         return result;
     }
     if let Some(result) = schema::handle(canonical_name, arg_values) {
         return result;
     }
+    #[cfg(not(kujo_data))]
     if let Some(result) = crypto::handle(canonical_name, arg_values) {
         return result;
     }
@@ -394,6 +400,10 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
         return result;
     }
 
+    #[cfg(kujo_data)]
+    if Interpreter::is_builtin_name(canonical_name) {
+        return Value::Error(format!("{name} is unavailable in kujo-data"));
+    }
     // Unknown function
     Value::Error(format!("Unknown native function: {}", name))
 }

@@ -7350,6 +7350,19 @@ impl VM {
         }
     }
 
+    #[cfg(kujo_data)]
+    #[allow(unused_variables)]
+    fn start_http_server_vm(
+        &mut self,
+        host: String,
+        port: u16,
+        routes: Vec<(String, String, Value)>,
+        upload_routes: Vec<crate::interpreter::HttpUploadRoute>,
+    ) -> Result<Value, String> {
+        Err("HTTP serving is unavailable in kujo-data".into())
+    }
+
+    #[cfg(not(kujo_data))]
     fn start_http_server_vm(
         &mut self,
         host: String,

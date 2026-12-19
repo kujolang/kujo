@@ -25,7 +25,13 @@ required-features = ["runtime-network"]
 name = "kujo-run"
 path = "src/bin/kujo-run.rs"
 
+[[bin]]
+name = "kujo-data"
+path = "src/bin/kujo-data.rs"
+required-features = ["data-runner"]
+
 [features]
+data-runner = []
 default = ["runtime-db", "runtime-image", "runtime-pdf", "runtime-archive", "runtime-network", "runtime-jit"]
 runtime-db = ["dep:rusqlite", "dep:postgres", "dep:postgres-openssl", "dep:mysql_async"]
 runtime-image = ["dep:image"]

@@ -1,6 +1,16 @@
 use std::env;
 
 fn main() {
+    println!("cargo:rustc-check-cfg=cfg(kujo_data)");
+    // The standalone data profile must never narrow a normal or all-features build.
+    println!("cargo:rerun-if-env-changed=KUJO_DATA_PROFILE");
+    if env::var("KUJO_DATA_PROFILE").as_deref() == Ok("1")
+        && env::var_os("CARGO_FEATURE_DATA_RUNNER").is_some()
+        && !env::vars_os()
+            .any(|(key, _)| key.to_string_lossy().starts_with("CARGO_FEATURE_RUNTIME_"))
+    {
+        println!("cargo:rustc-cfg=kujo_data");
+    }
     println!("cargo:rustc-check-cfg=cfg(kujo_lazy_pdf)");
     println!("cargo:rustc-check-cfg=cfg(kujo_pdf_image)");
     println!("cargo:rerun-if-changed=src/cli_entry.ld");

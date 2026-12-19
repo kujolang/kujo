@@ -2380,6 +2380,19 @@ impl Interpreter {
     }
 
     /// Starts an HTTP server with registered routes
+    #[cfg(kujo_data)]
+    #[allow(unused_variables)]
+    fn start_http_server(
+        &mut self,
+        host: &str,
+        port: u16,
+        routes: Vec<(String, String, Value)>,
+        upload_routes: Vec<crate::interpreter::HttpUploadRoute>,
+    ) -> Value {
+        Value::Error("HTTP serving is unavailable in kujo-data".into())
+    }
+
+    #[cfg(not(kujo_data))]
     fn start_http_server(
         &mut self,
         host: &str,
