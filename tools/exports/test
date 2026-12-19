@@ -195,3 +195,14 @@ cc "$d/var.c" "$d/libkujo_exports.a" -Wl,-dead_strip -liconv -o "$d/static"
 "$d/static"
 nm -gU "$d/libkujo_exports.dylib" | awk '{print $NF}' | LC_ALL=C sort >"$d/actual"
 LC_ALL=C sort "$d/exports.txt" | diff -u - "$d/actual"
+# Link the same inputs from a differently named directory. Darwin debug
+# maps otherwise embed the absolute temporary archive path in the image.
+mkdir "$d/alternate"
+ln "$d/libkujo_exports.a" "$d/alternate/libkujo_exports.a"
+cp "$d/exports.txt" "$d/alternate/"
+(
+  cd "$d/alternate"
+  cc -dynamiclib -Wl,-S,-dead_strip -Wl,-exported_symbols_list,exports.txt \
+    -Wl,-install_name,@rpath/libkujo_exports.dylib libkujo_exports.a -liconv -o copy.dylib
+  cmp copy.dylib ../libkujo_exports.dylib
+)

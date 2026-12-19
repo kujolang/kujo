@@ -257,3 +257,8 @@ The chars and chars_at descriptor pairs count complete UTF-8 scalars.
 The utf8_abs_at and chars_abs_at forms use the absolute value of a prior
 signed int, with INT_MIN indicating a terminated string. The caller must
 provide readable complete characters up to the specified count or a NUL.
+
+The Darwin link omits debug maps (-Wl,-S). Without it, nm -ap showed
+OSO entries with absolute scratch archive paths. Two identical archives
+linked in different directories gave different image hashes. The test
+relinks from another directory and requires byte-identical libraries.

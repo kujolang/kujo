@@ -56,7 +56,7 @@ if grep -Eq '^// @abi .* (varargs|valist)[[:space:]]*$' "$source_file"; then
     cd "$out"
     cc -std=c11 -Wall -Werror -c variadic.c -o variadic.o
     ZERO_AR_DATE=1 ar -rs libkujo_exports.a variadic.o
-    cc -dynamiclib -Wl,-dead_strip -Wl,-exported_symbols_list,exports.txt \
+    cc -dynamiclib -Wl,-S,-dead_strip -Wl,-exported_symbols_list,exports.txt \
       -Wl,-install_name,@rpath/libkujo_exports.dylib libkujo_exports.a -liconv -o libkujo_exports.dylib
   )
 fi
