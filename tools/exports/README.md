@@ -501,3 +501,15 @@ only after result validation, when a destination exists. Other values
 and duplicate destinations fail. A plan with no out32 reads no pointer.
 The generated C uses va_arg with int* rather than guessing a pointer
 type. The tint_adjust fixture covers all these cases.
+
+## Polling a caller-owned state object
+
+In 45ab6ab3, the `progress` visitor requires a separate signed integer
+count. A callback of type `int (*)(void *)` needs its own calling
+convention. Declare it with `poll` and yield `[state,[token,context,[user]]]`.
+Kujo receives the signed C result in the resume function and controls
+when to poll and how to interpret it. The host passes user data through
+without dereferencing it and releases the VM guard during the callback.
+Use zero to represent an absent callback and forget the owner before
+unloading its code. The paint fixture tests re-entry, state mutation,
+a negative result and a null callback.

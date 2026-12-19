@@ -100,6 +100,12 @@ static void end_canvas(void *p){
 }
 extern int on_progress(void*,int(*)(void*,int));
 extern int percentage(void*);
+extern void on_paint_cancel(void*,int(*)(void*),void*);
+extern int poll_paint(void*);
+static int cancel_paint(void *p) {
+    assert(scale(1.5)==3.0);
+    return ++*(int *)p==2?-71:0;
+}
 extern int stop_progress(void*);
 extern int stop_labels(void*,int(*)(void*,int,char**,char**),void*);
 static int progress(void *p,int v){ assert(p==(void*)42 && v==73);return 4; }
@@ -316,6 +322,11 @@ int main(void) {
     assert(paint_memory(owner,0)==buf && !release_brush(&ended));
     assert(!brush_end(owner,end_canvas) && !finish_canvas(owner) && ended==2);
     assert(!paint_memory(owner,0) && !release_brush(owner));
+    int checks=0;
+    on_paint_cancel(owner,cancel_paint,&checks);
+    assert(poll_paint(owner)==0 && poll_paint(owner)==-71 && checks==2);
+    on_paint_cancel(owner,NULL,NULL);
+    assert(!poll_paint(owner) && checks==2 && !release_brush(owner));
     assert(!on_progress(owner,progress) && percentage(owner)==4);
     assert(!stop_progress(&ended) && percentage(owner)==4);
     // Retain the old numeric token in the fixture to prove the host

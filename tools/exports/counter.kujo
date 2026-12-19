@@ -299,3 +299,13 @@ export func paint_scratch(state,key,resource) { return [state,0] }
 // @abi release_sources -1 dispatch handle handle
 export func release_sources(state,key,other) { return [state,["unlease",key,[key,other]]] }
 export func release_sources_resume(state,key) { return [state,0] }
+
+// @abi on_paint_cancel 0 ->void handle poll handle
+export func on_paint_cancel(previous,key,check,user) { return [[check,user],0] }
+
+// @abi poll_paint -1 dispatch handle
+export func poll_paint(previous,key) {
+    if previous[0] == 0 { return [previous,0] }
+    return [previous,[previous[0],key,[previous[1]]]]
+}
+export func poll_paint_resume(previous,key,result) { return [previous,result] }
