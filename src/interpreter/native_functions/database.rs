@@ -17,7 +17,7 @@ use std::sync::{Arc, Mutex};
 
 #[derive(Debug)]
 enum PostgresParameter {
-    Text(String),
+    Text(Arc<String>),
     Integer(i64),
     Float(f64),
     Boolean(bool),
@@ -31,7 +31,7 @@ impl ToSql for PostgresParameter {
         out: &mut postgres::types::private::BytesMut,
     ) -> Result<IsNull, Box<dyn Error + Sync + Send>> {
         match self {
-            Self::Text(value) if String::accepts(ty) => value.to_sql(ty, out),
+            Self::Text(value) if String::accepts(ty) => value.as_ref().to_sql(ty, out),
             Self::Integer(value) if *ty == Type::INT8 => value.to_sql(ty, out),
             Self::Integer(value) if *ty == Type::INT4 => i32::try_from(*value)
                 .map_err(|_| "PostgreSQL int4 parameter out of range")?
@@ -58,12 +58,12 @@ fn postgres_parameters(values: &[Value]) -> Vec<PostgresParameter> {
     values
         .iter()
         .map(|value| match value {
-            Value::Str(text) => PostgresParameter::Text(text.as_ref().to_string()),
+            Value::Str(text) => PostgresParameter::Text(Arc::clone(text)),
             Value::Int(number) => PostgresParameter::Integer(*number),
             Value::Float(number) => PostgresParameter::Float(*number),
             Value::Bool(flag) => PostgresParameter::Boolean(*flag),
             Value::Null => PostgresParameter::Null,
-            other => PostgresParameter::Text(format!("{:?}", other)),
+            other => PostgresParameter::Text(Arc::new(format!("{:?}", other))),
         })
         .collect()
 }
@@ -135,6 +135,30 @@ fn to_mysql_value(value: &Value) -> mysql_async::Value {
         Value::Null => mysql_async::Value::NULL,
         other => mysql_async::Value::Bytes(format!("{:?}", other).as_bytes().to_vec()),
     }
+}
+
+// A PostgreSQL statement has one result schema. Share its keys across every
+// row and skip failed type probes for the common scalar types.
+fn postgres_rows(rows: Vec<postgres::Row>) -> Value {
+    let Some(first) = rows.first() else { return Value::Array(Arc::new(Vec::new())) };
+    let keys: Vec<Arc<str>> = first.columns().iter().map(|c| Arc::from(c.name())).collect();
+    let mut results = Vec::with_capacity(rows.len());
+    for row in rows {
+        let mut fields = DictMap::with_capacity_and_hasher(keys.len(), Default::default());
+        for (i, key) in keys.iter().enumerate() {
+            let value = match *row.columns()[i].type_() {
+                Type::INT4 => row.try_get::<_, i32>(i).map(|n| Value::Int(i64::from(n))),
+                Type::INT8 => row.try_get(i).map(Value::Int),
+                Type::FLOAT8 => row.try_get(i).map(Value::Float),
+                Type::BOOL => row.try_get(i).map(Value::Bool),
+                _ => row.try_get::<_, String>(i).map(|s| Value::Str(Arc::new(s))),
+            }
+            .unwrap_or(Value::Null);
+            fields.insert(Arc::clone(key), value);
+        }
+        results.push(Value::Dict(Arc::new(fields)));
+    }
+    Value::Array(Arc::new(results))
 }
 
 enum PgFailure {
@@ -598,36 +622,7 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
                                     .map_err(PgFailure::Driver)
                             });
 
-                            pg_result(
-                                "query",
-                                diagnostic,
-                                query_result.map(|rows| {
-                                    let mut results = Vec::new();
-                                    for row in rows {
-                                        let mut row_dict = DictMap::default();
-                                        for (index, column) in row.columns().iter().enumerate() {
-                                            let col_name = column.name().to_string();
-                                            let value = if let Ok(v) = row.try_get::<_, i32>(index)
-                                            {
-                                                Value::Int(v as i64)
-                                            } else if let Ok(v) = row.try_get::<_, i64>(index) {
-                                                Value::Int(v)
-                                            } else if let Ok(v) = row.try_get::<_, f64>(index) {
-                                                Value::Float(v)
-                                            } else if let Ok(v) = row.try_get::<_, String>(index) {
-                                                Value::Str(Arc::new(v))
-                                            } else if let Ok(v) = row.try_get::<_, bool>(index) {
-                                                Value::Bool(v)
-                                            } else {
-                                                Value::Null
-                                            };
-                                            row_dict.insert(col_name.into(), value);
-                                        }
-                                        results.push(Value::Dict(Arc::new(row_dict)));
-                                    }
-                                    Value::Array(Arc::new(results))
-                                }),
-                            )
+                            pg_result("query", diagnostic, query_result.map(postgres_rows))
                         }
                         (DatabaseConnection::Mysql(connection), "mysql") => {
                             let mut connection =
@@ -1220,6 +1215,14 @@ mod tests {
     }
 
     #[test]
+    fn database_postgres_text_binds_share_storage() {
+        let value = Arc::new("界".repeat(350000));
+        let params = postgres_parameters(&[Value::Str(value.clone())]);
+        assert!(matches!(&params[0],PostgresParameter::Text(text) if Arc::ptr_eq(text,&value)));
+        assert!(matches!(postgres_rows(vec![]),Value::Array(rows) if rows.is_empty()));
+    }
+
+    #[test]
     fn database_postgres_diagnostics_exclude_error_text() {
         let result = pg_result("query", true, Err(PgFailure::Handle("secret-canary".into())));
         let Value::Dict(fields) = result else { panic!("expected diagnostics") };
@@ -1605,7 +1608,7 @@ mod tests {
         assert!(matches!(null.to_sql_checked(&Type::INT8, &mut output), Ok(IsNull::Yes)));
         assert!(output.is_empty());
 
-        let incompatible = PostgresParameter::Text("not-an-integer".to_string());
+        let incompatible = PostgresParameter::Text(Arc::new("not-an-integer".to_string()));
         assert!(incompatible.to_sql_checked(&Type::INT8, &mut output).is_err());
     }
 
