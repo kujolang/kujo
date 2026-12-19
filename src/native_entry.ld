@@ -22,6 +22,8 @@ SECTIONS {
     *(.text.*stack_overflow* .text.*3std3sys4sync* .text.*3std4sync4once*)
     /* Avoid pulling in unrelated readers, seek adapters and recursive
        directory iterators on the initial stdout and argument path. */
+    /* Streaming chunks call Write directly, including partial-write retries. */
+    *(.text.*3std2io5Write9write_all*)
     *(.text.*3std2io5stdio* .text.*3std2io8buffered9bufwriter* .text.*LineWriter*)
     *(.text.*3std2io5error*5Error4kind* .text.*3std2io19default_read_to_end*)
     *(.text.*3std4path* .text.*3std3sys2fs* .text.*hashmap_random_keys* .text.*__rust_begin_short_backtrace*)

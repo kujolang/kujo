@@ -3244,3 +3244,13 @@ directories while holding the idle lock. Limit batched Linux streaming
 transfers to one worker share of a full queue, at least two. Preserve
 local LIFO processing, the default generic walker and shutdown protocol.
 Verify skewed tree membership and repeat the unchanged release matrix.
+
+### Stream writer placement v1
+
+Run 50487222068 added a remote 32-page range for unrestricted
+output that was absent for quiet first-match and no-match queries.
+The first page at file offset 0x2ea7000 contains Write::write_all
+at 0x2ea7ab0. Group those implementations with standard output
+in both ordinary Linux entry sections. Restore baseline scheduling.
+Check cached executable ranges, final partial write errors, correctness
+and all timings against 564e2848.
