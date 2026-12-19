@@ -1788,3 +1788,35 @@ fn smart_case_anchors_distinguish_literals_from_syntax() {
         }
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn linux_directory_refills_preserve_long_records_and_subtrees() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut expected = Vec::new();
+    for i in 0..400 {
+        let name = format!("{i}-{}", "x".repeat(192));
+        let path = temp.path().join(&name);
+        if i % 4 == 0 {
+            fs::create_dir(&path).unwrap();
+            fs::write(path.join("nested"), []).unwrap();
+            expected.push(format!("./{name}/nested"));
+        } else {
+            fs::write(path, []).unwrap();
+            expected.push(format!("./{name}"));
+        }
+    }
+    expected.sort_unstable();
+    for threads in ["1", "8"] {
+        let out = invoke(
+            env!("CARGO_BIN_EXE_kujo"),
+            temp.path(),
+            &["-u", "-0", "-j", threads, "-t", "f"],
+        );
+        assert!(out.status.success(), "{:?}", out.stderr);
+        let text = String::from_utf8(out.stdout).unwrap();
+        let mut actual = text.split_terminator('\0').collect::<Vec<_>>();
+        actual.sort_unstable();
+        assert_eq!(actual, expected);
+    }
+}

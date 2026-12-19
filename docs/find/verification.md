@@ -3294,3 +3294,14 @@ BufWriter Write::flush implementation at file offset 0x2ef6210 in
 the first page of the extra range. Keep this trait method with the
 already grouped inherent buffer helpers. Verify both executable
 ranges and all 336 comparisons against the unchanged control.
+
+### Primary Linux directory reads v1
+
+50519254092 eliminated the separate flush region, yet all 54 losses
+used less CPU than Blood. The wide single-worker probe spent 88% of
+traced syscall time in getdents64 and made 8,210 reads against 8,198.
+Earlier guest-only page tests had mixed results. Test a 32 KiB reusable
+primary listing per streaming worker on the ordinary hosts. Keep nested
+inline overflow listings at 8 KiB so recursion does not multiply the
+extra space. Require exact membership across multiple large refills,
+worker and serial walks, and the full paired matrix.

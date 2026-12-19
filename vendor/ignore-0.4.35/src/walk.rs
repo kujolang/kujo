@@ -2621,7 +2621,10 @@ impl<'s> Worker<'s> {
         names.clear();
         prefix.clear();
         let mut entries = fd.as_ref().map(|fd| {
-            page.reserve(8192);
+            // Reuse a larger read across ordinary queued listings. An
+            // inline overflow descent still holds its parent's page, so
+            // keep the smaller allocation at every recursive level.
+            page.reserve(if origin.is_none() && self.leaf_parts { 32 * 1024 } else { 8192 });
             RawDir::new(fd, page.spare_capacity_mut())
         });
         let mut complete = false;
