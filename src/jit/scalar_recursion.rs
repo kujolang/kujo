@@ -180,6 +180,16 @@ impl Worker {
             let next = b.ins().iadd_imm(remaining, -1);
             let mut stack: Vec<Reg> = Vec::new();
             let mut otherwise = None;
+            // Inline only an inexpensive, side-effect-free first return in
+            // branching recursion. Single-call chains rarely hit a leaf.
+            let leaf = match steps.as_slice() {
+                [Step::Argument, Step::Constant(limit), Step::Branch(cc), result @ (Step::Argument | Step::Constant(_)), Step::Return, ..]
+                    if steps.iter().filter(|s| matches!(s, Step::Recur)).count() > 1 =>
+                {
+                    Some((*limit, *cc, *result))
+                }
+                _ => None,
+            };
             for step in steps {
                 match step {
                     Step::Argument => stack.push(arg),
@@ -196,12 +206,37 @@ impl Worker {
                     }
                     Step::Recur => {
                         let input = stack.pop().unwrap();
+                        let join = leaf.map(|(limit, cc, result)| {
+                            // Even a terminal child consumes one logical frame.
+                            // Exhaustion must reach the normal error path.
+                            let enough = b.ins().icmp_imm(IntCC::SignedGreaterThan, next, 0);
+                            let matches = b.ins().icmp_imm(cc, input, limit);
+                            let skip = b.ins().band(enough, matches);
+                            let value = match result {
+                                Step::Constant(n) => b.ins().iconst(types::I64, n),
+                                _ => input,
+                            };
+                            let join = b.create_block();
+                            b.append_block_param(join, types::I64);
+                            let recurse = b.create_block();
+                            b.ins().brif(skip, join, &[value], recurse, &[]);
+                            b.switch_to_block(recurse);
+                            join
+                        });
                         let call = b.ins().call(this, &[ctx, input, next]);
-                        stack.push(b.inst_results(call)[0]);
+
+                        let value = b.inst_results(call)[0];
                         let status = b.inst_results(call)[1];
                         let resume = b.create_block();
                         b.ins().brif(status, failed, &[], resume, &[]);
                         b.switch_to_block(resume);
+                        if let Some(join) = join {
+                            b.ins().jump(join, &[value]);
+                            b.switch_to_block(join);
+                            stack.push(b.block_params(join)[0]);
+                        } else {
+                            stack.push(value);
+                        }
                     }
                     Step::Add | Step::Sub | Step::Mul => {
                         let right = stack.pop().unwrap();

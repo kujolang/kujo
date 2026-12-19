@@ -89,3 +89,41 @@ fn scalar_recursion_does_not_admit_effectful_or_mixed_expressions() {
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "450");
     assert!(!String::from_utf8_lossy(&out.stderr).contains("(integer recursion)"));
 }
+
+#[test]
+fn branching_leaf_preserves_constant_results_and_logical_exhaustion() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("terminal.kujo");
+    std::fs::write(
+        &file,
+        r#"
+        func count(n) {
+            if n <= 0 { return 3 }
+            return count(n-1) + count(0)
+        }
+        func reverse(n) {
+            if n >= 0 { return n }
+            return reverse(n+1) + reverse(2)
+        }
+        mut i := 0
+        while i < 200 {
+            assert_equal(count(4),15)
+            assert_equal(reverse(-5),10)
+            i += 1
+        }
+        try { print(count(500)) } except e { print("depth") }
+        print(reverse(-3))
+        print(count(1))
+    "#,
+    )
+    .unwrap();
+    for mode in ["--vm", "--jit", "--auto-jit"] {
+        let out = Command::new(env!("CARGO_BIN_EXE_kujo"))
+            .args(["run", mode, "--scheduler-no-timeout"])
+            .arg(&file)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{mode}: {}", String::from_utf8_lossy(&out.stderr));
+        assert_eq!(String::from_utf8(out.stdout).unwrap().replace("\r\n", "\n"), "depth\n6\n6\n");
+    }
+}
