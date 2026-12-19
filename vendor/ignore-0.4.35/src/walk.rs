@@ -2175,8 +2175,8 @@ impl WorkerStack {
     }
 }
 
-/// Batch stealing and the transition to idle share a lock. A producer
-/// only takes it to wake an idle worker.
+/// The final queue check and transition to idle share a lock. Active
+/// streaming workers can first try to steal without registering as idle.
 struct WorkerWake {
     idle_lock: Mutex<()>,
     idle_count: AtomicUsize,
@@ -3102,6 +3102,24 @@ impl<'s> Worker<'s> {
         }
         if self.wake.threads == 1 || next.is_some() {
             return next;
+        }
+
+        // An active worker is still counted as running throughout the
+        // transfer. Never let a failed speculative steal decide termination:
+        // register under the idle lock and recheck every queue below.
+        #[cfg(target_os = "linux")]
+        if self.notify_batch > 1 && self.wake.idle_count.load(AtomicOrdering::Relaxed) == 0 {
+            if let WorkerStack::Parallel(stack) = &self.stack {
+                if let Some(work) = stack.steal() {
+                    // Publish the rest of the batch to peers that started
+                    // parking while the work moved between queues.
+                    if !stack.deque.is_empty() {
+                        self.pending_notifications = 1;
+                        self.notify_pending();
+                    }
+                    return (!self.wake.is_stopped()).then_some(work);
+                }
+            }
         }
 
         let mut idle = self.wake.lock();

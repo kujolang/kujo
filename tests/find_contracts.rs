@@ -1603,3 +1603,32 @@ fn borrowed_directory_prefix_preserves_native_bytes_and_root_spelling() {
         assert_eq!(paths, expected);
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn streaming_batch_steals_preserve_each_path_on_skewed_trees() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut expected = Vec::new();
+    for branch in 0..40 {
+        let width = if branch % 11 == 0 { 91 } else { branch % 3 };
+        for i in 0..=width {
+            let name = format!("b{branch}/child{i}");
+            let dir = temp.path().join(&name);
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("keep"), []).unwrap();
+            fs::write(dir.join("drop"), []).unwrap();
+            expected.push(format!("./{name}/keep"));
+        }
+    }
+    fs::write(temp.path().join(".fdignore"), "drop\n").unwrap();
+    expected.sort_unstable();
+    for threads in ["2", "8", "16", "8"] {
+        let out =
+            invoke(env!("CARGO_BIN_EXE_kujo"), temp.path(), &["-0", "-j", threads, "-t", "f"]);
+        assert!(out.status.success(), "{:?}", out.stderr);
+        let text = String::from_utf8(out.stdout).unwrap();
+        let mut paths = text.split_terminator('\0').collect::<Vec<_>>();
+        paths.sort_unstable();
+        assert_eq!(paths, expected);
+    }
+}

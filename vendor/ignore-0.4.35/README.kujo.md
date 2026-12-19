@@ -1,7 +1,9 @@
 # Kujo-maintained ignore patch
 
 Parallel traversal parks idle workers on a condition variable. Work
-publication and batch steals share the idle lock with the final queue check.
+publication to sleepers shares the idle lock with the final queue check.
+An active Linux streaming worker can take a batch before registering as
+idle, publishing leftover work to any peers entering the idle state.
 A worker can remove its own work without that lock. The last idle worker
 ends traversal after verifying that the queues are empty. Cancellation,
 visitor panics, and worker launch failures wake every parked worker.

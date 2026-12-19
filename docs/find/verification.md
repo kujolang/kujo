@@ -3092,3 +3092,15 @@ returned ownership. Allow a synchronous visitor to borrow the directory,
 then transfer its path into the listing buffer. Keep the prior owned
 callback and reuse limit. Verify exact native bytes, trailing separators,
 recursion, multiple workers and every ordinary comparison against 34a3f06f.
+
+### Active batch transfers v1
+
+The 50415631181 cold eight-worker generated default trace counted
+171 futex calls integrated against 40 for Blood. The scheduler
+registered workers as idle even when they could immediately take a
+batch of directories. Test a batch transfer while still active when
+there are no registered sleepers. This differs from taking one job
+per steal. Publish transferred work to newly parked peers, and keep
+the locked queue recheck before sleeping or declaring completion.
+Stress exact membership on skewed trees. Isolate from directory prefix
+ownership by using 34a3f06f for both the walker base and paired control.
