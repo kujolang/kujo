@@ -36,7 +36,22 @@ impl<'a> Item<'a> {
 // A compact JSON integer has one decimal digit for zero, no leading zeroes,
 // and an optional sign. unsigned_abs handles i64::MIN without overflow.
 pub(super) extern "C" fn decimal_width(x: i64) -> i64 {
-    i64::from(x.unsigned_abs().checked_ilog10().unwrap_or(0)) + 1 + i64::from(x < 0)
+    // At the lower bound of a bit-length bucket, 1233/4096 gives
+    // floor(log10(2^bit)) for every bit in 0..=63. A bucket crosses
+    // at most one decimal boundary, so a single comparison suffices.
+    const NEXT: [u64; 19] = {
+        let mut powers = [10; 19];
+        let mut i = 1;
+        while i < powers.len() {
+            powers[i] = powers[i - 1] * 10;
+            i += 1;
+        }
+        powers
+    };
+    let abs = x.unsigned_abs();
+    let bit = (abs | 1).ilog2();
+    let lower = (bit * 1233) >> 12;
+    i64::from(lower) + 1 + i64::from(abs >= NEXT[lower as usize]) + i64::from(x < 0)
 }
 
 fn guard(b: &mut FunctionBuilder, failure: Block, bad: Reg) {
@@ -439,4 +454,18 @@ pub(super) fn compile(
     print_machine_code(&context, &name);
     module.finalize_definitions().ok()?;
     Some((compiled_fn_from_code_ptr(module.get_finalized_function(id)), guards))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn decimal_boundaries_and_binary_buckets_match_rendering() {
+        for value in (0..=63).map(|n| 1u64 << n).chain((0..=18).map(|n| 10u64.pow(n))) {
+            for n in [value - 1, value, value + 1] {
+                for signed in [n as i64, (n as i64).wrapping_neg()] {
+                    assert_eq!(super::decimal_width(signed), signed.to_string().len() as i64);
+                }
+            }
+        }
+    }
 }
