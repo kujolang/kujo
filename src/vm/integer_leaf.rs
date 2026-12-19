@@ -16,7 +16,27 @@ pub(super) fn evaluate(chunk: &BytecodeChunk, args: &[Value]) -> Option<i64> {
         return None;
     }
     let code = chunk.instructions.strip_suffix(&[ReturnNone]).unwrap_or(&chunk.instructions);
-    let expr = code.strip_suffix(&[Return])?;
+    // A taken guard may return a pure expression even if later arms call
+    // other functions. On a miss the caller still owns the complete frame.
+    // Only inspect the first arm. Never jump over unexamined instructions.
+    let expr = if let [LoadLocal(slot), LoadConst(index), cmp, JumpIfFalse(_), Pop, arm @ ..] = code
+    {
+        let Value::Int(x) = args.get(*slot)? else { return None };
+        let Constant::Int(y) = chunk.constants.get(*index)? else { return None };
+        let taken = match cmp {
+            LessThan => x < y,
+            LessEqual => x <= y,
+            GreaterThan => x > y,
+            GreaterEqual => x >= y,
+            _ => return None,
+        };
+        if !taken {
+            return None;
+        }
+        &arm[..arm.iter().position(|op| matches!(op, Return))?]
+    } else {
+        code.strip_suffix(&[Return])?
+    };
     let mut stack = [0i64; 16];
     let mut depth = 0;
     for op in expr {

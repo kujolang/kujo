@@ -261,3 +261,27 @@ fn outer_loop_scopes_select_workers_and_guard_real_dependencies() {
         );
     }
 }
+
+#[test]
+fn early_leaf_return_preserves_fallthrough_and_noninteger_dispatch() {
+    let src = r#"
+        func clamp(x) {
+            if x <= 7 { return 2*x+1 }
+            print("slow")
+            return x
+        }
+        func guarded_divide(x) {
+            if x < 1 { return 6/x }
+            return 42
+        }
+        print(clamp(7))
+        print(clamp(9))
+        print(clamp(0.5))
+        try { print(guarded_divide(0)) } except e { print("caught") }
+        print(guarded_divide(5))
+    "#;
+    let expected = run(src, "--interpreter").0;
+    assert_eq!(expected, run(src, "").0);
+    assert!(expected.contains("slow\n9\n"));
+    assert!(expected.contains("caught\n42\n"));
+}
