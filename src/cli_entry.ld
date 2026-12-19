@@ -5,6 +5,7 @@
 SECTIONS {
   .kujo.entry : {
     *(.text.main .text.*4kujo4main* .text.*parse_fast_run_cli* .text.*plain_script*)
+    *(.text.*9kujo_data4main* .text.*4kujo11data_runner3run* .text.*11data_runner3run*)
     *(.text.*4kujo10run_script* .text.*parse_kujo_program* .text.*read_kujo_source_for_parse*)
     *(.text.*3std2rt* .text.*stack_overflow* .text.*3std3env* .text.*3std3sys4args*)
     *(.text.*7stacker* .text.*__rust_alloc* .text.*__rust_realloc* .text.*__rust_dealloc*)

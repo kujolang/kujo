@@ -53,6 +53,7 @@ jobs:
         run: |
           scripts/build_data.sh
           file=target/release/kujo-data
+          readelf -SW "$file" | grep -E '\.kujo\.entry .* AX '
           readelf -hW "$file" | grep 'Type:.*DYN'
           readelf -lW "$file" | grep GNU_RELRO
           readelf -lW "$file" | awk '/LOAD|GNU_STACK/ && /W.*E/ {exit 1}'
@@ -64,6 +65,8 @@ jobs:
           done
           echo 'print(to_json(args()))' > "$RUNNER_TEMP/args.kujo"
           "$file" run "$RUNNER_TEMP/args.kujo" -- 'a b' '' --quiet | grep -Fx '["a b","","--quiet"]'
+          KUJO_SCRIPT_ARGS_JSON='["stale"]' "$file" run "$RUNNER_TEMP/args.kujo" | grep -Fx '[]'
+          "$file" run "$RUNNER_TEMP/args.kujo" -- $'a\x1fb' | grep -Fx '["a\u001fb"]'
           if "$file" run "$RUNNER_TEMP/args.kujo" --untrusted; then exit 1; fi
           mkdir -p "$RUNNER_TEMP/data"
           cp "$file" "$RUNNER_TEMP/data/kujo"
