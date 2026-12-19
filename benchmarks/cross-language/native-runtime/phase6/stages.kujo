@@ -1,0 +1,15 @@
+func work(n) {
+    mut x := 0
+    mut i := 0
+    while i < n {
+        x += i
+        i += 1
+    }
+    return x
+}
+print("ready")
+input()
+print(work(16384))
+input()
+print(work(16384))
+input()

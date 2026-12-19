@@ -1,0 +1,50 @@
+[
+  {
+    "mode": "auto-jit",
+    "checkpoint": 1,
+    "footprint_kib": 3664,
+    "stack_kib": 104,
+    "text_kib": 2372,
+    "heap_bytes": 125248
+  },
+  {
+    "mode": "auto-jit",
+    "checkpoint": 2,
+    "footprint_kib": 3944,
+    "stack_kib": 244,
+    "text_kib": 5544,
+    "heap_bytes": 133504
+  },
+  {
+    "mode": "auto-jit",
+    "checkpoint": 3,
+    "footprint_kib": 3944,
+    "stack_kib": 244,
+    "text_kib": 5548,
+    "heap_bytes": 133648
+  },
+  {
+    "mode": "vm",
+    "checkpoint": 1,
+    "footprint_kib": 3672,
+    "stack_kib": 104,
+    "text_kib": 2360,
+    "heap_bytes": 123200
+  },
+  {
+    "mode": "vm",
+    "checkpoint": 2,
+    "footprint_kib": 3692,
+    "stack_kib": 104,
+    "text_kib": 2456,
+    "heap_bytes": 125872
+  },
+  {
+    "mode": "vm",
+    "checkpoint": 3,
+    "footprint_kib": 3700,
+    "stack_kib": 104,
+    "text_kib": 2456,
+    "heap_bytes": 126016
+  }
+]

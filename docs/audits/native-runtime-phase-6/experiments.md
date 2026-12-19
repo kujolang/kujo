@@ -189,3 +189,27 @@ took 745 → 723 µs, bytecode generation 596 → 622 µs and VM setup
 246 → 253 µs. All 62 checksums matched. No JIT compilation was recorded.
 These small, mixed changes do not support a compilation speedup claim.
 They exclude process launch and do not measure executable compilation.
+
+## First native entry on Intel
+
+The [staged probe](../../../benchmarks/cross-language/native-runtime/phase6/stages.kujo)
+stops at input before work, after a first call and after a repeat.
+Use the engineering candidate with `run --scheduler-no-timeout` under
+`--vm` and `--auto-jit`. At each stop capture `vmmap -wide -resident PID`
+and `heap -s PID` before sending a newline.
+Both calls produced 134209536 in both processes. A separate DEBUG_JIT=1
+run showed one compilation attempt, one closed worker and two selections.
+
+| Mode | Main executable resident text KiB | Stack KiB | Live heap bytes | Physical footprint KiB |
+|---|---|---|---|---|
+| VM | 2360 → 2456 → 2456 | 104 → 104 → 104 | 123200 → 125872 → 126016 | 3672 → 3692 → 3700 |
+| Automatic | 2372 → 5544 → 5548 | 104 → 244 → 244 | 125248 → 133504 → 133648 | 3664 → 3944 → 3944 |
+
+The [snapshots](engineering/stages.json) isolate a first-call increase
+of 3,172 KiB in executable text against only 8,256 live heap bytes.
+These text pages belong to the loaded binary. They are distinct from
+the generated worker's executable mapping. The next useful experiment
+is to measure which compiler routines cause first-use page faults in
+release binaries, then test code placement or a smaller lowering path.
+Reclaiming all retained worker data alone cannot undo those faults.
+This single engineering pair does not quantify production RSS on ARM.
