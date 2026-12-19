@@ -73,6 +73,13 @@ fn status_result(status: i32) -> io::Result<()> {
     }
 }
 
+// Both NT paths use a single UnicodeString-sized component. Bound the byte
+// length before allocating the rename buffer or narrowing any ABI fields.
+fn component_bytes(wide: &[u16]) -> io::Result<u16> {
+    u16::try_from(std::mem::size_of_val(wide))
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "component too long"))
+}
+
 fn open_at(
     parent: &File,
     name: &OsStr,
@@ -92,8 +99,7 @@ fn open_at_with_security(
     security: Option<&LocalDescriptor>,
 ) -> io::Result<File> {
     let mut wide: Vec<u16> = name.encode_wide().collect();
-    let bytes = u16::try_from(wide.len() * 2)
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "component too long"))?;
+    let bytes = component_bytes(&wide)?;
     let mut unicode =
         UnicodeString { length: bytes, maximum_length: bytes, buffer: wide.as_mut_ptr() };
     let mut attrs = ObjectAttributes {
@@ -144,14 +150,10 @@ fn publish(file: &File, directory: &File, name: &OsStr, mode: Rename) -> io::Res
         Rename::Snapshot => (65, 0x01 | 0x02), // REPLACE_IF_EXISTS | POSIX_SEMANTICS
     };
     let wide: Vec<u16> = name.encode_wide().collect();
-    let length = std::mem::size_of::<RenameInformation>() + wide.len() * 2;
+    let bytes = component_bytes(&wide)?;
+    let length = std::mem::size_of::<RenameInformation>() + usize::from(bytes);
     // usize storage guarantees alignment for the variable-length NT structure.
-    let mut storage = vec![
-        0usize;
-        length
-            .max(std::mem::size_of::<RenameInformation>())
-            .div_ceil(std::mem::size_of::<usize>())
-    ];
+    let mut storage = vec![0usize; length.div_ceil(std::mem::size_of::<usize>())];
     let info = storage.as_mut_ptr().cast::<RenameInformation>();
     let mut status = IoStatus { status: 0, information: 0 };
     // SAFETY: storage is aligned and large enough for the header and UTF-16 name.
@@ -159,7 +161,7 @@ fn publish(file: &File, directory: &File, name: &OsStr, mode: Rename) -> io::Res
     let result = unsafe {
         (*info).flags = flags;
         (*info).root = directory.as_raw_handle();
-        (*info).name_length = (wide.len() * 2) as u32;
+        (*info).name_length = u32::from(bytes);
         std::ptr::copy_nonoverlapping(
             wide.as_ptr(),
             std::ptr::addr_of_mut!((*info).name).cast::<u16>(),
@@ -289,7 +291,7 @@ fn verify_private(file: &File) -> io::Result<()> {
     use windows_sys::Win32::Security::{
         Authorization::{GetSecurityInfo, SE_FILE_OBJECT},
         GetAce, GetSecurityDescriptorControl, IsWellKnownSid, WinCreatorOwnerRightsSid,
-        ACCESS_ALLOWED_ACE, ACE_HEADER, DACL_SECURITY_INFORMATION, SE_DACL_PROTECTED,
+        ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, DACL_SECURITY_INFORMATION, SE_DACL_PROTECTED, SID,
     };
     use windows_sys::Win32::Storage::FileSystem::FILE_ALL_ACCESS;
     let mut acl = std::ptr::null_mut();
@@ -315,25 +317,30 @@ fn verify_private(file: &File) -> io::Result<()> {
     let mut control = 0;
     let mut revision = 0;
     let mut ace = std::ptr::null_mut();
+    // SID includes space for the one subauthority of OWNER RIGHTS (S-1-3-4).
+    const ALLOW_BYTES: usize =
+        std::mem::offset_of!(ACCESS_ALLOWED_ACE, SidStart) + std::mem::size_of::<SID>();
     // SAFETY: the OS returned a validated, descriptor-owned ACL. Check the
     // pointer, one-entry count, GetAce result and ACE type before accessing
     // the allow mask and SID. The owner-rights SID has one subauthority.
     // The file security descriptor stays live throughout the checks.
     let private = unsafe {
-        !acl.is_null()
+        !descriptor.0.is_null()
+            && !acl.is_null()
             && GetSecurityDescriptorControl(descriptor.0, &mut control, &mut revision) != 0
             && control & SE_DACL_PROTECTED != 0
+            && usize::from((*acl).AclSize) >= std::mem::size_of::<ACL>() + ALLOW_BYTES
             && (*acl).AceCount == 1
             && GetAce(acl, 0, &mut ace) != 0 && !ace.is_null()
             && (*ace.cast::<ACE_HEADER>()).AceType == 0 // ACCESS_ALLOWED_ACE_TYPE
             && (*ace.cast::<ACE_HEADER>()).AceFlags == 0
-            && usize::from((*ace.cast::<ACE_HEADER>()).AceSize)
-                == std::mem::offset_of!(ACCESS_ALLOWED_ACE, SidStart) + 12
+            && usize::from((*ace.cast::<ACE_HEADER>()).AceSize) == ALLOW_BYTES
             && (*ace.cast::<ACCESS_ALLOWED_ACE>()).Mask == FILE_ALL_ACCESS
-            && IsWellKnownSid(
-                std::ptr::addr_of_mut!((*ace.cast::<ACCESS_ALLOWED_ACE>()).SidStart).cast(),
-                WinCreatorOwnerRightsSid,
-            ) != 0
+            && {
+                let sid = std::ptr::addr_of_mut!((*ace.cast::<ACCESS_ALLOWED_ACE>()).SidStart).cast::<SID>();
+                (*sid).SubAuthorityCount == 1
+                    && IsWellKnownSid(sid.cast(), WinCreatorOwnerRightsSid) != 0
+            }
     };
     if !private {
         return Err(io::Error::new(
@@ -393,4 +400,44 @@ impl Drop for PrivateSnapshot {
             let _ = discard(&self.file);
         }
     }
+}
+
+#[test]
+fn nt_component_length_is_measured_in_bytes_and_never_truncated() {
+    let units = vec![0xabcd; 32_768];
+    assert_eq!(component_bytes(&units[..32_767]).unwrap(), 65_534);
+    assert_eq!(component_bytes(&units).unwrap_err().kind(), io::ErrorKind::InvalidInput);
+}
+
+#[test]
+fn concurrent_snapshots_retain_private_acl_after_every_round() {
+    use std::io::{Read, Write};
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("private.json");
+    for round in 0u8..4 {
+        let barrier = std::sync::Barrier::new(4);
+        std::thread::scope(|scope| {
+            for writer in 0u8..4 {
+                let parent = root.path();
+                let barrier = &barrier;
+                scope.spawn(move || {
+                    // Synchronize before fallible work so an I/O error cannot
+                    // strand another writer behind the barrier.
+                    barrier.wait();
+                    let mut next = PrivateSnapshot::new(parent).unwrap();
+                    next.as_file_mut().write_all(&[4 * round + writer; 1024]).unwrap();
+                    next.publish(OsStr::new("private.json")).unwrap();
+                });
+            }
+        });
+        let mut published = File::open(&path).unwrap();
+        verify_private(&published).expect("the published file must retain its protected DACL");
+        let mut bytes = Vec::new();
+        published.read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes.len(), 1024);
+        assert_eq!(bytes[0] / 4, round);
+        assert!(bytes.iter().all(|&byte| byte == bytes[0]));
+        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 1);
+    }
+    root.close().unwrap();
 }
