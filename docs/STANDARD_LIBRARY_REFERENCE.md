@@ -918,3 +918,16 @@ compilation, streaming visitors, file selection, and task handles.
 | `search_scan_files` | preview | `stats := search_scan_files(["src"], pattern, {}, {}, visit)` |
 | `search_scan_stdin` | preview | `stats := search_scan_stdin(pattern, {}, visit)` |
 | `search_walk` | preview | `stats := search_walk(["."], {}, visit)` |
+
+## Native discovery (unreleased)
+
+Use [`std.find`](find/README.md) for bounded collection, streaming visitors,
+or incremental discovery. Close a cursor when you stop consuming it.
+
+| Builtin | Tier | Example |
+| --- | --- | --- |
+| `find_open` | preview | `let cursor := find_open(["src"], {})` |
+| `find_next` | preview | `let event := find_next(cursor)` |
+| `find_close` | preview | `find_close(cursor)` |
+| `find_visit` | preview | `let stats := find_visit(["src"], {}, visit)` |
+| `find_collect` | preview | `let result := find_collect(["src"], {}, 100)` |
