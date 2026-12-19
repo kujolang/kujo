@@ -82,3 +82,10 @@ export func set_pixel(previous,key,channels) {
 export func release_brush(previous,key) {
     return [null,0]
 }
+
+// @abi brush_labels -1 handle vectors
+export func brush_labels(previous,key,enabled,cursor,status) {
+    if cursor == null { return [previous,[previous[0],key,[[12,24,48],1]]] }
+    if cursor == 1 && enabled { return [previous,[["red",null],["R","none"],2]] }
+    return [previous,previous[1]+status]
+}

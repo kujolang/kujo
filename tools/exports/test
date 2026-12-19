@@ -29,6 +29,7 @@ static int visit(void *ctx,int n,char **values,char **keys) {
 }
 extern int register_brush(void*,void(*)(void*,int,void**));
 extern int paint(void*);
+extern int brush_labels(void*,int(*)(void*,int,char**,char**),void*);
 extern int release_brush(void*);
 extern void set_pixel(void*,const void*,int,void(*)(void*));
 static void brush(void *p,int n,void **v) {
@@ -41,6 +42,7 @@ int main(void) {
     assert(register_brush((void*)42,brush)==0);
     pthread_t worker; assert(!pthread_create(&worker,NULL,thread_paint,(void*)42));
     assert(!pthread_join(worker,NULL) && disposed==1);
+    int seen=0; assert(brush_labels((void*)42,visit,&seen)==31 && seen==1 && disposed==2);
     assert(register_brush((void*)42,NULL)==0 && paint((void*)42)==-2);
     assert(release_brush((void*)42)==0);
     disposed=0;

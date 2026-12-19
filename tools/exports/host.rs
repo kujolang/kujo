@@ -231,7 +231,15 @@ fn invoke_vectors(
         let mut pair = None;
         let result = invoke_once(name, inputs, outputs, kind, Some(&mut pair))?;
         let Some((left, right, next)) = pair else { return Some(result) };
+        if let (Value::Int(id), Value::Int(ctx), Value::Array(payload)) = (&left, &right, &next) {
+            let [Value::Array(handles), cursor] = payload.as_slice() else { return None };
+            call_visitor(*id, *ctx, handles.as_slice())?;
+            status = 0;
+            resume = cursor.clone();
+            continue;
+        }
         let mut a = vector_data(&left)?;
+
         let mut b = vector_data(&right)?;
         if a.len() != b.len() {
             return None;
@@ -281,28 +289,29 @@ fn invoke_visitors(
         let Some((Value::Int(id), Value::Int(ctx), Value::Array(items))) = event else {
             return if event.is_none() { Some(result) } else { None };
         };
-        let callback = VISITORS.with(|map| map.borrow().get(&id).copied())?.1;
-        let mut handles = items
-            .iter()
-            .map(|v| match v {
-                Value::Int(h) => Some(*h as usize as *mut std::ffi::c_void),
-                _ => None,
-            })
-            .collect::<Option<Vec<_>>>()?;
-        // No VM or registry borrow crosses a call into a registered visitor.
-        unsafe {
-            callback(
-                ctx as usize as *mut _,
-                i32::try_from(handles.len()).ok()?,
-                handles.as_mut_ptr(),
-            )
-        };
-        for handle in items.iter() {
-            if let Value::Int(owner) = handle {
-                clear_buffers(*owner, true)
-            }
-        }
+        call_visitor(id, ctx, items.as_slice())?;
         entry = &continuation;
         inputs = vec![Value::Int(ctx)];
     }
+}
+
+fn call_visitor(id: i64, ctx: i64, items: &[Value]) -> Option<()> {
+    let callback = VISITORS.with(|map| map.borrow().get(&id).copied())?.1;
+    let mut handles = items
+        .iter()
+        .map(|v| match v {
+            Value::Int(h) => Some(*h as usize as *mut std::ffi::c_void),
+            _ => None,
+        })
+        .collect::<Option<Vec<_>>>()?;
+    // No VM or registry borrow crosses a call into a registered visitor.
+    unsafe {
+        callback(ctx as usize as *mut _, i32::try_from(handles.len()).ok()?, handles.as_mut_ptr())
+    };
+    for handle in items.iter() {
+        if let Value::Int(owner) = handle {
+            clear_buffers(*owner, true)
+        }
+    }
+    Some(())
 }

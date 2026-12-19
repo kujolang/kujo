@@ -121,3 +121,9 @@ a thread exit to release resources. Release all leases and forget all owners
 before unloading. Release callbacks must tolerate execution on the thread
 that replaces or disposes the value. Shared selection does not make other
 thread-affine native APIs portable.
+
+Within a vectors export, yield [state, [visitorToken, contextHandle,
+[argumentHandles, continuation]]] to dispatch a registered visitor before
+or between vector calls. The next invocation receives the continuation
+and status zero. The visitor and vector callbacks have separate lifetimes.
+The brush_labels example sends one brush event followed by a color label.
