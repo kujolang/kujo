@@ -1,0 +1,629 @@
+name: native-find-qualification
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_features:
+        description: Cargo features for both ordinary builds
+        type: choice
+        options: [release, historical]
+        default: release
+      baseline_revision:
+        description: Full commit SHA for the paired ordinary build
+        type: string
+        default: '7eb4ba04f1c056e698c15153d6b814e90e509ba6'
+      profile_relocations:
+        description: Attribute both executables' loader relocations with diagnostic linker maps
+        type: boolean
+        default: false
+  push:
+    branches: [codex/native-find]
+    paths:
+      - '.github/workflows/native-find-qualification.yml'
+      - 'build.rs'
+      - 'src/main.rs'
+      - 'src/native_entry.ld'
+      - 'src/runtime_cli.rs'
+      - 'src/runtime_image.rs'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'scripts/native_find_*.py'
+      - 'benchmarks/native-find/linux_measure.c'
+      - 'benchmarks/native-find/linux_allocations.c'
+      - 'src/find/**'
+      - 'src/interpreter/native_functions/find.rs'
+      - 'tests/find_contracts.rs'
+      - 'src/search/walk.rs'
+      - 'vendor/globset-*/**'
+      - 'vendor/ignore-*/**'
+      - 'vendor/regex-syntax-*/**'
+      - 'vendor/web_atoms-*/**'
+      - 'vendor/tracing-*/**'
+      - 'vendor/tracing-core-*/**'
+      - 'tests/tracing_metadata.rs'
+      - 'vendor/openssl-src-*/**'
+      - 'tests/openssl_oid_compatibility.c'
+      - 'tests/openssl_error_compatibility.c'
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+
+jobs:
+  windows:
+    name: Windows x64 runtime contracts
+    runs-on: windows-2022
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Install checksum-pinned NASM for AWS-LC
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP "nasm-2.16.03-win64.zip"
+          Invoke-WebRequest https://www.nasm.us/pub/nasm/releasebuilds/2.16.03/win64/nasm-2.16.03-win64.zip -OutFile $archive
+          $sha = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($sha -ne '3ee4782247bcb874378d02f7eab4e294a84d3d15f3f6ee2de2f47a46aa7226e6') {
+            throw "Unexpected NASM archive checksum"
+          }
+          Expand-Archive -Path $archive -DestinationPath $env:RUNNER_TEMP
+          Add-Content $env:GITHUB_PATH (Join-Path $env:RUNNER_TEMP "nasm-2.16.03")
+      - name: Test both executables and both runtime modes
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force qualification | Out-Null
+          (Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, BuildNumber, OSArchitecture) |
+            ConvertTo-Json | Set-Content qualification/windows-host.json
+          git rev-parse HEAD | Set-Content qualification/revision.txt
+          rustup toolchain install 1.96.0 --profile minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustc +1.96.0 -vV | Set-Content qualification/rustc.txt
+          nasm -v | Set-Content qualification/nasm.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd --test find_contracts 2>&1 |
+            Tee-Object -FilePath qualification/windows-runtime.log
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-find-windows-x64
+          path: qualification/
+          if-no-files-found: error
+          retention-days: 14
+
+  linux:
+    name: Linux x64 bfd and cold filesystem caches
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      FIND_BUILD_FEATURES: ${{ inputs.build_features || 'release' }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Build both native executables
+        shell: bash
+        run: |
+          mkdir -p qualification
+          git rev-parse HEAD > qualification/revision.txt
+          mkdir -p "$RUNNER_TEMP/native-find-tools"
+          cc -O2 -Wall -Wextra -Werror -static -o "$RUNNER_TEMP/native-find-tools/linux-measure" benchmarks/native-find/linux_measure.c
+          cc -O2 -Wall -Wextra -Werror -fPIC -shared -o "$RUNNER_TEMP/native-find-tools/linux-allocations.so" benchmarks/native-find/linux_allocations.c
+          uname -a > qualification/linux-host.txt
+          lscpu >> qualification/linux-host.txt
+          findmnt -T "$RUNNER_TEMP" >> qualification/linux-host.txt
+          rustup toolchain install 1.96.0 --profile minimal
+          rustc +1.96.0 -vV > qualification/rustc.txt
+          cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd,search-rg \
+            --test find_contracts --test search_cli_contracts --test search_native_contracts 2>&1 | tee qualification/linux-runtime.log
+          cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd \
+            --lib builtins::json_serialize::tests 2>&1 | tee qualification/json-runtime.log
+          cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd \
+            --lib builtins::tests::test_format_date 2>&1 | tee qualification/date-runtime.log
+          cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd \
+            --lib test_release_hardening_builtin_dispatch_coverage_for_declared_builtins \
+            2>&1 | tee qualification/builtin-registry-runtime.log
+          cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd \
+            --lib find::cli::tests::output_ 2>&1 | tee qualification/find-output-runtime.log
+          cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd \
+            --lib find::regex_suffix::tests 2>&1 | tee qualification/find-regex-runtime.log
+          cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd \
+            --lib literal_shortcuts_match_unicode_regex_on_native_paths 2>&1 | tee qualification/find-literal-runtime.log
+          cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network,find-fd \
+            --test tracing_metadata \
+            2>&1 | tee qualification/tracing-metadata-runtime.log
+          cargo +1.96.0 test --color never --locked -p regex-syntax -p web_atoms --lib \
+            2>&1 | tee qualification/packed-runtime-tables.log
+          cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network \
+            --test interpreter_tests test_jwt_ 2>&1 | tee qualification/jwt-runtime.log
+          case "$FIND_BUILD_FEATURES" in
+            release) printf '%s\n' --features find-fd > qualification/build-features.txt ;;
+            historical) printf '%s\n' --no-default-features --features runtime-network,find-fd > qualification/build-features.txt ;;
+            *) exit 2 ;;
+          esac
+          mapfile -t features < qualification/build-features.txt
+          cargo +1.96.0 build --locked --release "${features[@]}" --bin kujo --bin fd
+          mkdir -p "$RUNNER_TEMP/native-find-candidate"
+          cp target/release/{kujo,fd} "$RUNNER_TEMP/native-find-candidate/"
+      - name: Verify that the ordinary Linux binary loads its runtime on demand
+        shell: bash
+        run: |
+          candidate="$RUNNER_TEMP/native-find-candidate"
+          readelf -SW "$candidate/kujo" > qualification/deferred-runtime-sections.txt
+          readelf -lW "$candidate/kujo" > qualification/deferred-runtime-segments.txt
+          readelf -SW "$candidate/fd" > qualification/fd-sections.txt
+          readelf -lW "$candidate/fd" > qualification/fd-segments.txt
+          python3 - qualification <<'PYCODE'
+          import pathlib
+          import re
+          import sys
+
+          root = pathlib.Path(sys.argv[1])
+          for binary in ("deferred-runtime", "fd"):
+              sections = (root / f"{binary}-sections.txt").read_text()
+              segments = (root / f"{binary}-segments.txt").read_text()
+              assert "GNU_RELRO" in segments and "GNU_EH_FRAME" in segments, binary
+              loads = []
+              for line in segments.splitlines():
+                  fields = line.split()
+                  if fields and fields[0] == "LOAD":
+                      start = int(fields[2], 16)
+                      flags = "".join(fields[6:-1])
+                      assert not ("W" in flags and "E" in flags), (binary, line)
+                      loads.append((start, start + int(fields[5], 16), flags))
+              expected = {"constants": "R", "entry": "RE"}
+              if binary == "deferred-runtime":
+                  expected["runtime"] = "R"
+              for name, mode in expected.items():
+                  match = re.search(rf"\.kujo\.{name}\s+PROGBITS\s+(\w+)\s+\w+\s+(\w+)", sections)
+                  assert match, (binary, name)
+                  address, length = (int(field, 16) for field in match.groups())
+                  actual = [flags for start, end, flags in loads
+                            if start <= address and address + length <= end]
+                  assert length and actual == [mode], (binary, name, actual)
+          PYCODE
+          test ! -e "$candidate/libkujo.so"
+          fixture="$RUNNER_TEMP/deferred-runtime-smoke"
+          mkdir -p "$fixture"
+          cp "$candidate/kujo" "$fixture/renamed-kujo"
+          printf 'print("runtime-ready")\n' > "$fixture/probe.kujo"
+          printf 'runtime-ready\n' > "$fixture/expected.txt"
+          native="$fixture/renamed-kujo"
+          command -v strace >/dev/null || { sudo apt-get update && sudo apt-get install -y strace; }
+          strace -qq -e trace=memfd_create -o qualification/deferred-runtime-find.trace \
+            "$native" find --version > qualification/deferred-runtime-find.out
+          test ! -s qualification/deferred-runtime-find.trace
+          strace -qq -e trace=memfd_create -o qualification/deferred-runtime-version.trace \
+            "$native" --version > qualification/deferred-runtime-version.out
+          test ! -s qualification/deferred-runtime-version.trace
+          grep -E '^kujo [0-9]+\.[0-9]+\.[0-9]+' qualification/deferred-runtime-version.out
+          strace -qq -e trace=memfd_create -o qualification/deferred-runtime-run.trace \
+            "$native" run "$fixture/probe.kujo" > qualification/deferred-runtime-run.out
+          grep -F 'memfd_create("kujo-runtime"' qualification/deferred-runtime-run.trace
+          cmp "$fixture/expected.txt" qualification/deferred-runtime-run.out
+          "$native" run --interpreter "$fixture/probe.kujo" > qualification/deferred-runtime-interpreter.out
+          cmp "$fixture/expected.txt" qualification/deferred-runtime-interpreter.out
+          mkdir "$fixture/tmp"
+          TMPDIR="$fixture/tmp" strace -qq -e trace=memfd_create \
+            -e inject=memfd_create:error=ENOSYS -o qualification/deferred-runtime-fallback.trace \
+            "$native" run "$fixture/probe.kujo" > qualification/deferred-runtime-fallback.out
+          cmp "$fixture/expected.txt" qualification/deferred-runtime-fallback.out
+          test -z "$(ls -A "$fixture/tmp")"
+      - name: Attribute the ordinary executable's startup relocations
+        if: ${{ success() && inputs.profile_relocations }}
+        continue-on-error: true
+        shell: bash
+        run: |
+          mapfile -t features < qualification/build-features.txt
+          status=0
+          for executable in kujo fd; do
+            suffix=""
+            if [[ "$executable" == fd ]]; then
+              suffix="-fd"
+            fi
+            candidate="$RUNNER_TEMP/native-find-candidate/$executable"
+            linked="target/release/$executable"
+            map="$RUNNER_TEMP/native-find-$executable.map"
+            cargo +1.96.0 rustc --locked --release "${features[@]}" --bin "$executable" -- "-Clink-arg=-Wl,-Map=$map"
+            sha256sum "$candidate" "$linked" > "qualification/relocation-profile$suffix.sha256"
+            gzip -n -c "$map" > "qualification/relocation-linker-map$suffix.txt.gz"
+            if cmp "$candidate" "$linked"; then
+              python3 scripts/native_find_relocations.py "$linked" "$map" \
+                --output "qualification/relocation-profile$suffix.json"
+            else
+              status=1
+            fi
+          done
+          exit "$status"
+      - name: Compare packed OpenSSL object identifiers with the upstream table
+        shell: bash
+        run: |
+          shopt -s nullglob
+          libs=(target/release/build/openssl-sys-*/out/openssl-build/install/*/libcrypto.a)
+          sources=(target/release/build/openssl-src-*/out/openssl-src-*/openssl/crypto/objects)
+          test "${#libs[@]}" -eq 1
+          test "${#sources[@]}" -eq 1
+          include="$(dirname "$(dirname "${libs[0]}")")/include"
+          cc -std=c11 -O2 -Wall -Wextra -Wno-missing-field-initializers \
+            -I "$include" -I "${sources[0]}" tests/openssl_oid_compatibility.c \
+            "${libs[0]}" -ldl -pthread -lm -o "$RUNNER_TEMP/kujo-oid-compatibility"
+          "$RUNNER_TEMP/kujo-oid-compatibility" | tee qualification/openssl-oid-runtime.log
+          cc -std=c11 -O2 -Wall -Wextra -Werror \
+            -I "$include" tests/openssl_error_compatibility.c \
+            "$(dirname "${libs[0]}")/libssl.a" "${libs[0]}" -ldl -pthread -lm \
+            -o "$RUNNER_TEMP/kujo-error-compatibility"
+          "$RUNNER_TEMP/kujo-error-compatibility" | tee qualification/openssl-error-runtime.log
+      - name: Verify ZIP compatibility with the release compression backend
+        if: ${{ env.FIND_BUILD_FEATURES == 'release' }}
+        shell: bash
+        run: |
+          mapfile -t features < qualification/build-features.txt
+          cargo +1.96.0 test --color never --locked --release "${features[@]}" \
+            --test zip_migration_compatibility --test zip_payload_integrity 2>&1 \
+            | tee qualification/archive-backend-runtime.log
+      - name: Exercise PDF rendering and JIT in the measured release
+        if: ${{ env.FIND_BUILD_FEATURES == 'release' }}
+        shell: bash
+        run: |
+          kujo="$RUNNER_TEMP/native-find-candidate/kujo"
+          "$kujo" run --jit tests/jit_register_locals.kujo > qualification/jit-runtime.out
+          python3 -c 'import pathlib,sys; a,b=map(pathlib.Path,sys.argv[1:]); assert a.read_text().splitlines() == b.read_text().splitlines()' \
+            tests/jit_register_locals.out qualification/jit-runtime.out
+          export KUJO_PDF_HTML="$PWD/tests/fixtures/pdf/hvac-estimate.html"
+          export KUJO_PDF_OUTPUT="$RUNNER_TEMP/kujo-find-qualification.pdf"
+          "$kujo" run tests/pdf_external_validation_probe.kujo \
+            --allow-fs-read --allow-fs-write --allow-env-read > qualification/pdf-runtime.json
+          jq -e '.ok and .pages == 1 and .bytes > 1000' qualification/pdf-runtime.json
+      - name: Build the integrated Native Find baseline with the same features
+        shell: bash
+        env:
+          BASELINE_REVISION: ${{ inputs.baseline_revision || '7eb4ba04f1c056e698c15153d6b814e90e509ba6' }}
+        run: |
+          baseline="$BASELINE_REVISION"
+          [[ "$baseline" =~ ^[0-9a-f]{40}$ ]]
+          tree="$RUNNER_TEMP/native-find-baseline-source"
+          git fetch --no-tags --depth=1 origin "$baseline"
+          git worktree add --detach "$tree" "$baseline"
+          git -C "$tree" rev-parse HEAD > qualification/baseline-revision.txt
+          mapfile -t features < qualification/build-features.txt
+          CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo +1.96.0 build --manifest-path "$tree/Cargo.toml" \
+            --locked --release "${features[@]}" --bin kujo --bin fd
+          mkdir -p "$RUNNER_TEMP/native-find-baseline"
+          cp target/release/{kujo,fd} "$RUNNER_TEMP/native-find-baseline/"
+      - name: Fetch checksum-pinned fd and Blood bfd executables
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/native-find-tools"
+          cd "$RUNNER_TEMP/native-find-tools"
+          curl --fail --silent --show-error --location --retry 3 --max-time 90             -o fd.tar.gz https://github.com/sharkdp/fd/releases/download/v10.5.2/fd-v10.5.2-x86_64-unknown-linux-gnu.tar.gz
+          curl --fail --silent --show-error --location --retry 3 --max-time 90             -o bfd.tar.gz https://blood-lang.org/releases/bfd/v0.1.2/bfd-0.1.2-linux-x86_64-baseline.tar.gz
+          printf '%s\n'             '985e24041e9ef6e9a38e9e088743405dde23d7220aa96740f091862167d9ff28  fd.tar.gz'             '4db5411ac587ff0eb314d0e1d683ceca46796c8e52d0ea0df933fe425297690a  bfd.tar.gz'             | tee "$GITHUB_WORKSPACE/qualification/oracle-checksums.txt" | sha256sum --check
+          tar -xzf fd.tar.gz --strip-components=1 fd-v10.5.2-x86_64-unknown-linux-gnu/fd
+          tar -xzf bfd.tar.gz bfd
+          { ./fd --version; ./bfd --version; /usr/bin/find --version; } > "$GITHUB_WORKSPACE/qualification/oracle-versions.txt"
+      - name: Verify the measured executables and both language engines
+        shell: bash
+        run: |
+          tools="$RUNNER_TEMP/native-find-tools"
+          candidate="$RUNNER_TEMP/native-find-candidate"
+          baseline="$RUNNER_TEMP/native-find-baseline"
+          sha256sum "$candidate"/{kujo,fd} "$baseline"/{kujo,fd} > qualification/executables.sha256
+          python3 scripts/native_find_verify.py --fd "$tools/fd" --kujo "$candidate/kujo" \
+            --kujo-fd "$candidate/fd" --output qualification/fd-parity.json
+          entity_contract="$RUNNER_TEMP/native-find-html-entities.kujo"
+          cat > "$entity_contract" <<'KUJO'
+          let events := html_tokens("<p title='&notit;'>&amp;&NotEqualTilde; &notit;</p><script>&amp;</script>", 20)
+          assert_equal(events[0]["attrs"]["title"], "&notit;")
+          assert_equal(events[1]["text"], "&≂̸ ¬it;")
+          assert_equal(events[4]["text"], "&amp;")
+          KUJO
+          for build in "$candidate" "$baseline"; do
+            "$build/kujo" run "$entity_contract" --untrusted
+            "$build/kujo" run "$entity_contract" --untrusted --interpreter
+          done
+          fixture="$RUNNER_TEMP/native-find-api-fixture"
+          mkdir -p "$fixture"
+          cp examples/native_find_workspace.kujo "$fixture/source.kujo"
+          (
+            cd "$fixture"
+            "$candidate/kujo" run --untrusted --allow-fs-read source.kujo > "$GITHUB_WORKSPACE/qualification/find-vm.json"
+            "$candidate/kujo" run --interpreter --untrusted --allow-fs-read source.kujo > "$GITHUB_WORKSPACE/qualification/find-interpreter.json"
+          )
+          cmp qualification/find-vm.json qualification/find-interpreter.json
+          jq -e '.events | any(.file_type == "file" and (.path | endswith("/source.kujo")))' qualification/find-vm.json
+      - name: Measure std.find result construction through both language engines
+        shell: bash
+        run: |
+          tools="$RUNNER_TEMP/native-find-tools"
+          fixture="$RUNNER_TEMP/native-find-collect"
+          mkdir -p "$fixture/files"
+          cp benchmarks/native-find/collect.kujo "$fixture/collect.kujo"
+          python3 - "$fixture/files" <<'PYTHON'
+          from pathlib import Path
+          import sys
+
+          directory = Path(sys.argv[1])
+          for index in range(2048):
+              (directory / f"entry-{index:04d}.txt").write_bytes(b"content\n")
+          PYTHON
+          for engine in vm interpreter; do
+            args=()
+            if [[ "$engine" == interpreter ]]; then args+=(--interpreter); fi
+            expected="$fixture/$engine-expected.json"
+            (
+              cd "$fixture"
+              "$RUNNER_TEMP/native-find-baseline/kujo" run "${args[@]}" --untrusted --allow-fs-read collect.kujo > "$expected"
+            )
+            jq -e '(.events | length) == 2048 and .truncated == false and all(.events[]; .metadata.size == 8)' "$expected"
+            sha256sum "$expected" >> qualification/collect-output.sha256
+            for round in {1..7}; do
+              order=(baseline candidate)
+              if (( round % 2 == 0 )); then order=(candidate baseline); fi
+              for revision in "${order[@]}"; do
+                "$tools/linux-measure" "$fixture" "$fixture/actual.json" "$RUNNER_TEMP/native-find-$revision/kujo" \
+                  run "${args[@]}" --untrusted --allow-fs-read collect.kujo \
+                  >> "qualification/collect-$engine-$revision.jsonl"
+                cmp "$expected" "$fixture/actual.json"
+              done
+            done
+          done
+      - name: Verify and measure warm and cold output on the same fixtures
+        shell: bash
+        run: |
+          tools="$RUNNER_TEMP/native-find-tools"
+          corpus="$RUNNER_TEMP/native-find-corpus"
+          cache_reset="$tools/cold-filesystem-cache"
+          cat > "$cache_reset" <<'SCRIPT'
+          #!/bin/sh
+          set -eu
+          sync
+          printf '3\n' | sudo -n tee /proc/sys/vm/drop_caches >/dev/null
+          SCRIPT
+          chmod +x "$cache_reset"
+          cp "$cache_reset" qualification/cold-filesystem-cache.sh
+          "$cache_reset"
+          candidate="$RUNNER_TEMP/native-find-candidate"
+          baseline="$RUNNER_TEMP/native-find-baseline"
+          comparator=(--linux-measure "$tools/linux-measure"
+                      --fd "$tools/fd" --bfd "$tools/bfd" --kujo "$candidate/kujo" --kujo-fd "$candidate/fd"
+                      --baseline-kujo "$baseline/kujo" --baseline-kujo-fd "$baseline/fd")
+          workloads=(--workload default --workload all --workload extension --workload regex --workload metadata
+                     --workload sorted --workload traversal-only --workload first --workload startup)
+          status=0
+          python3 scripts/native_find_benchmark.py "${comparator[@]}" "${workloads[@]}" --linux-allocations "$RUNNER_TEMP/native-find-tools/linux-allocations.so" \
+            --corpus kujo-source src --generate "$corpus" --entries 30000             --threads 1 8 --rounds 3 --output qualification/linux-warm.json || status=1
+          python3 scripts/native_find_benchmark.py "${comparator[@]}" "${workloads[@]}"             --corpus kujo-source src --corpus generated-30000 "$corpus"             --threads 1 8 --rounds 3 --cold-cache-command "$cache_reset"             --output qualification/linux-cold.json || status=1
+          exit "$status"
+      - name: Profile native startup outside measured trials
+        shell: bash
+        run: |
+          reset="$RUNNER_TEMP/native-find-tools/cold-filesystem-cache"
+          candidate="$RUNNER_TEMP/native-find-candidate"
+          baseline="$RUNNER_TEMP/native-find-baseline"
+          blood="$RUNNER_TEMP/native-find-tools/bfd"
+          for tool in kujo kujo-fd baseline-kujo baseline-kujo-fd bfd; do
+            case "$tool" in
+              kujo) command=("$candidate/kujo" find --version) ;;
+              kujo-fd) command=("$candidate/fd" --version) ;;
+              baseline-kujo) command=("$baseline/kujo" find --version) ;;
+              baseline-kujo-fd) command=("$baseline/fd" --version) ;;
+              bfd) command=("$blood" --version) ;;
+            esac
+            {
+              sha256sum "${command[0]}"
+              readelf -lW -dW -SW "${command[0]}"
+              for cache in cold warm; do
+                if [ "$cache" = cold ]; then "$reset"; fi
+                printf '\n%s startup resource usage\n' "$cache"
+                /usr/bin/time -v "${command[@]}"
+                if [ "$cache" = cold ]; then "$reset"; fi
+                printf '\n%s loader timings\n' "$cache"
+                LD_DEBUG=statistics "${command[@]}"
+              done
+            } > "qualification/startup-$tool.txt" 2>&1
+          done
+      - name: Verify million-entry throughput under sustained output and matching
+        shell: bash
+        run: |
+          tools="$RUNNER_TEMP/native-find-tools"
+          candidate="$RUNNER_TEMP/native-find-candidate"
+          baseline="$RUNNER_TEMP/native-find-baseline"
+          python3 scripts/native_find_benchmark.py --linux-measure "$tools/linux-measure" \
+            --fd "$tools/fd" --bfd "$tools/bfd" \
+            --kujo "$candidate/kujo" --kujo-fd "$candidate/fd" \
+            --baseline-kujo "$baseline/kujo" --baseline-kujo-fd "$baseline/fd" \
+            --generate "$RUNNER_TEMP/native-find-million" --entries 1000000 --threads 1 8 --rounds 3 \
+            --workload default --workload all --workload extension --workload traversal-only \
+            --output qualification/linux-million-warm.json
+      - name: Verify and measure ordinary literal queries
+        shell: bash
+        run: |
+          tools="$RUNNER_TEMP/native-find-tools"
+          candidate="$RUNNER_TEMP/native-find-candidate"
+          baseline="$RUNNER_TEMP/native-find-baseline"
+          python3 scripts/native_find_benchmark.py --linux-measure "$tools/linux-measure" \
+            --fd "$tools/fd" --bfd "$tools/bfd" \
+            --kujo "$candidate/kujo" --kujo-fd "$candidate/fd" \
+            --baseline-kujo "$baseline/kujo" --baseline-kujo-fd "$baseline/fd" \
+            --generate "$RUNNER_TEMP/native-find-literal" --entries 30000 \
+            --threads 1 8 --rounds 5 --workload literal --output qualification/linux-literal-warm.json
+      - name: Verify wide sibling frontier throughput
+        if: ${{ env.FIND_BUILD_FEATURES == 'release' }}
+        shell: bash
+        run: |
+          tools="$RUNNER_TEMP/native-find-tools"
+          corpus="$RUNNER_TEMP/native-find-wide-frontier"
+          candidate="$RUNNER_TEMP/native-find-candidate"
+          baseline="$RUNNER_TEMP/native-find-baseline"
+          common=(--linux-measure "$tools/linux-measure" --fd "$tools/fd" --bfd "$tools/bfd"
+                  --kujo "$candidate/kujo" --kujo-fd "$candidate/fd"
+                  --baseline-kujo "$baseline/kujo" --baseline-kujo-fd "$baseline/fd"
+                  --threads 1 8 --workload default --workload all --workload extension
+                  --workload traversal-only)
+          status=0
+          python3 scripts/native_find_benchmark.py "${common[@]}" --generate "$corpus" --entries 16384 \
+            --layout wide --rounds 11 --output qualification/wide-frontier-warm.json || status=1
+          python3 scripts/native_find_benchmark.py "${common[@]}" --corpus generated-wide-16384 "$corpus" \
+            --rounds 5 --cold-cache-command "$tools/cold-filesystem-cache" \
+            --output qualification/wide-frontier-cold.json || status=1
+          exit "$status"
+      - name: Compare ordinary executables on pinned production source trees
+        id: find-matrix
+        if: ${{ env.FIND_BUILD_FEATURES == 'release' }}
+        shell: bash
+        run: |
+          tools="$RUNNER_TEMP/native-find-tools"
+          trees="$RUNNER_TEMP/native-find-trees"
+          candidate="$RUNNER_TEMP/native-find-candidate"
+          baseline="$RUNNER_TEMP/native-find-baseline"
+          mkdir -p "$trees"
+          (
+            cd "$trees"
+            curl -fsSL --retry 3 -o linux-6.12.tar.xz https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.tar.xz
+            printf '%s\n' 'b1a2562be56e42afb3f8489d4c2a7ac472ac23098f1ef1c1e40da601f54625eb  linux-6.12.tar.xz' | sha256sum -c
+            tar -xJf linux-6.12.tar.xz
+            git clone --quiet --depth 1 --branch v1.32.0 https://github.com/kubernetes/kubernetes.git kubernetes
+            git -C kubernetes rev-parse HEAD
+            test "$(git -C kubernetes rev-parse HEAD)" = '70d3cc986aa8221cd1dfb1121852688902d3bf53'
+          ) > qualification/production-corpora.txt
+          common=(--linux-measure "$tools/linux-measure" --fd "$tools/fd" --bfd "$tools/bfd"
+                  --kujo "$candidate/kujo" --kujo-fd "$candidate/fd"
+                  --baseline-kujo "$baseline/kujo" --baseline-kujo-fd "$baseline/fd"
+                  --corpus linux-6.12 "$trees/linux-6.12" --corpus kubernetes-v1.32.0 "$trees/kubernetes"
+                  --threads 1 8 --rounds 5)
+          status=0
+          python3 scripts/native_find_benchmark.py "${common[@]}" --output qualification/real-warm.json || status=$?
+          python3 scripts/native_find_benchmark.py "${common[@]}" --cold-cache-command "$tools/cold-filesystem-cache" \
+            --output qualification/real-cold.json || status=$?
+          exit "$status"
+      - name: Require both Kujo binaries to beat bfd across the matrix
+        shell: bash
+        run: |
+          set -o pipefail
+          status=0
+          python3 scripts/native_find_performance_gate.py --require-qualification-matrix qualification/linux-{warm,cold,million-warm}.json \
+            | tee qualification/performance-gate.txt || status=$?
+          if [[ "$FIND_BUILD_FEATURES" == release ]]; then
+            python3 scripts/native_find_performance_gate.py --require-production-matrix qualification/real-{warm,cold}.json \
+              | tee qualification/real-performance-gate.txt || status=$?
+            python3 scripts/native_find_performance_gate.py --require-wide-frontier-matrix \
+              qualification/wide-frontier-{warm,cold}.json \
+              | tee qualification/wide-frontier-performance-gate.txt || status=$?
+          fi
+          exit "$status"
+      - name: Attribute directory reads and scheduling after timed trials
+        if: ${{ !cancelled() && inputs.profile_relocations && steps.find-matrix.outcome == 'success' }}
+        shell: bash
+        run: |
+          root="$PWD/qualification"
+          tools="$RUNNER_TEMP/native-find-tools"
+          for tool in kujo kujo-fd baseline-kujo baseline-kujo-fd bfd; do
+            case "$tool" in
+              kujo) command=("$RUNNER_TEMP/native-find-candidate/kujo" find) ;;
+              kujo-fd) command=("$RUNNER_TEMP/native-find-candidate/fd") ;;
+              baseline-kujo) command=("$RUNNER_TEMP/native-find-baseline/kujo" find) ;;
+              baseline-kujo-fd) command=("$RUNNER_TEMP/native-find-baseline/fd") ;;
+              bfd) command=("$tools/bfd") ;;
+            esac
+            for corpus in source wide source-default generated-default source-sorted; do
+              flags=(-u)
+              if [[ "$corpus" == *-default ]]; then flags=(); fi
+              case "$corpus" in
+                source|source-default|source-sorted) cd "$GITHUB_WORKSPACE/src" ;;
+                generated-default) cd "$RUNNER_TEMP/native-find-corpus" ;;
+                wide) cd "$RUNNER_TEMP/native-find-wide-frontier" ;;
+              esac
+              for workers in 1 8; do
+                for cache in cold warm; do
+                  if [[ "$cache" == cold ]]; then "$tools/cold-filesystem-cache"; fi
+                  if [[ "$corpus" == source-sorted ]]; then
+                    strace -f -qq -c -w -e trace=getdents64,open,openat,close,statx,newfstatat,futex,clone,clone3,write \
+                      -o "$root/waits-$tool-$corpus-$workers-$cache.txt" \
+                      "${command[@]}" -j "$workers" "${flags[@]}" -t f -0 '' . | LC_ALL=C sort -z >/dev/null
+                    continue
+                  fi
+                  strace -f -qq -c -w -e trace=getdents64,open,openat,close,statx,newfstatat,futex,clone,clone3,write \
+                    -o "$root/waits-$tool-$corpus-$workers-$cache.txt" \
+                    "${command[@]}" -j "$workers" "${flags[@]}" -t f -0 '' . >/dev/null
+                done
+              done
+            done
+          done
+      - name: Attribute cold file pages after timed trials
+        if: ${{ !cancelled() && inputs.profile_relocations && steps.find-matrix.outcome == 'success' }}
+        shell: bash
+        run: |
+          root="$PWD/qualification"
+          tools="$RUNNER_TEMP/native-find-tools"
+          cd src
+          for tool in kujo kujo-fd baseline-kujo baseline-kujo-fd bfd; do
+            case "$tool" in
+              kujo) command=("$RUNNER_TEMP/native-find-candidate/kujo" find) ;;
+              kujo-fd) command=("$RUNNER_TEMP/native-find-candidate/fd") ;;
+              baseline-kujo) command=("$RUNNER_TEMP/native-find-baseline/kujo" find) ;;
+              baseline-kujo-fd) command=("$RUNNER_TEMP/native-find-baseline/fd") ;;
+              bfd) command=("$tools/bfd") ;;
+            esac
+            readelf -SW "${command[0]}" > "$root/pages-$tool.sections"
+            for workload in startup first default all regex parallel source-default generated-default anchored extension; do
+              directory="$GITHUB_WORKSPACE/src"
+              case "$workload" in
+                startup) args=(--version) ;;
+                first) args=(-j 1 -q -u -t f '' .) ;;
+                extension) args=(-j 1 -u -t f -e rs -0 '' .) ;;
+                anchored) args=(-j 8 -u -t f -0 '^Makefile$' .) ;;
+                parallel) args=(-j 8 -u -t f -0 '' .) ;;
+                source-default) args=(-j 8 -t f -0 '' .) ;;
+                generated-default) directory="$RUNNER_TEMP/native-find-corpus"; args=(-j 8 -t f -0 '' .) ;;
+                default) args=(-j 1 -t f -0 '' .) ;;
+                all) args=(-j 1 -u -t f -0 '' .) ;;
+                regex) args=(-j 1 -u -t f -0 '[05]\.rs$' .) ;;
+              esac
+              "$tools/cold-filesystem-cache"
+              (cd "$directory" && python3 "$GITHUB_WORKSPACE/scripts/native_find_pages.py" \
+                "${command[@]}" "${args[@]}") > "$root/pages-$tool-$workload.json"
+            done
+          done
+      - name: Compare system call counts outside timed trials
+        if: ${{ !cancelled() && inputs.profile_relocations && steps.find-matrix.outcome == 'success' }}
+        continue-on-error: true
+        shell: bash
+        run: |
+          if ! command -v strace >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y strace
+          fi
+          root="$PWD/qualification"
+          candidate="$RUNNER_TEMP/native-find-candidate"
+          blood="$RUNNER_TEMP/native-find-tools/bfd"
+          cd src
+          for tool in kujo kujo-fd bfd; do
+            case "$tool" in
+              kujo) command=("$candidate/kujo" find) ;;
+              kujo-fd) command=("$candidate/fd") ;;
+              bfd) command=("$blood") ;;
+            esac
+            # Capture actual paging advice outside every timed workload.
+            strace -f -qq -e trace=madvise,fadvise64,readahead -o "$root/paging-$tool.txt" \
+              "${command[@]}" -j 1 -u -t f -0 '' . >/dev/null
+            for workload in startup default all; do
+              case "$workload" in
+                startup) args=(--version) ;;
+                default) args=(-j 1 -t f -0 '' .) ;;
+                all) args=(-j 1 -u -t f -0 '' .) ;;
+              esac
+              strace -f -qq -c -S calls -o "$root/syscalls-$tool-$workload.txt" \
+                "${command[@]}" "${args[@]}" >/dev/null
+            done
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-find-linux-x64
+          path: qualification/
+          if-no-files-found: error
+          retention-days: 14

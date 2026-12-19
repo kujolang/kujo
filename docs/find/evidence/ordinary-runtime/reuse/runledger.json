@@ -1,0 +1,76 @@
+{
+  "changed_files": [
+    "docs/find/evidence/ordinary-runtime/reuse/README.md",
+    "docs/find/evidence/ordinary-runtime/reuse/paths-alloc.txt",
+    "docs/find/evidence/ordinary-runtime/reuse/paths-analysis.md",
+    "docs/find/evidence/ordinary-runtime/reuse/paths-scores.md",
+    "docs/find/evidence/ordinary-runtime/reuse/paths.tar.gz",
+    "docs/find/evidence/ordinary-runtime/reuse/relative.txt",
+    "docs/find/evidence/ordinary-runtime/reuse/reuse-analysis.md",
+    "docs/find/evidence/ordinary-runtime/reuse/reuse-scores.md",
+    "docs/find/evidence/ordinary-runtime/reuse/reuse.tar.gz",
+    "docs/find/evidence/ordinary-runtime/reuse/shipcheck.json",
+    "docs/find/verification.md",
+    "scripts/native_find_scheduling.py",
+    "scripts/test_native_find_scheduling.py",
+    "src/find/mod.rs",
+    "tests/find_contracts.rs",
+    "vendor/ignore-0.4.35/src/walk.rs"
+  ],
+  "commands": [],
+  "correlation": {
+    "dispatch_run_id": null,
+    "eval_run_id": null,
+    "relay_run_id": null,
+    "watchdog_run_id": null,
+    "watchdog_trace_id": null
+  },
+  "cost": {
+    "cache_cost": null,
+    "currency": "USD",
+    "input_cost": null,
+    "output_cost": null,
+    "total_cost": null
+  },
+  "created_at": "2026-12-17T17:18:32Z",
+  "end_commit": "3111862e55790a12f405a2e7c7a73d0ddcca1d2a",
+  "followups": [],
+  "git_dirty_end": false,
+  "git_dirty_start": false,
+  "id": "2026-12-17-codex-reuse-linux-find-inline-directory-buffers-001",
+  "model": "codex",
+  "notes": [
+    {
+      "at": "2026-12-17T18:55:51Z",
+      "text": "Trials 50112216179 and 50113184046 against f1246601. Retain 59eef8b7 path reuse. Reject pool and shallow inline descent. All warm wins, 39 cold losses. Three of six prior misses now win."
+    }
+  ],
+  "prompt_file": null,
+  "provider": "openai",
+  "repo_path": "/Users/robertdevore/2026/Kujolang/kujo-repos/artifacts/kujo-native-find-runtime-startup-20261214/checkout",
+  "start_commit": "f12466012a24b971b46a749ee5164c305adb1e66",
+  "status": "partial",
+  "task_name": "Reuse Linux Find inline directory buffers",
+  "tests": [
+    {
+      "at": "2026-12-17T18:55:51Z",
+      "details": null,
+      "name": "Each trial passed 192 fd comparisons, 31 Linux Find, 23 grep, 16 Windows Find. Reproduced both complete reports. Two scheduling and three history tests, fmt, ShipCheck with four warnings passed.",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-17T18:55:52Z",
+      "details": null,
+      "name": "Strict 336 Blood comparisons",
+      "status": "fail"
+    }
+  ],
+  "updated_at": "2026-12-17T17:18:32Z",
+  "usage": {
+    "cache_read_tokens": null,
+    "cache_write_tokens": null,
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "verdict": "297 of 336 versus control 289. 39 cold losses remain."
+}

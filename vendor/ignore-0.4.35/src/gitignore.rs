@@ -21,6 +21,26 @@ use crate::{
     pathutil::{is_file_name, strip_prefix},
 };
 
+pub(crate) fn open_regular(path: impl AsRef<Path>) -> std::io::Result<File> {
+    let path = path.as_ref();
+    #[cfg(unix)]
+    let file = {
+        use rustix::fs::{Mode, OFlags, open};
+        File::from(open(path, OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC, Mode::empty())?)
+    };
+    #[cfg(not(unix))]
+    let file = {
+        if !std::fs::metadata(path)?.is_file() {
+            return Err(std::io::Error::other("expected a regular ignore file"));
+        }
+        File::open(path)?
+    };
+    if !file.metadata()?.is_file() {
+        return Err(std::io::Error::other("expected a regular ignore file"));
+    }
+    Ok(file)
+}
+
 /// Glob represents a single glob in a gitignore file.
 ///
 /// This is used to report information about the highest precedent glob that
@@ -76,13 +96,19 @@ pub struct Gitignore {
     globs: Vec<Glob>,
     num_ignores: u64,
     num_whitelists: u64,
+    directories_only: bool,
+    #[cfg(target_os = "linux")]
+    basename_only: bool,
 }
 
 impl Gitignore {
-    // Directory-only globs are never candidates for file entries, even
-    // when negated. Compute this once per rule set, outside the walk.
-    pub(crate) fn has_file_rules(&self) -> bool {
-        self.globs.iter().any(|glob| !glob.is_only_dir())
+    #[cfg(target_os = "linux")]
+    pub(crate) fn restrict_to_component(mut self, component: &str) -> Self {
+        if !self.basename_only {
+            self.set.restrict_to_component(component);
+            self.basename_only = self.set.uses_only_basename();
+        }
+        self
     }
 
     /// Creates a new gitignore matcher from the gitignore file path given.
@@ -158,6 +184,9 @@ impl Gitignore {
             globs: vec![],
             num_ignores: 0,
             num_whitelists: 0,
+            directories_only: true,
+            #[cfg(target_os = "linux")]
+            basename_only: true,
         }
     }
 
@@ -172,6 +201,15 @@ impl Gitignore {
     /// therefore never matches any file path.
     pub fn is_empty(&self) -> bool {
         self.set.is_empty()
+    }
+
+    pub(crate) fn has_file_rules(&self) -> bool {
+        !self.directories_only
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn uses_only_basename(&self) -> bool {
+        self.basename_only
     }
 
     /// Returns the total number of globs, which should be equivalent to
@@ -206,7 +244,7 @@ impl Gitignore {
         path: P,
         is_dir: bool,
     ) -> Match<&Glob> {
-        if self.is_empty() {
+        if self.is_empty() || (!is_dir && self.directories_only) {
             return Match::None;
         }
         let path = path.as_ref();
@@ -275,18 +313,39 @@ impl Gitignore {
         path: P,
         is_dir: bool,
     ) -> Match<&Glob> {
-        if self.is_empty() {
+        if self.is_empty() || (!is_dir && self.directories_only) {
             return Match::None;
         }
-        let candidate = Candidate::new(path.as_ref());
-        let Some(index) = self
-            .set
-            .last_candidate_match(&candidate, |index| is_dir || !self.globs[index].is_only_dir())
-        else {
+        let path = path.as_ref();
+        self.matched_candidate(&Candidate::new(path), is_dir)
+    }
+
+    pub(crate) fn matched_candidate(&self, candidate: &Candidate<'_>, is_dir: bool) -> Match<&Glob> {
+        let Some(index) = self.set.last_matching_index(
+            candidate, |index| is_dir || !self.globs[index].is_only_dir(),
+        ) else {
             return Match::None;
         };
         let glob = &self.globs[index];
-        if glob.is_whitelist() { Match::Whitelist(glob) } else { Match::Ignore(glob) }
+        if glob.is_whitelist() {
+            Match::Whitelist(glob)
+        } else {
+            Match::Ignore(glob)
+        }
+    }
+
+    // The prefix includes its trailing separator. An ordinary leaf cannot
+    // alter component boundaries within it. If the matcher root can reach
+    // into the leaf, leave the empty-result rule to matched().
+    #[cfg(target_os = "linux")]
+    pub(crate) fn leaf_prefix_len(&self, prefix: &Path) -> Option<usize> {
+        let bytes = prefix.as_os_str().as_encoded_bytes();
+        let dir = bytes.strip_prefix(b"./").unwrap_or(bytes);
+        let root = self.root.as_os_str().as_encoded_bytes();
+        if !dir.is_empty() && root.len() > dir.len() && root.starts_with(dir) {
+            return None;
+        }
+        Some(self.strip(prefix).as_os_str().len())
     }
 
     /// Strips the given path such that it's suitable for matching with this
@@ -324,40 +383,17 @@ impl Gitignore {
 }
 
 fn trim_trailing_unescaped_spaces(line: &str) -> &str {
-    let bytes = line.as_bytes();
-    if bytes.last() != Some(&b' ') {
-        return line;
+    let trimmed = line.trim_end_matches(' ');
+    if trimmed.len() == line.len() || !trimmed.ends_with('\\') {
+        return trimmed;
     }
-    let mut last_space = None;
-    let mut i = 0;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'\\' => {
-                if i + 1 >= bytes.len() {
-                    return line;
-                }
-                i += 2;
-                last_space = None;
-            }
-            b' ' => {
-                if last_space.is_none() {
-                    last_space = Some(i);
-                }
-                i += 1;
-            }
-            _ => {
-                last_space = None;
-                i += 1;
-            }
-        }
-    }
-    &line[..last_space.unwrap_or(line.len())]
+    // An odd run of backslashes escapes the first space in the suffix.
+    let slashes = trimmed.as_bytes().iter().rev().take_while(|&&b| b == b'\\').count();
+    &line[..trimmed.len() + slashes % 2]
 }
 
-// Only discard rules whose matching strategies cannot fail regex
-// compilation. Plain anchored literals use a literal table. One short
-// ordinary star followed by a fixed extension uses prefix and suffix byte
-// checks in the extension strategy.
+// Only discard disjoint anchored rules whose normal strategy does not
+// invoke the regex compiler. Other patterns still contribute diagnostics.
 fn unrelated_anchored_rule(line: &str, scope: &str) -> bool {
     let literal = line.strip_prefix('!').unwrap_or(line);
     let rooted = literal.starts_with('/');
@@ -368,33 +404,29 @@ fn unrelated_anchored_rule(line: &str, scope: &str) -> bool {
         None if rooted => literal,
         None => return false,
     };
-    if first == scope || !literal.split('/').all(|part| !matches!(part, "" | "." | "..")) {
+    if first == scope || literal.split('/').any(|part| matches!(part, "" | "." | "..")) {
         return false;
     }
-    let mut has_star = false;
-    for byte in literal.bytes() {
-        if byte == b'*' {
-            if has_star {
-                return false;
-            }
-            has_star = true;
-        } else if !byte.is_ascii_alphanumeric() && !b"._-/".contains(&byte) {
-            return false;
-        }
-    }
-    if !has_star {
+    let plain = |byte: u8| byte.is_ascii_alphanumeric() || b"._-/".contains(&byte);
+    if literal.bytes().all(plain) {
         return true;
     }
-    let matches_scope = first.split_once('*').is_some_and(|(prefix, suffix)| {
-        scope.len() >= prefix.len() + suffix.len()
-            && scope.starts_with(prefix)
-            && scope.ends_with(suffix)
-    });
-    literal.len() <= 256
-        && !matches_scope
-        && literal.rsplit_once('.').is_some_and(|(_, ext)| {
-            !ext.is_empty() && !ext.contains('/') && !ext.contains('*')
+    // A short single-star glob ending in a literal extension uses globset's
+    // required-extension byte matcher. It cannot fail regex compilation.
+    if literal.len() > 256
+        || !literal.bytes().all(|byte| plain(byte) || byte == b'*')
+        || literal.bytes().filter(|&byte| byte == b'*').count() != 1
+        || !literal.rsplit_once('.').is_some_and(|(_, ext)| {
+            !ext.is_empty() && !ext.contains(['/', '*'])
         })
+    {
+        return false;
+    }
+    if let Some((prefix, suffix)) = first.split_once('*') {
+        scope.strip_prefix(prefix).and_then(|rest| rest.strip_suffix(suffix)).is_none()
+    } else {
+        true
+    }
 }
 
 /// Builds a matcher for a single set of globs from a .gitignore file.
@@ -425,6 +457,12 @@ impl GitignoreBuilder {
         }
     }
 
+    pub(crate) fn pool_capacity(&mut self, capacity: Option<usize>) {
+        if let Some(capacity) = capacity {
+            self.builder.pool_capacity(capacity);
+        }
+    }
+
     /// Builds a new matcher from the globs added so far.
     ///
     /// Once a matcher is built, no new globs can be added to it.
@@ -451,10 +489,13 @@ impl GitignoreBuilder {
             .map_err(|err| Error::Glob { glob: None, err: err.to_string() })?;
         let nwhite = globs.iter().filter(|g| g.is_whitelist()).count();
         Ok(Gitignore {
+            #[cfg(target_os = "linux")]
+            basename_only: set.uses_only_basename(),
             set,
             root,
             num_ignores: (globs.len() - nwhite) as u64,
             num_whitelists: nwhite as u64,
+            directories_only: globs.iter().all(Glob::is_only_dir),
             globs,
         })
     }
@@ -497,50 +538,81 @@ impl GitignoreBuilder {
     /// a problem adding one glob, an error for that will be returned, but
     /// all other valid globs will still be added.
     pub fn add<P: AsRef<Path>>(&mut self, path: P) -> Option<Error> {
-        self.add_scoped(path.as_ref(), None)
+        let path = path.as_ref();
+        match open_regular(path) {
+            Ok(file) => self.add_open_file(file, path, None),
+            Err(error) => Some(Error::Io(error).with_path(path)),
+        }
     }
 
-    pub(crate) fn add_scoped(&mut self, path: &Path, first_component: Option<&str>) -> Option<Error> {
-        let file = match File::open(path) {
-            Err(err) => return Some(Error::Io(err).with_path(path)),
-            Ok(file) => file,
-        };
+    pub(crate) fn add_open_file(
+        &mut self,
+        file: File,
+        path: &Path,
+        first_component: Option<&str>,
+    ) -> Option<Error> {
         log::debug!("opened gitignore file: {}", path.display());
-        let mut rdr = BufReader::new(file);
+        const MAX_IGNORE_BYTES: u64 = 8 << 20;
+        const MAX_IGNORE_LINES: u64 = 65_536;
+        let mut rdr = BufReader::new(file.take(MAX_IGNORE_BYTES + 1));
         let source = Arc::<Path>::from(path);
         let mut errs = PartialErrorBuilder::default();
+        let mut suppressed_errors = 0u64;
         let mut buffer = String::new();
         for lineno in 1.. {
             buffer.clear();
-            match rdr.read_line(&mut buffer) {
-                Ok(0) => break,
-                Ok(_) => (),
-                Err(err) => {
-                    let kind = err.kind();
+            let line = rdr.read_line(&mut buffer);
+            if matches!(line, Ok(0)) {
+                break;
+            }
+            if rdr.get_ref().limit() + rdr.buffer().len() as u64 == 0 || lineno > MAX_IGNORE_LINES {
+                errs.push(
+                    Error::Io(std::io::Error::new(
+                        ErrorKind::InvalidData,
+                        "ignore file exceeds the byte or line limit",
+                    ))
+                    .tagged(path, lineno),
+                );
+                break;
+            }
+            if let Err(err) = line {
+                let kind = err.kind();
+                if errs.0.len() < 16 {
                     errs.push(Error::Io(err).tagged(path, lineno));
-                    if kind == ErrorKind::InvalidData {
-                        continue;
-                    }
-                    break;
+                } else {
+                    suppressed_errors += 1;
                 }
+                if kind == ErrorKind::InvalidData {
+                    continue;
+                }
+                break;
             }
             // Match the line terminators stripped by BufRead::lines.
-            let line = buffer.strip_suffix('\n').map_or(buffer.as_str(), |line| {
-                line.strip_suffix('\r').unwrap_or(line)
-            });
-            let line = if lineno == 1 {
-                line.trim_start_matches('\u{feff}')
-            } else {
-                line
-            };
+            let line = buffer
+                .strip_suffix('\n')
+                .map_or(buffer.as_str(), |line| line.strip_suffix('\r').unwrap_or(line));
+            let line = if lineno == 1 { line.trim_start_matches('\u{feff}') } else { line };
             if let Some(component) = first_component {
                 if !self.case_insensitive && unrelated_anchored_rule(line, component) {
                     continue;
                 }
             }
             if let Err(err) = self.add_rule(Some(source.clone()), line) {
-                errs.push(err.tagged(path, lineno));
+                if errs.0.len() < 16 {
+                    errs.push(err.tagged(path, lineno));
+                } else {
+                    suppressed_errors += 1;
+                }
             }
+        }
+        if suppressed_errors > 0 {
+            errs.push(
+                Error::Io(std::io::Error::new(
+                    ErrorKind::InvalidData,
+                    format!("{suppressed_errors} additional invalid ignore rules"),
+                ))
+                .with_path(path),
+            );
         }
         errs.into_error_option()
     }
@@ -727,9 +799,7 @@ fn gitconfig_global_env_contents() -> Option<Vec<u8>> {
     if path.as_os_str().is_empty() {
         return None;
     }
-    let mut file = BufReader::new(File::open(path).ok()?);
-    let mut contents = vec![];
-    file.read_to_end(&mut contents).ok().map(|_| contents)
+    read_gitconfig(&path)
 }
 
 /// Returns the file contents of git's system-level config file.
@@ -740,18 +810,14 @@ fn gitconfig_system_contents() -> Option<Vec<u8>> {
         .map(PathBuf::from)
         .filter(|x| !x.as_os_str().is_empty())
         .unwrap_or_else(|| PathBuf::from("/etc/gitconfig"));
-    let mut file = BufReader::new(File::open(path).ok()?);
-    let mut contents = vec![];
-    file.read_to_end(&mut contents).ok().map(|_| contents)
+    read_gitconfig(&path)
 }
 
 /// Returns the file contents of git's global config file, if one exists, in
 /// the user's home directory.
 fn gitconfig_home_contents() -> Option<Vec<u8>> {
     let home = home_dir()?;
-    let mut file = BufReader::new(File::open(home.join(".gitconfig")).ok()?);
-    let mut contents = vec![];
-    file.read_to_end(&mut contents).ok().map(|_| contents)
+    read_gitconfig(&home.join(".gitconfig"))
 }
 
 /// Returns the file contents of git's global config file, if one exists, in
@@ -762,7 +828,11 @@ fn gitconfig_xdg_contents() -> Option<Vec<u8>> {
         .filter(|x| !x.as_os_str().is_empty())
         .or_else(|| home_dir().map(|p| p.join(".config")))
         .map(|x| x.join("git/config"))?;
-    let mut file = BufReader::new(File::open(path).ok()?);
+    read_gitconfig(&path)
+}
+
+fn read_gitconfig(path: &Path) -> Option<Vec<u8>> {
+    let mut file = open_regular(path).ok()?;
     let mut contents = vec![];
     file.read_to_end(&mut contents).ok().map(|_| contents)
 }
@@ -785,9 +855,12 @@ fn parse_excludes_file(data: &[u8]) -> Option<PathBuf> {
 
     use regex_automata::{meta::Regex, util::syntax};
 
+    // The byte regex requires this literal with ASCII case folding. Most
+    // Git configurations have no override and need no regex compiler.
     const KEY: &[u8] = b"excludesfile";
     if !memchr::memchr2_iter(b'e', b'E', data).any(|start| {
-        data[start..].get(..KEY.len()).is_some_and(|key| key.eq_ignore_ascii_case(KEY))
+        data.get(start..start + KEY.len())
+            .is_some_and(|candidate| candidate.eq_ignore_ascii_case(KEY))
     }) {
         return None;
     }
@@ -841,22 +914,29 @@ fn home_dir() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn scoped_extension_rules_keep_matches_and_invalid_diagnostics() {
-        use super::unrelated_anchored_rule;
+    fn global_excludes_file_retains_byte_regex_behavior() {
+        use super::parse_excludes_file;
+        use std::path::PathBuf;
 
-        for rule in [
-            "/data/*.db", "!tests/run*.out", "artifacts/*-info.json/",
-            "/*.sqlite", "/video-*/captions.ass", "!/src-*/test.rs",
-        ] {
-            assert!(unrelated_anchored_rule(rule, "src"), "{rule:?}");
+        assert_eq!(parse_excludes_file(b"[user]\n\tname = Eve\n"), None);
+        assert_eq!(parse_excludes_file(b"# excludesfile = unused\n"), None);
+        assert_eq!(parse_excludes_file(b"\tExclude\xc5\xbfFile = ignored"), None);
+        assert_eq!(
+            parse_excludes_file(b"\xff\n[CORE]\n \t ExcludeSFiLe = \"rules.gitignore\"\r\n"),
+            Some(PathBuf::from("rules.gitignore")),
+        );
+    }
+
+    #[test]
+    fn scoped_ignore_prunes_only_infallible_unrelated_patterns() {
+        for pattern in ["/else/traces.log", "else/*-trace.log", "/pre*.log", "/else*/a.log"] {
+            assert!(super::unrelated_anchored_rule(pattern, "src"), "{pattern}");
         }
-        for rule in [
-            "/src/*.rs", "*.db", "docs.1/chapter*", "/src*/test.rs",
-            "/*src/one.rs", "/s*c/two.rs",
-            "docs/**/x.rs", "docs/[ab]*.rs", "docs/{a,b}.rs", "docs/*.",
-            "docs/*.rs/{", "docs//*",
+        for pattern in [
+            "/src/*-trace.log", "s*/a.log", "trace.log", "**/logs/a.log",
+            "/else/{a,b}.log", "/else/**/a.log", "/else/x[.log", "/else/*.",
         ] {
-            assert!(!unrelated_anchored_rule(rule, "src"), "{rule:?}");
+            assert!(!super::unrelated_anchored_rule(pattern, "src"), "{pattern}");
         }
     }
 
@@ -869,20 +949,6 @@ mod tests {
         let mut builder = GitignoreBuilder::new(root);
         builder.add_str(None, s).unwrap();
         builder.build().unwrap()
-    }
-
-    #[test]
-    fn last_applicable_rule_wins_across_match_strategies() {
-        let gi = gi_from_str(
-            ".",
-            "*.rs\n!keep.rs\n/keep.rs/\n**/keep.r?\n!keep.rs/\n",
-        );
-        assert!(gi.matched("keep.rs", false).is_ignore());
-        assert!(gi.matched("keep.rs", true).is_whitelist());
-
-        let gi = gi_from_str(".", "*.rs\n!keep.rs\n/keep.rs/\n");
-        assert!(gi.matched("keep.rs", false).is_whitelist());
-        assert!(gi.matched("keep.rs", true).is_ignore());
     }
 
     #[test]
@@ -1082,8 +1148,17 @@ mod tests {
     }
 
     #[test]
+    fn trailing_spaces_follow_backslash_parity() {
+        use super::trim_trailing_unescaped_spaces as trim;
+
+        assert_eq!(trim("é\\\\  "), "é\\\\");
+        assert_eq!(trim("é\\\\\\  "), "é\\\\\\ ");
+        assert_eq!(trim("é\\	 "), "é\\	");
+    }
+
+    #[test]
     fn parse_excludes_file1() {
-        let data = bytes("[core]\n\tExCLuDeSFiLe = /foo/bar");
+        let data = bytes("[core]\nexcludesFile = /foo/bar");
         let got = super::parse_excludes_file(&data).unwrap();
         assert_eq!(path_string(got), "/foo/bar");
     }

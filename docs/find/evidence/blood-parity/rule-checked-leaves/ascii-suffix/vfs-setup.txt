@@ -1,0 +1,4 @@
+/dev/shm/kujo-find-ascii-vfs.oC0lJj
+/dev/loop0
+TARGET                                     SOURCE     FSTYPE OPTIONS
+/dev/shm/kujo-find-ascii-vfs.oC0lJj/corpus /dev/loop0 ext4   ro,relatime

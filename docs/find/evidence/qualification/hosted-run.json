@@ -1,0 +1,118 @@
+{
+  "id": 49130662034,
+  "run_attempt": 1,
+  "head_sha": "d0bd076c5253973abae300f9e2d30d9f9f516053",
+  "html_url": "https://github.com/kujolang/kujo/actions/runs/49130662034",
+  "status": "completed",
+  "conclusion": "success",
+  "updated_at": "2026-12-13T16:05:30Z",
+  "jobs": [
+    {
+      "id": 151132724780,
+      "name": "Windows x64 runtime contracts",
+      "status": "completed",
+      "conclusion": "success",
+      "labels": [
+        "windows-2022"
+      ],
+      "html_url": "https://github.com/kujolang/kujo/actions/runs/49130662034/job/151132724780",
+      "started_at": "2026-12-13T15:54:54Z",
+      "completed_at": "2026-12-13T16:05:29Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Install checksum-pinned NASM for AWS-LC",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Test both executables and both runtime modes",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 151132725075,
+      "name": "Linux x64 bfd and cold filesystem caches",
+      "status": "completed",
+      "conclusion": "success",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "html_url": "https://github.com/kujolang/kujo/actions/runs/49130662034/job/151132725075",
+      "started_at": "2026-12-13T15:54:54Z",
+      "completed_at": "2026-12-13T16:05:12Z",
+      "steps": [
+        {
+          "name": "Set up job",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Build both native executables",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Fetch checksum-pinned fd and Blood bfd executables",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Verify and measure warm and cold output on the same fixtures",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Post Run actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09",
+          "status": "completed",
+          "conclusion": "success"
+        },
+        {
+          "name": "Complete job",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    }
+  ],
+  "artifacts": {
+    "native-find-linux-x64": 16683268857,
+    "native-find-windows-x64": 16683093808
+  }
+}

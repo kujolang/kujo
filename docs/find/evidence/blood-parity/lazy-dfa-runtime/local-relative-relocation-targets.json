@@ -1,0 +1,19 @@
+{
+  "packed-lazy/monolithic-kujo": {
+    ".tbss": 23,
+    ".data.rel.ro": 67003,
+    ".got": 3237,
+    ".data": 1366
+  },
+  "packed-lazy/monolithic-fd": {
+    ".tbss": 7,
+    ".data.rel.ro": 10404,
+    ".got": 941,
+    ".data": 14
+  },
+  "bin/bfd-v3": {
+    ".tbss": 16,
+    ".data.rel.ro": 1188,
+    ".data": 1
+  }
+}

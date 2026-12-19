@@ -53,14 +53,24 @@ struct ResolvedModulePath {
 }
 
 const SEARCH_MODULE_PATH: &str = "<stdlib>/std.search.kujo";
-const SEARCH_MODULE_SOURCE: &str = include_str!("../modules/search.kujo");
+const FIND_MODULE_PATH: &str = "<stdlib>/std.find.kujo";
 
 pub(crate) fn embedded_module_path(name: &str) -> Option<PathBuf> {
-    (name == "std.search").then(|| PathBuf::from(SEARCH_MODULE_PATH))
+    match name {
+        "std.search" => Some(PathBuf::from(SEARCH_MODULE_PATH)),
+        "std.find" => Some(PathBuf::from(FIND_MODULE_PATH)),
+        _ => None,
+    }
 }
 
 fn embedded_module_source(path: &Path) -> Option<&'static str> {
-    (path == Path::new(SEARCH_MODULE_PATH)).then_some(SEARCH_MODULE_SOURCE)
+    if path == Path::new(SEARCH_MODULE_PATH) {
+        Some(include_str!("../modules/search.kujo"))
+    } else if path == Path::new(FIND_MODULE_PATH) {
+        Some(include_str!("../modules/find.kujo"))
+    } else {
+        None
+    }
 }
 
 pub(crate) fn read_module_source(path: &Path) -> io::Result<String> {

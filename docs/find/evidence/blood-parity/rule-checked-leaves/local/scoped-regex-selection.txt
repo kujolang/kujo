@@ -1,0 +1,4 @@
+EXT REGEX "video-*/audio/*.wav" => "(?-u)^video\\-[^/]*/audio/[^/]*\\.wav$"
+EXT REGEX "video-*/*.mp4" => "(?-u)^video\\-[^/]*/[^/]*\\.mp4$"
+GROUP REGEX "video-*/work-*-*" => "(?-u)^video\\-[^/]*/work\\-[^/]*\\-[^/]*$"
+With component-star matching: no regex compiler calls for these scoped rules.

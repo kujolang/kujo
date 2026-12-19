@@ -1,0 +1,6 @@
+     Running tests/find_contracts.rs (target/debug/deps/find_contracts-9643309f7f6dd77b)
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.30s
+     Running tests/search_cli_contracts.rs (target/debug/deps/search_cli_contracts-fb4104581666ca88)
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.45s
+     Running tests/search_native_contracts.rs (target/debug/deps/search_native_contracts-c46e3c88fce999be)
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.62s

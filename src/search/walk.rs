@@ -161,9 +161,31 @@ pub(super) fn prepare_walk(
     roots: &[PathBuf],
     options: &WalkOptions,
 ) -> Result<(WalkBuilder, Vec<WalkDiagnostic>), String> {
+    let mut builder = prepare_walk_for(roots, options, ".rgignore", None)?;
+    if !options.type_changes.is_empty() {
+        builder.types(types(options)?);
+    }
+    let mut diagnostics = Vec::new();
+    if options.ignore_explicit_files {
+        for path in &options.ignore_files {
+            if let Some(error) = builder.add_ignore(path) {
+                diagnostics.push(WalkDiagnostic::new(error, true));
+            }
+        }
+    }
+
+    Ok((builder, diagnostics))
+}
+
+pub(crate) fn prepare_walk_for(
+    roots: &[PathBuf],
+    options: &WalkOptions,
+    custom_ignore: &str,
+    override_base: Option<&Path>,
+) -> Result<WalkBuilder, String> {
     let cwd = std::env::current_dir()
         .map_err(|error| format!("cannot get current directory: {error}"))?;
-    let overrides = prepare_overrides(&cwd, options)?;
+    let overrides = prepare_overrides(override_base.unwrap_or(&cwd), options)?;
     let paths = roots.iter().map(|path| {
         if !options.stdin && path.as_os_str() == "-" {
             Path::new("./-")
@@ -193,25 +215,13 @@ pub(super) fn prepare_walk(
     if let Some(overrides) = overrides {
         builder.overrides(overrides);
     }
-    if !options.type_changes.is_empty() {
-        builder.types(types(options)?);
-    }
     if options.ignore && options.ignore_dot {
-        builder.add_custom_ignore_filename(".rgignore");
+        builder.add_custom_ignore_filename(custom_ignore);
     }
     if options.sorted {
         builder.sort_by_file_name(|a, b| a.cmp(b));
     }
-    let mut diagnostics = Vec::new();
-    if options.ignore_explicit_files {
-        for path in &options.ignore_files {
-            if let Some(error) = builder.add_ignore(path) {
-                diagnostics.push(WalkDiagnostic::new(error, true));
-            }
-        }
-    }
-
-    Ok((builder, diagnostics))
+    Ok(builder)
 }
 
 fn selected_entry(entry: DirEntry) -> (Option<SearchFile>, Option<WalkDiagnostic>) {

@@ -1,0 +1,51 @@
+   Compiling ignore v0.4.35 (/tmp/kujo-locality-c327b0c1/vendor/ignore-0.4.35)
+   Compiling native-find-probe v1.10.0 (/tmp/kujo-locality-c327b0c1)
+warning: unused import: `cli::cli`
+ --> src/find/mod.rs:6:9
+  |
+6 | pub use cli::cli;
+  |         ^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `cli_status` and `try_simple_cli`
+ --> src/find/mod.rs:8:38
+  |
+8 | pub use cli::{cli_from_process_args, cli_status, try_simple_cli};
+  |                                      ^^^^^^^^^^  ^^^^^^^^^^^^^^
+
+warning: `native-find-probe` (bin "native-find-probe") generated 2 warnings (run `cargo fix --bin "native-find-probe" -p native-find-probe` to apply 2 suggestions)
+warning: `native-find-probe` (bin "native-find-probe" test) generated 2 warnings (2 duplicates)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 4m 36s
+     Running unittests src/main.rs (target/debug/deps/native_find_probe-8be688bb69b963de)
+
+running 19 tests
+test find::cli::tests::lean_streaming_uses_the_same_output_and_status ... ok
+test find::cli::tests::output_contention_defers_once_then_flushes_complete_records ... ok
+test find::cli::tests::simple_search_parser_matches_clap_and_defers_conflicts ... ok
+test find::regex_suffix::tests::ascii_class_membership_preserves_unicode_and_malformed_boundaries ... ok
+test find::regex_suffix::tests::lowered_suffixes_match_the_general_engine ... ok
+test find::regex_suffix::tests::simple_suffixes_preserve_unicode_folds_and_reject_ambiguous_syntax ... ok
+test find::tests::ascii_extensions_match_the_unicode_regex_contract ... ok
+test find::tests::general_dot_patterns_preserve_native_name_semantics ... ok
+test find::tests::glob_respects_separators_and_size_bounds_are_inclusive ... ok
+test find::tests::literal_shortcuts_match_unicode_regex_on_native_paths ... ok
+test find::tests::matcher_handles_newlines_and_unicode_smart_case ... ok
+test find::tests::regex_errors_retain_the_existing_user_facing_details ... ok
+test search::walk::tests::file_paths_preserve_non_utf8_bytes ... ok
+test search::walk::tests::following_symlinks_reports_cycles ... ok
+test search::walk::tests::ignore_precedence_and_explicit_file_override ... ok
+test search::walk::tests::missing_path_does_not_end_traversal ... ok
+test search::walk::tests::ordered_globs_type_changes_and_limits ... ok
+test search::walk::tests::parent_repository_rules_can_be_disabled_independently ... ok
+test find::cli::tests::every_accepted_shortcut_matches_the_canonical_parser ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.12s
+
+     Running tests/worker.rs (target/debug/deps/worker-3a0f95aafd8edd5c)
+
+running 2 tests
+test streaming_walker_starts_workers_only_after_the_frontier_branches ... ok
+test streaming_workers_wait_for_parallel_work_and_keep_all_entries ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s

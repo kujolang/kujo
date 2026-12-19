@@ -1,6 +1,14 @@
 # Inventory: skip (requires a disposable MySQL-compatible server)
 let url := env_required("KUJO_MYSQL_TEST_URL")
 let db := db_connect("mysql", url)
+if contains(url, "compression=on") {
+    let compression := db_query(db, "SHOW SESSION STATUS LIKE 'Compression'", [])[0]["Value"]
+    assert(compression == "ON", "server negotiated protocol compression")
+    let expected := db_query(db, "SELECT REPEAT('kujo', 4096) AS payload", [])[0]["payload"]
+    assert(len(expected) == 16384, "decompresses a response larger than the packet threshold")
+    let reflected := db_query(db, "SELECT ? AS payload", [expected])[0]["payload"]
+    assert(reflected == expected, "compresses a request and decodes the same response")
+}
 let alias := db
 db_execute(db, "DROP TABLE IF EXISTS kujo_lifecycle", [])
 db_execute(db, "CREATE TABLE kujo_lifecycle(value BIGINT) ENGINE=InnoDB", [])

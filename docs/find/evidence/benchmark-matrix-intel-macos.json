@@ -1,0 +1,5606 @@
+{
+  "platform": "macOS-26.6.2-x86_64-i386-64bit",
+  "cache": "warm after verification",
+  "cache_command": null,
+  "binary_bytes": {
+    "kujo_fd": 4415608,
+    "fd": 3252896,
+    "find": 170864
+  },
+  "comparators": {
+    "kujo_fd": "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+    "fd": "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+    "find": "/usr/bin/find"
+  },
+  "notes": [
+    "Peak RSS for sorted pipelines is OS shell rusage.",
+    "Quiet first-match approximates traversal and matching without output.",
+    "For allocator profiling, run the recorded exact command under heaptrack, Instruments Allocations, or another platform profiler outside timed runs."
+  ],
+  "reports": [
+    {
+      "corpus": "kujo-source",
+      "path": "/private/tmp/kujo-native-find/src",
+      "threads": 1,
+      "workload": "default",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.038452278000477236,
+            "cpu_user_s": 0.015019499999999998,
+            "cpu_sys_s": 0.013472,
+            "peak_rss_bytes": 3018752.0,
+            "results_per_second": 4239.020637424315
+          },
+          "samples": [
+            {
+              "wall_s": 0.04097487300168723,
+              "cpu_user_s": 0.014877999999999999,
+              "cpu_sys_s": 0.014959,
+              "peak_rss_bytes": 3026944
+            },
+            {
+              "wall_s": 0.03592968299926724,
+              "cpu_user_s": 0.015160999999999999,
+              "cpu_sys_s": 0.011984999999999999,
+              "peak_rss_bytes": 3010560
+            }
+          ],
+          "output": [
+            163,
+            "fd80b8a2fd1b0935c20ccce78440cabf4e3b43ece420065fcbbc52277c4938aa"
+          ],
+          "allocation_probe": {
+            "requests": 8427,
+            "requested_bytes": 1618608
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.06204706450080266,
+            "cpu_user_s": 0.027482,
+            "cpu_sys_s": 0.016655,
+            "peak_rss_bytes": 4677632.0,
+            "results_per_second": 2627.0380607271336
+          },
+          "samples": [
+            {
+              "wall_s": 0.057328219001647085,
+              "cpu_user_s": 0.027634,
+              "cpu_sys_s": 0.01756,
+              "peak_rss_bytes": 4755456
+            },
+            {
+              "wall_s": 0.06676590999995824,
+              "cpu_user_s": 0.02733,
+              "cpu_sys_s": 0.01575,
+              "peak_rss_bytes": 4599808
+            }
+          ],
+          "output": [
+            163,
+            "fd80b8a2fd1b0935c20ccce78440cabf4e3b43ece420065fcbbc52277c4938aa"
+          ],
+          "allocation_probe": {
+            "requests": 22613,
+            "requested_bytes": 3263713
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "1",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "1",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "kujo-source",
+      "path": "/private/tmp/kujo-native-find/src",
+      "threads": 1,
+      "workload": "all",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.03026896899973508,
+            "cpu_user_s": 0.008497000000000001,
+            "cpu_sys_s": 0.010824,
+            "peak_rss_bytes": 1736704.0,
+            "results_per_second": 5385.052923389185
+          },
+          "samples": [
+            {
+              "wall_s": 0.027937103004660457,
+              "cpu_user_s": 0.007889,
+              "cpu_sys_s": 0.0091,
+              "peak_rss_bytes": 1724416
+            },
+            {
+              "wall_s": 0.0326008349948097,
+              "cpu_user_s": 0.009105,
+              "cpu_sys_s": 0.012548,
+              "peak_rss_bytes": 1748992
+            }
+          ],
+          "output": [
+            163,
+            "fd80b8a2fd1b0935c20ccce78440cabf4e3b43ece420065fcbbc52277c4938aa"
+          ],
+          "allocation_probe": {
+            "requests": 1284,
+            "requested_bytes": 378039
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.04582436000055168,
+            "cpu_user_s": 0.01591,
+            "cpu_sys_s": 0.015046499999999999,
+            "peak_rss_bytes": 3309568.0,
+            "results_per_second": 3557.0600440036183
+          },
+          "samples": [
+            {
+              "wall_s": 0.046031884994590655,
+              "cpu_user_s": 0.014891,
+              "cpu_sys_s": 0.016314,
+              "peak_rss_bytes": 3334144
+            },
+            {
+              "wall_s": 0.0456168350065127,
+              "cpu_user_s": 0.016929,
+              "cpu_sys_s": 0.013779,
+              "peak_rss_bytes": 3284992
+            }
+          ],
+          "output": [
+            163,
+            "fd80b8a2fd1b0935c20ccce78440cabf4e3b43ece420065fcbbc52277c4938aa"
+          ],
+          "allocation_probe": {
+            "requests": 2606,
+            "requested_bytes": 928789
+          }
+        },
+        "find": {
+          "median": {
+            "wall_s": 0.02574644400010584,
+            "cpu_user_s": 0.0046229999999999995,
+            "cpu_sys_s": 0.0141885,
+            "peak_rss_bytes": 792576.0,
+            "results_per_second": 6330.971376059931
+          },
+          "samples": [
+            {
+              "wall_s": 0.02571277901006397,
+              "cpu_user_s": 0.0046359999999999995,
+              "cpu_sys_s": 0.014981,
+              "peak_rss_bytes": 790528
+            },
+            {
+              "wall_s": 0.02578010899014771,
+              "cpu_user_s": 0.0046099999999999995,
+              "cpu_sys_s": 0.013396,
+              "peak_rss_bytes": 794624
+            }
+          ],
+          "output": [
+            163,
+            "fd80b8a2fd1b0935c20ccce78440cabf4e3b43ece420065fcbbc52277c4938aa"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "find": [
+          "/usr/bin/find",
+          ".",
+          "-type",
+          "f",
+          "-print0"
+        ]
+      }
+    },
+    {
+      "corpus": "kujo-source",
+      "path": "/private/tmp/kujo-native-find/src",
+      "threads": 1,
+      "workload": "extension",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.02973995099455351,
+            "cpu_user_s": 0.009073999999999999,
+            "cpu_sys_s": 0.011786999999999999,
+            "peak_rss_bytes": 2484224.0,
+            "results_per_second": 5447.218121834438
+          },
+          "samples": [
+            {
+              "wall_s": 0.03001747799862642,
+              "cpu_user_s": 0.008994,
+              "cpu_sys_s": 0.012088999999999999,
+              "peak_rss_bytes": 2461696
+            },
+            {
+              "wall_s": 0.029462423990480602,
+              "cpu_user_s": 0.009153999999999999,
+              "cpu_sys_s": 0.011484999999999999,
+              "peak_rss_bytes": 2506752
+            }
+          ],
+          "output": [
+            162,
+            "7dded3fb7dea44753061eaaf0108c04e2b89bce24fde4586c06e2e6b9acb2f1c"
+          ],
+          "allocation_probe": {
+            "requests": 1483,
+            "requested_bytes": 736240
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.04417865499999607,
+            "cpu_user_s": 0.015807500000000002,
+            "cpu_sys_s": 0.015657499999999998,
+            "peak_rss_bytes": 3866624.0,
+            "results_per_second": 3666.9291991803375
+          },
+          "samples": [
+            {
+              "wall_s": 0.0509661380056059,
+              "cpu_user_s": 0.0165,
+              "cpu_sys_s": 0.018372,
+              "peak_rss_bytes": 3944448
+            },
+            {
+              "wall_s": 0.03739117199438624,
+              "cpu_user_s": 0.015115,
+              "cpu_sys_s": 0.012943,
+              "peak_rss_bytes": 3788800
+            }
+          ],
+          "output": [
+            162,
+            "7dded3fb7dea44753061eaaf0108c04e2b89bce24fde4586c06e2e6b9acb2f1c"
+          ],
+          "allocation_probe": {
+            "requests": 2837,
+            "requested_bytes": 1296910
+          }
+        },
+        "find": {
+          "median": {
+            "wall_s": 0.04879211600200506,
+            "cpu_user_s": 0.004966999999999999,
+            "cpu_sys_s": 0.0148685,
+            "peak_rss_bytes": 802816.0,
+            "results_per_second": 3320.2085351933247
+          },
+          "samples": [
+            {
+              "wall_s": 0.03489482600707561,
+              "cpu_user_s": 0.004873,
+              "cpu_sys_s": 0.016148,
+              "peak_rss_bytes": 831488
+            },
+            {
+              "wall_s": 0.06268940599693451,
+              "cpu_user_s": 0.0050609999999999995,
+              "cpu_sys_s": 0.013588999999999999,
+              "peak_rss_bytes": 774144
+            }
+          ],
+          "output": [
+            162,
+            "7dded3fb7dea44753061eaaf0108c04e2b89bce24fde4586c06e2e6b9acb2f1c"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "find": [
+          "/usr/bin/find",
+          ".",
+          "-type",
+          "f",
+          "-iname",
+          "*.rs",
+          "-print0"
+        ]
+      }
+    },
+    {
+      "corpus": "kujo-source",
+      "path": "/private/tmp/kujo-native-find/src",
+      "threads": 1,
+      "workload": "regex",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.04813999750331277,
+            "cpu_user_s": 0.009510999999999999,
+            "cpu_sys_s": 0.011691,
+            "peak_rss_bytes": 2703360.0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.02655974600929767,
+              "cpu_user_s": 0.009016999999999999,
+              "cpu_sys_s": 0.010352,
+              "peak_rss_bytes": 2596864
+            },
+            {
+              "wall_s": 0.06972024899732787,
+              "cpu_user_s": 0.010005,
+              "cpu_sys_s": 0.01303,
+              "peak_rss_bytes": 2809856
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": {
+            "requests": 1741,
+            "requested_bytes": 791541
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.03837618699617451,
+            "cpu_user_s": 0.014877499999999998,
+            "cpu_sys_s": 0.013721,
+            "peak_rss_bytes": 3866624.0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.03913601499516517,
+              "cpu_user_s": 0.015083,
+              "cpu_sys_s": 0.013878,
+              "peak_rss_bytes": 3854336
+            },
+            {
+              "wall_s": 0.03761635899718385,
+              "cpu_user_s": 0.014672,
+              "cpu_sys_s": 0.013564,
+              "peak_rss_bytes": 3878912
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": {
+            "requests": 3146,
+            "requested_bytes": 1141259
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "[05]\\.rs$",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "[05]\\.rs$",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "kujo-source",
+      "path": "/private/tmp/kujo-native-find/src",
+      "threads": 1,
+      "workload": "metadata",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.03123845800291747,
+            "cpu_user_s": 0.008986999999999998,
+            "cpu_sys_s": 0.013209499999999999,
+            "peak_rss_bytes": 1720320.0,
+            "results_per_second": 5217.927209620169
+          },
+          "samples": [
+            {
+              "wall_s": 0.031198201002553105,
+              "cpu_user_s": 0.008922,
+              "cpu_sys_s": 0.01385,
+              "peak_rss_bytes": 1720320
+            },
+            {
+              "wall_s": 0.03127871500328183,
+              "cpu_user_s": 0.009052,
+              "cpu_sys_s": 0.012568999999999999,
+              "peak_rss_bytes": 1720320
+            }
+          ],
+          "output": [
+            163,
+            "fd80b8a2fd1b0935c20ccce78440cabf4e3b43ece420065fcbbc52277c4938aa"
+          ],
+          "allocation_probe": {
+            "requests": 1302,
+            "requested_bytes": 379132
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.053134975001739804,
+            "cpu_user_s": 0.017521,
+            "cpu_sys_s": 0.019562999999999997,
+            "peak_rss_bytes": 4040704.0,
+            "results_per_second": 3067.659295871747
+          },
+          "samples": [
+            {
+              "wall_s": 0.05787643700023182,
+              "cpu_user_s": 0.018432999999999998,
+              "cpu_sys_s": 0.021849999999999998,
+              "peak_rss_bytes": 4038656
+            },
+            {
+              "wall_s": 0.04839351300324779,
+              "cpu_user_s": 0.016609,
+              "cpu_sys_s": 0.017276,
+              "peak_rss_bytes": 4042752
+            }
+          ],
+          "output": [
+            163,
+            "fd80b8a2fd1b0935c20ccce78440cabf4e3b43ece420065fcbbc52277c4938aa"
+          ],
+          "allocation_probe": {
+            "requests": 3245,
+            "requested_bytes": 1526153
+          }
+        },
+        "find": {
+          "median": {
+            "wall_s": 0.03871937849908136,
+            "cpu_user_s": 0.0050205,
+            "cpu_sys_s": 0.016032,
+            "peak_rss_bytes": 811008.0,
+            "results_per_second": 4209.778315627335
+          },
+          "samples": [
+            {
+              "wall_s": 0.03910124899994116,
+              "cpu_user_s": 0.005109,
+              "cpu_sys_s": 0.016621,
+              "peak_rss_bytes": 806912
+            },
+            {
+              "wall_s": 0.038337507998221554,
+              "cpu_user_s": 0.004932,
+              "cpu_sys_s": 0.015443,
+              "peak_rss_bytes": 815104
+            }
+          ],
+          "output": [
+            163,
+            "fd80b8a2fd1b0935c20ccce78440cabf4e3b43ece420065fcbbc52277c4938aa"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "-S",
+          "+1b",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "-S",
+          "+1b",
+          "",
+          "-0",
+          "."
+        ],
+        "find": [
+          "/usr/bin/find",
+          ".",
+          "-type",
+          "f",
+          "-size",
+          "+0c",
+          "-print0"
+        ]
+      }
+    },
+    {
+      "corpus": "kujo-source",
+      "path": "/private/tmp/kujo-native-find/src",
+      "threads": 1,
+      "workload": "sorted",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.0460037770026247,
+            "cpu_user_s": 0.018972,
+            "cpu_sys_s": 0.023194,
+            "peak_rss_bytes": 1720320.0,
+            "results_per_second": 3543.1873341769347
+          },
+          "samples": [
+            {
+              "wall_s": 0.045376089998171665,
+              "cpu_user_s": 0.018465,
+              "cpu_sys_s": 0.020590999999999998,
+              "peak_rss_bytes": 1757184
+            },
+            {
+              "wall_s": 0.04663146400707774,
+              "cpu_user_s": 0.019479,
+              "cpu_sys_s": 0.025797,
+              "peak_rss_bytes": 1683456
+            }
+          ],
+          "output": [
+            163,
+            "fd80b8a2fd1b0935c20ccce78440cabf4e3b43ece420065fcbbc52277c4938aa"
+          ],
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.0776178859960055,
+            "cpu_user_s": 0.027305999999999997,
+            "cpu_sys_s": 0.0296905,
+            "peak_rss_bytes": 3237888.0,
+            "results_per_second": 2100.031428431181
+          },
+          "samples": [
+            {
+              "wall_s": 0.05303829300100915,
+              "cpu_user_s": 0.025731999999999998,
+              "cpu_sys_s": 0.026965,
+              "peak_rss_bytes": 3198976
+            },
+            {
+              "wall_s": 0.10219747899100184,
+              "cpu_user_s": 0.02888,
+              "cpu_sys_s": 0.032416,
+              "peak_rss_bytes": 3276800
+            }
+          ],
+          "output": [
+            163,
+            "fd80b8a2fd1b0935c20ccce78440cabf4e3b43ece420065fcbbc52277c4938aa"
+          ],
+          "allocation_probe": null
+        },
+        "find": {
+          "median": {
+            "wall_s": 0.03836958949977998,
+            "cpu_user_s": 0.014627,
+            "cpu_sys_s": 0.0260835,
+            "peak_rss_bytes": 1042432.0,
+            "results_per_second": 4248.155951757959
+          },
+          "samples": [
+            {
+              "wall_s": 0.0378336519934237,
+              "cpu_user_s": 0.014471999999999999,
+              "cpu_sys_s": 0.025384999999999998,
+              "peak_rss_bytes": 1056768
+            },
+            {
+              "wall_s": 0.038905527006136253,
+              "cpu_user_s": 0.014782,
+              "cpu_sys_s": 0.026782,
+              "peak_rss_bytes": 1028096
+            }
+          ],
+          "output": [
+            163,
+            "fd80b8a2fd1b0935c20ccce78440cabf4e3b43ece420065fcbbc52277c4938aa"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/bin/bash",
+          "-o",
+          "pipefail",
+          "-c",
+          "\"$@\" | LC_ALL=C sort -z",
+          "sort",
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/bin/bash",
+          "-o",
+          "pipefail",
+          "-c",
+          "\"$@\" | LC_ALL=C sort -z",
+          "sort",
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "find": [
+          "/bin/bash",
+          "-o",
+          "pipefail",
+          "-c",
+          "\"$@\" | LC_ALL=C sort -z",
+          "sort",
+          "/usr/bin/find",
+          ".",
+          "-type",
+          "f",
+          "-print0"
+        ]
+      }
+    },
+    {
+      "corpus": "kujo-source",
+      "path": "/private/tmp/kujo-native-find/src",
+      "threads": 1,
+      "workload": "traversal-only",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.02694696899561677,
+            "cpu_user_s": 0.0086805,
+            "cpu_sys_s": 0.0086455,
+            "peak_rss_bytes": 2052096.0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.02545370999723673,
+              "cpu_user_s": 0.00835,
+              "cpu_sys_s": 0.008354,
+              "peak_rss_bytes": 2060288
+            },
+            {
+              "wall_s": 0.028440227993996814,
+              "cpu_user_s": 0.009011,
+              "cpu_sys_s": 0.008936999999999999,
+              "peak_rss_bytes": 2043904
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": {
+            "requests": 1479,
+            "requested_bytes": 405721
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.05062874849681975,
+            "cpu_user_s": 0.0148055,
+            "cpu_sys_s": 0.015846,
+            "peak_rss_bytes": 3383296.0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.05319276399677619,
+              "cpu_user_s": 0.015106,
+              "cpu_sys_s": 0.018564999999999998,
+              "peak_rss_bytes": 3432448
+            },
+            {
+              "wall_s": 0.04806473299686331,
+              "cpu_user_s": 0.014504999999999999,
+              "cpu_sys_s": 0.013127,
+              "peak_rss_bytes": 3334144
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": {
+            "requests": 2961,
+            "requested_bytes": 762622
+          }
+        },
+        "find": {
+          "median": {
+            "wall_s": 0.02701717049785657,
+            "cpu_user_s": 0.004257,
+            "cpu_sys_s": 0.010794499999999999,
+            "peak_rss_bytes": 765952.0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.020241549995262176,
+              "cpu_user_s": 0.004148,
+              "cpu_sys_s": 0.010324999999999999,
+              "peak_rss_bytes": 753664
+            },
+            {
+              "wall_s": 0.03379279100045096,
+              "cpu_user_s": 0.004366,
+              "cpu_sys_s": 0.011264,
+              "peak_rss_bytes": 778240
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "find": [
+          "/usr/bin/find",
+          ".",
+          "-type",
+          "f",
+          "-name",
+          "__KUJO_FIND_NO_MATCH__",
+          "-print0"
+        ]
+      }
+    },
+    {
+      "corpus": "kujo-source",
+      "path": "/private/tmp/kujo-native-find/src",
+      "threads": 1,
+      "workload": "first",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.02791283700207714,
+            "cpu_user_s": 0.008368,
+            "cpu_sys_s": 0.0089015,
+            "peak_rss_bytes": 1693696.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.0275998410070315,
+              "cpu_user_s": 0.00842,
+              "cpu_sys_s": 0.009675999999999999,
+              "peak_rss_bytes": 1720320
+            },
+            {
+              "wall_s": 0.02822583299712278,
+              "cpu_user_s": 0.008316,
+              "cpu_sys_s": 0.008126999999999999,
+              "peak_rss_bytes": 1667072
+            }
+          ],
+          "output": null,
+          "allocation_probe": {
+            "requests": 731,
+            "requested_bytes": 212407
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.036359468504088,
+            "cpu_user_s": 0.015619999999999998,
+            "cpu_sys_s": 0.011897,
+            "peak_rss_bytes": 3174400.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.0363612799992552,
+              "cpu_user_s": 0.015712999999999998,
+              "cpu_sys_s": 0.011823,
+              "peak_rss_bytes": 3182592
+            },
+            {
+              "wall_s": 0.036357657008920796,
+              "cpu_user_s": 0.015527,
+              "cpu_sys_s": 0.011970999999999999,
+              "peak_rss_bytes": 3166208
+            }
+          ],
+          "output": null,
+          "allocation_probe": {
+            "requests": 2605,
+            "requested_bytes": 881845
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "1",
+          "-q",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "1",
+          "-q",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "kujo-source",
+      "path": "/private/tmp/kujo-native-find/src",
+      "threads": 1,
+      "workload": "startup",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.024932781496318057,
+            "cpu_user_s": 0.0078695,
+            "cpu_sys_s": 0.0082265,
+            "peak_rss_bytes": 1433600.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.02185140099027194,
+              "cpu_user_s": 0.007311,
+              "cpu_sys_s": 0.006823999999999999,
+              "peak_rss_bytes": 1433600
+            },
+            {
+              "wall_s": 0.028014162002364174,
+              "cpu_user_s": 0.008428,
+              "cpu_sys_s": 0.009629,
+              "peak_rss_bytes": 1433600
+            }
+          ],
+          "output": null,
+          "allocation_probe": {
+            "requests": 617,
+            "requested_bytes": 126263
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.046209116000682116,
+            "cpu_user_s": 0.012809,
+            "cpu_sys_s": 0.009472999999999999,
+            "peak_rss_bytes": 2652160.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.03241910100041423,
+              "cpu_user_s": 0.012856999999999999,
+              "cpu_sys_s": 0.008690999999999999,
+              "peak_rss_bytes": 2650112
+            },
+            {
+              "wall_s": 0.05999913100095,
+              "cpu_user_s": 0.012761,
+              "cpu_sys_s": 0.010255,
+              "peak_rss_bytes": 2654208
+            }
+          ],
+          "output": null,
+          "allocation_probe": {
+            "requests": 1286,
+            "requested_bytes": 191826
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "--version"
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "--version"
+        ]
+      }
+    },
+    {
+      "corpus": "kujo-source",
+      "path": "/private/tmp/kujo-native-find/src",
+      "threads": 8,
+      "workload": "default",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.04244647599989548,
+            "cpu_user_s": 0.0169385,
+            "cpu_sys_s": 0.0178205,
+            "peak_rss_bytes": 3549184.0,
+            "results_per_second": 3840.1303326193997
+          },
+          "samples": [
+            {
+              "wall_s": 0.040051456991932355,
+              "cpu_user_s": 0.016998,
+              "cpu_sys_s": 0.0166,
+              "peak_rss_bytes": 3538944
+            },
+            {
+              "wall_s": 0.04484149500785861,
+              "cpu_user_s": 0.016878999999999998,
+              "cpu_sys_s": 0.019041,
+              "peak_rss_bytes": 3559424
+            }
+          ],
+          "output": [
+            163,
+            "fd80b8a2fd1b0935c20ccce78440cabf4e3b43ece420065fcbbc52277c4938aa"
+          ],
+          "allocation_probe": {
+            "requests": 8954,
+            "requested_bytes": 1846339
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.08461371849261923,
+            "cpu_user_s": 0.032018,
+            "cpu_sys_s": 0.022016499999999998,
+            "peak_rss_bytes": 5076992.0,
+            "results_per_second": 1926.4015682541872
+          },
+          "samples": [
+            {
+              "wall_s": 0.10597803599375766,
+              "cpu_user_s": 0.031958,
+              "cpu_sys_s": 0.021691,
+              "peak_rss_bytes": 5095424
+            },
+            {
+              "wall_s": 0.0632494009914808,
+              "cpu_user_s": 0.032077999999999995,
+              "cpu_sys_s": 0.022341999999999997,
+              "peak_rss_bytes": 5058560
+            }
+          ],
+          "output": [
+            163,
+            "fd80b8a2fd1b0935c20ccce78440cabf4e3b43ece420065fcbbc52277c4938aa"
+          ],
+          "allocation_probe": {
+            "requests": 23262,
+            "requested_bytes": 3469273
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "8",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "8",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "kujo-source",
+      "path": "/private/tmp/kujo-native-find/src",
+      "threads": 8,
+      "workload": "all",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.029048774995317217,
+            "cpu_user_s": 0.009871999999999999,
+            "cpu_sys_s": 0.0138945,
+            "peak_rss_bytes": 2213888.0,
+            "results_per_second": 5611.252110502983
+          },
+          "samples": [
+            {
+              "wall_s": 0.03174794699589256,
+              "cpu_user_s": 0.01044,
+              "cpu_sys_s": 0.014277,
+              "peak_rss_bytes": 2187264
+            },
+            {
+              "wall_s": 0.026349602994741872,
+              "cpu_user_s": 0.009304,
+              "cpu_sys_s": 0.013512,
+              "peak_rss_bytes": 2240512
+            }
+          ],
+          "output": [
+            163,
+            "fd80b8a2fd1b0935c20ccce78440cabf4e3b43ece420065fcbbc52277c4938aa"
+          ],
+          "allocation_probe": {
+            "requests": 1465,
+            "requested_bytes": 566462
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.04202150650235126,
+            "cpu_user_s": 0.015973,
+            "cpu_sys_s": 0.0160075,
+            "peak_rss_bytes": 3538944.0,
+            "results_per_second": 3878.966119191361
+          },
+          "samples": [
+            {
+              "wall_s": 0.04121074199792929,
+              "cpu_user_s": 0.0161,
+              "cpu_sys_s": 0.013590999999999999,
+              "peak_rss_bytes": 3514368
+            },
+            {
+              "wall_s": 0.042832271006773226,
+              "cpu_user_s": 0.015846,
+              "cpu_sys_s": 0.018424,
+              "peak_rss_bytes": 3563520
+            }
+          ],
+          "output": [
+            163,
+            "fd80b8a2fd1b0935c20ccce78440cabf4e3b43ece420065fcbbc52277c4938aa"
+          ],
+          "allocation_probe": {
+            "requests": 2737,
+            "requested_bytes": 1039181
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "kujo-source",
+      "path": "/private/tmp/kujo-native-find/src",
+      "threads": 8,
+      "workload": "extension",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.029656108999915887,
+            "cpu_user_s": 0.010672999999999998,
+            "cpu_sys_s": 0.0143735,
+            "peak_rss_bytes": 3028992.0,
+            "results_per_second": 5462.618174233831
+          },
+          "samples": [
+            {
+              "wall_s": 0.03301914500480052,
+              "cpu_user_s": 0.010782,
+              "cpu_sys_s": 0.014633,
+              "peak_rss_bytes": 3018752
+            },
+            {
+              "wall_s": 0.026293072995031253,
+              "cpu_user_s": 0.010563999999999999,
+              "cpu_sys_s": 0.014114,
+              "peak_rss_bytes": 3039232
+            }
+          ],
+          "output": [
+            162,
+            "7dded3fb7dea44753061eaaf0108c04e2b89bce24fde4586c06e2e6b9acb2f1c"
+          ],
+          "allocation_probe": {
+            "requests": 1953,
+            "requested_bytes": 970442
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.04115321549761575,
+            "cpu_user_s": 0.016738999999999997,
+            "cpu_sys_s": 0.0166715,
+            "peak_rss_bytes": 4116480.0,
+            "results_per_second": 3936.508922598907
+          },
+          "samples": [
+            {
+              "wall_s": 0.04110712499823421,
+              "cpu_user_s": 0.016477,
+              "cpu_sys_s": 0.015903,
+              "peak_rss_bytes": 4112384
+            },
+            {
+              "wall_s": 0.04119930599699728,
+              "cpu_user_s": 0.017001,
+              "cpu_sys_s": 0.01744,
+              "peak_rss_bytes": 4120576
+            }
+          ],
+          "output": [
+            162,
+            "7dded3fb7dea44753061eaaf0108c04e2b89bce24fde4586c06e2e6b9acb2f1c"
+          ],
+          "allocation_probe": {
+            "requests": 3232,
+            "requested_bytes": 1451780
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "kujo-source",
+      "path": "/private/tmp/kujo-native-find/src",
+      "threads": 8,
+      "workload": "regex",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.030294251992017962,
+            "cpu_user_s": 0.010809,
+            "cpu_sys_s": 0.014172999999999998,
+            "peak_rss_bytes": 3135488.0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.03326928899332415,
+              "cpu_user_s": 0.011046,
+              "cpu_sys_s": 0.014646,
+              "peak_rss_bytes": 3174400
+            },
+            {
+              "wall_s": 0.02731921499071177,
+              "cpu_user_s": 0.010572,
+              "cpu_sys_s": 0.013699999999999999,
+              "peak_rss_bytes": 3096576
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": {
+            "requests": 2178,
+            "requested_bytes": 958879
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.03957115700177383,
+            "cpu_user_s": 0.018040999999999998,
+            "cpu_sys_s": 0.0168515,
+            "peak_rss_bytes": 4194304.0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.041327671002363786,
+              "cpu_user_s": 0.018331999999999998,
+              "cpu_sys_s": 0.018187,
+              "peak_rss_bytes": 4214784
+            },
+            {
+              "wall_s": 0.03781464300118387,
+              "cpu_user_s": 0.01775,
+              "cpu_sys_s": 0.015515999999999999,
+              "peak_rss_bytes": 4173824
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": {
+            "requests": 3386,
+            "requested_bytes": 1271927
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "[05]\\.rs$",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "[05]\\.rs$",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "kujo-source",
+      "path": "/private/tmp/kujo-native-find/src",
+      "threads": 8,
+      "workload": "metadata",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.07313818249531323,
+            "cpu_user_s": 0.0155595,
+            "cpu_sys_s": 0.021684000000000002,
+            "peak_rss_bytes": 2207744.0,
+            "results_per_second": 2228.658061204149
+          },
+          "samples": [
+            {
+              "wall_s": 0.11740946299687494,
+              "cpu_user_s": 0.020565,
+              "cpu_sys_s": 0.027569,
+              "peak_rss_bytes": 2207744
+            },
+            {
+              "wall_s": 0.028866901993751526,
+              "cpu_user_s": 0.010554,
+              "cpu_sys_s": 0.015799,
+              "peak_rss_bytes": 2207744
+            }
+          ],
+          "output": [
+            163,
+            "fd80b8a2fd1b0935c20ccce78440cabf4e3b43ece420065fcbbc52277c4938aa"
+          ],
+          "allocation_probe": {
+            "requests": 1484,
+            "requested_bytes": 567619
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.13747272399632493,
+            "cpu_user_s": 0.023781499999999997,
+            "cpu_sys_s": 0.022887499999999998,
+            "peak_rss_bytes": 4231168.0,
+            "results_per_second": 1185.6897518402086
+          },
+          "samples": [
+            {
+              "wall_s": 0.2326326269976562,
+              "cpu_user_s": 0.029636,
+              "cpu_sys_s": 0.027635,
+              "peak_rss_bytes": 4255744
+            },
+            {
+              "wall_s": 0.04231282099499367,
+              "cpu_user_s": 0.017927,
+              "cpu_sys_s": 0.01814,
+              "peak_rss_bytes": 4206592
+            }
+          ],
+          "output": [
+            163,
+            "fd80b8a2fd1b0935c20ccce78440cabf4e3b43ece420065fcbbc52277c4938aa"
+          ],
+          "allocation_probe": {
+            "requests": 3388,
+            "requested_bytes": 1606849
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "-S",
+          "+1b",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "-S",
+          "+1b",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "kujo-source",
+      "path": "/private/tmp/kujo-native-find/src",
+      "threads": 8,
+      "workload": "sorted",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.05713053999352269,
+            "cpu_user_s": 0.020041999999999997,
+            "cpu_sys_s": 0.033313999999999996,
+            "peak_rss_bytes": 2220032.0,
+            "results_per_second": 2853.114989259344
+          },
+          "samples": [
+            {
+              "wall_s": 0.05065786899649538,
+              "cpu_user_s": 0.017384999999999998,
+              "cpu_sys_s": 0.024017,
+              "peak_rss_bytes": 2215936
+            },
+            {
+              "wall_s": 0.06360321099055,
+              "cpu_user_s": 0.022699,
+              "cpu_sys_s": 0.042610999999999996,
+              "peak_rss_bytes": 2224128
+            }
+          ],
+          "output": [
+            163,
+            "fd80b8a2fd1b0935c20ccce78440cabf4e3b43ece420065fcbbc52277c4938aa"
+          ],
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.06556278499920154,
+            "cpu_user_s": 0.026868499999999997,
+            "cpu_sys_s": 0.029790999999999998,
+            "peak_rss_bytes": 3497984.0,
+            "results_per_second": 2486.1665043970465
+          },
+          "samples": [
+            {
+              "wall_s": 0.0730983079993166,
+              "cpu_user_s": 0.026914999999999998,
+              "cpu_sys_s": 0.029248999999999997,
+              "peak_rss_bytes": 3518464
+            },
+            {
+              "wall_s": 0.05802726199908648,
+              "cpu_user_s": 0.026822,
+              "cpu_sys_s": 0.030333,
+              "peak_rss_bytes": 3477504
+            }
+          ],
+          "output": [
+            163,
+            "fd80b8a2fd1b0935c20ccce78440cabf4e3b43ece420065fcbbc52277c4938aa"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/bin/bash",
+          "-o",
+          "pipefail",
+          "-c",
+          "\"$@\" | LC_ALL=C sort -z",
+          "sort",
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/bin/bash",
+          "-o",
+          "pipefail",
+          "-c",
+          "\"$@\" | LC_ALL=C sort -z",
+          "sort",
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "kujo-source",
+      "path": "/private/tmp/kujo-native-find/src",
+      "threads": 8,
+      "workload": "traversal-only",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.03405766500509344,
+            "cpu_user_s": 0.0102905,
+            "cpu_sys_s": 0.0133185,
+            "peak_rss_bytes": 2512896.0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.04159253901161719,
+              "cpu_user_s": 0.010284999999999999,
+              "cpu_sys_s": 0.013696999999999999,
+              "peak_rss_bytes": 2543616
+            },
+            {
+              "wall_s": 0.02652279099856969,
+              "cpu_user_s": 0.010296,
+              "cpu_sys_s": 0.01294,
+              "peak_rss_bytes": 2482176
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": {
+            "requests": 1682,
+            "requested_bytes": 537501
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.04355055050837109,
+            "cpu_user_s": 0.0173725,
+            "cpu_sys_s": 0.015976499999999998,
+            "peak_rss_bytes": 3553280.0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.038360984006430954,
+              "cpu_user_s": 0.015941999999999998,
+              "cpu_sys_s": 0.014803,
+              "peak_rss_bytes": 3538944
+            },
+            {
+              "wall_s": 0.048740117010311224,
+              "cpu_user_s": 0.018803,
+              "cpu_sys_s": 0.01715,
+              "peak_rss_bytes": 3567616
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": {
+            "requests": 3077,
+            "requested_bytes": 876278
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "kujo-source",
+      "path": "/private/tmp/kujo-native-find/src",
+      "threads": 8,
+      "workload": "first",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.030041487501875963,
+            "cpu_user_s": 0.0094425,
+            "cpu_sys_s": 0.012554,
+            "peak_rss_bytes": 1992704.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.03289604900055565,
+              "cpu_user_s": 0.010032,
+              "cpu_sys_s": 0.013607999999999999,
+              "peak_rss_bytes": 2019328
+            },
+            {
+              "wall_s": 0.027186926003196277,
+              "cpu_user_s": 0.008853,
+              "cpu_sys_s": 0.0115,
+              "peak_rss_bytes": 1966080
+            }
+          ],
+          "output": null,
+          "allocation_probe": {
+            "requests": 972,
+            "requested_bytes": 368657
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.0460780325011001,
+            "cpu_user_s": 0.017326,
+            "cpu_sys_s": 0.016632,
+            "peak_rss_bytes": 3399680.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.0445603270054562,
+              "cpu_user_s": 0.015872999999999998,
+              "cpu_sys_s": 0.016181,
+              "peak_rss_bytes": 3424256
+            },
+            {
+              "wall_s": 0.04759573799674399,
+              "cpu_user_s": 0.018779,
+              "cpu_sys_s": 0.017082999999999997,
+              "peak_rss_bytes": 3375104
+            }
+          ],
+          "output": null,
+          "allocation_probe": {
+            "requests": 2745,
+            "requested_bytes": 963629
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "8",
+          "-q",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "8",
+          "-q",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "kujo-source",
+      "path": "/private/tmp/kujo-native-find/src",
+      "threads": 8,
+      "workload": "startup",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.03187756300030742,
+            "cpu_user_s": 0.00805,
+            "cpu_sys_s": 0.008740999999999999,
+            "peak_rss_bytes": 1427456.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.03175362299953122,
+              "cpu_user_s": 0.0078119999999999995,
+              "cpu_sys_s": 0.00911,
+              "peak_rss_bytes": 1421312
+            },
+            {
+              "wall_s": 0.03200150300108362,
+              "cpu_user_s": 0.008288,
+              "cpu_sys_s": 0.008372,
+              "peak_rss_bytes": 1433600
+            }
+          ],
+          "output": null,
+          "allocation_probe": {
+            "requests": 617,
+            "requested_bytes": 126263
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.037647652003215626,
+            "cpu_user_s": 0.013668999999999999,
+            "cpu_sys_s": 0.0104905,
+            "peak_rss_bytes": 2646016.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.040501264011254534,
+              "cpu_user_s": 0.014119999999999999,
+              "cpu_sys_s": 0.0133,
+              "peak_rss_bytes": 2686976
+            },
+            {
+              "wall_s": 0.03479403999517672,
+              "cpu_user_s": 0.013217999999999999,
+              "cpu_sys_s": 0.0076809999999999995,
+              "peak_rss_bytes": 2605056
+            }
+          ],
+          "output": null,
+          "allocation_probe": {
+            "requests": 1286,
+            "requested_bytes": 191826
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "--version"
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "--version"
+        ]
+      }
+    },
+    {
+      "corpus": "synthetic-monorepo-60000",
+      "path": "/Volumes/SourceFollowup/native-find-corpus/generated",
+      "threads": 1,
+      "workload": "default",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.3199072735005757,
+            "cpu_user_s": 0.0673435,
+            "cpu_sys_s": 0.09458649999999999,
+            "peak_rss_bytes": 3158016.0,
+            "results_per_second": 37510.869536320206
+          },
+          "samples": [
+            {
+              "wall_s": 0.39351784499012865,
+              "cpu_user_s": 0.067438,
+              "cpu_sys_s": 0.09254699999999999,
+              "peak_rss_bytes": 3080192
+            },
+            {
+              "wall_s": 0.24629670201102272,
+              "cpu_user_s": 0.067249,
+              "cpu_sys_s": 0.09662599999999999,
+              "peak_rss_bytes": 3235840
+            }
+          ],
+          "output": [
+            12000,
+            "cef22fb32f10a3bdb652fa4b377572de48730c65e58dc5828592ae92ff71b698"
+          ],
+          "allocation_probe": {
+            "requests": 34201,
+            "requested_bytes": 4813897
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.46637534049659735,
+            "cpu_user_s": 0.09121699999999999,
+            "cpu_sys_s": 0.1123595,
+            "peak_rss_bytes": 6031360.0,
+            "results_per_second": 25730.348408263562
+          },
+          "samples": [
+            {
+              "wall_s": 0.504992564994609,
+              "cpu_user_s": 0.09258899999999999,
+              "cpu_sys_s": 0.115989,
+              "peak_rss_bytes": 5988352
+            },
+            {
+              "wall_s": 0.4277581159985857,
+              "cpu_user_s": 0.089845,
+              "cpu_sys_s": 0.10873,
+              "peak_rss_bytes": 6074368
+            }
+          ],
+          "output": [
+            12000,
+            "cef22fb32f10a3bdb652fa4b377572de48730c65e58dc5828592ae92ff71b698"
+          ],
+          "allocation_probe": {
+            "requests": 57614,
+            "requested_bytes": 20476641
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "1",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "1",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "synthetic-monorepo-60000",
+      "path": "/Volumes/SourceFollowup/native-find-corpus/generated",
+      "threads": 1,
+      "workload": "all",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 1.1727632749971235,
+            "cpu_user_s": 0.157474,
+            "cpu_sys_s": 0.35087250000000003,
+            "peak_rss_bytes": 2363392.0,
+            "results_per_second": 51164.63081617829
+          },
+          "samples": [
+            {
+              "wall_s": 0.8090266270010034,
+              "cpu_user_s": 0.156412,
+              "cpu_sys_s": 0.3336,
+              "peak_rss_bytes": 2367488
+            },
+            {
+              "wall_s": 1.5364999229932437,
+              "cpu_user_s": 0.15853599999999998,
+              "cpu_sys_s": 0.368145,
+              "peak_rss_bytes": 2359296
+            }
+          ],
+          "output": [
+            60004,
+            "5597b1fe26e4f1d96cfb95b277acd6e2957e552300b228570661789d50f5656c"
+          ],
+          "allocation_probe": {
+            "requests": 130699,
+            "requested_bytes": 17890780
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 2.133165364502929,
+            "cpu_user_s": 0.2516265,
+            "cpu_sys_s": 0.416285,
+            "peak_rss_bytes": 6574080.0,
+            "results_per_second": 28129.08975483115
+          },
+          "samples": [
+            {
+              "wall_s": 2.431385764008155,
+              "cpu_user_s": 0.252262,
+              "cpu_sys_s": 0.417297,
+              "peak_rss_bytes": 6553600
+            },
+            {
+              "wall_s": 1.8349449649977032,
+              "cpu_user_s": 0.25099099999999996,
+              "cpu_sys_s": 0.415273,
+              "peak_rss_bytes": 6594560
+            }
+          ],
+          "output": [
+            60004,
+            "5597b1fe26e4f1d96cfb95b277acd6e2957e552300b228570661789d50f5656c"
+          ],
+          "allocation_probe": {
+            "requests": 264100,
+            "requested_bytes": 93644789
+          }
+        },
+        "find": {
+          "median": {
+            "wall_s": 2.6425144515014836,
+            "cpu_user_s": 0.09837599999999999,
+            "cpu_sys_s": 0.8521525,
+            "peak_rss_bytes": 1550336.0,
+            "results_per_second": 22707.16058559512
+          },
+          "samples": [
+            {
+              "wall_s": 2.4774529520072974,
+              "cpu_user_s": 0.098827,
+              "cpu_sys_s": 0.851062,
+              "peak_rss_bytes": 1552384
+            },
+            {
+              "wall_s": 2.8075759509956697,
+              "cpu_user_s": 0.097925,
+              "cpu_sys_s": 0.853243,
+              "peak_rss_bytes": 1548288
+            }
+          ],
+          "output": [
+            60004,
+            "5597b1fe26e4f1d96cfb95b277acd6e2957e552300b228570661789d50f5656c"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "find": [
+          "/usr/bin/find",
+          ".",
+          "-type",
+          "f",
+          "-print0"
+        ]
+      }
+    },
+    {
+      "corpus": "synthetic-monorepo-60000",
+      "path": "/Volumes/SourceFollowup/native-find-corpus/generated",
+      "threads": 1,
+      "workload": "extension",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 1.985509092999564,
+            "cpu_user_s": 0.14951599999999998,
+            "cpu_sys_s": 0.35170650000000003,
+            "peak_rss_bytes": 3129344.0,
+            "results_per_second": 6043.789999405777
+          },
+          "samples": [
+            {
+              "wall_s": 2.139726402994711,
+              "cpu_user_s": 0.147891,
+              "cpu_sys_s": 0.328774,
+              "peak_rss_bytes": 3104768
+            },
+            {
+              "wall_s": 1.831291783004417,
+              "cpu_user_s": 0.151141,
+              "cpu_sys_s": 0.374639,
+              "peak_rss_bytes": 3153920
+            }
+          ],
+          "output": [
+            12000,
+            "050bf666a9c229b9c337ae00c6ece9f76f77cea226cc8f4fc062ac38795a6cac"
+          ],
+          "allocation_probe": {
+            "requests": 130898,
+            "requested_bytes": 18248981
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 2.178657344498788,
+            "cpu_user_s": 0.2304375,
+            "cpu_sys_s": 0.38225049999999994,
+            "peak_rss_bytes": 6363136.0,
+            "results_per_second": 5507.979504120078
+          },
+          "samples": [
+            {
+              "wall_s": 2.2778003889980027,
+              "cpu_user_s": 0.22996899999999998,
+              "cpu_sys_s": 0.39373199999999997,
+              "peak_rss_bytes": 6287360
+            },
+            {
+              "wall_s": 2.0795142999995733,
+              "cpu_user_s": 0.230906,
+              "cpu_sys_s": 0.37076899999999996,
+              "peak_rss_bytes": 6438912
+            }
+          ],
+          "output": [
+            12000,
+            "050bf666a9c229b9c337ae00c6ece9f76f77cea226cc8f4fc062ac38795a6cac"
+          ],
+          "allocation_probe": {
+            "requests": 262507,
+            "requested_bytes": 65733422
+          }
+        },
+        "find": {
+          "median": {
+            "wall_s": 2.922272096002416,
+            "cpu_user_s": 0.173618,
+            "cpu_sys_s": 0.8126175,
+            "peak_rss_bytes": 1538048.0,
+            "results_per_second": 4106.393794204056
+          },
+          "samples": [
+            {
+              "wall_s": 3.4643131590128178,
+              "cpu_user_s": 0.173925,
+              "cpu_sys_s": 0.797527,
+              "peak_rss_bytes": 1544192
+            },
+            {
+              "wall_s": 2.3802310329920147,
+              "cpu_user_s": 0.173311,
+              "cpu_sys_s": 0.827708,
+              "peak_rss_bytes": 1531904
+            }
+          ],
+          "output": [
+            12000,
+            "050bf666a9c229b9c337ae00c6ece9f76f77cea226cc8f4fc062ac38795a6cac"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "find": [
+          "/usr/bin/find",
+          ".",
+          "-type",
+          "f",
+          "-iname",
+          "*.rs",
+          "-print0"
+        ]
+      }
+    },
+    {
+      "corpus": "synthetic-monorepo-60000",
+      "path": "/Volumes/SourceFollowup/native-find-corpus/generated",
+      "threads": 1,
+      "workload": "regex",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 1.8089466515011736,
+            "cpu_user_s": 0.148452,
+            "cpu_sys_s": 0.362723,
+            "peak_rss_bytes": 3325952.0,
+            "results_per_second": 6633.69480246511
+          },
+          "samples": [
+            {
+              "wall_s": 1.9960756579966983,
+              "cpu_user_s": 0.150031,
+              "cpu_sys_s": 0.394931,
+              "peak_rss_bytes": 3350528
+            },
+            {
+              "wall_s": 1.621817645005649,
+              "cpu_user_s": 0.146873,
+              "cpu_sys_s": 0.330515,
+              "peak_rss_bytes": 3301376
+            }
+          ],
+          "output": [
+            12000,
+            "050bf666a9c229b9c337ae00c6ece9f76f77cea226cc8f4fc062ac38795a6cac"
+          ],
+          "allocation_probe": {
+            "requests": 131160,
+            "requested_bytes": 18306650
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 2.400894119993609,
+            "cpu_user_s": 0.260418,
+            "cpu_sys_s": 0.409848,
+            "peak_rss_bytes": 6375424.0,
+            "results_per_second": 4998.137943722376
+          },
+          "samples": [
+            {
+              "wall_s": 3.413654042989947,
+              "cpu_user_s": 0.26437299999999997,
+              "cpu_sys_s": 0.415948,
+              "peak_rss_bytes": 6434816
+            },
+            {
+              "wall_s": 1.388134196997271,
+              "cpu_user_s": 0.256463,
+              "cpu_sys_s": 0.403748,
+              "peak_rss_bytes": 6316032
+            }
+          ],
+          "output": [
+            12000,
+            "050bf666a9c229b9c337ae00c6ece9f76f77cea226cc8f4fc062ac38795a6cac"
+          ],
+          "allocation_probe": {
+            "requests": 323873,
+            "requested_bytes": 66723617
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "[05]\\.rs$",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "[05]\\.rs$",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "synthetic-monorepo-60000",
+      "path": "/Volumes/SourceFollowup/native-find-corpus/generated",
+      "threads": 1,
+      "workload": "metadata",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 3.6742166519979946,
+            "cpu_user_s": 0.2915565,
+            "cpu_sys_s": 0.9662534999999999,
+            "peak_rss_bytes": 2254848.0,
+            "results_per_second": 1257.4108817148003
+          },
+          "samples": [
+            {
+              "wall_s": 4.550326523996773,
+              "cpu_user_s": 0.295335,
+              "cpu_sys_s": 1.016606,
+              "peak_rss_bytes": 2363392
+            },
+            {
+              "wall_s": 2.798106779999216,
+              "cpu_user_s": 0.287778,
+              "cpu_sys_s": 0.915901,
+              "peak_rss_bytes": 2146304
+            }
+          ],
+          "output": [
+            4620,
+            "89f848b440bc921489855c75c9070c713eb5b74cb663302e473554cd582b114c"
+          ],
+          "allocation_probe": {
+            "requests": 130717,
+            "requested_bytes": 17891873
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 4.727579673504806,
+            "cpu_user_s": 0.4186465,
+            "cpu_sys_s": 1.2794180000000002,
+            "peak_rss_bytes": 5189632.0,
+            "results_per_second": 977.244238926797
+          },
+          "samples": [
+            {
+              "wall_s": 4.484725001006154,
+              "cpu_user_s": 0.41656299999999996,
+              "cpu_sys_s": 1.3100990000000001,
+              "peak_rss_bytes": 5230592
+            },
+            {
+              "wall_s": 4.970434346003458,
+              "cpu_user_s": 0.42073,
+              "cpu_sys_s": 1.248737,
+              "peak_rss_bytes": 5148672
+            }
+          ],
+          "output": [
+            4620,
+            "89f848b440bc921489855c75c9070c713eb5b74cb663302e473554cd582b114c"
+          ],
+          "allocation_probe": {
+            "requests": 263698,
+            "requested_bytes": 59757417
+          }
+        },
+        "find": {
+          "median": {
+            "wall_s": 2.3469851374975406,
+            "cpu_user_s": 0.073417,
+            "cpu_sys_s": 0.7503329999999999,
+            "peak_rss_bytes": 1531904.0,
+            "results_per_second": 1968.4828532514903
+          },
+          "samples": [
+            {
+              "wall_s": 2.0203048149996903,
+              "cpu_user_s": 0.071807,
+              "cpu_sys_s": 0.7317079999999999,
+              "peak_rss_bytes": 1552384
+            },
+            {
+              "wall_s": 2.673665459995391,
+              "cpu_user_s": 0.075027,
+              "cpu_sys_s": 0.7689579999999999,
+              "peak_rss_bytes": 1511424
+            }
+          ],
+          "output": [
+            4620,
+            "89f848b440bc921489855c75c9070c713eb5b74cb663302e473554cd582b114c"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "-S",
+          "+1b",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "-S",
+          "+1b",
+          "",
+          "-0",
+          "."
+        ],
+        "find": [
+          "/usr/bin/find",
+          ".",
+          "-type",
+          "f",
+          "-size",
+          "+0c",
+          "-print0"
+        ]
+      }
+    },
+    {
+      "corpus": "synthetic-monorepo-60000",
+      "path": "/Volumes/SourceFollowup/native-find-corpus/generated",
+      "threads": 1,
+      "workload": "sorted",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 2.746333406503254,
+            "cpu_user_s": 1.107997,
+            "cpu_sys_s": 0.475653,
+            "peak_rss_bytes": 9306112.0,
+            "results_per_second": 21848.7674722639
+          },
+          "samples": [
+            {
+              "wall_s": 4.014914697007043,
+              "cpu_user_s": 1.122421,
+              "cpu_sys_s": 0.526583,
+              "peak_rss_bytes": 9285632
+            },
+            {
+              "wall_s": 1.4777521159994649,
+              "cpu_user_s": 1.093573,
+              "cpu_sys_s": 0.42472299999999996,
+              "peak_rss_bytes": 9326592
+            }
+          ],
+          "output": [
+            60004,
+            "5597b1fe26e4f1d96cfb95b277acd6e2957e552300b228570661789d50f5656c"
+          ],
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 3.0294793305074563,
+            "cpu_user_s": 1.198617,
+            "cpu_sys_s": 0.5262374999999999,
+            "peak_rss_bytes": 9441280.0,
+            "results_per_second": 19806.7038767183
+          },
+          "samples": [
+            {
+              "wall_s": 3.841095153009519,
+              "cpu_user_s": 1.203779,
+              "cpu_sys_s": 0.542515,
+              "peak_rss_bytes": 9347072
+            },
+            {
+              "wall_s": 2.2178635080053937,
+              "cpu_user_s": 1.193455,
+              "cpu_sys_s": 0.50996,
+              "peak_rss_bytes": 9535488
+            }
+          ],
+          "output": [
+            60004,
+            "5597b1fe26e4f1d96cfb95b277acd6e2957e552300b228570661789d50f5656c"
+          ],
+          "allocation_probe": null
+        },
+        "find": {
+          "median": {
+            "wall_s": 2.171098887003609,
+            "cpu_user_s": 1.0349054999999998,
+            "cpu_sys_s": 0.877825,
+            "peak_rss_bytes": 9328640.0,
+            "results_per_second": 27637.617226552546
+          },
+          "samples": [
+            {
+              "wall_s": 2.2728974830097286,
+              "cpu_user_s": 1.040034,
+              "cpu_sys_s": 0.9087999999999999,
+              "peak_rss_bytes": 9342976
+            },
+            {
+              "wall_s": 2.0693002909974894,
+              "cpu_user_s": 1.029777,
+              "cpu_sys_s": 0.84685,
+              "peak_rss_bytes": 9314304
+            }
+          ],
+          "output": [
+            60004,
+            "5597b1fe26e4f1d96cfb95b277acd6e2957e552300b228570661789d50f5656c"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/bin/bash",
+          "-o",
+          "pipefail",
+          "-c",
+          "\"$@\" | LC_ALL=C sort -z",
+          "sort",
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/bin/bash",
+          "-o",
+          "pipefail",
+          "-c",
+          "\"$@\" | LC_ALL=C sort -z",
+          "sort",
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "find": [
+          "/bin/bash",
+          "-o",
+          "pipefail",
+          "-c",
+          "\"$@\" | LC_ALL=C sort -z",
+          "sort",
+          "/usr/bin/find",
+          ".",
+          "-type",
+          "f",
+          "-print0"
+        ]
+      }
+    },
+    {
+      "corpus": "synthetic-monorepo-60000",
+      "path": "/Volumes/SourceFollowup/native-find-corpus/generated",
+      "threads": 1,
+      "workload": "traversal-only",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.5403277775039896,
+            "cpu_user_s": 0.1365945,
+            "cpu_sys_s": 0.3084485,
+            "peak_rss_bytes": 2598912.0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.607440685009351,
+              "cpu_user_s": 0.141021,
+              "cpu_sys_s": 0.31857399999999997,
+              "peak_rss_bytes": 2625536
+            },
+            {
+              "wall_s": 0.4732148699986283,
+              "cpu_user_s": 0.132168,
+              "cpu_sys_s": 0.298323,
+              "peak_rss_bytes": 2572288
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": {
+            "requests": 130865,
+            "requested_bytes": 17915161
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.6845230944963987,
+            "cpu_user_s": 0.21938749999999999,
+            "cpu_sys_s": 0.32088949999999994,
+            "peak_rss_bytes": 4784128.0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.6425274669891223,
+              "cpu_user_s": 0.22175599999999998,
+              "cpu_sys_s": 0.32099099999999997,
+              "peak_rss_bytes": 4784128
+            },
+            {
+              "wall_s": 0.7265187220036751,
+              "cpu_user_s": 0.217019,
+              "cpu_sys_s": 0.32078799999999996,
+              "peak_rss_bytes": 4784128
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": {
+            "requests": 322503,
+            "requested_bytes": 55964551
+          }
+        },
+        "find": {
+          "median": {
+            "wall_s": 1.7357182559935609,
+            "cpu_user_s": 0.0795805,
+            "cpu_sys_s": 0.7973744999999999,
+            "peak_rss_bytes": 1550336.0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 2.1629544829920633,
+              "cpu_user_s": 0.079221,
+              "cpu_sys_s": 0.791221,
+              "peak_rss_bytes": 1560576
+            },
+            {
+              "wall_s": 1.3084820289950585,
+              "cpu_user_s": 0.07994,
+              "cpu_sys_s": 0.8035279999999999,
+              "peak_rss_bytes": 1540096
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "find": [
+          "/usr/bin/find",
+          ".",
+          "-type",
+          "f",
+          "-name",
+          "__KUJO_FIND_NO_MATCH__",
+          "-print0"
+        ]
+      }
+    },
+    {
+      "corpus": "synthetic-monorepo-60000",
+      "path": "/Volumes/SourceFollowup/native-find-corpus/generated",
+      "threads": 1,
+      "workload": "first",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.028417975001502782,
+            "cpu_user_s": 0.008237,
+            "cpu_sys_s": 0.009615499999999999,
+            "peak_rss_bytes": 1751040.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.03103639799519442,
+              "cpu_user_s": 0.008565999999999999,
+              "cpu_sys_s": 0.011189,
+              "peak_rss_bytes": 1794048
+            },
+            {
+              "wall_s": 0.025799552007811144,
+              "cpu_user_s": 0.007908,
+              "cpu_sys_s": 0.008041999999999999,
+              "peak_rss_bytes": 1708032
+            }
+          ],
+          "output": null,
+          "allocation_probe": {
+            "requests": 762,
+            "requested_bytes": 246296
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.04832566850382136,
+            "cpu_user_s": 0.016392499999999997,
+            "cpu_sys_s": 0.015335499999999998,
+            "peak_rss_bytes": 3295232.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.037739442006568424,
+              "cpu_user_s": 0.014896,
+              "cpu_sys_s": 0.014181,
+              "peak_rss_bytes": 3239936
+            },
+            {
+              "wall_s": 0.0589118950010743,
+              "cpu_user_s": 0.017889,
+              "cpu_sys_s": 0.016489999999999998,
+              "peak_rss_bytes": 3350528
+            }
+          ],
+          "output": null,
+          "allocation_probe": {
+            "requests": 4621,
+            "requested_bytes": 1173588
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "1",
+          "-q",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "1",
+          "-q",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "synthetic-monorepo-60000",
+      "path": "/Volumes/SourceFollowup/native-find-corpus/generated",
+      "threads": 1,
+      "workload": "startup",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.023415548501361627,
+            "cpu_user_s": 0.007218,
+            "cpu_sys_s": 0.0069975,
+            "peak_rss_bytes": 1441792.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.02267931599635631,
+              "cpu_user_s": 0.007268999999999999,
+              "cpu_sys_s": 0.007858,
+              "peak_rss_bytes": 1462272
+            },
+            {
+              "wall_s": 0.024151781006366946,
+              "cpu_user_s": 0.007167,
+              "cpu_sys_s": 0.006137,
+              "peak_rss_bytes": 1421312
+            }
+          ],
+          "output": null,
+          "allocation_probe": {
+            "requests": 617,
+            "requested_bytes": 126263
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.05287751399737317,
+            "cpu_user_s": 0.0130235,
+            "cpu_sys_s": 0.010342,
+            "peak_rss_bytes": 2672640.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.039259768003830686,
+              "cpu_user_s": 0.01398,
+              "cpu_sys_s": 0.010624,
+              "peak_rss_bytes": 2666496
+            },
+            {
+              "wall_s": 0.06649525999091566,
+              "cpu_user_s": 0.012067,
+              "cpu_sys_s": 0.01006,
+              "peak_rss_bytes": 2678784
+            }
+          ],
+          "output": null,
+          "allocation_probe": {
+            "requests": 1286,
+            "requested_bytes": 191826
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "--version"
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "--version"
+        ]
+      }
+    },
+    {
+      "corpus": "synthetic-monorepo-60000",
+      "path": "/Volumes/SourceFollowup/native-find-corpus/generated",
+      "threads": 8,
+      "workload": "default",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.07132031600485789,
+            "cpu_user_s": 0.08143349999999999,
+            "cpu_sys_s": 0.10747099999999998,
+            "peak_rss_bytes": 3751936.0,
+            "results_per_second": 168255.00323333728
+          },
+          "samples": [
+            {
+              "wall_s": 0.07889899700239766,
+              "cpu_user_s": 0.080814,
+              "cpu_sys_s": 0.11673299999999999,
+              "peak_rss_bytes": 3678208
+            },
+            {
+              "wall_s": 0.06374163500731811,
+              "cpu_user_s": 0.082053,
+              "cpu_sys_s": 0.09820899999999999,
+              "peak_rss_bytes": 3825664
+            }
+          ],
+          "output": [
+            12000,
+            "cef22fb32f10a3bdb652fa4b377572de48730c65e58dc5828592ae92ff71b698"
+          ],
+          "allocation_probe": {
+            "requests": 35032,
+            "requested_bytes": 7251720
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.08139146450412227,
+            "cpu_user_s": 0.09830699999999999,
+            "cpu_sys_s": 0.10402,
+            "peak_rss_bytes": 7321600.0,
+            "results_per_second": 147435.60732209493
+          },
+          "samples": [
+            {
+              "wall_s": 0.07150134100811556,
+              "cpu_user_s": 0.09659899999999999,
+              "cpu_sys_s": 0.101377,
+              "peak_rss_bytes": 7282688
+            },
+            {
+              "wall_s": 0.09128158800012898,
+              "cpu_user_s": 0.10001499999999999,
+              "cpu_sys_s": 0.106663,
+              "peak_rss_bytes": 7360512
+            }
+          ],
+          "output": [
+            12000,
+            "cef22fb32f10a3bdb652fa4b377572de48730c65e58dc5828592ae92ff71b698"
+          ],
+          "allocation_probe": {
+            "requests": 58008,
+            "requested_bytes": 18276211
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "8",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "8",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "synthetic-monorepo-60000",
+      "path": "/Volumes/SourceFollowup/native-find-corpus/generated",
+      "threads": 8,
+      "workload": "all",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.11061398999299854,
+            "cpu_user_s": 0.1925115,
+            "cpu_sys_s": 0.385934,
+            "peak_rss_bytes": 3067904.0,
+            "results_per_second": 542463.0284451183
+          },
+          "samples": [
+            {
+              "wall_s": 0.10842090599180665,
+              "cpu_user_s": 0.191081,
+              "cpu_sys_s": 0.383218,
+              "peak_rss_bytes": 3039232
+            },
+            {
+              "wall_s": 0.11280707399419043,
+              "cpu_user_s": 0.193942,
+              "cpu_sys_s": 0.38865,
+              "peak_rss_bytes": 3096576
+            }
+          ],
+          "output": [
+            60004,
+            "5597b1fe26e4f1d96cfb95b277acd6e2957e552300b228570661789d50f5656c"
+          ],
+          "allocation_probe": {
+            "requests": 133711,
+            "requested_bytes": 29580784
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.21764090399665292,
+            "cpu_user_s": 0.229856,
+            "cpu_sys_s": 0.37531499999999995,
+            "peak_rss_bytes": 7108608.0,
+            "results_per_second": 275701.85060857306
+          },
+          "samples": [
+            {
+              "wall_s": 0.2098143839975819,
+              "cpu_user_s": 0.231686,
+              "cpu_sys_s": 0.38293,
+              "peak_rss_bytes": 6795264
+            },
+            {
+              "wall_s": 0.22546742399572395,
+              "cpu_user_s": 0.22802599999999998,
+              "cpu_sys_s": 0.36769999999999997,
+              "peak_rss_bytes": 7421952
+            }
+          ],
+          "output": [
+            60004,
+            "5597b1fe26e4f1d96cfb95b277acd6e2957e552300b228570661789d50f5656c"
+          ],
+          "allocation_probe": {
+            "requests": 263705,
+            "requested_bytes": 85300709
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "synthetic-monorepo-60000",
+      "path": "/Volumes/SourceFollowup/native-find-corpus/generated",
+      "threads": 8,
+      "workload": "extension",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.11748736000299687,
+            "cpu_user_s": 0.170154,
+            "cpu_sys_s": 0.4015605,
+            "peak_rss_bytes": 3700736.0,
+            "results_per_second": 102138.64708249384
+          },
+          "samples": [
+            {
+              "wall_s": 0.1286774940090254,
+              "cpu_user_s": 0.169927,
+              "cpu_sys_s": 0.37365099999999996,
+              "peak_rss_bytes": 3825664
+            },
+            {
+              "wall_s": 0.10629722599696834,
+              "cpu_user_s": 0.170381,
+              "cpu_sys_s": 0.42946999999999996,
+              "peak_rss_bytes": 3575808
+            }
+          ],
+          "output": [
+            12000,
+            "050bf666a9c229b9c337ae00c6ece9f76f77cea226cc8f4fc062ac38795a6cac"
+          ],
+          "allocation_probe": {
+            "requests": 132696,
+            "requested_bytes": 20762364
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.1450030034975498,
+            "cpu_user_s": 0.2372975,
+            "cpu_sys_s": 0.3972755,
+            "peak_rss_bytes": 7102464.0,
+            "results_per_second": 82756.90648161485
+          },
+          "samples": [
+            {
+              "wall_s": 0.167010698991362,
+              "cpu_user_s": 0.24198,
+              "cpu_sys_s": 0.41312699999999997,
+              "peak_rss_bytes": 7602176
+            },
+            {
+              "wall_s": 0.12299530800373759,
+              "cpu_user_s": 0.232615,
+              "cpu_sys_s": 0.381424,
+              "peak_rss_bytes": 6602752
+            }
+          ],
+          "output": [
+            12000,
+            "050bf666a9c229b9c337ae00c6ece9f76f77cea226cc8f4fc062ac38795a6cac"
+          ],
+          "allocation_probe": {
+            "requests": 262696,
+            "requested_bytes": 56961705
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "synthetic-monorepo-60000",
+      "path": "/Volumes/SourceFollowup/native-find-corpus/generated",
+      "threads": 8,
+      "workload": "regex",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.19176872400566936,
+            "cpu_user_s": 0.1722915,
+            "cpu_sys_s": 0.41615349999999995,
+            "peak_rss_bytes": 3774464.0,
+            "results_per_second": 62575.37594944438
+          },
+          "samples": [
+            {
+              "wall_s": 0.1822266560047865,
+              "cpu_user_s": 0.175251,
+              "cpu_sys_s": 0.427355,
+              "peak_rss_bytes": 3825664
+            },
+            {
+              "wall_s": 0.20131079200655222,
+              "cpu_user_s": 0.16933199999999998,
+              "cpu_sys_s": 0.404952,
+              "peak_rss_bytes": 3723264
+            }
+          ],
+          "output": [
+            12000,
+            "050bf666a9c229b9c337ae00c6ece9f76f77cea226cc8f4fc062ac38795a6cac"
+          ],
+          "allocation_probe": {
+            "requests": 132965,
+            "requested_bytes": 20837393
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.18313808000675635,
+            "cpu_user_s": 0.2593255,
+            "cpu_sys_s": 0.35976199999999997,
+            "peak_rss_bytes": 6578176.0,
+            "results_per_second": 65524.330054990714
+          },
+          "samples": [
+            {
+              "wall_s": 0.18626300001051277,
+              "cpu_user_s": 0.26047,
+              "cpu_sys_s": 0.355052,
+              "peak_rss_bytes": 6533120
+            },
+            {
+              "wall_s": 0.18001316000299994,
+              "cpu_user_s": 0.258181,
+              "cpu_sys_s": 0.36447199999999996,
+              "peak_rss_bytes": 6623232
+            }
+          ],
+          "output": [
+            12000,
+            "050bf666a9c229b9c337ae00c6ece9f76f77cea226cc8f4fc062ac38795a6cac"
+          ],
+          "allocation_probe": {
+            "requests": 323955,
+            "requested_bytes": 58094852
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "[05]\\.rs$",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "[05]\\.rs$",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "synthetic-monorepo-60000",
+      "path": "/Volumes/SourceFollowup/native-find-corpus/generated",
+      "threads": 8,
+      "workload": "metadata",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.21430707399122184,
+            "cpu_user_s": 0.26967149999999995,
+            "cpu_sys_s": 0.836071,
+            "peak_rss_bytes": 2789376.0,
+            "results_per_second": 21557.85114302498
+          },
+          "samples": [
+            {
+              "wall_s": 0.23496379298740067,
+              "cpu_user_s": 0.273256,
+              "cpu_sys_s": 0.832106,
+              "peak_rss_bytes": 2801664
+            },
+            {
+              "wall_s": 0.19365035499504302,
+              "cpu_user_s": 0.26608699999999996,
+              "cpu_sys_s": 0.840036,
+              "peak_rss_bytes": 2777088
+            }
+          ],
+          "output": [
+            4620,
+            "89f848b440bc921489855c75c9070c713eb5b74cb663302e473554cd582b114c"
+          ],
+          "allocation_probe": {
+            "requests": 131988,
+            "requested_bytes": 18952021
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.32397022299846867,
+            "cpu_user_s": 0.38072799999999996,
+            "cpu_sys_s": 1.2144080000000002,
+            "peak_rss_bytes": 5967872.0,
+            "results_per_second": 14260.569867317212
+          },
+          "samples": [
+            {
+              "wall_s": 0.33642779500223696,
+              "cpu_user_s": 0.38265699999999997,
+              "cpu_sys_s": 1.210175,
+              "peak_rss_bytes": 6004736
+            },
+            {
+              "wall_s": 0.3115126509947004,
+              "cpu_user_s": 0.378799,
+              "cpu_sys_s": 1.218641,
+              "peak_rss_bytes": 5931008
+            }
+          ],
+          "output": [
+            4620,
+            "89f848b440bc921489855c75c9070c713eb5b74cb663302e473554cd582b114c"
+          ],
+          "allocation_probe": {
+            "requests": 263472,
+            "requested_bytes": 52208913
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "-S",
+          "+1b",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "-S",
+          "+1b",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "synthetic-monorepo-60000",
+      "path": "/Volumes/SourceFollowup/native-find-corpus/generated",
+      "threads": 8,
+      "workload": "sorted",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 1.1107140735039138,
+            "cpu_user_s": 1.1100314999999998,
+            "cpu_sys_s": 0.47711899999999996,
+            "peak_rss_bytes": 9011200.0,
+            "results_per_second": 54022.90421216002
+          },
+          "samples": [
+            {
+              "wall_s": 1.0819695280079031,
+              "cpu_user_s": 1.099759,
+              "cpu_sys_s": 0.47603599999999996,
+              "peak_rss_bytes": 9072640
+            },
+            {
+              "wall_s": 1.1394586189999245,
+              "cpu_user_s": 1.120304,
+              "cpu_sys_s": 0.47820199999999996,
+              "peak_rss_bytes": 8949760
+            }
+          ],
+          "output": [
+            60004,
+            "5597b1fe26e4f1d96cfb95b277acd6e2957e552300b228570661789d50f5656c"
+          ],
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 1.1350040595061728,
+            "cpu_user_s": 1.1391205,
+            "cpu_sys_s": 0.4653165,
+            "peak_rss_bytes": 8771584.0,
+            "results_per_second": 52866.771266093136
+          },
+          "samples": [
+            {
+              "wall_s": 1.1930457380076405,
+              "cpu_user_s": 1.145316,
+              "cpu_sys_s": 0.474292,
+              "peak_rss_bytes": 8925184
+            },
+            {
+              "wall_s": 1.076962381004705,
+              "cpu_user_s": 1.132925,
+              "cpu_sys_s": 0.456341,
+              "peak_rss_bytes": 8617984
+            }
+          ],
+          "output": [
+            60004,
+            "5597b1fe26e4f1d96cfb95b277acd6e2957e552300b228570661789d50f5656c"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/bin/bash",
+          "-o",
+          "pipefail",
+          "-c",
+          "\"$@\" | LC_ALL=C sort -z",
+          "sort",
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/bin/bash",
+          "-o",
+          "pipefail",
+          "-c",
+          "\"$@\" | LC_ALL=C sort -z",
+          "sort",
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "synthetic-monorepo-60000",
+      "path": "/Volumes/SourceFollowup/native-find-corpus/generated",
+      "threads": 8,
+      "workload": "traversal-only",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.10911848999967333,
+            "cpu_user_s": 0.1356735,
+            "cpu_sys_s": 0.3575165,
+            "peak_rss_bytes": 2783232.0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.1211377250001533,
+              "cpu_user_s": 0.136322,
+              "cpu_sys_s": 0.350085,
+              "peak_rss_bytes": 2781184
+            },
+            {
+              "wall_s": 0.09709925499919336,
+              "cpu_user_s": 0.135025,
+              "cpu_sys_s": 0.364948,
+              "peak_rss_bytes": 2785280
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": {
+            "requests": 131987,
+            "requested_bytes": 18059853
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.11815578299865592,
+            "cpu_user_s": 0.21660799999999997,
+            "cpu_sys_s": 0.35619199999999995,
+            "peak_rss_bytes": 4710400.0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.11927721698884852,
+              "cpu_user_s": 0.21636899999999998,
+              "cpu_sys_s": 0.352647,
+              "peak_rss_bytes": 4726784
+            },
+            {
+              "wall_s": 0.11703434900846332,
+              "cpu_user_s": 0.21684699999999998,
+              "cpu_sys_s": 0.359737,
+              "peak_rss_bytes": 4694016
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": {
+            "requests": 322447,
+            "requested_bytes": 47687439
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "synthetic-monorepo-60000",
+      "path": "/Volumes/SourceFollowup/native-find-corpus/generated",
+      "threads": 8,
+      "workload": "first",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.025482987002760638,
+            "cpu_user_s": 0.009410499999999999,
+            "cpu_sys_s": 0.011151,
+            "peak_rss_bytes": 1966080.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.025585602008504793,
+              "cpu_user_s": 0.009264,
+              "cpu_sys_s": 0.01092,
+              "peak_rss_bytes": 1966080
+            },
+            {
+              "wall_s": 0.025380371997016482,
+              "cpu_user_s": 0.009557,
+              "cpu_sys_s": 0.011382,
+              "peak_rss_bytes": 1966080
+            }
+          ],
+          "output": null,
+          "allocation_probe": {
+            "requests": 915,
+            "requested_bytes": 354836
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.03956790250231279,
+            "cpu_user_s": 0.022585499999999998,
+            "cpu_sys_s": 0.030402,
+            "peak_rss_bytes": 4534272.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.03144663400598802,
+              "cpu_user_s": 0.014554999999999998,
+              "cpu_sys_s": 0.011673999999999999,
+              "peak_rss_bytes": 3239936
+            },
+            {
+              "wall_s": 0.047689170998637564,
+              "cpu_user_s": 0.030615999999999997,
+              "cpu_sys_s": 0.04913,
+              "peak_rss_bytes": 5828608
+            }
+          ],
+          "output": null,
+          "allocation_probe": {
+            "requests": 21604,
+            "requested_bytes": 7277688
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "8",
+          "-q",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "8",
+          "-q",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "synthetic-monorepo-60000",
+      "path": "/Volumes/SourceFollowup/native-find-corpus/generated",
+      "threads": 8,
+      "workload": "startup",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.028103771503083408,
+            "cpu_user_s": 0.007408,
+            "cpu_sys_s": 0.006477,
+            "peak_rss_bytes": 1433600.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.03636650000407826,
+              "cpu_user_s": 0.007501,
+              "cpu_sys_s": 0.007255999999999999,
+              "peak_rss_bytes": 1433600
+            },
+            {
+              "wall_s": 0.019841043002088554,
+              "cpu_user_s": 0.0073149999999999995,
+              "cpu_sys_s": 0.005698,
+              "peak_rss_bytes": 1433600
+            }
+          ],
+          "output": null,
+          "allocation_probe": {
+            "requests": 617,
+            "requested_bytes": 126263
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.0333584080071887,
+            "cpu_user_s": 0.012801,
+            "cpu_sys_s": 0.0106495,
+            "peak_rss_bytes": 2592768.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.033458884005085565,
+              "cpu_user_s": 0.012934999999999999,
+              "cpu_sys_s": 0.010464,
+              "peak_rss_bytes": 2609152
+            },
+            {
+              "wall_s": 0.033257932009291835,
+              "cpu_user_s": 0.012667,
+              "cpu_sys_s": 0.010835,
+              "peak_rss_bytes": 2576384
+            }
+          ],
+          "output": null,
+          "allocation_probe": {
+            "requests": 1286,
+            "requested_bytes": 191826
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "--version"
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "--version"
+        ]
+      }
+    },
+    {
+      "corpus": "linux-6.12",
+      "path": "/Volumes/NativeFindKernel/linux-6.12",
+      "threads": 1,
+      "workload": "default",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 1.8722953059987049,
+            "cpu_user_s": 0.47945699999999997,
+            "cpu_sys_s": 1.2220035,
+            "peak_rss_bytes": 3852288.0,
+            "results_per_second": 46056.30304350058
+          },
+          "samples": [
+            {
+              "wall_s": 1.8841409430024214,
+              "cpu_user_s": 0.47973699999999997,
+              "cpu_sys_s": 1.220132,
+              "peak_rss_bytes": 3825664
+            },
+            {
+              "wall_s": 1.8604496689949883,
+              "cpu_user_s": 0.47917699999999996,
+              "cpu_sys_s": 1.223875,
+              "peak_rss_bytes": 3878912
+            }
+          ],
+          "output": [
+            86231,
+            "abde0618b12f63db033d595854f2dfc5889db1158ba8bf2d06f7f5f5acd53e70"
+          ],
+          "allocation_probe": {
+            "requests": 376152,
+            "requested_bytes": 84139389
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 1.7951197260044864,
+            "cpu_user_s": 0.5492775,
+            "cpu_sys_s": 0.9948014999999999,
+            "peak_rss_bytes": 7290880.0,
+            "results_per_second": 48036.350306243854
+          },
+          "samples": [
+            {
+              "wall_s": 1.6619567710004048,
+              "cpu_user_s": 0.554877,
+              "cpu_sys_s": 0.9905539999999999,
+              "peak_rss_bytes": 7290880
+            },
+            {
+              "wall_s": 1.928282681008568,
+              "cpu_user_s": 0.543678,
+              "cpu_sys_s": 0.999049,
+              "peak_rss_bytes": 7290880
+            }
+          ],
+          "output": [
+            86231,
+            "abde0618b12f63db033d595854f2dfc5889db1158ba8bf2d06f7f5f5acd53e70"
+          ],
+          "allocation_probe": {
+            "requests": 538511,
+            "requested_bytes": 167628339
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "1",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "1",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "linux-6.12",
+      "path": "/Volumes/NativeFindKernel/linux-6.12",
+      "threads": 1,
+      "workload": "all",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 1.3450526099913986,
+            "cpu_user_s": 0.2939495,
+            "cpu_sys_s": 0.822022,
+            "peak_rss_bytes": 2535424.0,
+            "results_per_second": 64397.481077378754
+          },
+          "samples": [
+            {
+              "wall_s": 1.1676074089918984,
+              "cpu_user_s": 0.287227,
+              "cpu_sys_s": 0.801597,
+              "peak_rss_bytes": 2551808
+            },
+            {
+              "wall_s": 1.5224978109908989,
+              "cpu_user_s": 0.300672,
+              "cpu_sys_s": 0.842447,
+              "peak_rss_bytes": 2519040
+            }
+          ],
+          "output": [
+            86618,
+            "2ab6200a61ed4f104e55d7ae79302f6c619b07ef7eb77443b8631ca9f90b2fa6"
+          ],
+          "allocation_probe": {
+            "requests": 240695,
+            "requested_bytes": 72465836
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 1.5629554779952741,
+            "cpu_user_s": 0.4837555,
+            "cpu_sys_s": 0.9433684999999999,
+            "peak_rss_bytes": 6324224.0,
+            "results_per_second": 55419.3649272087
+          },
+          "samples": [
+            {
+              "wall_s": 1.522318062998238,
+              "cpu_user_s": 0.487807,
+              "cpu_sys_s": 0.9142699999999999,
+              "peak_rss_bytes": 6385664
+            },
+            {
+              "wall_s": 1.6035928929923102,
+              "cpu_user_s": 0.47970399999999996,
+              "cpu_sys_s": 0.972467,
+              "peak_rss_bytes": 6262784
+            }
+          ],
+          "output": [
+            86618,
+            "2ab6200a61ed4f104e55d7ae79302f6c619b07ef7eb77443b8631ca9f90b2fa6"
+          ],
+          "allocation_probe": {
+            "requests": 459553,
+            "requested_bytes": 158727018
+          }
+        },
+        "find": {
+          "median": {
+            "wall_s": 2.69112826550554,
+            "cpu_user_s": 0.21663699999999997,
+            "cpu_sys_s": 2.272574,
+            "peak_rss_bytes": 2564096.0,
+            "results_per_second": 32186.50003058417
+          },
+          "samples": [
+            {
+              "wall_s": 2.6624281110125594,
+              "cpu_user_s": 0.21675999999999998,
+              "cpu_sys_s": 2.272492,
+              "peak_rss_bytes": 2555904
+            },
+            {
+              "wall_s": 2.719828419998521,
+              "cpu_user_s": 0.21651399999999998,
+              "cpu_sys_s": 2.272656,
+              "peak_rss_bytes": 2572288
+            }
+          ],
+          "output": [
+            86618,
+            "2ab6200a61ed4f104e55d7ae79302f6c619b07ef7eb77443b8631ca9f90b2fa6"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "find": [
+          "/usr/bin/find",
+          ".",
+          "-type",
+          "f",
+          "-print0"
+        ]
+      }
+    },
+    {
+      "corpus": "linux-6.12",
+      "path": "/Volumes/NativeFindKernel/linux-6.12",
+      "threads": 1,
+      "workload": "extension",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 1.5867124259966658,
+            "cpu_user_s": 0.28477399999999997,
+            "cpu_sys_s": 0.7237475,
+            "peak_rss_bytes": 3244032.0,
+            "results_per_second": 47.89777829606516
+          },
+          "samples": [
+            {
+              "wall_s": 1.1272977419866947,
+              "cpu_user_s": 0.274259,
+              "cpu_sys_s": 0.8165429999999999,
+              "peak_rss_bytes": 3235840
+            },
+            {
+              "wall_s": 2.046127110006637,
+              "cpu_user_s": 0.29528899999999997,
+              "cpu_sys_s": 0.630952,
+              "peak_rss_bytes": 3252224
+            }
+          ],
+          "output": [
+            76,
+            "b0b63182668ce9ed900272a5b3f584fcedf3d671de57dc337b17691dc81653be"
+          ],
+          "allocation_probe": {
+            "requests": 240894,
+            "requested_bytes": 72824037
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 1.227169510006206,
+            "cpu_user_s": 0.35548349999999995,
+            "cpu_sys_s": 0.7597349999999999,
+            "peak_rss_bytes": 5840896.0,
+            "results_per_second": 61.93113451752533
+          },
+          "samples": [
+            {
+              "wall_s": 1.2723198580060853,
+              "cpu_user_s": 0.355599,
+              "cpu_sys_s": 0.7633709999999999,
+              "peak_rss_bytes": 5885952
+            },
+            {
+              "wall_s": 1.182019162006327,
+              "cpu_user_s": 0.35536799999999996,
+              "cpu_sys_s": 0.756099,
+              "peak_rss_bytes": 5795840
+            }
+          ],
+          "output": [
+            76,
+            "b0b63182668ce9ed900272a5b3f584fcedf3d671de57dc337b17691dc81653be"
+          ],
+          "allocation_probe": {
+            "requests": 441680,
+            "requested_bytes": 99320235
+          }
+        },
+        "find": {
+          "median": {
+            "wall_s": 2.966610765994119,
+            "cpu_user_s": 0.30107649999999997,
+            "cpu_sys_s": 2.2863485,
+            "peak_rss_bytes": 2701312.0,
+            "results_per_second": 25.61846025477232
+          },
+          "samples": [
+            {
+              "wall_s": 3.213908083998831,
+              "cpu_user_s": 0.30486199999999997,
+              "cpu_sys_s": 2.293197,
+              "peak_rss_bytes": 2707456
+            },
+            {
+              "wall_s": 2.719313447989407,
+              "cpu_user_s": 0.29729099999999997,
+              "cpu_sys_s": 2.2795,
+              "peak_rss_bytes": 2695168
+            }
+          ],
+          "output": [
+            76,
+            "b0b63182668ce9ed900272a5b3f584fcedf3d671de57dc337b17691dc81653be"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "find": [
+          "/usr/bin/find",
+          ".",
+          "-type",
+          "f",
+          "-iname",
+          "*.rs",
+          "-print0"
+        ]
+      }
+    },
+    {
+      "corpus": "linux-6.12",
+      "path": "/Volumes/NativeFindKernel/linux-6.12",
+      "threads": 1,
+      "workload": "regex",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 1.1871823685069103,
+            "cpu_user_s": 0.29330049999999996,
+            "cpu_sys_s": 0.7008435,
+            "peak_rss_bytes": 3391488.0,
+            "results_per_second": 0.8423305690242646
+          },
+          "samples": [
+            {
+              "wall_s": 1.4805130890017608,
+              "cpu_user_s": 0.301201,
+              "cpu_sys_s": 0.8365969999999999,
+              "peak_rss_bytes": 3362816
+            },
+            {
+              "wall_s": 0.8938516480120597,
+              "cpu_user_s": 0.2854,
+              "cpu_sys_s": 0.56509,
+              "peak_rss_bytes": 3420160
+            }
+          ],
+          "output": [
+            1,
+            "a297ca4428c6663258e2bd82dbd607c79c0f17e6c7577e82fe1469ef2dcfee89"
+          ],
+          "allocation_probe": {
+            "requests": 241156,
+            "requested_bytes": 72881706
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 1.4318647335021524,
+            "cpu_user_s": 0.42770349999999996,
+            "cpu_sys_s": 0.6622794999999999,
+            "peak_rss_bytes": 5855232.0,
+            "results_per_second": 0.6983899921566835
+          },
+          "samples": [
+            {
+              "wall_s": 1.6032809430034831,
+              "cpu_user_s": 0.42874799999999996,
+              "cpu_sys_s": 0.672333,
+              "peak_rss_bytes": 5824512
+            },
+            {
+              "wall_s": 1.2604485240008216,
+              "cpu_user_s": 0.42665899999999995,
+              "cpu_sys_s": 0.652226,
+              "peak_rss_bytes": 5885952
+            }
+          ],
+          "output": [
+            1,
+            "a297ca4428c6663258e2bd82dbd607c79c0f17e6c7577e82fe1469ef2dcfee89"
+          ],
+          "allocation_probe": {
+            "requests": 534236,
+            "requested_bytes": 99405388
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "[05]\\.rs$",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "[05]\\.rs$",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "linux-6.12",
+      "path": "/Volumes/NativeFindKernel/linux-6.12",
+      "threads": 1,
+      "workload": "metadata",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 1.9377999115022249,
+            "cpu_user_s": 0.47904949999999996,
+            "cpu_sys_s": 1.4096375,
+            "peak_rss_bytes": 2504704.0,
+            "results_per_second": 44685.21207273292
+          },
+          "samples": [
+            {
+              "wall_s": 1.9594443709938787,
+              "cpu_user_s": 0.48560499999999995,
+              "cpu_sys_s": 1.44407,
+              "peak_rss_bytes": 2498560
+            },
+            {
+              "wall_s": 1.916155452010571,
+              "cpu_user_s": 0.47249399999999997,
+              "cpu_sys_s": 1.375205,
+              "peak_rss_bytes": 2510848
+            }
+          ],
+          "output": [
+            86591,
+            "338f88083a931c86cfdc9002a7a40f4db184ce1e57e87541f15b78535453c343"
+          ],
+          "allocation_probe": {
+            "requests": 240713,
+            "requested_bytes": 72466929
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 2.854763825504051,
+            "cpu_user_s": 1.0017045,
+            "cpu_sys_s": 2.266498,
+            "peak_rss_bytes": 6565888.0,
+            "results_per_second": 30332.106364249263
+          },
+          "samples": [
+            {
+              "wall_s": 2.9932589840027504,
+              "cpu_user_s": 0.994215,
+              "cpu_sys_s": 2.284318,
+              "peak_rss_bytes": 6488064
+            },
+            {
+              "wall_s": 2.7162686670053517,
+              "cpu_user_s": 1.009194,
+              "cpu_sys_s": 2.248678,
+              "peak_rss_bytes": 6643712
+            }
+          ],
+          "output": [
+            86591,
+            "338f88083a931c86cfdc9002a7a40f4db184ce1e57e87541f15b78535453c343"
+          ],
+          "allocation_probe": {
+            "requests": 514655,
+            "requested_bytes": 170577838
+          }
+        },
+        "find": {
+          "median": {
+            "wall_s": 4.987593456004106,
+            "cpu_user_s": 0.238666,
+            "cpu_sys_s": 2.48093,
+            "peak_rss_bytes": 2486272.0,
+            "results_per_second": 17361.278693587396
+          },
+          "samples": [
+            {
+              "wall_s": 6.5295858010067604,
+              "cpu_user_s": 0.243997,
+              "cpu_sys_s": 2.509793,
+              "peak_rss_bytes": 2416640
+            },
+            {
+              "wall_s": 3.4456011110014515,
+              "cpu_user_s": 0.233335,
+              "cpu_sys_s": 2.452067,
+              "peak_rss_bytes": 2555904
+            }
+          ],
+          "output": [
+            86591,
+            "338f88083a931c86cfdc9002a7a40f4db184ce1e57e87541f15b78535453c343"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "-S",
+          "+1b",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "-S",
+          "+1b",
+          "",
+          "-0",
+          "."
+        ],
+        "find": [
+          "/usr/bin/find",
+          ".",
+          "-type",
+          "f",
+          "-size",
+          "+0c",
+          "-print0"
+        ]
+      }
+    },
+    {
+      "corpus": "linux-6.12",
+      "path": "/Volumes/NativeFindKernel/linux-6.12",
+      "threads": 1,
+      "workload": "sorted",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 1.5688835675027804,
+            "cpu_user_s": 1.180774,
+            "cpu_sys_s": 0.8306579999999999,
+            "peak_rss_bytes": 13469696.0,
+            "results_per_second": 55209.96063326191
+          },
+          "samples": [
+            {
+              "wall_s": 1.9474064579990227,
+              "cpu_user_s": 1.21943,
+              "cpu_sys_s": 0.888922,
+              "peak_rss_bytes": 13590528
+            },
+            {
+              "wall_s": 1.190360677006538,
+              "cpu_user_s": 1.142118,
+              "cpu_sys_s": 0.7723939999999999,
+              "peak_rss_bytes": 13348864
+            }
+          ],
+          "output": [
+            86618,
+            "2ab6200a61ed4f104e55d7ae79302f6c619b07ef7eb77443b8631ca9f90b2fa6"
+          ],
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 1.6332747000051313,
+            "cpu_user_s": 1.3734005,
+            "cpu_sys_s": 0.8745890000000001,
+            "peak_rss_bytes": 13527040.0,
+            "results_per_second": 53033.33235966238
+          },
+          "samples": [
+            {
+              "wall_s": 1.7987880680011585,
+              "cpu_user_s": 1.329888,
+              "cpu_sys_s": 0.780312,
+              "peak_rss_bytes": 13496320
+            },
+            {
+              "wall_s": 1.467761332009104,
+              "cpu_user_s": 1.416913,
+              "cpu_sys_s": 0.968866,
+              "peak_rss_bytes": 13557760
+            }
+          ],
+          "output": [
+            86618,
+            "2ab6200a61ed4f104e55d7ae79302f6c619b07ef7eb77443b8631ca9f90b2fa6"
+          ],
+          "allocation_probe": null
+        },
+        "find": {
+          "median": {
+            "wall_s": 2.5181472355034202,
+            "cpu_user_s": 1.0969674999999999,
+            "cpu_sys_s": 2.175413,
+            "peak_rss_bytes": 13332480.0,
+            "results_per_second": 34397.512098883926
+          },
+          "samples": [
+            {
+              "wall_s": 2.545677707006689,
+              "cpu_user_s": 1.103237,
+              "cpu_sys_s": 2.1694459999999998,
+              "peak_rss_bytes": 13332480
+            },
+            {
+              "wall_s": 2.4906167640001513,
+              "cpu_user_s": 1.090698,
+              "cpu_sys_s": 2.18138,
+              "peak_rss_bytes": 13332480
+            }
+          ],
+          "output": [
+            86618,
+            "2ab6200a61ed4f104e55d7ae79302f6c619b07ef7eb77443b8631ca9f90b2fa6"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/bin/bash",
+          "-o",
+          "pipefail",
+          "-c",
+          "\"$@\" | LC_ALL=C sort -z",
+          "sort",
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/bin/bash",
+          "-o",
+          "pipefail",
+          "-c",
+          "\"$@\" | LC_ALL=C sort -z",
+          "sort",
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "find": [
+          "/bin/bash",
+          "-o",
+          "pipefail",
+          "-c",
+          "\"$@\" | LC_ALL=C sort -z",
+          "sort",
+          "/usr/bin/find",
+          ".",
+          "-type",
+          "f",
+          "-print0"
+        ]
+      }
+    },
+    {
+      "corpus": "linux-6.12",
+      "path": "/Volumes/NativeFindKernel/linux-6.12",
+      "threads": 1,
+      "workload": "traversal-only",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.8381806199977291,
+            "cpu_user_s": 0.2387765,
+            "cpu_sys_s": 0.5742015,
+            "peak_rss_bytes": 2809856.0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.91878945499775,
+              "cpu_user_s": 0.235222,
+              "cpu_sys_s": 0.659283,
+              "peak_rss_bytes": 2818048
+            },
+            {
+              "wall_s": 0.7575717849977082,
+              "cpu_user_s": 0.242331,
+              "cpu_sys_s": 0.48912,
+              "peak_rss_bytes": 2801664
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": {
+            "requests": 240890,
+            "requested_bytes": 72493518
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.9147689934980008,
+            "cpu_user_s": 0.32442550000000003,
+            "cpu_sys_s": 0.5687344999999999,
+            "peak_rss_bytes": 5623808.0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.7590871769934893,
+              "cpu_user_s": 0.299655,
+              "cpu_sys_s": 0.44499299999999997,
+              "peak_rss_bytes": 5632000
+            },
+            {
+              "wall_s": 1.0704508100025123,
+              "cpu_user_s": 0.349196,
+              "cpu_sys_s": 0.692476,
+              "peak_rss_bytes": 5615616
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": {
+            "requests": 534039,
+            "requested_bytes": 99021703
+          }
+        },
+        "find": {
+          "median": {
+            "wall_s": 2.2780953999972553,
+            "cpu_user_s": 0.18203550000000002,
+            "cpu_sys_s": 2.0472289999999997,
+            "peak_rss_bytes": 2803712.0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 2.3045055779948598,
+              "cpu_user_s": 0.183007,
+              "cpu_sys_s": 2.064463,
+              "peak_rss_bytes": 2834432
+            },
+            {
+              "wall_s": 2.251685221999651,
+              "cpu_user_s": 0.181064,
+              "cpu_sys_s": 2.029995,
+              "peak_rss_bytes": 2772992
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "find": [
+          "/usr/bin/find",
+          ".",
+          "-type",
+          "f",
+          "-name",
+          "__KUJO_FIND_NO_MATCH__",
+          "-print0"
+        ]
+      }
+    },
+    {
+      "corpus": "linux-6.12",
+      "path": "/Volumes/NativeFindKernel/linux-6.12",
+      "threads": 1,
+      "workload": "first",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.018350433005252853,
+            "cpu_user_s": 0.007117999999999999,
+            "cpu_sys_s": 0.00615,
+            "peak_rss_bytes": 1701888.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.017525244009448215,
+              "cpu_user_s": 0.006841,
+              "cpu_sys_s": 0.005412,
+              "peak_rss_bytes": 1695744
+            },
+            {
+              "wall_s": 0.01917562200105749,
+              "cpu_user_s": 0.007395,
+              "cpu_sys_s": 0.006888,
+              "peak_rss_bytes": 1708032
+            }
+          ],
+          "output": null,
+          "allocation_probe": {
+            "requests": 731,
+            "requested_bytes": 212412
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.02865721600392135,
+            "cpu_user_s": 0.014138499999999998,
+            "cpu_sys_s": 0.009305,
+            "peak_rss_bytes": 3160064.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.029898428998421878,
+              "cpu_user_s": 0.014348999999999999,
+              "cpu_sys_s": 0.010104,
+              "peak_rss_bytes": 3198976
+            },
+            {
+              "wall_s": 0.02741600300942082,
+              "cpu_user_s": 0.013928,
+              "cpu_sys_s": 0.008506,
+              "peak_rss_bytes": 3121152
+            }
+          ],
+          "output": null,
+          "allocation_probe": {
+            "requests": 4004,
+            "requested_bytes": 1460039
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "1",
+          "-q",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "1",
+          "-q",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "linux-6.12",
+      "path": "/Volumes/NativeFindKernel/linux-6.12",
+      "threads": 1,
+      "workload": "startup",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.014893227998982184,
+            "cpu_user_s": 0.0053915000000000005,
+            "cpu_sys_s": 0.004611499999999999,
+            "peak_rss_bytes": 1437696.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.015525869996054098,
+              "cpu_user_s": 0.00564,
+              "cpu_sys_s": 0.004489,
+              "peak_rss_bytes": 1429504
+            },
+            {
+              "wall_s": 0.01426058600191027,
+              "cpu_user_s": 0.005143,
+              "cpu_sys_s": 0.0047339999999999995,
+              "peak_rss_bytes": 1445888
+            }
+          ],
+          "output": null,
+          "allocation_probe": {
+            "requests": 617,
+            "requested_bytes": 126263
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.02339706299972022,
+            "cpu_user_s": 0.0114705,
+            "cpu_sys_s": 0.006963499999999999,
+            "peak_rss_bytes": 2635776.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.025497873008134775,
+              "cpu_user_s": 0.012164,
+              "cpu_sys_s": 0.0077069999999999994,
+              "peak_rss_bytes": 2646016
+            },
+            {
+              "wall_s": 0.021296252991305664,
+              "cpu_user_s": 0.010777,
+              "cpu_sys_s": 0.00622,
+              "peak_rss_bytes": 2625536
+            }
+          ],
+          "output": null,
+          "allocation_probe": {
+            "requests": 1286,
+            "requested_bytes": 191826
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "--version"
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "--version"
+        ]
+      }
+    },
+    {
+      "corpus": "linux-6.12",
+      "path": "/Volumes/NativeFindKernel/linux-6.12",
+      "threads": 8,
+      "workload": "default",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.5697661455051275,
+            "cpu_user_s": 0.5441320000000001,
+            "cpu_sys_s": 1.1570719999999999,
+            "peak_rss_bytes": 4640768.0,
+            "results_per_second": 151344.5484261823
+          },
+          "samples": [
+            {
+              "wall_s": 0.8307780230097705,
+              "cpu_user_s": 0.555577,
+              "cpu_sys_s": 1.396511,
+              "peak_rss_bytes": 4636672
+            },
+            {
+              "wall_s": 0.30875426800048444,
+              "cpu_user_s": 0.532687,
+              "cpu_sys_s": 0.9176329999999999,
+              "peak_rss_bytes": 4644864
+            }
+          ],
+          "output": [
+            86231,
+            "abde0618b12f63db033d595854f2dfc5889db1158ba8bf2d06f7f5f5acd53e70"
+          ],
+          "allocation_probe": {
+            "requests": 384757,
+            "requested_bytes": 100990546
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.41566051550762495,
+            "cpu_user_s": 0.491152,
+            "cpu_sys_s": 1.0627775000000002,
+            "peak_rss_bytes": 8093696.0,
+            "results_per_second": 207455.35547125636
+          },
+          "samples": [
+            {
+              "wall_s": 0.460402573007741,
+              "cpu_user_s": 0.49422099999999997,
+              "cpu_sys_s": 1.007671,
+              "peak_rss_bytes": 8044544
+            },
+            {
+              "wall_s": 0.3709184580075089,
+              "cpu_user_s": 0.488083,
+              "cpu_sys_s": 1.117884,
+              "peak_rss_bytes": 8142848
+            }
+          ],
+          "output": [
+            86231,
+            "abde0618b12f63db033d595854f2dfc5889db1158ba8bf2d06f7f5f5acd53e70"
+          ],
+          "allocation_probe": {
+            "requests": 532079,
+            "requested_bytes": 171007275
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "8",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "8",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "linux-6.12",
+      "path": "/Volumes/NativeFindKernel/linux-6.12",
+      "threads": 8,
+      "workload": "all",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.42191155400360003,
+            "cpu_user_s": 0.37404499999999996,
+            "cpu_sys_s": 1.0843880000000001,
+            "peak_rss_bytes": 3272704.0,
+            "results_per_second": 205298.9522995166
+          },
+          "samples": [
+            {
+              "wall_s": 0.4514901250076946,
+              "cpu_user_s": 0.37929399999999996,
+              "cpu_sys_s": 1.061438,
+              "peak_rss_bytes": 3223552
+            },
+            {
+              "wall_s": 0.3923329829995055,
+              "cpu_user_s": 0.36879599999999996,
+              "cpu_sys_s": 1.107338,
+              "peak_rss_bytes": 3321856
+            }
+          ],
+          "output": [
+            86618,
+            "2ab6200a61ed4f104e55d7ae79302f6c619b07ef7eb77443b8631ca9f90b2fa6"
+          ],
+          "allocation_probe": {
+            "requests": 249312,
+            "requested_bytes": 89390721
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.38779764299397357,
+            "cpu_user_s": 0.4100585,
+            "cpu_sys_s": 1.088627,
+            "peak_rss_bytes": 7241728.0,
+            "results_per_second": 223358.75827214879
+          },
+          "samples": [
+            {
+              "wall_s": 0.4060004119965015,
+              "cpu_user_s": 0.409948,
+              "cpu_sys_s": 1.083856,
+              "peak_rss_bytes": 7229440
+            },
+            {
+              "wall_s": 0.36959487399144564,
+              "cpu_user_s": 0.410169,
+              "cpu_sys_s": 1.093398,
+              "peak_rss_bytes": 7254016
+            }
+          ],
+          "output": [
+            86618,
+            "2ab6200a61ed4f104e55d7ae79302f6c619b07ef7eb77443b8631ca9f90b2fa6"
+          ],
+          "allocation_probe": {
+            "requests": 446971,
+            "requested_bytes": 159391242
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "linux-6.12",
+      "path": "/Volumes/NativeFindKernel/linux-6.12",
+      "threads": 8,
+      "workload": "extension",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.1600834660057444,
+            "cpu_user_s": 0.30164599999999997,
+            "cpu_sys_s": 0.5964895,
+            "peak_rss_bytes": 3614720.0,
+            "results_per_second": 474.75233949065563
+          },
+          "samples": [
+            {
+              "wall_s": 0.16482410200114828,
+              "cpu_user_s": 0.304208,
+              "cpu_sys_s": 0.597927,
+              "peak_rss_bytes": 3616768
+            },
+            {
+              "wall_s": 0.15534283001034055,
+              "cpu_user_s": 0.29908399999999996,
+              "cpu_sys_s": 0.595052,
+              "peak_rss_bytes": 3612672
+            }
+          ],
+          "output": [
+            76,
+            "b0b63182668ce9ed900272a5b3f584fcedf3d671de57dc337b17691dc81653be"
+          ],
+          "allocation_probe": {
+            "requests": 247065,
+            "requested_bytes": 73175901
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.17981339700054377,
+            "cpu_user_s": 0.3794035,
+            "cpu_sys_s": 0.5993565,
+            "peak_rss_bytes": 6576128.0,
+            "results_per_second": 422.66038720001586
+          },
+          "samples": [
+            {
+              "wall_s": 0.16938089800532907,
+              "cpu_user_s": 0.379328,
+              "cpu_sys_s": 0.599062,
+              "peak_rss_bytes": 6422528
+            },
+            {
+              "wall_s": 0.19024589599575847,
+              "cpu_user_s": 0.37947899999999996,
+              "cpu_sys_s": 0.5996509999999999,
+              "peak_rss_bytes": 6729728
+            }
+          ],
+          "output": [
+            76,
+            "b0b63182668ce9ed900272a5b3f584fcedf3d671de57dc337b17691dc81653be"
+          ],
+          "allocation_probe": {
+            "requests": 443424,
+            "requested_bytes": 106010518
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "linux-6.12",
+      "path": "/Volumes/NativeFindKernel/linux-6.12",
+      "threads": 8,
+      "workload": "regex",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.1723559875099454,
+            "cpu_user_s": 0.3063415,
+            "cpu_sys_s": 0.5935705,
+            "peak_rss_bytes": 3753984.0,
+            "results_per_second": 5.801945232348237
+          },
+          "samples": [
+            {
+              "wall_s": 0.17148456801078282,
+              "cpu_user_s": 0.298901,
+              "cpu_sys_s": 0.589365,
+              "peak_rss_bytes": 3760128
+            },
+            {
+              "wall_s": 0.173227407009108,
+              "cpu_user_s": 0.313782,
+              "cpu_sys_s": 0.597776,
+              "peak_rss_bytes": 3747840
+            }
+          ],
+          "output": [
+            1,
+            "a297ca4428c6663258e2bd82dbd607c79c0f17e6c7577e82fe1469ef2dcfee89"
+          ],
+          "allocation_probe": {
+            "requests": 247317,
+            "requested_bytes": 73201898
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.20320890999573749,
+            "cpu_user_s": 0.418203,
+            "cpu_sys_s": 0.608827,
+            "peak_rss_bytes": 6752256.0,
+            "results_per_second": 4.921044062590445
+          },
+          "samples": [
+            {
+              "wall_s": 0.19517097900097724,
+              "cpu_user_s": 0.41929099999999997,
+              "cpu_sys_s": 0.613655,
+              "peak_rss_bytes": 6623232
+            },
+            {
+              "wall_s": 0.21124684099049773,
+              "cpu_user_s": 0.41711499999999996,
+              "cpu_sys_s": 0.603999,
+              "peak_rss_bytes": 6881280
+            }
+          ],
+          "output": [
+            1,
+            "a297ca4428c6663258e2bd82dbd607c79c0f17e6c7577e82fe1469ef2dcfee89"
+          ],
+          "allocation_probe": {
+            "requests": 536114,
+            "requested_bytes": 107102703
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "[05]\\.rs$",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "[05]\\.rs$",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "linux-6.12",
+      "path": "/Volumes/NativeFindKernel/linux-6.12",
+      "threads": 8,
+      "workload": "metadata",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.40333824700064724,
+            "cpu_user_s": 0.5273885,
+            "cpu_sys_s": 1.482683,
+            "peak_rss_bytes": 3149824.0,
+            "results_per_second": 214685.81431073917
+          },
+          "samples": [
+            {
+              "wall_s": 0.41173977400467265,
+              "cpu_user_s": 0.533226,
+              "cpu_sys_s": 1.3104179999999999,
+              "peak_rss_bytes": 3174400
+            },
+            {
+              "wall_s": 0.39493671999662183,
+              "cpu_user_s": 0.521551,
+              "cpu_sys_s": 1.654948,
+              "peak_rss_bytes": 3125248
+            }
+          ],
+          "output": [
+            86591,
+            "338f88083a931c86cfdc9002a7a40f4db184ce1e57e87541f15b78535453c343"
+          ],
+          "allocation_probe": {
+            "requests": 249331,
+            "requested_bytes": 89397958
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.5092445275004138,
+            "cpu_user_s": 0.7138774999999999,
+            "cpu_sys_s": 1.861256,
+            "peak_rss_bytes": 6914048.0,
+            "results_per_second": 170038.1551963357
+          },
+          "samples": [
+            {
+              "wall_s": 0.5363598399999319,
+              "cpu_user_s": 0.714367,
+              "cpu_sys_s": 1.857859,
+              "peak_rss_bytes": 6725632
+            },
+            {
+              "wall_s": 0.4821292150008958,
+              "cpu_user_s": 0.713388,
+              "cpu_sys_s": 1.8646530000000001,
+              "peak_rss_bytes": 7102464
+            }
+          ],
+          "output": [
+            86591,
+            "338f88083a931c86cfdc9002a7a40f4db184ce1e57e87541f15b78535453c343"
+          ],
+          "allocation_probe": {
+            "requests": 528648,
+            "requested_bytes": 180991222
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "-S",
+          "+1b",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "-S",
+          "+1b",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "linux-6.12",
+      "path": "/Volumes/NativeFindKernel/linux-6.12",
+      "threads": 8,
+      "workload": "sorted",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 1.9649841639984515,
+            "cpu_user_s": 1.314357,
+            "cpu_sys_s": 0.8269099999999999,
+            "peak_rss_bytes": 12447744.0,
+            "results_per_second": 44080.76237303878
+          },
+          "samples": [
+            {
+              "wall_s": 1.863808207999682,
+              "cpu_user_s": 1.322814,
+              "cpu_sys_s": 0.8037799999999999,
+              "peak_rss_bytes": 12922880
+            },
+            {
+              "wall_s": 2.066160119997221,
+              "cpu_user_s": 1.3059,
+              "cpu_sys_s": 0.8500399999999999,
+              "peak_rss_bytes": 11972608
+            }
+          ],
+          "output": [
+            86618,
+            "2ab6200a61ed4f104e55d7ae79302f6c619b07ef7eb77443b8631ca9f90b2fa6"
+          ],
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 2.0240703849995043,
+            "cpu_user_s": 1.364738,
+            "cpu_sys_s": 0.9702979999999999,
+            "peak_rss_bytes": 11677696.0,
+            "results_per_second": 42793.96637682697
+          },
+          "samples": [
+            {
+              "wall_s": 2.6127374509960646,
+              "cpu_user_s": 1.372319,
+              "cpu_sys_s": 1.044441,
+              "peak_rss_bytes": 11735040
+            },
+            {
+              "wall_s": 1.435403319002944,
+              "cpu_user_s": 1.357157,
+              "cpu_sys_s": 0.8961549999999999,
+              "peak_rss_bytes": 11620352
+            }
+          ],
+          "output": [
+            86618,
+            "2ab6200a61ed4f104e55d7ae79302f6c619b07ef7eb77443b8631ca9f90b2fa6"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/bin/bash",
+          "-o",
+          "pipefail",
+          "-c",
+          "\"$@\" | LC_ALL=C sort -z",
+          "sort",
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/bin/bash",
+          "-o",
+          "pipefail",
+          "-c",
+          "\"$@\" | LC_ALL=C sort -z",
+          "sort",
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "linux-6.12",
+      "path": "/Volumes/NativeFindKernel/linux-6.12",
+      "threads": 8,
+      "workload": "traversal-only",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.16742816249461612,
+            "cpu_user_s": 0.2739985,
+            "cpu_sys_s": 0.592184,
+            "peak_rss_bytes": 3221504.0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.1602522780012805,
+              "cpu_user_s": 0.27618699999999996,
+              "cpu_sys_s": 0.584425,
+              "peak_rss_bytes": 3223552
+            },
+            {
+              "wall_s": 0.17460404698795173,
+              "cpu_user_s": 0.27181,
+              "cpu_sys_s": 0.599943,
+              "peak_rss_bytes": 3219456
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": {
+            "requests": 247010,
+            "requested_bytes": 72801006
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.18994300399936037,
+            "cpu_user_s": 0.3779095,
+            "cpu_sys_s": 0.591903,
+            "peak_rss_bytes": 6115328.0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.17380068999773357,
+              "cpu_user_s": 0.37754,
+              "cpu_sys_s": 0.58897,
+              "peak_rss_bytes": 6111232
+            },
+            {
+              "wall_s": 0.20608531800098717,
+              "cpu_user_s": 0.378279,
+              "cpu_sys_s": 0.5948359999999999,
+              "peak_rss_bytes": 6119424
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": {
+            "requests": 535667,
+            "requested_bytes": 105668946
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "linux-6.12",
+      "path": "/Volumes/NativeFindKernel/linux-6.12",
+      "threads": 8,
+      "workload": "first",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.027527049503987655,
+            "cpu_user_s": 0.008959,
+            "cpu_sys_s": 0.0104095,
+            "peak_rss_bytes": 2019328.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.028329515000223182,
+              "cpu_user_s": 0.009113,
+              "cpu_sys_s": 0.010073,
+              "peak_rss_bytes": 2011136
+            },
+            {
+              "wall_s": 0.026724584007752128,
+              "cpu_user_s": 0.008805,
+              "cpu_sys_s": 0.010746,
+              "peak_rss_bytes": 2027520
+            }
+          ],
+          "output": null,
+          "allocation_probe": {
+            "requests": 1080,
+            "requested_bytes": 436113
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.04459152850176906,
+            "cpu_user_s": 0.034956,
+            "cpu_sys_s": 0.0584465,
+            "peak_rss_bytes": 5488640.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.0480433129996527,
+              "cpu_user_s": 0.035336,
+              "cpu_sys_s": 0.056424999999999996,
+              "peak_rss_bytes": 5496832
+            },
+            {
+              "wall_s": 0.041139744003885426,
+              "cpu_user_s": 0.034575999999999996,
+              "cpu_sys_s": 0.060467999999999994,
+              "peak_rss_bytes": 5480448
+            }
+          ],
+          "output": null,
+          "allocation_probe": {
+            "requests": 33559,
+            "requested_bytes": 9564743
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "-j",
+          "8",
+          "-q",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "."
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "-j",
+          "8",
+          "-q",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "linux-6.12",
+      "path": "/Volumes/NativeFindKernel/linux-6.12",
+      "threads": 8,
+      "workload": "startup",
+      "results": {
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.024264912004582584,
+            "cpu_user_s": 0.007703,
+            "cpu_sys_s": 0.0076355,
+            "peak_rss_bytes": 1435648.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.02693813199584838,
+              "cpu_user_s": 0.008261,
+              "cpu_sys_s": 0.008435,
+              "peak_rss_bytes": 1449984
+            },
+            {
+              "wall_s": 0.021591692013316788,
+              "cpu_user_s": 0.0071449999999999994,
+              "cpu_sys_s": 0.006836,
+              "peak_rss_bytes": 1421312
+            }
+          ],
+          "output": null,
+          "allocation_probe": {
+            "requests": 617,
+            "requested_bytes": 126263
+          }
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.02944628299883334,
+            "cpu_user_s": 0.012765499999999999,
+            "cpu_sys_s": 0.008065,
+            "peak_rss_bytes": 2590720.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.030578120989957824,
+              "cpu_user_s": 0.012948,
+              "cpu_sys_s": 0.007991,
+              "peak_rss_bytes": 2576384
+            },
+            {
+              "wall_s": 0.028314445007708855,
+              "cpu_user_s": 0.012582999999999999,
+              "cpu_sys_s": 0.008139,
+              "peak_rss_bytes": 2605056
+            }
+          ],
+          "output": null,
+          "allocation_probe": {
+            "requests": 1286,
+            "requested_bytes": 191826
+          }
+        }
+      },
+      "failures": {},
+      "commands": {
+        "kujo_fd": [
+          "/Volumes/SourceHardening1212/native-find-engine/target/release/fd",
+          "--version"
+        ],
+        "fd": [
+          "/private/tmp/native-find-tools/fd-v10.5.2-x86_64-apple-darwin/fd",
+          "--version"
+        ]
+      }
+    }
+  ],
+  "complete": true
+}

@@ -1,0 +1,25 @@
+141c6c16127170a1e2449cfb3d0b7c941b62017eafffe11ae10806d9ef382781  before
+7719fc69d8295415d9db72a348b253788d47277a7caeb1ebee5a7a84c1a3d003  after
+before tiny
+100.00    0.000982         140         7           clone3
+before fixture
+100.00    0.000862         123         7           clone3
+before dense
+100.00    0.000957         136         7           clone3
+before wide
+100.00    0.000046           6         7           clone3
+before chain
+100.00    0.000506          72         7           clone3
+after tiny
+after fixture
+100.00    0.000991         141         7           clone3
+after dense
+100.00    0.001013         144         7           clone3
+after wide
+100.00    0.000743         106         7           clone3
+after chain
+tiny 169 {'before': 3.0809, 'after': 1.6299, 'bfd': 3.1777}
+fixture 32771 {'before': 15.0869, 'after': 14.8309, 'bfd': 17.6955}
+chain 46 {'before': 2.8703, 'after': 1.6372, 'bfd': 1.7298}
+wide 96 {'before': 3.2591, 'after': 3.0575, 'bfd': 3.4991}
+dense 4000 {'before': 6.7538, 'after': 6.9361, 'bfd': 6.2307}

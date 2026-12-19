@@ -1,0 +1,4 @@
+| 1 | passed | main CLI filters repository fixtures | output_contains | Output contains expected text |
+| 2 | passed | compatibility binary filters repository fixtures | output_contains | Output contains expected text |
+| 3 | passed | VM confined workspace discovery | output_contains | Output contains expected text |
+| 4 | passed | interpreter confined workspace discovery | output_contains | Output contains expected text |

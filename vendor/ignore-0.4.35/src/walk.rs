@@ -14,6 +14,9 @@ use {
     walkdir::WalkDir,
 };
 
+#[cfg(target_os = "linux")]
+use crate::dir::LinuxLeafRules;
+
 use crate::{
     Error, PartialErrorBuilder,
     dir::{Ignore, IgnoreBuilder},
@@ -103,6 +106,15 @@ impl DirEntry {
         self.dent.file_type()
     }
 
+    /// Return the Linux type supplied by the directory record, when available.
+    #[cfg(target_os = "linux")]
+    pub fn linux_file_type(&self) -> Option<rustix::fs::FileType> {
+        match &self.dent {
+            DirEntryInner::Raw(DirEntryRaw { ty: EntryType::Linux(kind), .. }) => Some(*kind),
+            _ => None,
+        }
+    }
+
     /// Return the file name of this entry.
     ///
     /// If this entry has no file name (e.g., `/`), then the full path is
@@ -143,7 +155,7 @@ impl DirEntry {
     }
 
     fn new_walkdir(dent: walkdir::DirEntry, err: Option<Error>) -> DirEntry {
-        DirEntry { dent: DirEntryInner::Walkdir(dent), err }
+        DirEntry { dent: DirEntryInner::Walkdir(dent, 0), err }
     }
 
     fn new_raw(dent: DirEntryRaw, err: Option<Error>) -> DirEntry {
@@ -164,7 +176,7 @@ impl DirEntry {
 #[derive(Clone, Debug)]
 enum DirEntryInner {
     Stdin,
-    Walkdir(walkdir::DirEntry),
+    Walkdir(walkdir::DirEntry, usize),
     Raw(DirEntryRaw),
 }
 
@@ -173,7 +185,7 @@ impl DirEntryInner {
         use self::DirEntryInner::*;
         match *self {
             Stdin => Path::new("<stdin>"),
-            Walkdir(ref x) => x.path(),
+            Walkdir(ref x, _) => x.path(),
             Raw(ref x) => x.path(),
         }
     }
@@ -182,7 +194,7 @@ impl DirEntryInner {
         use self::DirEntryInner::*;
         match self {
             Stdin => PathBuf::from("<stdin>"),
-            Walkdir(x) => x.into_path(),
+            Walkdir(x, _) => x.into_path(),
             Raw(x) => x.into_path(),
         }
     }
@@ -191,7 +203,7 @@ impl DirEntryInner {
         use self::DirEntryInner::*;
         match *self {
             Stdin => false,
-            Walkdir(ref x) => x.path_is_symlink(),
+            Walkdir(ref x, _) => x.path_is_symlink(),
             Raw(ref x) => x.path_is_symlink(),
         }
     }
@@ -213,9 +225,9 @@ impl DirEntryInner {
                 ));
                 Err(err.with_path("<stdin>"))
             }
-            Walkdir(ref x) => x.metadata().map_err(|err| {
+            Walkdir(ref x, offset) => x.metadata().map_err(|err| {
                 Error::Io(io::Error::from(err))
-                    .with_depth(x.depth())
+                    .with_depth(x.depth() + offset)
                     .with_path(x.path())
             }),
             Raw(ref x) => x.metadata(),
@@ -226,8 +238,8 @@ impl DirEntryInner {
         use self::DirEntryInner::*;
         match *self {
             Stdin => None,
-            Walkdir(ref x) => Some(x.file_type()),
-            Raw(ref x) => Some(x.file_type()),
+            Walkdir(ref x, _) => Some(x.file_type()),
+            Raw(ref x) => x.file_type(),
         }
     }
 
@@ -235,7 +247,7 @@ impl DirEntryInner {
         use self::DirEntryInner::*;
         match *self {
             Stdin => OsStr::new("<stdin>"),
-            Walkdir(ref x) => x.file_name(),
+            Walkdir(ref x, _) => x.file_name(),
             Raw(ref x) => x.file_name(),
         }
     }
@@ -244,7 +256,7 @@ impl DirEntryInner {
         use self::DirEntryInner::*;
         match *self {
             Stdin => 0,
-            Walkdir(ref x) => x.depth(),
+            Walkdir(ref x, offset) => x.depth() + offset,
             Raw(ref x) => x.depth(),
         }
     }
@@ -255,14 +267,42 @@ impl DirEntryInner {
         use walkdir::DirEntryExt;
         match *self {
             Stdin => None,
-            Walkdir(ref x) => Some(x.ino()),
+            Walkdir(ref x, _) => Some(x.ino()),
             Raw(ref x) => Some(x.ino()),
         }
     }
 
     /// Returns true if and only if this entry points to a directory.
     fn is_dir(&self) -> bool {
-        self.file_type().map(|ft| ft.is_dir()).unwrap_or(false)
+        match self {
+            Self::Raw(entry) => entry.ty.is_dir(),
+            _ => self.file_type().is_some_and(|kind| kind.is_dir()),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum EntryType {
+    Std(FileType),
+    #[cfg(target_os = "linux")]
+    Linux(rustix::fs::FileType),
+}
+
+impl EntryType {
+    fn is_dir(self) -> bool {
+        match self {
+            Self::Std(kind) => kind.is_dir(),
+            #[cfg(target_os = "linux")]
+            Self::Linux(kind) => kind == rustix::fs::FileType::Directory,
+        }
+    }
+
+    fn is_symlink(self) -> bool {
+        match self {
+            Self::Std(kind) => kind.is_symlink(),
+            #[cfg(target_os = "linux")]
+            Self::Linux(kind) => kind == rustix::fs::FileType::Symlink,
+        }
     }
 }
 
@@ -274,7 +314,7 @@ struct DirEntryRaw {
     /// symbolic link).
     path: PathBuf,
     /// The file type. Necessary for recursive iteration, so store it.
-    ty: FileType,
+    ty: EntryType,
     /// Is set when this entry was created from a symbolic link and the user
     /// expects the iterator to follow symbolic links.
     follow_link: bool,
@@ -341,8 +381,12 @@ impl DirEntryRaw {
         })
     }
 
-    fn file_type(&self) -> FileType {
-        self.ty
+    fn file_type(&self) -> Option<FileType> {
+        match self.ty {
+            EntryType::Std(kind) => Some(kind),
+            #[cfg(target_os = "linux")]
+            EntryType::Linux(_) => self.metadata_internal().ok().map(|meta| meta.file_type()),
+        }
     }
 
     fn file_name(&self) -> &OsStr {
@@ -381,7 +425,7 @@ impl DirEntryRaw {
         })?;
         Ok(DirEntryRaw {
             path: ent.path(),
-            ty,
+            ty: EntryType::Std(ty),
             follow_link: false,
             depth,
             metadata: md,
@@ -398,7 +442,7 @@ impl DirEntryRaw {
 
         Ok(DirEntryRaw {
             path: ent.path(),
-            ty,
+            ty: EntryType::Std(ty),
             follow_link: false,
             depth,
             ino: ent.ino(),
@@ -429,7 +473,7 @@ impl DirEntryRaw {
             .map_err(|err| Error::Io(err).with_depth(depth).with_path(&pb))?;
         Ok(DirEntryRaw {
             path: pb,
-            ty: md.file_type(),
+            ty: EntryType::Std(md.file_type()),
             follow_link: link,
             depth,
             metadata: md,
@@ -448,7 +492,7 @@ impl DirEntryRaw {
             .map_err(|err| Error::Io(err).with_depth(depth).with_path(&pb))?;
         Ok(DirEntryRaw {
             path: pb,
-            ty: md.file_type(),
+            ty: EntryType::Std(md.file_type()),
             follow_link: link,
             depth,
             ino: md.ino(),
@@ -467,7 +511,7 @@ impl DirEntryRaw {
             .map_err(|err| Error::Io(err).with_depth(depth).with_path(path))?;
         Ok(DirEntryRaw {
             path: path.to_path_buf(),
-            ty: md.file_type(),
+            ty: EntryType::Std(md.file_type()),
             follow_link: false,
             depth,
             #[cfg(unix)]
@@ -542,6 +586,7 @@ impl DirEntryRaw {
 /// iterator.
 #[derive(Clone)]
 pub struct WalkBuilder {
+    preview_ignore_names: bool,
     paths: Vec<PathBuf>,
     ig_builder: IgnoreBuilder,
     max_depth: Option<usize>,
@@ -550,10 +595,12 @@ pub struct WalkBuilder {
     follow_links: bool,
     same_file_system: bool,
     sorter: Option<Sorter>,
-    preview_ignore_names: bool,
     threads: usize,
     skip: Option<Arc<Handle>>,
     filter: Option<Filter>,
+    stop: Option<Stop>,
+    keep_broken_links: bool,
+    streaming: bool,
     /// The directory that gitignores should be interpreted relative to.
     ///
     /// Usually this is the directory containing the gitignore file. But in
@@ -576,6 +623,8 @@ enum Sorter {
 
 #[derive(Clone)]
 struct Filter(Arc<dyn Fn(&DirEntry) -> bool + Send + Sync + 'static>);
+
+type Stop = Arc<dyn Fn() -> bool + Send + Sync + 'static>;
 
 impl std::fmt::Debug for WalkBuilder {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -624,10 +673,13 @@ impl WalkBuilder {
             follow_links: false,
             same_file_system: false,
             sorter: None,
-            preview_ignore_names: false,
             threads: 0,
             skip: None,
             filter: None,
+            stop: None,
+            preview_ignore_names: false,
+            keep_broken_links: false,
+            streaming: false,
             global_gitignores_relative_to: OnceLock::new(),
         }
     }
@@ -647,9 +699,15 @@ impl WalkBuilder {
         builder
     }
 
+    /// Preview complete serial listings before probing ignore files.
+    pub fn preview_directory_ignore_names(&mut self, yes: bool) -> &mut Self {
+        self.preview_ignore_names = yes;
+        self
+    }
+
     /// Resolve parent rules once for an externally enumerated root.
     pub fn directory_rules(&self, root: &Path) -> (DirectoryRules, Option<Error>) {
-        let (rules, error) = self.build_ignore(false).add_parents(root);
+        let (rules, error) = self.build_ignore().add_parents(root);
         (DirectoryRules(rules), error)
     }
 
@@ -670,6 +728,8 @@ impl WalkBuilder {
         let max_depth = self.max_depth;
         let min_depth = self.min_depth;
         let sorter = self.sorter.clone();
+        let ig_root = self.build_ignore();
+        let scoped = ig_root.has_any_ignore_rules();
         let its = self
             .paths
             .iter()
@@ -704,30 +764,27 @@ impl WalkBuilder {
                             }
                         }
                     }
-                    (p.to_path_buf(), Some(WalkEventIter::from(wd)))
+                    (p.to_path_buf(), Some(WalkEventIter::new(wd, scoped)))
                 }
             })
             .collect::<Vec<_>>()
             .into_iter();
-        let ig_root = self.build_ignore(self.paths.len() > 1);
-        let track_directory_rules = ig_root.needs_directory_rules();
         Walk {
+            descendants: descendant_limit.is_some(),
+            preview_ignore_entries: cfg!(unix) && self.preview_ignore_names && !follow_links
+                && self.sorter.is_none() && !log::log_enabled!(log::Level::Debug),
             its,
             it: None,
+            ignore_path: PathBuf::new(),
+            scoped,
             ig_root: ig_root.clone(),
             ig: ig_root.clone(),
-            matcher_depths: Vec::new(),
-            track_directory_rules,
-            preview_ignore_entries: cfg!(unix)
-                && self.preview_ignore_names
-                && track_directory_rules
-                && !follow_links
-                && self.sorter.is_none()
-                && !log::log_enabled!(log::Level::Debug),
             max_depth: self.max_depth,
             max_filesize: self.max_filesize,
             skip: self.skip.clone(),
             filter: self.filter.clone(),
+            stop: self.stop.clone(),
+            keep_broken_links: self.keep_broken_links,
         }
     }
 
@@ -761,7 +818,7 @@ impl WalkBuilder {
     /// Matchers built together share the builder's base ignore configuration
     /// and compiled parent matchers.
     pub fn build_matchers(&self) -> Vec<IncrementalIgnore> {
-        let ignore = self.build_ignore(true);
+        let ignore = self.build_ignore();
         let options = IncrementalIgnoreOptions {
             min_depth: self.min_depth,
             max_depth: self.max_depth,
@@ -781,17 +838,42 @@ impl WalkBuilder {
             .collect()
     }
 
+    /// Poll during traversal, including when an entry is later ignored.
+    /// The predicate may be called concurrently and must remain true once stopped.
+    pub fn stop_when(&mut self, stop: impl Fn() -> bool + Send + Sync + 'static) -> &mut Self {
+        self.stop = Some(Arc::new(stop));
+        self
+    }
+
+    /// Return dangling symlinks as symlink entries when following links.
+    pub fn keep_broken_links(&mut self, enabled: bool) -> &mut Self {
+        self.keep_broken_links = enabled;
+        self
+    }
+
+    /// Stream parallel entries from readdir and bound each worker's queued work.
+    /// When a queue grows, the worker descends inline up to the configured
+    /// depth limit. Streaming limits the traversal to at most 256 levels.
+    pub fn parallel_streaming(&mut self, streaming: bool) -> &mut Self {
+        self.streaming = streaming;
+        self
+    }
+
     /// Build a new `WalkParallel` iterator.
     ///
     /// Note that this *doesn't* return something that implements `Iterator`.
     /// Instead, the returned value must be run with a closure. e.g.,
     /// `builder.build_parallel().run(|| |path| { println!("{path:?}"); WalkState::Continue })`.
     pub fn build_parallel(&self) -> WalkParallel {
-        let ig_root = self.build_ignore(self.paths.len() > 1);
+        let ig_root = self.build_ignore();
         WalkParallel {
             paths: self.paths.clone().into_iter(),
             ig_root,
-            max_depth: self.max_depth,
+            max_depth: if self.streaming {
+                Some(self.max_depth.unwrap_or(256).min(256))
+            } else {
+                self.max_depth
+            },
             min_depth: self.min_depth,
             max_filesize: self.max_filesize,
             follow_links: self.follow_links,
@@ -799,6 +881,21 @@ impl WalkBuilder {
             threads: self.threads,
             skip: self.skip.clone(),
             filter: self.filter.clone(),
+            stop: self.stop.clone(),
+            keep_broken_links: self.keep_broken_links,
+            #[cfg(target_os = "linux")]
+            serial_frontier: None,
+            #[cfg(target_os = "linux")]
+            leaf_filter: None,
+            #[cfg(target_os = "linux")]
+            leaf_type_mask: u16::MAX,
+            #[cfg(target_os = "linux")]
+            skip_directory_output: false,
+            #[cfg(target_os = "linux")]
+            leaf_parts: false,
+            #[cfg(target_os = "linux")]
+            batch_workers: false,
+            streaming: self.streaming,
         }
     }
 
@@ -864,6 +961,7 @@ impl WalkBuilder {
     /// automatically using heuristics.
     pub fn threads(&mut self, n: usize) -> &mut WalkBuilder {
         self.threads = n;
+        self.ig_builder.pool_capacity(n);
         self
     }
 
@@ -1149,13 +1247,10 @@ impl WalkBuilder {
         self
     }
 
-    /// Reuse a small complete directory listing for serial ignore discovery.
-    ///
-    /// This is disabled by default to preserve time to first item for
-    /// consumers that may stop early.
-    pub fn preview_directory_ignore_names(&mut self, yes: bool) -> &mut WalkBuilder {
-        self.preview_ignore_names = yes;
-        self
+    /// Skip Git rules that cannot match outside an active repository.
+    /// Use when inactive Git rule diagnostics are not requested.
+    pub fn skip_inactive_git_rules(&mut self) {
+        self.ig_builder.skip_inactive_git_rules();
     }
 
     /// Set the current working directory used for matching global gitignores.
@@ -1208,11 +1303,10 @@ impl WalkBuilder {
     }
 
     /// Build the root ignore matcher shared by all consumers of this builder.
-    fn build_ignore(&self, cache_ancestors: bool) -> Ignore {
-        self.ig_builder.build_with_cwd(
-            self.get_or_set_current_dir().map(Path::to_path_buf),
-            cache_ancestors,
-        )
+    fn build_ignore(&self) -> Ignore {
+        self.get_or_set_current_dir()
+            .map(|cwd| self.ig_builder.build_with_cwd(Some(cwd.to_path_buf())))
+            .unwrap_or_else(|| self.ig_builder.build())
     }
 }
 
@@ -1223,17 +1317,20 @@ impl WalkBuilder {
 /// ignore files like `.gitignore` are respected. The precise matching rules
 /// and precedence is explained in the documentation for `WalkBuilder`.
 pub struct Walk {
+    descendants: bool,
+    preview_ignore_entries: bool,
     its: std::vec::IntoIter<(PathBuf, Option<WalkEventIter>)>,
     it: Option<WalkEventIter>,
+    ignore_path: PathBuf,
     ig_root: Ignore,
     ig: Ignore,
-    matcher_depths: Vec<usize>,
-    track_directory_rules: bool,
-    preview_ignore_entries: bool,
+    scoped: bool,
     max_depth: Option<usize>,
     max_filesize: Option<u64>,
     skip: Option<Arc<Handle>>,
     filter: Option<Filter>,
+    stop: Option<Stop>,
+    keep_broken_links: bool,
 }
 
 impl Walk {
@@ -1257,7 +1354,32 @@ impl Walk {
         WalkBuilder::from_iter(paths).build()
     }
 
-    fn skip_entry(&self, ent: &DirEntry) -> Result<bool, Error> {
+    #[cfg(target_os = "linux")]
+    fn from_frontier(path: &Path, ignore: Ignore, max_depth: Option<usize>) -> Self {
+        let scoped = ignore.has_any_ignore_rules();
+        let mut walkdir = WalkDir::new(path);
+        if let Some(limit) = max_depth {
+            walkdir = walkdir.max_depth(limit);
+        }
+        Self {
+            descendants: false,
+            preview_ignore_entries: false,
+            its: Vec::new().into_iter(),
+            it: Some(WalkEventIter::new(walkdir, scoped)),
+            ignore_path: PathBuf::new(),
+            ig_root: ignore.clone(),
+            ig: ignore,
+            scoped,
+            max_depth,
+            max_filesize: None,
+            skip: None,
+            filter: None,
+            stop: None,
+            keep_broken_links: false,
+        }
+    }
+
+    fn skip_entry(&mut self, ent: &DirEntry) -> Result<bool, Error> {
         if ent.depth() == 0 {
             return Ok(false);
         }
@@ -1270,7 +1392,7 @@ impl Walk {
         // when particular filesystem operations occurred. Users of this system
         // who ensured correct file-type filters were being used could still
         // get unnecessary file access resulting in large downloads.
-        if should_skip_entry(&self.ig, ent) {
+        if should_skip_entry(&self.ig, ent, &mut self.ignore_path) {
             return Ok(true);
         }
         if let Some(ref stdout) = self.skip {
@@ -1302,6 +1424,11 @@ impl Iterator for Walk {
     #[inline(always)]
     fn next(&mut self) -> Option<Result<DirEntry, Error>> {
         loop {
+            if self.stop.as_ref().is_some_and(|stop| stop()) {
+                self.it = None;
+                self.its = Vec::new().into_iter();
+                return None;
+            }
             let ev = match self.it.as_mut().and_then(|it| it.next()) {
                 Some(ev) => ev,
                 None => {
@@ -1312,19 +1439,14 @@ impl Iterator for Walk {
                         }
                         Some((path, Some(it))) => {
                             self.it = Some(it);
-                            debug_assert!(self.matcher_depths.is_empty());
-                            // A rule-free walk keeps its root matcher for
-                            // explicit ignores, overrides and file types.
-                            if self.track_directory_rules && self.ig_root.is_root() {
-                                if path.is_dir() {
-                                    let (ig, err) = self.ig_root.add_parents(path);
-                                    self.ig = ig;
-                                    if let Some(err) = err {
-                                        return Some(Err(err));
-                                    }
-                                } else {
-                                    self.ig = self.ig_root.clone();
+                            if self.scoped && !self.descendants && path.is_dir() {
+                                let (ig, err) = self.ig_root.add_parents(path);
+                                self.ig = ig;
+                                if let Some(err) = err {
+                                    return Some(Err(err));
                                 }
+                            } else {
+                                self.ig = self.ig_root.clone();
                             }
                         }
                     }
@@ -1342,18 +1464,28 @@ impl Iterator for Walk {
                         });
                         if let Some(link) = link {
                             let link = DirEntry::new_raw(link, None);
-                            if link.path_is_symlink()
-                                && should_skip_entry(&self.ig, &link)
-                            {
-                                continue;
+                            if link.path_is_symlink() {
+                                if should_skip_entry(&self.ig, &link, &mut self.ignore_path) {
+                                    continue;
+                                }
+                                if self.keep_broken_links
+                                    && err.io_error().is_some_and(|cause| {
+                                        cause.kind() == std::io::ErrorKind::NotFound
+                                    })
+                                {
+                                    match self.skip_entry(&link) {
+                                        Ok(false) => return Some(Ok(link)),
+                                        Ok(true) => continue,
+                                        Err(err) => return Some(Err(err)),
+                                    }
+                                }
                             }
                         }
                     }
                     return Some(Err(Error::from_walkdir(err)));
                 }
-                Ok(WalkEvent::Exit(depth)) => {
-                    if self.matcher_depths.last() == Some(&depth) {
-                        self.matcher_depths.pop();
+                Ok(WalkEvent::Exit) => {
+                    if self.scoped {
                         self.ig = self.ig.parent().unwrap();
                     }
                 }
@@ -1365,43 +1497,39 @@ impl Iterator for Walk {
                     };
                     if should_skip {
                         self.it.as_mut().unwrap().it.skip_current_dir();
+                        // Still need to push this on the stack because
+                        // we'll get a WalkEvent::Exit event for this dir.
+                        // Its ignore files cannot apply to any visited entry.
+                        if self.scoped {
+                            let (igtmp, _) = self.ig.add_child_with_entries(ent.path(), &[]);
+                            self.ig = igtmp;
+                        }
                         continue;
                     }
-                    if !self.track_directory_rules {
-                        return Some(Ok(ent));
-                    }
-                    let preview = if self.preview_ignore_entries && self.max_depth != Some(ent.depth()) {
-                        self.it.as_mut().and_then(|walker| {
-                            walker.it.preview_directory_entries(ent.depth(), 64)
-                        })
-                    } else {
-                        None
-                    };
-                    let (igtmp, err) = if self.max_depth == Some(ent.depth()) {
-                        self.ig.add_child_with_entries(ent.path(), &[], false)
-                    } else if let Some(entries) = preview.filter(|list| {
-                        list.iter().all(Result::is_ok) && self.ig.can_use_entry_names(
-                            list.iter().filter_map(|entry| entry.as_ref().ok().map(walkdir::DirEntry::file_name)),
-                        )
-                    }) {
-                        // Reuse the directory stream. An incomplete or failed
-                        // listing cannot establish absence, so keep probing in
-                        // that case (including unreadable directories).
-                        self.ig.add_child_with_entry_names(
-                            ent.path(),
-                            entries.iter().filter_map(|entry| entry.as_ref().ok().map(walkdir::DirEntry::file_name)),
-                            // Retain the first matcher for lexical rewriting,
-                            // including walks that suppress depth zero.
-                            !self.matcher_depths.is_empty(),
-                        )
-                    } else {
-                        self.ig.add_child(ent.path())
-                    };
-                    if !self.ig.same_directory(&igtmp) {
-                        self.matcher_depths.push(ent.depth());
+                    if self.scoped {
+                        let preview = if self.preview_ignore_entries && self.max_depth != Some(ent.depth()) {
+                            self.it.as_mut().and_then(|walker| {
+                                walker.it.preview_directory_entries(ent.depth(), 64)
+                            })
+                        } else {
+                            None
+                        };
+                        let (igtmp, err) = if self.max_depth == Some(ent.depth()) {
+                            self.ig.add_child_with_entries(ent.path(), &[])
+                        } else if let Some(entries) = preview.filter(|list| {
+                            list.iter().all(Result::is_ok) && self.ig.can_use_entry_names(
+                                list.iter().flatten().map(walkdir::DirEntry::file_name),
+                            )
+                        }) {
+                            self.ig.add_child_with_entry_names(
+                                ent.path(), entries.iter().flatten().map(walkdir::DirEntry::file_name), false,
+                            )
+                        } else {
+                            self.ig.add_child(ent.path())
+                        };
                         self.ig = igtmp;
+                        ent.err = err;
                     }
-                    ent.err = err;
                     return Some(Ok(ent));
                 }
                 Ok(WalkEvent::File(ent)) => {
@@ -1427,6 +1555,7 @@ impl std::iter::FusedIterator for Walk {}
 /// one of three types: directory, file or "exit." An "exit" event means that
 /// the entire contents of a directory have been enumerated.
 struct WalkEventIter {
+    scoped: bool,
     depth: usize,
     it: walkdir::IntoIter,
     next: Option<Result<walkdir::DirEntry, walkdir::Error>>,
@@ -1436,12 +1565,12 @@ struct WalkEventIter {
 enum WalkEvent {
     Dir(walkdir::DirEntry),
     File(walkdir::DirEntry),
-    Exit(usize),
+    Exit,
 }
 
-impl From<WalkDir> for WalkEventIter {
-    fn from(it: WalkDir) -> WalkEventIter {
-        WalkEventIter { depth: 0, it: it.into_iter(), next: None }
+impl WalkEventIter {
+    fn new(it: WalkDir, scoped: bool) -> WalkEventIter {
+        WalkEventIter { scoped, depth: 0, it: it.into_iter(), next: None }
     }
 }
 
@@ -1450,6 +1579,11 @@ impl Iterator for WalkEventIter {
 
     #[inline(always)]
     fn next(&mut self) -> Option<walkdir::Result<WalkEvent>> {
+        if !self.scoped {
+            return self.it.next().map(|result| result.map(|entry| {
+                if walkdir_is_dir(&entry) { WalkEvent::Dir(entry) } else { WalkEvent::File(entry) }
+            }));
+        }
         let dent = self.next.take().or_else(|| self.it.next());
         let depth = match dent {
             None => 0,
@@ -1459,7 +1593,7 @@ impl Iterator for WalkEventIter {
         if depth < self.depth {
             self.depth -= 1;
             self.next = dent;
-            return Some(Ok(WalkEvent::Exit(self.depth)));
+            return Some(Ok(WalkEvent::Exit));
         }
         self.depth = depth;
         match dent {
@@ -1528,10 +1662,6 @@ impl<'a, 's, P: ParallelVisitorBuilder<'s>> ParallelVisitorBuilder<'s>
 /// [`ParallelVisitorBuilder::build`]. Teardown when traversal finishes can be
 /// implemented by implementing the `Drop` trait on your traversal type.
 pub trait ParallelVisitor: Send {
-    /// Receives files and directories for the current thread. This is called
-    /// once for every directory entry visited by traversal.
-    fn visit(&mut self, entry: Result<DirEntry, Error>) -> WalkState;
-
     /// Opt into a bounded preview when the root has no directory rules.
     fn preview_streaming_root(&self) -> bool { false }
 
@@ -1543,6 +1673,54 @@ pub trait ParallelVisitor: Send {
     /// None keeps the ordinary visit, including its ignore-file diagnostics.
     fn visit_boundary(&mut self, _path: &Path, _parents: DirectoryRules) -> Option<WalkState> {
         None
+    }
+    /// Receives files and directories for the current thread. This is called
+    /// once for every directory entry visited by traversal.
+    fn visit(&mut self, entry: Result<DirEntry, Error>) -> WalkState;
+
+    /// Receive a streaming leaf and release its path storage for the next
+    /// record when the caller can process it without retaining the entry.
+    fn visit_reusable_leaf(&mut self, entry: DirEntry) -> (WalkState, Option<PathBuf>) {
+        (self.visit(Ok(entry)), None)
+    }
+
+    /// Streaming visitors may return the directory path after processing
+    /// the entry. Visitors retaining ownership use the normal callback.
+    #[cfg(target_os = "linux")]
+    fn visit_linux_directory(&mut self, entry: DirEntry) -> (WalkState, Option<PathBuf>) {
+        (self.visit(Ok(entry)), None)
+    }
+
+    /// Process a directory by reference. Returning None requests the
+    /// ordinary owned callback instead, with no prior visitor effects.
+    #[cfg(target_os = "linux")]
+    fn visit_borrowed_linux_directory(&mut self, _entry: &DirEntry) -> Option<WalkState> {
+        None
+    }
+
+    /// Receive a known leaf after the walker has applied its path policy.
+    /// Returning `None` requests the normal visitor with a complete path.
+    #[cfg(target_os = "linux")]
+    fn visit_linux_leaf_parts(
+        &mut self,
+        _directory_prefix: &[u8],
+        _basename: &std::ffi::CStr,
+        _kind: rustix::fs::FileType,
+        _depth: usize,
+        _parent: rustix::fd::BorrowedFd<'_>,
+    ) -> Option<WalkState> {
+        None
+    }
+
+    /// Receive a Linux leaf with its open parent and native basename.
+    #[cfg(target_os = "linux")]
+    fn visit_linux_leaf(
+        &mut self,
+        entry: DirEntry,
+        _parent: rustix::fd::BorrowedFd<'_>,
+        _name: &std::ffi::CStr,
+    ) -> (WalkState, Option<PathBuf>) {
+        self.visit_reusable_leaf(entry)
     }
 }
 
@@ -1591,9 +1769,92 @@ pub struct WalkParallel {
     threads: usize,
     skip: Option<Arc<Handle>>,
     filter: Option<Filter>,
+    stop: Option<Stop>,
+    keep_broken_links: bool,
+    #[cfg(target_os = "linux")]
+    serial_frontier: Option<Option<usize>>,
+    #[cfg(target_os = "linux")]
+    leaf_filter: Option<LinuxLeafFilter>,
+    #[cfg(target_os = "linux")]
+    leaf_type_mask: u16,
+    #[cfg(target_os = "linux")]
+    skip_directory_output: bool,
+    #[cfg(target_os = "linux")]
+    leaf_parts: bool,
+    #[cfg(target_os = "linux")]
+    batch_workers: bool,
+    streaming: bool,
+}
+
+#[cfg(target_os = "linux")]
+type LinuxLeafFilter = Arc<dyn Fn(&OsStr, rustix::fs::FileType) -> bool + Send + Sync>;
+
+#[cfg(target_os = "linux")]
+#[inline]
+fn linux_leaf_type_bit(kind: rustix::fs::FileType) -> u16 {
+    // Linux stores the file type in bits 12 through 15 of the inode mode.
+    1 << (kind.as_raw_mode() >> 12)
 }
 
 impl WalkParallel {
+    /// Use the streaming walker for a plain serial search, falling back to the
+    /// lazy serial walker before the streaming depth limit would omit entries.
+    #[cfg(target_os = "linux")]
+    pub fn linux_serial_frontier(&mut self, max_depth: Option<usize>) {
+        // Followed links and mount boundaries depend on traversal state that
+        // cannot be reconstructed from a single directory at the frontier.
+        if self.threads == 1 && self.streaming && !self.follow_links && !self.same_file_system
+            && self.max_filesize.is_none() && self.skip.is_none() && self.filter.is_none()
+            && self.stop.is_none()
+        {
+            self.serial_frontier = Some(max_depth);
+        }
+    }
+
+    /// Reject known Linux leaves before constructing an owned path. Directories,
+    /// links being followed, and entries of unknown type always reach normal
+    /// traversal and its diagnostics.
+    #[cfg(target_os = "linux")]
+    pub fn filter_linux_leaves(
+        &mut self,
+        filter: impl Fn(&OsStr, rustix::fs::FileType) -> bool + Send + Sync + 'static,
+    ) {
+        self.leaf_filter = Some(Arc::new(filter));
+    }
+
+    /// Keep known Linux leaves whose type is in the provided set.
+    /// Directories, followed links, and unknown entries use normal traversal.
+    #[cfg(target_os = "linux")]
+    pub fn filter_linux_leaf_types(
+        &mut self,
+        types: impl IntoIterator<Item = rustix::fs::FileType>,
+    ) {
+        self.leaf_type_mask = types
+            .into_iter()
+            .map(linux_leaf_type_bit)
+            .fold(0, |mask, bit| mask | bit);
+    }
+
+    /// A terminal consumer that cannot emit directories may opt out of
+    /// directory callbacks. Traversal, rule loading and errors are unchanged.
+    #[cfg(target_os = "linux")]
+    pub fn linux_skip_directory_output(&mut self) {
+        self.skip_directory_output = true;
+    }
+
+    /// Allow a leaf visitor to consume the directory prefix and name as slices.
+    #[cfg(target_os = "linux")]
+    pub fn linux_leaf_parts(&mut self) {
+        self.leaf_parts = true;
+    }
+
+    /// Defer peers for streaming consumers that can process small branches
+    /// entirely on the caller. Other visitors retain immediate branching.
+    #[cfg(target_os = "linux")]
+    pub fn linux_batch_workers(&mut self) {
+        self.batch_workers = true;
+    }
+
     /// Execute the parallel recursive directory iterator. `mkf` is called
     /// for each thread used for iteration. The function produced by `mkf`
     /// is then in turn called for each visited file path.
@@ -1604,12 +1865,15 @@ impl WalkParallel {
         self.visit(&mut FnBuilder { builder: mkf })
     }
 
-    /// Run one of the configured traversal workers on the caller's thread.
+    /// Run one worker on the caller as this scheduler already does.
+    pub fn visit_with_caller(self, builder: &mut dyn ParallelVisitorBuilder<'_>) {
+        self.visit(builder);
+    }
+
+    /// Run one worker on the caller using a closure builder.
     pub fn run_with_caller<'s, F>(self, mkf: F)
-    where
-        F: FnMut() -> FnVisitor<'s>,
-    {
-        self.visit_workers(&mut FnBuilder { builder: mkf }, true)
+    where F: FnMut() -> FnVisitor<'s> {
+        self.run(mkf);
     }
 
     /// Execute the parallel recursive directory iterator using a custom
@@ -1629,20 +1893,7 @@ impl WalkParallel {
     /// visitor runs on only one thread, this build-up can be done without
     /// synchronization. Then, once traversal is complete, all of the results
     /// can be merged together into a single data structure.
-    pub fn visit(self, builder: &mut dyn ParallelVisitorBuilder<'_>) {
-        self.visit_workers(builder, false);
-    }
-
-    /// Like visit, with one visitor running on the calling thread.
-    pub fn visit_with_caller(self, builder: &mut dyn ParallelVisitorBuilder<'_>) {
-        self.visit_workers(builder, true);
-    }
-
-    fn visit_workers(
-        mut self,
-        builder: &mut dyn ParallelVisitorBuilder<'_>,
-        caller_participates: bool,
-    ) {
+    pub fn visit(mut self, builder: &mut dyn ParallelVisitorBuilder<'_>) {
         let threads = self.threads();
         let mut stack = vec![];
         {
@@ -1670,7 +1921,7 @@ impl WalkParallel {
                             }
                         }
                     };
-                    match DirEntryRaw::from_path(0, path, false) {
+                    match DirEntryRaw::from_path(0, path, self.streaming) {
                         Ok(dent) => {
                             (DirEntry::new_raw(dent, None), root_device)
                         }
@@ -1683,8 +1934,8 @@ impl WalkParallel {
                     }
                 };
                 stack.push(Work {
-                    ignore: dent.is_dir().then(|| self.ig_root.clone()),
                     dent,
+                    ignore: self.ig_root.clone(),
                     root_device,
                 });
             }
@@ -1693,58 +1944,93 @@ impl WalkParallel {
                 return;
             }
         }
-        // Create the workers and then wait for them to finish.
-        let wake = Arc::new(WorkerWake::new(threads));
-        let stacks = Stack::new_for_each_thread(threads, stack);
-        // Collect all of the workers first. In the case that
-        // `builder.build()` panics, we want that to happen and
-        // propagate before we actually start to run any of the
-        // workers.
-        let workers: Vec<_> = stacks
-            .into_iter()
-            .map(|stack| Worker {
-                visitor: builder.build(),
-                stack,
-                scratch: Vec::new(),
-                wake: wake.clone(),
-                max_depth: self.max_depth,
-                min_depth: self.min_depth,
-                max_filesize: self.max_filesize,
-                follow_links: self.follow_links,
-                skip: self.skip.clone(),
-                filter: self.filter.clone(),
-            })
-            .collect();
-        let mut workers = workers.into_iter();
-        let caller = caller_participates.then(|| {
-            // Stack zero owns the initial root. Start it on the first
-            // spawned worker so parent rules and directory enumeration
-            // can overlap creation of the remaining workers. A one-worker
-            // walk still executes entirely on the caller.
-            workers.next_back().expect("traversal has at least one worker")
-        });
-        std::thread::scope(|scope| {
-            let mut handles = Vec::with_capacity(workers.len());
-            for worker in workers {
-                match std::thread::Builder::new()
-                    .spawn_scoped(scope, move || worker.run())
-                {
-                    Ok(handle) => handles.push(handle),
-                    Err(error) => {
-                        // The idle count includes the missing worker. Wake
-                        // every peer before the scope starts joining.
-                        let _idle = wake.lock();
-                        wake.stop();
-                        panic!("failed to spawn traversal worker: {error}");
+        let mut make_worker = |stack, wake: Arc<WorkerWake>, notify_batch| Worker {
+            #[cfg(target_os = "linux")]
+            linux_buffers: LinuxDirectoryBuffers {
+                large_page: self.leaf_parts,
+                ..Default::default()
+            },
+            #[cfg(target_os = "linux")]
+            directory_paths: Vec::new(),
+            ignore_path: PathBuf::new(),
+            visitor: builder.build(),
+            stack,
+            wake,
+            pending_notifications: 0,
+            initial_notifications: 0,
+            notify_batch,
+            max_depth: self.max_depth,
+            min_depth: self.min_depth,
+            max_filesize: self.max_filesize,
+            follow_links: self.follow_links,
+            skip: self.skip.clone(),
+            filter: self.filter.clone(),
+            stop: self.stop.clone(),
+            keep_broken_links: self.keep_broken_links,
+            #[cfg(target_os = "linux")]
+            serial_frontier: self.serial_frontier,
+            #[cfg(target_os = "linux")]
+            leaf_filter: self.leaf_filter.clone(),
+            #[cfg(target_os = "linux")]
+            leaf_type_mask: self.leaf_type_mask,
+            #[cfg(target_os = "linux")]
+            skip_directory_output: self.skip_directory_output,
+            #[cfg(target_os = "linux")]
+            leaf_parts: self.leaf_parts,
+            streaming: self.streaming,
+        };
+        if threads == 1 {
+            stack.reverse();
+            let current = make_worker(WorkerStack::Serial(stack), Arc::new(WorkerWake::new(1)), 1);
+            current.run();
+            return;
+        }
+        #[cfg(target_os = "linux")]
+        let notify_batch = if self.streaming && self.leaf_parts { 32 } else { 1 };
+        #[cfg(not(target_os = "linux"))]
+        let notify_batch = 1;
+        #[cfg(target_os = "linux")]
+        if self.streaming && self.leaf_parts && stack.len() == 1 {
+            let caller = make_worker(WorkerStack::Serial(stack), Arc::new(WorkerWake::new(1)), 1);
+            std::thread::scope(|scope| {
+                caller.bootstrap(if self.batch_workers { Some(threads) } else { None }, &mut |caller| {
+                    let WorkerStack::Serial(pending) =
+                        std::mem::replace(&mut caller.stack, WorkerStack::Serial(Vec::new()))
+                    else {
+                        unreachable!("bootstrap uses a serial stack");
+                    };
+                    let wake = Arc::new(WorkerWake::new(threads));
+                    let mut stacks = Stack::new_for_each_thread(threads, pending);
+                    caller.stack = WorkerStack::Parallel(stacks.swap_remove(0));
+                    caller.wake = wake.clone();
+                    caller.notify_batch = notify_batch;
+                    caller.initial_notifications = 8;
+                    let workers = stacks
+                        .into_iter()
+                        .map(|stack| {
+                            make_worker(WorkerStack::Parallel(stack), wake.clone(), notify_batch)
+                        })
+                        .collect::<Vec<_>>();
+                    for worker in workers {
+                        worker.spawn(scope);
                     }
-                }
+                });
+            });
+            return;
+        }
+        let wake = Arc::new(WorkerWake::new(threads));
+        // Prepare every visitor before starting threads. A panic in the
+        // builder must not strand workers waiting for peers.
+        let mut workers = Stack::new_for_each_thread(threads, stack)
+            .into_iter()
+            .map(|stack| make_worker(WorkerStack::Parallel(stack), wake.clone(), notify_batch))
+            .collect::<Vec<_>>();
+        let current = workers.pop().unwrap();
+        std::thread::scope(|scope| {
+            for worker in workers {
+                worker.spawn(scope);
             }
-            if let Some(caller) = caller {
-                caller.run();
-            }
-            for handle in handles {
-                handle.join().unwrap();
-            }
+            current.run();
         });
     }
 
@@ -1766,16 +2052,17 @@ impl WalkParallel {
 struct Work {
     /// The directory entry.
     dent: DirEntry,
-    /// Only a directory needs to keep an inherited matcher.
-    ignore: Option<Ignore>,
+    /// Any ignore matchers that have been built for this directory's parents.
+    ignore: Ignore,
     /// The root device number. When present, only files with the same device
     /// number should be considered.
     root_device: Option<u64>,
 }
 
-enum DirectoryEntries {
-    Streaming { directory: PathBuf, entries: fs::ReadDir },
-    Buffered(Vec<Result<DirEntryRaw, Error>>),
+#[derive(Default)]
+struct ReadDirResult {
+    entries: Vec<fs::DirEntry>,
+    errors: Vec<Error>,
 }
 
 impl Work {
@@ -1786,28 +2073,83 @@ impl Work {
 
     /// Returns true if and only if this work item is a symlink.
     fn is_symlink(&self) -> bool {
-        self.dent.file_type().map_or(false, |ft| ft.is_symlink())
+        match &self.dent.dent {
+            DirEntryInner::Raw(entry) => entry.ty.is_symlink(),
+            _ => self.dent.file_type().is_some_and(|kind| kind.is_symlink()),
+        }
     }
 
     /// Adds ignore rules for parent directories.
     ///
     /// Note that this only applies to entries at depth 0. On all other
     /// entries, this is a no-op.
-    fn add_parents(&self, ignore: &mut Ignore) -> Option<Error> {
+    fn add_parents(&mut self) -> Option<Error> {
         if self.dent.depth() > 0 {
             return None;
         }
         // At depth 0, the path of this entry is a root path, so we can
         // use it directly to add parent ignore rules.
-        let (ig, err) = ignore.add_parents(self.dent.path());
-        *ignore = ig;
+        let (ig, err) = self.ignore.add_parents(self.dent.path());
+        self.ignore = ig;
         err
     }
 
     /// Adds ignore rules for this directory without reading its contents.
-    fn add_ignore(&mut self, ignore: &mut Ignore) {
-        let (ig, err) = ignore.add_child(self.dent.path());
-        *ignore = ig;
+    fn add_streaming_ignore(&mut self, follow_links: bool) {
+        let (ig, err) = if follow_links {
+            // The loop detector needs all ancestors even when rules are disabled.
+            self.ignore.add_child(self.dent.path())
+        } else if self.ignore.has_any_ignore_rules() {
+            self.ignore.add_child_with_possible_reuse(self.dent.path())
+        } else {
+            return;
+        };
+        self.ignore = ig;
+        self.dent.err = err;
+    }
+
+    #[cfg(target_os = "linux")]
+    fn open_listing(&self, origin: Option<LinuxEntryOrigin<'_>>)
+        -> rustix::io::Result<rustix::fd::OwnedFd>
+    {
+        use rustix::fs::{Mode, OFlags, open, openat};
+        let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC;
+        if let Some(origin) = origin {
+            openat(origin.parent, origin.basename, flags | OFlags::NOFOLLOW, Mode::empty())
+        } else {
+            open(self.dent.path(), flags, Mode::empty())
+        }
+    }
+
+    // Before delivering any records, lend the listing's descriptor slot
+    // to the ignore loader. Never apply the resulting rules to a replacement.
+    #[cfg(target_os = "linux")]
+    #[cold]
+    #[inline(never)]
+    fn retry_listing(
+        &mut self,
+        fd: rustix::fd::OwnedFd,
+        origin: Option<LinuxEntryOrigin<'_>>,
+        follow_links: bool,
+    ) -> Result<rustix::fd::OwnedFd, Error> {
+        use rustix::fs::fstat;
+        let before = fstat(&fd).map_err(|err| Error::Io(err.into()))?;
+        drop(fd);
+        self.add_streaming_ignore(follow_links);
+        if self.dent.err.as_ref().is_some_and(Error::descriptor_exhausted) {
+            return Err(self.dent.err.take().unwrap());
+        }
+        let fd = self.open_listing(origin).map_err(|err| Error::Io(err.into()))?;
+        let after = fstat(&fd).map_err(|err| Error::Io(err.into()))?;
+        if (before.st_dev, before.st_ino) != (after.st_dev, after.st_ino) {
+            return Err(Error::Io(rustix::io::Errno::STALE.into()));
+        }
+        Ok(fd)
+    }
+
+    fn add_ignore(&mut self) {
+        let (ig, err) = self.ignore.add_child(self.dent.path());
+        self.ignore = ig;
         self.dent.err = err;
     }
 
@@ -1818,12 +2160,7 @@ impl Work {
     /// an error is returned. If there was a problem reading the ignore
     /// rules for this directory, then the error is attached to this
     /// work item's directory entry.
-    fn read_dir(
-        &mut self,
-        ignore: &mut Ignore,
-        errors: &mut Vec<Error>,
-        scratch: &mut Vec<Result<DirEntryRaw, Error>>,
-    ) -> Result<DirectoryEntries, Error> {
+    fn read_dir(&mut self) -> Result<ReadDirResult, Error> {
         let readdir = match fs::read_dir(self.dent.path()) {
             Ok(readdir) => readdir,
             Err(err) => {
@@ -1833,47 +2170,24 @@ impl Work {
                 return Err(err);
             }
         };
-        if !ignore.needs_directory_rules() {
-            return Ok(DirectoryEntries::Streaming {
-                directory: self.dent.path().to_path_buf(),
-                entries: readdir,
-            });
-        }
-
-        // Use prepared entry paths for rule discovery and traversal.
-        let mut entries = std::mem::take(scratch);
-        debug_assert!(entries.is_empty());
-        let mut unreadable_names = Vec::new();
-        let depth = self.dent.depth() + 1;
+        // Actually descend into the directory and read its contents
+        let mut result = ReadDirResult::default();
         for entry in readdir {
             match entry {
-                Ok(entry) => {
-                    let result = DirEntryRaw::from_entry(depth, &entry);
-                    if result.is_err() {
-                        // The name can identify a rule file even if reading
-                        // this entry's type fails.
-                        unreadable_names.push(entry.file_name());
-                    }
-                    entries.push(result);
-                }
-                Err(err) => errors.push(
+                Ok(entry) => result.entries.push(entry),
+                Err(err) => result.errors.push(
                     Error::from(err)
                         .with_path(self.dent.path())
                         .with_depth(self.dent.depth() + 1),
                 ),
             }
         }
-        let names = entries
-            .iter()
-            .filter_map(|entry| entry.as_ref().ok().map(DirEntryRaw::file_name))
-            .chain(unreadable_names.iter().map(|name| name.as_os_str()));
-        let can_reuse = self.dent.depth() != 0 && errors.is_empty();
-        let (ig, err) = ignore.add_child_with_entry_names(
-            self.dent.path(), names, can_reuse,
-        );
-        *ignore = ig;
+        let (ig, err) = self
+            .ignore
+            .add_child_with_entries(self.dent.path(), &result.entries);
+        self.ignore = ig;
         self.dent.err = err;
-        Ok(DirectoryEntries::Buffered(entries))
+        Ok(result)
     }
 }
 
@@ -1934,67 +2248,103 @@ impl Stack {
 
     /// Steal a message from another queue.
     fn steal(&self) -> Option<Work> {
-        loop {
-            match self.try_steal() {
-                StealerResult::Success(work) => return Some(work),
-                StealerResult::Retry => {}
-                StealerResult::Empty => return None,
-            }
-        }
-    }
-
-    fn try_steal(&self) -> StealerResult<Work> {
         // For fairness, try to steal from index + 1, index + 2, ... len - 1,
         // then wrap around to 0, 1, ... index - 1.
         let (left, right) = self.stealers.split_at(self.index);
         // Don't steal from ourselves
         let right = &right[1..];
 
-        let mut retry = false;
-        for stealer in right.iter().chain(left.iter()) {
-            match stealer.steal_batch_and_pop(&self.deque) {
-                found @ StealerResult::Success(_) => return found,
-                StealerResult::Retry => retry = true,
-                StealerResult::Empty => {}
+        loop {
+            let mut retry = false;
+            for stealer in right.iter().chain(left.iter()) {
+                match stealer.steal_batch_and_pop(&self.deque) {
+                    StealerResult::Success(work) => return Some(work),
+                    StealerResult::Retry => retry = true,
+                    StealerResult::Empty => {}
+                }
+            }
+            if !retry {
+                return None;
             }
         }
-        if retry { StealerResult::Retry } else { StealerResult::Empty }
     }
 }
 
-/// Idle registration, parking and shutdown share a lock. Publishing work
-/// synchronizes with idle registration through the waiter count.
+/// Serial traversal keeps pending work in the same vector used for roots.
+enum WorkerStack {
+    Serial(Vec<Work>),
+    Parallel(Stack),
+}
+
+impl WorkerStack {
+    fn len(&self) -> usize {
+        match self {
+            Self::Serial(stack) => stack.len(),
+            Self::Parallel(stack) => stack.deque.len(),
+        }
+    }
+
+    fn push(&mut self, work: Work) {
+        match self {
+            Self::Serial(stack) => stack.push(work),
+            Self::Parallel(stack) => stack.push(work),
+        }
+    }
+
+    fn pop_local(&mut self) -> Option<Work> {
+        match self {
+            Self::Serial(stack) => stack.pop(),
+            Self::Parallel(stack) => stack.deque.pop(),
+        }
+    }
+
+    fn pop_or_steal(&mut self) -> Option<Work> {
+        match self {
+            Self::Serial(stack) => stack.pop(),
+            Self::Parallel(stack) => stack.pop(),
+        }
+    }
+}
+
+// Every streaming record observes cancellation. Keep this read-mostly
+// flag out of the cache line modified by queue publication and parking.
+// The aligned wrapper also reserves its trailing padding within the Arc.
+#[cfg_attr(all(target_os = "linux", target_arch = "x86_64"), repr(align(64)))]
+struct StopFlag(AtomicBool);
+
+/// Batch stealing and the transition to idle share a lock. A producer
+/// only takes it to wake an idle worker.
 struct WorkerWake {
-    idle: Mutex<()>,
-    waiters: AtomicUsize,
+    idle_lock: Mutex<()>,
+    idle_count: AtomicUsize,
     available: Condvar,
     threads: usize,
-    stopped: AtomicBool,
+    stopped: StopFlag,
 }
 
 impl WorkerWake {
     fn new(threads: usize) -> WorkerWake {
         WorkerWake {
-            idle: Mutex::new(()),
-            waiters: AtomicUsize::new(0),
+            idle_lock: Mutex::new(()),
+            idle_count: AtomicUsize::new(0),
             available: Condvar::new(),
             threads,
-            stopped: AtomicBool::new(false),
+            stopped: StopFlag(AtomicBool::new(false)),
         }
     }
 
     fn lock(&self) -> MutexGuard<'_, ()> {
-        self.idle.lock().unwrap_or_else(PoisonError::into_inner)
+        self.idle_lock.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     // Caller holds the idle lock.
     fn stop(&self) {
-        self.stopped.store(true, AtomicOrdering::Release);
+        self.stopped.0.store(true, AtomicOrdering::Release);
         self.available.notify_all();
     }
 
     fn is_stopped(&self) -> bool {
-        self.stopped.load(AtomicOrdering::Acquire)
+        self.stopped.0.load(AtomicOrdering::Acquire)
     }
 }
 
@@ -2002,7 +2352,26 @@ impl WorkerWake {
 /// ignore matchers, producing new work and invoking the caller's callback.
 ///
 /// Note that a worker is *both* a producer and a consumer.
+#[cfg(target_os = "linux")]
+#[derive(Default)]
+struct LinuxDirectoryBuffers {
+    large_page: bool,
+    page: Vec<u8>,
+    names: Vec<u8>,
+    prefix: Vec<(std::ops::Range<usize>, rustix::fs::FileType, u64)>,
+    leaf_path: PathBuf,
+    directory_prefix: Vec<u8>,
+}
+
+/// A worker is responsible for descending into directories, updating the
+/// ignore matchers, producing new work and invoking the caller's callback.
+/// Note that a worker is *both* a producer and a consumer.
 struct Worker<'s> {
+    ignore_path: PathBuf,
+    #[cfg(target_os = "linux")]
+    linux_buffers: LinuxDirectoryBuffers,
+    #[cfg(target_os = "linux")]
+    directory_paths: Vec<PathBuf>,
     /// The caller's callback.
     visitor: Box<dyn ParallelVisitor + 's>,
     /// A work-stealing stack of work to do.
@@ -2011,11 +2380,15 @@ struct Worker<'s> {
     /// directories in depth first order. This can substantially reduce peak
     /// memory usage by keeping both the number of file paths and gitignore
     /// matchers in memory lower.
-    stack: Stack,
-    /// Empty, worker-local storage for ignore rule discovery.
-    scratch: Vec<Result<DirEntryRaw, Error>>,
+    stack: WorkerStack,
     /// Coordinates sleeping workers and traversal completion.
     wake: Arc<WorkerWake>,
+    /// Number of submissions since the last wakeup.
+    pending_notifications: usize,
+    /// Start distributing a new directory's work before collecting a larger batch.
+    initial_notifications: usize,
+    /// Notify a peer after this many submissions, or at the end of a directory.
+    notify_batch: usize,
     /// The maximum depth of directories to descend. A value of `0` means no
     /// descension at all.
     max_depth: Option<usize>,
@@ -2033,22 +2406,170 @@ struct Worker<'s> {
     /// A predicate applied to dir entries. If true, the entry and all
     /// children will be skipped.
     filter: Option<Filter>,
+    stop: Option<Stop>,
+    keep_broken_links: bool,
+    #[cfg(target_os = "linux")]
+    serial_frontier: Option<Option<usize>>,
+    #[cfg(target_os = "linux")]
+    leaf_filter: Option<LinuxLeafFilter>,
+    #[cfg(target_os = "linux")]
+    leaf_type_mask: u16,
+    #[cfg(target_os = "linux")]
+    skip_directory_output: bool,
+    #[cfg(target_os = "linux")]
+    leaf_parts: bool,
+    streaming: bool,
+}
+
+/// The parent page keeps this descriptor open during an inline descent.
+#[cfg(target_os = "linux")]
+#[derive(Clone, Copy)]
+struct LinuxEntryOrigin<'a> {
+    parent: rustix::fd::BorrowedFd<'a>,
+    basename: &'a std::ffi::CStr,
+}
+
+struct ReusableLeaf<'a> {
+    path: &'a mut PathBuf,
+    #[cfg(target_os = "linux")]
+    parent: rustix::fd::BorrowedFd<'a>,
+    #[cfg(target_os = "linux")]
+    name: &'a std::ffi::CStr,
+}
+
+// Let small walks finish without faulting in the thread and work-stealing
+// machinery. Bound the delay independently for wide, dense and deep trees.
+#[cfg(target_os = "linux")]
+struct Bootstrap<'a, 's> {
+    frontier: usize,
+    remaining: usize,
+    launch: &'a mut dyn FnMut(&mut Worker<'s>),
 }
 
 impl<'s> Worker<'s> {
-    /// Runs this worker until there is no more work left to do.
-    ///
-    /// The worker will call the caller's callback for all entries that aren't
-    /// skipped by the ignore matcher.
+    #[cfg(target_os = "linux")]
+    fn bootstrap(mut self, threads: Option<usize>, launch: &mut dyn FnMut(&mut Self)) {
+        self.wake_on_panic(|worker| {
+            // A short queue can still hide expensive directory reads. Sample
+            // elapsed time only between directories in the serial prefix,
+            // never per record or in the steady-state worker loop.
+            let mut timer = threads.map(|_| std::time::Instant::now());
+            const RECORD_BUDGET: usize = 512;
+            let mut bootstrap = Bootstrap {
+                frontier: threads.unwrap_or(1).min(16) * 2,
+                remaining: RECORD_BUDGET,
+                launch,
+            };
+            // A chain of single children has no parallel work to steal.
+            // Every queued child consumes at least one record of the budget.
+            let mut prefix = 0;
+            let mut window_start = 0;
+            while let Some(work) = worker.get_work() {
+                prefix += 1;
+                if worker.run_one(work, None, Some(&mut bootstrap)).is_quit() {
+                    worker.quit_now();
+                    return;
+                }
+                if worker.wake.threads == 1 {
+                    // Startup faults and parent rules can dominate the first
+                    // directory. When most records did not enqueue work,
+                    // measure sibling waits from the end of root processing.
+                    if prefix == 1 && timer.is_some()
+                        && RECORD_BUDGET - bootstrap.remaining > 2 * worker.stack.len()
+                    {
+                        timer = Some(std::time::Instant::now());
+                        window_start = prefix;
+                    } else if timer.is_some_and(|start| {
+                        start.elapsed() >= std::time::Duration::from_micros(150)
+                    }) {
+                        timer = None;
+                        bootstrap.frontier = 2;
+                        if worker.stack.len() >= 2 {
+                            (bootstrap.launch)(worker);
+                        }
+                    } else if timer.is_some() && prefix - window_start == 2 {
+                        // Several quick listings can cumulatively exceed
+                        // the launch latency even with no slow reads.
+                        timer = Some(std::time::Instant::now());
+                        window_start = prefix;
+                    } else if threads.is_none() && prefix == 4 && worker.stack.len() != 0 {
+                        (bootstrap.launch)(worker);
+                    }
+                }
+                if worker.wake.threads > 1 {
+                    worker.run_loop();
+                    return;
+                }
+            }
+        });
+    }
+
+    fn spawn<'scope>(self, scope: &'scope std::thread::Scope<'scope, '_>)
+    where
+        's: 'scope,
+    {
+        let wake = self.wake.clone();
+        if let Err(error) = std::thread::Builder::new().spawn_scoped(scope, move || self.run()) {
+            // The idle count includes the missing worker. Wake every
+            // peer before the scope starts joining.
+            let _idle = wake.lock();
+            wake.stop();
+            panic!("failed to spawn traversal worker: {error}");
+        }
+    }
+
+    fn wake_on_panic(&mut self, run: impl FnOnce(&mut Self)) {
+        if let Err(panic) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(self))) {
+            self.quit_now();
+            std::panic::resume_unwind(panic);
+        }
+    }
+
     fn run(mut self) {
+        self.wake_on_panic(Self::run_loop);
+    }
+
+    /// Delivers entries until the work queues are empty or the walk stops.
+    fn run_loop(&mut self) {
         while let Some(work) = self.get_work() {
-            if let WalkState::Quit = self.run_one(work) {
+            if self.notify_batch > 1 {
+                self.initial_notifications = 8;
+            }
+            #[cfg(target_os = "linux")]
+            let pending = match &self.stack {
+                WorkerStack::Serial(stack) if self.leaf_parts => Some(stack.len()),
+                _ => None,
+            };
+            let state = self.run_one(
+                work,
+                #[cfg(target_os = "linux")]
+                None,
+                #[cfg(target_os = "linux")]
+                None,
+            );
+            #[cfg(target_os = "linux")]
+            if let (Some(pending), WorkerStack::Serial(stack)) = (pending, &mut self.stack) {
+                // Consume sibling directories in the filesystem's enumeration
+                // order while keeping a bounded depth-first stack.
+                stack[pending..].reverse();
+            }
+            if state.is_quit() {
                 self.quit_now();
+            } else if self.notify_batch > 1 {
+                self.notify_pending();
             }
         }
     }
 
-    fn run_one(&mut self, mut work: Work) -> WalkState {
+    fn run_one(
+        &mut self,
+        mut work: Work,
+        #[cfg(target_os = "linux")] origin: Option<LinuxEntryOrigin<'_>>,
+        #[cfg(target_os = "linux")] launch: Option<&mut Bootstrap<'_, 's>>,
+    ) -> WalkState {
+        if self.streaming && self.stop.as_ref().is_some_and(|stop| stop()) {
+            return WalkState::Quit;
+        }
         let should_visit = self
             .min_depth
             .map(|min_depth| work.dent.depth() >= min_depth)
@@ -2063,8 +2584,7 @@ impl<'s> Worker<'s> {
                 WalkState::Continue
             };
         }
-        let mut ignore = work.ignore.take().expect("directory has an ignore matcher");
-        if let Some(err) = work.add_parents(&mut ignore) {
+        if let Some(err) = work.add_parents() {
             let state = self.visitor.visit(Err(err));
             if state.is_quit() {
                 return state;
@@ -2094,20 +2614,32 @@ impl<'s> Worker<'s> {
         // In that case we still want to provide the closure with a valid
         // entry before passing the error value.
         let depth = work.dent.depth();
-        let mut errors = Vec::new();
+        if self.streaming {
+            #[cfg(target_os = "linux")]
+            if let Some(limit) = self.serial_frontier {
+                if self.max_depth == Some(depth) && limit.is_none_or(|max| max > depth) {
+                    return self.run_serial_frontier(&work, limit.map(|max| max - depth));
+                }
+            }
+            let visit_children = descend && self.max_depth.is_none_or(|m| depth < m);
+            #[cfg(target_os = "linux")]
+            return self.run_linux_directory(work, should_visit, visit_children, origin, launch);
+            #[cfg(not(target_os = "linux"))]
+            return self.run_streaming_directory(work, should_visit, visit_children);
+        }
         if should_visit && descend && !self.follow_links && depth == 1
             && self.max_depth.is_none()
         {
             if let Some(state) = self.visitor.visit_boundary(
-                work.dent.path(), DirectoryRules(ignore.clone()),
+                work.dent.path(), DirectoryRules(work.ignore.clone()),
             ) {
                 return state;
             }
         }
         let readdir = if descend && self.max_depth.is_none_or(|m| depth < m) {
-            Some(work.read_dir(&mut ignore, &mut errors, &mut self.scratch))
+            Some(work.read_dir())
         } else {
-            work.add_ignore(&mut ignore);
+            work.add_ignore();
             None
         };
         if should_visit {
@@ -2120,137 +2652,543 @@ impl<'s> Worker<'s> {
             return WalkState::Skip;
         }
 
-        let mut entries = match readdir {
-            Some(Ok(entries)) => entries,
-            Some(Err(err)) => return self.visitor.visit(Err(err)),
+        let readdir = match readdir {
+            Some(readdir) => readdir,
             None => return WalkState::Skip,
         };
-
-        // Reuse the live root iterator for scheduling. The preview owns
-        // exactly the entries removed from it, including type errors.
-        let mut preview = Vec::new();
-        if depth == 0 {
-            let children = match &mut entries {
-                DirectoryEntries::Buffered(children) => children,
-                DirectoryEntries::Streaming { directory, entries } => {
-                    if self.visitor.preview_streaming_root() {
-                        for entry in entries.by_ref().take(64) {
-                            match entry {
-                                Ok(entry) => preview.push(DirEntryRaw::from_entry(1, &entry)),
-                                Err(err) => errors.push(
-                                    Error::from(err).with_path(&*directory).with_depth(1),
-                                ),
-                            }
-                        }
-                    }
-                    &mut preview
-                }
-            };
-            if !children.is_empty() {
-                self.visitor.buffered_root(&mut children.iter().filter_map(|entry| {
-                    entry.as_ref().ok().map(|e| (e.file_name(), e.file_type()))
-                }));
+        let readdir = match readdir {
+            Ok(readdir) => readdir,
+            Err(err) => {
+                return self.visitor.visit(Err(err));
             }
+        };
+
+        if depth == 0 && self.visitor.preview_streaming_root() {
+            let preview: Vec<_> = readdir.entries.iter().take(64)
+                .filter_map(|e| Some((e.file_name(), e.file_type().ok()?))).collect();
+            self.visitor.buffered_root(&mut preview.iter().map(|(n, t)| (n.as_os_str(), *t)));
         }
-        let mut published = 0;
-        let mut local_file = None;
-        let mut submit = |entry| {
-            self.generate_work(
-                &ignore,
+        for result in readdir.entries {
+            let state = self.generate_work(
+                &work.ignore,
                 depth + 1,
                 work.root_device,
-                entry,
-                &mut published,
-                &mut local_file,
-            )
-            .is_quit()
-        };
-        match entries {
-            DirectoryEntries::Streaming { directory, entries } => {
-                for entry in preview {
-                    if submit(entry) {
-                        return WalkState::Quit;
-                    }
-                }
-                // Publish children while the directory is still being read.
-                for entry in entries {
-                    match entry {
-                        Ok(entry) => {
-                            if submit(DirEntryRaw::from_entry(depth + 1, &entry)) {
-                                return WalkState::Quit;
-                            }
-                        }
-                        Err(err) => errors.push(
-                            Error::from(err)
-                                .with_path(&directory)
-                                .with_depth(depth + 1),
-                        ),
-                    }
-                }
-            }
-            DirectoryEntries::Buffered(mut entries) => {
-                for entry in entries.drain(..) {
-                    if submit(entry) {
-                        return WalkState::Quit;
-                    }
-                }
-                // Never retain entry paths or an unusually large allocation.
-                if entries.capacity() <= 256 {
-                    self.scratch = entries;
-                }
+                result,
+            );
+            if state.is_quit() {
+                return state;
             }
         }
-        if published > 0 {
-            self.notify_work();
-        }
-        for err in errors {
+        for err in readdir.errors {
             let state = self.visitor.visit(Err(err));
             if state.is_quit() {
                 return state;
             }
         }
-        // All other children have been published. Process the one retained
-        // leaf without sending it through the worker's own deque.
-        if let Some(work) = local_file.filter(|_| !self.wake.is_stopped()) {
-            return self.run_one(work);
+        WalkState::Continue
+    }
+
+    #[cfg(target_os = "linux")]
+    fn run_serial_frontier(&mut self, work: &Work, remaining: Option<usize>) -> WalkState {
+        let depth = work.dent.depth();
+        let walk = Walk::from_frontier(work.dent.path(), work.ignore.clone(), remaining);
+        for result in walk {
+            let result = result.map(|mut entry| {
+                if let DirEntryInner::Walkdir(_, offset) = &mut entry.dent {
+                    *offset = depth;
+                }
+                entry
+            });
+            if !result.as_ref().is_ok_and(|entry| self.min_depth.is_some_and(|min| entry.depth() < min))
+                && self.visitor.visit(result).is_quit()
+            {
+                return WalkState::Quit;
+            }
         }
         WalkState::Continue
     }
 
-    /// Queues a searchable entry or retains the first eligible regular file
-    /// for the current worker. Ignored entries are skipped. The callback for
-    /// a retained or queued entry runs in `run_one`.
+    #[cfg(target_os = "linux")]
+    fn run_linux_directory(
+        &mut self,
+        work: Work,
+        should_visit: bool,
+        visit_children: bool,
+        origin: Option<LinuxEntryOrigin<'_>>,
+        launch: Option<&mut Bootstrap<'_, 's>>,
+    ) -> WalkState {
+        // An inline descent may need its own page. Reuse the page across
+        // siblings when the worker is back at the same recursion level.
+        let mut buffers = std::mem::take(&mut self.linux_buffers);
+        let state = self.run_linux_directory_buffered(
+            work, should_visit, visit_children, origin, &mut buffers, launch,
+        );
+        self.linux_buffers = buffers;
+        state
+    }
+
+    #[cfg(target_os = "linux")]
+    fn run_linux_directory_buffered(
+        &mut self,
+        mut work: Work,
+        should_visit: bool,
+        visit_children: bool,
+        origin: Option<LinuxEntryOrigin<'_>>,
+        buffers: &mut LinuxDirectoryBuffers,
+        mut launch: Option<&mut Bootstrap<'_, 's>>,
+    ) -> WalkState {
+        use rustix::fs::RawDir;
+        use std::{ffi::CStr, os::unix::ffi::OsStrExt};
+
+        let depth = work.dent.depth();
+        let fd = visit_children.then(|| work.open_listing(origin));
+        let (mut fd, open_error) = match fd {
+            Some(Ok(fd)) => (Some(fd), None),
+            Some(Err(error)) => (None, Some(error)),
+            None => (None, None),
+        };
+
+        // Stage a bounded prefix only when a complete listing can replace
+        // individual probes for ignore files. Large dirs keep using probes.
+        let LinuxDirectoryBuffers {
+            large_page, page, names, prefix, leaf_path, directory_prefix,
+        } = buffers;
+        names.clear();
+        prefix.clear();
+        let mut entries = fd.as_ref().map(|fd| {
+            // Reuse a larger read across ordinary queued listings. An
+            // inline overflow descent still holds its parent's page, so
+            // keep the smaller allocation at every recursive level.
+            page.reserve(if *large_page { 32 * 1024 } else { 8192 });
+            RawDir::new(fd, page.spare_capacity_mut())
+        });
+        let mut complete = false;
+        let mut read_error = None;
+        if let Some(cursor) = entries.as_mut() {
+            if !self.follow_links && self.stop.is_none() && work.ignore.has_any_ignore_rules() {
+                while prefix.len() < 128 && names.len() < 8192 {
+                    if self.wake.is_stopped() {
+                        return WalkState::Quit;
+                    }
+                    match cursor.next() {
+                        Some(Ok(entry)) => {
+                            let name = entry.file_name();
+                            if name == c"." || name == c".." {
+                                continue;
+                            }
+                            let start = names.len();
+                            names.extend_from_slice(name.to_bytes_with_nul());
+                            prefix.push((start..names.len(), entry.file_type(), entry.ino()));
+                        }
+                        Some(Err(rustix::io::Errno::INTR)) => continue,
+                        Some(Err(error)) => {
+                            read_error = Some(error);
+                            break;
+                        }
+                        None => {
+                            complete = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            // Case-folding filesystems can resolve a differently spelled
+            // name, so ambiguous directory entries require ordinary probes.
+            let loaded = if complete && prefix.iter().all(|(index, _, _)| {
+                let name = &names[index.start..index.end - 1];
+                name.is_ascii()
+                    && !(name.starts_with(b".") && name.iter().any(u8::is_ascii_uppercase))
+            }) {
+                Some(work.ignore.add_child_with_complete_names(
+                    work.dent.path(),
+                    prefix.iter().map(|(index, _, _)| {
+                        OsStr::from_bytes(&names[index.start..index.end - 1])
+                    }),
+                ))
+            } else if self.follow_links {
+                Some(work.ignore.add_child(work.dent.path()))
+            } else if work.ignore.has_any_ignore_rules() {
+                Some(work.ignore.add_child_with_possible_reuse(work.dent.path()))
+            } else {
+                None
+            };
+            if let Some((ignore, error)) = loaded {
+                if error.as_ref().is_some_and(Error::descriptor_exhausted) {
+                    match work.retry_listing(fd.take().unwrap(), origin, self.follow_links) {
+                        Ok(reopened) => {
+                            fd = Some(reopened);
+                            entries = fd.as_ref().map(|opened| {
+                                RawDir::new(opened, page.spare_capacity_mut())
+                            });
+                            prefix.clear();
+                            complete = false;
+                            read_error = None;
+                        }
+                        Err(err) => return self.visitor.visit(Err(
+                            err.with_path(work.dent.path()).with_depth(depth),
+                        )),
+                    }
+                } else {
+                    work.ignore = ignore;
+                    work.dent.err = error;
+                }
+            }
+        }
+        // The CLI consumes a borrowed entry synchronously. Rotate that
+        // entry's allocation into the active prefix and release the previous
+        // scratch allocation to the child path pool. Owning visitors still
+        // require a separate prefix before the entry leaves this worker.
+        use std::os::unix::ffi::OsStringExt;
+        let borrowed = if should_visit && !self.skip_directory_output {
+            self.visitor.visit_borrowed_linux_directory(&work.dent)
+        } else {
+            Some(WalkState::Continue)
+        };
+        let directory_len = work.dent.path().as_os_str().len();
+        if let Some(state) = borrowed {
+            if !state.is_continue() {
+                return state;
+            }
+            let path = work.dent.into_path().into_os_string().into_vec();
+            let spare = std::mem::replace(directory_prefix, path);
+            if self.directory_paths.len() < 64 && (1..=4096).contains(&spare.capacity()) {
+                self.directory_paths.push(PathBuf::from(std::ffi::OsString::from_vec(spare)));
+            }
+        } else {
+            directory_prefix.clear();
+            directory_prefix.extend_from_slice(work.dent.path().as_os_str().as_bytes());
+            let (state, path) = self.visitor.visit_linux_directory(work.dent);
+            if !state.is_continue() {
+                return state;
+            }
+            if let Some(path) = path {
+                if self.directory_paths.len() < 64 && path.capacity() <= 4096 {
+                    self.directory_paths.push(path);
+                }
+            }
+        }
+        fn directory_path(prefix: &[u8], length: usize) -> &Path {
+            Path::new(OsStr::from_bytes(&prefix[..length]))
+        }
+
+        if let Some(error) = open_error {
+            return self.visitor.visit(Err(
+                Error::Io(error.into())
+                    .with_path(directory_path(directory_prefix, directory_len))
+                    .with_depth(depth),
+            ));
+        }
+        let (Some(mut entries), Some(fd)) = (entries, fd.as_ref()) else {
+            return WalkState::Continue;
+        };
+        let parent = rustix::fd::AsFd::as_fd(fd);
+        if !directory_prefix.is_empty() && !directory_prefix.ends_with(b"/") {
+            directory_prefix.push(b'/');
+        }
+
+        let leaf_parts = self.leaf_parts
+            && !log::log_enabled!(log::Level::Debug)
+            && self.max_filesize.is_none()
+            && self.filter.is_none()
+            && self.skip.is_none();
+        let hidden_only = leaf_parts.then(|| work.ignore.leaf_hidden_only()).flatten();
+        let leaf_rules = if leaf_parts && hidden_only.is_none() {
+            work.ignore.linux_leaf_rules(directory_prefix)
+        } else {
+            None
+        };
+        let hidden_only =
+            hidden_only.or_else(|| leaf_rules.as_ref().and_then(LinuxLeafRules::hidden_only));
+
+        let mut prefix = prefix.iter();
+        loop {
+            if self.wake.is_stopped() {
+                return WalkState::Quit;
+            }
+            let raw;
+            let (name, ty, ino) = if let Some((index, ty, ino)) = prefix.next() {
+                (CStr::from_bytes_with_nul(&names[index.clone()]).unwrap(), *ty, *ino)
+            } else {
+                if let Some(error) = read_error {
+                    return self.visitor.visit(Err(
+                        Error::Io(error.into())
+                            .with_path(directory_path(directory_prefix, directory_len))
+                            .with_depth(depth + 1),
+                    ));
+                }
+                if complete {
+                    break;
+                }
+                let Some(result) = entries.next() else { break };
+                if self.stop.as_ref().is_some_and(|stop| stop()) {
+                    return WalkState::Quit;
+                }
+                raw = match result {
+                    Ok(entry) => entry,
+                    Err(rustix::io::Errno::INTR) => continue,
+                    Err(error) => return self.visitor.visit(Err(
+                        Error::Io(error.into())
+                            .with_path(directory_path(directory_prefix, directory_len))
+                            .with_depth(depth + 1),
+                    )),
+                };
+                let name = raw.file_name();
+                if name == c"." || name == c".." {
+                    continue;
+                }
+                (name, raw.file_type(), raw.ino())
+            };
+            let state = self.visit_linux_record(
+                &work.ignore, directory_prefix, depth + 1, work.root_device, leaf_path,
+                parent, name, ty, ino, leaf_parts, hidden_only, leaf_rules.as_ref(),
+            );
+            if state.is_quit() {
+                return state;
+            }
+            // Release the frontier while this directory is still being read.
+            // The caller retains the descriptor, visitor and raw directory page.
+            if let Some(start) = launch.take_if(|state| {
+                state.remaining = state.remaining.saturating_sub(1);
+                let pending = self.stack.len();
+                pending >= state.frontier || (pending > 1 && state.remaining == 0)
+            }) {
+                (start.launch)(self);
+            }
+        }
+        WalkState::Continue
+    }
+
+    #[cfg(target_os = "linux")]
+    #[inline(always)]
+    fn visit_linux_record(
+        &mut self,
+        ignore: &Ignore,
+        directory_prefix: &mut Vec<u8>,
+        depth: usize,
+        root_device: Option<u64>,
+        leaf_path: &mut PathBuf,
+        parent: rustix::fd::BorrowedFd<'_>,
+        basename: &std::ffi::CStr,
+        ty: rustix::fs::FileType,
+        ino: u64,
+        leaf_parts: bool,
+        hidden_only: Option<bool>,
+        leaf_rules: Option<&LinuxLeafRules<'_>>,
+    ) -> WalkState {
+        use rustix::fs::FileType;
+        use std::os::unix::ffi::OsStrExt;
+
+        let name = basename.to_bytes();
+        let os_name = OsStr::from_bytes(name);
+        let reuse = ty != FileType::Directory
+            && ty != FileType::Unknown
+            && !(self.follow_links && ty == FileType::Symlink);
+        if reuse
+            && ((self.leaf_type_mask != u16::MAX
+                && self.leaf_type_mask & linux_leaf_type_bit(ty) == 0)
+                || self.leaf_filter.as_ref().is_some_and(|matches| !matches(os_name, ty)))
+        {
+            return WalkState::Continue;
+        }
+        if reuse && leaf_parts {
+            let hidden = name.starts_with(b".");
+            let skipped = if let Some(hide) = hidden_only {
+                hide && hidden
+            } else if let Some(skipped) =
+                leaf_rules.and_then(|rules| rules.skips_basename(name, hidden))
+            {
+                skipped
+            } else {
+                let prefix_len = directory_prefix.len();
+                directory_prefix.extend_from_slice(name);
+                let path = Path::new(OsStr::from_bytes(directory_prefix));
+                let skipped = match leaf_rules {
+                    Some(rules) => rules.skips(directory_prefix, name, hidden, false),
+                    None => ignore.skips_linux_leaf(path, hidden, &mut self.ignore_path),
+                };
+                directory_prefix.truncate(prefix_len);
+                skipped
+            };
+            if skipped || self.min_depth.is_some_and(|minimum| depth < minimum) {
+                return WalkState::Continue;
+            }
+            if let Some(state) =
+                self.visitor.visit_linux_leaf_parts(directory_prefix, basename, ty, depth, parent)
+            {
+                return state;
+            }
+        }
+        self.visit_linux_owned_entry(
+            ignore, directory_prefix, depth, root_device, leaf_path, parent, basename, ty, ino, reuse, leaf_rules,
+        )
+    }
+
+    #[cfg(target_os = "linux")]
+    #[inline(never)]
+    fn visit_linux_owned_entry(
+        &mut self,
+        ignore: &Ignore,
+        directory_prefix: &[u8],
+        depth: usize,
+        root_device: Option<u64>,
+        leaf_path: &mut PathBuf,
+        parent: rustix::fd::BorrowedFd<'_>,
+        basename: &std::ffi::CStr,
+        ty: rustix::fs::FileType,
+        ino: u64,
+        reuse: bool,
+        leaf_rules: Option<&LinuxLeafRules<'_>>,
+    ) -> WalkState {
+        use rustix::fs::FileType;
+        use std::os::unix::ffi::OsStringExt;
+
+        let name = basename.to_bytes();
+        // Directory entries contain a single basename. Appending bytes to
+        // the prepared prefix avoids parsing the same parent for each leaf.
+        let mut path = if reuse {
+            std::mem::take(leaf_path).into_os_string().into_vec()
+        } else if ty == FileType::Directory {
+            self.directory_paths.pop().unwrap_or_default().into_os_string().into_vec()
+        } else {
+            Vec::new()
+        };
+        path.clear();
+        // Leave room for the separator when a directory becomes the prefix.
+        path.reserve(directory_prefix.len() + name.len() + usize::from(ty == FileType::Directory));
+        path.extend_from_slice(directory_prefix);
+        path.extend_from_slice(name);
+        let mut checked_directory = false;
+        if ty == FileType::Directory {
+            if let Some(skip) = leaf_rules.and_then(|rules| rules.skips_directory(&path, name)) {
+                if skip {
+                    if path.capacity() <= 4096 && self.directory_paths.len() < 64 {
+                        self.directory_paths.push(PathBuf::from(std::ffi::OsString::from_vec(path)));
+                    }
+                    return WalkState::Continue;
+                }
+                checked_directory = true;
+            }
+        }
+        let path = PathBuf::from(std::ffi::OsString::from_vec(path));
+        let dent = if ty == FileType::Unknown {
+            match DirEntryRaw::from_symlink(depth, &path) {
+                Ok(dent) => dent,
+                Err(err) => return self.visitor.visit(Err(err)),
+            }
+        } else {
+            DirEntryRaw { path, ty: EntryType::Linux(ty), follow_link: false, depth, ino }
+        };
+        let leaf = reuse.then_some(ReusableLeaf { path: leaf_path, parent, name: basename });
+        self.generate_entry(
+            ignore, depth, root_device, dent, leaf, checked_directory,
+            Some(LinuxEntryOrigin { parent, basename }),
+        )
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn run_streaming_directory(
+        &mut self,
+        mut work: Work,
+        should_visit: bool,
+        visit_children: bool,
+    ) -> WalkState {
+        let depth = work.dent.depth();
+        let entries = visit_children.then(|| fs::read_dir(work.dent.path()));
+        if entries.as_ref().is_some_and(Result::is_ok) {
+            work.add_streaming_ignore(self.follow_links);
+        }
+        // Retain a path only when an I/O diagnostic needs the directory name.
+        let directory = work.dent.path().to_path_buf();
+        if should_visit {
+            let state = self.visitor.visit(Ok(work.dent));
+            if !state.is_continue() {
+                return state;
+            }
+        }
+        let Some(entries) = entries else { return WalkState::Continue };
+        let entries = match entries {
+            Ok(entries) => entries,
+            Err(err) => {
+                return self
+                    .visitor
+                    .visit(Err(Error::from(err).with_path(directory).with_depth(depth)));
+            }
+        };
+        for result in entries {
+            if self.wake.is_stopped() || self.stop.as_ref().is_some_and(|stop| stop()) {
+                return WalkState::Quit;
+            }
+            let state = match result {
+                Ok(entry) => self.generate_work(&work.ignore, depth + 1, work.root_device, entry),
+                Err(err) => self
+                    .visitor
+                    .visit(Err(Error::from(err).with_path(&directory).with_depth(depth + 1))),
+            };
+            if state.is_quit() {
+                return state;
+            }
+        }
+        WalkState::Continue
+    }
+
+    /// Decides whether to submit the given directory entry as a file to
+    /// search.
+    ///
+    /// If the entry is a path that should be ignored, then this is a no-op.
+    /// Otherwise, the entry is pushed on to the queue. (The actual execution
+    /// of the callback happens in `run_one`.)
     ///
     /// If an error occurs while reading the entry, then it is sent to the
     /// caller's callback.
     ///
     /// `ig` is the `Ignore` matcher for the parent directory. `depth` should
-    /// be the depth of this entry. `entry` is the prepared directory entry
-    /// or the error encountered while preparing it.
+    /// be the depth of this entry. `result` should be the item yielded by
+    /// a directory iterator.
     fn generate_work(
         &mut self,
         ig: &Ignore,
         depth: usize,
         root_device: Option<u64>,
-        entry: Result<DirEntryRaw, Error>,
-        published: &mut usize,
-        local_file: &mut Option<Work>,
+        fs_dent: fs::DirEntry,
     ) -> WalkState {
-        let mut dent = match entry {
-            Ok(dent) => DirEntry::new_raw(dent, None),
-            Err(err) => {
-                return self.visitor.visit(Err(err));
-            }
-        };
-        let is_symlink = dent.file_type().map_or(false, |ft| ft.is_symlink());
+        match DirEntryRaw::from_entry(depth, &fs_dent) {
+            Ok(dent) => self.generate_entry(
+                ig, depth, root_device, dent, None, false,
+                #[cfg(target_os = "linux")]
+                None,
+            ),
+            Err(err) => self.visitor.visit(Err(err)),
+        }
+    }
+
+    fn generate_entry(
+        &mut self,
+        ig: &Ignore,
+        depth: usize,
+        root_device: Option<u64>,
+        raw: DirEntryRaw,
+        reusable_leaf: Option<ReusableLeaf<'_>>,
+        checked_directory: bool,
+        #[cfg(target_os = "linux")] origin: Option<LinuxEntryOrigin<'_>>,
+    ) -> WalkState {
+        let is_symlink = raw.ty.is_symlink();
+        let mut dent = DirEntry::new_raw(raw, None);
         if self.follow_links && is_symlink {
             let path = dent.path().to_path_buf();
             dent = match DirEntryRaw::from_path(depth, path, true) {
                 Ok(dent) => DirEntry::new_raw(dent, None),
+                Err(err)
+                    if self.keep_broken_links
+                        && err
+                            .io_error()
+                            .is_some_and(|cause| cause.kind() == std::io::ErrorKind::NotFound) =>
+                {
+                    dent
+                }
                 Err(err) => {
                     // The link can't be followed, but if the ignore rules
                     // match the link itself, it must not be reported.
-                    if should_skip_entry(ig, &dent) {
+                    if should_skip_entry(ig, &dent, &mut self.ignore_path) {
                         return WalkState::Continue;
                     }
                     return self.visitor.visit(Err(err));
@@ -2264,7 +3202,10 @@ impl<'s> Worker<'s> {
         }
         // N.B. See analogous call in the single-threaded implementation about
         // why it's important for this to come before the checks below.
-        if should_skip_entry(ig, &dent) {
+        if !checked_directory && should_skip_entry(ig, &dent, &mut self.ignore_path) {
+            if let Some(leaf) = reusable_leaf {
+                *leaf.path = dent.into_path();
+            }
             return WalkState::Continue;
         }
         if let Some(ref stdout) = self.skip {
@@ -2293,24 +3234,36 @@ impl<'s> Worker<'s> {
                 false
             };
         if !should_skip_filesize && !should_skip_filtered {
-            let work = Work {
-                ignore: dent.is_dir().then(|| ig.clone()),
-                dent,
-                root_device,
-            };
-            if local_file.is_none() && work.dent.file_type().is_some_and(|kind| kind.is_file()) {
-                *local_file = Some(work);
-                return WalkState::Continue;
+            if self.streaming && !dent.is_dir() {
+                if !self.min_depth.is_none_or(|min| depth >= min) {
+                    return WalkState::Continue;
+                }
+                if let Some(leaf) = reusable_leaf {
+                    #[cfg(target_os = "linux")]
+                    let (state, path) =
+                        self.visitor.visit_linux_leaf(dent, leaf.parent, leaf.name);
+                    #[cfg(not(target_os = "linux"))]
+                    let (state, path) = self.visitor.visit_reusable_leaf(dent);
+                    if let Some(path) = path {
+                        *leaf.path = path;
+                    }
+                    return state;
+                }
+                return self.visitor.visit(Ok(dent));
             }
-            self.stack.push(work);
-            // Wake peers before a large directory has been fully queued.
-            // The last partial batch is notified by the caller.
-            const WAKE_BATCH: usize = 8;
-            *published += 1;
-            if *published == WAKE_BATCH {
-                self.notify_work();
-                *published = 0;
+            let work = Work { dent, ignore: ig.clone(), root_device };
+            if self.streaming && self.stack.len() >= 64 {
+                #[cfg(target_os = "linux")]
+                let origin = origin.filter(|_| !self.follow_links && root_device.is_none());
+                return self.run_one(
+                    work,
+                    #[cfg(target_os = "linux")]
+                    origin,
+                    #[cfg(target_os = "linux")]
+                    None,
+                );
             }
+            self.send(work);
         }
         WalkState::Continue
     }
@@ -2320,36 +3273,24 @@ impl<'s> Worker<'s> {
     /// If all work has been exhausted, then this returns None. The worker
     /// should then subsequently quit.
     fn get_work(&mut self) -> Option<Work> {
-        let next = self.stack.deque.pop();
+        let next = self.stack.pop_local();
         if self.wake.is_stopped() {
             return None;
         }
-        if next.is_some() {
+        if self.wake.threads == 1 || next.is_some() {
             return next;
         }
 
-        // Try available work without holding the idle lock. A failed steal
-        // still goes through the synchronized recheck before parking.
-        if let StealerResult::Success(work) = self.stack.try_steal() {
-            if self.wake.is_stopped() {
-                return None;
-            }
-            if !self.stack.deque.is_empty() {
-                self.notify_work();
-            }
-            return Some(work);
-        }
-
         let mut idle = self.wake.lock();
-        self.wake.waiters.fetch_add(1, AtomicOrdering::AcqRel);
+        self.wake.idle_count.fetch_add(1, AtomicOrdering::AcqRel);
         let result = loop {
             if self.wake.is_stopped() {
                 break None;
             }
-            if let Some(work) = self.stack.pop() {
+            if let Some(work) = self.stack.pop_or_steal() {
                 break Some(work);
             }
-            if self.wake.waiters.load(AtomicOrdering::Relaxed) == self.wake.threads {
+            if self.wake.idle_count.load(AtomicOrdering::Relaxed) == self.wake.threads {
                 self.wake.stop();
                 break None;
             }
@@ -2359,8 +3300,10 @@ impl<'s> Worker<'s> {
                 .wait(idle)
                 .unwrap_or_else(PoisonError::into_inner);
         };
-        let previous_waiters = self.wake.waiters.fetch_sub(1, AtomicOrdering::AcqRel);
-        if result.is_some() && previous_waiters > 1 {
+        let was_idle = self.wake.idle_count.fetch_sub(1, AtomicOrdering::AcqRel);
+        if result.is_some() && was_idle > 1
+            && (self.notify_batch == 1 || self.stack.len() != 0)
+        {
             // A batch steal may have made more work available here.
             self.wake.available.notify_one();
         }
@@ -2372,17 +3315,31 @@ impl<'s> Worker<'s> {
         self.wake.stop();
     }
 
-    fn notify_work(&self) {
-        if self.wake.threads <= 1 {
+    fn send(&mut self, work: Work) {
+        self.stack.push(work);
+        if self.wake.threads == 1 {
             return;
         }
-        // A read-modify-write publishes the preceding deque writes even
-        // when nobody is registered. A later registration acquires them
-        // before rechecking the queues. If registration happened first,
-        // take the lock to serialize the notification with parking.
-        if self.wake.waiters.fetch_add(0, AtomicOrdering::AcqRel) != 0 {
+        self.pending_notifications += 1;
+        if self.initial_notifications > 0 {
+            self.initial_notifications -= 1;
+            self.notify_pending();
+        } else if self.pending_notifications >= self.notify_batch {
+            self.notify_pending();
+        }
+    }
+
+    fn notify_pending(&mut self) {
+        if self.pending_notifications == 0 {
+            return;
+        }
+        self.pending_notifications = 0;
+        // The read-modify-write publishes the pushes to a worker that marks
+        // itself idle afterward. If a worker is already idle, acquiring the
+        // lock prevents a notification between its queue check and sleep.
+        if self.wake.idle_count.fetch_or(0, AtomicOrdering::AcqRel) != 0 {
             let _idle = self.wake.lock();
-            if self.wake.waiters.load(AtomicOrdering::Relaxed) != 0 {
+            if self.wake.idle_count.load(AtomicOrdering::Relaxed) != 0 {
                 self.wake.available.notify_one();
             }
         }
@@ -2452,8 +3409,12 @@ fn skip_filesize(
     }
 }
 
-fn should_skip_entry(ig: &Ignore, dent: &DirEntry) -> bool {
-    let m = ig.matched_dir_entry(dent);
+fn should_skip_entry(
+    ig: &Ignore,
+    dent: &DirEntry,
+    ignore_path: &mut PathBuf,
+) -> bool {
+    let m = ig.matched_dir_entry(dent, ignore_path);
     if m.is_ignore() {
         log::debug!("ignoring {}: {:?}", dent.path().display(), m);
         true
@@ -2646,7 +3607,7 @@ mod tests {
     #[test]
     fn parked_workers_wake_on_work_and_quit() {
         use super::{
-            FnVisitorImp, Stack, Work, Worker, WorkerWake,
+            FnVisitorImp, IgnoreBuilder, Stack, Work, Worker, WorkerWake,
         };
         use std::{
             sync::mpsc,
@@ -2654,36 +3615,60 @@ mod tests {
             time::{Duration, Instant},
         };
 
-        for (threads, jobs) in [(2, 1), (4, 16), (4, 0), (6, 32)] {
-            let wake = Arc::new(WorkerWake::new(threads));
+        let transitions = [(true, true), (false, true)]
+            .into_iter()
+            .chain(std::iter::repeat_n((true, false), 16));
+        for (notify_batch, publish, wait_until_idle) in [1, 32].into_iter().flat_map(|batch| {
+            transitions.clone().map(move |(publish, wait)| (batch, publish, wait))
+        }) {
+            let wake = Arc::new(WorkerWake::new(2));
             let make_worker = |stack| Worker {
+                ignore_path: Default::default(),
+                #[cfg(target_os = "linux")]
+                linux_buffers: Default::default(),
+                #[cfg(target_os = "linux")]
+                directory_paths: Vec::new(),
                 visitor: Box::new(FnVisitorImp {
                     visitor: Box::new(|_| WalkState::Continue),
                 }),
-                stack,
-                scratch: Vec::new(),
+                stack: super::WorkerStack::Parallel(stack),
                 wake: wake.clone(),
+                pending_notifications: 0,
+                initial_notifications: 0,
+                notify_batch,
                 max_depth: None,
                 min_depth: None,
                 max_filesize: None,
                 follow_links: false,
                 skip: None,
                 filter: None,
+                stop: None,
+                keep_broken_links: false,
+                #[cfg(target_os = "linux")]
+                serial_frontier: None,
+                #[cfg(target_os = "linux")]
+                leaf_filter: None,
+                #[cfg(target_os = "linux")]
+                leaf_type_mask: u16::MAX,
+                #[cfg(target_os = "linux")]
+                skip_directory_output: false,
+                #[cfg(target_os = "linux")]
+                leaf_parts: false,
+                streaming: false,
             };
-            let mut stacks = Stack::new_for_each_thread(threads, vec![]).into_iter();
-            let producer = make_worker(stacks.next().unwrap());
+            let mut stacks = Stack::new_for_each_thread(2, vec![]).into_iter();
+            let mut parked = make_worker(stacks.next().unwrap());
+            let mut producer = make_worker(stacks.next().unwrap());
             thread::scope(|scope| {
                 let (done, result) = mpsc::channel();
-                for stack in stacks {
-                    let mut parked = make_worker(stack);
-                    let done = done.clone();
-                    scope.spawn(move || {
-                        done.send(parked.get_work().is_some()).unwrap();
-                    });
-                }
+                scope.spawn(move || {
+                    done.send(parked.get_work().is_some()).unwrap();
+                });
                 let deadline = Instant::now() + Duration::from_secs(5);
                 let registered = loop {
-                    if wake.waiters.load(super::AtomicOrdering::Acquire) == threads - 1 {
+                    if !wait_until_idle
+                        || wake.idle_count.load(super::AtomicOrdering::Acquire) == 1
+                    {
                         break true;
                     }
                     if Instant::now() >= deadline {
@@ -2691,24 +3676,20 @@ mod tests {
                     }
                     thread::yield_now();
                 };
-                if registered && jobs > 0 {
-                    for _ in 0..jobs {
-                        producer.stack.push(Work {
-                            dent: DirEntry::new_stdin(),
-                            ignore: None,
-                            root_device: None,
-                        });
-                    }
-                    producer.notify_work();
+                if registered && publish {
+                    producer.send(Work {
+                        dent: DirEntry::new_stdin(),
+                        ignore: IgnoreBuilder::new().build(),
+                        root_device: None,
+                    });
+                    producer.notify_pending();
                 } else {
                     producer.quit_now();
                 }
-                let received = (1..threads)
-                    .map(|_| result.recv_timeout(Duration::from_secs(5)))
-                    .collect::<Result<Vec<_>, _>>();
+                let received = result.recv_timeout(Duration::from_secs(5));
                 producer.quit_now();
                 assert!(registered, "worker did not register as idle");
-                assert_eq!(received.unwrap(), vec![jobs > 0; threads - 1]);
+                assert_eq!(received.unwrap(), publish);
             });
         }
     }
@@ -2790,6 +3771,55 @@ mod tests {
         let mut paths: Vec<_> = paths.iter().map(|s| s.to_string()).collect();
         paths.sort();
         paths
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_leaf_types_keep_descent_into_unselected_directories() {
+        let temp = tmpdir();
+        let root = temp.path();
+        fs::create_dir(root.join("child")).unwrap();
+        fs::write(root.join("child/file"), []).unwrap();
+        std::os::unix::fs::symlink("file", root.join("child/link")).unwrap();
+
+        let mut builder = WalkBuilder::new(root);
+        builder.threads(2).parallel_streaming(true);
+        let mut walk = builder.build_parallel();
+        walk.filter_linux_leaf_types([rustix::fs::FileType::Symlink]);
+        let paths = Mutex::new(Vec::new());
+        walk.run(|| {
+            let paths = &paths;
+            Box::new(move |entry| {
+                let entry = entry.unwrap();
+                let relative = entry.path().strip_prefix(root).unwrap();
+                if !relative.as_os_str().is_empty() {
+                    paths.lock().unwrap().push(relative.to_path_buf());
+                }
+                WalkState::Continue
+            })
+        });
+        let mut paths = paths.into_inner().unwrap();
+        paths.sort_unstable();
+        assert_eq!(paths, ["child", "child/link"].map(|path| Path::new(path).to_path_buf()));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn inline_linux_descent_keeps_all_wide_directory_entries() {
+        let temp = tmpdir();
+        let root = temp.path();
+        let mut expected = Vec::new();
+        for index in 0..96 {
+            let directory = format!("child-{index:03}");
+            let file = format!("{directory}/file");
+            mkdirp(root.join(&directory));
+            wfile(root.join(&file), "");
+            expected.extend([directory, file]);
+        }
+        let mut builder = WalkBuilder::new(root);
+        builder.threads(1).parallel_streaming(true);
+        let expected = expected.iter().map(String::as_str).collect::<Vec<_>>();
+        assert_paths(root, &builder, &expected);
     }
 
     fn tmpdir() -> TempDir {

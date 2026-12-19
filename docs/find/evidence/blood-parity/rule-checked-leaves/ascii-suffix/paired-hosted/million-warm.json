@@ -1,0 +1,4892 @@
+{
+  "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.39",
+  "cache": "warm after verification",
+  "cache_command": null,
+  "process_launcher": "/home/runner/work/_temp/native-find-pair/linux-measure",
+  "binary_bytes": {
+    "kujo": 2473504,
+    "kujo_fd": 6275288,
+    "fd": 4163896,
+    "bfd": 1805328,
+    "find": 204264,
+    "baseline_kujo": 2472528,
+    "baseline_kujo_fd": 6273448
+  },
+  "comparators": {
+    "kujo": "/home/runner/work/_temp/native-find-pair/candidate/kujo",
+    "kujo_fd": "/home/runner/work/_temp/native-find-pair/candidate/fd",
+    "fd": "/home/runner/work/_temp/native-find-pair/oracle/fd",
+    "bfd": "/home/runner/work/_temp/native-find-pair/oracle/bfd",
+    "find": "/usr/bin/find",
+    "baseline_kujo": "/home/runner/work/_temp/native-find-pair/baseline/kujo",
+    "baseline_kujo_fd": "/home/runner/work/_temp/native-find-pair/baseline/fd"
+  },
+  "notes": [
+    "Peak RSS for sorted pipelines is OS shell rusage.",
+    "Quiet first-match approximates traversal and matching without output.",
+    "Linux launcher I/O counters are process rusage operations, not byte counts.",
+    "For allocator profiling, run the recorded exact command under heaptrack, Instruments Allocations, or another platform profiler outside timed runs."
+  ],
+  "reports": [
+    {
+      "corpus": "generated-1000000",
+      "path": "/home/runner/work/_temp/native-find-pair/million",
+      "threads": 1,
+      "workload": "default",
+      "results": {
+        "kujo": {
+          "median": {
+            "wall_s": 0.109102072,
+            "cpu_user_s": 0.013069,
+            "cpu_sys_s": 0.095844,
+            "peak_rss_bytes": 3235840,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 19848,
+            "results_per_second": 1833145.7536388494
+          },
+          "samples": [
+            {
+              "wall_s": 0.109458729,
+              "cpu_user_s": 0.008026,
+              "cpu_sys_s": 0.101329,
+              "peak_rss_bytes": 3223552,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.109342938,
+              "cpu_user_s": 0.011022,
+              "cpu_sys_s": 0.098198,
+              "peak_rss_bytes": 3235840,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.109856245,
+              "cpu_user_s": 0.009973,
+              "cpu_sys_s": 0.099731,
+              "peak_rss_bytes": 3235840,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.108733338,
+              "cpu_user_s": 0.013949,
+              "cpu_sys_s": 0.09466,
+              "peak_rss_bytes": 3231744,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.109102072,
+              "cpu_user_s": 0.013115,
+              "cpu_sys_s": 0.095844,
+              "peak_rss_bytes": 3235840,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.108557889,
+              "cpu_user_s": 0.014058,
+              "cpu_sys_s": 0.094394,
+              "peak_rss_bytes": 3235840,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.108677515,
+              "cpu_user_s": 0.013069,
+              "cpu_sys_s": 0.095504,
+              "peak_rss_bytes": 3235840,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            }
+          ],
+          "output": [
+            200000,
+            "c20d48d963494e776d44e8178a805de37ed496040a8b580cdfe9f7cead1c1f30"
+          ],
+          "allocation_probe": null
+        },
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.10945962,
+            "cpu_user_s": 0.009973,
+            "cpu_sys_s": 0.098736,
+            "peak_rss_bytes": 3223552,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 19848,
+            "results_per_second": 1827157.8139957
+          },
+          "samples": [
+            {
+              "wall_s": 0.109522889,
+              "cpu_user_s": 0.009946,
+              "cpu_sys_s": 0.099469,
+              "peak_rss_bytes": 3227648,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.109448363,
+              "cpu_user_s": 0.016042,
+              "cpu_sys_s": 0.093248,
+              "peak_rss_bytes": 3215360,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.10945962,
+              "cpu_user_s": 0.013038,
+              "cpu_sys_s": 0.096286,
+              "peak_rss_bytes": 3178496,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.109496364,
+              "cpu_user_s": 0.016056,
+              "cpu_sys_s": 0.093327,
+              "peak_rss_bytes": 3244032,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.109562461,
+              "cpu_user_s": 0.009037,
+              "cpu_sys_s": 0.100417,
+              "peak_rss_bytes": 3309568,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.108673789,
+              "cpu_user_s": 0.008965,
+              "cpu_sys_s": 0.099613,
+              "peak_rss_bytes": 3223552,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.108811273,
+              "cpu_user_s": 0.009973,
+              "cpu_sys_s": 0.098736,
+              "peak_rss_bytes": 3215360,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            }
+          ],
+          "output": [
+            200000,
+            "c20d48d963494e776d44e8178a805de37ed496040a8b580cdfe9f7cead1c1f30"
+          ],
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.225969257,
+            "cpu_user_s": 0.147719,
+            "cpu_sys_s": 0.140501,
+            "peak_rss_bytes": 8372224,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 19848,
+            "results_per_second": 885076.1499826501
+          },
+          "samples": [
+            {
+              "wall_s": 0.231682674,
+              "cpu_user_s": 0.150194,
+              "cpu_sys_s": 0.146107,
+              "peak_rss_bytes": 8372224,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.224011642,
+              "cpu_user_s": 0.145426,
+              "cpu_sys_s": 0.138155,
+              "peak_rss_bytes": 8372224,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.221309648,
+              "cpu_user_s": 0.145321,
+              "cpu_sys_s": 0.133295,
+              "peak_rss_bytes": 8372224,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.219639363,
+              "cpu_user_s": 0.135297,
+              "cpu_sys_s": 0.140501,
+              "peak_rss_bytes": 8372224,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.238483721,
+              "cpu_user_s": 0.153521,
+              "cpu_sys_s": 0.153521,
+              "peak_rss_bytes": 8372224,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.237057305,
+              "cpu_user_s": 0.151885,
+              "cpu_sys_s": 0.153938,
+              "peak_rss_bytes": 8241152,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.225969257,
+              "cpu_user_s": 0.147719,
+              "cpu_sys_s": 0.138796,
+              "peak_rss_bytes": 8241152,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            }
+          ],
+          "output": [
+            200000,
+            "c20d48d963494e776d44e8178a805de37ed496040a8b580cdfe9f7cead1c1f30"
+          ],
+          "allocation_probe": null
+        },
+        "bfd": {
+          "median": {
+            "wall_s": 0.123325459,
+            "cpu_user_s": 0.022024,
+            "cpu_sys_s": 0.101111,
+            "peak_rss_bytes": 3792896,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 19848,
+            "results_per_second": 1621725.1621986665
+          },
+          "samples": [
+            {
+              "wall_s": 0.123149329,
+              "cpu_user_s": 0.020005,
+              "cpu_sys_s": 0.103029,
+              "peak_rss_bytes": 3784704,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.123653022,
+              "cpu_user_s": 0.025902,
+              "cpu_sys_s": 0.097633,
+              "peak_rss_bytes": 3796992,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.12267531,
+              "cpu_user_s": 0.025908,
+              "cpu_sys_s": 0.096659,
+              "peak_rss_bytes": 3719168,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.123325459,
+              "cpu_user_s": 0.019031,
+              "cpu_sys_s": 0.104171,
+              "peak_rss_bytes": 3792896,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.12333334,
+              "cpu_user_s": 0.028043,
+              "cpu_sys_s": 0.095146,
+              "peak_rss_bytes": 3780608,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.123300853,
+              "cpu_user_s": 0.022024,
+              "cpu_sys_s": 0.101111,
+              "peak_rss_bytes": 3825664,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.124871682,
+              "cpu_user_s": 0.018967,
+              "cpu_sys_s": 0.105819,
+              "peak_rss_bytes": 3825664,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            }
+          ],
+          "output": [
+            200000,
+            "c20d48d963494e776d44e8178a805de37ed496040a8b580cdfe9f7cead1c1f30"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo": {
+          "median": {
+            "wall_s": 0.10932093,
+            "cpu_user_s": 0.013971,
+            "cpu_sys_s": 0.095343,
+            "peak_rss_bytes": 3235840,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 19848,
+            "results_per_second": 1829475.837792452
+          },
+          "samples": [
+            {
+              "wall_s": 0.109485107,
+              "cpu_user_s": 0.009944,
+              "cpu_sys_s": 0.099442,
+              "peak_rss_bytes": 3289088,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.10932093,
+              "cpu_user_s": 0.020035,
+              "cpu_sys_s": 0.089157,
+              "peak_rss_bytes": 3227648,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.109600988,
+              "cpu_user_s": 0.005969,
+              "cpu_sys_s": 0.103463,
+              "peak_rss_bytes": 3289088,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.109011408,
+              "cpu_user_s": 0.01698,
+              "cpu_sys_s": 0.091894,
+              "peak_rss_bytes": 3239936,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.109298151,
+              "cpu_user_s": 0.010918,
+              "cpu_sys_s": 0.098267,
+              "peak_rss_bytes": 3227648,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.109507471,
+              "cpu_user_s": 0.01405,
+              "cpu_sys_s": 0.095343,
+              "peak_rss_bytes": 3235840,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.108910059,
+              "cpu_user_s": 0.013971,
+              "cpu_sys_s": 0.094807,
+              "peak_rss_bytes": 3235840,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            }
+          ],
+          "output": [
+            200000,
+            "c20d48d963494e776d44e8178a805de37ed496040a8b580cdfe9f7cead1c1f30"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo_fd": {
+          "median": {
+            "wall_s": 0.109452639,
+            "cpu_user_s": 0.012979,
+            "cpu_sys_s": 0.096834,
+            "peak_rss_bytes": 3219456,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 19848,
+            "results_per_second": 1827274.3519688
+          },
+          "samples": [
+            {
+              "wall_s": 0.109983343,
+              "cpu_user_s": 0.012979,
+              "cpu_sys_s": 0.096849,
+              "peak_rss_bytes": 3219456,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.109881898,
+              "cpu_user_s": 0.010976,
+              "cpu_sys_s": 0.098785,
+              "peak_rss_bytes": 3174400,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.10936876,
+              "cpu_user_s": 0.018045,
+              "cpu_sys_s": 0.091231,
+              "peak_rss_bytes": 3170304,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.109452639,
+              "cpu_user_s": 0.014043,
+              "cpu_sys_s": 0.095292,
+              "peak_rss_bytes": 3158016,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.108916387,
+              "cpu_user_s": 0.011979,
+              "cpu_sys_s": 0.096834,
+              "peak_rss_bytes": 3239936,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.108900995,
+              "cpu_user_s": 0.015969,
+              "cpu_sys_s": 0.092821,
+              "peak_rss_bytes": 3219456,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.109475263,
+              "cpu_user_s": 0.00994,
+              "cpu_sys_s": 0.099407,
+              "peak_rss_bytes": 3293184,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            }
+          ],
+          "output": [
+            200000,
+            "c20d48d963494e776d44e8178a805de37ed496040a8b580cdfe9f7cead1c1f30"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "allocation_failures": {},
+      "commands": {
+        "kujo": [
+          "/home/runner/work/_temp/native-find-pair/candidate/kujo",
+          "find",
+          "-j",
+          "1",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "kujo_fd": [
+          "/home/runner/work/_temp/native-find-pair/candidate/fd",
+          "-j",
+          "1",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/home/runner/work/_temp/native-find-pair/oracle/fd",
+          "-j",
+          "1",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "bfd": [
+          "/home/runner/work/_temp/native-find-pair/oracle/bfd",
+          "-j",
+          "1",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "baseline_kujo": [
+          "/home/runner/work/_temp/native-find-pair/baseline/kujo",
+          "find",
+          "-j",
+          "1",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "baseline_kujo_fd": [
+          "/home/runner/work/_temp/native-find-pair/baseline/fd",
+          "-j",
+          "1",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "generated-1000000",
+      "path": "/home/runner/work/_temp/native-find-pair/million",
+      "threads": 1,
+      "workload": "all",
+      "results": {
+        "kujo": {
+          "median": {
+            "wall_s": 0.507746372,
+            "cpu_user_s": 0.030984,
+            "cpu_sys_s": 0.474657,
+            "peak_rss_bytes": 2945024,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 109376,
+            "results_per_second": 1969495.1163530916
+          },
+          "samples": [
+            {
+              "wall_s": 0.507746372,
+              "cpu_user_s": 0.032976,
+              "cpu_sys_s": 0.474657,
+              "peak_rss_bytes": 2924544,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.504875331,
+              "cpu_user_s": 0.030984,
+              "cpu_sys_s": 0.473762,
+              "peak_rss_bytes": 2891776,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.50464471,
+              "cpu_user_s": 0.033033,
+              "cpu_sys_s": 0.471476,
+              "peak_rss_bytes": 2822144,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.518052432,
+              "cpu_user_s": 0.030068,
+              "cpu_sys_s": 0.483101,
+              "peak_rss_bytes": 2953216,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.509992429,
+              "cpu_user_s": 0.026068,
+              "cpu_sys_s": 0.481261,
+              "peak_rss_bytes": 2949120,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109384
+            },
+            {
+              "wall_s": 0.505433791,
+              "cpu_user_s": 0.03002,
+              "cpu_sys_s": 0.475317,
+              "peak_rss_bytes": 2953216,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.508951792,
+              "cpu_user_s": 0.046073,
+              "cpu_sys_s": 0.462733,
+              "peak_rss_bytes": 2945024,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        },
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.504616308,
+            "cpu_user_s": 0.033002,
+            "cpu_sys_s": 0.471365,
+            "peak_rss_bytes": 2912256,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 109376,
+            "results_per_second": 1981711.6176118508
+          },
+          "samples": [
+            {
+              "wall_s": 0.502832803,
+              "cpu_user_s": 0.036049,
+              "cpu_sys_s": 0.466642,
+              "peak_rss_bytes": 2953216,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.504616308,
+              "cpu_user_s": 0.034964,
+              "cpu_sys_s": 0.469517,
+              "peak_rss_bytes": 2953216,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.506530033,
+              "cpu_user_s": 0.035027,
+              "cpu_sys_s": 0.471365,
+              "peak_rss_bytes": 2883584,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.501959206,
+              "cpu_user_s": 0.03099,
+              "cpu_sys_s": 0.470853,
+              "peak_rss_bytes": 2891776,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.506180691,
+              "cpu_user_s": 0.033002,
+              "cpu_sys_s": 0.473038,
+              "peak_rss_bytes": 2949120,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.50680615,
+              "cpu_user_s": 0.028037,
+              "cpu_sys_s": 0.478642,
+              "peak_rss_bytes": 2887680,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.502925503,
+              "cpu_user_s": 0.027989,
+              "cpu_sys_s": 0.47482,
+              "peak_rss_bytes": 2912256,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.919431236,
+            "cpu_user_s": 0.532182,
+            "cpu_sys_s": 0.691851,
+            "peak_rss_bytes": 7671808,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 109376,
+            "results_per_second": 1087633.2680957557
+          },
+          "samples": [
+            {
+              "wall_s": 0.932782142,
+              "cpu_user_s": 0.53133,
+              "cpu_sys_s": 0.698958,
+              "peak_rss_bytes": 7671808,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.928487187,
+              "cpu_user_s": 0.532182,
+              "cpu_sys_s": 0.697794,
+              "peak_rss_bytes": 7671808,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.91873906,
+              "cpu_user_s": 0.518381,
+              "cpu_sys_s": 0.691851,
+              "peak_rss_bytes": 7802880,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.91453593,
+              "cpu_user_s": 0.544598,
+              "cpu_sys_s": 0.656959,
+              "peak_rss_bytes": 7639040,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.914693612,
+              "cpu_user_s": 0.531911,
+              "cpu_sys_s": 0.665654,
+              "peak_rss_bytes": 7929856,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.944776142,
+              "cpu_user_s": 0.551594,
+              "cpu_sys_s": 0.698208,
+              "peak_rss_bytes": 7671808,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.919431236,
+              "cpu_user_s": 0.537318,
+              "cpu_sys_s": 0.675428,
+              "peak_rss_bytes": 7790592,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        },
+        "bfd": {
+          "median": {
+            "wall_s": 0.564144913,
+            "cpu_user_s": 0.077024,
+            "cpu_sys_s": 0.487155,
+            "peak_rss_bytes": 3670016,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 109376,
+            "results_per_second": 1772601.2890592173
+          },
+          "samples": [
+            {
+              "wall_s": 0.563356,
+              "cpu_user_s": 0.079032,
+              "cpu_sys_s": 0.484199,
+              "peak_rss_bytes": 3694592,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.981331487,
+              "cpu_user_s": 0.074948,
+              "cpu_sys_s": 0.545626,
+              "peak_rss_bytes": 3633152,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.563785635,
+              "cpu_user_s": 0.078953,
+              "cpu_sys_s": 0.484715,
+              "peak_rss_bytes": 3645440,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.562794123,
+              "cpu_user_s": 0.072956,
+              "cpu_sys_s": 0.489707,
+              "peak_rss_bytes": 3727360,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.564144913,
+              "cpu_user_s": 0.076005,
+              "cpu_sys_s": 0.488036,
+              "peak_rss_bytes": 3670016,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.564323712,
+              "cpu_user_s": 0.077024,
+              "cpu_sys_s": 0.487155,
+              "peak_rss_bytes": 3690496,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.564979188,
+              "cpu_user_s": 0.084973,
+              "cpu_sys_s": 0.47985,
+              "peak_rss_bytes": 3657728,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        },
+        "find": {
+          "median": {
+            "wall_s": 0.764159961,
+            "cpu_user_s": 0.115008,
+            "cpu_sys_s": 0.651943,
+            "peak_rss_bytes": 2641920,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 109376,
+            "results_per_second": 1308631.7669554006
+          },
+          "samples": [
+            {
+              "wall_s": 0.764981604,
+              "cpu_user_s": 0.130964,
+              "cpu_sys_s": 0.633827,
+              "peak_rss_bytes": 2646016,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.762312191,
+              "cpu_user_s": 0.106025,
+              "cpu_sys_s": 0.656159,
+              "peak_rss_bytes": 2646016,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.799685913,
+              "cpu_user_s": 0.120078,
+              "cpu_sys_s": 0.671436,
+              "peak_rss_bytes": 2580480,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.761091995,
+              "cpu_user_s": 0.10899,
+              "cpu_sys_s": 0.651943,
+              "peak_rss_bytes": 2596864,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.764621373,
+              "cpu_user_s": 0.111918,
+              "cpu_sys_s": 0.652526,
+              "peak_rss_bytes": 2641920,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.762795134,
+              "cpu_user_s": 0.120946,
+              "cpu_sys_s": 0.641714,
+              "peak_rss_bytes": 2723840,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.764159961,
+              "cpu_user_s": 0.115008,
+              "cpu_sys_s": 0.649046,
+              "peak_rss_bytes": 2580480,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo": {
+          "median": {
+            "wall_s": 0.504151633,
+            "cpu_user_s": 0.032049,
+            "cpu_sys_s": 0.471722,
+            "peak_rss_bytes": 2928640,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 109376,
+            "results_per_second": 1983538.1550772444
+          },
+          "samples": [
+            {
+              "wall_s": 0.504151633,
+              "cpu_user_s": 0.024999,
+              "cpu_sys_s": 0.478996,
+              "peak_rss_bytes": 2822144,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.503914762,
+              "cpu_user_s": 0.032049,
+              "cpu_sys_s": 0.471722,
+              "peak_rss_bytes": 3018752,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.506503971,
+              "cpu_user_s": 0.037951,
+              "cpu_sys_s": 0.468397,
+              "peak_rss_bytes": 2822144,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.503105289,
+              "cpu_user_s": 0.025998,
+              "cpu_sys_s": 0.476976,
+              "peak_rss_bytes": 3018752,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.504213399,
+              "cpu_user_s": 0.037003,
+              "cpu_sys_s": 0.46704,
+              "peak_rss_bytes": 2957312,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.502354228,
+              "cpu_user_s": 0.034944,
+              "cpu_sys_s": 0.467257,
+              "peak_rss_bytes": 2822144,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.504410578,
+              "cpu_user_s": 0.032019,
+              "cpu_sys_s": 0.472294,
+              "peak_rss_bytes": 2928640,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo_fd": {
+          "median": {
+            "wall_s": 0.505986991,
+            "cpu_user_s": 0.036,
+            "cpu_sys_s": 0.468986,
+            "peak_rss_bytes": 2883584,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 109376,
+            "results_per_second": 1976343.3008893307
+          },
+          "samples": [
+            {
+              "wall_s": 0.503419471,
+              "cpu_user_s": 0.024964,
+              "cpu_sys_s": 0.478315,
+              "peak_rss_bytes": 2908160,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.505317003,
+              "cpu_user_s": 0.025956,
+              "cpu_sys_s": 0.479197,
+              "peak_rss_bytes": 2883584,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.506142986,
+              "cpu_user_s": 0.036,
+              "cpu_sys_s": 0.470005,
+              "peak_rss_bytes": 2826240,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.50310859,
+              "cpu_user_s": 0.033999,
+              "cpu_sys_s": 0.468986,
+              "peak_rss_bytes": 2822144,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.50768219,
+              "cpu_user_s": 0.042029,
+              "cpu_sys_s": 0.465324,
+              "peak_rss_bytes": 3010560,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.505986991,
+              "cpu_user_s": 0.040065,
+              "cpu_sys_s": 0.465757,
+              "peak_rss_bytes": 2928640,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.506808224,
+              "cpu_user_s": 0.042971,
+              "cpu_sys_s": 0.463694,
+              "peak_rss_bytes": 2854912,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "allocation_failures": {},
+      "commands": {
+        "kujo": [
+          "/home/runner/work/_temp/native-find-pair/candidate/kujo",
+          "find",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "kujo_fd": [
+          "/home/runner/work/_temp/native-find-pair/candidate/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/home/runner/work/_temp/native-find-pair/oracle/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "bfd": [
+          "/home/runner/work/_temp/native-find-pair/oracle/bfd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "find": [
+          "/usr/bin/find",
+          ".",
+          "-type",
+          "f",
+          "-print0"
+        ],
+        "baseline_kujo": [
+          "/home/runner/work/_temp/native-find-pair/baseline/kujo",
+          "find",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "baseline_kujo_fd": [
+          "/home/runner/work/_temp/native-find-pair/baseline/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "generated-1000000",
+      "path": "/home/runner/work/_temp/native-find-pair/million",
+      "threads": 1,
+      "workload": "extension",
+      "results": {
+        "kujo": {
+          "median": {
+            "wall_s": 0.484152454,
+            "cpu_user_s": 0.04107,
+            "cpu_sys_s": 0.443759,
+            "peak_rss_bytes": 2953216,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 21568,
+            "results_per_second": 413093.02131514135
+          },
+          "samples": [
+            {
+              "wall_s": 0.484948317,
+              "cpu_user_s": 0.04107,
+              "cpu_sys_s": 0.443759,
+              "peak_rss_bytes": 2953216,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.497231339,
+              "cpu_user_s": 0.046013,
+              "cpu_sys_s": 0.45113,
+              "peak_rss_bytes": 2875392,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.483191899,
+              "cpu_user_s": 0.040003,
+              "cpu_sys_s": 0.443043,
+              "peak_rss_bytes": 2949120,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.487936537,
+              "cpu_user_s": 0.040981,
+              "cpu_sys_s": 0.446794,
+              "peak_rss_bytes": 3018752,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.482490385,
+              "cpu_user_s": 0.036951,
+              "cpu_sys_s": 0.445413,
+              "peak_rss_bytes": 2957312,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.482761265,
+              "cpu_user_s": 0.043052,
+              "cpu_sys_s": 0.439532,
+              "peak_rss_bytes": 2953216,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.484152454,
+              "cpu_user_s": 0.043999,
+              "cpu_sys_s": 0.439995,
+              "peak_rss_bytes": 2920448,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            }
+          ],
+          "output": [
+            200000,
+            "71ca3a27f22d24e9b0fc9434d24f8f45ae77d42a30296a86a4c72d7741adfc91"
+          ],
+          "allocation_probe": null
+        },
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.48420545,
+            "cpu_user_s": 0.034999,
+            "cpu_sys_s": 0.449299,
+            "peak_rss_bytes": 2949120,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 21568,
+            "results_per_second": 413047.80852838396
+          },
+          "samples": [
+            {
+              "wall_s": 0.484314484,
+              "cpu_user_s": 0.046017,
+              "cpu_sys_s": 0.438167,
+              "peak_rss_bytes": 3018752,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.48420545,
+              "cpu_user_s": 0.034004,
+              "cpu_sys_s": 0.45006,
+              "peak_rss_bytes": 2883584,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.483377361,
+              "cpu_user_s": 0.033947,
+              "cpu_sys_s": 0.449299,
+              "peak_rss_bytes": 2949120,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.484377682,
+              "cpu_user_s": 0.031016,
+              "cpu_sys_s": 0.453245,
+              "peak_rss_bytes": 2904064,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.485213956,
+              "cpu_user_s": 0.035006,
+              "cpu_sys_s": 0.450085,
+              "peak_rss_bytes": 2949120,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.483120981,
+              "cpu_user_s": 0.034999,
+              "cpu_sys_s": 0.447998,
+              "peak_rss_bytes": 2949120,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.482700649,
+              "cpu_user_s": 0.037964,
+              "cpu_sys_s": 0.444585,
+              "peak_rss_bytes": 2822144,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            }
+          ],
+          "output": [
+            200000,
+            "71ca3a27f22d24e9b0fc9434d24f8f45ae77d42a30296a86a4c72d7741adfc91"
+          ],
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.873896756,
+            "cpu_user_s": 0.437572,
+            "cpu_sys_s": 0.696095,
+            "peak_rss_bytes": 7839744,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 21568,
+            "results_per_second": 228859.98675111227
+          },
+          "samples": [
+            {
+              "wall_s": 0.890457841,
+              "cpu_user_s": 0.455035,
+              "cpu_sys_s": 0.695875,
+              "peak_rss_bytes": 7839744,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.876488711,
+              "cpu_user_s": 0.431455,
+              "cpu_sys_s": 0.696095,
+              "peak_rss_bytes": 7839744,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.894959071,
+              "cpu_user_s": 0.440976,
+              "cpu_sys_s": 0.719161,
+              "peak_rss_bytes": 7970816,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.861450354,
+              "cpu_user_s": 0.437572,
+              "cpu_sys_s": 0.66515,
+              "peak_rss_bytes": 7839744,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.856098335,
+              "cpu_user_s": 0.389135,
+              "cpu_sys_s": 0.70667,
+              "peak_rss_bytes": 7839744,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.873896756,
+              "cpu_user_s": 0.409992,
+              "cpu_sys_s": 0.715415,
+              "peak_rss_bytes": 7839744,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.858397056,
+              "cpu_user_s": 0.441044,
+              "cpu_sys_s": 0.658034,
+              "peak_rss_bytes": 7970816,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            }
+          ],
+          "output": [
+            200000,
+            "71ca3a27f22d24e9b0fc9434d24f8f45ae77d42a30296a86a4c72d7741adfc91"
+          ],
+          "allocation_probe": null
+        },
+        "bfd": {
+          "median": {
+            "wall_s": 0.52356196,
+            "cpu_user_s": 0.067995,
+            "cpu_sys_s": 0.455058,
+            "peak_rss_bytes": 3653632,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 21568,
+            "results_per_second": 381998.7227490706
+          },
+          "samples": [
+            {
+              "wall_s": 0.523572327,
+              "cpu_user_s": 0.060047,
+              "cpu_sys_s": 0.463366,
+              "peak_rss_bytes": 3645440,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.525078835,
+              "cpu_user_s": 0.067995,
+              "cpu_sys_s": 0.456971,
+              "peak_rss_bytes": 3653632,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.522268504,
+              "cpu_user_s": 0.067008,
+              "cpu_sys_s": 0.455058,
+              "peak_rss_bytes": 3657728,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.52356196,
+              "cpu_user_s": 0.071922,
+              "cpu_sys_s": 0.451515,
+              "peak_rss_bytes": 3620864,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.524216122,
+              "cpu_user_s": 0.072014,
+              "cpu_sys_s": 0.452089,
+              "peak_rss_bytes": 3600384,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.523060729,
+              "cpu_user_s": 0.057994,
+              "cpu_sys_s": 0.464957,
+              "peak_rss_bytes": 3665920,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.523404092,
+              "cpu_user_s": 0.070904,
+              "cpu_sys_s": 0.452393,
+              "peak_rss_bytes": 3710976,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            }
+          ],
+          "output": [
+            200000,
+            "71ca3a27f22d24e9b0fc9434d24f8f45ae77d42a30296a86a4c72d7741adfc91"
+          ],
+          "allocation_probe": null
+        },
+        "find": {
+          "median": {
+            "wall_s": 0.984981036,
+            "cpu_user_s": 0.391932,
+            "cpu_sys_s": 0.592897,
+            "peak_rss_bytes": 3026944,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 21568,
+            "results_per_second": 203049.59455077266
+          },
+          "samples": [
+            {
+              "wall_s": 0.988504707,
+              "cpu_user_s": 0.387129,
+              "cpu_sys_s": 0.601201,
+              "peak_rss_bytes": 3035136,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.988670847,
+              "cpu_user_s": 0.373812,
+              "cpu_sys_s": 0.614692,
+              "peak_rss_bytes": 3129344,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.98058151,
+              "cpu_user_s": 0.399177,
+              "cpu_sys_s": 0.581258,
+              "peak_rss_bytes": 3026944,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.987779442,
+              "cpu_user_s": 0.391221,
+              "cpu_sys_s": 0.596336,
+              "peak_rss_bytes": 2969600,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.984981036,
+              "cpu_user_s": 0.391932,
+              "cpu_sys_s": 0.592897,
+              "peak_rss_bytes": 2969600,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.98315454,
+              "cpu_user_s": 0.395985,
+              "cpu_sys_s": 0.586978,
+              "peak_rss_bytes": 3035136,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.984744814,
+              "cpu_user_s": 0.394817,
+              "cpu_sys_s": 0.589726,
+              "peak_rss_bytes": 2969600,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            }
+          ],
+          "output": [
+            200000,
+            "71ca3a27f22d24e9b0fc9434d24f8f45ae77d42a30296a86a4c72d7741adfc91"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo": {
+          "median": {
+            "wall_s": 0.48441525,
+            "cpu_user_s": 0.036046,
+            "cpu_sys_s": 0.448389,
+            "peak_rss_bytes": 2953216,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 21568,
+            "results_per_second": 412868.91773122334
+          },
+          "samples": [
+            {
+              "wall_s": 0.484806867,
+              "cpu_user_s": 0.036046,
+              "cpu_sys_s": 0.448581,
+              "peak_rss_bytes": 2822144,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.483968037,
+              "cpu_user_s": 0.040985,
+              "cpu_sys_s": 0.442841,
+              "peak_rss_bytes": 2953216,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.484510849,
+              "cpu_user_s": 0.029023,
+              "cpu_sys_s": 0.455362,
+              "peak_rss_bytes": 3022848,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.48441525,
+              "cpu_user_s": 0.040022,
+              "cpu_sys_s": 0.444249,
+              "peak_rss_bytes": 2953216,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.48246432,
+              "cpu_user_s": 0.030956,
+              "cpu_sys_s": 0.451362,
+              "peak_rss_bytes": 2953216,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.484554505,
+              "cpu_user_s": 0.036031,
+              "cpu_sys_s": 0.448389,
+              "peak_rss_bytes": 2953216,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.483294943,
+              "cpu_user_s": 0.038014,
+              "cpu_sys_s": 0.445164,
+              "peak_rss_bytes": 3018752,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            }
+          ],
+          "output": [
+            200000,
+            "71ca3a27f22d24e9b0fc9434d24f8f45ae77d42a30296a86a4c72d7741adfc91"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo_fd": {
+          "median": {
+            "wall_s": 0.484050939,
+            "cpu_user_s": 0.034003,
+            "cpu_sys_s": 0.450056,
+            "peak_rss_bytes": 2945024,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 21568,
+            "results_per_second": 413179.65504452825
+          },
+          "samples": [
+            {
+              "wall_s": 0.48541098,
+              "cpu_user_s": 0.034019,
+              "cpu_sys_s": 0.451259,
+              "peak_rss_bytes": 2879488,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.485862117,
+              "cpu_user_s": 0.036051,
+              "cpu_sys_s": 0.449643,
+              "peak_rss_bytes": 2945024,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.481234613,
+              "cpu_user_s": 0.031003,
+              "cpu_sys_s": 0.450056,
+              "peak_rss_bytes": 2752512,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.483171848,
+              "cpu_user_s": 0.034003,
+              "cpu_sys_s": 0.44905,
+              "peak_rss_bytes": 2920448,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21576
+            },
+            {
+              "wall_s": 0.482481045,
+              "cpu_user_s": 0.032023,
+              "cpu_sys_s": 0.450334,
+              "peak_rss_bytes": 3014656,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.484346638,
+              "cpu_user_s": 0.024008,
+              "cpu_sys_s": 0.460167,
+              "peak_rss_bytes": 2973696,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.484050939,
+              "cpu_user_s": 0.035994,
+              "cpu_sys_s": 0.447936,
+              "peak_rss_bytes": 3014656,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            }
+          ],
+          "output": [
+            200000,
+            "71ca3a27f22d24e9b0fc9434d24f8f45ae77d42a30296a86a4c72d7741adfc91"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "allocation_failures": {},
+      "commands": {
+        "kujo": [
+          "/home/runner/work/_temp/native-find-pair/candidate/kujo",
+          "find",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "kujo_fd": [
+          "/home/runner/work/_temp/native-find-pair/candidate/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/home/runner/work/_temp/native-find-pair/oracle/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "bfd": [
+          "/home/runner/work/_temp/native-find-pair/oracle/bfd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "find": [
+          "/usr/bin/find",
+          ".",
+          "-type",
+          "f",
+          "-iname",
+          "*.rs",
+          "-print0"
+        ],
+        "baseline_kujo": [
+          "/home/runner/work/_temp/native-find-pair/baseline/kujo",
+          "find",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "baseline_kujo_fd": [
+          "/home/runner/work/_temp/native-find-pair/baseline/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "generated-1000000",
+      "path": "/home/runner/work/_temp/native-find-pair/million",
+      "threads": 1,
+      "workload": "traversal-only",
+      "results": {
+        "kujo": {
+          "median": {
+            "wall_s": 0.466461467,
+            "cpu_user_s": 0.025988,
+            "cpu_sys_s": 0.439994,
+            "peak_rss_bytes": 2899968,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.467851448,
+              "cpu_user_s": 0.027037,
+              "cpu_sys_s": 0.440614,
+              "peak_rss_bytes": 2924544,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.466943939,
+              "cpu_user_s": 0.02799,
+              "cpu_sys_s": 0.438844,
+              "peak_rss_bytes": 2842624,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.466982977,
+              "cpu_user_s": 0.025988,
+              "cpu_sys_s": 0.440807,
+              "peak_rss_bytes": 2899968,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.464204519,
+              "cpu_user_s": 0.020958,
+              "cpu_sys_s": 0.443128,
+              "peak_rss_bytes": 2973696,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.465179921,
+              "cpu_user_s": 0.024999,
+              "cpu_sys_s": 0.439994,
+              "peak_rss_bytes": 2850816,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.462933196,
+              "cpu_user_s": 0.024988,
+              "cpu_sys_s": 0.437793,
+              "peak_rss_bytes": 2777088,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.466461467,
+              "cpu_user_s": 0.027014,
+              "cpu_sys_s": 0.439241,
+              "peak_rss_bytes": 2912256,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        },
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.465680597,
+            "cpu_user_s": 0.026033,
+            "cpu_sys_s": 0.437664,
+            "peak_rss_bytes": 2846720,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.466102789,
+              "cpu_user_s": 0.032994,
+              "cpu_sys_s": 0.432932,
+              "peak_rss_bytes": 2904064,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.465895059,
+              "cpu_user_s": 0.024984,
+              "cpu_sys_s": 0.440722,
+              "peak_rss_bytes": 2846720,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.466203635,
+              "cpu_user_s": 0.026001,
+              "cpu_sys_s": 0.44003,
+              "peak_rss_bytes": 2969600,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.463752408,
+              "cpu_user_s": 0.026033,
+              "cpu_sys_s": 0.437564,
+              "peak_rss_bytes": 2822144,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.463859596,
+              "cpu_user_s": 0.026039,
+              "cpu_sys_s": 0.437664,
+              "peak_rss_bytes": 2887680,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.463621524,
+              "cpu_user_s": 0.02002,
+              "cpu_sys_s": 0.443451,
+              "peak_rss_bytes": 2797568,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.465680597,
+              "cpu_user_s": 0.033966,
+              "cpu_sys_s": 0.431579,
+              "peak_rss_bytes": 2846720,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.747368651,
+            "cpu_user_s": 0.267161,
+            "cpu_sys_s": 0.480289,
+            "peak_rss_bytes": 6397952,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.745565775,
+              "cpu_user_s": 0.270236,
+              "cpu_sys_s": 0.475416,
+              "peak_rss_bytes": 6397952,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.749724678,
+              "cpu_user_s": 0.262282,
+              "cpu_sys_s": 0.487524,
+              "peak_rss_bytes": 6397952,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.747368651,
+              "cpu_user_s": 0.267161,
+              "cpu_sys_s": 0.480289,
+              "peak_rss_bytes": 6529024,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.747178304,
+              "cpu_user_s": 0.252092,
+              "cpu_sys_s": 0.495182,
+              "peak_rss_bytes": 6397952,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.746653953,
+              "cpu_user_s": 0.276541,
+              "cpu_sys_s": 0.47022,
+              "peak_rss_bytes": 6397952,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.753125461,
+              "cpu_user_s": 0.274068,
+              "cpu_sys_s": 0.47912,
+              "peak_rss_bytes": 6348800,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.747799239,
+              "cpu_user_s": 0.259958,
+              "cpu_sys_s": 0.487922,
+              "peak_rss_bytes": 6397952,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        },
+        "bfd": {
+          "median": {
+            "wall_s": 0.538801681,
+            "cpu_user_s": 0.078005,
+            "cpu_sys_s": 0.459646,
+            "peak_rss_bytes": 3694592,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.540579332,
+              "cpu_user_s": 0.09091,
+              "cpu_sys_s": 0.449559,
+              "peak_rss_bytes": 3850240,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.538801681,
+              "cpu_user_s": 0.076947,
+              "cpu_sys_s": 0.461686,
+              "peak_rss_bytes": 3715072,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.537105429,
+              "cpu_user_s": 0.075995,
+              "cpu_sys_s": 0.460969,
+              "peak_rss_bytes": 3665920,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.539956227,
+              "cpu_user_s": 0.087972,
+              "cpu_sys_s": 0.451859,
+              "peak_rss_bytes": 3784704,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.535177953,
+              "cpu_user_s": 0.078005,
+              "cpu_sys_s": 0.457032,
+              "peak_rss_bytes": 3694592,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.541340473,
+              "cpu_user_s": 0.072889,
+              "cpu_sys_s": 0.468287,
+              "peak_rss_bytes": 3686400,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.537922812,
+              "cpu_user_s": 0.078109,
+              "cpu_sys_s": 0.459646,
+              "peak_rss_bytes": 3686400,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        },
+        "find": {
+          "median": {
+            "wall_s": 0.863392647,
+            "cpu_user_s": 0.289886,
+            "cpu_sys_s": 0.573907,
+            "peak_rss_bytes": 2969600,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.864864606,
+              "cpu_user_s": 0.297229,
+              "cpu_sys_s": 0.567439,
+              "peak_rss_bytes": 2969600,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.863392647,
+              "cpu_user_s": 0.300079,
+              "cpu_sys_s": 0.563149,
+              "peak_rss_bytes": 2969600,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.866558465,
+              "cpu_user_s": 0.285118,
+              "cpu_sys_s": 0.58124,
+              "peak_rss_bytes": 2961408,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.861800595,
+              "cpu_user_s": 0.289886,
+              "cpu_sys_s": 0.571776,
+              "peak_rss_bytes": 2961408,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.858177104,
+              "cpu_user_s": 0.276002,
+              "cpu_sys_s": 0.582004,
+              "peak_rss_bytes": 2969600,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.917238486,
+              "cpu_user_s": 0.297088,
+              "cpu_sys_s": 0.619184,
+              "peak_rss_bytes": 2883584,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.86200071,
+              "cpu_user_s": 0.287953,
+              "cpu_sys_s": 0.573907,
+              "peak_rss_bytes": 3039232,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo": {
+          "median": {
+            "wall_s": 0.465813763,
+            "cpu_user_s": 0.025997,
+            "cpu_sys_s": 0.440064,
+            "peak_rss_bytes": 2912256,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.467230921,
+              "cpu_user_s": 0.027003,
+              "cpu_sys_s": 0.440064,
+              "peak_rss_bytes": 2973696,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.465815114,
+              "cpu_user_s": 0.027978,
+              "cpu_sys_s": 0.437671,
+              "peak_rss_bytes": 2969600,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.465813763,
+              "cpu_user_s": 0.02398,
+              "cpu_sys_s": 0.441644,
+              "peak_rss_bytes": 2965504,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.464324327,
+              "cpu_user_s": 0.023007,
+              "cpu_sys_s": 0.441143,
+              "peak_rss_bytes": 2842624,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.464132482,
+              "cpu_user_s": 0.025997,
+              "cpu_sys_s": 0.437965,
+              "peak_rss_bytes": 2859008,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.464350024,
+              "cpu_user_s": 0.02299,
+              "cpu_sys_s": 0.440825,
+              "peak_rss_bytes": 2850816,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.466527584,
+              "cpu_user_s": 0.028958,
+              "cpu_sys_s": 0.437377,
+              "peak_rss_bytes": 2912256,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo_fd": {
+          "median": {
+            "wall_s": 0.46590732,
+            "cpu_user_s": 0.025004,
+            "cpu_sys_s": 0.439075,
+            "peak_rss_bytes": 2887680,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.46590732,
+              "cpu_user_s": 0.01999,
+              "cpu_sys_s": 0.445789,
+              "peak_rss_bytes": 2887680,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.467918047,
+              "cpu_user_s": 0.029981,
+              "cpu_sys_s": 0.437735,
+              "peak_rss_bytes": 2830336,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.464030443,
+              "cpu_user_s": 0.025995,
+              "cpu_sys_s": 0.437918,
+              "peak_rss_bytes": 2961408,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.466199253,
+              "cpu_user_s": 0.020001,
+              "cpu_sys_s": 0.44604,
+              "peak_rss_bytes": 2957312,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.462799783,
+              "cpu_user_s": 0.018987,
+              "cpu_sys_s": 0.443703,
+              "peak_rss_bytes": 2818048,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.466371721,
+              "cpu_user_s": 0.029015,
+              "cpu_sys_s": 0.437226,
+              "peak_rss_bytes": 2957312,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.46422479,
+              "cpu_user_s": 0.025004,
+              "cpu_sys_s": 0.439075,
+              "peak_rss_bytes": 2842624,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "allocation_failures": {},
+      "commands": {
+        "kujo": [
+          "/home/runner/work/_temp/native-find-pair/candidate/kujo",
+          "find",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "kujo_fd": [
+          "/home/runner/work/_temp/native-find-pair/candidate/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/home/runner/work/_temp/native-find-pair/oracle/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "bfd": [
+          "/home/runner/work/_temp/native-find-pair/oracle/bfd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "find": [
+          "/usr/bin/find",
+          ".",
+          "-type",
+          "f",
+          "-name",
+          "__KUJO_FIND_NO_MATCH__",
+          "-print0"
+        ],
+        "baseline_kujo": [
+          "/home/runner/work/_temp/native-find-pair/baseline/kujo",
+          "find",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "baseline_kujo_fd": [
+          "/home/runner/work/_temp/native-find-pair/baseline/fd",
+          "-j",
+          "1",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "generated-1000000",
+      "path": "/home/runner/work/_temp/native-find-pair/million",
+      "threads": 8,
+      "workload": "default",
+      "results": {
+        "kujo": {
+          "median": {
+            "wall_s": 0.039467087,
+            "cpu_user_s": 0.017406,
+            "cpu_sys_s": 0.132081,
+            "peak_rss_bytes": 3952640,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 19848,
+            "results_per_second": 5067513.596835764
+          },
+          "samples": [
+            {
+              "wall_s": 0.040194477,
+              "cpu_user_s": 0.015155,
+              "cpu_sys_s": 0.13438,
+              "peak_rss_bytes": 4038656,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.03943476,
+              "cpu_user_s": 0.009962,
+              "cpu_sys_s": 0.139469,
+              "peak_rss_bytes": 3952640,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.039465966,
+              "cpu_user_s": 0.023979,
+              "cpu_sys_s": 0.124895,
+              "peak_rss_bytes": 3772416,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.039447659,
+              "cpu_user_s": 0.013912,
+              "cpu_sys_s": 0.135148,
+              "peak_rss_bytes": 4022272,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.039521568,
+              "cpu_user_s": 0.020315,
+              "cpu_sys_s": 0.129004,
+              "peak_rss_bytes": 4104192,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.039467087,
+              "cpu_user_s": 0.018198,
+              "cpu_sys_s": 0.131433,
+              "peak_rss_bytes": 3870720,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.039688295,
+              "cpu_user_s": 0.017406,
+              "cpu_sys_s": 0.132081,
+              "peak_rss_bytes": 3739648,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            }
+          ],
+          "output": [
+            200000,
+            "c20d48d963494e776d44e8178a805de37ed496040a8b580cdfe9f7cead1c1f30"
+          ],
+          "allocation_probe": null
+        },
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.03992861,
+            "cpu_user_s": 0.021558,
+            "cpu_sys_s": 0.128323,
+            "peak_rss_bytes": 4014080,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 19848,
+            "results_per_second": 5008939.705138746
+          },
+          "samples": [
+            {
+              "wall_s": 0.040243841,
+              "cpu_user_s": 0.022115,
+              "cpu_sys_s": 0.128671,
+              "peak_rss_bytes": 4005888,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.040044912,
+              "cpu_user_s": 0.010084,
+              "cpu_sys_s": 0.14018,
+              "peak_rss_bytes": 4132864,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.040673541,
+              "cpu_user_s": 0.022565,
+              "cpu_sys_s": 0.12616,
+              "peak_rss_bytes": 4014080,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.039912716,
+              "cpu_user_s": 0.023862,
+              "cpu_sys_s": 0.126273,
+              "peak_rss_bytes": 4145152,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.039360499,
+              "cpu_user_s": 0.021284,
+              "cpu_sys_s": 0.127708,
+              "peak_rss_bytes": 4141056,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.039764667,
+              "cpu_user_s": 0.018961,
+              "cpu_sys_s": 0.130735,
+              "peak_rss_bytes": 3932160,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.03992861,
+              "cpu_user_s": 0.021558,
+              "cpu_sys_s": 0.128323,
+              "peak_rss_bytes": 4005888,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            }
+          ],
+          "output": [
+            200000,
+            "c20d48d963494e776d44e8178a805de37ed496040a8b580cdfe9f7cead1c1f30"
+          ],
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.095856397,
+            "cpu_user_s": 0.19067,
+            "cpu_sys_s": 0.165449,
+            "peak_rss_bytes": 16105472,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 19848,
+            "results_per_second": 2086454.3865549215
+          },
+          "samples": [
+            {
+              "wall_s": 0.097739319,
+              "cpu_user_s": 0.188189,
+              "cpu_sys_s": 0.169468,
+              "peak_rss_bytes": 16760832,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.097840912,
+              "cpu_user_s": 0.199702,
+              "cpu_sys_s": 0.154409,
+              "peak_rss_bytes": 15974400,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.095427022,
+              "cpu_user_s": 0.208867,
+              "cpu_sys_s": 0.144908,
+              "peak_rss_bytes": 17678336,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.095856397,
+              "cpu_user_s": 0.197375,
+              "cpu_sys_s": 0.157701,
+              "peak_rss_bytes": 16629760,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.095865391,
+              "cpu_user_s": 0.183401,
+              "cpu_sys_s": 0.166638,
+              "peak_rss_bytes": 16105472,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.094841727,
+              "cpu_user_s": 0.185536,
+              "cpu_sys_s": 0.167484,
+              "peak_rss_bytes": 16105472,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.094627921,
+              "cpu_user_s": 0.19067,
+              "cpu_sys_s": 0.165449,
+              "peak_rss_bytes": 15843328,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            }
+          ],
+          "output": [
+            200000,
+            "c20d48d963494e776d44e8178a805de37ed496040a8b580cdfe9f7cead1c1f30"
+          ],
+          "allocation_probe": null
+        },
+        "bfd": {
+          "median": {
+            "wall_s": 0.046971885,
+            "cpu_user_s": 0.037753,
+            "cpu_sys_s": 0.137899,
+            "peak_rss_bytes": 5865472,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 19848,
+            "results_per_second": 4257866.168240854
+          },
+          "samples": [
+            {
+              "wall_s": 0.046971885,
+              "cpu_user_s": 0.036142,
+              "cpu_sys_s": 0.13955,
+              "peak_rss_bytes": 5828608,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.046854811,
+              "cpu_user_s": 0.046353,
+              "cpu_sys_s": 0.129198,
+              "peak_rss_bytes": 5865472,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.046944895,
+              "cpu_user_s": 0.0399,
+              "cpu_sys_s": 0.136659,
+              "peak_rss_bytes": 5853184,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.04700932,
+              "cpu_user_s": 0.025874,
+              "cpu_sys_s": 0.149274,
+              "peak_rss_bytes": 6008832,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.04916665,
+              "cpu_user_s": 0.038076,
+              "cpu_sys_s": 0.137899,
+              "peak_rss_bytes": 5828608,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.046647345,
+              "cpu_user_s": 0.035075,
+              "cpu_sys_s": 0.140302,
+              "peak_rss_bytes": 5918720,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.047182376,
+              "cpu_user_s": 0.037753,
+              "cpu_sys_s": 0.13775,
+              "peak_rss_bytes": 5902336,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            }
+          ],
+          "output": [
+            200000,
+            "c20d48d963494e776d44e8178a805de37ed496040a8b580cdfe9f7cead1c1f30"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo": {
+          "median": {
+            "wall_s": 0.039849473,
+            "cpu_user_s": 0.018228,
+            "cpu_sys_s": 0.130638,
+            "peak_rss_bytes": 4001792,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 19848,
+            "results_per_second": 5018886.94989768
+          },
+          "samples": [
+            {
+              "wall_s": 0.039966321,
+              "cpu_user_s": 0.024826,
+              "cpu_sys_s": 0.125123,
+              "peak_rss_bytes": 4042752,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.039750381,
+              "cpu_user_s": 0.018228,
+              "cpu_sys_s": 0.130638,
+              "peak_rss_bytes": 3997696,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.039849473,
+              "cpu_user_s": 0.011881,
+              "cpu_sys_s": 0.138617,
+              "peak_rss_bytes": 4001792,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.039632402,
+              "cpu_user_s": 0.022065,
+              "cpu_sys_s": 0.127378,
+              "peak_rss_bytes": 3977216,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.040160492,
+              "cpu_user_s": 0.016115,
+              "cpu_sys_s": 0.132956,
+              "peak_rss_bytes": 4001792,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.04007748,
+              "cpu_user_s": 0.014924,
+              "cpu_sys_s": 0.135317,
+              "peak_rss_bytes": 3903488,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.039759379,
+              "cpu_user_s": 0.027069,
+              "cpu_sys_s": 0.122312,
+              "peak_rss_bytes": 4022272,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            }
+          ],
+          "output": [
+            200000,
+            "c20d48d963494e776d44e8178a805de37ed496040a8b580cdfe9f7cead1c1f30"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo_fd": {
+          "median": {
+            "wall_s": 0.040203196,
+            "cpu_user_s": 0.019256,
+            "cpu_sys_s": 0.130739,
+            "peak_rss_bytes": 3956736,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 19848,
+            "results_per_second": 4974728.87478896
+          },
+          "samples": [
+            {
+              "wall_s": 0.040216129,
+              "cpu_user_s": 0.019885,
+              "cpu_sys_s": 0.129255,
+              "peak_rss_bytes": 3903488,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.041963393,
+              "cpu_user_s": 0.019256,
+              "cpu_sys_s": 0.130739,
+              "peak_rss_bytes": 3960832,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.03968529,
+              "cpu_user_s": 0.01797,
+              "cpu_sys_s": 0.131786,
+              "peak_rss_bytes": 4034560,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.040686231,
+              "cpu_user_s": 0.019932,
+              "cpu_sys_s": 0.129558,
+              "peak_rss_bytes": 4067328,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.039701514,
+              "cpu_user_s": 0.01804,
+              "cpu_sys_s": 0.131291,
+              "peak_rss_bytes": 3895296,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.039471935,
+              "cpu_user_s": 0.020939,
+              "cpu_sys_s": 0.128628,
+              "peak_rss_bytes": 3956736,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            },
+            {
+              "wall_s": 0.040203196,
+              "cpu_user_s": 0.012358,
+              "cpu_sys_s": 0.136977,
+              "peak_rss_bytes": 3948544,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 19848
+            }
+          ],
+          "output": [
+            200000,
+            "c20d48d963494e776d44e8178a805de37ed496040a8b580cdfe9f7cead1c1f30"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "allocation_failures": {},
+      "commands": {
+        "kujo": [
+          "/home/runner/work/_temp/native-find-pair/candidate/kujo",
+          "find",
+          "-j",
+          "8",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "kujo_fd": [
+          "/home/runner/work/_temp/native-find-pair/candidate/fd",
+          "-j",
+          "8",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/home/runner/work/_temp/native-find-pair/oracle/fd",
+          "-j",
+          "8",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "bfd": [
+          "/home/runner/work/_temp/native-find-pair/oracle/bfd",
+          "-j",
+          "8",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "baseline_kujo": [
+          "/home/runner/work/_temp/native-find-pair/baseline/kujo",
+          "find",
+          "-j",
+          "8",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "baseline_kujo_fd": [
+          "/home/runner/work/_temp/native-find-pair/baseline/fd",
+          "-j",
+          "8",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "generated-1000000",
+      "path": "/home/runner/work/_temp/native-find-pair/million",
+      "threads": 8,
+      "workload": "all",
+      "results": {
+        "kujo": {
+          "median": {
+            "wall_s": 0.179440377,
+            "cpu_user_s": 0.053867,
+            "cpu_sys_s": 0.633437,
+            "peak_rss_bytes": 3743744,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 109376,
+            "results_per_second": 5572904.029286563
+          },
+          "samples": [
+            {
+              "wall_s": 0.181194581,
+              "cpu_user_s": 0.058925,
+              "cpu_sys_s": 0.627202,
+              "peak_rss_bytes": 3739648,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.179440377,
+              "cpu_user_s": 0.049986,
+              "cpu_sys_s": 0.638827,
+              "peak_rss_bytes": 3743744,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.178390661,
+              "cpu_user_s": 0.053867,
+              "cpu_sys_s": 0.633437,
+              "peak_rss_bytes": 3940352,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.17948289,
+              "cpu_user_s": 0.062214,
+              "cpu_sys_s": 0.625159,
+              "peak_rss_bytes": 3678208,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.180262172,
+              "cpu_user_s": 0.050952,
+              "cpu_sys_s": 0.6384,
+              "peak_rss_bytes": 3940352,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.178959727,
+              "cpu_user_s": 0.046092,
+              "cpu_sys_s": 0.642294,
+              "peak_rss_bytes": 3792896,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.178678681,
+              "cpu_user_s": 0.061912,
+              "cpu_sys_s": 0.628112,
+              "peak_rss_bytes": 3739648,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        },
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.1787388,
+            "cpu_user_s": 0.052807,
+            "cpu_sys_s": 0.635678,
+            "peak_rss_bytes": 3866624,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 109376,
+            "results_per_second": 5594778.525983166
+          },
+          "samples": [
+            {
+              "wall_s": 0.178453078,
+              "cpu_user_s": 0.052807,
+              "cpu_sys_s": 0.635678,
+              "peak_rss_bytes": 3792896,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.178058164,
+              "cpu_user_s": 0.055903,
+              "cpu_sys_s": 0.632905,
+              "peak_rss_bytes": 4038656,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.177902905,
+              "cpu_user_s": 0.039984,
+              "cpu_sys_s": 0.646743,
+              "peak_rss_bytes": 3923968,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.179959339,
+              "cpu_user_s": 0.053315,
+              "cpu_sys_s": 0.634756,
+              "peak_rss_bytes": 3870720,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.180406935,
+              "cpu_user_s": 0.047204,
+              "cpu_sys_s": 0.641779,
+              "peak_rss_bytes": 3866624,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.179563909,
+              "cpu_user_s": 0.048819,
+              "cpu_sys_s": 0.639639,
+              "peak_rss_bytes": 3743744,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.1787388,
+              "cpu_user_s": 0.057934,
+              "cpu_sys_s": 0.630287,
+              "peak_rss_bytes": 3792896,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.327417379,
+            "cpu_user_s": 0.502518,
+            "cpu_sys_s": 0.750775,
+            "peak_rss_bytes": 17895424,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 109376,
+            "results_per_second": 3054217.8397927983
+          },
+          "samples": [
+            {
+              "wall_s": 0.325754683,
+              "cpu_user_s": 0.467446,
+              "cpu_sys_s": 0.781764,
+              "peak_rss_bytes": 17371136,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.330773345,
+              "cpu_user_s": 0.502518,
+              "cpu_sys_s": 0.750775,
+              "peak_rss_bytes": 17989632,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.327415967,
+              "cpu_user_s": 0.506064,
+              "cpu_sys_s": 0.742095,
+              "peak_rss_bytes": 18681856,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.327158125,
+              "cpu_user_s": 0.51964,
+              "cpu_sys_s": 0.731677,
+              "peak_rss_bytes": 18419712,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.327417379,
+              "cpu_user_s": 0.540739,
+              "cpu_sys_s": 0.714053,
+              "peak_rss_bytes": 17633280,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.328507295,
+              "cpu_user_s": 0.490881,
+              "cpu_sys_s": 0.755279,
+              "peak_rss_bytes": 17895424,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.330016671,
+              "cpu_user_s": 0.481884,
+              "cpu_sys_s": 0.766406,
+              "peak_rss_bytes": 17502208,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        },
+        "bfd": {
+          "median": {
+            "wall_s": 0.205831341,
+            "cpu_user_s": 0.139639,
+            "cpu_sys_s": 0.655001,
+            "peak_rss_bytes": 9281536,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 109376,
+            "results_per_second": 4858366.054176366
+          },
+          "samples": [
+            {
+              "wall_s": 0.205831341,
+              "cpu_user_s": 0.155545,
+              "cpu_sys_s": 0.635228,
+              "peak_rss_bytes": 9510912,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.20612526,
+              "cpu_user_s": 0.139639,
+              "cpu_sys_s": 0.655001,
+              "peak_rss_bytes": 9281536,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.205375763,
+              "cpu_user_s": 0.125496,
+              "cpu_sys_s": 0.666325,
+              "peak_rss_bytes": 9629696,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.204758581,
+              "cpu_user_s": 0.126901,
+              "cpu_sys_s": 0.66648,
+              "peak_rss_bytes": 8294400,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.204523223,
+              "cpu_user_s": 0.139812,
+              "cpu_sys_s": 0.651127,
+              "peak_rss_bytes": 8294400,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.207086561,
+              "cpu_user_s": 0.136979,
+              "cpu_sys_s": 0.655117,
+              "peak_rss_bytes": 9715712,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.210051803,
+              "cpu_user_s": 0.142279,
+              "cpu_sys_s": 0.651278,
+              "peak_rss_bytes": 8294400,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo": {
+          "median": {
+            "wall_s": 0.180089096,
+            "cpu_user_s": 0.049795,
+            "cpu_sys_s": 0.639076,
+            "peak_rss_bytes": 3870720,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 109376,
+            "results_per_second": 5552829.25069489
+          },
+          "samples": [
+            {
+              "wall_s": 0.17831962,
+              "cpu_user_s": 0.049772,
+              "cpu_sys_s": 0.639076,
+              "peak_rss_bytes": 4259840,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.180082167,
+              "cpu_user_s": 0.04318,
+              "cpu_sys_s": 0.645692,
+              "peak_rss_bytes": 3870720,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.178380961,
+              "cpu_user_s": 0.047975,
+              "cpu_sys_s": 0.642671,
+              "peak_rss_bytes": 3870720,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.183572012,
+              "cpu_user_s": 0.050209,
+              "cpu_sys_s": 0.634653,
+              "peak_rss_bytes": 3923968,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.180089096,
+              "cpu_user_s": 0.05984,
+              "cpu_sys_s": 0.628321,
+              "peak_rss_bytes": 4096000,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.180330933,
+              "cpu_user_s": 0.049795,
+              "cpu_sys_s": 0.638383,
+              "peak_rss_bytes": 3792896,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.188076949,
+              "cpu_user_s": 0.050239,
+              "cpu_sys_s": 0.641059,
+              "peak_rss_bytes": 3661824,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo_fd": {
+          "median": {
+            "wall_s": 0.179019304,
+            "cpu_user_s": 0.049824,
+            "cpu_sys_s": 0.64074,
+            "peak_rss_bytes": 3870720,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 109376,
+            "results_per_second": 5586012.10962143
+          },
+          "samples": [
+            {
+              "wall_s": 0.18056512,
+              "cpu_user_s": 0.049824,
+              "cpu_sys_s": 0.64074,
+              "peak_rss_bytes": 3870720,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.178672091,
+              "cpu_user_s": 0.067525,
+              "cpu_sys_s": 0.621835,
+              "peak_rss_bytes": 4194304,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.178674154,
+              "cpu_user_s": 0.047792,
+              "cpu_sys_s": 0.642216,
+              "peak_rss_bytes": 3743744,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.179019304,
+              "cpu_user_s": 0.050846,
+              "cpu_sys_s": 0.63907,
+              "peak_rss_bytes": 3870720,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.178797027,
+              "cpu_user_s": 0.059011,
+              "cpu_sys_s": 0.631127,
+              "peak_rss_bytes": 3989504,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.179757645,
+              "cpu_user_s": 0.042895,
+              "cpu_sys_s": 0.646423,
+              "peak_rss_bytes": 3923968,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            },
+            {
+              "wall_s": 0.179566323,
+              "cpu_user_s": 0.040149,
+              "cpu_sys_s": 0.648417,
+              "peak_rss_bytes": 3858432,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 109376
+            }
+          ],
+          "output": [
+            1000004,
+            "6743831333ac4a6ec2796cc40cac73769eb81ba971cd2fae2a220166ddb0f69d"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "allocation_failures": {},
+      "commands": {
+        "kujo": [
+          "/home/runner/work/_temp/native-find-pair/candidate/kujo",
+          "find",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "kujo_fd": [
+          "/home/runner/work/_temp/native-find-pair/candidate/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/home/runner/work/_temp/native-find-pair/oracle/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "bfd": [
+          "/home/runner/work/_temp/native-find-pair/oracle/bfd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "baseline_kujo": [
+          "/home/runner/work/_temp/native-find-pair/baseline/kujo",
+          "find",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ],
+        "baseline_kujo_fd": [
+          "/home/runner/work/_temp/native-find-pair/baseline/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "generated-1000000",
+      "path": "/home/runner/work/_temp/native-find-pair/million",
+      "threads": 8,
+      "workload": "extension",
+      "results": {
+        "kujo": {
+          "median": {
+            "wall_s": 0.168314351,
+            "cpu_user_s": 0.056137,
+            "cpu_sys_s": 0.605246,
+            "peak_rss_bytes": 3809280,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 21568,
+            "results_per_second": 1188252.8067972052
+          },
+          "samples": [
+            {
+              "wall_s": 0.168089499,
+              "cpu_user_s": 0.061901,
+              "cpu_sys_s": 0.600047,
+              "peak_rss_bytes": 3923968,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.168926225,
+              "cpu_user_s": 0.051142,
+              "cpu_sys_s": 0.606687,
+              "peak_rss_bytes": 3792896,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.169070778,
+              "cpu_user_s": 0.054111,
+              "cpu_sys_s": 0.605246,
+              "peak_rss_bytes": 3608576,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.170683982,
+              "cpu_user_s": 0.057921,
+              "cpu_sys_s": 0.604179,
+              "peak_rss_bytes": 3809280,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.168135586,
+              "cpu_user_s": 0.052977,
+              "cpu_sys_s": 0.60974,
+              "peak_rss_bytes": 3874816,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.168314351,
+              "cpu_user_s": 0.062217,
+              "cpu_sys_s": 0.598092,
+              "peak_rss_bytes": 3739648,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.167933758,
+              "cpu_user_s": 0.056137,
+              "cpu_sys_s": 0.605487,
+              "peak_rss_bytes": 3997696,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            }
+          ],
+          "output": [
+            200000,
+            "71ca3a27f22d24e9b0fc9434d24f8f45ae77d42a30296a86a4c72d7741adfc91"
+          ],
+          "allocation_probe": null
+        },
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.169242087,
+            "cpu_user_s": 0.05617,
+            "cpu_sys_s": 0.604418,
+            "peak_rss_bytes": 4001792,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 21568,
+            "results_per_second": 1181739.1497896146
+          },
+          "samples": [
+            {
+              "wall_s": 0.169242087,
+              "cpu_user_s": 0.05617,
+              "cpu_sys_s": 0.605839,
+              "peak_rss_bytes": 4063232,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.16818207,
+              "cpu_user_s": 0.061873,
+              "cpu_sys_s": 0.59977,
+              "peak_rss_bytes": 4001792,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.170595,
+              "cpu_user_s": 0.053827,
+              "cpu_sys_s": 0.608046,
+              "peak_rss_bytes": 4001792,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.168319268,
+              "cpu_user_s": 0.057875,
+              "cpu_sys_s": 0.603702,
+              "peak_rss_bytes": 4001792,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.169366576,
+              "cpu_user_s": 0.064754,
+              "cpu_sys_s": 0.596734,
+              "peak_rss_bytes": 3809280,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.169785524,
+              "cpu_user_s": 0.055303,
+              "cpu_sys_s": 0.605317,
+              "peak_rss_bytes": 3670016,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.168174914,
+              "cpu_user_s": 0.056038,
+              "cpu_sys_s": 0.604418,
+              "peak_rss_bytes": 4067328,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            }
+          ],
+          "output": [
+            200000,
+            "71ca3a27f22d24e9b0fc9434d24f8f45ae77d42a30296a86a4c72d7741adfc91"
+          ],
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.302100925,
+            "cpu_user_s": 0.505294,
+            "cpu_sys_s": 0.674393,
+            "peak_rss_bytes": 17997824,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 21568,
+            "results_per_second": 662030.4125185978
+          },
+          "samples": [
+            {
+              "wall_s": 0.302100925,
+              "cpu_user_s": 0.539147,
+              "cpu_sys_s": 0.639174,
+              "peak_rss_bytes": 15835136,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.302792677,
+              "cpu_user_s": 0.505294,
+              "cpu_sys_s": 0.674393,
+              "peak_rss_bytes": 18063360,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.300304396,
+              "cpu_user_s": 0.494704,
+              "cpu_sys_s": 0.676596,
+              "peak_rss_bytes": 16228352,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.302252119,
+              "cpu_user_s": 0.519944,
+              "cpu_sys_s": 0.663652,
+              "peak_rss_bytes": 19898368,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.302000577,
+              "cpu_user_s": 0.483073,
+              "cpu_sys_s": 0.701559,
+              "peak_rss_bytes": 17997824,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.304153949,
+              "cpu_user_s": 0.54016,
+              "cpu_sys_s": 0.648991,
+              "peak_rss_bytes": 18980864,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.302062883,
+              "cpu_user_s": 0.467268,
+              "cpu_sys_s": 0.705894,
+              "peak_rss_bytes": 16752640,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            }
+          ],
+          "output": [
+            200000,
+            "71ca3a27f22d24e9b0fc9434d24f8f45ae77d42a30296a86a4c72d7741adfc91"
+          ],
+          "allocation_probe": null
+        },
+        "bfd": {
+          "median": {
+            "wall_s": 0.187695763,
+            "cpu_user_s": 0.110124,
+            "cpu_sys_s": 0.624708,
+            "peak_rss_bytes": 8437760,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 21568,
+            "results_per_second": 1065554.1542512071
+          },
+          "samples": [
+            {
+              "wall_s": 0.187299918,
+              "cpu_user_s": 0.119237,
+              "cpu_sys_s": 0.614072,
+              "peak_rss_bytes": 8658944,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.189961926,
+              "cpu_user_s": 0.110124,
+              "cpu_sys_s": 0.624708,
+              "peak_rss_bytes": 8097792,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.187780894,
+              "cpu_user_s": 0.114021,
+              "cpu_sys_s": 0.619116,
+              "peak_rss_bytes": 8384512,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.187695192,
+              "cpu_user_s": 0.098751,
+              "cpu_sys_s": 0.636399,
+              "peak_rss_bytes": 9494528,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.187695763,
+              "cpu_user_s": 0.103673,
+              "cpu_sys_s": 0.631012,
+              "peak_rss_bytes": 9605120,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.187361804,
+              "cpu_user_s": 0.115459,
+              "cpu_sys_s": 0.616454,
+              "peak_rss_bytes": 8437760,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.188536242,
+              "cpu_user_s": 0.099067,
+              "cpu_sys_s": 0.634432,
+              "peak_rss_bytes": 8138752,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            }
+          ],
+          "output": [
+            200000,
+            "71ca3a27f22d24e9b0fc9434d24f8f45ae77d42a30296a86a4c72d7741adfc91"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo": {
+          "median": {
+            "wall_s": 0.168282053,
+            "cpu_user_s": 0.053176,
+            "cpu_sys_s": 0.609026,
+            "peak_rss_bytes": 3809280,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 21568,
+            "results_per_second": 1188480.8655145182
+          },
+          "samples": [
+            {
+              "wall_s": 0.167743842,
+              "cpu_user_s": 0.04993,
+              "cpu_sys_s": 0.609149,
+              "peak_rss_bytes": 3739648,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.168282053,
+              "cpu_user_s": 0.053176,
+              "cpu_sys_s": 0.609026,
+              "peak_rss_bytes": 3792896,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.168717556,
+              "cpu_user_s": 0.040075,
+              "cpu_sys_s": 0.620166,
+              "peak_rss_bytes": 3809280,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.168965844,
+              "cpu_user_s": 0.056044,
+              "cpu_sys_s": 0.605475,
+              "peak_rss_bytes": 3809280,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.16880473,
+              "cpu_user_s": 0.053998,
+              "cpu_sys_s": 0.605982,
+              "peak_rss_bytes": 3809280,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.168234303,
+              "cpu_user_s": 0.0581,
+              "cpu_sys_s": 0.605047,
+              "peak_rss_bytes": 3940352,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.168124179,
+              "cpu_user_s": 0.051133,
+              "cpu_sys_s": 0.609595,
+              "peak_rss_bytes": 3940352,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            }
+          ],
+          "output": [
+            200000,
+            "71ca3a27f22d24e9b0fc9434d24f8f45ae77d42a30296a86a4c72d7741adfc91"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo_fd": {
+          "median": {
+            "wall_s": 0.16915329,
+            "cpu_user_s": 0.053804,
+            "cpu_sys_s": 0.608786,
+            "peak_rss_bytes": 4005888,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 21568,
+            "results_per_second": 1182359.5036194683
+          },
+          "samples": [
+            {
+              "wall_s": 0.167382054,
+              "cpu_user_s": 0.056917,
+              "cpu_sys_s": 0.603126,
+              "peak_rss_bytes": 4005888,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.168116809,
+              "cpu_user_s": 0.065976,
+              "cpu_sys_s": 0.595784,
+              "peak_rss_bytes": 4001792,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.169817311,
+              "cpu_user_s": 0.048052,
+              "cpu_sys_s": 0.614667,
+              "peak_rss_bytes": 4034560,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.171338654,
+              "cpu_user_s": 0.053372,
+              "cpu_sys_s": 0.610256,
+              "peak_rss_bytes": 4059136,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.169683463,
+              "cpu_user_s": 0.066329,
+              "cpu_sys_s": 0.595957,
+              "peak_rss_bytes": 4067328,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.168251938,
+              "cpu_user_s": 0.050132,
+              "cpu_sys_s": 0.611619,
+              "peak_rss_bytes": 3870720,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            },
+            {
+              "wall_s": 0.16915329,
+              "cpu_user_s": 0.053804,
+              "cpu_sys_s": 0.608786,
+              "peak_rss_bytes": 3928064,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 21568
+            }
+          ],
+          "output": [
+            200000,
+            "71ca3a27f22d24e9b0fc9434d24f8f45ae77d42a30296a86a4c72d7741adfc91"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "allocation_failures": {},
+      "commands": {
+        "kujo": [
+          "/home/runner/work/_temp/native-find-pair/candidate/kujo",
+          "find",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "kujo_fd": [
+          "/home/runner/work/_temp/native-find-pair/candidate/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/home/runner/work/_temp/native-find-pair/oracle/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "bfd": [
+          "/home/runner/work/_temp/native-find-pair/oracle/bfd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "baseline_kujo": [
+          "/home/runner/work/_temp/native-find-pair/baseline/kujo",
+          "find",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ],
+        "baseline_kujo_fd": [
+          "/home/runner/work/_temp/native-find-pair/baseline/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "-e",
+          "rs",
+          "",
+          "-0",
+          "."
+        ]
+      }
+    },
+    {
+      "corpus": "generated-1000000",
+      "path": "/home/runner/work/_temp/native-find-pair/million",
+      "threads": 8,
+      "workload": "traversal-only",
+      "results": {
+        "kujo": {
+          "median": {
+            "wall_s": 0.161295908,
+            "cpu_user_s": 0.036923,
+            "cpu_sys_s": 0.601297,
+            "peak_rss_bytes": 3252224,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.161295908,
+              "cpu_user_s": 0.044894,
+              "cpu_sys_s": 0.593609,
+              "peak_rss_bytes": 3190784,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.16081631,
+              "cpu_user_s": 0.047068,
+              "cpu_sys_s": 0.590857,
+              "peak_rss_bytes": 3313664,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.162320953,
+              "cpu_user_s": 0.036923,
+              "cpu_sys_s": 0.602746,
+              "peak_rss_bytes": 3018752,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.160959492,
+              "cpu_user_s": 0.026949,
+              "cpu_sys_s": 0.609855,
+              "peak_rss_bytes": 3289088,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.163242916,
+              "cpu_user_s": 0.036895,
+              "cpu_sys_s": 0.601297,
+              "peak_rss_bytes": 3366912,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.163564521,
+              "cpu_user_s": 0.033892,
+              "cpu_sys_s": 0.606071,
+              "peak_rss_bytes": 3227648,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.161255306,
+              "cpu_user_s": 0.041912,
+              "cpu_sys_s": 0.597751,
+              "peak_rss_bytes": 3252224,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        },
+        "kujo_fd": {
+          "median": {
+            "wall_s": 0.161655328,
+            "cpu_user_s": 0.037026,
+            "cpu_sys_s": 0.601433,
+            "peak_rss_bytes": 3182592,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.161857008,
+              "cpu_user_s": 0.0348,
+              "cpu_sys_s": 0.60453,
+              "peak_rss_bytes": 3244032,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.161303611,
+              "cpu_user_s": 0.038072,
+              "cpu_sys_s": 0.601137,
+              "peak_rss_bytes": 3244032,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.163366518,
+              "cpu_user_s": 0.03596,
+              "cpu_sys_s": 0.60334,
+              "peak_rss_bytes": 3080192,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.161441965,
+              "cpu_user_s": 0.042894,
+              "cpu_sys_s": 0.59553,
+              "peak_rss_bytes": 3182592,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.160942927,
+              "cpu_user_s": 0.037026,
+              "cpu_sys_s": 0.601433,
+              "peak_rss_bytes": 3244032,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.161655328,
+              "cpu_user_s": 0.050936,
+              "cpu_sys_s": 0.587264,
+              "peak_rss_bytes": 3149824,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.162079866,
+              "cpu_user_s": 0.033043,
+              "cpu_sys_s": 0.6058,
+              "peak_rss_bytes": 3149824,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        },
+        "fd": {
+          "median": {
+            "wall_s": 0.267612179,
+            "cpu_user_s": 0.394528,
+            "cpu_sys_s": 0.65688,
+            "peak_rss_bytes": 14655488,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.268859597,
+              "cpu_user_s": 0.37794,
+              "cpu_sys_s": 0.669895,
+              "peak_rss_bytes": 12820480,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.266000371,
+              "cpu_user_s": 0.394742,
+              "cpu_sys_s": 0.651224,
+              "peak_rss_bytes": 16097280,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.265817612,
+              "cpu_user_s": 0.411072,
+              "cpu_sys_s": 0.635112,
+              "peak_rss_bytes": 13606912,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.267248636,
+              "cpu_user_s": 0.385893,
+              "cpu_sys_s": 0.665815,
+              "peak_rss_bytes": 14655488,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.267716017,
+              "cpu_user_s": 0.441189,
+              "cpu_sys_s": 0.614264,
+              "peak_rss_bytes": 15699968,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.267612179,
+              "cpu_user_s": 0.394528,
+              "cpu_sys_s": 0.65688,
+              "peak_rss_bytes": 16490496,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.268225653,
+              "cpu_user_s": 0.372648,
+              "cpu_sys_s": 0.679534,
+              "peak_rss_bytes": 13082624,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        },
+        "bfd": {
+          "median": {
+            "wall_s": 0.190563799,
+            "cpu_user_s": 0.130712,
+            "cpu_sys_s": 0.617641,
+            "peak_rss_bytes": 8253440,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.190563799,
+              "cpu_user_s": 0.140108,
+              "cpu_sys_s": 0.609122,
+              "peak_rss_bytes": 8519680,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.190685268,
+              "cpu_user_s": 0.135664,
+              "cpu_sys_s": 0.614482,
+              "peak_rss_bytes": 8253440,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.190807268,
+              "cpu_user_s": 0.130712,
+              "cpu_sys_s": 0.617641,
+              "peak_rss_bytes": 8970240,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.190907447,
+              "cpu_user_s": 0.130898,
+              "cpu_sys_s": 0.619519,
+              "peak_rss_bytes": 8675328,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.189593975,
+              "cpu_user_s": 0.120889,
+              "cpu_sys_s": 0.626425,
+              "peak_rss_bytes": 7188480,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.18937369,
+              "cpu_user_s": 0.114665,
+              "cpu_sys_s": 0.633153,
+              "peak_rss_bytes": 7270400,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.189181661,
+              "cpu_user_s": 0.130367,
+              "cpu_sys_s": 0.616736,
+              "peak_rss_bytes": 7467008,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo": {
+          "median": {
+            "wall_s": 0.16161492,
+            "cpu_user_s": 0.040919,
+            "cpu_sys_s": 0.599743,
+            "peak_rss_bytes": 3248128,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.161231123,
+              "cpu_user_s": 0.033908,
+              "cpu_sys_s": 0.604368,
+              "peak_rss_bytes": 3260416,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.162796627,
+              "cpu_user_s": 0.039048,
+              "cpu_sys_s": 0.599743,
+              "peak_rss_bytes": 3248128,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.161402587,
+              "cpu_user_s": 0.042797,
+              "cpu_sys_s": 0.596181,
+              "peak_rss_bytes": 3112960,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.161760415,
+              "cpu_user_s": 0.056994,
+              "cpu_sys_s": 0.58394,
+              "peak_rss_bytes": 3235840,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.161021323,
+              "cpu_user_s": 0.05205,
+              "cpu_sys_s": 0.586571,
+              "peak_rss_bytes": 3248128,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.16161492,
+              "cpu_user_s": 0.040919,
+              "cpu_sys_s": 0.59982,
+              "peak_rss_bytes": 3416064,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.163859717,
+              "cpu_user_s": 0.034949,
+              "cpu_sys_s": 0.606121,
+              "peak_rss_bytes": 3125248,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        },
+        "baseline_kujo_fd": {
+          "median": {
+            "wall_s": 0.161509935,
+            "cpu_user_s": 0.041878,
+            "cpu_sys_s": 0.597261,
+            "peak_rss_bytes": 3284992,
+            "major_page_faults": 0,
+            "fs_input_ops": 0,
+            "fs_output_ops": 0,
+            "results_per_second": 0.0
+          },
+          "samples": [
+            {
+              "wall_s": 0.161437218,
+              "cpu_user_s": 0.02901,
+              "cpu_sys_s": 0.61022,
+              "peak_rss_bytes": 3309568,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.162191142,
+              "cpu_user_s": 0.052133,
+              "cpu_sys_s": 0.589507,
+              "peak_rss_bytes": 3301376,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.161509935,
+              "cpu_user_s": 0.038011,
+              "cpu_sys_s": 0.601174,
+              "peak_rss_bytes": 3125248,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.166281697,
+              "cpu_user_s": 0.038815,
+              "cpu_sys_s": 0.601149,
+              "peak_rss_bytes": 3289088,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.163615477,
+              "cpu_user_s": 0.046081,
+              "cpu_sys_s": 0.594045,
+              "peak_rss_bytes": 3256320,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.161097061,
+              "cpu_user_s": 0.041878,
+              "cpu_sys_s": 0.597261,
+              "peak_rss_bytes": 3043328,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            },
+            {
+              "wall_s": 0.161354684,
+              "cpu_user_s": 0.043122,
+              "cpu_sys_s": 0.596696,
+              "peak_rss_bytes": 3284992,
+              "major_page_faults": 0,
+              "fs_input_ops": 0,
+              "fs_output_ops": 0
+            }
+          ],
+          "output": [
+            0,
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          ],
+          "allocation_probe": null
+        }
+      },
+      "failures": {},
+      "allocation_failures": {},
+      "commands": {
+        "kujo": [
+          "/home/runner/work/_temp/native-find-pair/candidate/kujo",
+          "find",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "kujo_fd": [
+          "/home/runner/work/_temp/native-find-pair/candidate/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "fd": [
+          "/home/runner/work/_temp/native-find-pair/oracle/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "bfd": [
+          "/home/runner/work/_temp/native-find-pair/oracle/bfd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "baseline_kujo": [
+          "/home/runner/work/_temp/native-find-pair/baseline/kujo",
+          "find",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ],
+        "baseline_kujo_fd": [
+          "/home/runner/work/_temp/native-find-pair/baseline/fd",
+          "-j",
+          "8",
+          "-u",
+          "-t",
+          "f",
+          "^__KUJO_FIND_NO_MATCH__$",
+          "-0",
+          "."
+        ]
+      }
+    }
+  ],
+  "complete": true
+}

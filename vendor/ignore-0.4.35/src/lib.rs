@@ -153,7 +153,24 @@ impl Clone for Error {
     }
 }
 
+#[cfg(target_os = "linux")]
+fn descriptor_exhausted(error: &std::io::Error) -> bool {
+    use rustix::io::Errno;
+    matches!(Errno::from_io_error(error), Some(Errno::MFILE | Errno::NFILE))
+}
+
 impl Error {
+    #[cfg(target_os = "linux")]
+    fn descriptor_exhausted(&self) -> bool {
+        match self {
+            Error::Partial(errors) => errors.iter().any(Error::descriptor_exhausted),
+            Error::WithPath { err, .. } | Error::WithDepth { err, .. }
+            | Error::WithLineNumber { err, .. } => err.descriptor_exhausted(),
+            Error::Io(error) => descriptor_exhausted(error),
+            _ => false,
+        }
+    }
+
     /// Returns true if this is a partial error.
     ///
     /// A partial error occurs when only some operations failed while others

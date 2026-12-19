@@ -1,29 +1,21 @@
-// The nested slice table would put a dynamic relocation on every
-// alias, glob and slice in a PIE, even when no type filters are used.
-// Generate one read-only string directly from the upstream literals.
-// Newline separates rows, tab separates columns and NUL separates items.
-macro_rules! file_types {
-    ($( (&[$($name:literal),+ $(,)?], &[$($glob:literal),+ $(,)?]) ),+ $(,)?) => {
-        pub(crate) const PACKED_TYPES: &str =
-            concat!($( $($name, "\0",)+ "\t", $($glob, "\0",)+ "\n", )+);
-
+// Store names and globs as one ASCII-delimited UTF-8 string so the loader
+// does not need to relocate a pointer for every type, alias, and glob.
+macro_rules! packed_types {
+    ($( (&[$($name:literal),+ $(,)?], &[$($glob:literal),+ $(,)?]), )+) => {
+        const DEFAULT_TYPES: &str = concat!(
+            $($($name, "\0",)+ "\x01", $($glob, "\0",)+ "\x02",)+
+        );
         #[cfg(test)]
-        const DEFAULT_TYPES: &[(&[&str], &[&str])] =
-            &[$((&[$($name),+], &[$($glob),+])),+];
+        const REFERENCE: &[(&[&str], &[&str])] = &[
+            $((&[$($name),+], &[$($glob),+]),)+
+        ];
     };
 }
 
 pub(crate) fn default_types() -> impl Iterator<Item = (&'static str, &'static str)> {
-    PACKED_TYPES.lines().map(|row| row.split_once('\t').expect("type row"))
-}
-
-#[test]
-fn packed_definitions_preserve_order_and_spelling() {
-    assert_eq!(default_types().count(), DEFAULT_TYPES.len());
-    for ((names, globs), &(aliases, patterns)) in default_types().zip(DEFAULT_TYPES) {
-        assert!(names.split_terminator('\0').eq(aliases.iter().copied()));
-        assert!(globs.split_terminator('\0').eq(patterns.iter().copied()));
-    }
+    DEFAULT_TYPES.split_terminator('\x02').map(|group| {
+        group.split_once('\x01').expect("packed type must contain a separator")
+    })
 }
 
 // This list represents the default file types that ripgrep ships with. In
@@ -37,7 +29,7 @@ fn packed_definitions_preserve_order_and_spelling() {
 // Please try to keep this list sorted lexicographically and wrapped to 79
 // columns (inclusive).
 #[rustfmt::skip]
-file_types![
+packed_types! {
     (&["ada"], &["*.adb", "*.ads"]),
     (&["agda"], &["*.agda", "*.lagda"]),
     (&["aidl"], &["*.aidl"]),
@@ -386,15 +378,29 @@ file_types![
         "*.zsh",
     ]),
     (&["zstd"], &["*.zst", "*.zstd"]),
-];
+}
 
 #[cfg(test)]
 mod tests {
-    use super::DEFAULT_TYPES;
+    use super::{default_types, REFERENCE};
+
+    #[test]
+    fn packed_types_preserve_every_alias_and_glob() {
+        let actual = default_types()
+            .map(|(aliases, globs)| (
+                aliases.split_terminator('\0').collect::<Vec<_>>(),
+                globs.split_terminator('\0').collect::<Vec<_>>(),
+            ))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            actual,
+            REFERENCE.iter().map(|&(aliases, globs)| (aliases.to_vec(), globs.to_vec())).collect::<Vec<_>>()
+        );
+    }
 
     #[test]
     fn default_types_are_sorted() {
-        let mut names = DEFAULT_TYPES.iter().map(|(aliases, _)| aliases[0]);
+        let mut names = REFERENCE.iter().map(|(aliases, _)| aliases[0]);
         let Some(mut previous_name) = names.next() else {
             return;
         };
@@ -411,7 +417,7 @@ mod tests {
 
     #[test]
     fn default_types_aliases_are_sorted() {
-        for (aliases, _) in DEFAULT_TYPES.iter() {
+        for (aliases, _) in REFERENCE.iter() {
             assert!(
                 aliases.is_sorted(),
                 "this alias list is not sorted: {aliases:?}",

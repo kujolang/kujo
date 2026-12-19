@@ -1,0 +1,76 @@
+{
+  "changed_files": [
+    "docs/find/evidence/ordinary-runtime/parent-scope/README.md",
+    "docs/find/evidence/ordinary-runtime/parent-scope/inode-analysis.md",
+    "docs/find/evidence/ordinary-runtime/parent-scope/inode-pages.md",
+    "docs/find/evidence/ordinary-runtime/parent-scope/inode-scores.md",
+    "docs/find/evidence/ordinary-runtime/parent-scope/inode.tar.gz",
+    "docs/find/evidence/ordinary-runtime/parent-scope/scoped-analysis.md",
+    "docs/find/evidence/ordinary-runtime/parent-scope/scoped-scores.md",
+    "docs/find/evidence/ordinary-runtime/parent-scope/scoped.tar.gz",
+    "docs/find/evidence/ordinary-runtime/parent-scope/shipcheck.json",
+    "docs/find/verification.md",
+    "scripts/native_find_scheduling.py",
+    "tests/find_contracts.rs",
+    "vendor/globset-0.4.22/src/glob.rs",
+    "vendor/globset-0.4.22/src/lib.rs",
+    "vendor/ignore-0.4.35/src/dir.rs",
+    "vendor/ignore-0.4.35/src/gitignore.rs"
+  ],
+  "commands": [],
+  "correlation": {
+    "dispatch_run_id": null,
+    "eval_run_id": null,
+    "relay_run_id": null,
+    "watchdog_run_id": null,
+    "watchdog_trace_id": null
+  },
+  "cost": {
+    "cache_cost": null,
+    "currency": "USD",
+    "input_cost": null,
+    "output_cost": null,
+    "total_cost": null
+  },
+  "created_at": "2026-12-17T01:37:51Z",
+  "end_commit": "fa4388ca0b10f347a70e9baf9f207395c332b4e8",
+  "followups": [],
+  "git_dirty_end": false,
+  "git_dirty_start": true,
+  "id": "2026-12-17-codex-qualify-scoped-parent-wildcard-matching-001",
+  "model": "codex",
+  "notes": [
+    {
+      "at": "2026-12-17T03:58:25Z",
+      "text": "Runs 49952613897 and 49961212755. Scoped rules retained. Removed inode ordering after standalone cold losses."
+    }
+  ],
+  "prompt_file": null,
+  "provider": "openai",
+  "repo_path": "/Users/robertdevore/2026/Kujolang/kujo-repos/artifacts/kujo-native-find-runtime-startup-20261214/checkout",
+  "start_commit": "063799d93b3b6c0adfbc98b3fe11ce5d962a6d0a",
+  "status": "partial",
+  "task_name": "Qualify scoped parent wildcard matching",
+  "tests": [
+    {
+      "at": "2026-12-17T03:58:25Z",
+      "details": null,
+      "name": "192 fd comparisons per run, 28 then 29 Linux Find, 23 grep and 16 Windows contracts per run. Both scorecards reproduced. ShipCheck four warnings. fmt clean.",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-17T03:58:25Z",
+      "details": null,
+      "name": "Blood strict speed gate failed on both matrices. Scoped 292/336 vs control 288, inode 273 vs control 278.",
+      "status": "fail"
+    }
+  ],
+  "updated_at": "2026-12-17T01:37:51Z",
+  "usage": {
+    "cache_read_tokens": null,
+    "cache_write_tokens": null,
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "verdict": "Retain scoped wildcards. All-wins requirement still open."
+}

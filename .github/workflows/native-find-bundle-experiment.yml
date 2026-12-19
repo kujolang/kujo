@@ -1,0 +1,270 @@
+name: Native Find runtime layout experiment
+
+on:
+  workflow_dispatch:
+    inputs:
+      packed_launchers:
+        description: Use packed relocations and static GNU unwind code in the launchers
+        type: boolean
+        default: true
+      defer_grep:
+        description: Resolve native grep from a separate embedded image
+        type: boolean
+        default: true
+      sibling_runtime:
+        description: Load the Kujo runtime libraries from the candidate package
+        type: boolean
+        default: false
+      launcher_lto:
+        description: Link-time optimization profile for the lean launchers
+        type: choice
+        options: [thin, fat]
+        default: thin
+  push:
+    branches: [codex/native-find, codex/native-find-sibling-runtime, codex/native-find-fat-launcher]
+    paths:
+      - '.github/workflows/native-find-bundle-experiment.yml'
+      - 'scripts/native_find_*.py'
+      - 'benchmarks/native-find/bundled-linux/**'
+      - 'benchmarks/native-find/linux_measure.c'
+      - 'benchmarks/native-find/linux_packed_linker.sh'
+      - 'src/find/**'
+      - 'src/search/walk.rs'
+      - 'vendor/globset-*/**'
+      - 'vendor/ignore-*/**'
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Build monolithic and deferred-runtime candidates
+        shell: bash
+        env:
+          KUJO_FIND_PACKED_LAUNCHERS: ${{ (github.event_name == 'push' || inputs.packed_launchers) && '1' || '0' }}
+          KUJO_FIND_DEFER_GREP: ${{ (github.event_name == 'push' || inputs.defer_grep) && '1' || '0' }}
+          KUJO_FIND_SIBLING_RUNTIME: ${{ (github.ref_name == 'codex/native-find-sibling-runtime' || github.ref_name == 'codex/native-find-fat-launcher' || inputs.sibling_runtime) && '1' || '0' }}
+          KUJO_FIND_LAUNCHER_LTO: ${{ github.ref_name == 'codex/native-find-fat-launcher' && 'fat' || inputs.launcher_lto || 'thin' }}
+        run: |
+          mkdir -p evidence "$RUNNER_TEMP/native-find-bundle"
+          cc -O2 -Wall -Wextra -Werror -static -o "$RUNNER_TEMP/native-find-bundle/linux-measure" benchmarks/native-find/linux_measure.c
+          git rev-parse HEAD > evidence/revision.txt
+          printf '%s\n' "$KUJO_FIND_PACKED_LAUNCHERS" > evidence/packed-launchers.txt
+          printf '%s\n' "$KUJO_FIND_DEFER_GREP" > evidence/defer-grep.txt
+          printf '%s\n' "$KUJO_FIND_SIBLING_RUNTIME" > evidence/sibling-runtime.txt
+          printf '%s\n' "$KUJO_FIND_LAUNCHER_LTO" > evidence/launcher-lto.txt
+          cc --version > evidence/c-compiler.txt
+          uname -a > evidence/host.txt
+          lscpu >> evidence/host.txt
+          rustup toolchain install 1.96.0 --profile minimal
+          rustc +1.96.0 -vV > evidence/rustc.txt
+          git worktree add --detach "$RUNNER_TEMP/bundle-build" HEAD
+          cd "$RUNNER_TEMP/bundle-build"
+          RUSTUP_TOOLCHAIN=1.96.0 bash benchmarks/native-find/bundled-linux/build.sh \
+            "$RUNNER_TEMP/native-find-bundle"
+      - name: Verify native and deferred-runtime commands
+        shell: bash
+        run: |
+          tools="$RUNNER_TEMP/native-find-bundle"
+          uname -r > evidence/probe.txt
+          for binary in kujo fd kujo-launcher fd-launcher kujo-runtime.so fd-runtime.so monolithic-kujo monolithic-fd; do
+            readelf -hW -lW -dW "$tools/$binary" > "evidence/$binary.elf.txt"
+          done
+          if [[ $(cat evidence/defer-grep.txt) == 1 ]]; then
+            readelf -hW -lW -dW "$tools/kujo-grep.so" > evidence/kujo-grep.so.elf.txt
+            stat --printf='%s\n' "$tools/kujo-grep.so" > evidence/kujo-grep-size.txt
+          fi
+          "$tools/kujo" --version | tee -a evidence/probe.txt
+          "$tools/kujo" run --help > evidence/runtime-help.txt
+          "$tools/kujo" find --help > evidence/kujo-find-help.txt
+          "$tools/monolithic-kujo" find --help > "$tools/monolithic-find-help.txt"
+          "$tools/fd" --help > evidence/fd-help.txt
+          "$tools/monolithic-fd" --help > "$tools/monolithic-fd-help.txt"
+          cmp evidence/kujo-find-help.txt "$tools/monolithic-find-help.txt"
+          cmp evidence/fd-help.txt "$tools/monolithic-fd-help.txt"
+          for binary in kujo monolithic-kujo; do
+            "$tools/$binary" grep -j1 -l 'pub fn' src/find/ -g '*.rs' | LC_ALL=C sort > "evidence/$binary.grep.txt"
+            for pattern in '^__KUJO_NO_MATCH__$' '('; do
+              status=0
+              "$tools/$binary" grep -j1 -q "$pattern" src/find/ 2>"$tools/$binary.grep-status.txt" || status=$?
+              expected=1
+              if [[ "$pattern" == '(' ]]; then expected=2; fi
+              test "$status" -eq "$expected"
+            done
+          done
+          cmp evidence/{kujo,monolithic-kujo}.grep.txt
+          for binary in kujo monolithic-kujo; do
+            "$tools/$binary" run --untrusted --allow-fs-read examples/native_find_workspace.kujo \
+              > "evidence/$binary.vm.txt"
+            "$tools/$binary" run --interpreter --untrusted --allow-fs-read examples/native_find_workspace.kujo \
+              > "evidence/$binary.interpreter.txt"
+          done
+          cmp evidence/{kujo,monolithic-kujo}.vm.txt
+          cmp evidence/{kujo,monolithic-kujo}.interpreter.txt
+          grep -q file_type evidence/kujo.vm.txt
+          if [[ $(cat evidence/sibling-runtime.txt) == 1 ]]; then
+            (cd "$RUNNER_TEMP" && "$tools/kujo" run --help) > "$tools/other-cwd-help.txt"
+            cmp evidence/runtime-help.txt "$tools/other-cwd-help.txt"
+            mkdir "$tools/without-runtime"
+            cp "$tools/kujo" "$tools/without-runtime/"
+            status=0
+            "$tools/without-runtime/kujo" run --help > "$tools/missing-runtime.out" 2> evidence/missing-runtime.txt || status=$?
+            test "$status" -ne 0
+            test ! -s "$tools/missing-runtime.out"
+            grep -q 'Error loading Kujo runtime:' evidence/missing-runtime.txt
+          fi
+      - name: Archive the build candidates
+        shell: bash
+        run: |
+          tools="$RUNNER_TEMP/native-find-bundle"
+          mapfile -t files < "$tools/candidate-files.txt"
+          (cd "$tools" && sha256sum "${files[@]}") > evidence/candidate-checksums.txt
+          (cd "$tools" && stat --printf='%s\t%n\n' "${files[@]}") > evidence/candidate-sizes.txt
+          tar -czf "$RUNNER_TEMP/native-find-bundle.tar.gz" -C "$tools" candidate-files.txt "${files[@]}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-find-bundle-candidates
+          path: ${{ runner.temp }}/native-find-bundle.tar.gz
+          retention-days: 14
+      - name: Verify output and measure the native commands
+        shell: bash
+        run: |
+          tools="$RUNNER_TEMP/native-find-bundle"
+          oracle="$tools/upstream"
+          mkdir -p "$oracle"
+          curl -fsSL --retry 3 -o "$oracle/fd.tar.gz" https://github.com/sharkdp/fd/releases/download/v10.5.2/fd-v10.5.2-x86_64-unknown-linux-gnu.tar.gz
+          curl -fsSL --retry 3 -o "$oracle/bfd.tar.gz" https://blood-lang.org/releases/bfd/v0.1.2/bfd-0.1.2-linux-x86_64-baseline.tar.gz
+          (
+            cd "$oracle"
+            printf '%s\n' \
+              '985e24041e9ef6e9a38e9e088743405dde23d7220aa96740f091862167d9ff28  fd.tar.gz' \
+              '4db5411ac587ff0eb314d0e1d683ceca46796c8e52d0ea0df933fe425297690a  bfd.tar.gz' | sha256sum -c
+            tar -xzf fd.tar.gz --strip-components=1 fd-v10.5.2-x86_64-unknown-linux-gnu/fd
+            tar -xzf bfd.tar.gz bfd
+          )
+          python3 scripts/native_find_verify.py --kujo "$tools/kujo" \
+            --kujo-fd "$tools/fd" --fd "$oracle/fd" --output evidence/fd-parity.json
+          cat > "$tools/reset-cache" <<'SCRIPT'
+          #!/bin/sh
+          set -eu
+          sync
+          printf '3\n' | sudo -n tee /proc/sys/vm/drop_caches >/dev/null
+          SCRIPT
+          chmod +x "$tools/reset-cache"
+          for round in {1..7}; do
+            order=(kujo monolithic-kujo)
+            if (( round % 2 == 0 )); then order=(monolithic-kujo kujo); fi
+            for binary in "${order[@]}"; do
+              "$tools/linux-measure" "$PWD" "$tools/help-output.txt" "$tools/$binary" run --help \
+                >> "evidence/$binary.runtime-help-warm.jsonl"
+              cmp evidence/runtime-help.txt "$tools/help-output.txt"
+              "$tools/linux-measure" "$PWD" "$tools/grep-output.txt" "$tools/$binary" grep \
+                -j1 -l 'pub fn' src/find/ -g '*.rs' >> "evidence/$binary.grep-warm.jsonl"
+              LC_ALL=C sort "$tools/grep-output.txt" | cmp "evidence/$binary.grep.txt" -
+            done
+          done
+          common=(--linux-measure "$tools/linux-measure"
+                  --kujo "$tools/kujo" --kujo-fd "$tools/fd"
+                  --baseline-kujo "$tools/monolithic-kujo" --baseline-kujo-fd "$tools/monolithic-fd"
+                  --fd "$oracle/fd" --bfd "$oracle/bfd" --threads 1 8 --rounds 5)
+          python3 scripts/native_find_benchmark.py "${common[@]}" --corpus kujo-source src \
+            --generate "$tools/corpus" --entries 30000 --output evidence/warm.json
+          python3 scripts/native_find_benchmark.py "${common[@]}" --corpus kujo-source src \
+            --corpus generated-30000 "$tools/corpus" --cold-cache-command "$tools/reset-cache" \
+            --output evidence/cold.json
+          python3 scripts/native_find_benchmark.py "${common[@]}" --generate "$tools/million" \
+            --entries 1000000 --workload default --workload all --workload extension \
+            --workload traversal-only --output evidence/million-warm.json
+          status=0
+          python3 scripts/native_find_performance_gate.py --require-qualification-matrix evidence/{warm,cold,million-warm}.json \
+            | tee evidence/performance-gate.txt || status=$?
+          printf '%s\n' "$status" > evidence/performance-gate-status.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-find-bundle-measurements
+          path: evidence/
+          retention-days: 14
+
+  real-trees:
+    name: Linux kernel and Kubernetes source trees
+    needs: bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: native-find-bundle-candidates
+          path: candidates
+      - name: Prepare pinned corpora, comparators and cache control
+        shell: bash
+        run: |
+          mkdir -p evidence "$RUNNER_TEMP/native-find-real"/{bin,oracle,trees}
+          tools="$RUNNER_TEMP/native-find-real"
+          git rev-parse HEAD > evidence/revision.txt
+          uname -a > evidence/host.txt
+          lscpu >> evidence/host.txt
+          findmnt -T "$tools" >> evidence/host.txt
+          tar -xzf candidates/native-find-bundle.tar.gz -C "$tools/bin"
+          mapfile -t files < "$tools/bin/candidate-files.txt"
+          (cd "$tools/bin" && sha256sum "${files[@]}") > evidence/candidate-checksums.txt
+          cc -O2 -Wall -Wextra -Werror -static -o "$tools/linux-measure" benchmarks/native-find/linux_measure.c
+
+          curl -fsSL --retry 3 -o "$tools/trees/linux-6.12.tar.xz" https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.tar.xz
+          (
+            cd "$tools/trees"
+            printf '%s\n' 'b1a2562be56e42afb3f8489d4c2a7ac472ac23098f1ef1c1e40da601f54625eb  linux-6.12.tar.xz' | sha256sum -c
+            tar -xJf linux-6.12.tar.xz
+            git clone --quiet --depth 1 --branch v1.32.0 https://github.com/kubernetes/kubernetes.git kubernetes
+            test "$(git -C kubernetes rev-parse HEAD)" = '70d3cc986aa8221cd1dfb1121852688902d3bf53'
+          ) > evidence/corpora.txt
+
+          curl -fsSL --retry 3 -o "$tools/oracle/fd.tar.gz" https://github.com/sharkdp/fd/releases/download/v10.5.2/fd-v10.5.2-x86_64-unknown-linux-gnu.tar.gz
+          curl -fsSL --retry 3 -o "$tools/oracle/bfd.tar.gz" https://blood-lang.org/releases/bfd/v0.1.2/bfd-0.1.2-linux-x86_64-baseline.tar.gz
+          (
+            cd "$tools/oracle"
+            printf '%s\n' \
+              '985e24041e9ef6e9a38e9e088743405dde23d7220aa96740f091862167d9ff28  fd.tar.gz' \
+              '4db5411ac587ff0eb314d0e1d683ceca46796c8e52d0ea0df933fe425297690a  bfd.tar.gz' | sha256sum -c
+            tar -xzf fd.tar.gz --strip-components=1 fd-v10.5.2-x86_64-unknown-linux-gnu/fd
+            tar -xzf bfd.tar.gz bfd
+          ) > evidence/oracles.txt
+          cat > "$tools/reset-cache" <<'SCRIPT'
+          #!/bin/sh
+          set -eu
+          sync
+          printf '3\n' | sudo -n tee /proc/sys/vm/drop_caches >/dev/null
+          SCRIPT
+          chmod +x "$tools/reset-cache"
+      - name: Verify and benchmark production source trees
+        shell: bash
+        run: |
+          tools="$RUNNER_TEMP/native-find-real"
+          common=(--linux-measure "$tools/linux-measure"
+                  --kujo "$tools/bin/kujo" --kujo-fd "$tools/bin/fd"
+                  --baseline-kujo "$tools/bin/monolithic-kujo" --baseline-kujo-fd "$tools/bin/monolithic-fd"
+                  --fd "$tools/oracle/fd" --bfd "$tools/oracle/bfd" --threads 1 8 --rounds 5
+                  --corpus linux-6.12 "$tools/trees/linux-6.12"
+                  --corpus kubernetes-v1.32.0 "$tools/trees/kubernetes")
+          status=0
+          python3 scripts/native_find_benchmark.py "${common[@]}" --output evidence/real-warm.json || status=1
+          python3 scripts/native_find_benchmark.py "${common[@]}" \
+            --cold-cache-command "$tools/reset-cache" --output evidence/real-cold.json || status=1
+          python3 scripts/native_find_performance_gate.py evidence/{real-warm,real-cold}.json \
+            | tee evidence/real-performance-gate.txt || status=1
+          printf '%s\n' "$status" > evidence/real-performance-gate-status.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-find-real-source-measurements
+          path: evidence/
+          retention-days: 14

@@ -1,0 +1,149 @@
+{
+  "changed_files": [
+    "CHANGELOG.md",
+    "Cargo.lock",
+    "Cargo.toml",
+    "README.md",
+    "benchmarks/native-find/macos_allocations.c",
+    "config/reserved_names.toml",
+    "docs/ARCHITECTURE.md",
+    "docs/CLI_MACHINE_READABLE_CONTRACTS.md",
+    "docs/STANDARD_LIBRARY.md",
+    "docs/find/README.md",
+    "docs/find/baseline.md",
+    "docs/find/evidence/benchmark-matrix-intel-macos.json",
+    "docs/find/evidence/benchmark-million-intel-macos.json",
+    "docs/find/evidence/factory-change-review.json",
+    "docs/find/evidence/factory-team-plan.json",
+    "docs/find/evidence/fd-differential-intel-macos.json",
+    "docs/find/evidence/release-fd-parity-intel-macos.json",
+    "docs/find/evidence/release-fd-smoke-intel-macos.json",
+    "docs/find/evidence/shipcheck.json",
+    "docs/find/evidence/verification-intel-macos.json",
+    "docs/find/native-find.eval.json",
+    "docs/find/native-find.spec.yml",
+    "docs/find/verification.md",
+    "examples/native_find_workspace.kujo",
+    "modules/find.kujo",
+    "scripts/native_find_benchmark.py",
+    "scripts/native_find_verify.py",
+    "src/bin/fd.rs",
+    "src/builtins.rs",
+    "src/find/cli.rs",
+    "src/find/mod.rs",
+    "src/interpreter/capabilities.rs",
+    "src/interpreter/mod.rs",
+    "src/interpreter/native_functions/find.rs",
+    "src/interpreter/native_functions/mod.rs",
+    "src/interpreter/native_functions/type_ops.rs",
+    "src/interpreter/value.rs",
+    "src/lib.rs",
+    "src/main.rs",
+    "src/module.rs",
+    "src/search/walk.rs",
+    "tests/find_contracts.rs",
+    "vendor/ignore-0.4.35/Cargo.toml",
+    "vendor/ignore-0.4.35/src/dir.rs",
+    "vendor/ignore-0.4.35/src/gitignore.rs",
+    "vendor/ignore-0.4.35/src/walk.rs"
+  ],
+  "commands": [],
+  "correlation": {
+    "dispatch_run_id": null,
+    "eval_run_id": "eval-dead1d69-7985-4750-b703-bc7d902502eb",
+    "relay_run_id": null,
+    "watchdog_run_id": null,
+    "watchdog_trace_id": null
+  },
+  "cost": {
+    "cache_cost": null,
+    "currency": "USD",
+    "input_cost": null,
+    "output_cost": null,
+    "total_cost": null
+  },
+  "created_at": "2026-12-13T14:34:59Z",
+  "end_commit": "1a7308452aa17a93531da85a4bc4445398723e0f",
+  "followups": [],
+  "git_dirty_end": false,
+  "git_dirty_start": true,
+  "id": "2026-12-13-gpt-6-kujo-native-find-001",
+  "model": "gpt-6",
+  "notes": [],
+  "prompt_file": "docs/find/native-find.spec.yml",
+  "provider": "openai",
+  "repo_path": ".",
+  "start_commit": "601831bc755e120f768c97b23fd17b7de4184a79",
+  "status": "partial",
+  "task_name": "Kujo Native Find",
+  "tests": [
+    {
+      "at": "2026-12-13T15:11:04Z",
+      "details": "94/94 fd 10.5.2 oracle checks at 1 and 4 workers",
+      "name": "Exact optimized engine differential",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-13T15:11:04Z",
+      "details": "8 native-find, 17 native-grep CLI and 6 native-grep language tests passed",
+      "name": "Filtered runtime contract suite before type parity follow-up",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-13T15:11:04Z",
+      "details": "2/2 in the isolated optimized engine build",
+      "name": "Compiled matcher unit tests",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-13T15:11:04Z",
+      "details": "1,000,004 records and SHA-256 matched fd at 8 workers",
+      "name": "Million-file equivalence benchmark",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-13T15:11:05Z",
+      "details": "Cross-checked shared engine and CLI. Windows runtime execution remains unverified.",
+      "name": "Windows x86_64 static engine check",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-13T15:11:05Z",
+      "details": "Strict Spec valid, Eval 4/4, ShipCheck 0 errors and 4 warnings",
+      "name": "Spec, Eval and ShipCheck",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-13T15:16:10Z",
+      "details": "31 passed on Intel macOS. Includes both runtime modes, executable permission, and serial/parallel behavior.",
+      "name": "Final native Find and grep contract suites",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-13T15:16:10Z",
+      "details": "188/188 matched upstream fd 10.5.2 via the actual kujo and fd binaries.",
+      "name": "Final native entry-point differential",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-13T15:16:10Z",
+      "details": "54 checked scenarios across Kujo, synthetic monorepo and Linux 6.12. The isolated engine won 48 time comparisons and lost 6.",
+      "name": "Warm-cache benchmark matrix",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-13T15:23:52Z",
+      "details": "Locked release build, 94/94 release differential, four correctness-verified smoke benchmarks, and archive checksum verified.",
+      "name": "Optimized standalone fd artifact",
+      "status": "pass"
+    }
+  ],
+  "updated_at": "2026-12-13T14:34:59Z",
+  "usage": {
+    "cache_read_tokens": null,
+    "cache_write_tokens": null,
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "verdict": "Native implementation and Intel macOS validation passed. bfd execution, native Windows runtime execution, cold-cache timing, and descriptor-anchored confinement remain unqualified."
+}

@@ -1,0 +1,117 @@
+{
+  "run": "https://github.com/kujolang/kujo/actions/runs/49170953734",
+  "artifact": 16701466308,
+  "revision": "133ad81748cb19061d3080329c6284af6d8837c6",
+  "reports": {
+    "warm": {
+      "wins": 64,
+      "comparison_count": 72,
+      "losses": [
+        "linux-6.12 / extension / 1 workers: kujo 92.576 ms, Blood bfd 90.499 ms",
+        "linux-6.12 / startup / 8 workers: kujo 1.552 ms, Blood bfd 1.112 ms",
+        "kubernetes-v1.32.0 / default / 1 workers: kujo 68.117 ms, Blood bfd 62.350 ms",
+        "kubernetes-v1.32.0 / default / 1 workers: kujo_fd 67.881 ms, Blood bfd 62.350 ms",
+        "kubernetes-v1.32.0 / extension / 1 workers: kujo 46.918 ms, Blood bfd 46.883 ms",
+        "kubernetes-v1.32.0 / extension / 1 workers: kujo_fd 47.021 ms, Blood bfd 46.883 ms",
+        "kubernetes-v1.32.0 / default / 8 workers: kujo 29.831 ms, Blood bfd 27.170 ms",
+        "kubernetes-v1.32.0 / default / 8 workers: kujo_fd 29.937 ms, Blood bfd 27.170 ms"
+      ],
+      "default_median_seconds": [
+        {
+          "corpus": "linux-6.12",
+          "threads": 1,
+          "kujo": 0.083144701,
+          "kujo_fd": 0.083237212,
+          "bfd": 0.084861614
+        },
+        {
+          "corpus": "linux-6.12",
+          "threads": 8,
+          "kujo": 0.031789015,
+          "kujo_fd": 0.031826196,
+          "bfd": 0.035009441
+        },
+        {
+          "corpus": "kubernetes-v1.32.0",
+          "threads": 1,
+          "kujo": 0.068116633,
+          "kujo_fd": 0.067881311,
+          "bfd": 0.062349518
+        },
+        {
+          "corpus": "kubernetes-v1.32.0",
+          "threads": 8,
+          "kujo": 0.029830993,
+          "kujo_fd": 0.029936711,
+          "bfd": 0.027169788
+        }
+      ]
+    },
+    "cold": {
+      "wins": 42,
+      "comparison_count": 72,
+      "losses": [
+        "linux-6.12 / default / 1 workers: kujo 888.592 ms, Blood bfd 872.550 ms",
+        "linux-6.12 / default / 1 workers: kujo_fd 881.651 ms, Blood bfd 872.550 ms",
+        "linux-6.12 / all / 1 workers: kujo 874.125 ms, Blood bfd 869.405 ms",
+        "linux-6.12 / sorted / 1 workers: kujo_fd 917.923 ms, Blood bfd 913.274 ms",
+        "linux-6.12 / traversal-only / 1 workers: kujo 874.657 ms, Blood bfd 873.008 ms",
+        "linux-6.12 / traversal-only / 1 workers: kujo_fd 882.133 ms, Blood bfd 873.008 ms",
+        "linux-6.12 / all / 8 workers: kujo 316.357 ms, Blood bfd 314.712 ms",
+        "linux-6.12 / extension / 8 workers: kujo 316.224 ms, Blood bfd 308.191 ms",
+        "linux-6.12 / extension / 8 workers: kujo_fd 325.023 ms, Blood bfd 308.191 ms",
+        "linux-6.12 / regex / 8 workers: kujo 304.805 ms, Blood bfd 302.343 ms",
+        "linux-6.12 / regex / 8 workers: kujo_fd 318.863 ms, Blood bfd 302.343 ms",
+        "linux-6.12 / sorted / 8 workers: kujo 336.141 ms, Blood bfd 333.279 ms",
+        "linux-6.12 / sorted / 8 workers: kujo_fd 344.650 ms, Blood bfd 333.279 ms",
+        "linux-6.12 / first / 8 workers: kujo 9.728 ms, Blood bfd 9.088 ms",
+        "kubernetes-v1.32.0 / default / 1 workers: kujo 779.194 ms, Blood bfd 760.604 ms",
+        "kubernetes-v1.32.0 / all / 1 workers: kujo_fd 766.997 ms, Blood bfd 743.450 ms",
+        "kubernetes-v1.32.0 / regex / 1 workers: kujo_fd 726.617 ms, Blood bfd 724.626 ms",
+        "kubernetes-v1.32.0 / sorted / 1 workers: kujo 738.746 ms, Blood bfd 730.800 ms",
+        "kubernetes-v1.32.0 / sorted / 1 workers: kujo_fd 747.042 ms, Blood bfd 730.800 ms",
+        "kubernetes-v1.32.0 / traversal-only / 1 workers: kujo 738.594 ms, Blood bfd 713.172 ms",
+        "kubernetes-v1.32.0 / traversal-only / 1 workers: kujo_fd 727.894 ms, Blood bfd 713.172 ms",
+        "kubernetes-v1.32.0 / first / 1 workers: kujo_fd 9.766 ms, Blood bfd 9.700 ms",
+        "kubernetes-v1.32.0 / default / 8 workers: kujo 277.862 ms, Blood bfd 263.652 ms",
+        "kubernetes-v1.32.0 / default / 8 workers: kujo_fd 284.341 ms, Blood bfd 263.652 ms",
+        "kubernetes-v1.32.0 / all / 8 workers: kujo 263.704 ms, Blood bfd 259.747 ms",
+        "kubernetes-v1.32.0 / all / 8 workers: kujo_fd 261.679 ms, Blood bfd 259.747 ms",
+        "kubernetes-v1.32.0 / extension / 8 workers: kujo 268.780 ms, Blood bfd 254.112 ms",
+        "kubernetes-v1.32.0 / extension / 8 workers: kujo_fd 264.030 ms, Blood bfd 254.112 ms",
+        "kubernetes-v1.32.0 / regex / 8 workers: kujo 263.373 ms, Blood bfd 258.090 ms",
+        "kubernetes-v1.32.0 / sorted / 8 workers: kujo_fd 283.809 ms, Blood bfd 283.189 ms"
+      ],
+      "default_median_seconds": [
+        {
+          "corpus": "linux-6.12",
+          "threads": 1,
+          "kujo": 0.888591717,
+          "kujo_fd": 0.881651204,
+          "bfd": 0.872549724
+        },
+        {
+          "corpus": "linux-6.12",
+          "threads": 8,
+          "kujo": 0.320328933,
+          "kujo_fd": 0.320074007,
+          "bfd": 0.320702139
+        },
+        {
+          "corpus": "kubernetes-v1.32.0",
+          "threads": 1,
+          "kujo": 0.779193783,
+          "kujo_fd": 0.760591585,
+          "bfd": 0.760604358
+        },
+        {
+          "corpus": "kubernetes-v1.32.0",
+          "threads": 8,
+          "kujo": 0.277861766,
+          "kujo_fd": 0.28434123,
+          "bfd": 0.2636523
+        }
+      ]
+    }
+  }
+}

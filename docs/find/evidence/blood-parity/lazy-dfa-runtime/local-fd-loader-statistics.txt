@@ -1,0 +1,60 @@
+
+runtime linker statistics:
+total startup time in dynamic loader: 283476 cycles
+time needed for relocation: 54900 cycles (19.3%)
+number of relocations: 185
+number of relocations from cache: 7
+number of relative relocations: 0
+time needed to load objects: 34852 cycles (12.2%)
+
+runtime linker statistics:
+final number of relocations: 185
+final number of relocations from cache: 7
+
+runtime linker statistics:
+total startup time in dynamic loader: 314774 cycles
+time needed for relocation: 76608 cycles (24.3%)
+number of relocations: 185
+number of relocations from cache: 7
+number of relative relocations: 0
+time needed to load objects: 22750 cycles (7.2%)
+
+runtime linker statistics:
+final number of relocations: 185
+final number of relocations from cache: 7
+
+runtime linker statistics:
+total startup time in dynamic loader: 308219 cycles
+time needed for relocation: 61730 cycles (20.0%)
+number of relocations: 185
+number of relocations from cache: 7
+number of relative relocations: 0
+time needed to load objects: 23882 cycles (7.7%)
+
+runtime linker statistics:
+final number of relocations: 185
+final number of relocations from cache: 7
+
+runtime linker statistics:
+total startup time in dynamic loader: 310029 cycles
+time needed for relocation: 59405 cycles (19.1%)
+number of relocations: 185
+number of relocations from cache: 7
+number of relative relocations: 0
+time needed to load objects: 48190 cycles (15.5%)
+
+runtime linker statistics:
+final number of relocations: 185
+final number of relocations from cache: 7
+
+runtime linker statistics:
+total startup time in dynamic loader: 301139 cycles
+time needed for relocation: 49375 cycles (16.3%)
+number of relocations: 185
+number of relocations from cache: 7
+number of relative relocations: 0
+time needed to load objects: 40550 cycles (13.4%)
+
+runtime linker statistics:
+final number of relocations: 185
+final number of relocations from cache: 7

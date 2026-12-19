@@ -211,10 +211,42 @@ arbitrary user-created cyclic value graphs.
 
 ### 4.4 Tooling and service surfaces
 
-- `src/main.rs`: CLI command parsing + dispatch.
+- `src/main.rs`: Native command dispatch.
+- `src/runtime_cli.rs`: Language CLI command parsing and dispatch.
 - `src/lsp_*`: LSP command/service surfaces.
 - `src/serve_http.rs`: static server path.
 - `src/docgen/*`: universal doc generation pipeline.
+
+### Native filesystem discovery
+
+`src/find` compiles typed filters and consumes entry events from grep's shared
+walker setup in `src/search/walk.rs`. Both commands use the vendored ignore
+implementation for parent rules, filtering, symlink detection, and scheduling.
+Find's streaming mode reads entries incrementally, processes ordinary files
+in the worker, and uses bounded per-worker work queues with inline descent
+when a queue fills. On Linux the walker uses native directory records and
+reuses leaf path storage for plain CLI output. Eligible single-root searches
+begin on the caller and start peers while the current directory is still
+being read as soon as the work queue contains multiple directories. A
+bounded prefix also starts peers on deeper searches with a narrow frontier.
+Prepared ignore rules retain precedence across directories. Scopes compiled
+entirely from basename rules match the borrowed filename bytes. Eligible serial
+CLI searches
+switch to the existing serial iterator at the streaming depth boundary,
+carrying inherited ignore rules and full depth. This keeps deeper paths
+discoverable. CLI workers write bounded chunks of complete records. Bounded
+channels carry owned entries to Rust iterators and Kujo cursors, which close
+the stream and disconnect producers on drop. Metadata is fetched when a
+filter or the caller requires it.
+
+Confined discovery uses a capability-based directory stream and shares the
+same filters, result limits, ordering and diagnostics. It pins the caller's
+anchor and opens one component at a time with no-follow semantics.
+Descendant metadata and reads never use displayed paths as filesystem
+authority. Held directory descriptors retain their object identity when the
+filesystem renames those directories.
+
+See [Native Find](find/README.md) for API contracts and confinement limits.
 
 ## 5. Capability and Security Boundaries
 
@@ -266,3 +298,30 @@ from Dispatch durable control, Workcell preservation, Eval producers, RunLedger
 aggregation and experimental interoperability. Local Wave C beta assurance and
 Wave D alpha correlation/participant SDK adoption are completed companion evidence,
 not stable runtime APIs; remote trust and broader context/graph work remain deferred.
+
+## Native Linux CLI startup
+
+The ordinary GNU/Linux release embeds the language CLI as a shared image
+inside the `kujo` executable. The normal Cargo release build creates both
+components using the enabled Cargo features and the locked dependency
+graph. There is one installable executable, and the Rust library remains
+available to Cargo dependents.
+
+The bootstrap handles version queries and routes native `find` and `grep`
+before loading the image.
+The native engine and its language API use the same repository sources.
+Other commands enter the CLI in `src/runtime_cli.rs` across a versioned C ABI.
+The bootstrap normally writes the embedded image to a sealed memory file
+and drops copied executable pages from the process working set as it goes.
+It loads the image through the open descriptor. Older kernels can use the
+compatible memory-file flags. When memory files are unavailable it can
+load a private temporary image. On a system without procfs, the fallback
+requires a trusted `/tmp` path. An explicit permission error from the
+memory-file syscall is reported by the loader. The embedding is enabled
+for dynamic GNU/Linux release builds. Other targets and debug builds use
+direct Rust dispatch.
+
+The runtime retains the executable path and process arguments when it is
+loaded. Loading and copying the shared image are part of the cost of
+commands that enter the language CLI. The Find qualification records
+those costs in separate VM and interpreter workloads.

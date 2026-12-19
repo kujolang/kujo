@@ -1,0 +1,6 @@
+2461112	kujo
+6250328	fd
+30139200	monolithic-kujo
+3912032	monolithic-fd
+30103152	kujo-runtime.so
+4212144	kujo-grep.so

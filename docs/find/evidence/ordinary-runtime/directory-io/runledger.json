@@ -1,0 +1,86 @@
+{
+  "changed_files": [
+    ".github/workflows/native-find-qualification.yml",
+    "CHANGELOG.md",
+    "docs/find/evidence/ordinary-runtime/directory-io/README.md",
+    "docs/find/evidence/ordinary-runtime/directory-io/latency-analysis.md",
+    "docs/find/evidence/ordinary-runtime/directory-io/latency-cold.md",
+    "docs/find/evidence/ordinary-runtime/directory-io/latency-pages.md",
+    "docs/find/evidence/ordinary-runtime/directory-io/latency-scores.md",
+    "docs/find/evidence/ordinary-runtime/directory-io/latency.tar.gz",
+    "docs/find/evidence/ordinary-runtime/directory-io/offcpu-analysis.md",
+    "docs/find/evidence/ordinary-runtime/directory-io/offcpu-cold.md",
+    "docs/find/evidence/ordinary-runtime/directory-io/offcpu-pages.md",
+    "docs/find/evidence/ordinary-runtime/directory-io/offcpu-scores.md",
+    "docs/find/evidence/ordinary-runtime/directory-io/offcpu.tar.gz",
+    "docs/find/evidence/ordinary-runtime/directory-io/peers-analysis.md",
+    "docs/find/evidence/ordinary-runtime/directory-io/peers-cold.md",
+    "docs/find/evidence/ordinary-runtime/directory-io/peers-pages.md",
+    "docs/find/evidence/ordinary-runtime/directory-io/peers-scores.md",
+    "docs/find/evidence/ordinary-runtime/directory-io/peers.tar.gz",
+    "docs/find/evidence/ordinary-runtime/directory-io/shipcheck.json",
+    "docs/find/verification.md",
+    "scripts/native_find_scheduling.py",
+    "src/native_entry.ld",
+    "tests/find_contracts.rs",
+    "vendor/ignore-0.4.35/Cargo.toml",
+    "vendor/ignore-0.4.35/README.kujo.md",
+    "vendor/ignore-0.4.35/src/walk.rs"
+  ],
+  "commands": [],
+  "correlation": {
+    "dispatch_run_id": null,
+    "eval_run_id": null,
+    "relay_run_id": null,
+    "watchdog_run_id": null,
+    "watchdog_trace_id": null
+  },
+  "cost": {
+    "cache_cost": null,
+    "currency": "USD",
+    "input_cost": null,
+    "output_cost": null,
+    "total_cost": null
+  },
+  "created_at": "2026-12-16T21:46:32Z",
+  "end_commit": "8f871cf1de6265cc0a09d3429d9e8458961f90b5",
+  "followups": [],
+  "git_dirty_end": false,
+  "git_dirty_start": false,
+  "id": "2026-12-16-codex-measure-directory-waits-and-schedule-native-find-001",
+  "model": "codex",
+  "notes": [
+    {
+      "at": "2026-12-17T01:30:12Z",
+      "text": "Retained 12ea9123 production sources after rejecting worker layout. Runs 49913075190 49925514941 49936806723."
+    }
+  ],
+  "prompt_file": null,
+  "provider": "openai",
+  "repo_path": "/Users/robertdevore/2026/Kujolang/kujo-repos/artifacts/kujo-native-find-runtime-startup-20261214/checkout",
+  "start_commit": "660ab47e9ae3945a3a396bdf52016683d3afa765",
+  "status": "partial",
+  "task_name": "Measure directory waits and schedule native Find",
+  "tests": [
+    {
+      "at": "2026-12-17T01:30:12Z",
+      "details": null,
+      "name": "Each run passed 192 differential, 27 Linux Find, 23 grep and 16 Windows contracts. ShipCheck passed with 4 warnings. Replayed retained scorecard and scheduling report.",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-17T01:30:12Z",
+      "details": null,
+      "name": "Strict 336 wins against Blood. Retained 293 vs control 287.",
+      "status": "fail"
+    }
+  ],
+  "updated_at": "2026-12-16T21:46:32Z",
+  "usage": {
+    "cache_read_tokens": null,
+    "cache_write_tokens": null,
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "verdict": "CPU-aware directory scheduling retained. 43 comparisons remain."
+}

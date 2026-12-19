@@ -1,0 +1,63 @@
+{
+  "changed_files": [
+    ".github/workflows/native-find-qualification.yml",
+    "CHANGELOG.md",
+    "Cargo.toml",
+    "docs/find/evidence/ordinary-runtime/literal-loader/local-checks.tar.gz",
+    "docs/find/native-find.spec.yml",
+    "docs/find/verification.md",
+    "scripts/native_find_benchmark.py",
+    "src/find/mod.rs"
+  ],
+  "commands": [],
+  "correlation": {
+    "dispatch_run_id": null,
+    "eval_run_id": null,
+    "relay_run_id": null,
+    "watchdog_run_id": null,
+    "watchdog_trace_id": null
+  },
+  "cost": {
+    "cache_cost": null,
+    "currency": "USD",
+    "input_cost": null,
+    "output_cost": null,
+    "total_cost": null
+  },
+  "created_at": "2026-12-15T00:44:19Z",
+  "end_commit": "8b0357e12117f020930fafec1aa220001852042b",
+  "followups": [],
+  "git_dirty_end": false,
+  "git_dirty_start": false,
+  "id": "2026-12-15-codex-qualify-ordinary-linux-literal-discovery-and-runtime-size-001",
+  "model": "codex",
+  "notes": [
+    {
+      "at": "2026-12-15T00:54:45Z",
+      "text": "Published the comparison with Blood’s reported implementation. The combined-control full and standalone Kujo binaries enter the same Find engine but took 1.215 and 0.591 ms to start on one warm fixture; Blood took 0.643 ms. The local extracted matcher paired probe verified identical results and measured 81.749 and 30.241 ns per path for its short literal case. Ordinary Linux run 49432299222 is in progress."
+    },
+    {
+      "at": "2026-12-15T01:46:41Z",
+      "text": "Hosted run 49432299222 tabulated all 336 ordinary Linux comparisons with correct output at 26449819b90384dcdf1063b39841a5ef66ec872d versus dd9d4adc939eaeb20976bb4aa37f24fed3e0d119. Strict wins against bfd 0.1.2: 53/168 full Kujo and 138/168 standalone, paired baseline 54 and 125. Standalone won all 16 startup rows. Both Linux and Windows verified directory replacement at confined descent."
+    },
+    {
+      "at": "2026-12-15T01:46:41Z",
+      "text": "The short literal path improved both binaries on both Linux literal cases versus their same-host baselines. Full executable was 1,294,848 bytes smaller while its relative relocations rose from 49,259 to 49,620 and warm source startup went from 1.062 to 1.070 ms. Same-fixture syscall traces and both linker maps are archived."
+    }
+  ],
+  "prompt_file": "../evidence/literal-pass/scope.md",
+  "provider": "openai",
+  "repo_path": "/Users/robertdevore/2026/Kujolang/kujo-repos/artifacts/kujo-native-find-runtime-startup-20261214/checkout",
+  "start_commit": "a13dc9510f587afa8fe41c2b1886392903c96481",
+  "status": "partial",
+  "task_name": "Qualify ordinary Linux literal discovery and runtime size",
+  "tests": [],
+  "updated_at": "2026-12-15T00:44:19Z",
+  "usage": {
+    "cache_read_tokens": null,
+    "cache_write_tokens": null,
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "verdict": "Correctness passed on Linux and Windows; the complete Blood speed gate failed."
+}

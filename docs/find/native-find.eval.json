@@ -1,0 +1,39 @@
+{
+  "name": "kujo-native-find",
+  "version": "0.1.0",
+  "description": "Check main CLI, compatibility binary, and both std.find runtimes from a built checkout.",
+  "tests": [
+    {
+      "name": "main CLI filters repository fixtures",
+      "check": "output_contains",
+      "params": {
+        "command": "${KUJO_NATIVE_FIND_TARGET:-./target/debug}/kujo find --sort -F native-find docs/find",
+        "expected": "native-find.spec.yml"
+      }
+    },
+    {
+      "name": "compatibility binary filters repository fixtures",
+      "check": "output_contains",
+      "params": {
+        "command": "${KUJO_NATIVE_FIND_TARGET:-./target/debug}/fd -j 1 -F native-find docs/find",
+        "expected": "native-find.spec.yml"
+      }
+    },
+    {
+      "name": "VM confined workspace discovery",
+      "check": "output_contains",
+      "params": {
+        "command": "${KUJO_NATIVE_FIND_TARGET:-./target/debug}/kujo run --untrusted --allow-fs-read examples/native_find_workspace.kujo",
+        "expected": "file_type"
+      }
+    },
+    {
+      "name": "interpreter confined workspace discovery",
+      "check": "output_contains",
+      "params": {
+        "command": "${KUJO_NATIVE_FIND_TARGET:-./target/debug}/kujo run --interpreter --untrusted --allow-fs-read examples/native_find_workspace.kujo",
+        "expected": "file_type"
+      }
+    }
+  ]
+}

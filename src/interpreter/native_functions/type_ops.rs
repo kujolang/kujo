@@ -289,6 +289,7 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
                     Value::Generator { .. } => "generator",
                     Value::Iterator { .. } => "iterator",
                     Value::Promise { .. } => "promise",
+                    Value::FindStream(_) => "find_stream",
                     Value::TaskHandle { .. } => "taskhandle",
                 };
                 Value::Str(Arc::new(type_name.to_string()))

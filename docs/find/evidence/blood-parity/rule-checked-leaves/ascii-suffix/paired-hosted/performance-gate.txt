@@ -1,0 +1,14 @@
+evidence/warm.json: 71/72 Kujo medians strictly below Blood bfd
+  kujo-source / default / 1 workers: kujo_fd 1.643 ms, Blood bfd 1.642 ms
+evidence/cold.json: 62/72 Kujo medians strictly below Blood bfd
+  kujo-source / default / 1 workers: kujo 12.250 ms, Blood bfd 12.024 ms
+  kujo-source / default / 1 workers: kujo_fd 12.359 ms, Blood bfd 12.024 ms
+  kujo-source / default / 8 workers: kujo 11.661 ms, Blood bfd 11.412 ms
+  kujo-source / default / 8 workers: kujo_fd 11.687 ms, Blood bfd 11.412 ms
+  kujo-source / sorted / 8 workers: kujo 15.149 ms, Blood bfd 14.896 ms
+  kujo-source / sorted / 8 workers: kujo_fd 14.912 ms, Blood bfd 14.896 ms
+  generated-30000 / default / 8 workers: kujo 20.373 ms, Blood bfd 20.140 ms
+  generated-30000 / default / 8 workers: kujo_fd 20.469 ms, Blood bfd 20.140 ms
+  generated-30000 / extension / 8 workers: kujo 24.173 ms, Blood bfd 24.069 ms
+  generated-30000 / extension / 8 workers: kujo_fd 24.434 ms, Blood bfd 24.069 ms
+evidence/million-warm.json: 16/16 Kujo medians strictly below Blood bfd

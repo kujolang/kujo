@@ -19,6 +19,12 @@ The visitor receives the inherited rule stack before child rules are read.
 Returning None keeps normal rule discovery and diagnostic handling.
 The caller-thread visitor API uses the same pool and cancellation logic.
 
+When a Linux streaming listing prevents an ignore file from opening due
+to descriptor exhaustion, release the directory and retry the rules once
+before visiting any entries. Reopen the directory and compare device and
+inode. A mismatch or persistent exhaustion reports an error to the visitor
+and skips the affected subtree.
+
 The one-shot ignore loader moves parsed rules into its matcher. It reuses
 a line buffer and shares the source path among rules from the same file.
 Callers can still build a matcher from a borrowed builder.
@@ -76,3 +82,29 @@ and execute that test binary.
 Parallel visitors may request a preview of the first 64 streaming root
 entries. These entries are submitted in order before the remainder of
 the same iterator. Other visitors retain streaming behavior by default.
+
+For single-root Linux streaming leaf visitors opting into worker batching, the caller starts with
+a serial stack. It promotes the same pending work to the worker pool
+when two directories per requested worker are queued (at most 32), or
+after 512 records as soon as two directories are available. A single
+chain can finish without launching idle peers. This changes scheduling
+only. Cancellation, bounds, and visitor error handling remain active.
+
+When at least half the root records enqueue directories, a serial prefix
+lasting 150 microseconds can lower the threshold to two at a directory
+boundary. This elapsed time includes CPU work. If most root records did
+not enqueue work, restart the timer after the root. This excludes startup
+and parent rules while still detecting slow reads of queued siblings.
+The opt-in policy samples the monotonic clock outside the record loop.
+
+On Linux the streaming walker derives each active ignore matcher's
+relative byte offset once for a directory ending in a separator.
+The name from the directory record supplies the final component.
+Ambiguous root overlap and absolute parent rewrites keep the ordinary
+path matcher. The offsets live only for the current listing.
+
+Linux streaming visitors can borrow a directory synchronously. On
+acceptance its path allocation becomes the worker's listing prefix.
+Declining the borrow preserves the existing owned visitor callback.
+A terminal visitor can also decline all directory output while keeping
+descent, ignore loading and traversal error callbacks active.

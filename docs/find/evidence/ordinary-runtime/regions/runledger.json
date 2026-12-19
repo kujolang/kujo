@@ -1,0 +1,88 @@
+{
+  "changed_files": [
+    "docs/find/evidence/ordinary-runtime/regions/README.md",
+    "docs/find/evidence/ordinary-runtime/regions/append-analysis.md",
+    "docs/find/evidence/ordinary-runtime/regions/append-pages.md",
+    "docs/find/evidence/ordinary-runtime/regions/append-ranges.md",
+    "docs/find/evidence/ordinary-runtime/regions/append-scores.md",
+    "docs/find/evidence/ordinary-runtime/regions/append.tar.gz",
+    "docs/find/evidence/ordinary-runtime/regions/history.md",
+    "docs/find/evidence/ordinary-runtime/regions/inventory-analysis.md",
+    "docs/find/evidence/ordinary-runtime/regions/inventory-pages.md",
+    "docs/find/evidence/ordinary-runtime/regions/inventory-ranges.md",
+    "docs/find/evidence/ordinary-runtime/regions/inventory-scores.md",
+    "docs/find/evidence/ordinary-runtime/regions/inventory.tar.gz",
+    "docs/find/evidence/ordinary-runtime/regions/narrow-analysis.md",
+    "docs/find/evidence/ordinary-runtime/regions/narrow-pages.md",
+    "docs/find/evidence/ordinary-runtime/regions/narrow-ranges.md",
+    "docs/find/evidence/ordinary-runtime/regions/narrow-scores.md",
+    "docs/find/evidence/ordinary-runtime/regions/narrow.tar.gz",
+    "docs/find/evidence/ordinary-runtime/regions/regions-analysis.md",
+    "docs/find/evidence/ordinary-runtime/regions/regions-pages.md",
+    "docs/find/evidence/ordinary-runtime/regions/regions-ranges.md",
+    "docs/find/evidence/ordinary-runtime/regions/regions-scores.md",
+    "docs/find/evidence/ordinary-runtime/regions/regions.tar.gz",
+    "docs/find/evidence/ordinary-runtime/regions/shipcheck.json",
+    "docs/find/verification.md",
+    "scripts/native_find_page_report.py",
+    "scripts/test_native_find_page_report.py",
+    "src/native_entry.ld",
+    "src/search/generate.rs"
+  ],
+  "commands": [],
+  "correlation": {
+    "dispatch_run_id": null,
+    "eval_run_id": null,
+    "relay_run_id": null,
+    "watchdog_run_id": null,
+    "watchdog_trace_id": null
+  },
+  "cost": {
+    "cache_cost": null,
+    "currency": "USD",
+    "input_cost": null,
+    "output_cost": null,
+    "total_cost": null
+  },
+  "created_at": "2026-12-17T11:40:45Z",
+  "end_commit": "b12ac72d12aaae431ac87d8526620d3c29c6a7ab",
+  "followups": [],
+  "git_dirty_end": false,
+  "git_dirty_start": false,
+  "id": "2026-12-17-codex-reduce-cold-find-executable-read-regions-001",
+  "model": "codex",
+  "notes": [
+    {
+      "at": "2026-12-17T16:38:02Z",
+      "text": "Ordinary builds 50044770435 50060635378 50073174664 50088673185. Restored ff6f23a1 after worker regression. Retained code 299 and 312 of 336 on separate hosts. Six common losses."
+    }
+  ],
+  "prompt_file": null,
+  "provider": "openai",
+  "repo_path": "/Users/robertdevore/2026/Kujolang/kujo-repos/artifacts/kujo-native-find-runtime-startup-20261214/checkout",
+  "start_commit": "850324c465f00ca69723d68aafc89a5fa8f41606",
+  "status": "partial",
+  "task_name": "Reduce cold Find executable read regions",
+  "tests": [
+    {
+      "at": "2026-12-17T16:38:03Z",
+      "details": null,
+      "name": "Four runs each passed 192 fd parity, 30 Linux Find, 23 grep, 16 Windows Find. History and ranges replay, six reporter tests, fmt, ShipCheck with four warnings passed.",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-17T16:38:03Z",
+      "details": null,
+      "name": "Strict all 336 beat Blood on each host",
+      "status": "fail"
+    }
+  ],
+  "updated_at": "2026-12-17T11:40:45Z",
+  "usage": {
+    "cache_read_tokens": null,
+    "cache_write_tokens": null,
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "verdict": "Retained narrow startup layout. Strict speed gate open on both hosts."
+}

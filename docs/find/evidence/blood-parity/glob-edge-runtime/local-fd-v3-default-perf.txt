@@ -1,0 +1,8 @@
+Performance counter stats for 'packed-bd9/fd -j1 -0 -t f  source-git-matrix/src' (15 runs):
+
+              2.67 msec task-clock                                                              ( +-  1.15% )
+               201      minor-faults                                                            ( +-  0.13% )
+                 0      major-faults
+                 1      context-switches                                                        ( +- 13.33% )
+
+       0.002729298 +- 0.000205828 seconds time elapsed  ( +-  7.54% )

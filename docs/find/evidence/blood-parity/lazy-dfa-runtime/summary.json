@@ -1,0 +1,20 @@
+{
+  "run": "https://github.com/kujolang/kujo/actions/runs/49176751854",
+  "linux_artifact": 16702324975,
+  "windows_artifact": 16702372733,
+  "revision": "b14defbfe9c06df7a7260f685f0ee3e850c87e14",
+  "gate": {
+    "linux-warm": {
+      "kujo": 7,
+      "kujo_fd": 15
+    },
+    "linux-cold": {
+      "kujo": 2,
+      "kujo_fd": 2
+    },
+    "linux-million-warm": {
+      "kujo": 7,
+      "kujo_fd": 7
+    }
+  }
+}

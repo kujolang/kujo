@@ -1,0 +1,2 @@
+linux-6.12.tar.xz: OK
+70d3cc986aa8221cd1dfb1121852688902d3bf53

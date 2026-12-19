@@ -1,0 +1,27 @@
+  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x03ecc6 0x03ecc6 R   0x1000
+  LOAD           0x03f000 0x000000000003f000 0x000000000003f000 0x0717bb 0x0717bb R E 0x1000
+  LOAD           0x0b07bc 0x00000000000b17bc 0x00000000000b17bc 0x2897a2c 0x2897a2c R   0x1000
+  LOAD           0x29481f0 0x000000000294a1f0 0x000000000294a1f0 0x1f49d0 0x1f49d0 R E 0x1000
+  LOAD           0x2b3cbc0 0x0000000002b3fbc0 0x0000000002b3fbc0 0x00d818 0x00e440 RW  0x1000
+  LOAD           0x2b4a3d8 0x0000000002b4e3d8 0x0000000002b4e3d8 0x000a88 0x000b70 RW  0x1000
+  GNU_RELRO      0x2b3cbc0 0x0000000002b3fbc0 0x0000000002b3fbc0 0x00d818 0x00e440 R   0x1
+   02     .interp .note.ABI-tag .note.gnu.build-id .dynsym .gnu.version .gnu.version_r .gnu.hash .dynstr .rela.dyn .rela.plt .kujo.constants
+   03     .init .fini .kujo.entry
+   04     .gcc_except_table .rodata .kujo.runtime .eh_frame_hdr .eh_frame
+   05     .text .kujo.adapters .plt
+  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x03ed3e 0x03ed3e R   0x1000
+  LOAD           0x03f000 0x000000000003f000 0x000000000003f000 0x2669aa 0x2669aa R E 0x1000
+  LOAD           0x2a6000 0x00000000002a6000 0x00000000002a6000 0x2897aa0 0x2897aa0 R   0x1000
+  LOAD           0x2b3e7b0 0x0000000002b3e7b0 0x0000000002b3e7b0 0x00e2d8 0x00e3c0 RW  0x1000
+  GNU_RELRO      0x2b3e7b0 0x0000000002b3e7b0 0x0000000002b3e7b0 0x00d850 0x00d850 R   0x1
+   02     .note.gnu.build-id .interp .gnu.hash .dynsym .dynstr .gnu.version .gnu.version_r .rela.dyn .rela.plt .kujo.constants
+   03     .init .fini .kujo.entry .plt .plt.got .text .kujo.adapters
+   04     .rodata .kujo.runtime .eh_frame_hdr .eh_frame .gcc_except_table .note.gnu.property .note.ABI-tag
+  [11] .kujo.constants   PROGBITS        00000000000124e0 0124e0 02c7e6 00 AMS  0   0 32
+  [14] .kujo.entry       PROGBITS        000000000003f030 03f030 07178b 00  AX  0   0 16
+  [17] .kujo.runtime     PROGBITS        000000000010fb24 10eb24 2800000 00   A  0   0  1
+  [21] .kujo.adapters    PROGBITS        0000000002b37ae0 2b35ae0 0070aa 00  AX  0   0 16
+  [10] .kujo.constants   PROGBITS        00000000000124e0 0124e0 02c85e 00   A  0   0 32
+  [13] .kujo.entry       PROGBITS        000000000003f030 03f030 07178b 00  AX  0   0 16
+  [17] .kujo.adapters    PROGBITS        000000000029e900 29e900 0070aa 00  AX  0   0 16
+  [19] .kujo.runtime     PROGBITS        00000000002f23a4 2f23a4 2800000 00   A  0   0  1

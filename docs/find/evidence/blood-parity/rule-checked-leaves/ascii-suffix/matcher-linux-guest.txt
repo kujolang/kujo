@@ -1,0 +1,24 @@
+   Compiling memchr v2.8.4
+   Compiling aho-corasick v1.1.5
+   Compiling regex-syntax v0.8.12
+   Compiling regex-automata v0.4.19
+   Compiling bstr v1.14.0
+   Compiling regex v1.13.1
+   Compiling find-suffix-diagnostic v0.0.0 (/dev/shm/kujo-native-find-suffix-ascii)
+    Finished `release` profile [optimized] target(s) in 1m 05s
+     Running unittests src/main.rs (target/release/deps/find_suffix_diagnostic-76c6b5d749d9989a)
+
+running 4 tests
+test current::tests::lowered_suffixes_match_the_general_engine ... ok
+test current::tests::ascii_class_membership_preserves_unicode_and_malformed_boundaries ... ok
+test previous::tests::lowered_suffixes_match_the_general_engine ... ok
+test lowered_classes_preserve_ascii_invalid_bytes_and_unicode ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+   Compiling find-suffix-diagnostic v0.0.0 (/dev/shm/kujo-native-find-suffix-ascii)
+    Finished `release` profile [optimized] target(s) in 12.57s
+     Running `target/release/find-suffix-diagnostic`
+[05]\.rs$: 160.333623ms -> 122.127964ms
+\.[kś]$: 58.710662ms -> 40.120459ms
+\.[a-z][a-z]$: 177.407672ms -> 145.257543ms

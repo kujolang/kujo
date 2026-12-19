@@ -1,0 +1,6 @@
+Thin package source: 7946787c7f65e75491e12a9a40a8588b019ad965
+Fat package source: 4ee01d010edcf4cf8b4a7dcdaec51db540eaf9f7
+Git diff across src, vendor, Cargo.toml and Cargo.lock was empty.
+Candidate archives: 16710945312 (thin), 16712015719 (fat).
+All four package files in each archive passed the hosted SHA-256 manifest.
+Linux guest used the recorded ordinary.gitconfig fixture and bfd v3.

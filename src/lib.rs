@@ -16,7 +16,10 @@ pub mod compiler;
 pub mod data_runner;
 pub mod doc_generator;
 pub mod docgen;
+#[cfg(feature = "runtime-network")]
+mod ecosystem_golden_path;
 pub mod errors;
+pub mod find;
 pub mod formatter;
 pub mod http_request_utils;
 pub mod interpreter;
@@ -35,6 +38,8 @@ pub mod lsp_hover;
 pub mod lsp_references;
 pub mod lsp_rename;
 pub mod lsp_server;
+#[cfg(feature = "runtime-network")]
+mod mcp_make;
 pub mod module;
 #[cfg(feature = "runtime-jit")]
 mod native_owned;
@@ -45,13 +50,31 @@ pub mod optimizer;
 pub mod package_workflow;
 pub mod parser;
 pub mod path_security;
+#[cfg(feature = "runtime-network")]
+mod process_lifetime;
 pub mod repl;
 pub mod reserved_names;
+#[doc(hidden)]
+#[cfg(feature = "runtime-network")]
+pub mod runtime_cli;
 pub mod runtime_limits;
 pub mod search;
 pub mod serve_http;
 pub mod type_checker;
+#[cfg(feature = "runtime-network")]
+mod upgrade;
 pub mod vm;
 pub mod workflow_pack;
 #[cfg(feature = "runtime-archive")]
 mod zip_compat;
+
+#[cfg(kujo_runtime_image)]
+#[no_mangle]
+extern "C" fn kujo_runtime_cli_v1() -> u8 {
+    // Keep a Rust unwind within the runtime image and return the usual
+    // process status for an uncaught Rust panic.
+    match std::panic::catch_unwind(runtime_cli::run) {
+        Ok(()) => 0,
+        Err(_) => 101,
+    }
+}

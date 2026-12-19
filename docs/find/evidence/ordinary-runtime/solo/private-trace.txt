@@ -1,0 +1,36 @@
+paths-reuse
+5c4ae2f8f1e1b3d0ff8997b8ae63da5e01661f4980b6e244506746d0eb1306f1  ../paths-reuse.solo
+futex 304
+getdents64 314
+futex 227
+getdents64 314
+futex 224
+getdents64 314
+futex 225
+getdents64 314
+futex 221
+getdents64 314
+private-reuse
+5c4ae2f8f1e1b3d0ff8997b8ae63da5e01661f4980b6e244506746d0eb1306f1  ../private-reuse.solo
+futex 42
+getdents64 314
+getdents64 314
+futex 42
+futex 31
+getdents64 314
+futex 57
+getdents64 314
+futex 45
+getdents64 314
+bfd
+5c4ae2f8f1e1b3d0ff8997b8ae63da5e01661f4980b6e244506746d0eb1306f1  ../bfd.solo
+futex 47
+getdents64 314
+futex 46
+getdents64 314
+futex 54
+getdents64 314
+futex 57
+getdents64 314
+futex 60
+getdents64 314

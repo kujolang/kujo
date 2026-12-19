@@ -1,0 +1,127 @@
+{
+  "checks": [
+    {
+      "detail": "",
+      "message": "Git repository detected",
+      "name": "git-repo",
+      "passed": 1,
+      "severity": "info"
+    },
+    {
+      "detail": "",
+      "message": "README found: README.md",
+      "name": "readme",
+      "passed": 1,
+      "severity": "info"
+    },
+    {
+      "detail": "",
+      "message": "LICENSE found: LICENSE",
+      "name": "license",
+      "passed": 1,
+      "severity": "info"
+    },
+    {
+      "detail": "",
+      "message": "Ignore files found: .gitignore",
+      "name": "ignore-files",
+      "passed": 1,
+      "severity": "info"
+    },
+    {
+      "detail": "",
+      "message": "Test directory found: tests/",
+      "name": "tests-exist",
+      "passed": 1,
+      "severity": "info"
+    },
+    {
+      "detail": "Add a lint script or Makefile target",
+      "message": "No lint command detected",
+      "name": "lint-command",
+      "passed": 0,
+      "severity": "warning"
+    },
+    {
+      "detail": "Add a format script or Makefile target",
+      "message": "No format command detected",
+      "name": "format-command",
+      "passed": 0,
+      "severity": "warning"
+    },
+    {
+      "detail": "",
+      "message": "CI configuration found: .github/workflows/",
+      "name": "ci-config",
+      "passed": 1,
+      "severity": "info"
+    },
+    {
+      "detail": "",
+      "message": "README has install/quickstart instructions",
+      "name": "readme-install",
+      "passed": 1,
+      "severity": "info"
+    },
+    {
+      "detail": "",
+      "message": "README has usage/examples",
+      "name": "readme-usage",
+      "passed": 1,
+      "severity": "info"
+    },
+    {
+      "detail": "",
+      "message": "Examples directory found with 199 entries",
+      "name": "examples",
+      "passed": 1,
+      "severity": "info"
+    },
+    {
+      "detail": "",
+      "message": "Documentation directory found with 136 entries",
+      "name": "docs",
+      "passed": 1,
+      "severity": "info"
+    },
+    {
+      "detail": "",
+      "message": "Cargo.toml found with version field",
+      "name": "version-metadata",
+      "passed": 1,
+      "severity": "info"
+    },
+    {
+      "detail": "",
+      "message": "Changelog found: CHANGELOG.md",
+      "name": "changelog",
+      "passed": 1,
+      "severity": "info"
+    },
+    {
+      "detail": "Add kennel.toml for Kujo package metadata (if this is a Kujo project)",
+      "message": "No kennel.toml found",
+      "name": "kennel-manifest",
+      "passed": 0,
+      "severity": "warning"
+    },
+    {
+      "detail": "Define 'entry' in kennel.toml [kujo] section or add a main .kujo script",
+      "message": "No clear entry point detected",
+      "name": "entry-point",
+      "passed": 0,
+      "severity": "warning"
+    }
+  ],
+  "dir": ".",
+  "project_type": "rust",
+  "summary": {
+    "failed_errors": 0,
+    "gate_passed": 1,
+    "passed": 12,
+    "total_checks": 16,
+    "warnings": 4
+  },
+  "tool": "shipcheck",
+  "version": "1.0.2"
+}

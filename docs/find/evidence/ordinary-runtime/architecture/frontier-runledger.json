@@ -1,0 +1,89 @@
+{
+  "changed_files": [
+    ".github/workflows/native-find-qualification.yml",
+    "CHANGELOG.md",
+    "docs/ARCHITECTURE.md",
+    "docs/find/evidence/ordinary-runtime/architecture/architecture-b76d872f.md",
+    "docs/find/evidence/ordinary-runtime/architecture/architecture-b76d872f.tar.gz",
+    "docs/find/evidence/ordinary-runtime/architecture/bootstrap-cd213de6.md",
+    "docs/find/evidence/ordinary-runtime/architecture/bootstrap-cd213de6.tar.gz",
+    "docs/find/evidence/ordinary-runtime/architecture/direct-leaves-bedc3ee2.md",
+    "docs/find/evidence/ordinary-runtime/architecture/direct-leaves-bedc3ee2.tar.gz",
+    "docs/find/evidence/ordinary-runtime/architecture/fast-leaves-dc0031a9.md",
+    "docs/find/evidence/ordinary-runtime/architecture/fast-leaves-dc0031a9.tar.gz",
+    "docs/find/evidence/ordinary-runtime/architecture/frontier-cbb37a1a.md",
+    "docs/find/evidence/ordinary-runtime/architecture/frontier-cbb37a1a.tar.gz",
+    "docs/find/evidence/ordinary-runtime/architecture/frontier-component-diagnostics.tar.gz",
+    "docs/find/evidence/ordinary-runtime/architecture/frontier-factory-checks.tar.gz",
+    "docs/find/evidence/ordinary-runtime/architecture/pipeline-52d82633.md",
+    "docs/find/evidence/ordinary-runtime/architecture/pipeline-52d82633.tar.gz",
+    "docs/find/native-find.spec.yml",
+    "docs/find/verification.md",
+    "scripts/native_find_benchmark.py",
+    "scripts/native_find_performance_gate.py",
+    "src/find/cli.rs",
+    "src/find/mod.rs",
+    "src/search/walk.rs",
+    "tests/find_contracts.rs",
+    "vendor/globset-0.4.22/src/glob.rs",
+    "vendor/globset-0.4.22/src/lib.rs",
+    "vendor/ignore-0.4.35/src/dir.rs",
+    "vendor/ignore-0.4.35/src/gitignore.rs",
+    "vendor/ignore-0.4.35/src/walk.rs"
+  ],
+  "commands": [],
+  "correlation": {
+    "dispatch_run_id": null,
+    "eval_run_id": null,
+    "relay_run_id": null,
+    "watchdog_run_id": null,
+    "watchdog_trace_id": null
+  },
+  "cost": {
+    "cache_cost": null,
+    "currency": "USD",
+    "input_cost": null,
+    "output_cost": null,
+    "total_cost": null
+  },
+  "created_at": "2026-12-14T17:29:29Z",
+  "end_commit": "fb8853a20bbbe05564b9404ac02ef2da9e998ab3",
+  "followups": [],
+  "git_dirty_end": false,
+  "git_dirty_start": false,
+  "id": "2026-12-14-codex-native-find-architecture-qualification-001",
+  "model": "codex",
+  "notes": [
+    {
+      "at": "2026-12-14T18:08:32Z",
+      "text": "Bootstrap trial cd213de6 and baseline a2f3ac27. Both scored 72/160 synthetic against Blood. Production scored 89/144 versus 83/144. Output verification and 192 fd oracle comparisons passed. Linux Find/grep and Windows x64 runtime contracts passed. GitHub Actions 49346934153."
+    },
+    {
+      "at": "2026-12-14T18:31:30Z",
+      "text": "Hosted candidate 52d82633 scored 50/160 synthetic and 75/144 production against Blood; b76d872f scored 54/160 and 68/144. Both queued-output candidates lost the paired eight-worker unrestricted million-entry output case through both native commands, so the later direct candidate removes the queue. The borrowed-basename candidate dc0031a9 scored 54/160 and 80/144 against a paired 51/160 and 74/144. All three verified 192 fd comparisons and 16 Windows x64 Find contracts."
+    },
+    {
+      "at": "2026-12-14T18:31:31Z",
+      "text": "Local Linux scheduler diagnostic compared exact component hashes on a wide tree of 4096 sibling dirs and 16384 files. Early release swept 8/8 warm Blood comparisons and 6/8 guest-cold comparisons, with equal output. Full ordinary-release qualification for cbb37a1a uses the existing 304 comparisons and adds 32 verified wide-frontier comparisons. GitHub Actions 49359740523."
+    },
+    {
+      "at": "2026-12-14T19:03:59Z",
+      "text": "Direct-writer trial bedc3ee2 recorded 62/160 synthetic and 82/144 production wins against paired 59/160 and 76/144. Early-frontier trial cbb37a1a recorded 48/160 synthetic, 69/144 production and 22/32 wide against paired 49/160, 59/144 and 23/32. The wide warm sweep was 16/16. Schema, output, Linux, Windows x64, and upstream fd comparisons verified. Strict speed thresholds failed. Runs 49357437742 and 49359740523."
+    }
+  ],
+  "prompt_file": "/private/tmp/kujo-find-architecture-scope.md",
+  "provider": "openai",
+  "repo_path": "/private/tmp/kujo-find-next",
+  "start_commit": "52d8263354fff6bce213db85af9ed6bd57a9f4b3",
+  "status": "partial",
+  "task_name": "Native Find architecture qualification",
+  "tests": [],
+  "updated_at": "2026-12-14T17:29:29Z",
+  "usage": {
+    "cache_read_tokens": null,
+    "cache_write_tokens": null,
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "verdict": "Correctness verified for ordinary native Find and both CLI entry points. Full strict Blood qualification remains unmet."
+}

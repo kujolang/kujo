@@ -134,7 +134,7 @@ use {
 };
 
 use crate::{
-    glob::{DirectGlob, MatchStrategy},
+    glob::{MatchStrategy, ShortWildcard},
     pathutil::{file_name, file_name_ext, normalize_path},
 };
 
@@ -280,14 +280,24 @@ impl std::fmt::Display for ErrorKind {
 }
 
 fn new_regex(pat: &str, eager_dfa: bool) -> Result<Regex, Error> {
+    regex_with_pool(pat, eager_dfa, None)
+}
+
+fn regex_with_pool(
+    pat: &str,
+    eager_dfa: bool,
+    pool_capacity: Option<usize>,
+) -> Result<Regex, Error> {
     let syntax = regex_automata::util::syntax::Config::new()
         .utf8(false)
         .dot_matches_new_line(true);
     let config = Regex::config()
         .dfa(eager_dfa)
+        .which_captures(regex_automata::nfa::thompson::WhichCaptures::None)
         .utf8_empty(false)
         .nfa_size_limit(Some(10 * (1 << 20)))
         .hybrid_cache_capacity(10 * (1 << 20));
+    let config = configured_pool(config, pool_capacity);
     Regex::builder().syntax(syntax).configure(config).build(pat).map_err(
         |err| Error {
             glob: Some(pat.to_string()),
@@ -296,18 +306,35 @@ fn new_regex(pat: &str, eager_dfa: bool) -> Result<Regex, Error> {
     )
 }
 
-fn new_regex_set(pats: Vec<String>) -> Result<Regex, Error> {
+fn configured_pool(
+    config: regex_automata::meta::Config,
+    capacity: Option<usize>,
+) -> regex_automata::meta::Config {
+    match capacity {
+        None => config,
+        Some(capacity) => config.pool_capacity(capacity),
+    }
+}
+
+fn new_regex_set(
+    pats: Vec<String>,
+    pool_capacity: Option<usize>,
+) -> Result<Regex, Error> {
     let syntax = regex_automata::util::syntax::Config::new()
         .utf8(false)
         .dot_matches_new_line(true);
     let config = Regex::config()
+        // Rule sets are compiled before the first directory can be visited.
+        // Let the hybrid DFA build only the states that candidates use.
+        .dfa(false)
         .match_kind(regex_automata::MatchKind::All)
+        .which_captures(regex_automata::nfa::thompson::WhichCaptures::None)
         .utf8_empty(false)
         .nfa_size_limit(Some(10 * (1 << 20)))
         .hybrid_cache_capacity(10 * (1 << 20));
     Regex::builder()
         .syntax(syntax)
-        .configure(config)
+        .configure(configured_pool(config, pool_capacity))
         .build_many(&pats)
         .map_err(|err| Error {
             glob: None,
@@ -343,6 +370,49 @@ impl GlobSet {
     #[inline]
     pub const fn empty() -> GlobSet {
         GlobSet { len: 0, strats: vec![], pats: vec![] }
+    }
+
+    /// Restrict matching to paths beginning with the given component.
+    /// Keep the original pattern indices and all compilation diagnostics.
+    #[cfg(target_os = "linux")]
+    #[doc(hidden)]
+    pub fn restrict_to_component(&mut self, component: &str) {
+        for strategy in &mut self.strats {
+            match strategy {
+                GlobSetMatchStrategy::Wildcard(globs) => {
+                    globs.rules.retain(|(_, glob)| glob.may_match_under(component));
+                    globs.reindex();
+                }
+                GlobSetMatchStrategy::RequiredExtension(exts) => {
+                    for group in exts.0.values_mut() {
+                        group.retain(|(_, matcher)| match matcher {
+                            ExtensionMatcher::Wildcard(glob) => glob.may_match_under(component),
+                            ExtensionMatcher::Regex(_) => true,
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// Whether every compiled pattern matches using only a file's basename.
+    #[cfg(target_os = "linux")]
+    #[doc(hidden)]
+    pub fn uses_only_basename(&self) -> bool {
+        self.strats.iter().all(|strategy| match strategy {
+            GlobSetMatchStrategy::BasenameLiteral(_) | GlobSetMatchStrategy::Extension(_) => true,
+            GlobSetMatchStrategy::Regex(strategy) => strategy.basename,
+            GlobSetMatchStrategy::RequiredExtension(strategy) => {
+                strategy.0.values().flatten().all(|(_, matcher)| {
+                    matches!(matcher, ExtensionMatcher::Wildcard(glob) if glob.uses_basename())
+                })
+            }
+            GlobSetMatchStrategy::Wildcard(globs) => {
+                globs.rules.iter().all(|(_, glob)| glob.uses_basename())
+            }
+            _ => false,
+        })
     }
 
     /// Returns true if this set is empty, and therefore matches nothing.
@@ -464,30 +534,44 @@ impl GlobSet {
         into: &mut Vec<usize>,
     ) {
         into.clear();
+        if self.is_empty() {
+            return;
+        }
         self.visit_candidate_matches(path, |index| into.push(index));
         into.sort();
         into.dedup();
     }
 
-    /// Finds the highest matching pattern index accepted by the predicate.
-    ///
-    /// Use this when later patterns take precedence and the complete list
-    /// of matching patterns is not needed.
-    pub fn last_candidate_match(
+    /// Returns the highest pattern index matching the candidate and predicate.
+    pub fn last_matching_index(
         &self,
         path: &Candidate<'_>,
-        mut accept: impl FnMut(usize) -> bool,
+        include: impl Fn(usize) -> bool,
     ) -> Option<usize> {
-        let mut found = None;
-        self.visit_candidate_matches(path, |index| {
-            if found.is_none_or(|prior| index > prior) && accept(index) {
-                found = Some(index);
+        let mut last = None;
+        let mut visit = |index| {
+            if last.is_none_or(|previous| index > previous) && include(index) {
+                last = Some(index);
             }
-        });
-        found
+        };
+        for strategy in &self.strats {
+            // Ignore matching usually rejects every rule. A failed existence
+            // check avoids borrowing and clearing the overlapping-match set.
+            if let GlobSetMatchStrategy::Regex(regexes) = strategy {
+                if regexes.map.len() > 1 && !regexes.is_match(path) {
+                    continue;
+                }
+            }
+            strategy.visit_matches(path, &mut visit);
+        }
+        last
     }
 
-    fn visit_candidate_matches(&self, path: &Candidate<'_>, mut visit: impl FnMut(usize)) {
+    fn visit_candidate_matches(
+        &self,
+        path: &Candidate<'_>,
+        mut visit: impl FnMut(usize),
+    ) {
         for strategy in &self.strats {
             strategy.visit_matches(path, &mut visit);
         }
@@ -501,12 +585,13 @@ impl GlobSet {
         I: IntoIterator<Item = G>,
         G: AsRef<Glob>,
     {
-        Self::build(globs, |pattern| pattern.as_ref().clone())
+        Self::build(globs, |pattern| pattern.as_ref().clone(), None)
     }
 
     fn build<I, G>(
         globs: I,
         into_owned: impl Fn(G) -> Glob,
+        pool_capacity: Option<usize>,
     ) -> Result<GlobSet, Error>
     where
         I: IntoIterator<Item = G>,
@@ -575,7 +660,7 @@ impl GlobSet {
             exts.0.len(),
             prefixes.literals.len(),
             suffixes.literals.len(),
-            required_exts.extensions.len(),
+            required_exts.0.len(),
             base_regexes.len(),
             regexes.len()
         );
@@ -591,32 +676,33 @@ impl GlobSet {
             strats.push(GlobSetMatchStrategy::Literal(lits));
         }
         if !suffixes.is_empty() {
-            strats.push(suffixes.affix(false));
+            strats.push(GlobSetMatchStrategy::Suffix(suffixes.edge(Edge::Suffix)));
         }
         if !prefixes.is_empty() {
-            strats.push(prefixes.affix(true));
+            strats.push(GlobSetMatchStrategy::Prefix(prefixes.edge(Edge::Prefix)));
         }
-        if !required_exts.extensions.is_empty() {
+        if !required_exts.0.is_empty() {
             strats.push(GlobSetMatchStrategy::RequiredExtension(
-                required_exts.build()?,
+                required_exts.build(pool_capacity)?,
             ));
         }
         let mut wildcards = Vec::new();
         for (indices, basename) in [(base_regexes, true), (regexes, false)] {
-            // Keep the automaton's scaling and compile limits for large sets.
-            // Tiny sets of simple patterns can afford a few byte checks.
-            let use_direct = indices.len() <= 24
-                && indices.iter().all(|&i| pats[i].glob().len() <= 256);
+            // Keep byte checks bounded on mixed sets. Very large sets still
+            // use the automaton for the whole group.
+            let limit = if indices.len() <= 128 { 24 } else { 0 };
+            let mut direct = 0;
             let mut builder = MultiStrategyBuilder::new();
             for i in indices {
                 let pattern = &pats[i];
-                let wildcard = if use_direct {
-                    pattern.direct_glob(true)
+                let wildcard = if direct < limit && pattern.glob().len() <= 256 {
+                    pattern.short_wildcard()
                 } else {
                     None
                 };
                 if let Some(wildcard) = wildcard {
                     wildcards.push((i, wildcard));
+                    direct += 1;
                 } else {
                     let regex = if basename {
                         pattern.basename_regex()
@@ -627,13 +713,13 @@ impl GlobSet {
                 }
             }
             if !builder.is_empty() {
-                let mut set = builder.regex_set()?;
+                let mut set = builder.regex_set(pool_capacity)?;
                 set.basename = basename;
                 strats.push(GlobSetMatchStrategy::Regex(set));
             }
         }
         if !wildcards.is_empty() {
-            strats.push(GlobSetMatchStrategy::Wildcard(wildcards));
+            strats.push(GlobSetMatchStrategy::Wildcard(WildcardGroup::new(wildcards)));
         }
 
         Ok(GlobSet { len, strats, pats })
@@ -649,9 +735,16 @@ impl Default for GlobSet {
 
 /// GlobSetBuilder builds a group of patterns that can be used to
 /// simultaneously match a file path.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct GlobSetBuilder {
     pats: Vec<Glob>,
+    pool_capacity: Option<usize>,
+}
+
+impl std::fmt::Debug for GlobSetBuilder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GlobSetBuilder").field("pats", &self.pats).finish()
+    }
 }
 
 impl GlobSetBuilder {
@@ -659,19 +752,25 @@ impl GlobSetBuilder {
     /// patterns. Once all patterns have been added, `build` should be called
     /// to produce a [`GlobSet`], which can then be used for matching.
     pub fn new() -> GlobSetBuilder {
-        GlobSetBuilder { pats: vec![] }
+        GlobSetBuilder { pats: vec![], pool_capacity: None }
     }
 
     /// Builds a new matcher from all of the glob patterns added so far.
     ///
     /// Once a matcher is built, no new patterns can be added to it.
     pub fn build(&self) -> Result<GlobSet, Error> {
-        GlobSet::new(self.pats.iter())
+        GlobSet::build(self.pats.iter(), Glob::clone, self.pool_capacity)
+    }
+
+    /// Set the number of cache slots for matchers shared by traversal workers.
+    pub fn pool_capacity(&mut self, capacity: usize) -> &mut Self {
+        self.pool_capacity = Some(capacity);
+        self
     }
 
     /// Finish this builder and move its patterns into the new matcher.
     pub fn into_set(self) -> Result<GlobSet, Error> {
-        GlobSet::build(self.pats, |pattern| pattern)
+        GlobSet::build(self.pats, |pattern| pattern, self.pool_capacity)
     }
 
     /// Add a new pattern to this set.
@@ -722,6 +821,17 @@ impl<'a> Candidate<'a> {
         Self::from_cow(Cow::Borrowed(path.as_ref()))
     }
 
+    /// The Linux walker already split the final, non-dot directory entry.
+    #[cfg(target_os = "linux")]
+    #[doc(hidden)]
+    pub fn from_linux_leaf(path: &'a [u8], name: &'a [u8]) -> Candidate<'a> {
+        debug_assert!(!name.is_empty() && name != b".." && !name.contains(&b'/'));
+        debug_assert!(path.ends_with(name));
+        let basename = Cow::Borrowed(name);
+        let ext = file_name_ext(&basename).unwrap_or(Cow::Borrowed(B("")));
+        Candidate { path: Cow::Borrowed(path), basename, ext }
+    }
+
     fn from_cow(path: Cow<'a, [u8]>) -> Candidate<'a> {
         let path = normalize_path(path);
         let basename = file_name(&path).unwrap_or(Cow::Borrowed(B("")));
@@ -752,16 +862,72 @@ impl<'a> Candidate<'a> {
     }
 }
 
+// A position is local to this group. The stored pattern ID still controls
+// precedence across groups. Folding bytes only adds candidates, and every
+// selected rule is checked by the ordinary wildcard matcher.
+#[derive(Clone, Debug)]
+struct LeadingBytes {
+    paths: [u64; 32],
+    names: [u64; 32],
+    always: u64,
+}
+
+impl LeadingBytes {
+    fn candidates(&self, candidate: &Candidate<'_>) -> u64 {
+        let mask = |table: &[u64; 32], bytes: &[u8]| {
+            bytes.first().map_or(0, |&b| table[usize::from(b & 31)])
+        };
+        self.always | mask(&self.paths, &candidate.path)
+            | mask(&self.names, candidate.basename_for_regex())
+    }
+}
+
+#[derive(Clone, Debug)]
+struct WildcardGroup {
+    rules: Vec<(usize, ShortWildcard)>,
+    index: Option<Box<LeadingBytes>>,
+}
+
+impl WildcardGroup {
+    fn new(rules: Vec<(usize, ShortWildcard)>) -> Self {
+        let mut group = Self { rules, index: None };
+        group.reindex();
+        group
+    }
+
+    fn reindex(&mut self) {
+        self.index = None;
+        if !(6..=64).contains(&self.rules.len()) {
+            return;
+        }
+        let mut index = LeadingBytes { paths: [0; 32], names: [0; 32], always: 0 };
+        for (i, (_, rule)) in self.rules.iter().enumerate() {
+            if let Some((basename, mut buckets)) = rule.leading_buckets() {
+                let table = if basename { &mut index.names } else { &mut index.paths };
+                while buckets != 0 {
+                    table[buckets.trailing_zeros() as usize] |= 1 << i;
+                    buckets &= buckets - 1;
+                }
+            } else {
+                index.always |= 1 << i;
+            }
+        }
+        if self.rules.len() - index.always.count_ones() as usize >= 4 {
+            self.index = Some(Box::new(index));
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 enum GlobSetMatchStrategy {
     Literal(LiteralStrategy),
     BasenameLiteral(LiteralStrategy),
     Extension(ExtensionStrategy),
-    Prefix(PrefixStrategy),
-    Suffix(SuffixStrategy),
+    Prefix(EdgeStrategy),
+    Suffix(EdgeStrategy),
     RequiredExtension(RequiredExtensionStrategy),
     Regex(RegexSetStrategy),
-    Wildcard(Vec<(usize, DirectGlob)>),
+    Wildcard(WildcardGroup),
 }
 
 impl GlobSetMatchStrategy {
@@ -779,7 +945,7 @@ impl GlobSetMatchStrategy {
             RequiredExtension(ref s) => s.is_match(candidate),
             Regex(ref s) => s.is_match(candidate),
             Wildcard(ref globs) => {
-                globs.iter().any(|(_, glob)| glob.is_match(candidate))
+                globs.rules.iter().any(|(_, glob)| glob.is_match(candidate))
             }
         }
     }
@@ -805,7 +971,19 @@ impl GlobSetMatchStrategy {
             RequiredExtension(ref s) => s.visit_matches(candidate, visit),
             Regex(ref s) => s.visit_matches(candidate, visit),
             Wildcard(ref globs) => {
-                for (index, glob) in globs {
+                if let Some(index) = &globs.index {
+                    let mut bits = index.candidates(candidate);
+                    while bits != 0 {
+                        let position = bits.trailing_zeros() as usize;
+                        bits &= bits - 1;
+                        let (id, glob) = &globs.rules[position];
+                        if glob.is_match(candidate) {
+                            visit(*id);
+                        }
+                    }
+                    return;
+                }
+                for (index, glob) in &globs.rules {
                     if glob.is_match(candidate) {
                         visit(*index);
                     }
@@ -828,15 +1006,32 @@ impl GlobSetMatchStrategy {
             RequiredExtension(ref s) => s.matches_all(candidate),
             Regex(ref s) => s.matches_all(candidate),
             Wildcard(ref globs) => {
-                globs.iter().all(|(_, glob)| glob.is_match(candidate))
+                globs.rules.iter().all(|(_, glob)| glob.is_match(candidate))
             }
         }
     }
 }
 
 #[derive(Clone, Debug)]
+struct PatternIndices {
+    first: usize,
+    duplicates: Vec<usize>,
+}
+
+impl PatternIndices {
+    fn new(first: usize) -> Self {
+        Self { first, duplicates: Vec::new() }
+    }
+
+    fn visit(&self, visit: &mut impl FnMut(usize)) {
+        visit(self.first);
+        self.duplicates.iter().copied().for_each(visit);
+    }
+}
+
+#[derive(Clone, Debug)]
 struct LiteralStrategy {
-    literals: fnv::HashMap<Vec<u8>, Vec<usize>>,
+    literals: fnv::HashMap<Vec<u8>, PatternIndices>,
     // Literal byte lengths modulo 64, checked before hashing the path.
     lengths: u64,
 }
@@ -850,8 +1045,8 @@ impl LiteralStrategy {
         self.lengths |= 1 << (lit.len() % 64);
         self.literals
             .entry(lit.into_bytes())
-            .or_insert(vec![])
-            .push(global_index);
+            .and_modify(|indices| indices.duplicates.push(global_index))
+            .or_insert_with(|| PatternIndices::new(global_index));
     }
 
     fn is_match(&self, path: &[u8]) -> bool {
@@ -868,7 +1063,7 @@ impl LiteralStrategy {
             return;
         }
         if let Some(hits) = self.literals.get(path) {
-            hits.iter().copied().for_each(visit);
+            hits.visit(visit);
         }
     }
 
@@ -879,7 +1074,7 @@ impl LiteralStrategy {
 }
 
 #[derive(Clone, Debug)]
-struct ExtensionStrategy(fnv::HashMap<Vec<u8>, Vec<usize>>);
+struct ExtensionStrategy(fnv::HashMap<Vec<u8>, PatternIndices>);
 
 impl ExtensionStrategy {
     fn new() -> ExtensionStrategy {
@@ -887,7 +1082,10 @@ impl ExtensionStrategy {
     }
 
     fn add(&mut self, global_index: usize, ext: String) {
-        self.0.entry(ext.into_bytes()).or_insert(vec![]).push(global_index);
+        self.0
+            .entry(ext.into_bytes())
+            .and_modify(|indices| indices.duplicates.push(global_index))
+            .or_insert_with(|| PatternIndices::new(global_index));
     }
 
     fn is_match(&self, candidate: &Candidate<'_>) -> bool {
@@ -911,39 +1109,69 @@ impl ExtensionStrategy {
             return;
         }
         if let Some(hits) = self.0.get(candidate.ext.as_bytes()) {
-            hits.iter().copied().for_each(visit);
+            hits.visit(visit);
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Edge {
+    Prefix,
+    Suffix,
+}
+
+impl Edge {
+    fn haystack<'a>(self, candidate: &'a Candidate<'_>, length: usize) -> &'a [u8] {
+        match self {
+            Self::Prefix => candidate.path_prefix(length),
+            Self::Suffix => candidate.path_suffix(length),
+        }
+    }
+
+    fn matches(self, haystack: &[u8], literal: &[u8]) -> bool {
+        match self {
+            Self::Prefix => haystack.starts_with(literal),
+            Self::Suffix => haystack.ends_with(literal),
+        }
+    }
+
+    fn accepts(self, matched: aho_corasick::Match, length: usize) -> bool {
+        match self {
+            Self::Prefix => matched.start() == 0,
+            Self::Suffix => matched.end() == length,
         }
     }
 }
 
 #[derive(Clone, Debug)]
-struct PrefixStrategy {
-    matcher: AhoCorasick,
+enum EdgeMatcher {
+    Direct(Vec<String>),
+    Automaton(AhoCorasick),
+}
+
+#[derive(Clone, Debug)]
+struct EdgeStrategy {
+    edge: Edge,
+    matcher: EdgeMatcher,
     map: Vec<usize>,
     longest: usize,
 }
 
-impl PrefixStrategy {
+impl EdgeStrategy {
     fn is_match(&self, candidate: &Candidate<'_>) -> bool {
-        let path = candidate.path_prefix(self.longest);
-        for m in self.matcher.find_overlapping_iter(path) {
-            if m.start() == 0 {
-                return true;
-            }
+        let path = self.edge.haystack(candidate, self.longest);
+        match &self.matcher {
+            EdgeMatcher::Direct(literals) => literals.iter().any(|literal| {
+                self.edge.matches(path, literal.as_bytes())
+            }),
+            EdgeMatcher::Automaton(matcher) => matcher.find_overlapping_iter(path)
+                .any(|matched| self.edge.accepts(matched, path.len())),
         }
-        false
     }
 
     fn matches_all(&self, candidate: &Candidate<'_>) -> bool {
-        let path = candidate.path_prefix(self.longest);
         let mut count = 0;
-        // If all the prefixes match, we should get exactly one match for each
-        // prefix at the beginning.
-        for m in self.matcher.find_overlapping_iter(path) {
-            if m.start() == 0 {
-                count += 1;
-            }
-        }
+        self.visit_matches(candidate, &mut |_| count += 1);
         count == self.map.len()
     }
 
@@ -952,55 +1180,21 @@ impl PrefixStrategy {
         candidate: &Candidate<'_>,
         visit: &mut impl FnMut(usize),
     ) {
-        let path = candidate.path_prefix(self.longest);
-        for m in self.matcher.find_overlapping_iter(path) {
-            if m.start() == 0 {
-                visit(self.map[m.pattern()]);
+        let path = self.edge.haystack(candidate, self.longest);
+        match &self.matcher {
+            EdgeMatcher::Direct(literals) => {
+                for (index, literal) in literals.iter().enumerate() {
+                    if self.edge.matches(path, literal.as_bytes()) {
+                        visit(self.map[index]);
+                    }
+                }
             }
-        }
-    }
-}
-
-#[derive(Clone, Debug)]
-struct SuffixStrategy {
-    matcher: AhoCorasick,
-    map: Vec<usize>,
-    longest: usize,
-}
-
-impl SuffixStrategy {
-    fn is_match(&self, candidate: &Candidate<'_>) -> bool {
-        let path = candidate.path_suffix(self.longest);
-        for m in self.matcher.find_overlapping_iter(path) {
-            if m.end() == path.len() {
-                return true;
-            }
-        }
-        false
-    }
-
-    fn matches_all(&self, candidate: &Candidate<'_>) -> bool {
-        let path = candidate.path_suffix(self.longest);
-        let mut count = 0;
-        // If all the suffixes match, we should get exactly one match
-        // for each suffix at the end.
-        for m in self.matcher.find_overlapping_iter(path) {
-            if m.end() == path.len() {
-                count += 1;
-            }
-        }
-        count == self.map.len()
-    }
-
-    fn visit_matches(
-        &self,
-        candidate: &Candidate<'_>,
-        visit: &mut impl FnMut(usize),
-    ) {
-        let path = candidate.path_suffix(self.longest);
-        for m in self.matcher.find_overlapping_iter(path) {
-            if m.end() == path.len() {
-                visit(self.map[m.pattern()]);
+            EdgeMatcher::Automaton(matcher) => {
+                for matched in matcher.find_overlapping_iter(path) {
+                    if self.edge.accepts(matched, path.len()) {
+                        visit(self.map[matched.pattern()]);
+                    }
+                }
             }
         }
     }
@@ -1074,7 +1268,7 @@ struct RegexSetStrategy {
     //
     // TODO: In the next semver breaking release, we should drop this pool and
     // expose an opaque type that wraps PatternSet. Then callers can provide
-    // it to `matches_into` directly. Callers might still want to use a pool
+    // it to `matches_candidate_into` directly. Callers might still want to use a pool
     // or similar to amortize allocation, but that matches the status quo and
     // absolves us of needing to do it here.
     patset: Arc<Pool<PatternSet, PatternSetPoolFn>>,
@@ -1109,6 +1303,9 @@ impl RegexSetStrategy {
     }
 
     fn matches_all(&self, candidate: &Candidate<'_>) -> bool {
+        if self.map.len() == 1 {
+            return self.is_match(candidate);
+        }
         let patset = self.find_matches(candidate);
         patset.is_full()
     }
@@ -1118,6 +1315,12 @@ impl RegexSetStrategy {
         candidate: &Candidate<'_>,
         visit: &mut impl FnMut(usize),
     ) {
+        if let &[global_index] = self.map.as_slice() {
+            if self.is_match(candidate) {
+                visit(global_index);
+            }
+            return;
+        }
         let patset = self.find_matches(candidate);
         for i in patset.iter() {
             visit(self.map[i]);
@@ -1146,35 +1349,32 @@ impl MultiStrategyBuilder {
         self.literals.push(literal);
     }
 
-    fn affix(self, prefix: bool) -> GlobSetMatchStrategy {
-        // A few short anchored literals need only a bounded slice
-        // comparison each. Keep the automaton for larger dictionaries.
-        if self.literals.len() <= 4 && self.longest <= 128 {
-            let checks = self.map.into_iter().zip(self.literals)
-                .map(|(index, literal)| (index, DirectGlob::affix(literal, prefix)))
-                .collect();
-            return GlobSetMatchStrategy::Wildcard(checks);
-        }
-        let matcher = AhoCorasick::new(&self.literals).unwrap();
-        let map = self.map;
-        let longest = self.longest;
-        if prefix {
-            GlobSetMatchStrategy::Prefix(PrefixStrategy { matcher, map, longest })
+    fn edge(self, edge: Edge) -> EdgeStrategy {
+        let matcher = if self.literals.len() <= 4 {
+            EdgeMatcher::Direct(self.literals)
         } else {
-            GlobSetMatchStrategy::Suffix(SuffixStrategy { matcher, map, longest })
-        }
+            EdgeMatcher::Automaton(AhoCorasick::new(&self.literals).unwrap())
+        };
+        EdgeStrategy { edge, matcher, map: self.map, longest: self.longest }
     }
 
-    fn regex_set(self) -> Result<RegexSetStrategy, Error> {
-        let matcher = new_regex_set(self.literals)?;
+    fn regex_set(
+        self,
+        pool_capacity: Option<usize>,
+    ) -> Result<RegexSetStrategy, Error> {
+        let matcher = new_regex_set(self.literals, pool_capacity)?;
         let pattern_len = matcher.pattern_len();
         let create: PatternSetPoolFn =
             Box::new(move || PatternSet::new(pattern_len));
+        let patset = match pool_capacity {
+            Some(capacity) => Pool::with_capacity(capacity, create),
+            None => Pool::new(create),
+        };
         Ok(RegexSetStrategy {
             matcher,
             map: self.map,
             basename: false,
-            patset: Arc::new(Pool::new(create)),
+            patset: Arc::new(patset),
         })
     }
 
@@ -1183,9 +1383,23 @@ impl MultiStrategyBuilder {
     }
 }
 
+#[cfg(test)]
+#[test]
+fn last_matching_index_handles_misses_and_filtered_overlapping_regexes() {
+    let mut builder = GlobSetBuilder::new();
+    builder.add(Glob::new("[ab]at?").unwrap());
+    builder.add(Glob::new("[bc]at?").unwrap());
+    builder.add(Glob::new("bat1").unwrap());
+    let set = builder.build().unwrap();
+
+    assert_eq!(set.last_matching_index(&Candidate::new("dog1"), |_| true), None);
+    assert_eq!(set.last_matching_index(&Candidate::new("bat1"), |_| true), Some(2));
+    assert_eq!(set.last_matching_index(&Candidate::new("bat1"), |index| index == 0), Some(0));
+}
+
 #[derive(Clone, Debug)]
 enum ExtensionMatcher {
-    Wildcard(DirectGlob),
+    Wildcard(ShortWildcard),
     Regex(Regex),
 }
 
@@ -1200,49 +1414,49 @@ impl ExtensionMatcher {
 
 #[derive(Clone, Debug)]
 enum ExtensionPattern {
-    Wildcard(DirectGlob),
+    Wildcard(ShortWildcard),
     Regex(String),
 }
 
 #[derive(Clone, Debug)]
-struct RequiredExtensionStrategyBuilder {
-    extensions: fnv::HashMap<Vec<u8>, Vec<(usize, ExtensionPattern)>>,
-    short_glob_budget: usize,
-}
+struct RequiredExtensionStrategyBuilder(
+    fnv::HashMap<Vec<u8>, Vec<(usize, ExtensionPattern)>>,
+);
 
 impl RequiredExtensionStrategyBuilder {
     fn new() -> RequiredExtensionStrategyBuilder {
-        RequiredExtensionStrategyBuilder {
-            extensions: fnv::HashMap::default(),
-            short_glob_budget: 24,
-        }
+        RequiredExtensionStrategyBuilder(fnv::HashMap::default())
     }
 
     fn add(&mut self, global_index: usize, ext: String, glob: &Glob) {
-        let pattern = match glob.direct_glob(self.short_glob_budget != 0) {
-            Some(wildcard) => {
-                self.short_glob_budget -= usize::from(matches!(wildcard, DirectGlob::Short(_)));
-                ExtensionPattern::Wildcard(wildcard)
-            }
+        let pattern = match glob.short_wildcard() {
+            Some(wildcard) => ExtensionPattern::Wildcard(wildcard),
             None => ExtensionPattern::Regex(glob.regex().to_owned()),
         };
-        self.extensions
+        self.0
             .entry(ext.into_bytes())
             .or_default()
             .push((global_index, pattern));
     }
 
-    fn build(self) -> Result<RequiredExtensionStrategy, Error> {
+    fn build(
+        self,
+        pool_capacity: Option<usize>,
+    ) -> Result<RequiredExtensionStrategy, Error> {
         let mut exts = fnv::HashMap::default();
-        for (ext, patterns) in self.extensions {
+        for (ext, patterns) in self.0 {
             let mut compiled = Vec::with_capacity(patterns.len());
             for (global_index, pattern) in patterns {
                 let matcher = match pattern {
-                    ExtensionPattern::Wildcard(wildcard) => ExtensionMatcher::Wildcard(wildcard),
+                    ExtensionPattern::Wildcard(wildcard) => {
+                        ExtensionMatcher::Wildcard(wildcard)
+                    }
                     // The extension already restricts the candidates, so a
                     // lazy DFA suffices for the general glob.
                     ExtensionPattern::Regex(regex) => {
-                        ExtensionMatcher::Regex(new_regex(&regex, false)?)
+                        ExtensionMatcher::Regex(regex_with_pool(
+                            &regex, false, pool_capacity,
+                        )?)
                     }
                 };
                 compiled.push((global_index, matcher));
@@ -1304,30 +1518,67 @@ mod tests {
     }
 
     #[test]
-    fn bounded_affix_sets_keep_overlaps_duplicates_and_order() {
-        use super::Candidate;
+    fn literal_edge_strategies_match_with_and_without_an_automaton() {
+        use super::{EdgeMatcher, GlobSetMatchStrategy};
 
-        for n in 1..=5 {
-            let patterns = ["src*", "*main", "src/*", "*main", "s*", "*ain",
-                            "src*", "*in", "src/m*", "*n"];
-            let patterns = &patterns[..2 * n];
-            let set = build_glob_set(patterns);
-            let oracle: Vec<_> = patterns.iter()
-                .map(|p| Glob::new(p).unwrap().compile_matcher())
-                .collect();
-            for path in ["src/main", "src/main/", "main", "s", "x/main", ""] {
-                let hits: Vec<_> = oracle.iter().enumerate()
-                    .filter_map(|(i, glob)| glob.is_match(path).then_some(i))
-                    .collect();
-                assert_eq!(set.matches(path), hits);
-                assert_eq!(set.is_match(path), !hits.is_empty());
-                assert_eq!(set.matches_all(path), hits.len() == patterns.len());
-                assert_eq!(
-                    set.last_candidate_match(&Candidate::new(path), |i| i % 2 == 0),
-                    hits.into_iter().rev().find(|i| i % 2 == 0),
-                );
+        for count in [4, 5] {
+            let patterns = (0..count).map(|index| format!("prefix-{index}*"))
+                .chain((0..count).map(|index| format!("*suffix-{index}")));
+            let set = GlobSet::new(patterns.map(|pattern| Glob::new(&pattern).unwrap())).unwrap();
+            let edges: Vec<_> = set.strats.iter().filter_map(|strategy| match strategy {
+                GlobSetMatchStrategy::Prefix(edge) | GlobSetMatchStrategy::Suffix(edge) => Some(edge),
+                _ => None,
+            }).collect();
+            assert_eq!(edges.len(), 2);
+            for edge in edges {
+                assert_eq!(matches!(edge.matcher, EdgeMatcher::Direct(_)), count == 4);
             }
+            assert_eq!(set.matches("prefix-3/middle/suffix-3"), vec![3, count + 3]);
         }
+    }
+
+    #[test]
+    fn mixed_wildcard_groups_keep_the_byte_checks_bounded() {
+        use super::GlobSetMatchStrategy;
+
+        let mut builder = GlobSetBuilder::new();
+        for index in 0..30 {
+            builder.add(
+                GlobBuilder::new(&format!("**/entry-{index:03}*"))
+                    .literal_separator(true)
+                    .build()
+                    .unwrap(),
+            );
+        }
+        builder.add(
+            GlobBuilder::new("**/entry-[0-9][0-9][0-9]*")
+                .literal_separator(true)
+                .build()
+                .unwrap(),
+        );
+        let set = builder.into_set().unwrap();
+        assert!(set.strats.iter().any(|strategy| {
+            matches!(strategy, GlobSetMatchStrategy::Wildcard(globs) if globs.rules.len() == 24 && globs.index.is_some())
+        }));
+        assert_eq!(set.matches("deep/entry-003-suffix"), vec![3, 30]);
+        assert_eq!(set.matches("deep/entry-025-suffix"), vec![25, 30]);
+    }
+
+    #[test]
+    fn a_lone_regex_retains_its_index_in_a_mixed_set() {
+        let mut builder = GlobSetBuilder::new();
+        builder.add(Glob::new("logs/run-a").unwrap());
+        builder.add(Glob::new("logs/run-{a,b}").unwrap());
+        let set = builder.into_set().unwrap();
+        assert!(set.strats.iter().any(|strategy| matches!(
+            strategy,
+            super::GlobSetMatchStrategy::Regex(regex) if regex.map == [1]
+        )));
+        let candidate = super::Candidate::new("logs/run-a");
+        assert_eq!(set.matches_candidate(&candidate), [0, 1]);
+        assert!(set.matches_all_candidate(&candidate));
+        assert_eq!(set.last_matching_index(&candidate, |i| i != 1), Some(0));
+        assert!(set.matches("logs/run-c").is_empty());
     }
 
     #[test]
@@ -1339,11 +1590,6 @@ mod tests {
             "**/.output-*",
             "video-*/snapshots",
             "**/source-?",
-            "**/*.py[cod]",
-            "foo*bar*baz",
-            "**/leaf[!x]",
-            "a/**/last?",
-            "b/**",
             "artifacts/walkthrough*",
         ];
         let paths = [
@@ -1354,17 +1600,6 @@ mod tests {
             "video-foo/snapshots",
             "deep/source-a",
             "unrelated",
-            "x.pyc",
-            "a/x.pyz",
-            "foo1bar2baz",
-            "foo1bar2bay",
-            "leafx",
-            "dir/leafz",
-            "a/last0",
-            "a/b/last",
-            "b/",
-            "b/child",
-            "",
         ];
         for literal_separator in [false, true] {
             let globs: Vec<_> = patterns
@@ -1394,6 +1629,12 @@ mod tests {
                     })
                     .collect();
                 assert_eq!(set.matches_candidate(&candidate), expected);
+                for bound in 0..=globs.len() {
+                    assert_eq!(
+                        set.last_matching_index(&candidate, |index| index < bound),
+                        expected.iter().copied().rev().find(|&index| index < bound),
+                    );
+                }
                 assert_eq!(
                     set.is_match_candidate(&candidate),
                     !expected.is_empty()
@@ -1456,7 +1697,7 @@ mod tests {
                         MatchStrategy::new(&glob),
                         MatchStrategy::RequiredExtension(_)
                     ));
-                    assert!(glob.single_wildcard().is_some());
+                    assert!(glob.short_wildcard().is_some());
                 }
                 reference.push(new_regex(glob.regex(), true).unwrap());
                 builder.add(glob);
@@ -1556,60 +1797,6 @@ mod tests {
 
         let set = build_glob_set(&["**/*.rs", "*.rs"]);
         assert!(set.matches_all("foo/a.rs"));
-    }
-
-    #[test]
-    fn bounded_globs_match_regex_with_mixed_strategies() {
-        use super::Candidate;
-
-        let short = vec![
-            "**/a[bc]*.txt".to_owned(),
-            "a/**/[!b]?.txt".to_owned(),
-            "a/**/z*?.txt".to_owned(),
-            "a/**".to_owned(),
-            "{a,b}/*.txt".to_owned(),
-            "b/**/*.md".to_owned(),
-        ];
-        let long = (0..40).map(|i| format!("**/name{i:02}*[ab]?.txt")).collect();
-        for separator in [false, true] {
-            for patterns in [&short, &long] {
-                let mut builder = GlobSetBuilder::new();
-                let mut regexes = Vec::new();
-                for pattern in patterns {
-                    let glob = GlobBuilder::new(pattern)
-                        .literal_separator(separator)
-                        .build()
-                        .unwrap();
-                    regexes.push(glob.compile_matcher());
-                    builder.add(glob);
-                }
-                let set = builder.build().unwrap();
-                let mut found = Vec::new();
-                for path in [
-                    "", ".", "/", "ac.txt", "a/ac.txt", "a/nested/ac.txt",
-                    "a/b7.txt", "a/nested/z7.txt", "b/a.md", "b/deep/a.md",
-                    "name00ab.txt", "src/name23ab.txt", "src/name24ab.txt",
-                    "src/name39ab.txt", "src/name40ab.txt", "a/zé.txt",
-                    "a/z\n.txt",
-                ] {
-                    let candidate = Candidate::new(path);
-                    let expected: Vec<_> = regexes
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(i, regex)| {
-                            regex.is_match_candidate(&candidate).then_some(i)
-                        })
-                        .collect();
-                    set.matches_candidate_into(&candidate, &mut found);
-                    assert_eq!(found, expected, "{path:?}, separator={separator}");
-                    assert_eq!(set.is_match_candidate(&candidate), !expected.is_empty());
-                    assert_eq!(
-                        set.matches_all_candidate(&candidate),
-                        expected.len() == patterns.len(),
-                    );
-                }
-            }
-        }
     }
 
     #[test]

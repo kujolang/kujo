@@ -410,3 +410,12 @@ completion after timeout or cancellation.
 Implementation reference (accessed 2026-09-30):
 https://learn.microsoft.com/en-us/windows/win32/procthread/job-objects
 and https://learn.microsoft.com/en-us/windows/win32/procthread/nested-jobs.
+
+
+## `kujo find --json`
+
+Native Find emits entry objects as JSON Lines on stdout and diagnostic objects
+as JSON Lines on stderr. Consumers must check the exit code and inspect
+stderr for recoverable traversal faults. See the
+[Native Find wire contract](find/README.md#compatibility-with-fd-1052) for
+field shapes, raw-path encodings and exit statuses.

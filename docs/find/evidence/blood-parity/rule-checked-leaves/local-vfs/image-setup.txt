@@ -1,0 +1,2 @@
+/dev/shm/kujo-find-corpus-vfs.Fsm9am
+/dev/loop0 0 /dev/shm/kujo-find-corpus-vfs.Fsm9am/ext4.img

@@ -1,0 +1,10 @@
+     Running unittests src/lib.rs (target/debug/deps/kujo-f772a7286e1bae46)
+
+running 5 tests
+test builtins::tests::test_format_date_rejects_non_finite_timestamp_without_panicking ... ok
+test builtins::tests::test_format_date_rejects_out_of_range_timestamp_without_panicking ... ok
+test builtins::tests::test_format_date_tz_rejects_invalid_zone ... ok
+test builtins::tests::test_format_date_tz_applies_iana_daylight_saving_rules ... ok
+test builtins::tests::test_format_date_tz_preserves_all_bundled_zones ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1297 filtered out; finished in 0.05s

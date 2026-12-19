@@ -1,0 +1,83 @@
+ELF Header:
+  Magic:   7f 45 4c 46 02 01 01 00 00 00 00 00 00 00 00 00
+  Class:                             ELF64
+  Data:                              2's complement, little endian
+  Version:                           1 (current)
+  OS/ABI:                            UNIX - System V
+  ABI Version:                       0
+  Type:                              DYN (Position-Independent Executable file)
+  Machine:                           Advanced Micro Devices X86-64
+  Version:                           0x1
+  Entry point address:               0x94eb0
+  Start of program headers:          64 (bytes into file)
+  Start of section headers:          2564384 (bytes into file)
+  Flags:                             0x0
+  Size of this header:               64 (bytes)
+  Size of program headers:           56 (bytes)
+  Number of program headers:         12
+  Size of section headers:           64 (bytes)
+  Number of section headers:         34
+  Section header string table index: 33
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  PHDR           0x000040 0x0000000000000040 0x0000000000000040 0x0002a0 0x0002a0 R   0x8
+  INTERP         0x0002e0 0x00000000000002e0 0x00000000000002e0 0x00001c 0x00001c R   0x1
+      [Requesting program interpreter: /lib64/ld-linux-x86-64.so.2]
+  LOAD           0x000000 0x0000000000000000 0x0000000000000000 0x093eb0 0x093eb0 R   0x1000
+  LOAD           0x093eb0 0x0000000000094eb0 0x0000000000094eb0 0x1ae9b0 0x1ae9b0 R E 0x1000
+  LOAD           0x242860 0x0000000000244860 0x0000000000244860 0x02ec58 0x02f7a0 RW  0x1000
+  LOAD           0x2714b8 0x00000000002744b8 0x00000000002744b8 0x000a62 0x000cb0 RW  0x1000
+  TLS            0x242860 0x0000000000244860 0x0000000000244860 0x000020 0x000098 R   0x8
+  DYNAMIC        0x26fa18 0x0000000000271a18 0x0000000000271a18 0x0001d0 0x0001d0 RW  0x8
+  GNU_RELRO      0x242860 0x0000000000244860 0x0000000000244860 0x02ec58 0x02f7a0 R   0x1
+  GNU_EH_FRAME   0x065284 0x0000000000065284 0x0000000000065284 0x005d7c 0x005d7c R   0x4
+  GNU_STACK      0x000000 0x0000000000000000 0x0000000000000000 0x000000 0x000000 RW  0
+  NOTE           0x0002fc 0x00000000000002fc 0x00000000000002fc 0x000044 0x000044 R   0x4
+
+ Section to Segment mapping:
+  Segment Sections...
+   00
+   01     .interp
+   02     .interp .note.ABI-tag .note.gnu.build-id .dynsym .gnu.version .gnu.version_r .gnu.hash .dynstr .rela.dyn .relr.dyn .rela.plt .rodata .gcc_except_table .eh_frame_hdr .eh_frame
+   03     .text .init .fini .plt
+   04     .tdata .fini_array .init_array .data.rel.ro .dynamic .got .got.plt .relro_padding
+   05     .tm_clone_table .data .bss
+   06     .tdata .tbss
+   07     .dynamic
+   08     .tdata .fini_array .init_array .data.rel.ro .dynamic .got .got.plt .relro_padding
+   09     .eh_frame_hdr
+   10
+   11     .note.ABI-tag .note.gnu.build-id
+
+Dynamic section at offset 0x26fa18 contains 29 entries:
+  Tag        Type                         Name/Value
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+ 0x000000000000001e (FLAGS)              BIND_NOW
+ 0x000000006ffffffb (FLAGS_1)            Flags: NOW PIE
+ 0x0000000000000015 (DEBUG)              0x0
+ 0x0000000000000007 (RELA)               0x1260
+ 0x0000000000000008 (RELASZ)             1944 (bytes)
+ 0x0000000000000009 (RELAENT)            24 (bytes)
+ 0x0000000000000024 (RELR)               0x19f8
+ 0x0000000000000023 (RELRSZ)             3072 (bytes)
+ 0x0000000000000025 (RELRENT)            8 (bytes)
+ 0x0000000000000017 (JMPREL)             0x25f8
+ 0x0000000000000002 (PLTRELSZ)           312 (bytes)
+ 0x0000000000000003 (PLTGOT)             0x273438
+ 0x0000000000000014 (PLTREL)             RELA
+ 0x0000000000000006 (SYMTAB)             0x340
+ 0x000000000000000b (SYMENT)             24 (bytes)
+ 0x0000000000000005 (STRTAB)             0xd7c
+ 0x000000000000000a (STRSZ)              1250 (bytes)
+ 0x000000006ffffef5 (GNU_HASH)           0xd60
+ 0x0000000000000019 (INIT_ARRAY)         0x244890
+ 0x000000000000001b (INIT_ARRAYSZ)       16 (bytes)
+ 0x000000000000001a (FINI_ARRAY)         0x244880
+ 0x000000000000001c (FINI_ARRAYSZ)       16 (bytes)
+ 0x000000000000000c (INIT)               0x24374c
+ 0x000000000000000d (FINI)               0x243768
+ 0x000000006ffffff0 (VERSYM)             0xb80
+ 0x000000006ffffffe (VERNEED)            0xc30
+ 0x000000006fffffff (VERNEEDNUM)         1
+ 0x0000000000000000 (NULL)               0x0

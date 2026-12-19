@@ -1,0 +1,91 @@
+{
+  "changed_files": [
+    ".github/workflows/native-find-qualification.yml",
+    "docs/find/evidence/ordinary-runtime/prefix/README.md",
+    "docs/find/evidence/ordinary-runtime/prefix/history.md",
+    "docs/find/evidence/ordinary-runtime/prefix/monotonic-analysis.md",
+    "docs/find/evidence/ordinary-runtime/prefix/monotonic-pages.md",
+    "docs/find/evidence/ordinary-runtime/prefix/monotonic-scores.md",
+    "docs/find/evidence/ordinary-runtime/prefix/monotonic.tar.gz",
+    "docs/find/evidence/ordinary-runtime/prefix/prefix-analysis.md",
+    "docs/find/evidence/ordinary-runtime/prefix/prefix-pages.md",
+    "docs/find/evidence/ordinary-runtime/prefix/prefix-scores.md",
+    "docs/find/evidence/ordinary-runtime/prefix/prefix.tar.gz",
+    "docs/find/evidence/ordinary-runtime/prefix/repeat-analysis.md",
+    "docs/find/evidence/ordinary-runtime/prefix/repeat-pages.md",
+    "docs/find/evidence/ordinary-runtime/prefix/repeat-scores.md",
+    "docs/find/evidence/ordinary-runtime/prefix/repeat.tar.gz",
+    "docs/find/evidence/ordinary-runtime/prefix/shipcheck.json",
+    "docs/find/evidence/ordinary-runtime/prefix/timer-analysis.md",
+    "docs/find/evidence/ordinary-runtime/prefix/timer-pages.md",
+    "docs/find/evidence/ordinary-runtime/prefix/timer-scores.md",
+    "docs/find/evidence/ordinary-runtime/prefix/timer.tar.gz",
+    "docs/find/verification.md",
+    "scripts/native_find_history.py",
+    "scripts/native_find_page_report.py",
+    "scripts/native_find_scheduling.py",
+    "scripts/test_native_find_history.py",
+    "src/find/regex_suffix.rs",
+    "src/native_entry.ld",
+    "tests/find_contracts.rs",
+    "vendor/ignore-0.4.35/Cargo.toml",
+    "vendor/ignore-0.4.35/README.kujo.md",
+    "vendor/ignore-0.4.35/src/walk.rs"
+  ],
+  "commands": [],
+  "correlation": {
+    "dispatch_run_id": null,
+    "eval_run_id": null,
+    "relay_run_id": null,
+    "watchdog_run_id": null,
+    "watchdog_trace_id": null
+  },
+  "cost": {
+    "cache_cost": null,
+    "currency": "USD",
+    "input_cost": null,
+    "output_cost": null,
+    "total_cost": null
+  },
+  "created_at": "2026-12-17T04:07:43Z",
+  "end_commit": "7752ab0de2c6ed3ad6a65524cf35cd6ba8d072e7",
+  "followups": [],
+  "git_dirty_end": false,
+  "git_dirty_start": false,
+  "id": "2026-12-17-codex-qualify-leaf-aware-worker-promotion-and-compact-suffix-masks-001",
+  "model": "codex",
+  "notes": [
+    {
+      "at": "2026-12-17T09:11:01Z",
+      "text": "Ordinary Linux trials 49973336572, 49981944844, 49993507233, 50006302012. Timer layout 294/336 vs control 292, standalone 151 vs 154. Four strict gate failures."
+    }
+  ],
+  "prompt_file": null,
+  "provider": "openai",
+  "repo_path": "/Users/robertdevore/2026/Kujolang/kujo-repos/artifacts/kujo-native-find-runtime-startup-20261214/checkout",
+  "start_commit": "f51bfcbc0f7039b71cc7cb2132a70a8e3accb688",
+  "status": "partial",
+  "task_name": "Qualify leaf aware worker promotion and compact suffix masks",
+  "tests": [
+    {
+      "at": "2026-12-17T09:11:01Z",
+      "details": null,
+      "name": "Each run passed output checks, 192 differential cases, 30 Linux Find, 23 Linux grep and 16 Windows. History replay and three report tests, fmt and ShipCheck passed.",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-17T09:11:01Z",
+      "details": null,
+      "name": "Require 336/336 wins. Latest 42 losses, 40 cold.",
+      "status": "fail"
+    }
+  ],
+  "updated_at": "2026-12-17T04:07:43Z",
+  "usage": {
+    "cache_read_tokens": null,
+    "cache_write_tokens": null,
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "verdict": "Retain measured improvements. Investigate default cold searches and million-entry variance."
+}

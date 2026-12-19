@@ -1,0 +1,133 @@
+{
+  "changed_files": [
+    ".github/workflows/native-find-qualification.yml",
+    ".github/workflows/release-performance.yml",
+    "CHANGELOG.md",
+    "benchmarks/native-find/bundled-linux/README.md",
+    "docs/ARCHITECTURE.md",
+    "docs/find/evidence/ordinary-runtime/deferred-cli/bounded-linux-windows.tar.gz",
+    "docs/find/evidence/ordinary-runtime/deferred-cli/bounded-scores.md",
+    "docs/find/evidence/ordinary-runtime/deferred-cli/directory-page-probe.tar.gz",
+    "docs/find/evidence/ordinary-runtime/deferred-cli/file-copy-probe.tar.gz",
+    "docs/find/evidence/ordinary-runtime/deferred-cli/initial-linux-windows.tar.gz",
+    "docs/find/evidence/ordinary-runtime/deferred-cli/initial-scores.md",
+    "docs/find/evidence/ordinary-runtime/deferred-cli/loader-probe.tar.gz",
+    "docs/find/evidence/ordinary-runtime/deferred-cli/loader-review.md",
+    "docs/find/evidence/ordinary-runtime/deferred-cli/mapping-probe.tar.gz",
+    "docs/find/evidence/ordinary-runtime/deferred-cli/shipcheck.json",
+    "docs/find/evidence/ordinary-runtime/deferred-cli/spec.json",
+    "docs/find/evidence/ordinary-runtime/deferred-cli/tail-layout-probe.tar.gz",
+    "docs/find/evidence/ordinary-runtime/deferred-cli/ubuntu-22.04-runtime.tar.gz",
+    "docs/find/verification.md",
+    "src/lib.rs",
+    "src/main.rs",
+    "src/runtime_cli.rs",
+    "src/runtime_image.rs"
+  ],
+  "commands": [],
+  "correlation": {
+    "dispatch_run_id": null,
+    "eval_run_id": null,
+    "relay_run_id": null,
+    "watchdog_run_id": null,
+    "watchdog_trace_id": null
+  },
+  "cost": {
+    "cache_cost": null,
+    "currency": "USD",
+    "input_cost": null,
+    "output_cost": null,
+    "total_cost": null
+  },
+  "created_at": "2026-12-15T16:46:08Z",
+  "end_commit": "340b0f958e7b2152a5a1428514d644e8e05f89ea",
+  "followups": [],
+  "git_dirty_end": false,
+  "git_dirty_start": false,
+  "id": "2026-12-15-codex-qualify-deferred-runtime-loading-in-ordinary-linux-native-find-001",
+  "model": "codex",
+  "notes": [
+    {
+      "at": "2026-12-15T16:52:13Z",
+      "text": "Ordinary qualification run 49594358599 and Ubuntu 22.04 runtime comparison 49594368396 both target aef2461d9f238355e307065f6d1118cdc97791cf. Earlier setup runs were superseded or failed before collecting scores. The stand-in loader passed GNU ld and lld, relocated and installed binaries, an older memfd flag, ENOSYS descriptor fallback, and a chroot without procfs."
+    },
+    {
+      "at": "2026-12-15T16:55:57Z",
+      "text": "The two namespace-only draft builds reported missing library module registrations before collecting timings. The old CLI module declarations now match the shared crate. Exact revision e923e4b3 is under qualification in run 49595385317 and Ubuntu 22.04 release comparison 49595393295."
+    },
+    {
+      "at": "2026-12-15T17:04:23Z",
+      "text": "The official Linux release-performance workflow now limits its contract jobs to the requested platform. Ubuntu 22.04 run 49597151114 compares e923e4b3 to 6a5f87ea. Earlier run 49595393295 waited for the unrelated macOS contract job and was canceled before benchmark build."
+    },
+    {
+      "at": "2026-12-15T17:29:57Z",
+      "text": "The bounded image copy and direct version branch at 318ecf2b are being qualified in run 49602913128 versus e923e4b3. Draft 49602846530 used an incorrect paired SHA and was canceled before measurement. The separate 40 MiB loader fixture verified identical output for 15 samples per arm and reduced peak RSS from 42.70 to 2.99 MiB."
+    },
+    {
+      "at": "2026-12-15T18:08:53Z",
+      "text": "Initial full gate compared e923e4b3 with 6a5f87ea. Integrated 100/168 versus paired 55/168 and standalone 121/168 versus paired 125/168. Exact binary maps reduced integrated 47,812 to 3,879 relative relocations and 241 to 21 target pages. 336 outputs matched. Ubuntu 22.04 exact output comparison priced the original deferred language launch at 32.741 ms versus 3.061 ms."
+    },
+    {
+      "at": "2026-12-15T18:32:14Z",
+      "text": "Bounded build 318ecf2b paired e923e4b3. 336 outputs verified. Integrated 112/168, standalone 137/168. Native startup relocations 3,879 across 21 pages. On the one-worker Kujo source benchmark warm medians were 0.604, 0.598 and 0.627 ms, cold medians 7.482, 6.982 and 7.577 ms for integrated, standalone and bfd respectively. Identical standalone executables scored 137 and 136 on the same host. VM collection peak RSS fell from 61.90 to 19.21 MiB at similar wall time."
+    }
+  ],
+  "prompt_file": "/Users/robertdevore/2026/Kujolang/kujo-repos/artifacts/kujo-native-find-runtime-startup-20261214/checkout/../evidence/deferred-runtime/scope.md",
+  "provider": "openai",
+  "repo_path": ".",
+  "start_commit": "934e3de661562a70e4eb5bca8ccf3263a2facf61",
+  "status": "partial",
+  "task_name": "Qualify deferred runtime loading in ordinary Linux Native Find",
+  "tests": [
+    {
+      "at": "2026-12-15T18:08:53Z",
+      "details": null,
+      "name": "49595385317: ordinary build and native Linux and Windows runtime, directory replacement, and exact benchmark output",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-15T18:08:53Z",
+      "details": null,
+      "name": "49595385317: every strict Blood bfd wall-time comparison",
+      "status": "fail"
+    },
+    {
+      "at": "2026-12-15T18:08:53Z",
+      "details": null,
+      "name": "49597151114: Ubuntu 22.04 language and static analysis output parity",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-15T18:08:53Z",
+      "details": null,
+      "name": "49597151114: preserve ordinary language startup time on Ubuntu 22.04",
+      "status": "fail"
+    },
+    {
+      "at": "2026-12-15T18:32:13Z",
+      "details": null,
+      "name": "49602913128: full ordinary warm and cold output parity, both language engines, and Linux and Windows directory replacement",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-15T18:32:13Z",
+      "details": null,
+      "name": "49602913128: every strict Blood bfd wall-time comparison",
+      "status": "fail"
+    },
+    {
+      "at": "2026-12-15T18:32:14Z",
+      "details": null,
+      "name": "Native Find Spec strict validation, ShipCheck metadata gate, Cargo formatting",
+      "status": "pass"
+    }
+  ],
+  "updated_at": "2026-12-15T16:46:08Z",
+  "usage": {
+    "cache_read_tokens": null,
+    "cache_write_tokens": null,
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "verdict": "Deferred Linux startup verified. Both complete performance matrices retained. The requirement to beat Blood on every row remains unmet, and ordinary language first-use staging remains a release startup regression."
+}

@@ -1,0 +1,22 @@
+{
+  "default": {
+    "fd-lazy-dfa": {
+      "traced_events": 47,
+      "git_config_or_ignore_events": 4
+    },
+    "fd-lazy-global": {
+      "traced_events": 43,
+      "git_config_or_ignore_events": 0
+    }
+  },
+  "configured": {
+    "fd-lazy-dfa": {
+      "traced_events": 59,
+      "git_config_or_ignore_events": 3
+    },
+    "fd-lazy-global": {
+      "traced_events": 43,
+      "git_config_or_ignore_events": 0
+    }
+  }
+}

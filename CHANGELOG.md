@@ -17,6 +17,65 @@ This file records user-visible changes to Kujo, following
 - Reject expired database leases at the final handoff after connection setup or health checks.
 
 - Render arrays, dictionaries, and print arguments into one text buffer and reuse strings passed to `to_string`.
+
+- Native Find reuses larger primary Linux directory buffers, avoids a
+  second serial output allocation and uses recent directory times to
+  decide when to start workers. See the [full comparisons](docs/find/evidence/ordinary-runtime/round4/README.md).
+
+- Compile Linux Find basename checks once, avoid regex parsing for plain
+  anchored smart-case literals and reserve output space on first use.
+  See the [ordinary Linux results](docs/find/evidence/ordinary-runtime/round3/README.md).
+
+- Reuse Linux directory paths in Native Find and skip directory output
+  callbacks when the requested file types exclude directories.
+
+- Reduce repeated wildcard checks in Native Find and reuse prepared
+  ignore rules for eligible Linux directories. See the [ordinary Linux
+  comparisons](docs/find/evidence/ordinary-runtime/frontier2/README.md).
+
+- Fix Linux Find returning ignored files when an inline directory listing
+  used the last available file descriptor. The streaming walker retries
+  rule loading once and checks the reopened directory's identity.
+
+- Let Linux Find workers start earlier when a small directory queue is slow to scan.
+
+- Group startup, traversal code and frequently used constants in ordinary GNU/Linux x86-64 Find release builds.
+
+- Compile simple end-anchored Find regexes directly from ASCII literals and alphanumeric classes, preserving Unicode case folds.
+
+- Start Native Find and grep before loading the language runtime in ordinary dynamically linked GNU/Linux builds. The executable embeds the runtime and loads it on demand for language commands.
+- Pack vendored OpenSSL's Linux diagnostic strings into offsets and initialize the original records when the library first registers them.
+- Allow parallel Find workers to keep scanning while another worker writes a bounded output chunk.
+- Use bounded byte searches for supported short literal Find patterns. Preserve Unicode regex behavior for patterns with wider case folds.
+- Pack OpenSSL's builtin object identifiers into read-only offsets. Preserve object lookups, DER data, and runtime registration.
+- Initialize tracing metadata when a callsite first needs it and reuse the published metadata for later events.
+- Share the Rust zlib implementation between ZIP and MySQL protocol compression.
+- Store Unicode character classes and the shared file-type catalog in compact static data to reduce Linux startup relocations.
+
+- Start Linux Find traversal on the caller and release work to peers as the frontier grows. Match basename-only ignore scopes against borrowed directory records.
+
+- Store Unicode simple case folding and property alias data in compact static arrays while preserving every mapping.
+- Look up HTML named entities directly in compact static data without per-key pointers or first-use allocation.
+- Avoid locked atomic increments for visit budgets when discovery has a single traversal producer.
+- Share immutable `std.find` result type labels across entries.
+- Reuse dictionary keys and move owned paths into `std.find` results. Serialize ordered, unique fixed dictionaries directly to JSON.
+- Parse and cache the existing bundled IANA time zone data on use, reducing the amount of pre-parsed data linked into the ordinary Kujo executable.
+- Store native function names in one static string and build their membership set without a temporary vector.
+- Check ASCII membership directly when matching a lowered filename regex suffix, with the existing Unicode class for multibyte scalars.
+- Reduce Native Find's Linux traversal overhead by batching worker wakeups, reusing parent descriptors for inline directory opens, and streaming matching leaves while ignore rules are active.
+- Evaluate short ignore-rule wildcards directly on path bytes and reuse ancestor repository marker checks in the shared Find and grep walker.
+- Defer global Git ignore reads until Native Find reaches a repository in single-root searches that require Git.
+- Skip regex setup for Git configuration files without an `excludesfile` key.
+- Apply Native Find's Linux file-type filter before allocating paths and render known leaves without checking their type again.
+
+- Reduce Native Find filter startup work for short extension lists and end-anchored regexes. Match fd's extension behavior at newline and malformed UTF-8 boundaries.
+
+- Stream Native Find's plain CLI output in bounded, complete-record chunks. On Linux the shared walker reads native directory records and reuses leaf paths for serial and parallel output. Deep serial searches continue through the existing iterator. Unrestricted scans skip ignore scopes, and exact anchored patterns use a byte comparison.
+
+- Anchor confined Native Find traversal in directory descriptors and reject symlink and junction descent during directory replacement. Confined CLI searches reject command execution.
+
+- Add native filesystem discovery through `kujo find`, `std.find`, and the opt-in `fd` build target. Find and grep share ignore traversal.
+
 - Match small wildcard groups directly and skip unrelated anchored parent ignore rules during single-subtree searches.
 - Defer regex text for ignore globs and publish parallel search output directly from traversal workers. Preserve match status when a downstream reader closes during parallel search.
 - Match extension-gated ignore globs with a single star using literal byte comparisons.

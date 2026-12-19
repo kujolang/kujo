@@ -1,0 +1,14 @@
+{
+  "run": "https://github.com/kujolang/kujo/actions/runs/49166233256",
+  "revision": "cca3298b2e46c30dc2250599b389a41905a7dc2f",
+  "gate": {
+    "real-warm": {
+      "kujo": 29,
+      "kujo_fd": 30
+    },
+    "real-cold": {
+      "kujo": 28,
+      "kujo_fd": 28
+    }
+  }
+}

@@ -1,0 +1,88 @@
+{
+  "schema": "kujo.factory.change-review/v1",
+  "source_identity": "sha256:22325c88ec7e8b1ffc0e5fd1b13d027c9d0e68648b375f920003e83be61ff0de",
+  "snapshot_baseline": "edf2c5fd05f5cadd7d104abd469e310e31976d0d",
+  "selected_paths": [
+    "CHANGELOG.md",
+    "Cargo.toml",
+    "README.md",
+    "benchmarks/native-find/macos_allocations.c",
+    "config/reserved_names.toml",
+    "docs/ARCHITECTURE.md",
+    "docs/CLI_MACHINE_READABLE_CONTRACTS.md",
+    "docs/find/README.md",
+    "docs/find/baseline.md",
+    "docs/find/native-find.eval.json",
+    "docs/find/native-find.spec.yml",
+    "docs/find/verification.md",
+    "examples/native_find_workspace.kujo",
+    "modules/find.kujo",
+    "scripts/native_find_benchmark.py",
+    "scripts/native_find_verify.py",
+    "src/bin/fd.rs",
+    "src/find/cli.rs",
+    "src/find/mod.rs",
+    "src/interpreter/capabilities.rs",
+    "src/interpreter/native_functions/find.rs",
+    "src/interpreter/native_functions/type_ops.rs",
+    "src/lib.rs",
+    "src/module.rs",
+    "src/search/walk.rs",
+    "tests/find_contracts.rs",
+    "vendor/ignore-0.4.35/Cargo.toml",
+    "vendor/ignore-0.4.35/src/dir.rs",
+    "vendor/ignore-0.4.35/src/gitignore.rs"
+  ],
+  "excluded_by_snapshot_size": [
+    "Cargo.lock",
+    "docs/STANDARD_LIBRARY.md",
+    "src/builtins.rs",
+    "src/interpreter/mod.rs",
+    "src/interpreter/native_functions/mod.rs",
+    "src/interpreter/value.rs",
+    "src/main.rs",
+    "vendor/ignore-0.4.35/src/walk.rs"
+  ],
+  "tools": {
+    "fence": "d3173049b5365af975624fddd48e943d39738c75",
+    "concord": "f8812e7f00f55e4d1d3f46e70d902bce89ec7be7",
+    "changebucket": "030eea63c60449f82c9ba2680227485d318fdb6d",
+    "patchbrief": "92c5cc833730dc427b54a069e9a275bad5969ddc",
+    "kennel": "3093c40039ddbaa10527f3121cae3b958cadc2b9"
+  },
+  "patchbrief": {
+    "files_changed": 29,
+    "lines_added": 3122,
+    "lines_removed": 31
+  },
+  "changebucket": {
+    "binary_files": 0,
+    "files_added": 15,
+    "files_changed": 29,
+    "files_deleted": 0,
+    "files_modified": 14,
+    "files_renamed": 0,
+    "lines_added": 3122,
+    "lines_deleted": 31,
+    "risk_level": "high",
+    "total_churn": 3153
+  },
+  "concord": [
+    {
+      "id": "spec-eval-no-spec",
+      "severity": "low",
+      "title": "No Spec files found"
+    },
+    {
+      "id": "spec-eval-no-eval",
+      "severity": "low",
+      "title": "No Eval suite files found"
+    },
+    {
+      "id": "sot-no-acceptance-source",
+      "severity": "low",
+      "title": "No clear source of truth for acceptance criteria"
+    }
+  ],
+  "coverage": "Explicit selected paths only; omitted repository files were not analyzed"
+}

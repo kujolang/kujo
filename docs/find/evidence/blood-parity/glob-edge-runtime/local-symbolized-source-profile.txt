@@ -1,0 +1,48 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+# comm: fd-symbols
+#
+# Total Lost Samples: 0
+#
+# Samples: 7K of event 'task-clock'
+# Event count (approx.): 1816500000
+#
+# Overhead  Shared Object  Symbol  IPC  [IPC Coverage]
+# ........  ....................  ...................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................  ....................
+#
+  6.56%  fd-symbols  [.] regex_automata::util::determinize::next  -  -
+  3.65%  fd-symbols  [.] regex_automata::util::determinize::add_nfa_states  -  -
+  3.28%  ld-linux-x86-64.so.2  [.] 0x000000000001a921  -  -
+  3.21%  fd-symbols  [.] regex_automata::util::determinize::epsilon_closure  -  -
+  3.01%  [kernel.kallsyms]  [k] do_user_addr_fault  -  -
+  2.39%  [kernel.kallsyms]  [k] next_uptodate_folio  -  -
+  2.11%  ld-linux-x86-64.so.2  [.] 0x000000000001aa6c  -  -
+  1.93%  libgcc_s.so.1  [.] __cpu_indicator_init  -  -
+  1.80%  ld-linux-x86-64.so.2  [.] 0x000000000001a8d1  -  -
+  1.50%  fd-symbols  [.] std_detect::detect::cache::detect_and_initialize  -  -
+  1.33%  fd-symbols  [.] ignore::gitignore::GitignoreBuilder::add_open_file  -  -
+  1.31%  [kernel.kallsyms]  [k] kernel_init_pages  -  -
+  1.05%  libc.so.6  [.] cfree  -  -
+  1.03%  fd-symbols  [.] ignore::walk::Worker::run_one  -  -
+  0.96%  fd-symbols  [.] regex_automata::dfa::determinize::Runner::maybe_add_state  -  -
+  0.95%  [kernel.kallsyms]  [k] _raw_spin_unlock_irqrestore  -  -
+  0.88%  fd-symbols  [.] regex_automata::dfa::determinize::Config::run  -  -
+  0.87%  libc.so.6  [.] malloc  -  -
+  0.81%  [kernel.kallsyms]  [k] copy_mc_enhanced_fast_string  -  -
+  0.81%  [kernel.kallsyms]  [k] do_syscall_64  -  -
+  0.80%  fd-symbols  [.] <core::hash::sip::Hasher<S> as core::hash::Hasher>::write  -  -
+  0.78%  fd-symbols  [.] core::hash::BuildHasher::hash_one  -  -
+  0.76%  ld-linux-x86-64.so.2  [.] 0x000000000001a44b  -  -
+  0.67%  [kernel.kallsyms]  [k] mas_walk  -  -
+  0.65%  [kernel.kallsyms]  [k] __rmqueue_pcplist  -  -
+  0.63%  [kernel.kallsyms]  [k] offset_readdir  -  -
+  0.63%  fd-symbols  [.] ignore::gitignore::Gitignore::matched_stripped  -  -
+  0.55%  ld-linux-x86-64.so.2  [.] 0x0000000000010e63  -  -
+  0.52%  fd-symbols  [.] <core::str::pattern::CharSearcher as core::str::pattern::Searcher>::next_match  -  -
+  0.52%  fd-symbols  [.] globset::glob::GlobBuilder::build  -  -
+  0.51%  [kernel.kallsyms]  [k] memset_orig  -  -
+
+
+#
+# (Cannot load tips.txt file, please install perf!)
+#

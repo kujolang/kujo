@@ -84,9 +84,12 @@ assert!(matcher.matched("y.cpp", false).is_whitelist());
 ```
 */
 
-use std::{collections::HashMap, path::Path};
+use std::{collections::HashMap, path::Path, sync::Arc};
 
-use globset::{Candidate, GlobBuilder, GlobSet, GlobSetBuilder};
+use {
+    globset::{GlobBuilder, GlobSet, GlobSetBuilder},
+    regex_automata::util::pool::Pool,
+};
 
 use crate::{Error, Match, default_types::default_types, pathutil::file_name};
 
@@ -173,6 +176,8 @@ pub struct Types {
     glob_to_selection: Vec<(usize, usize)>,
     /// The set of all glob selections, used for actual matching.
     set: GlobSet,
+    /// Temporary storage for globs that match.
+    matches: Option<Arc<Pool<Vec<usize>>>>,
 }
 
 /// Indicates the type of a selection for a particular file type.
@@ -225,7 +230,8 @@ impl Types {
             selections: vec![],
             has_selected: false,
             glob_to_selection: vec![],
-            set: GlobSetBuilder::new().build().unwrap(),
+            set: GlobSet::empty(),
+            matches: None,
         }
     }
 
@@ -259,9 +265,10 @@ impl Types {
     ) -> Match<Glob<'a>> {
         // File types don't apply to directories, and we can't do anything
         // if our glob set is empty.
-        if is_dir || self.set.is_empty() {
+        if is_dir {
             return Match::None;
         }
+        let Some(pool) = &self.matches else { return Match::None };
         // We only want to match against the file name, so extract it.
         // If one doesn't exist, then we can't match it.
         let name = match file_name(path.as_ref()) {
@@ -273,8 +280,10 @@ impl Types {
                 return Match::None;
             }
         };
-        let candidate = Candidate::new(&name);
-        if let Some(i) = self.set.last_candidate_match(&candidate, |_| true) {
+        let mut matches = pool.get();
+        self.set.matches_into(name, &mut *matches);
+        // The highest precedent match is the last one.
+        if let Some(&i) = matches.last() {
             let (isel, _) = self.glob_to_selection[i];
             let sel = &self.selections[isel];
             let glob = Glob(GlobInner::Matched { def: sel.inner() });
@@ -343,12 +352,16 @@ impl TypesBuilder {
         let set = build_set
             .build()
             .map_err(|err| Error::Glob { glob: None, err: err.to_string() })?;
+        let create: fn() -> Vec<usize> = Vec::new;
+        let matches = (!set.is_empty())
+            .then(|| Arc::new(Pool::with_available_parallelism_capacity(create)));
         Ok(Types {
             defs,
             selections,
             has_selected,
             glob_to_selection,
             set,
+            matches,
         })
     }
 
@@ -472,9 +485,9 @@ impl TypesBuilder {
     /// Add a set of default file type definitions.
     pub fn add_defaults(&mut self) -> &mut TypesBuilder {
         static MSG: &'static str = "adding a default type should never fail";
-        for (names, exts) in default_types() {
-            for name in names.split_terminator('\0') {
-                for ext in exts.split_terminator('\0') {
+        for (aliases, globs) in default_types() {
+            for name in aliases.split_terminator('\0') {
+                for ext in globs.split_terminator('\0') {
                     self.add(name, ext).expect(MSG);
                 }
             }

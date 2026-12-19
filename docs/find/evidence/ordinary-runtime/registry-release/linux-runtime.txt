@@ -1,0 +1,62 @@
+     Running tests/find_contracts.rs (target/debug/deps/find_contracts-2e47b19221a4a7a1)
+
+running 22 tests
+test confined_walk_applies_file_filters_and_exclusions ... ok
+test confined_walk_checks_directory_replacement_at_descent ... ok
+test confined_walk_keeps_its_open_anchor_after_rename ... ok
+test deterministic_sort_honors_a_hard_collection_budget ... ok
+test cancellation_and_budgets_stop_both_execution_modes ... ok
+test default_root_keeps_anchored_ignore_rules_from_its_parent ... ok
+test directory_only_ignore_rules_keep_same_named_files ... ok
+test extension_byte_matching_preserves_unicode_folds_and_the_stem ... ok
+test cli_resolves_filters_and_structured_diagnostics ... ok
+test ignore_fifo_never_blocks_discovery ... ok
+test generated_tree_has_the_same_matches_in_serial_and_parallel ... ok
+test global_git_ignore_activates_when_discovery_enters_a_repository ... ok
+test nested_repositories_activate_only_their_own_git_rules ... ok
+test nul_listing_preserves_hidden_whitelists_and_native_names_with_active_rules ... ok
+test linux_streaming_type_filter_keeps_followed_links_and_descent ... ok
+test language_cursor_visitor_and_collection_are_capability_gated ... ok
+test oversized_ignore_file_is_reported_without_unbounded_reading ... ok
+test parent_git_rules_stop_at_the_nearest_repository ... ok
+test raw_paths_cycles_confinement_and_permission_failures ... ok
+test streamed_ignore_loading_preserves_late_rules_in_wide_directories ... ok
+test serial_cli_preserves_depth_and_ignores_past_the_streaming_frontier ... ok
+test parallel_cli_chunks_preserve_complete_nul_delimited_records ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+     Running tests/search_cli_contracts.rs (target/debug/deps/search_cli_contracts-32e5216024227f83)
+
+running 17 tests
+test implicit_input_accepts_a_unix_socket ... ok
+test explicit_preprocessor_receives_literal_path_and_open_input ... ok
+test implicit_input_distinguishes_a_null_device_from_a_pipe ... ok
+test json_carries_raw_bytes_and_stdin_offsets ... ok
+test cli_searches_without_project_and_respects_ignore_and_delimiter ... ok
+test leader_exit_closes_inherited_helper_pipes ... ok
+test literal_chunk_prefilter_keeps_offsets_after_split_records ... ok
+test multiline_only_matching_and_replacement_keep_record_boundaries ... ok
+test optional_executable_uses_same_command_path ... ok
+test preprocessor_cleanup_preserves_broken_stdout_pipe ... ok
+test parallel_tree_keeps_match_status_when_stdout_closes ... ok
+test rooted_rules_keep_precedence_in_a_single_subtree ... ok
+test search_debug_and_trace_add_stderr_diagnostics_without_changing_matches ... ok
+test preprocessor_failure_preserves_output_and_bounds_diagnostics_on_early_close ... ok
+test search_generates_manual_and_shell_completion_entries ... ok
+test parallel_output_preserves_complete_records_after_spool_rollover ... ok
+test interrupts_cancel_active_helper_process_groups ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.24s
+
+     Running tests/search_native_contracts.rs (target/debug/deps/search_native_contracts-787effb4f2a0aae2)
+
+running 6 tests
+test multi_root_search_respects_ignores_and_keeps_file_paths ... ok
+test embedded_search_streams_bytes_and_context_in_both_runtime_modes ... ok
+test stdin_search_streams_binary_safe_records_in_both_runtime_modes ... ok
+test native_search_enforces_capabilities_and_does_not_treat_byte_limit_as_eof ... ok
+test native_before_context_drops_inverted_match_metadata_and_bounds_retained_bytes ... ok
+test collect_matches_charges_capture_metadata_to_its_retention_budget ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.43s

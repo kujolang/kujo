@@ -1,0 +1,12 @@
+running 10 tests
+test find::cli::tests::simple_search_parser_matches_clap_and_defers_conflicts ... ok
+test find::tests::glob_respects_separators_and_size_bounds_are_inclusive ... ok
+test find::tests::matcher_handles_newlines_and_unicode_smart_case ... ok
+test search::walk::tests::file_paths_preserve_non_utf8_bytes ... ok
+test search::walk::tests::following_symlinks_reports_cycles ... ok
+test search::walk::tests::ignore_precedence_and_explicit_file_override ... ok
+test search::walk::tests::missing_path_does_not_end_traversal ... ok
+test search::walk::tests::ordered_globs_type_changes_and_limits ... ok
+test search::walk::tests::parent_repository_rules_can_be_disabled_independently ... ok
+test find::cli::tests::every_accepted_shortcut_matches_the_canonical_parser ... ok
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s

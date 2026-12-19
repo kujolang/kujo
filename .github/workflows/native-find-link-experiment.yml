@@ -1,0 +1,187 @@
+name: Native Find monolithic link experiment
+
+on:
+  workflow_dispatch:
+    inputs:
+      layout:
+        description: Link layout to compare against the normal release
+        type: choice
+        options: [packed-dynamic, static-pie]
+        default: packed-dynamic
+  push:
+    branches: [codex/native-find]
+    paths: ['.github/workflows/native-find-link-experiment.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  link-experiment:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Build ordinary and experimental single-file executables
+        shell: bash
+        env:
+          LAYOUT: ${{ inputs.layout || 'packed-dynamic' }}
+        run: |
+          tools="$RUNNER_TEMP/native-find-links"
+          mkdir -p evidence "$tools"/{dynamic,candidate}
+          printf '%s\n' "$LAYOUT" > evidence/layout.txt
+          cc -O2 -Wall -Wextra -Werror -static -o "$tools/linux-measure" benchmarks/native-find/linux_measure.c
+          link=(-C link-arg=-Wl,-z,pack-relative-relocs)
+          if [[ "$LAYOUT" == packed-dynamic ]]; then
+            bash benchmarks/native-find/linux_packed_linker.sh "$tools/link"
+            link+=(-C linker="$tools/link/cc" -C linker-flavor=gcc)
+          else
+            link+=(-C target-feature=+crt-static)
+          fi
+          git rev-parse HEAD > evidence/revision.txt
+          uname -a > evidence/build-host.txt
+          lscpu >> evidence/build-host.txt
+          rustup toolchain install 1.96.0 --profile minimal
+          rustc +1.96.0 -vV > evidence/rustc.txt
+          common=(--locked --release --no-default-features --features runtime-network,find-fd)
+          cargo +1.96.0 build "${common[@]}" --bin kujo --bin fd
+          cp target/release/{kujo,fd} "$RUNNER_TEMP/native-find-links/dynamic/"
+          for binary in kujo fd; do
+            cargo +1.96.0 rustc "${common[@]}" --bin "$binary" -- \
+              "${link[@]}"
+            built="target/release/$binary"
+            readelf -hW -lW -dW "$built" > "evidence/candidate-$binary-elf.txt"
+            grep -q 'Type:.*DYN' "evidence/candidate-$binary-elf.txt"
+            grep -q '(RELR)' "evidence/candidate-$binary-elf.txt"
+            if [[ "$LAYOUT" == static-pie ]]; then
+              if grep -E '(^[[:space:]]+INTERP|\(NEEDED\))' "evidence/candidate-$binary-elf.txt"; then
+                echo "Experimental $binary still requires shared libraries" >&2
+                exit 1
+              fi
+            else
+              grep -q 'INTERP' "evidence/candidate-$binary-elf.txt"
+              if grep '\[libgcc_s.so.1\]' "evidence/candidate-$binary-elf.txt"; then
+                echo "Experimental $binary still requires shared libgcc_s" >&2
+                exit 1
+              fi
+            fi
+            cp "$built" "$tools/candidate/"
+          done
+          (
+            cd "$tools/candidate"
+            sha256sum kujo fd
+          ) > evidence/candidate-checksums.txt
+          if [[ "$LAYOUT" == static-pie ]]; then
+            tar -czf "$RUNNER_TEMP/native-find-static.tar.gz" -C "$tools/candidate" .
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: inputs.layout == 'static-pie'
+        with:
+          name: native-find-static-pie-candidates
+          path: ${{ runner.temp }}/native-find-static.tar.gz
+          retention-days: 14
+      - name: Verify and compare both link configurations on output-producing searches
+        shell: bash
+        run: |
+          tools="$RUNNER_TEMP/native-find-links"
+          curl -fsSL --retry 3 -o "$tools/fd.tar.gz" https://github.com/sharkdp/fd/releases/download/v10.5.2/fd-v10.5.2-x86_64-unknown-linux-gnu.tar.gz
+          curl -fsSL --retry 3 -o "$tools/bfd.tar.gz" https://blood-lang.org/releases/bfd/v0.1.2/bfd-0.1.2-linux-x86_64-baseline.tar.gz
+          (
+            cd "$tools"
+            printf '%s\n' \
+              '985e24041e9ef6e9a38e9e088743405dde23d7220aa96740f091862167d9ff28  fd.tar.gz' \
+              '4db5411ac587ff0eb314d0e1d683ceca46796c8e52d0ea0df933fe425297690a  bfd.tar.gz' | sha256sum -c
+            tar -xzf fd.tar.gz --strip-components=1 fd-v10.5.2-x86_64-unknown-linux-gnu/fd
+            tar -xzf bfd.tar.gz bfd
+          )
+          python3 scripts/native_find_verify.py --kujo "$tools/candidate/kujo" \
+            --kujo-fd "$tools/candidate/fd" --fd "$tools/fd" --output evidence/fd-parity.json
+          for layout in candidate dynamic; do
+            bin="$tools/$layout/kujo"
+            "$bin" run --help > "evidence/$layout-runtime-help.txt"
+            "$bin" grep -l 'pub fn' src/find/ -g '*.rs' | LC_ALL=C sort > "evidence/$layout-grep.txt"
+            for runtime in vm interpreter; do
+              switches=()
+              if [[ "$runtime" == interpreter ]]; then switches=(--interpreter); fi
+              "$bin" run "${switches[@]}" --untrusted --allow-fs-read examples/native_find_workspace.kujo \
+                > "evidence/$layout-$runtime.txt"
+            done
+          done
+          for command in runtime-help grep vm interpreter; do
+            cmp evidence/{candidate,dynamic}-"$command.txt"
+          done
+          cat > "$tools/reset-cache" <<'SCRIPT'
+          #!/bin/sh
+          set -eu
+          sync
+          printf '3\n' | sudo -n tee /proc/sys/vm/drop_caches >/dev/null
+          SCRIPT
+          chmod +x "$tools/reset-cache"
+          for round in {1..7}; do
+            order=(candidate dynamic)
+            if (( round % 2 == 0 )); then order=(dynamic candidate); fi
+            for variant in "${order[@]}"; do
+              "$tools/linux-measure" "$PWD" "$tools/help.txt" "$tools/$variant/kujo" run --help \
+                >> "evidence/$variant-runtime-help-warm.jsonl"
+              cmp "evidence/$variant-runtime-help.txt" "$tools/help.txt"
+            done
+          done
+          common=(--linux-measure "$tools/linux-measure" --kujo "$tools/candidate/kujo" --kujo-fd "$tools/candidate/fd"
+                  --baseline-kujo "$tools/dynamic/kujo" --baseline-kujo-fd "$tools/dynamic/fd"
+                  --fd "$tools/fd" --bfd "$tools/bfd" --threads 1 8 --rounds 5)
+          python3 scripts/native_find_benchmark.py "${common[@]}" --corpus kujo-source src \
+            --generate "$tools/corpus" --entries 30000 --output evidence/warm.json
+          python3 scripts/native_find_benchmark.py "${common[@]}" --corpus kujo-source src \
+            --corpus generated-30000 "$tools/corpus" --cold-cache-command "$tools/reset-cache" \
+            --output evidence/cold.json
+          python3 scripts/native_find_benchmark.py "${common[@]}" --generate "$tools/million" \
+            --entries 1000000 --workload default --workload all --workload extension \
+            --workload traversal-only --output evidence/million-warm.json
+          status=0
+          python3 scripts/native_find_performance_gate.py --require-qualification-matrix evidence/{warm,cold,million-warm}.json \
+            | tee evidence/performance-gate.txt || status=$?
+          printf '%s\n' "$status" > evidence/performance-gate-status.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-find-monolithic-link-measurements
+          path: evidence/
+          retention-days: 14
+
+  run-on-ubuntu-22:
+    if: inputs.layout == 'static-pie'
+    needs: link-experiment
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        if: inputs.layout == 'static-pie'
+        with:
+          name: native-find-static-pie-candidates
+          path: candidates
+      - name: Exercise the experimental binaries on the Linux release floor
+        shell: bash
+        run: |
+          mkdir -p evidence "$RUNNER_TEMP/native-find-static"
+          uname -a > evidence/runtime-host.txt
+          getconf GNU_LIBC_VERSION >> evidence/runtime-host.txt
+          tar -xzf candidates/native-find-static.tar.gz -C "$RUNNER_TEMP/native-find-static"
+          cd "${GITHUB_WORKSPACE}"
+          bin="$RUNNER_TEMP/native-find-static"
+          {
+            "$bin/kujo" --version
+            "$bin/kujo" find -j1 -t f -e rs . src
+            "$bin/fd" -j1 -t f -e rs . src
+            "$bin/kujo" run --untrusted --allow-fs-read examples/native_find_workspace.kujo
+            "$bin/kujo" run --interpreter --untrusted --allow-fs-read examples/native_find_workspace.kujo
+          } > evidence/runtime-smoke.txt
+          grep -q file_type evidence/runtime-smoke.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-find-static-pie-ubuntu-22
+          path: evidence/
+          retention-days: 14

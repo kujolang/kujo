@@ -1,0 +1,2 @@
+fd.tar.gz: OK
+bfd.tar.gz: OK

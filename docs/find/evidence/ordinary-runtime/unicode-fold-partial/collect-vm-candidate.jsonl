@@ -1,0 +1,7 @@
+{"wall_s":0.012633262,"cpu_user_s":0.003149,"cpu_sys_s":0.009449,"peak_rss_bytes":21262336,"major_page_faults":0,"fs_input_ops":0,"fs_output_ops":840}
+{"wall_s":0.012355317,"cpu_user_s":0.002844,"cpu_sys_s":0.009481,"peak_rss_bytes":21782528,"major_page_faults":0,"fs_input_ops":0,"fs_output_ops":840}
+{"wall_s":0.012623708,"cpu_user_s":0.005246,"cpu_sys_s":0.007344,"peak_rss_bytes":21516288,"major_page_faults":0,"fs_input_ops":0,"fs_output_ops":840}
+{"wall_s":0.012565840,"cpu_user_s":0.003856,"cpu_sys_s":0.008677,"peak_rss_bytes":19783680,"major_page_faults":0,"fs_input_ops":0,"fs_output_ops":840}
+{"wall_s":0.012682898,"cpu_user_s":0.004865,"cpu_sys_s":0.007784,"peak_rss_bytes":21737472,"major_page_faults":0,"fs_input_ops":0,"fs_output_ops":840}
+{"wall_s":0.012614083,"cpu_user_s":0.003870,"cpu_sys_s":0.008708,"peak_rss_bytes":21659648,"major_page_faults":0,"fs_input_ops":0,"fs_output_ops":840}
+{"wall_s":0.012756742,"cpu_user_s":0.003914,"cpu_sys_s":0.008806,"peak_rss_bytes":21180416,"major_page_faults":0,"fs_input_ops":0,"fs_output_ops":840}

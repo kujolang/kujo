@@ -1,0 +1,83 @@
+{
+  "source_commit": "228d6972",
+  "target": "x86_64-apple-darwin",
+  "rust_test_argv": [
+    "cargo",
+    "test",
+    "--locked",
+    "--offline",
+    "--no-default-features",
+    "--features",
+    "runtime-network,find-fd,search-rg",
+    "--test",
+    "find_contracts",
+    "--test",
+    "search_cli_contracts",
+    "--test",
+    "search_native_contracts"
+  ],
+  "rust_contracts": {
+    "find_contracts": {
+      "passed": 8,
+      "failed": 0,
+      "ignored": 0
+    },
+    "search_cli_contracts": {
+      "passed": 17,
+      "failed": 0,
+      "ignored": 0
+    },
+    "search_native_contracts": {
+      "passed": 6,
+      "failed": 0,
+      "ignored": 0
+    }
+  },
+  "isolated_engine_units": 2,
+  "isolated_windows_compile_target": "x86_64-pc-windows-msvc",
+  "fd_differential": {
+    "passed": 188,
+    "upstream": "fd 10.5.2",
+    "upstream_executable_sha256": "3060edfa6cc9e2c240e96b2d766ef8050d9b56e1325a32fe41991614dd5ced20"
+  },
+  "spec_valid": true,
+  "eval": {
+    "passed": 4,
+    "failed": 0,
+    "run_id": "eval-dead1d69-7985-4750-b703-bc7d902502eb"
+  },
+  "shipcheck": {
+    "failed_errors": 0,
+    "gate_passed": 1,
+    "passed": 12,
+    "total_checks": 16,
+    "warnings": 4
+  },
+  "release_fd": {
+    "argv": [
+      "cargo",
+      "build",
+      "--locked",
+      "--offline",
+      "--release",
+      "--no-default-features",
+      "--features",
+      "find-fd",
+      "--bin",
+      "fd"
+    ],
+    "profile": "release",
+    "parity_passed": 94,
+    "benchmark_smoke_cases": 4,
+    "files": {
+      "fd": {
+        "bytes": 3399484,
+        "sha256": "8116ec38fd17cad38fb711d377c8314a47a219f50fb2862675c8cd333da2273c"
+      },
+      "native-find-intel-macos.tar.gz": {
+        "bytes": 24111406,
+        "sha256": "df32728b9bae4b611c8cd1a8fa4c3a2ff2481aa7f9c6a3a3b164db0d25226a1b"
+      }
+    }
+  }
+}

@@ -1,0 +1,107 @@
+{
+  "changed_files": [
+    ".github/workflows/native-find-qualification.yml",
+    "docs/find/evidence/ordinary-runtime/streaming/README.md",
+    "docs/find/evidence/ordinary-runtime/streaming/adapters-analysis.md",
+    "docs/find/evidence/ordinary-runtime/streaming/adapters-history.md",
+    "docs/find/evidence/ordinary-runtime/streaming/adapters-pages.md",
+    "docs/find/evidence/ordinary-runtime/streaming/adapters-ranges.md",
+    "docs/find/evidence/ordinary-runtime/streaming/adapters-scores.md",
+    "docs/find/evidence/ordinary-runtime/streaming/adapters.tar.gz",
+    "docs/find/evidence/ordinary-runtime/streaming/args.log",
+    "docs/find/evidence/ordinary-runtime/streaming/arguments-analysis.md",
+    "docs/find/evidence/ordinary-runtime/streaming/arguments-history.md",
+    "docs/find/evidence/ordinary-runtime/streaming/arguments-pages.md",
+    "docs/find/evidence/ordinary-runtime/streaming/arguments-ranges.md",
+    "docs/find/evidence/ordinary-runtime/streaming/arguments-scores.md",
+    "docs/find/evidence/ordinary-runtime/streaming/arguments.tar.gz",
+    "docs/find/evidence/ordinary-runtime/streaming/earlybatch-analysis.md",
+    "docs/find/evidence/ordinary-runtime/streaming/earlybatch-history.md",
+    "docs/find/evidence/ordinary-runtime/streaming/earlybatch-pages.md",
+    "docs/find/evidence/ordinary-runtime/streaming/earlybatch-ranges.md",
+    "docs/find/evidence/ordinary-runtime/streaming/earlybatch-scores.md",
+    "docs/find/evidence/ordinary-runtime/streaming/earlybatch.tar.gz",
+    "docs/find/evidence/ordinary-runtime/streaming/late.log",
+    "docs/find/evidence/ordinary-runtime/streaming/offsets-analysis.md",
+    "docs/find/evidence/ordinary-runtime/streaming/offsets-differential.log",
+    "docs/find/evidence/ordinary-runtime/streaming/offsets-differential.py",
+    "docs/find/evidence/ordinary-runtime/streaming/offsets-history.md",
+    "docs/find/evidence/ordinary-runtime/streaming/offsets-pages.md",
+    "docs/find/evidence/ordinary-runtime/streaming/offsets-ranges.md",
+    "docs/find/evidence/ordinary-runtime/streaming/offsets-scores.md",
+    "docs/find/evidence/ordinary-runtime/streaming/offsets.tar.gz",
+    "docs/find/evidence/ordinary-runtime/streaming/recurrence.md",
+    "docs/find/evidence/ordinary-runtime/streaming/shipcheck.json",
+    "docs/find/evidence/ordinary-runtime/streaming/staged-analysis.md",
+    "docs/find/evidence/ordinary-runtime/streaming/staged-history.md",
+    "docs/find/evidence/ordinary-runtime/streaming/staged-pages.md",
+    "docs/find/evidence/ordinary-runtime/streaming/staged-ranges.md",
+    "docs/find/evidence/ordinary-runtime/streaming/staged-scores.md",
+    "docs/find/evidence/ordinary-runtime/streaming/staged.tar.gz",
+    "docs/find/verification.md",
+    "src/native_entry.ld",
+    "tests/find_contracts.rs",
+    "vendor/globset-0.4.22/README.kujo.md",
+    "vendor/globset-0.4.22/src/lib.rs",
+    "vendor/ignore-0.4.35/README.kujo.md",
+    "vendor/ignore-0.4.35/src/dir.rs",
+    "vendor/ignore-0.4.35/src/gitignore.rs",
+    "vendor/ignore-0.4.35/src/walk.rs"
+  ],
+  "commands": [],
+  "correlation": {
+    "dispatch_run_id": null,
+    "eval_run_id": null,
+    "relay_run_id": null,
+    "watchdog_run_id": null,
+    "watchdog_trace_id": null
+  },
+  "cost": {
+    "cache_cost": null,
+    "currency": "USD",
+    "input_cost": null,
+    "output_cost": null,
+    "total_cost": null
+  },
+  "created_at": "2026-12-18T11:31:26Z",
+  "end_commit": "89689f9f35d90e3738889adda23ea413a6f92f09",
+  "followups": [],
+  "git_dirty_end": false,
+  "git_dirty_start": false,
+  "id": "2026-12-18-codex-reduce-cold-find-directory-listing-overhead-001",
+  "model": "codex",
+  "notes": [
+    {
+      "at": "2026-12-18T15:38:48Z",
+      "text": "Ordinary Linux trials staged 309/310, early output 293/302, offsets 314/308, adapters 297/297, arguments 309/309 (candidate vs same-host control wins of 336). Kept offsets and argument placement. Previous host 319. Run 50316867747 won 16 cold startup cases against both Blood and the control."
+    }
+  ],
+  "prompt_file": null,
+  "provider": "openai",
+  "repo_path": "/Users/robertdevore/2026/Kujolang/kujo-repos/artifacts/kujo-native-find-runtime-startup-20261214/checkout",
+  "start_commit": "71eefa730e8bd7c2784593aef33f9e3545333e87",
+  "status": "partial",
+  "task_name": "Reduce cold Find directory listing overhead",
+  "tests": [
+    {
+      "at": "2026-12-18T15:38:48Z",
+      "details": null,
+      "name": "Find grep Windows contracts, 192 parity cases per trial, 960 seeded comparisons, replay, ShipCheck",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-18T15:38:48Z",
+      "details": null,
+      "name": "Strict Blood matrix 309/336",
+      "status": "fail"
+    }
+  ],
+  "updated_at": "2026-12-18T11:31:26Z",
+  "usage": {
+    "cache_read_tokens": null,
+    "cache_write_tokens": null,
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "verdict": "24 cold and 3 warm losses remain. No overall gain against paired control."
+}

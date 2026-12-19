@@ -1,0 +1,76 @@
+{
+  "changed_files": [
+    ".github/workflows/native-find-qualification.yml",
+    "CHANGELOG.md",
+    "docs/find/verification.md",
+    "scripts/native_find_benchmark.py",
+    "src/find/cli.rs",
+    "src/find/mod.rs",
+    "tests/find_contracts.rs",
+    "vendor/ignore-0.4.35/src/dir.rs",
+    "vendor/ignore-0.4.35/src/gitignore.rs",
+    "vendor/ignore-0.4.35/src/walk.rs",
+    "docs/ARCHITECTURE.md",
+    "docs/find/evidence/performance/baseline-revision.txt",
+    "docs/find/evidence/performance/cold-filesystem-cache.sh",
+    "docs/find/evidence/performance/eval.txt",
+    "docs/find/evidence/performance/hosted-run.json",
+    "docs/find/evidence/performance/linux-cold.json",
+    "docs/find/evidence/performance/linux-host.txt",
+    "docs/find/evidence/performance/linux-isolated-fd-parity.json",
+    "docs/find/evidence/performance/linux-million-warm.json",
+    "docs/find/evidence/performance/linux-runtime.txt",
+    "docs/find/evidence/performance/linux-warm.json",
+    "docs/find/evidence/performance/macos-contracts.txt",
+    "docs/find/evidence/performance/oracle-checksums.txt",
+    "docs/find/evidence/performance/oracle-versions.txt",
+    "docs/find/evidence/performance/performance-summary.json",
+    "docs/find/evidence/performance/rustc.txt",
+    "docs/find/evidence/performance/shipcheck.json",
+    "docs/find/evidence/performance/windows-host.json",
+    "docs/find/evidence/performance/windows-runtime.txt"
+  ],
+  "commands": [],
+  "correlation": {
+    "dispatch_run_id": null,
+    "eval_run_id": null,
+    "relay_run_id": null,
+    "watchdog_run_id": null,
+    "watchdog_trace_id": null
+  },
+  "cost": {
+    "cache_cost": null,
+    "currency": "USD",
+    "input_cost": null,
+    "output_cost": null,
+    "total_cost": null
+  },
+  "created_at": "2026-12-13T16:33:06Z",
+  "end_commit": "1c47c94e94af772f7ab9bf2fd73702c87290820b",
+  "followups": [],
+  "git_dirty_end": true,
+  "git_dirty_start": true,
+  "id": "2026-12-13-codex-native-find-performance-against-blood-001",
+  "model": "codex",
+  "notes": [
+    {
+      "at": "2026-12-13T17:39:23Z",
+      "text": "GitHub Actions 49138770844 succeeded at 1c47c94e. Linux passed 14 Find and 23 grep contracts, Windows passed 10 Find contracts, and isolated Linux passed 94 fd differential cases. On the same host the previous and candidate builds emitted matching output across the warm, cold, and million-entry suites."
+    }
+  ],
+  "prompt_file": "/private/tmp/native-find-performance/prompt.md",
+  "provider": "openai",
+  "repo_path": ".",
+  "start_commit": "7d1dcf87fa172102f17bacbf3c0c246e00ccaace",
+  "status": "partial",
+  "task_name": "Native Find performance against Blood",
+  "tests": [],
+  "updated_at": "2026-12-13T16:33:06Z",
+  "usage": {
+    "cache_read_tokens": null,
+    "cache_write_tokens": null,
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "verdict": "The 8-worker million-entry listing fell from 345.30 ms to 149.03 ms and Blood bfd took 150.58 ms. Kujo won 3 of 8 million-entry and 1 of 32 smaller warm scenarios against bfd. Blood still led all 32 cold search scenarios."
+}

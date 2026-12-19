@@ -42,3 +42,20 @@ Up to four literal prefixes or suffixes of at most 128 bytes per group
 use direct byte comparisons. Larger groups retain Aho-Corasick. The
 affix test compares overlapping and duplicate globs with individually
 compiled matchers on both sides of the cutoff.
+
+The short wildcard strategy also accepts up to 16 middle tokens starting
+with a positive ASCII class, followed by literals, additional such classes
+and at most one star. A byte mask per fixed position checks the two sides
+without backtracking. Singleton dots and underscores are permitted inside
+classes. Other unsupported classes keep the regex path.
+
+The Linux leaf constructor takes a relative candidate and its known
+final component from the directory record. It preserves the existing
+extension rules and avoids scanning for the last separator again.
+
+Mixed short wildcard groups can index rule positions by the first byte
+of the path and basename. Rules with unconstrained first bytes remain eligible on every
+input. Bucket collisions receive the same full match check as all other
+candidates. Component restriction rebuilds the index after removing rules.
+Mandatory leading ASCII classes contribute every accepted byte to the
+index. An initial star never constrains the candidate's first byte.

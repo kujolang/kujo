@@ -1598,6 +1598,8 @@ pub enum Value {
     Null,
     /// Binary data for files, HTTP downloads, etc.
     Bytes(Arc<Vec<u8>>),
+    /// Owned cursor over a native filesystem discovery stream.
+    FindStream(Arc<Mutex<Option<crate::find::Discovery>>>),
     /// Function: parameters, body, optional captured environment
     Function(Vec<String>, LeakyFunctionBody, Option<Arc<Mutex<Environment>>>),
     /// Async function: parameters, body, optional captured environment
@@ -1870,6 +1872,7 @@ impl std::fmt::Debug for Value {
                     captured.len()
                 )
             }
+            Value::FindStream(_) => write!(f, "FindStream"),
             Value::BytecodeGenerator { state } => {
                 let state_lock = state.lock().unwrap();
                 write!(
@@ -2168,6 +2171,7 @@ impl Value {
                 | Value::Generator { .. }
                 | Value::Iterator { .. }
                 | Value::Promise { .. }
+                | Value::FindStream(_)
                 | Value::TaskHandle { .. }
                 | Value::StructDef { .. } => {}
             }
