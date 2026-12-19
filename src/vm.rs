@@ -4,6 +4,8 @@ use crate::benchmarks::profiler::runtime::{self as measurement, Metric};
 // Virtual Machine for executing Kujo bytecode.
 // Stack-based VM with support for function calls, closures, and all Kujo features.
 
+mod borrowed_fold;
+mod integer_leaf;
 mod string_map;
 use crate::ast::Pattern;
 use crate::bytecode::{BytecodeBindingKind, BytecodeChunk, CaptureSource, Constant, OpCode};
@@ -4603,6 +4605,24 @@ impl VM {
                     // Stack layout: [... arg1, arg2, ..., argN, function]
                     let function = self.stack.pop().ok_or("Stack underflow in Call")?;
 
+                    if !debug_vm && (1..=2).contains(&arg_count) && arg_count <= self.stack.len() {
+                        if let Value::BytecodeFunction { chunk, captured, .. } = &function {
+                            let start = self.stack.len() - arg_count;
+                            if matches!(self.stack[start], Value::Array(_) | Value::Str(_))
+                                && captured.is_empty()
+                                && chunk.call_metadata().has_loop
+                            {
+                                if let Some(acc) =
+                                    borrowed_fold::run(self, chunk, &self.stack[start..])
+                                {
+                                    self.stack.truncate(start);
+                                    self.stack.push(Value::Int(acc));
+                                    continue;
+                                }
+                            }
+                        }
+                    }
+
                     // Ordinary exact-arity calls already have their arguments in
                     // parameter order. Move them straight into the callee frame.
                     // Receiver adaptation, tasks and JIT retries still need an owned buffer.
@@ -4614,6 +4634,24 @@ impl VM {
                                 && !chunk.name.as_deref().is_some_and(|name| name.contains('.')))
                     {
                         let start = self.stack.len() - arg_count;
+                        if !debug_vm
+                            && !measurement::is_enabled()
+                            && !self.task_async_entry
+                            && self.interpreter.task_cancellation.is_none()
+                            && self.remaining_native_depth() > 0
+                        {
+                            if let Value::BytecodeFunction { chunk, captured, .. } = &function {
+                                if captured.is_empty() {
+                                    if let Some(n) =
+                                        integer_leaf::evaluate(chunk, &self.stack[start..])
+                                    {
+                                        self.stack.truncate(start);
+                                        self.stack.push(Value::Int(n));
+                                        continue;
+                                    }
+                                }
+                            }
+                        }
                         if let Err(error) = self.enter_bytecode_frame(
                             function,
                             Vec::new(),
