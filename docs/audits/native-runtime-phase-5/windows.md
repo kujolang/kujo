@@ -25,3 +25,10 @@ when the filesystem cannot provide the required semantics. It never
 deletes a destination to work around a sharing error. The new FFI is
 confined to the Windows file module. Inventory totals change from 275 to
 279. Ordinary confined writes retain their distinct replacement policy.
+
+The [integrated Windows job](https://github.com/kujolang/kujo/actions/runs/50507527180/job/155844296182)
+passed 1,455 library tests with nine existing ignores, including all eight
+original names and the new synchronized ACL stress test. The two parity
+steps reported 1,585 aggregate passes including overlapping cases. Other
+targets passed their Unix streaming and permission assertions. No new
+ignore, platform-wide exclusion or blanket status-code allowance was used.
