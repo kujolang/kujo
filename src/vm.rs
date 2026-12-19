@@ -2649,6 +2649,21 @@ impl VM {
         }
     }
 
+    #[cfg(feature = "runtime-jit")]
+    // SAFETY:
+    // - Preconditions: vm is live and aligned with exclusive access to the
+    //   interpreter environment. The input borrows a separate native root.
+    // - Postconditions: only a successful builtin call flushes publication.
+    pub(crate) unsafe fn jit_sequence_len(vm: *mut Self, value: &Value) -> Option<i64> {
+        let len = Self::sequence_len(value)?;
+        // SAFETY:
+        // - Preconditions: the caller grants exclusive access to the environment.
+        // - Postconditions: no other VM field is borrowed and no reference escapes.
+        let env = unsafe { &mut *std::ptr::addr_of_mut!((*vm).interpreter.env) };
+        env.flush_indexed_publication();
+        Some(len)
+    }
+
     fn execute_named_load(&mut self) -> Result<(), String> {
         let instruction = &self.chunk.instructions[self.ip];
         self.ip += 1;
