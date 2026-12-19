@@ -1,0 +1,125 @@
+# Evaluate downloaded, independently recomputed summaries. Fail closed on missing hosts.
+func median(series) {
+    let values := sort(series)
+    let n := len(values)
+    assert(n > 0,"No observations")
+    return (to_float(values[(n-1)/2])+to_float(values[n/2]))/2.0
+}
+
+func peak_gate(automatic,vm) {
+    assert(automatic>0 && vm>0,"Missing process peak")
+    return automatic * 100.0 < vm * 115.0
+}
+
+func launches(doc) {
+    mut metrics := {}
+    assert_equal(len(doc.samples),320)
+    for name in ["check","default","vm","version"] {
+        mut series := [[],[]]
+        for row in doc.samples {
+            if row["case"]==name {
+                let slot := row.slot
+                assert(slot==0 || slot==1,"Invalid executable")
+                assert_equal(len(series[slot]),row.round)
+                assert(row.ns>0,"Missing launch")
+                series[slot] = push(series[slot],row.ns)
+            }
+        }
+        assert_equal(len(series[0]),40)
+        assert_equal(len(series[1]),40)
+        let before := median(series[0])
+        let after := median(series[1])
+        mut ratios := []
+        mut slower := 0
+        mut i := 0
+        while i<40 {
+            let ratio := to_float(series[1][i])/series[0][i]
+            if ratio>1.05 { slower+=1 }
+            ratios = push(ratios,ratio)
+            i+=1
+        }
+        metrics[name] = {"baseline_ns":before,"candidate_ns":after,"paired_ratio":median(ratios),"slower_over_five_percent":slower}
+    }
+    return metrics
+}
+
+func records(doc) {
+    assert_equal(doc.iterations,12000)
+    assert_equal(len(doc.samples),88)
+    mut series := {}
+    for name in ["parse_ns","absent_ns","present_ns"] {
+        mut warm := [[],[]]
+        mut cold := [[],[]]
+        mut i := 0
+        for row in doc.samples {
+            let slot := row.slot
+            let r := i/8
+            assert_equal(row.round,r)
+            assert_equal(slot,(r+i/4)%2)
+            assert_equal(row.sample.pass,i%4)
+            assert_equal(row.sample.checksum,[2472000,240000,96000])
+            let ns := row.sample[name]
+            assert(ns>0,"Missing record time")
+            if i%4==0 { cold[slot]=push(cold[slot],ns) }
+            if i%4==3 {
+                warm[slot]=push(warm[slot],median([ns,doc.samples[i-1].sample[name],doc.samples[i-2].sample[name]]))
+            }
+            i+=1
+        }
+        series[name]={"base_ns":median(warm[0]),"candidate_ns":median(warm[1]),"first_ns":[median(cold[0]),median(cold[1])]}
+    }
+    return series
+}
+
+func evaluate(dir,platform,revision) {
+    let data := parse_json(read_file(dir+"/results.json"))
+    let launch := parse_json(read_file(dir+"/launch.json"))
+    let record := parse_json(read_file(dir+"/records.json"))
+    let growth := parse_json(read_file(dir+"/growth.json"))
+    let diff := parse_json(read_file(dir+"/differential.json"))
+    let meta := data.metadata
+    assert_equal(data.config.os+"-"+data.config.arch,platform)
+    assert_equal(data.config.processes,11)
+    assert_equal(data.config.profile,"extended")
+    assert_equal(data.config.build,"cargo build --locked --release --features native-default --bin kujo (thin LTO, CGU 1, strip symbols)")
+    assert_equal(meta.base_revision,"ae7a8c4d01c6b7ac08346f6ca154797c4f53cb96")
+    assert_equal(meta.candidate_revision,revision)
+    assert_equal(meta.harness,revision)
+    assert_equal(meta.dirty,false)
+    assert_equal(launch.sha256,[meta.sha256.base,meta.sha256.candidate])
+    assert_equal(record.sha256,[meta.sha256.base,meta.sha256.candidate,sha256_file("benchmarks/cross-language/native-runtime/phase6/records.kujo")])
+    assert_equal([growth.baseline,growth.candidate,growth.timer],[meta.sha256.base,meta.sha256.candidate,meta.sha256.timer])
+    assert_equal(len(growth.runs),12)
+    assert_equal([diff.executable,diff.modes,diff.verified],[meta.sha256.candidate,6,true])
+    mut misses := []
+    mut costs := {}
+    for key in ["arithmetic","calls","short","fib","lucas","tree","fixed8","strided7","dynamic","invoice"] {
+        let result := data.results[key]
+        let m := result.metrics
+        let vm := m.final_vm.peak_bytes.median
+        let auto := m.final_default.peak_bytes.median
+        if !peak_gate(auto,vm) { misses=push(misses,key) }
+        costs[key]={"vm_bytes":vm,"auto_bytes":auto,"peak_percent":(auto/vm-1.0)*100.0,
+            "base_ns":m.base_default.warm_ns.median,"candidate_ns":m.final_default.warm_ns.median,
+            "clang_ns":m.clang.warm_ns.median,"over_c":result.comparisons["default"].warm_over_clang,
+            "signal":result.comparisons["default"].warm.signal}
+    }
+    return {"memory_misses":misses,"costs":costs,"launch":launches(launch),"records":records(record),"growth":growth.median_bytes}
+}
+
+let opts := args()
+if len(opts)==1 && opts[0]=="test" {
+    assert(peak_gate(11499,10000) && !peak_gate(11500,10000) && !peak_gate(11501,10000),"Strict peak gate")
+    print("Peak boundary checks passed")
+} else {
+    assert_equal(len(opts),2)
+    assert_equal(len(opts[1]),40)
+    mut results := {}
+    mut passed := true
+    for host in ["linux-x86_64","linux-aarch64","macos-x86_64","macos-aarch64","windows-x86_64"] {
+        let row := evaluate(opts[0]+"/"+host,host,opts[1])
+        results[host]=row
+        if len(row.memory_misses)>0 { passed=false }
+    }
+    print(to_json({"revision":opts[1],"memory_pass":passed,"platforms":results}))
+}
