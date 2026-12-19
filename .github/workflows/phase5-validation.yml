@@ -2,7 +2,7 @@ name: phase5-validation
 on:
   push:
     branches: [codex/native-performance-phase-5]
-    paths: ['.github/workflows/phase5-validation.yml']
+    paths: ['.github/workflows/phase5-validation.yml', 'tests/phase5_*.rs']
   workflow_dispatch:
 permissions:
   contents: read
