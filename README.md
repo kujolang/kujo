@@ -16,6 +16,8 @@ for eligibility, verification and benchmark limits.
 The [Phase III trial](docs/audits/native-runtime-phase-3.md) enables automatic
 tiering for ordinary trusted runs in builds made with `--features native-default`.
 Use `kujo run --vm` to disable Cranelift in these development builds.
+[Phase IV](docs/audits/native-runtime-phase-4.md) measures first-use costs,
+peak memory and the remaining platform gates.
 
 ## Install
 

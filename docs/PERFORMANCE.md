@@ -6,6 +6,10 @@ repeatable commands in this repository.
 
 ## Runtime Posture
 
+[Phase IV](audits/native-runtime-phase-4.md) compares matched trial builds
+with explicit VM, JIT and Clang, including cumulative first-use cost,
+peak RSS, per-workload regressions and platform status.
+
 For development builds, see [Phase III](audits/native-runtime-phase-3.md)
 for the automatic tiering trial, explicit VM control and paired comparisons.
 

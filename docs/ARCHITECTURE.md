@@ -280,3 +280,9 @@ borrowed rows before selecting a JIT tier. Both paths retain generic retry.
 streaming scalar records and literal propagation across inlined arguments.
 The VM can predict a large counted loop from its bound at call entry.
 This hint changes compilation timing only.
+
+[Phase IV](audits/native-runtime-phase-4.md) allows the automatic tier to
+emit only a closed worker. It rechecks argument types, dependencies and
+logical depth on entry. Only a successful scalar result becomes visible.
+The VM retains the original arguments on a miss. Admission limits bound
+new compilation work without invalidating code still referenced by callers.

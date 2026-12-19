@@ -236,3 +236,9 @@ nested calls, rebinding and generic diagnostic retry. See the
 The [Phase III trial](audits/native-runtime-phase-3.md) checks explicit
 `--vm`, automatic entry, opt-out, restricted mode and interpreter agreement
 for typed updates, split projections and streaming JSON fallback.
+
+[Phase IV](audits/native-runtime-phase-4.md) adds guarded integer worker
+retry and checked reductions. See `tests/phase4_tiering.rs` for VM error
+parity, `tests/phase4_arrays.rs` for private counter state and
+`tests/phase4_text.rs` for shadowed predicates, escaped values and split
+semantics. Successful rollout tests alone do not certify a platform release.

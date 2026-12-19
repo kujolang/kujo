@@ -19,6 +19,8 @@ post-release validation.
 
 The [Phase III trial](docs/audits/native-runtime-phase-3.md) keeps automatic
 native execution gated on platform parity and first-use cost evidence.
+[Phase IV](docs/audits/native-runtime-phase-4.md) keeps that gate in place
+while Windows library checks and per-platform cost validation remain open.
 Published artifacts remain unchanged.
 
 - `kujo run` uses the bytecode VM by default. The interpreter remains a fallback

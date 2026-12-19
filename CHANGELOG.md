@@ -6,6 +6,10 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Reduce automatic compilation work for closed integer loops, limit new
+  compilation attempts and specialize checked counter, text and JSON folds.
+  The experimental build feature remains opt-in.
+
 - Add an experimental `native-default` build feature and explicit `run --vm`.
   Predict large counted loops at first entry, propagate literal arguments in
   private JIT variants and specialize grouped, text and flat JSON reductions.

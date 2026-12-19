@@ -133,3 +133,9 @@ See the [Phase II record](audits/native-runtime-phase-2.md).
 Unflagged measurement runs retain VM counters in the native-default trial.
 Request `--auto-jit` explicitly for tier counters. Use separate uninstrumented
 timings and DEBUG_JIT traces for private reductions and guarded entries.
+
+In the [Phase IV trial](audits/native-runtime-phase-4.md), instrumented
+execution keeps the generic path. To inspect uninstrumented selection,
+run separately with `DEBUG_JIT=1` and look for closed worker compilation,
+emitted bytes and automatic admission counts on stderr. Bytecode charges
+and generated instruction bytes do not measure heap usage or peak RSS.
