@@ -5054,15 +5054,18 @@ impl Interpreter {
                 match expr {
                     // built-in print
                     Expr::Tag(name, args) if name == "print" => {
-                        let mut output_parts = Vec::new();
-                        for arg in args {
-                            let v = self.eval_expr(arg);
-                            if self.set_return_if_error(&v) {
+                        let mut output = String::new();
+                        for (index, arg) in args.iter().enumerate() {
+                            let value = self.eval_expr(arg);
+                            if self.set_return_if_error(&value) {
                                 return;
                             }
-                            output_parts.push(Interpreter::stringify_value(&v));
+                            if index != 0 {
+                                output.push(' ');
+                            }
+                            Self::append_value_text(&mut output, &value);
                         }
-                        self.write_output(&output_parts.join(" "));
+                        self.write_output(&output);
                     }
 
                     // built-in throw
@@ -5246,7 +5249,7 @@ impl Interpreter {
                             if Self::is_error_value(&val) {
                                 return val;
                             }
-                            result.push_str(&Self::stringify_value(&val));
+                            Self::append_value_text(&mut result, &val);
                         }
                     }
                 }
@@ -7717,133 +7720,151 @@ impl Interpreter {
 
     /// Converts a runtime value to a string for display
     fn stringify_value(value: &Value) -> String {
+        let mut text = String::new();
+        Self::append_value_text(&mut text, value);
+        text
+    }
+
+    fn append_value_text(text: &mut String, value: &Value) {
+        Self::write_value_text(text, value).expect("writing to a String cannot fail");
+    }
+
+    fn write_value_text(text: &mut String, value: &Value) -> std::fmt::Result {
+        use std::fmt::Write as _;
+
         match value {
-            Value::Str(s) => s.as_ref().clone(),
-            Value::Secret(_) => "***".to_string(),
-            Value::Int(n) => n.to_string(),
-            Value::Float(n) => n.to_string(),
-            Value::Bool(b) => b.to_string(),
-            Value::Null => "null".to_string(),
+            Value::Str(s) => text.push_str(s),
+            Value::Secret(_) => text.push_str("***"),
+            Value::Int(n) => text.push_str(itoa::Buffer::new().format(*n)),
+            Value::Float(n) => write!(text, "{n}")?,
+            Value::Bool(b) => text.push_str(if *b { "true" } else { "false" }),
+            Value::Null => text.push_str("null"),
             Value::Tagged { tag, fields } => {
-                if fields.is_empty() {
-                    tag.clone()
-                } else {
-                    let args: Vec<String> =
-                        fields.values().map(Interpreter::stringify_value).collect();
-                    format!("{}({})", tag, args.join(","))
+                text.push_str(tag);
+                if !fields.is_empty() {
+                    text.push('(');
+                    Self::write_value_list(text, fields.values(), ",")?;
+                    text.push(')');
                 }
             }
             Value::Struct { name, fields } => {
-                let mut keys: Vec<&String> = fields.keys().collect();
-                keys.sort();
-                let field_strs: Vec<String> = keys
-                    .iter()
-                    .map(|k| {
-                        format!("{}: {}", k, Interpreter::stringify_value(fields.get(*k).unwrap()))
-                    })
-                    .collect();
-                format!("{} {{ {} }}", name, field_strs.join(", "))
+                write!(text, "{name} {{ ")?;
+                let mut entries: Vec<_> = fields.iter().collect();
+                entries.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
+                Self::write_value_fields(text, entries, false)?;
+                text.push_str(" }");
             }
             Value::Array(elements) => {
-                let elem_strs: Vec<String> =
-                    elements.iter().map(Interpreter::stringify_value).collect();
-                format!("[{}]", elem_strs.join(", "))
+                text.push('[');
+                Self::write_value_list(text, elements.iter(), ", ")?;
+                text.push(']');
             }
             Value::Dict(map) => {
-                let mut keys: Vec<&Arc<str>> = map.keys().collect();
-                keys.sort_by(|a, b| a.as_ref().cmp(b.as_ref()));
-                let pair_strs: Vec<String> = keys
-                    .iter()
-                    .map(|k| {
-                        format!(
-                            "\"{}\": {}",
-                            k,
-                            Interpreter::stringify_value(map.get(k.as_ref()).unwrap())
-                        )
-                    })
-                    .collect();
-                format!("{{{}}}", pair_strs.join(", "))
+                text.push('{');
+                let mut entries: Vec<_> = map.iter().collect();
+                entries.sort_unstable_by(|(left, _), (right, _)| left.cmp(right));
+                Self::write_value_fields(text, entries, true)?;
+                text.push('}');
             }
             Value::FixedDict { keys, values } => {
-                let mut pairs: Vec<(&Arc<str>, &Value)> = keys.iter().zip(values.iter()).collect();
-                pairs.sort_by(|(a, _), (b, _)| a.as_ref().cmp(b.as_ref()));
-                let pair_strs: Vec<String> = pairs
-                    .iter()
-                    .map(|(k, v)| format!("\"{}\": {}", k, Interpreter::stringify_value(v)))
-                    .collect();
-                format!("{{{}}}", pair_strs.join(", "))
+                text.push('{');
+                let mut entries: Vec<_> = keys.iter().zip(values.iter()).collect();
+                entries.sort_by(|(left, _), (right, _)| left.cmp(right));
+                Self::write_value_fields(text, entries, true)?;
+                text.push('}');
             }
             Value::IntDict(dict) => {
-                let mut keys: Vec<i64> = dict.keys().copied().collect();
-                keys.sort();
-                let pair_strs: Vec<String> = keys
-                    .iter()
-                    .map(|k| {
-                        format!("\"{}\": {}", k, Interpreter::stringify_value(dict.get(k).unwrap()))
-                    })
-                    .collect();
-                format!("{{{}}}", pair_strs.join(", "))
+                text.push('{');
+                let mut entries: Vec<_> = dict.iter().collect();
+                entries.sort_unstable_by_key(|(key, _)| **key);
+                Self::write_value_fields(text, entries, true)?;
+                text.push('}');
             }
             Value::DenseIntDict(values) => {
-                let pair_strs: Vec<String> = values
-                    .iter()
-                    .enumerate()
-                    .map(|(index, value)| {
-                        format!("\"{}\": {}", index, Interpreter::stringify_value(value))
-                    })
-                    .collect();
-                format!("{{{}}}", pair_strs.join(", "))
+                text.push('{');
+                Self::write_value_fields(text, values.iter().enumerate(), true)?;
+                text.push('}');
             }
             Value::DenseIntDictInt(values) => {
-                let pair_strs: Vec<String> = values
-                    .iter()
-                    .enumerate()
-                    .map(|(index, value)| match value {
-                        Some(value) => format!("\"{}\": {}", index, value),
-                        None => format!("\"{}\": null", index),
-                    })
-                    .collect();
-                format!("{{{}}}", pair_strs.join(", "))
+                text.push('{');
+                let entries = values.iter().map(|value| value.map_or(Value::Null, Value::Int));
+                Self::write_value_fields(text, entries.enumerate(), true)?;
+                text.push('}');
             }
             Value::DenseIntDictIntFull(values) => {
-                let pair_strs: Vec<String> = values
-                    .iter()
-                    .enumerate()
-                    .map(|(index, value)| format!("\"{}\": {}", index, value))
-                    .collect();
-                format!("{{{}}}", pair_strs.join(", "))
+                text.push('{');
+                let entries = values.iter().copied().map(Value::Int);
+                Self::write_value_fields(text, entries.enumerate(), true)?;
+                text.push('}');
             }
-            Value::Return(inner) => Interpreter::stringify_value(inner),
-            Value::Error(msg) => format!("Error: {}", msg),
-            Value::ErrorObject { message, .. } => format!("Error: {}", message),
-            Value::NativeFunction(name) => format!("<native function: {}>", name),
+            Value::Return(inner) => Self::write_value_text(text, inner)?,
+            Value::Error(message) | Value::ErrorObject { message, .. } => {
+                write!(text, "Error: {message}")?;
+            }
+            Value::NativeFunction(name) => write!(text, "<native function: {name}>")?,
             Value::Result { is_ok, value } => {
-                if *is_ok {
-                    format!("Ok({})", Interpreter::stringify_value(value))
-                } else {
-                    format!("Err({})", Interpreter::stringify_value(value))
-                }
+                text.push_str(if *is_ok { "Ok(" } else { "Err(" });
+                Self::write_value_text(text, value)?;
+                text.push(')');
             }
             Value::Option { is_some, value } => {
                 if *is_some {
-                    format!("Some({})", Interpreter::stringify_value(value))
+                    text.push_str("Some(");
+                    Self::write_value_text(text, value)?;
+                    text.push(')');
                 } else {
-                    "None".to_string()
+                    text.push_str("None");
                 }
             }
             Value::GeneratorDef(params, ..) => {
-                format!("<generator function with {} params>", params.len())
+                write!(text, "<generator function with {} params>", params.len())?;
             }
             Value::Generator { params, state } => {
                 if state.lock().unwrap_or_else(|p| p.into_inner()).exhausted {
-                    format!("<exhausted generator ({} params)>", params.len())
+                    write!(text, "<exhausted generator ({} params)>", params.len())?;
                 } else {
-                    format!("<generator ({} params)>", params.len())
+                    write!(text, "<generator ({} params)>", params.len())?;
                 }
             }
-            Value::Iterator { .. } => "<iterator>".to_string(),
-            _ => "<unknown>".into(),
+            Value::Iterator { .. } => text.push_str("<iterator>"),
+            _ => text.push_str("<unknown>"),
         }
+        Ok(())
+    }
+
+    fn write_value_list<'a>(
+        text: &mut String,
+        values: impl IntoIterator<Item = &'a Value>,
+        separator: &str,
+    ) -> std::fmt::Result {
+        for (index, value) in values.into_iter().enumerate() {
+            if index != 0 {
+                text.push_str(separator);
+            }
+            Self::write_value_text(text, value)?;
+        }
+        Ok(())
+    }
+
+    fn write_value_fields<K: std::fmt::Display, V: std::borrow::Borrow<Value>>(
+        text: &mut String,
+        entries: impl IntoIterator<Item = (K, V)>,
+        quote_keys: bool,
+    ) -> std::fmt::Result {
+        use std::fmt::Write as _;
+
+        for (index, (key, value)) in entries.into_iter().enumerate() {
+            if index != 0 {
+                text.push_str(", ");
+            }
+            if quote_keys {
+                write!(text, "\"{key}\": ")?;
+            } else {
+                write!(text, "{key}: ")?;
+            }
+            Self::write_value_text(text, value.borrow())?;
+        }
+        Ok(())
     }
 
     /// Cleanup method to rollback any active transactions before interpreter is dropped

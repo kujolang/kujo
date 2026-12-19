@@ -110,17 +110,11 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
             }
         }
 
-        "to_string" => {
-            if arg_values.len() != 1 {
-                return Some(Value::Error("to_string() requires one argument".to_string()));
-            }
-
-            if let Some(val) = arg_values.first() {
-                Value::Str(Arc::new(Interpreter::stringify_value(val)))
-            } else {
-                Value::Error("to_string() requires one argument".to_string())
-            }
-        }
+        "to_string" => match arg_values {
+            [Value::Str(text)] => Value::Str(Arc::clone(text)),
+            [value] => Value::Str(Arc::new(Interpreter::stringify_value(value))),
+            _ => Value::Error("to_string() requires one argument".to_string()),
+        },
 
         "secret" => {
             if arg_values.len() != 1 {
