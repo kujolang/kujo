@@ -46,6 +46,7 @@ pub mod database {
         }
     }
 }
+mod file_handle;
 mod file_stream;
 pub mod filesystem;
 #[cfg(feature = "runtime-network")]
@@ -271,6 +272,9 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
         return result;
     }
     // Try each category in order
+    if let Some(result) = file_handle::handle(canonical_name, arg_values) {
+        return result;
+    }
     if let Some(result) = io::handle(interp, canonical_name, arg_values) {
         return result;
     }
@@ -552,6 +556,14 @@ mod tests {
             "io_append_bytes",
             "io_read_at",
             "io_write_at",
+            "io_open_read",
+            "io_open_update",
+            "io_handle_close",
+            "io_handle_sync",
+            "io_handle_matches",
+            "io_range_lock",
+            "io_handle_read_at",
+            "io_handle_write_at",
             "io_write_at_synced",
             "io_seek_read",
             "io_file_metadata",

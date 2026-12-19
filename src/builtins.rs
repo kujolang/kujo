@@ -2742,6 +2742,7 @@ pub fn format_debug_value(value: &Value) -> String {
                 certificate_sha256, min_protocol
             )
         }
+        Value::FileHandle(_) => "FileHandle".to_string(),
         Value::PrivateSpool { destination, .. } => {
             format!("PrivateSpool(destination: {})", destination)
         }

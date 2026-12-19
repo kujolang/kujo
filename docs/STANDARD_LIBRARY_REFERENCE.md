@@ -419,6 +419,14 @@ flags (`--allow-fs-read`, `--allow-fs-write`, and/or `--allow-fs-delete`).
 | `io_read_at` | preview | `chunk := io_read_at("in.bin", 0, 16)` |
 | `io_write_at` | preview | `io_write_at("out.bin", 0, blob)` |
 | `io_write_at_synced` | preview | `io_write_at_synced("out.bin", blob, 0)` |
+| `io_open_read` | preview | `io_open_read(path)` |
+| `io_open_update` | preview | `io_open_update(path)` |
+| `io_handle_close` | preview | `io_handle_close(handle)` |
+| `io_handle_sync` | preview | `io_handle_sync(handle)` |
+| `io_handle_matches` | preview | `io_handle_matches(handle, path)` |
+| `io_range_lock` | preview | `io_range_lock(handle, start, count, mode)` |
+| `io_handle_read_at` | preview | `io_handle_read_at(handle, offset, count)` |
+| `io_handle_write_at` | preview | `io_handle_write_at(handle, bytes, offset)` |
 | `io_seek_read` | preview | `chunk := io_seek_read("in.bin", 128, 32)` |
 | `io_file_metadata` | preview | `meta := io_file_metadata("in.bin")` |
 | `io_set_permissions` | preview | `io_set_permissions("secret.txt", 384)` |

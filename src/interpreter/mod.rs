@@ -880,6 +880,14 @@ impl Interpreter {
             "io_append_bytes",
             "io_read_at",
             "io_write_at",
+            "io_open_read",
+            "io_open_update",
+            "io_handle_close",
+            "io_handle_sync",
+            "io_handle_matches",
+            "io_range_lock",
+            "io_handle_read_at",
+            "io_handle_write_at",
             "io_write_at_synced",
             "io_seek_read",
             "io_file_metadata",
@@ -1547,6 +1555,18 @@ impl Interpreter {
             "io_append_bytes".to_string(),
             Value::NativeFunction("io_append_bytes".to_string()),
         );
+        for name in [
+            "io_open_read",
+            "io_open_update",
+            "io_handle_close",
+            "io_handle_sync",
+            "io_handle_matches",
+            "io_range_lock",
+            "io_handle_read_at",
+            "io_handle_write_at",
+        ] {
+            self.env.define(name.to_string(), Value::NativeFunction(name.to_string()));
+        }
         self.env.define("io_read_at".to_string(), Value::NativeFunction("io_read_at".to_string()));
         self.env
             .define("io_write_at".to_string(), Value::NativeFunction("io_write_at".to_string()));
@@ -5008,6 +5028,30 @@ impl Interpreter {
             "io_set_permissions" => CallableArity::exact(
                 "io_set_permissions",
                 vec!["path".to_string(), "mode".to_string()],
+            ),
+            "io_open_read" => CallableArity::exact(name, vec!["path".to_string()]),
+            "io_open_update" => CallableArity::exact(name, vec!["path".to_string()]),
+            "io_handle_close" => CallableArity::exact(name, vec!["handle".to_string()]),
+            "io_handle_sync" => CallableArity::exact(name, vec!["handle".to_string()]),
+            "io_handle_matches" => {
+                CallableArity::exact(name, vec!["handle".to_string(), "path".to_string()])
+            }
+            "io_range_lock" => CallableArity::exact(
+                name,
+                vec![
+                    "handle".to_string(),
+                    "start".to_string(),
+                    "count".to_string(),
+                    "mode".to_string(),
+                ],
+            ),
+            "io_handle_read_at" => CallableArity::exact(
+                name,
+                vec!["handle".to_string(), "offset".to_string(), "count".to_string()],
+            ),
+            "io_handle_write_at" => CallableArity::exact(
+                name,
+                vec!["handle".to_string(), "bytes".to_string(), "offset".to_string()],
             ),
             "io_write_at_synced" => CallableArity::exact(
                 "io_write_at_synced",

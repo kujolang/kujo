@@ -2900,6 +2900,61 @@ impl TypeChecker {
         );
 
         self.functions.insert(
+            "io_open_read".to_string(),
+            FunctionSignature {
+                param_types: vec![Some(TypeAnnotation::String)],
+                return_type: None,
+            },
+        );
+        self.functions.insert(
+            "io_open_update".to_string(),
+            FunctionSignature {
+                param_types: vec![Some(TypeAnnotation::String)],
+                return_type: None,
+            },
+        );
+        self.functions.insert(
+            "io_handle_close".to_string(),
+            FunctionSignature { param_types: vec![None], return_type: Some(TypeAnnotation::Bool) },
+        );
+        self.functions.insert(
+            "io_handle_sync".to_string(),
+            FunctionSignature { param_types: vec![None], return_type: Some(TypeAnnotation::Bool) },
+        );
+        self.functions.insert(
+            "io_handle_matches".to_string(),
+            FunctionSignature {
+                param_types: vec![None, Some(TypeAnnotation::String)],
+                return_type: Some(TypeAnnotation::Bool),
+            },
+        );
+        self.functions.insert(
+            "io_range_lock".to_string(),
+            FunctionSignature {
+                param_types: vec![
+                    None,
+                    Some(TypeAnnotation::Int),
+                    Some(TypeAnnotation::Int),
+                    Some(TypeAnnotation::String),
+                ],
+                return_type: Some(TypeAnnotation::Bool),
+            },
+        );
+        self.functions.insert(
+            "io_handle_read_at".to_string(),
+            FunctionSignature {
+                param_types: vec![None, Some(TypeAnnotation::Int), Some(TypeAnnotation::Int)],
+                return_type: None,
+            },
+        );
+        self.functions.insert(
+            "io_handle_write_at".to_string(),
+            FunctionSignature {
+                param_types: vec![None, None, Some(TypeAnnotation::Int)],
+                return_type: Some(TypeAnnotation::Bool),
+            },
+        );
+        self.functions.insert(
             "io_write_at_synced".to_string(),
             FunctionSignature {
                 param_types: vec![Some(TypeAnnotation::String), None, Some(TypeAnnotation::Int)],

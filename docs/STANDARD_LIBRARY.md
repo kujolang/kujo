@@ -318,6 +318,14 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `io_read_at` | `io_read_at(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-read` | `result := io_read_at(...)` |
 | `io_write_at` | `io_write_at(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-write` | `result := io_write_at(...)` |
 | `io_write_at_synced` | `io_write_at_synced(path, bytes, offset)` | exact 3 | bool | Writes to an existing file at a nonnegative offset and calls sync_all on that handle. Failure may follow partial or complete writes. Does not sync the directory. | `filesystem-write` | `io_write_at_synced("frames.raw", bytes([1,2]), 8)` |
+| `io_open_read` | `io_open_read(path)` | exact 1 | filehandle | See retained files below. | `filesystem-read` | `io_open_read(path)` |
+| `io_open_update` | `io_open_update(path)` | exact 1 | filehandle | See retained files below. | `filesystem-read + filesystem-write` | `io_open_update(path)` |
+| `io_handle_close` | `io_handle_close(handle)` | exact 1 | bool | See retained files below. | `filesystem-read` | `io_handle_close(handle)` |
+| `io_handle_sync` | `io_handle_sync(handle)` | exact 1 | bool | See retained files below. | `filesystem-write` | `io_handle_sync(handle)` |
+| `io_handle_matches` | `io_handle_matches(handle, path)` | exact 2 | bool | See retained files below. | `filesystem-read` | `io_handle_matches(handle, path)` |
+| `io_range_lock` | `io_range_lock(handle, start, count, mode)` | exact 4 | bool | See retained files below. | `filesystem-write` | `io_range_lock(handle, start, count, mode)` |
+| `io_handle_read_at` | `io_handle_read_at(handle, offset, count)` | exact 3 | bytes | See retained files below. | `filesystem-read` | `io_handle_read_at(handle, offset, count)` |
+| `io_handle_write_at` | `io_handle_write_at(handle, bytes, offset)` | exact 3 | bool | See retained files below. | `filesystem-write` | `io_handle_write_at(handle, bytes, offset)` |
 | `io_seek_read` | `io_seek_read(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-read` | `result := io_seek_read(...)` |
 | `io_file_metadata` | `io_file_metadata(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-read` | `result := io_file_metadata(...)` |
 | `io_set_permissions` | `io_set_permissions(path, mode)` | exact 2 | dictionary | Fails closed off Unix; rejects special bits; returns the requested and handle-verified actual POSIX mode. | `filesystem-write` | `receipt := io_set_permissions("private.pem", 384)` |
@@ -914,3 +922,25 @@ from validating the inserted value, and dequeue is amortized constant time with
 occasional cached linear reversal. `queue_to_array` remains linear. These costs
 exclude cloning an individual compound element when returning it. See
 [collection profiling](COLLECTION_PROFILING.md) for measured cases and limits.
+
+## Retained files
+
+On macOS and Linux, `io_open_read(path)` and `io_open_update(path)` retain an
+existing regular file without following a final symlink. Clones share a handle.
+`io_handle_close(handle)` invalidates every alias and returns false on repeat.
+Final release also closes the file. `io_handle_matches(handle, path)` checks
+device and inode at that instant. It cannot prevent a later rename.
+
+`io_handle_read_at(handle, offset, count)` returns up to count bytes, stopping
+at EOF. `io_handle_write_at(handle, bytes, offset)` writes the complete buffer
+or reports an error, possibly after partial writes. Both cap transfers at 8 MiB.
+`io_handle_sync(handle)` calls sync_all. Directory sync remains separate.
+
+`io_range_lock(handle, start, count, mode)` takes nonnegative absolute offsets,
+positive byte counts and "shared", "exclusive" or "unlock". Locks belong to
+the open file description. Acquisition is nonblocking and returns false on
+contention. Other failures, including unavailable kernel support, raise an
+error. There is no process-lock fallback. Exclusive locks require a writable
+descriptor. All lock operations require filesystem-write permission, including
+shared locks. The capability is independent of the file's own permissions.
+On other platforms these operations report unsupported.

@@ -1,0 +1,135 @@
+//! Retained regular files. Clones share close state and open-description locks.
+use crate::interpreter::Value;
+
+pub fn handle(name: &str, args: &[Value]) -> Option<Value> {
+    match name {
+        "io_open_read" | "io_open_update" | "io_handle_read_at" | "io_handle_write_at"
+        | "io_handle_sync" | "io_handle_matches" | "io_range_lock" | "io_handle_close" => {}
+        _ => return None,
+    }
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    return Some(
+        unix::dispatch(name, args).unwrap_or_else(|e| Value::Error(format!("{name}: {e}"))),
+    );
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        let _ = args;
+        Some(Value::Error(format!("{name}: retained file handles unavailable on this platform")))
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+mod unix {
+    use super::Value;
+    use std::fs::{self, File, OpenOptions};
+    use std::io::{self, ErrorKind};
+    use std::os::fd::AsRawFd;
+    use std::os::unix::fs::{FileExt, MetadataExt, OpenOptionsExt};
+    use std::sync::{Arc, Mutex};
+
+    const MAX_TRANSFER: i64 = 8 * 1024 * 1024;
+
+    fn try_lock(file: &File, start: i64, count: i64, mode: &str) -> io::Result<Value> {
+        if start < 0 || count <= 0 || start.checked_add(count - 1).is_none() {
+            return Err(io::Error::other("invalid byte range"));
+        }
+        let kind = match mode {
+            "shared" => libc::F_RDLCK,
+            "exclusive" => libc::F_WRLCK,
+            "unlock" => libc::F_UNLCK,
+            _ => return Err(io::Error::other("expected shared, exclusive or unlock")),
+        };
+        // SAFETY: flock is an integer-only C struct. Zero all fields including
+        // l_pid (required for OFD locks), then set the requested byte range.
+        let mut lock: libc::flock = unsafe { std::mem::zeroed() };
+        lock.l_type = kind as _;
+        lock.l_whence = libc::SEEK_SET as _;
+        lock.l_start = start.try_into().map_err(|_| io::Error::other("offset out of range"))?;
+        lock.l_len = count.try_into().map_err(|_| io::Error::other("length out of range"))?;
+        loop {
+            // SAFETY: the retained descriptor and initialized flock remain
+            // valid throughout this synchronous, nonblocking system call.
+            if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_OFD_SETLK, &mut lock) } == 0 {
+                return Ok(Value::Bool(true));
+            }
+            let err = io::Error::last_os_error();
+            if err.kind() == ErrorKind::Interrupted {
+                continue;
+            }
+            if mode != "unlock" && matches!(err.raw_os_error(), Some(libc::EAGAIN | libc::EACCES)) {
+                return Ok(Value::Bool(false));
+            }
+            return Err(err);
+        }
+    }
+
+    pub(super) fn dispatch(name: &str, args: &[Value]) -> io::Result<Value> {
+        let invalid = || io::Error::other("invalid arguments or transfer range");
+        if matches!(name, "io_open_read" | "io_open_update") {
+            let [Value::Str(path)] = args else { return Err(invalid()) };
+            let file = OpenOptions::new()
+                .read(true)
+                .write(name == "io_open_update")
+                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC)
+                .open(path.as_str())?;
+            if !file.metadata()?.is_file() {
+                return Err(io::Error::other("expected regular file"));
+            }
+            return Ok(Value::FileHandle(Arc::new(Mutex::new(Some(file)))));
+        }
+        let [Value::FileHandle(handle), rest @ ..] = args else { return Err(invalid()) };
+        let mut guard = handle.lock().map_err(|_| io::Error::other("poisoned file handle"))?;
+        if name == "io_handle_close" && rest.is_empty() {
+            return Ok(Value::Bool(guard.take().is_some()));
+        }
+        let file = guard.as_ref().ok_or_else(|| io::Error::other("closed file handle"))?;
+        match (name, rest) {
+            ("io_range_lock", [Value::Int(start), Value::Int(count), Value::Str(mode)]) => {
+                try_lock(file, *start, *count, mode)
+            }
+            ("io_handle_sync", []) => {
+                file.sync_all()?;
+                Ok(Value::Bool(true))
+            }
+            ("io_handle_matches", [Value::Str(path)]) => {
+                let actual = file.metadata()?;
+                let target = match fs::symlink_metadata(path.as_str()) {
+                    Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Value::Bool(false)),
+                    result => result?,
+                };
+                Ok(Value::Bool(
+                    target.is_file()
+                        && actual.dev() == target.dev()
+                        && actual.ino() == target.ino(),
+                ))
+            }
+            ("io_handle_write_at", [Value::Bytes(data), Value::Int(offset)])
+                if *offset >= 0
+                    && data.len() <= MAX_TRANSFER as usize
+                    && offset.checked_add(data.len() as i64).is_some() =>
+            {
+                file.write_all_at(data, *offset as u64)?;
+                Ok(Value::Bool(true))
+            }
+            ("io_handle_read_at", [Value::Int(offset), Value::Int(count)])
+                if *offset >= 0
+                    && (0..=MAX_TRANSFER).contains(count)
+                    && offset.checked_add(*count).is_some() =>
+            {
+                let mut buf = vec![0; *count as usize];
+                let mut done = 0;
+                while done < buf.len() {
+                    match file.read_at(&mut buf[done..], *offset as u64 + done as u64) {
+                        Ok(0) => break,
+                        Ok(n) => done += n,
+                        Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                        Err(e) => return Err(e),
+                    }
+                }
+                buf.truncate(done);
+                Ok(Value::bytes(buf))
+            }
+            _ => Err(invalid()),
+        }
+    }
+}

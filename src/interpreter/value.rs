@@ -1555,6 +1555,9 @@ pub enum Value {
         certificate_sha256: String,
         min_protocol: String,
     },
+
+    /// Clones share the same descriptor and explicit close state.
+    FileHandle(Arc<Mutex<Option<File>>>),
     /// Bounded private-file spool with an open, non-reopenable file handle.
     PrivateSpool { spool: Arc<Mutex<Option<PrivateSpoolState>>>, destination: String },
     /// UDP socket for datagram communication
@@ -1792,6 +1795,7 @@ impl std::fmt::Debug for Value {
                     certificate_sha256, min_protocol
                 )
             }
+            Value::FileHandle(_) => write!(f, "FileHandle"),
             Value::PrivateSpool { destination, .. } => {
                 write!(f, "PrivateSpool(destination={})", destination)
             }
@@ -1979,6 +1983,7 @@ impl Value {
                 | Value::TcpStream { .. }
                 | Value::TlsStream { .. }
                 | Value::TlsAcceptor { .. }
+                | Value::FileHandle(_)
                 | Value::PrivateSpool { .. }
                 | Value::UdpSocket { .. }
                 | Value::Channel(_)

@@ -174,6 +174,10 @@ pub fn capability_for_native_function(name: &str) -> Option<NativeCapability> {
         | "os_getcwd"
         | "io_read_bytes"
         | "io_read_at"
+        | "io_open_read"
+        | "io_handle_matches"
+        | "io_handle_read_at"
+        | "io_handle_close"
         | "io_seek_read"
         | "path_owned"
         | "io_file_metadata"
@@ -222,6 +226,10 @@ pub fn capability_for_native_function(name: &str) -> Option<NativeCapability> {
         | "io_append_bytes"
         | "io_write_at"
         | "io_write_at_synced"
+        | "io_open_update"
+        | "io_handle_write_at"
+        | "io_handle_sync"
+        | "io_range_lock"
         | "io_set_permissions"
         | "io_write_private_file"
         | "io_private_spool_open"
@@ -349,6 +357,7 @@ pub fn additional_capabilities_for_native_function(name: &str) -> &'static [Nati
         | "ssg_read_render_and_write_pages"
         | "jsonl_sort"
         | "jsonl_wrap_array"
+        | "io_open_update"
         | "io_private_spool_write_file_range" => &[NativeCapability::FilesystemRead],
         "http_get_file_response" | "http_download_file" => &[NativeCapability::FilesystemWrite],
         "gif_to_webp" => &[NativeCapability::FilesystemRead, NativeCapability::ProcessExec],
