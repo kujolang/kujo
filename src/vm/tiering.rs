@@ -9,6 +9,7 @@ struct Site {
     code: u64,
     pc: usize,
     work: usize,
+    wait_for_caller: bool,
 }
 
 pub(super) struct Warmup([Site; SITES]);
@@ -27,19 +28,24 @@ impl Warmup {
         code: u64,
         pc: usize,
         start: usize,
-        on_hot: impl FnOnce(),
+        on_hot: impl FnOnce() -> bool,
     ) -> bool {
         let index = (code as usize ^ pc) % SITES;
         let site = &mut self.0[index];
         if (site.code, site.pc) != (code, pc) {
-            *site = Site { code, pc, work: 0 };
+            *site = Site { code, pc, work: 0, wait_for_caller: false };
         }
         let cold = site.work < WARMUP_INSTRUCTIONS;
         site.work = site.work.saturating_add(pc.saturating_sub(start).clamp(1, 128));
         if cold && site.work >= WARMUP_INSTRUCTIONS {
-            on_hot();
+            site.wait_for_caller = on_hot();
         }
-        site.work >= WARMUP_INSTRUCTIONS
+        // A loop with calls can be inlined on the next whole-function
+        // entry. Give it a bounded chance to finish before compiling a
+        // separate partial loop that still dispatches those calls.
+        let threshold =
+            if site.wait_for_caller { 16 * WARMUP_INSTRUCTIONS } else { WARMUP_INSTRUCTIONS };
+        site.work >= threshold
     }
 
     pub(super) fn promote(calls: usize, length: usize) -> bool {
@@ -102,12 +108,26 @@ mod tests {
             assert!(!heat.hot_loop(1, 20, 4, || panic!("unexpected promotion")));
         }
         let mut promoted = false;
-        assert!(heat.hot_loop(1, 20, 4, || promoted = true));
+        assert!(heat.hot_loop(1, 20, 4, || {
+            promoted = true;
+            false
+        }));
         assert!(promoted);
         assert!(heat.hot_loop(1, 20, 4, || panic!("unexpected promotion")));
         assert!(!heat.hot_loop(65, 20, 4, || panic!("unexpected promotion")));
         assert!(!heat.hot_loop(1, 20, 4, || panic!("unexpected promotion")));
     }
+    #[test]
+    fn deferral_is_bounded_and_collision_safe() {
+        let mut heat = Warmup::default();
+        for i in 1..=4096 {
+            assert_eq!(heat.hot_loop(2, 129, 1, || true), i == 4096);
+        }
+        for i in 1..=256 {
+            assert_eq!(heat.hot_loop(66, 129, 1, || false), i == 256);
+        }
+    }
+
     #[test]
     fn promote_once_and_ignore_outsize_estimates() {
         for length in [0, 8, 47, 128, usize::MAX] {

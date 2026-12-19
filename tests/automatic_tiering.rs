@@ -168,3 +168,38 @@ fn local_dictionary_setup_can_precede_a_large_predicted_loop() {
     assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), "34001");
     assert!(log.contains("Function 'tally' hit threshold (1 calls)"), "{log}");
 }
+
+#[test]
+fn short_call_loops_promote_as_one_function_on_reentry() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("calls.kujo");
+    let source = r#"
+        func add(x, y) { return x + y }
+        func count(n) {
+            mut i := 0
+            mut x := 0
+            while i < n { x = add(x, i) i += 1 }
+            return x
+        }
+        print(count(6100))
+    "#;
+    for again in [false, true] {
+        let second = if again { "print(count(6100))" } else { "" };
+        std::fs::write(&file, format!("{source}{second}")).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_kujo"))
+            .args(["run", "--auto-jit"])
+            .arg(&file)
+            .env("DEBUG_JIT", "1")
+            .env_remove("DISABLE_JIT")
+            .output()
+            .unwrap();
+        let log = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{log}");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n"),
+            "18601950\n".repeat(1 + usize::from(again))
+        );
+        assert!(!log.contains("Successfully compiled hot loop"), "{log}");
+        assert_eq!(log.contains("Successfully compiled function 'count'"), again, "{log}");
+    }
+}

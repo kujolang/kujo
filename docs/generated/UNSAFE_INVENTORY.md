@@ -218,24 +218,24 @@ Command: grep -RInE --include='*.rs' --exclude-dir=target --exclude='unsafe_inve
 | src/upgrade/tests.rs | 317 | executable | src_executable_other |     if unsafe { libc::geteuid() } != 0 { |
 | src/upgrade/tests.rs | 499 | non_executable | src_comment_or_string |     archive.extend(tar_bytes(&[(""../unsafe"", b""evil"", b'0')])); |
 | src/vm.rs | 469 | executable | vm_executable |             unsafe { compiler.free_vm_owned_memory() }; |
-| src/vm.rs | 9202 | executable | vm_executable |     pub(crate) unsafe fn take_native_arguments(vm: *mut Self, count: usize) -> Vec<Value> { |
-| src/vm.rs | 9207 | executable | vm_executable |         let pool = unsafe { &mut *std::ptr::addr_of_mut!((*vm).native_argument_pool) }; |
-| src/vm.rs | 9235 | executable | vm_executable |     pub(crate) unsafe fn take_native_path_depth_cache( |
-| src/vm.rs | 9242 | executable | vm_executable |         unsafe { std::mem::take(&mut *std::ptr::addr_of_mut!((*vm).path_depth_valid)) } |
-| src/vm.rs | 9250 | executable | vm_executable |     pub(crate) unsafe fn restore_native_path_depth_cache( |
-| src/vm.rs | 9258 | executable | vm_executable |         unsafe { *std::ptr::addr_of_mut!((*vm).path_depth_valid) = cache }; |
-| src/vm.rs | 10922 | executable | vm_executable |                 assert_eq!(unsafe { jit_enter_function(&mut ctx) }, 0); |
-| src/vm.rs | 10942 | executable | vm_executable |                 unsafe { |
-| src/vm.rs | 10967 | executable | vm_executable |                 unsafe { jit_leave_function(&mut ctx) }; |
-| src/vm.rs | 11028 | executable | vm_executable |             let result = unsafe { |
-| src/vm.rs | 12079 | executable | vm_executable |         let first = unsafe { VM::take_native_arguments(&mut vm, 3) }; |
-| src/vm.rs | 12082 | executable | vm_executable |         let second = unsafe { VM::take_native_arguments(&mut vm, 3) }; |
-| src/vm.rs | 12086 | executable | vm_executable |         let mut reused = unsafe { VM::take_native_arguments(&mut vm, 3) }; |
-| src/vm.rs | 12111 | executable | vm_executable |         assert_eq!(unsafe { crate::jit::jit_call_function(&mut context, std::ptr::null(), 1) }, 0); |
-| src/vm.rs | 12125 | executable | vm_executable |             let mut args = unsafe { VM::take_native_arguments(&mut vm, 1) }; |
-| src/vm.rs | 13743 | executable | vm_executable |             unsafe extern ""C"" { |
-| src/vm.rs | 13763 | executable | vm_executable |             let status = unsafe { |
-| src/vm.rs | 13776 | executable | vm_executable |                 assert_eq!(unsafe { mach_port_deallocate(mach_task_self_, object) }, 0); |
+| src/vm.rs | 9222 | executable | vm_executable |     pub(crate) unsafe fn take_native_arguments(vm: *mut Self, count: usize) -> Vec<Value> { |
+| src/vm.rs | 9227 | executable | vm_executable |         let pool = unsafe { &mut *std::ptr::addr_of_mut!((*vm).native_argument_pool) }; |
+| src/vm.rs | 9255 | executable | vm_executable |     pub(crate) unsafe fn take_native_path_depth_cache( |
+| src/vm.rs | 9262 | executable | vm_executable |         unsafe { std::mem::take(&mut *std::ptr::addr_of_mut!((*vm).path_depth_valid)) } |
+| src/vm.rs | 9270 | executable | vm_executable |     pub(crate) unsafe fn restore_native_path_depth_cache( |
+| src/vm.rs | 9278 | executable | vm_executable |         unsafe { *std::ptr::addr_of_mut!((*vm).path_depth_valid) = cache }; |
+| src/vm.rs | 10942 | executable | vm_executable |                 assert_eq!(unsafe { jit_enter_function(&mut ctx) }, 0); |
+| src/vm.rs | 10962 | executable | vm_executable |                 unsafe { |
+| src/vm.rs | 10987 | executable | vm_executable |                 unsafe { jit_leave_function(&mut ctx) }; |
+| src/vm.rs | 11048 | executable | vm_executable |             let result = unsafe { |
+| src/vm.rs | 12099 | executable | vm_executable |         let first = unsafe { VM::take_native_arguments(&mut vm, 3) }; |
+| src/vm.rs | 12102 | executable | vm_executable |         let second = unsafe { VM::take_native_arguments(&mut vm, 3) }; |
+| src/vm.rs | 12106 | executable | vm_executable |         let mut reused = unsafe { VM::take_native_arguments(&mut vm, 3) }; |
+| src/vm.rs | 12131 | executable | vm_executable |         assert_eq!(unsafe { crate::jit::jit_call_function(&mut context, std::ptr::null(), 1) }, 0); |
+| src/vm.rs | 12145 | executable | vm_executable |             let mut args = unsafe { VM::take_native_arguments(&mut vm, 1) }; |
+| src/vm.rs | 13763 | executable | vm_executable |             unsafe extern ""C"" { |
+| src/vm.rs | 13783 | executable | vm_executable |             let status = unsafe { |
+| src/vm.rs | 13796 | executable | vm_executable |                 assert_eq!(unsafe { mach_port_deallocate(mach_task_self_, object) }, 0); |
 | tests/benchmark_publication_policy_contract.rs | 58 | non_executable | test_comment_or_string |             ""retired launch-unsafe artifact should stay removed: {path}"" |
 | tests/bytecode_call_profile.rs | 40 | non_executable | test_comment_or_string | unsafe impl GlobalAlloc for CountingAllocator { |
 | tests/bytecode_call_profile.rs | 41 | executable | test_executable |     unsafe fn alloc(&self, layout: Layout) -> *mut u8 { |

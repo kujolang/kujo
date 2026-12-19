@@ -3266,8 +3266,20 @@ impl VM {
                             if let Some(score) = self.function_call_counts.get_mut(&code) {
                                 let limit =
                                     tiering::Warmup::threshold(self.chunk.instructions.len());
+                                let pending = *score < limit;
                                 *score = (*score).max(limit - 1);
+                                return pending
+                                    && !measurement::is_enabled()
+                                    && self.chunk.instructions.get(start..self.ip).is_some_and(
+                                        |body| {
+                                            body.len() <= 128
+                                                && body
+                                                    .iter()
+                                                    .any(|op| matches!(op, OpCode::Call(_)))
+                                        },
+                                    );
                             }
+                            false
                         })
                     })
                 }) {
@@ -4626,7 +4638,10 @@ impl VM {
                     // Ordinary exact-arity calls already have their arguments in
                     // parameter order. Move them straight into the callee frame.
                     // Receiver adaptation, tasks and JIT retries still need an owned buffer.
-                    if !self.jit_enabled
+                    let warming_loop = self.warmup.is_some()
+                        && self.chunk.call_metadata().has_loop
+                        && !measurement::is_enabled();
+                    if (!self.jit_enabled || warming_loop)
                         && arg_count <= self.stack.len()
                         && matches!(&function, Value::BytecodeFunction { chunk, .. }
                             if !chunk.is_async && !chunk.is_generator
@@ -4652,14 +4667,19 @@ impl VM {
                                 }
                             }
                         }
-                        if let Err(error) = self.enter_bytecode_frame(
-                            function,
-                            Vec::new(),
-                            FrameArguments::StackWindow(start),
-                        ) {
-                            self.throw_runtime_value(Value::Error(error))?;
+                        // During automatic warmup only a successful pure leaf
+                        // may skip dispatch. Keep normal heat and frame handling
+                        // for every other callee, including nested hot loops.
+                        if !self.jit_enabled {
+                            if let Err(error) = self.enter_bytecode_frame(
+                                function,
+                                Vec::new(),
+                                FrameArguments::StackWindow(start),
+                            ) {
+                                self.throw_runtime_value(Value::Error(error))?;
+                            }
+                            continue;
                         }
-                        continue;
                     }
 
                     // Only resolved, argument-only natives can borrow the VM stack.
