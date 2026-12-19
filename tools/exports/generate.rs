@@ -144,16 +144,27 @@ macro_rules! export_state {
                     }
                     "*mut std::ffi::c_void"
                 }
-                s if s.starts_with("lease:") || s.starts_with("leasez:") => {
+                "units16" => {
+                    inputs.push(format!("unsafe {{ units16({arg},-1)? }}"));
+                    "*const u8"
+                }
+                s if s.starts_with("lease:")
+                    || s.starts_with("leasez:")
+                    || s.starts_with("lease16z:") =>
+                {
                     assert!(slot.is_some() && lease.is_none());
                     let tag = s.split_once(':').unwrap().1.parse::<isize>().unwrap();
                     init += &format!(
                         "let lease=Lease{{data:{arg} as usize,release:r{i},copy_tag:{tag}}};"
                     );
-                    inputs.push(format!(
-                        "unsafe {{ lease.copy(n{i},{})? }}",
-                        s.starts_with("leasez:")
-                    ));
+                    if s.starts_with("lease16z:") {
+                        inputs.push(format!("unsafe {{units16({arg}, n{i})?}}"));
+                    } else {
+                        inputs.push(format!(
+                            "unsafe {{lease.copy(n{i},{})?}}",
+                            s.starts_with("leasez:")
+                        ));
+                    }
                     lease = Some("Some(lease)");
                     "*const u8"
                 }
@@ -196,6 +207,7 @@ macro_rules! export_state {
                 || ty.starts_with("copyz:")
                 || ty.starts_with("lease:")
                 || ty.starts_with("leasez:")
+                || ty.starts_with("lease16z:")
             {
                 params.push(format!("n{i}:i32"));
                 params.push(format!("r{i}:usize"));

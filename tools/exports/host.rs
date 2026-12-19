@@ -386,3 +386,22 @@ fn call_visitor(id: i64, ctx: i64, items: &[Value]) -> Option<Option<i64>> {
     }
     Some(None)
 }
+
+// The caller supplies readable bytes through a complete zero code unit
+// for negative lengths. Preserve byte order and permit unaligned inputs.
+unsafe fn units16(data: *const u8, n: i32) -> Option<Value> {
+    if data.is_null() {
+        return Some(Value::Null);
+    }
+    let len = if n < 0 {
+        let mut offset = 0usize;
+        while unsafe { data.add(offset).cast::<u16>().read_unaligned() } != 0 {
+            offset = offset.checked_add(2)?;
+        }
+        offset
+    } else {
+        usize::try_from(n).ok()?
+    };
+    let bytes = unsafe { std::slice::from_raw_parts(data, len) };
+    Some(Value::Bytes(Arc::new(bytes.to_vec())))
+}

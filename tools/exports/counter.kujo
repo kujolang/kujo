@@ -126,3 +126,12 @@ export func on_progress(previous,key,callback) { return [callback,0] }
 // @abi percentage -1 dispatch_status handle
 export func percentage(previous,key) { return [previous,[previous,key,[key,73]]] }
 export func percentage_resume(previous,key,code) { return [previous,code] }
+
+// @abi glyph_bytes -1 units16
+export func glyph_bytes(previous,raw) {
+    if raw == null { return [previous,0] }
+    return [previous,len(raw)]
+}
+
+// @abi label_wide -1 handle slot lease16z:-1
+export func label_wide(previous,owner,index,raw) { return [raw,0] }

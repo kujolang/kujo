@@ -153,3 +153,11 @@ of dispatch for operations which need a uniform two-argument resume
 signature after state. It supplies status zero after void calls and the
 returned integer for a progress or filter result. The percentage test
 passes an opaque owner and a progress count to C and checks the response.
+
+The units16 argument copies bytes through, but excluding, a zero 16-bit
+unit. The caller supplies a valid pointer through that terminator or null.
+The lease16z form follows leasez ownership, with a byte count and two-byte
+termination for negative lengths. Positive counts copy exactly that many
+bytes, including zeros. These forms preserve byte order. The Kujo caller
+selects an encoding and validates the content. The label test covers
+unaligned reads, explicit lengths, internal zeros and replacement releases.

@@ -50,6 +50,8 @@ extern int next_color(void*,const char*,int,void**,const char**);
 extern int on_progress(void*,int(*)(void*,int));
 extern int percentage(void*);
 static int progress(void *p,int v){ assert(p==(void*)42 && v==73);return 4; }
+extern int glyph_bytes(const void*);
+extern int label_wide(void*,int,const void*,int,void(*)(void*));
 int main(void) {
     assert(register_brush((void*)42,brush)==0);
     pthread_t worker; assert(!pthread_create(&worker,NULL,thread_paint,(void*)42));
@@ -89,6 +91,11 @@ int main(void) {
     assert(label_set(key,1,v,3,(void(*)(void*))-1)==0);
     v[1]=42; assert(label_get(key,1)[1]==255);
     assert(label_drop(key)==0 && disposed==3);
+    unsigned char wide[]={0,0x41,0,0,0x42,0,0,0};
+    assert(glyph_bytes(NULL)==0 && glyph_bytes(wide+1)==4);
+    assert(!label_wide(key,1,wide+1,-1,release) && !memcmp(label_get(key,1),wide+1,4));
+    assert(!label_wide(key,1,wide,6,release) && disposed==4 && !memcmp(label_get(key,1),wide,6));
+    assert(!label_drop(key) && disposed==5);
 }
 C
 DYLD_LIBRARY_PATH="$d" LD_LIBRARY_PATH="$d" "$d/check"
