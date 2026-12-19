@@ -287,6 +287,14 @@ logical depth on entry. Only a successful scalar result becomes visible.
 The VM retains the original arguments on a miss. Admission limits bound
 new compilation work without invalidating code still referenced by callers.
 
+[Phase VI](audits/native-runtime-phase-6.md) dispatches synchronous run
+commands on the 64 MiB CLI runner outside an async executor. This lets
+the VM use that stack directly. The interpreter keeps its separate thread.
+Compiler checks use the same parser and diagnostic path without creating
+a Tokio pool. Automatic selection uses a bytecode hint for small single-loop
+functions calling dynamic split or JSON decode. Explicit JIT ignores
+the hint. Shadowed names go through ordinary VM resolution.
+
 [Phase V](audits/native-runtime-phase-5.md) adds a private recursive
 worker for verified integer expressions with one or two parameters.
 The wrapper rechecks the original binding, supplies the remaining logical

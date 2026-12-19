@@ -6,6 +6,12 @@ repeatable commands in this repository.
 
 ## Runtime Posture
 
+The [Phase VI report](audits/native-runtime-phase-6.md) includes the
+[paired launch and memory procedure](../benchmarks/cross-language/native-runtime/phase6/README.md).
+The gate compares process peaks including compilation, independently for
+every host and workload. Retained heap and reserved stack are separate
+diagnostics.
+
 [Phase V](audits/native-runtime-phase-5.md) reports checked recursion,
 fixed and data-dependent arrays, startup, retained memory and paired C
 comparisons. The [reproduction guide](../benchmarks/cross-language/native-runtime/phase5/README.md)

@@ -6,6 +6,11 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Avoid a second large-stack thread on VM runs and skip Tokio setup for
+  compiler checks. Release frontend storage before entering the VM.
+- Improve guarded array updates, recursive literal cases and record loops.
+  Test offline network behavior in minimal builds.
+
 - Specialize guarded integer recursion, counted indexing and repeated
   grouped reductions. Keep automatic execution opt-in.
 - Publish complete docgen cache and AI cassette snapshots on Windows

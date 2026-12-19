@@ -1,5 +1,11 @@
 # Experimental native owned-value lifetime mechanism
 
+Phase VI stores each guarded loop entry with its binding guard and closed
+worker flag. Replacing one entry replaces all three. The owning module
+keeps the code alive through VM teardown. Only private integer operations
+use the unsigned remainder path. A signed slow path preserves negative and
+wide inputs and checks overflow before publishing a result.
+
 The [Phase V workers](audits/native-runtime-phase-5.md) hold only integers
 across private recursive calls. Their code remains owned by the JIT module
 even when a failed entry is removed from selection. A VM may retain one

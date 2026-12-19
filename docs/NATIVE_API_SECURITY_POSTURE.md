@@ -530,3 +530,12 @@ job covers this admission interval too. Kujo is not a sandbox.
 
 Automatic tiering retains VM capability policy and task restrictions. The private recursion worker accepts only closed integer expressions without host effects or callbacks. Cancellable invocations retain existing safepoints.
 See the [engineering record](audits/native-runtime-performance-2026-12-18.md).
+
+### Phase VI execution boundaries
+
+The large CLI runner executes the VM outside an async executor. It installs
+the same capability policy before running guest code. The automatic trial
+continues to exclude restricted and measured invocations from implicit
+promotion. A record-loop hint changes compilation decisions only. It grants
+no access to builtins and does not replace name resolution. See the
+[rollout review](audits/native-runtime-phase-6.md).

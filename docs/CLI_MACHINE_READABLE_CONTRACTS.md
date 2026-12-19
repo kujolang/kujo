@@ -415,6 +415,10 @@ tiering for unflagged trusted runs without measurements or DEBUG_VM.
 DISABLE_JIT disables automatic compilation. No output fields change.
 See the [engineering record](audits/native-runtime-performance-2026-12-18.md).
 
+Phase VI changes when the CLI creates a worker pool. The check payload,
+diagnostics, exit codes and execution flags remain unchanged. The native
+cost reports are engineering artifacts outside the CLI JSON schema.
+
 Phase V preserves the selection rules and JSON schemas. Worker diagnostics
 are developer traces on stderr. A guard miss is internal and does not
 create a new exit code or success payload.

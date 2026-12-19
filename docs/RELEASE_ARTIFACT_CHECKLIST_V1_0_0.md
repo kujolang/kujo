@@ -1,5 +1,9 @@
 # v1.0.0 Release Artifact Checklist
 
+Before promoting automatic execution, review the
+[Phase VI measurements](audits/native-runtime-phase-6.md) and independently
+verify the unflagged packaged executables, restricted mode and VM rollback.
+
 Development-only rollout evidence lives in the
 [Phase V readiness matrix](audits/native-runtime-phase-5/readiness.md).
 Do not infer a change in release features from a trial build. Verify the

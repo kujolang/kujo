@@ -140,6 +140,10 @@ run separately with `DEBUG_JIT=1` and look for closed worker compilation,
 emitted bytes and automatic admission counts on stderr. Bytecode charges
 and generated instruction bytes do not measure heap usage or peak RSS.
 
+Phase VI probes paired launches outside the child process and record costs
+inside it. See the [campaign guide](../benchmarks/cross-language/native-runtime/phase6/README.md).
+Do not infer compilation memory from emitted bytes or retained heap size.
+
 Phase V also excludes private recursion from instrumented execution.
 Use a separate unmeasured timing process. For coverage, set
 `DEBUG_JIT=1` and look for `private recursion` or `packed grouped indices`.

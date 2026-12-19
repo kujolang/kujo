@@ -28,6 +28,10 @@ control failures. The next decision depends on per-platform cold latency,
 memory and correctness evidence. A standalone native executable still
 requires relocatable code, runtime linkage and compatible fallback.
 
+The [Phase VI rollout review](docs/audits/native-runtime-phase-6.md) requires
+each platform and workload to clear the peak-memory threshold. Automatic
+selection remains a trial while any mandatory gate is open.
+
 - `kujo run` uses the bytecode VM by default. The interpreter remains a fallback
   and debugging path.
 - The language, CLI, LSP, capability model, AI runtime primitives, and supported

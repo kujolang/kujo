@@ -23,6 +23,10 @@ peak memory and the remaining platform gates.
 fixed arrays and dynamic reductions with Phase IV and optimized C.
 Automatic native execution remains a development trial.
 
+[Phase VI](docs/audits/native-runtime-phase-6.md) compares startup, peak
+memory and application costs on five targets. Use `kujo run --auto-jit`
+to try automatic selection and `kujo run --vm` for explicit VM execution.
+
 ## Install
 
 On macOS or Linux, the Kujo installer sets up the current runtime and the core
