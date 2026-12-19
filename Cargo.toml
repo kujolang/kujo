@@ -166,7 +166,9 @@ apple-native-keyring-store = { version = "1.0.1", features = ["keychain"], optio
 dbus-secret-service-keyring-store = { version = "1.0.1", features = ["crypto-rust", "vendored"], optional = true }
 
 [target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
-mimalloc = { version = "0.1.52", default-features = false }
+# Avoid requesting huge pages for short-lived CLI heaps and worker arenas.
+# Keep mimalloc for allocation-heavy commands and leave kernel policy intact.
+mimalloc = { version = "0.1.52", default-features = false, features = ["no_thp"] }
 
 [patch.crates-io]
 # Avoid building eager DFAs for extension-gated ignore expressions.
