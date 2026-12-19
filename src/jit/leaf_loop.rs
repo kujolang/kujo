@@ -1,0 +1,410 @@
+//! Inline closed arithmetic helpers into a private integer loop variant.
+//! Never change the original bytecode or its generic fallback.
+use super::{CompiledFn, JitCompiler, VMContext};
+use crate::bytecode::{BytecodeChunk, Constant, MutationBinding, OpCode};
+use crate::interpreter::{Environment, Interpreter, Value};
+use std::sync::Mutex;
+
+pub(super) enum Binding {
+    Leaves(Vec<(String, u64)>),
+    Builtins(Vec<String>),
+}
+
+impl Binding {
+    fn matches(&self, env: &Environment) -> bool {
+        if env.has_live_capture() || env.scopes.is_empty() {
+            return false;
+        }
+        // A top-level loop pushes a lexical scope around the call. Only a
+        // binding of an actual dependency in that scope can invalidate it.
+        let shadowed = |name: &str| env.scopes[1..].iter().any(|s| s.contains_key(name));
+        match self {
+            Self::Leaves(leaves) => leaves.iter().all(|(name, identity)| !shadowed(name) && matches!(
+                env.scopes[0].get(name),
+                Some(Value::BytecodeFunction { chunk, .. }) if chunk.code_identity() == *identity
+            )),
+            Self::Builtins(names) => names.iter().all(|name| !shadowed(name) && match env.scopes[0].get(name) {
+                Some(Value::NativeFunction(actual)) => actual == name,
+                None => Interpreter::is_builtin_name(name) && (!env.contains_binding(name) || env.module_native_is_unshadowed(name)),
+                _ => false,
+            }),
+        }
+    }
+}
+
+impl JitCompiler {
+    pub(super) fn register_guarded_loop(
+        &mut self,
+        chunk: &BytecodeChunk,
+        entry: CompiledFn,
+        builtins: &[&str],
+    ) {
+        if self.guarded_loops.len() < 64
+            && chunk.call_metadata().has_loop
+            && !chunk.call_metadata().requires_closure_vm
+            && (1..=4).contains(&chunk.params.len())
+            && !builtins.iter().any(|name| chunk.local_names.iter().any(|local| local == *name))
+        {
+            let guard = Binding::Builtins(builtins.iter().map(|s| s.to_string()).collect());
+            self.guarded_loops.insert(chunk.code_identity(), (entry, guard));
+        }
+    }
+
+    pub(crate) fn try_inline_leaf_loop(
+        &mut self,
+        chunk: &BytecodeChunk,
+        name: &str,
+        globals: &Mutex<Environment>,
+    ) {
+        if self.guarded_loops.len() >= 64 || self.guarded_loops.contains_key(&chunk.code_identity())
+        {
+            return;
+        }
+        let Some((body, binding, proof)) = expand(chunk, globals) else { return };
+        match self.compile_function_metadata(&body, name, false, Some(proof), true) {
+            Ok((entry, _)) => {
+                if std::env::var_os("DEBUG_JIT").is_some() {
+                    eprintln!("JIT: guarded integer leaf inlined into '{name}'");
+                }
+                self.guarded_loops.insert(chunk.code_identity(), (entry, binding));
+            }
+            Err(error) if std::env::var_os("DEBUG_JIT").is_some() => {
+                eprintln!("JIT: skipped leaf inlining for '{name}': {error}");
+            }
+            Err(_) => {}
+        }
+    }
+
+    // An entry guard is sufficient only for closed regions that cannot call
+    // guest code or change bindings. As with jit_load_operand, match the root
+    // map, excluding caller-local shadowing at compile time. Release the lock
+    // before entering native code, including all error and fallback paths.
+    pub(super) fn guarded_target(
+        &self,
+        chunk: &BytecodeChunk,
+        args: &[Value],
+        globals: &Mutex<Environment>,
+        remaining: usize,
+        ctx: &mut VMContext,
+    ) -> Option<CompiledFn> {
+        let (entry, binding) = self.guarded_loops.get(&chunk.code_identity())?;
+        if remaining < 2
+            || !ctx.task_cancellation.is_null()
+            || super::measurement::is_enabled()
+            || !binding.matches(&*globals.lock().ok()?)
+        {
+            return None;
+        }
+
+        let mut values = [0; 4];
+        for (slot, arg) in values.iter_mut().zip(args) {
+            let Value::Int(n) = arg else { return None };
+            *slot = *n;
+        }
+        [ctx.arg0, ctx.arg1, ctx.arg2, ctx.arg3] = values;
+        ctx.arg_count = args.len() as i64;
+        if std::env::var_os("DEBUG_JIT").is_some() {
+            eprintln!("JIT: selected guarded entry for {:?}", chunk.name);
+        }
+        Some(*entry)
+    }
+}
+
+// The stack machine already evaluates arguments left to right. Materialize
+// each exactly once in private SSA slots. Working backwards preserves the
+// original PCs of earlier calls, including calls inside another argument.
+fn expand(
+    caller: &BytecodeChunk,
+    globals: &Mutex<Environment>,
+) -> Option<(BytecodeChunk, Binding, Vec<bool>)> {
+    use OpCode::*;
+    if !caller.call_metadata().has_loop
+        || caller.call_metadata().requires_closure_vm
+        || !(1..=4).contains(&caller.params.len())
+        || caller.instructions.len() > 256
+        || !caller.exception_handlers.is_empty()
+        || caller.call_metadata().has_try
+        || caller.local_names.len() > 64
+    {
+        return None;
+    }
+    let calls: Vec<_> = caller
+        .instructions
+        .iter()
+        .enumerate()
+        .filter_map(|(pc, op)| if let Call(n) = op { Some((pc, *n)) } else { None })
+        .take(5)
+        .collect();
+    if !(1..=4).contains(&calls.len()) {
+        return None;
+    }
+    let mut variant = caller.clone();
+    let mut leaves = Vec::new();
+    for (call, arity) in calls.into_iter().rev() {
+        let (load, name) = callee(&variant, call, arity)?;
+        let leaf = {
+            let env = globals.lock().ok()?;
+            let Value::BytecodeFunction { chunk, .. } = env.scopes[0].get(name)? else {
+                return None;
+            };
+            chunk.clone()
+        };
+        if leaf.name.as_ref() != Some(name) || leaf.params.len() != arity {
+            return None;
+        }
+        leaves.push((name.clone(), leaf.code_identity()));
+        let expansion = inline_expression(&mut variant, &leaf)?;
+        let after = load + expansion.len();
+        variant.instructions.splice(load..=call, expansion);
+        if variant.instructions.len() > 256 {
+            return None;
+        }
+        for op in &mut variant.instructions {
+            match op {
+                Jump(pc)
+                | JumpBack(pc)
+                | JumpIfTrue(pc)
+                | JumpIfFalse(pc)
+                | TryAppendAssign(_, pc)
+                | TryStringAppendAssign(_, pc) => {
+                    if *pc > call {
+                        *pc = after.checked_add(*pc - call - 1)?;
+                    } else if *pc > load {
+                        return None;
+                    }
+                }
+                // Leave earlier calls intact until their turn.
+                LoadVar(_)
+                | LoadGlobal(_)
+                | ReleaseRebindLocal(_, _)
+                | Call(_)
+                | LoadConst(_)
+                | LoadLocal(_)
+                | DefineLocal(_)
+                | StoreLocal(_)
+                | Pop
+                | ReleaseDeadLocal(_)
+                | Add
+                | Sub
+                | Mul
+                | Div
+                | Mod
+                | Negate
+                | LessThan
+                | LessEqual
+                | GreaterThan
+                | GreaterEqual
+                | Equal
+                | NotEqual
+                | Return
+                | ReturnNone => {}
+                _ => return None,
+            }
+        }
+    }
+    let proof = super::integer_analysis::for_inlined_arguments(&variant)?;
+    // Reject any path that might invoke a dynamic operator or read an owned
+    // value. The only possible arithmetic failure can now cleanly retry.
+    for (pc, op) in variant.instructions.iter().enumerate() {
+        match op {
+            LoadConst(i) if !matches!(variant.constants.get(*i), Some(Constant::Int(_))) => {
+                return None
+            }
+            LoadLocal(_)
+            | Add
+            | Sub
+            | Mul
+            | Div
+            | Mod
+            | LessThan
+            | LessEqual
+            | GreaterThan
+            | GreaterEqual
+            | Equal
+            | NotEqual
+            | TryStringAppendAssign(_, _)
+                if !proof[pc] =>
+            {
+                return None
+            }
+            LoadVar(_)
+            | LoadGlobal(_)
+            | ReleaseRebindLocal(_, _)
+            | Call(_)
+            | TryAppendAssign(_, _) => return None,
+            _ => {}
+        }
+    }
+    Some((variant, Binding::Leaves(leaves), proof))
+}
+
+fn callee(caller: &BytecodeChunk, call: usize, arity: usize) -> Option<(usize, &String)> {
+    use OpCode::*;
+    if !(1..=4).contains(&arity) {
+        return None;
+    }
+    let code = &caller.instructions;
+    let mut load = call.checked_sub(1)?;
+    if let ReleaseRebindLocal(slot, count) = code[load] {
+        if count != arity || !matches!(code.get(call + 1), Some(StoreLocal(s)) if *s == slot) {
+            return None;
+        }
+        load = load.checked_sub(1)?;
+        if let TryAppendAssign(MutationBinding::Local(s), end) = code[load] {
+            if s != slot
+                || arity != 2
+                || end != call + 3
+                || !matches!(code.get(call + 2), Some(Pop))
+            {
+                return None;
+            }
+            load = load.checked_sub(1)?;
+        }
+    }
+    let (LoadVar(name) | LoadGlobal(name)) = &code[load] else { return None };
+    if caller.local_names.contains(name) || caller.params.contains(name) {
+        return None;
+    }
+    Some((load, name))
+}
+
+fn inline_expression(variant: &mut BytecodeChunk, leaf: &BytecodeChunk) -> Option<Vec<OpCode>> {
+    use crate::bytecode::BytecodeBindingKind::Mutable;
+    use OpCode::*;
+    let arity = leaf.params.len();
+    let base = variant.local_names.len();
+    if leaf.local_names != leaf.params
+        || leaf.call_metadata().requires_closure_vm
+        || !leaf.exception_handlers.is_empty()
+        || leaf.instructions.len() > 32
+        || base + arity > 64
+    {
+        return None;
+    }
+    let body = leaf.instructions.strip_suffix(&[ReturnNone]).unwrap_or(&leaf.instructions);
+    let expr = body.strip_suffix(&[Return])?;
+    let mut expansion = Vec::new();
+    for i in 0..arity {
+        variant.local_names.push(format!("$inline_{}", base + i));
+    }
+    variant.local_binding_kinds.resize(base + arity, Mutable);
+    variant.local_count = base + arity;
+    for i in (0..arity).rev() {
+        expansion.extend([DefineLocal(base + i), Pop]);
+    }
+    let mut used = 0;
+    let mut depth = 0;
+    for op in expr {
+        expansion.push(match op {
+            LoadLocal(i) if *i < arity => {
+                used |= 1 << i;
+                depth += 1;
+                LoadLocal(base + i)
+            }
+            LoadConst(i) => {
+                let Constant::Int(n) = leaf.constants.get(*i)? else { return None };
+                depth += 1;
+                LoadConst(variant.add_constant(Constant::Int(*n)))
+            }
+            Add | Sub | Mul | Div | Mod if depth >= 2 => {
+                depth -= 1;
+                op.clone()
+            }
+            Negate if depth > 0 => Negate,
+            _ => return None,
+        });
+    }
+    (depth == 1 && used == (1 << arity) - 1).then_some(expansion)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use OpCode::*;
+
+    fn sample() -> (BytecodeChunk, BytecodeChunk) {
+        let mut leaf = BytecodeChunk::new();
+        leaf.name = Some("double".into());
+        leaf.params.push("x".into());
+        leaf.local_names = leaf.params.clone();
+        leaf.instructions = vec![LoadLocal(0), LoadLocal(0), Add, Return, ReturnNone];
+        let mut caller = BytecodeChunk::new();
+        caller.params.push("n".into());
+        caller.local_names = caller.params.clone();
+        caller.constants = vec![Constant::Int(100)];
+        caller.instructions = vec![
+            LoadLocal(0),
+            LoadConst(0),
+            LessThan,
+            JumpIfFalse(11),
+            Pop,
+            LoadLocal(0),
+            LoadVar("double".into()),
+            Call(1),
+            StoreLocal(0),
+            Pop,
+            JumpBack(0),
+            Pop,
+            LoadLocal(0),
+            Return,
+        ];
+        (caller, leaf)
+    }
+
+    fn environment(leaf: BytecodeChunk) -> Mutex<Environment> {
+        let mut env = Environment::new();
+        env.define(
+            "double".into(),
+            Value::BytecodeFunction {
+                chunk: leaf,
+                captured: Default::default(),
+                captured_binding_kinds: Default::default(),
+            },
+        );
+        Mutex::new(env)
+    }
+
+    #[test]
+    fn rebase_only_private_code_and_guard_the_exact_leaf() {
+        let (caller, leaf) = sample();
+        let env = environment(leaf.clone());
+        let (body, guard, _) = expand(&caller, &env).expect("eligible pure expression");
+        assert_eq!(caller.instructions[3], JumpIfFalse(11));
+        assert_eq!(body.instructions[3], JumpIfFalse(14));
+        assert!(!body.instructions.iter().any(|op| matches!(op, Call(_))));
+        assert!(guard.matches(&env.lock().unwrap()));
+        let mut replacement = leaf;
+        replacement.instructions[2] = Sub;
+        assert!(!guard.matches(&environment(replacement).lock().unwrap()));
+    }
+
+    #[test]
+    fn reject_shadowing_effects_and_nonlocal_control() {
+        let (caller, leaf) = sample();
+        let env = environment(leaf.clone());
+        let mut shadow = caller.clone();
+        shadow.local_names.push("double".into());
+        assert!(expand(&shadow, &env).is_none());
+        let mut inward = caller.clone();
+        inward.instructions[3] = JumpIfFalse(7);
+        assert!(expand(&inward, &env).is_none());
+        let mut handler = caller.clone();
+        handler.exception_handlers.push(crate::bytecode::ExceptionHandler {
+            try_start: 0,
+            try_end: 10,
+            catch_start: 11,
+            exception_var: "e".into(),
+        });
+        assert!(expand(&handler, &env).is_none());
+        for change in [
+            |c: &mut BytecodeChunk| c.is_async = true,
+            |c: &mut BytecodeChunk| c.is_generator = true,
+            |c: &mut BytecodeChunk| c.upvalues.push("capture".into()),
+            |c: &mut BytecodeChunk| c.instructions[2] = StoreGlobal("mutated".into()),
+        ] {
+            let mut changed = leaf.clone();
+            change(&mut changed);
+            assert!(expand(&caller, &environment(changed)).is_none());
+        }
+    }
+}

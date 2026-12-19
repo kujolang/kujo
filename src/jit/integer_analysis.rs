@@ -43,6 +43,19 @@ pub(super) fn analyze(chunk: &BytecodeChunk) -> Option<Vec<bool>> {
 /// Refuse non-canonical parameter layout, rebindings by name and oversized
 /// bodies. Compile a second copy only if the proof improves an operation.
 pub(super) fn for_integer_arguments(chunk: &BytecodeChunk) -> Option<Vec<bool>> {
+    let specialized = for_inlined_arguments(chunk)?;
+    let generic = analyze(chunk)?;
+    let useful = chunk.instructions.iter().enumerate().any(|(pc, op)| {
+        specialized[pc]
+            && !generic[pc]
+            && matches!(op, OpCode::Add | OpCode::Sub | OpCode::Mul | OpCode::Div | OpCode::Mod)
+    });
+    useful.then_some(specialized)
+}
+
+/// Inlining removes a call even when every arithmetic input was already
+/// known. Keep the eligibility checks and omit only the profitability test.
+pub(super) fn for_inlined_arguments(chunk: &BytecodeChunk) -> Option<Vec<bool>> {
     if !(1..=4).contains(&chunk.params.len())
         || !chunk.local_names.starts_with(&chunk.params)
         || chunk.instructions.len() > 256
@@ -51,14 +64,7 @@ pub(super) fn for_integer_arguments(chunk: &BytecodeChunk) -> Option<Vec<bool>> 
     {
         return None;
     }
-    let generic = analyze(chunk)?;
-    let specialized = analyze_with(chunk, (1 << chunk.params.len()) - 1)?;
-    let useful = chunk.instructions.iter().enumerate().any(|(pc, op)| {
-        specialized[pc]
-            && !generic[pc]
-            && matches!(op, OpCode::Add | OpCode::Sub | OpCode::Mul | OpCode::Div | OpCode::Mod)
-    });
-    useful.then_some(specialized)
+    analyze_with(chunk, (1 << chunk.params.len()) - 1)
 }
 
 fn analyze_with(chunk: &BytecodeChunk, locals_at_entry: u64) -> Option<Vec<bool>> {

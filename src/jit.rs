@@ -5,6 +5,7 @@
 
 mod constant_division;
 mod integer_analysis;
+mod leaf_loop;
 
 mod scalar_recursion;
 
@@ -5498,6 +5499,7 @@ pub struct JitCompiler {
     compiled_fn_info: HashMap<String, CompiledFnInfo>,
     // At most one guarded variant per immutable chunk, owned by this module.
     integer_loops: HashMap<u64, CompiledFn>,
+    guarded_loops: HashMap<u64, (CompiledFn, leaf_loop::Binding)>,
     // Key-vector allocations embedded in native instructions must outlive code.
     dictionary_keys: HashMap<usize, Arc<Vec<Arc<str>>>>,
     struct_shapes: HashMap<NativeStructShape, Arc<NativeStructShape>>,
@@ -5517,6 +5519,7 @@ struct BytecodeTranslator {
     /// The operand can transfer its root to SSA without creating a second owner.
     discarded_local_store_pcs: HashSet<usize>,
     integer_sites: Vec<bool>,
+    speculative_leaf: bool,
     scalar_return_func: Option<FuncRef>,
     scalar_kind_func: Option<FuncRef>,
     owned_truth_func: Option<FuncRef>,
@@ -5717,6 +5720,7 @@ impl BytecodeTranslator {
             scalar_kinds: HashMap::new(),
             discarded_local_store_pcs: HashSet::new(),
             integer_sites: Vec::new(),
+            speculative_leaf: false,
             scalar_return_func: None,
             scalar_kind_func: None,
             owned_truth_func: None,
@@ -8775,14 +8779,19 @@ impl BytecodeTranslator {
                     .get(*slot)
                     .ok_or_else(|| "Invalid dead-local slot".to_string())?
                     .clone();
-                let ctx = self.ctx_param.ok_or("Dead local requires context")?;
-                let helper = self.dead_local_func.ok_or("Dead local requires helper")?;
-                let index = builder.ins().iconst(types::I64, *slot as i64);
-                let hash = builder.ins().iconst(types::I64, self.hash_binding_name(&name) as i64);
-                let clear =
-                    builder.ins().iconst(types::I64, i64::from(!self.tracks_function_depth));
-                let call = builder.ins().call(helper, &[ctx, index, hash, clear]);
-                self.exit_on_assignment_error(builder, builder.inst_results(call)[0]);
+                // An inlined worker reads immediate integer inputs and must
+                // leave named copies intact for a possible generic retry.
+                if !self.speculative_leaf {
+                    let ctx = self.ctx_param.ok_or("Dead local requires context")?;
+                    let helper = self.dead_local_func.ok_or("Dead local requires helper")?;
+                    let index = builder.ins().iconst(types::I64, *slot as i64);
+                    let hash =
+                        builder.ins().iconst(types::I64, self.hash_binding_name(&name) as i64);
+                    let clear =
+                        builder.ins().iconst(types::I64, i64::from(!self.tracks_function_depth));
+                    let call = builder.ins().call(helper, &[ctx, index, hash, clear]);
+                    self.exit_on_assignment_error(builder, builder.inst_results(call)[0]);
+                }
                 if let Some(&variable) = self.local_variables.get(&name) {
                     let null = builder.ins().iconst(types::I64, 0);
                     let kind = builder.ins().iconst(types::I64, crate::native_scalar::NULL);
@@ -10087,6 +10096,15 @@ impl BytecodeTranslator {
         builder.seal_block(failure);
         builder.seal_block(success);
         builder.switch_to_block(failure);
+        if self.speculative_leaf {
+            // No effects have occurred and named argument storage is intact.
+            // Re-enter generic code to preserve the original callee stack.
+            builder.set_cold_block(failure);
+            let retry = builder.ins().iconst(types::I64, -1);
+            self.emit_return(builder, retry);
+            builder.switch_to_block(success);
+            return Ok(());
+        }
         self.persist_local_slots(builder, true);
         let operation = builder.ins().iconst(types::I64, operation);
         let call = builder.ins().call(error_func, &[ctx, operation, left, right]);
@@ -10649,6 +10667,7 @@ impl JitCompiler {
             type_profiles: HashMap::new(),
             compiled_fn_info: HashMap::new(),
             integer_loops: HashMap::new(),
+            guarded_loops: HashMap::new(),
             dictionary_keys: HashMap::new(),
             struct_shapes: HashMap::new(),
             field_names: HashMap::new(),
@@ -11655,7 +11674,7 @@ impl JitCompiler {
         chunk: &BytecodeChunk,
         name: &str,
     ) -> Result<CompiledFn, String> {
-        self.compile_function_metadata(chunk, name, true, None).map(|result| result.0)
+        self.compile_function_metadata(chunk, name, true, None, false).map(|result| result.0)
     }
 
     fn compile_function_metadata(
@@ -11664,6 +11683,7 @@ impl JitCompiler {
         name: &str,
         persist_return_locals: bool,
         integer_variant: Option<Vec<bool>>,
+        speculative_leaf: bool,
     ) -> Result<(CompiledFn, bool), String> {
         self.retain_dictionary_keys(chunk);
         let literal_values = self.retain_literal_values(chunk);
@@ -12088,6 +12108,7 @@ impl JitCompiler {
             let mut translator = BytecodeTranslator::new();
             translator.cancellation_checks = self.cancellation_checks;
             translator.persist_successful_return_locals = persist_return_locals;
+            translator.speculative_leaf = speculative_leaf;
             translator.literal_values = literal_values;
             translator.field_call_sites = chunk
                 .instructions
@@ -12179,7 +12200,8 @@ impl JitCompiler {
             // at function entry, enabling fast access during function execution
             // OPTIMIZATION: Pass get_arg_ref for fast arg loading via VMContext.argN
             // NOTE: Disable fast args for loops to avoid incorrect parameter values.
-            let get_arg_ref_opt = if has_loop { None } else { Some(get_arg_ref) };
+            let get_arg_ref_opt =
+                if has_loop && !speculative_leaf { None } else { Some(get_arg_ref) };
             translator.initialize_parameter_slots(
                 &mut builder,
                 &chunk.params,
@@ -12637,16 +12659,23 @@ impl JitCompiler {
         chunk: &BytecodeChunk,
         args: &[Value],
         generic: CompiledFn,
-    ) -> CompiledFn {
+        globals: &std::sync::Mutex<crate::interpreter::Environment>,
+        remaining: usize,
+        ctx: &mut VMContext,
+    ) -> (CompiledFn, Option<CompiledFn>) {
         if chunk.call_metadata().has_loop
             && !args.is_empty()
             && args.len() == chunk.params.len()
             && args.iter().all(|v| matches!(v, Value::Int(_)))
         {
-            self.integer_loops.get(&chunk.code_identity()).copied().unwrap_or(generic)
-        } else {
-            generic
+            if let Some(entry) = self.guarded_target(chunk, args, globals, remaining, ctx) {
+                return (entry, Some(generic));
+            }
+            if let Some(entry) = self.integer_loops.get(&chunk.code_identity()) {
+                return (*entry, None);
+            }
         }
+        (generic, None)
     }
 
     fn compile_function_info(
@@ -12657,11 +12686,11 @@ impl JitCompiler {
     ) -> Result<CompiledFnInfo, String> {
         // First, compile the standard function
         let (standard_fn, supports_positional_arguments) =
-            self.compile_function_metadata(chunk, name, persist_return_locals, None)?;
+            self.compile_function_metadata(chunk, name, persist_return_locals, None, false)?;
 
         if !persist_return_locals && self.integer_loops.len() < 64 {
             if let Some(proof) = integer_analysis::for_integer_arguments(chunk) {
-                match self.compile_function_metadata(chunk, name, false, Some(proof)) {
+                match self.compile_function_metadata(chunk, name, false, Some(proof), false) {
                     Ok((entry, _)) => {
                         self.integer_loops.insert(chunk.code_identity(), entry);
                         if std::env::var_os("DEBUG_JIT").is_some() {

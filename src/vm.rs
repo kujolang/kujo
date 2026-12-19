@@ -4872,18 +4872,16 @@ impl VM {
                                                 },
                                             };
 
-                                            let target = compiled_fn;
-                                            #[cfg(feature = "runtime-jit")]
-                                            let target = self.jit_compiler.as_ref().map_or(
-                                                target,
-                                                |compiler| {
-                                                    compiler.select_loop(chunk, &args, target)
-                                                },
+                                            let target = self.select_loop_target(
+                                                chunk,
+                                                &args,
+                                                compiled_fn,
+                                                &mut vm_context,
                                             );
                                             drop(args);
                                             drop(raw_args);
                                             let result_code =
-                                                invoke_compiled_fn(target, &mut vm_context);
+                                                Self::invoke_loop_target(target, &mut vm_context);
                                             if let Some(error) = vm_context.runtime_error.take() {
                                                 self.throw_runtime_value(Value::Error(error))?;
                                                 continue;
@@ -5224,15 +5222,16 @@ impl VM {
 
                                     // Execute the compiled function!
                                     // Lock is NOT held during execution to allow recursive calls
-                                    let target = *compiled_fn;
-                                    #[cfg(feature = "runtime-jit")]
-                                    let target =
-                                        self.jit_compiler.as_ref().map_or(target, |compiler| {
-                                            compiler.select_loop(chunk, &args, target)
-                                        });
+                                    let target = self.select_loop_target(
+                                        chunk,
+                                        &args,
+                                        *compiled_fn,
+                                        &mut vm_context,
+                                    );
                                     drop(args);
                                     drop(raw_args);
-                                    let result_code = invoke_compiled_fn(target, &mut vm_context);
+                                    let result_code =
+                                        Self::invoke_loop_target(target, &mut vm_context);
                                     if let Some(error) = vm_context.runtime_error.take() {
                                         self.throw_runtime_value(Value::Error(error))?;
                                         continue;
@@ -5304,6 +5303,18 @@ impl VM {
                                         .compile_function_for_vm(chunk, func_name)
                                     {
                                         Ok(info) => {
+                                            #[cfg(feature = "runtime-jit")]
+                                            self.jit_compiler
+                                                .as_mut()
+                                                .expect(
+                                                    "JIT compiler initialized when JIT is enabled",
+                                                )
+                                                .try_inline_leaf_loop(
+                                                    chunk,
+                                                    func_name,
+                                                    &self.globals,
+                                                );
+
                                             if std::env::var("DEBUG_JIT").is_ok() {
                                                 eprintln!(
                                                     "JIT: Successfully compiled function '{}'",
@@ -9035,6 +9046,48 @@ impl VM {
                 runtime_limits::DEFAULT_MAX_VM_CALL_DEPTH,
                 name
             ));
+        }
+        result
+    }
+
+    // Select before dropping the arguments. Hold no compiler/environment
+    // borrow during a native invocation, which may re-enter the VM.
+    fn select_loop_target(
+        &self,
+        chunk: &BytecodeChunk,
+        args: &[Value],
+        generic: CompiledFn,
+        ctx: &mut crate::jit::VMContext,
+    ) -> (CompiledFn, Option<CompiledFn>) {
+        #[cfg(feature = "runtime-jit")]
+        if let Some(compiler) = self.jit_compiler.as_ref() {
+            return compiler.select_loop(
+                chunk,
+                args,
+                generic,
+                &self.globals,
+                self.remaining_native_depth(),
+                ctx,
+            );
+        }
+        #[cfg(not(feature = "runtime-jit"))]
+        let _ = (chunk, args, ctx);
+        (generic, None)
+    }
+
+    fn invoke_loop_target(
+        (entry, fallback): (CompiledFn, Option<CompiledFn>),
+        ctx: &mut crate::jit::VMContext,
+    ) -> i64 {
+        let result = invoke_compiled_fn(entry, ctx);
+        // Only closed speculative workers may decline. Their inputs still
+        // live in named parameter storage and no guest effects have run.
+        if result == -1 && ctx.runtime_error.is_none() {
+            if let Some(generic) = fallback {
+                ctx.arg_count = 0;
+                [ctx.arg0, ctx.arg1, ctx.arg2, ctx.arg3] = [0; 4];
+                return invoke_compiled_fn(generic, ctx);
+            }
         }
         result
     }
