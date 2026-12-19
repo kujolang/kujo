@@ -2355,6 +2355,7 @@ impl<'s> Worker<'s> {
             // A chain of single children has no parallel work to steal.
             // Every queued child consumes at least one record of the budget.
             let mut prefix = 0;
+            let mut window_start = 0;
             while let Some(work) = worker.get_work() {
                 prefix += 1;
                 if worker.run_one(work, None, Some(&mut bootstrap)).is_quit() {
@@ -2369,6 +2370,7 @@ impl<'s> Worker<'s> {
                         && RECORD_BUDGET - bootstrap.remaining > 2 * worker.stack.len()
                     {
                         timer = Some(std::time::Instant::now());
+                        window_start = prefix;
                     } else if timer.is_some_and(|start| {
                         start.elapsed() >= std::time::Duration::from_micros(150)
                     }) {
@@ -2377,6 +2379,11 @@ impl<'s> Worker<'s> {
                         if worker.stack.len() >= 2 {
                             (bootstrap.launch)(worker);
                         }
+                    } else if timer.is_some() && prefix - window_start == 2 {
+                        // Several quick listings can cumulatively exceed
+                        // the launch latency even with no slow reads.
+                        timer = Some(std::time::Instant::now());
+                        window_start = prefix;
                     } else if threads.is_none() && prefix == 4 && worker.stack.len() != 0 {
                         (bootstrap.launch)(worker);
                     }

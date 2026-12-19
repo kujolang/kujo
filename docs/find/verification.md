@@ -3314,3 +3314,14 @@ buffer explicitly at worker construction. Temporary buffers created
 by recursive descent default to the smaller capacity regardless of
 path resolution policy. Exercise refills with both policies as well
 as ordinary serial and parallel listings.
+
+### Directory latency window v1
+
+50527091552 lost the warm eight-worker source metadata query with
+every integrated sample slower, even though CPU was lower. Elapsed
+time accumulates across many short directories in the startup
+prefix. Measure at most two consecutive directories per window so
+that cheap reads and per-file metadata calls do not eventually
+trigger a late launch by themselves. Keep the record and frontier
+limits, the leaf-heavy root reset, slow child release, and immediate
+branching semantics. Compare all rows against 564e2848.
