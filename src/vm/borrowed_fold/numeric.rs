@@ -180,6 +180,22 @@ impl Counter {
         }
     }
 
+    // The view proves the key type and representation only. Recheck each
+    // index against this call's table length, which may differ on every call.
+    pub fn packed(
+        &self,
+        values: &mut [i64],
+        keys: &[u16],
+        mut acc: i64,
+        weight: impl Fn(i64, i64) -> Option<i64>,
+    ) -> Option<i64> {
+        for (index, &key) in keys.iter().enumerate() {
+            let cell = values.get_mut(usize::from(key))?;
+            acc = self.step(cell, acc, weight(index as i64, i64::from(key))?)?;
+        }
+        Some(acc)
+    }
+
     pub fn dense(
         &self,
         values: &mut [i64],
@@ -226,6 +242,15 @@ mod tests {
                                     key.checked_add(shift)
                                 });
                             assert_eq!(result, expected);
+                            let mut compact = [0, 0, cell];
+                            let packed =
+                                op.packed(&mut compact, &[2], acc, |_, key| key.checked_add(shift));
+                            assert_eq!(packed, expected);
+                            assert_eq!(compact, values);
+                            assert_eq!(
+                                op.packed(&mut compact[..2], &[2], acc, |_, _| Some(1)),
+                                None
+                            );
                             if result.is_some() {
                                 assert_eq!(values[2], row.cell);
                             }

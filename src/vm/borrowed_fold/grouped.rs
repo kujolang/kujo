@@ -17,26 +17,50 @@ impl Table<'_> {
         }
     }
 
-    // The private table is already packed. Traverse tagged guest keys once,
-    // checking each tag and bound at the point of access. Select the weight
-    // operation outside the dense loop to keep dispatch out of the recurrence.
+    // The private table is already packed. Use a checked tagged pass on
+    // first use. Repeated dense inputs can reuse compact validated keys.
+    // In both cases select the weight operation outside the recurrence.
     fn accumulate(
         &mut self,
-        rows: &[Value],
+        view: &std::sync::Mutex<IndexView>,
+        rows: &Arc<Vec<Value>>,
         mut acc: i64,
         counter: numeric::Counter,
+        debug: bool,
     ) -> Option<i64> {
         use numeric::Weight;
         match self {
-            Self::Dense(values) => match counter.weight {
-                Weight::Constant(n) => counter.dense(values, rows, acc, |_, _| Some(n)),
-                Weight::Key(offset) => {
-                    counter.dense(values, rows, acc, |_, key| key.checked_add(offset))
+            Self::Dense(values) => {
+                if IndexView::eligible(rows.len()) {
+                    if let Ok(mut view) = view.try_lock() {
+                        if let Some(keys) = view.repeated(rows) {
+                            if debug {
+                                eprintln!("VM: packed grouped indices");
+                            }
+                            return match counter.weight {
+                                Weight::Constant(n) => {
+                                    counter.packed(values, keys, acc, |_, _| Some(n))
+                                }
+                                Weight::Key(offset) => {
+                                    counter.packed(values, keys, acc, |_, k| k.checked_add(offset))
+                                }
+                                Weight::Position(offset) => {
+                                    counter.packed(values, keys, acc, |i, _| i.checked_add(offset))
+                                }
+                            };
+                        }
+                    }
                 }
-                Weight::Position(offset) => {
-                    counter.dense(values, rows, acc, |index, _| index.checked_add(offset))
+                match counter.weight {
+                    Weight::Constant(n) => counter.dense(values, rows, acc, |_, _| Some(n)),
+                    Weight::Key(offset) => {
+                        counter.dense(values, rows, acc, |_, key| key.checked_add(offset))
+                    }
+                    Weight::Position(offset) => {
+                        counter.dense(values, rows, acc, |index, _| index.checked_add(offset))
+                    }
                 }
-            },
+            }
             Self::Named(values) => {
                 for (i, key) in rows.iter().enumerate() {
                     let Value::Str(s) = key else { return None };
@@ -117,7 +141,12 @@ fn fill<'a>(
     }
 }
 
-pub(super) fn run(vm: &VM, c: &BytecodeChunk, rows: &[Value], initial: &Value) -> Option<i64> {
+pub(super) fn run(
+    vm: &VM,
+    c: &BytecodeChunk,
+    rows: &Arc<Vec<Value>>,
+    initial: &Value,
+) -> Option<i64> {
     if c.parameter_bindings() != [(Some(0), false), (Some(1), false)] {
         return None;
     }
@@ -178,8 +207,9 @@ pub(super) fn run(vm: &VM, c: &BytecodeChunk, rows: &[Value], initial: &Value) -
         (numeric::Plan::lower(&update), numeric::Plan::lower(&reduce))
     {
         if let Some(counter) = numeric::Counter::lower(&write, &read) {
-            let result = table.accumulate(rows, acc, counter)?;
-            if std::env::var_os("DEBUG_JIT").is_some() {
+            let debug = std::env::var_os("DEBUG_JIT").is_some();
+            let result = table.accumulate(&vm.grouped_indices, rows, acc, counter, debug)?;
+            if debug {
                 eprintln!("VM: fused typed grouped reduction for {:?}", c.name);
             }
             return Some(result);

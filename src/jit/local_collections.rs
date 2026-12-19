@@ -71,28 +71,58 @@ fn choose(b: &mut FunctionBuilder, index: Reg, values: impl Iterator<Item = i64>
     Some(result)
 }
 
-fn checked_index(b: &mut FunctionBuilder, failure: Block, index: Reg, len: usize) {
-    // A negative index also takes the generic path, including any language
-    // normalization and exact out-of-range diagnostics.
-    let bad = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, index, len as i64);
-    guard(b, failure, bad);
+// A bound belongs to exactly one SSA value. Rebinding an integer produces a
+// different register. Separate checks remain for other indices and lengths.
+#[derive(Default)]
+struct IndexBound(Option<(Reg, u64)>);
+
+impl IndexBound {
+    fn nonnegative(reg: Reg) -> Self {
+        Self(Some((reg, 1u64 << 63)))
+    }
+
+    fn end(&self, reg: Reg) -> Option<u64> {
+        self.0.filter(|(value, _)| *value == reg).map(|(_, end)| end)
+    }
+    fn check(&mut self, b: &mut FunctionBuilder, failure: Block, index: Reg, len: usize) {
+        if self.end(index).is_some_and(|end| end <= len as u64) {
+            return;
+        }
+        // A negative index also takes the generic path, including any language
+        // normalization and exact out-of-range diagnostics.
+        let bad = b.ins().icmp_imm(IntCC::UnsignedGreaterThanOrEqual, index, len as i64);
+        guard(b, failure, bad);
+        self.0 = Some((index, len as u64));
+    }
 }
 
-fn address(b: &mut FunctionBuilder, failure: Block, container: &Item, key: Item) -> Option<Reg> {
+fn address(
+    b: &mut FunctionBuilder,
+    failure: Block,
+    container: &Item,
+    key: Item,
+    bound: &mut IndexBound,
+) -> Option<Reg> {
     let (slot, i) = match container {
         Item::Vector(slot, len) => {
             let i = key.int()?;
-            checked_index(b, failure, i, *len);
+            bound.check(b, failure, i, *len);
             (*slot, i)
         }
         Item::Map(slot, keys) => {
             let Item::Text(index, domain) = key else { return None };
-            // Every possible key must exist. No insertion, aliases or resizing.
-            let indices = domain
-                .iter()
-                .map(|k| keys.iter().position(|s| s == k).map(|i| i as i64))
-                .collect::<Option<Vec<_>>>()?;
-            (*slot, choose(b, index, indices.into_iter())?)
+            // A checked selector already indexes an identical ordered domain.
+            // Otherwise every possible key must map to an existing position.
+            let position = if domain == *keys {
+                index
+            } else {
+                let indices = domain
+                    .iter()
+                    .map(|k| keys.iter().position(|s| s == k).map(|i| i as i64))
+                    .collect::<Option<Vec<_>>>()?;
+                choose(b, index, indices.into_iter())?
+            };
+            (*slot, position)
         }
         _ => return None,
     };
@@ -101,6 +131,47 @@ fn address(b: &mut FunctionBuilder, failure: Block, container: &Item, key: Item)
     let base = b.ins().stack_addr(types::I64, slot, 0);
     let offset = b.ins().ishl_imm(i, 3);
     Some(b.ins().iadd(base, offset))
+}
+
+// The emitter permits only a single, straight-line body. Prove a counted
+// loop with a nonnegative seed and exactly one write, counter += 1.
+// The true edge of counter < limit implies counter + 1 fits in i64.
+fn induction(chunk: &BytecodeChunk, start: usize, back: usize) -> Option<(usize, usize)> {
+    use OpCode::*;
+    let code = &chunk.instructions;
+    let [LoadLocal(slot), LoadLocal(_), LessThan, JumpIfFalse(_), Pop, ..] =
+        code.get(start..back)?
+    else {
+        return None;
+    };
+    let mut seed = false;
+    let mut increment = None;
+    for (pc, op) in code.iter().enumerate().take(back) {
+        match op {
+            DefineLocal(i) if i == slot => {
+                if seed
+                    || pc >= start
+                    || !matches!(code.get(pc.checked_sub(1)?), Some(LoadConst(k))
+                    if matches!(chunk.constants.get(*k), Some(Constant::Int(x)) if *x >= 0))
+                {
+                    return None;
+                }
+                seed = true;
+            }
+            StoreLocal(i) if i == slot => {
+                if increment.is_some()
+                    || pc < start + 8
+                    || !matches!(&code[pc-3..pc], [LoadLocal(j), LoadConst(k), Add]
+                        if j == slot && matches!(chunk.constants.get(*k), Some(Constant::Int(1))))
+                {
+                    return None;
+                }
+                increment = Some(pc - 1);
+            }
+            _ => {}
+        }
+    }
+    seed.then_some((*slot, increment?))
 }
 
 fn emit<'a>(
@@ -153,6 +224,8 @@ fn emit<'a>(
     if start >= back || !matches!(code.get(back + 1), Some(Pop)) {
         return None;
     }
+    let counted = induction(chunk, start, back);
+    let mut bound = IndexBound::default();
     let mut pc = 0;
     let mut branched = false;
     let mut preheader = None;
@@ -177,10 +250,14 @@ fn emit<'a>(
             }),
             LoadLocal(i) => {
                 let value = match locals.get(*i)?.as_ref()? {
+                    Item::Int(x, _) if !mutable(*i) => Item::Int(*x, None),
                     Item::Int(..) => Item::Int(b.use_var(vars[*i]), None),
                     v @ (Item::Text(..) | Item::JsonLength(..)) => v.clone(),
                     _ => return None, // no first-class container aliases
                 };
+                if branched && pc < back && counted.is_some_and(|(slot, _)| slot == *i) {
+                    bound = IndexBound::nonnegative(value.int()?);
+                }
                 stack.push(value);
             }
             // A last-use marker can only discard a private integer here.
@@ -209,15 +286,39 @@ fn emit<'a>(
             Pop => {
                 stack.pop()?;
             }
-            Add | Sub | Mul => {
+            Add if counted.is_some_and(|(_, update)| update == pc) => {
                 let y = stack.pop()?.int()?;
                 let x = stack.pop()?.int()?;
+                stack.push(Item::Int(b.ins().iadd(x, y), None));
+            }
+            Add | Sub | Mul => {
+                let Item::Int(y, right) = stack.pop()? else { return None };
+                let Item::Int(x, left) = stack.pop()? else { return None };
+                if matches!(code[pc], Sub) {
+                    if let Some(top) = left.and_then(|n| u64::try_from(n).ok()) {
+                        // If 0 <= y <= top <= MAX, the same holds for top - y.
+                        if bound.end(y).is_some_and(|end| end <= top + 1) {
+                            let value = b.ins().isub(x, y);
+                            bound = IndexBound(Some((value, top + 1)));
+                            stack.push(Item::Int(value, None));
+                            pc += 1;
+                            continue;
+                        }
+                    }
+                }
                 let (val, overflow) = match code[pc] {
                     Add => b.ins().sadd_overflow(x, y),
                     Sub => b.ins().ssub_overflow(x, y),
                     _ => b.ins().smul_overflow(x, y),
                 };
                 guard(b, failure, overflow);
+                if matches!(code[pc], Add | Mul)
+                    && right.is_some_and(|n| n >= 0)
+                    && bound.end(x).is_some()
+                {
+                    // Only the checked, non-overflowing result reaches this path.
+                    bound = IndexBound::nonnegative(val);
+                }
                 stack.push(Item::Int(val, None));
             }
             Mod | Div => {
@@ -226,6 +327,21 @@ fn emit<'a>(
                 let remainder = matches!(code[pc], Mod);
                 let val = match literal {
                     Some(0 | -1) => return None,
+                    Some(d)
+                        if remainder
+                            && d > 0
+                            && branched
+                            && pc < back
+                            && bound.end(x).is_some() =>
+                    {
+                        let value = if (d as u64).is_power_of_two() {
+                            b.ins().band_imm(x, d - 1)
+                        } else {
+                            constant_division::lower(b, x, d, true)
+                        };
+                        bound = IndexBound(Some((value, d as u64)));
+                        value
+                    }
                     Some(d) => constant_division::lower(b, x, d, remainder),
                     None if allow_scalar => {
                         // Never let an arithmetic trap escape generated code.
@@ -273,6 +389,8 @@ fn emit<'a>(
                 b.ins().jump(head, &[]);
                 b.switch_to_block(exit);
                 // A body-local value cannot escape a possibly empty loop.
+                // A successful check in the body does not dominate the exit.
+                bound = IndexBound::default();
                 locals = preheader.take()?;
                 pc += 1;
             }
@@ -284,10 +402,19 @@ fn emit<'a>(
                     MakeDictWithKeys(keys) => keys.len(),
                     _ => return None,
                 };
-                if !(1..=32).contains(&n) {
+                if !(1..=128).contains(&n) {
                     return None;
                 }
                 let values = stack.split_off(stack.len().checked_sub(n)?);
+                // Larger numeric arrays fit the existing aggregate stack cap.
+                // Keep finite selectors and unrolled JSON helpers small.
+                if n > 32
+                    && (!matches!(code[pc], MakeArray(_))
+                        || values[0].int().is_none()
+                        || matches!(code.get(pc+1),Some(LoadVar(s)) if s=="to_json"))
+                {
+                    return None;
+                }
                 useful = true;
                 if matches!(code[pc], MakeArray(_))
                     && matches!(code.get(pc+1),Some(LoadVar(s)) if s=="to_json")
@@ -340,7 +467,7 @@ fn emit<'a>(
                 let v = match item {
                     Item::Strings(strings) => {
                         let index = key.int()?;
-                        checked_index(b, failure, index, strings.len());
+                        bound.check(b, failure, index, strings.len());
                         Item::Text(index, strings.clone())
                     }
                     Item::Parts(index, strings, delimiter) => {
@@ -355,7 +482,7 @@ fn emit<'a>(
                         )
                     }
                     _ => {
-                        let addr = address(b, failure, item, key)?;
+                        let addr = address(b, failure, item, key, &mut bound)?;
                         Item::Int(b.ins().load(types::I64, MemFlags::new(), addr, 0), None)
                     }
                 };
@@ -364,7 +491,7 @@ fn emit<'a>(
             IndexSetInPlace(i) if mutable(*i) && matches!(code.get(pc + 1), Some(Pop)) => {
                 let key = stack.pop()?;
                 let x = stack.pop()?.int()?;
-                let addr = address(b, failure, locals.get(*i)?.as_ref()?, key)?;
+                let addr = address(b, failure, locals.get(*i)?.as_ref()?, key, &mut bound)?;
                 b.ins().store(MemFlags::new(), x, addr, 0);
                 pc += 1;
             }
@@ -494,6 +621,44 @@ pub(super) fn compile_worker(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_a_dominating_strict_limit_and_single_unit_update_prove_the_counter() {
+        use super::{induction, BytecodeChunk, Constant, OpCode::*};
+        let mut c = BytecodeChunk::new();
+        c.constants = vec![Constant::Int(0), Constant::Int(1)];
+        c.instructions = vec![
+            LoadConst(0),
+            DefineLocal(1),
+            Pop,
+            LoadLocal(1),
+            LoadLocal(0),
+            LessThan,
+            JumpIfFalse(14),
+            Pop,
+            LoadLocal(1),
+            LoadConst(1),
+            Add,
+            StoreLocal(1),
+            Pop,
+            JumpBack(3),
+            Pop,
+        ];
+        assert_eq!(induction(&c, 3, 13), Some((1, 10)));
+        for (at, replacement) in [
+            (5, LessEqual),
+            (8, LoadLocal(0)),
+            (9, LoadConst(0)),
+            (10, Sub),
+            (11, StoreLocal(0)),
+            (12, StoreLocal(1)),
+        ] {
+            let mut changed = c.clone();
+            changed.instructions[at] = replacement;
+            assert_eq!(induction(&changed, 3, 13), None);
+        }
+        c.constants[0] = Constant::Int(-1);
+        assert_eq!(induction(&c, 3, 13), None);
+    }
     #[test]
     fn decimal_boundaries_and_binary_buckets_match_rendering() {
         for value in (0..=63).map(|n| 1u64 << n).chain((0..=18).map(|n| 10u64.pow(n))) {

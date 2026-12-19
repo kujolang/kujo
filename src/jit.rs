@@ -3873,11 +3873,9 @@ pub unsafe extern "C" fn jit_int_dict_unique_ptr(ctx: *mut VMContext, slot_index
             }
         }
         Value::DenseIntDict(values) => {
-            if Arc::strong_count(values) == 1 {
-                (Arc::as_ptr(values) as i64) | 1
-            } else {
-                0
-            }
+            // Weak identity caches must be invalidated by Arc::make_mut.
+            // Require exclusive access before exposing a writable view.
+            Arc::get_mut(values).map_or(0, |table| (table as *mut _ as i64) | 1)
         }
         Value::DenseIntDictInt(values) => {
             if Arc::strong_count(values) == 1 {

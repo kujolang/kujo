@@ -2,6 +2,8 @@
 //! and optional predicate are the only loop-carried state. No host effects,
 //! callbacks, writes to input values or escaping borrows are possible.
 mod grouped;
+mod indices;
+pub(super) use indices::IndexView;
 mod json;
 mod numeric;
 mod text;
