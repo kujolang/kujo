@@ -220,16 +220,18 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
                 interp.write_output(text);
                 return Some(Value::Null);
             }
-            let output_parts: Vec<String> =
-                arg_values.iter().map(Interpreter::stringify_value).collect();
-            interp.write_output(&output_parts.join(" "));
+            let mut output = String::new();
+            Interpreter::write_value_list(&mut output, arg_values, " ")
+                .expect("writing to a String cannot fail");
+            interp.write_output(&output);
             Value::Null
         }
 
         "eprint" => {
-            let output_parts: Vec<String> =
-                arg_values.iter().map(Interpreter::stringify_value).collect();
-            eprintln!("{}", output_parts.join(" "));
+            let mut output = String::new();
+            Interpreter::write_value_list(&mut output, arg_values, " ")
+                .expect("writing to a String cannot fail");
+            eprintln!("{output}");
             Value::Null
         }
 

@@ -139,6 +139,47 @@ print(unique([[1],[2],[1]]))"#,
 }
 
 #[test]
+fn value_text_keeps_collection_order_redaction_and_print_failure_atomicity() {
+    success(
+        r#"let data := {"z": [3.5, -2, null, secret("redact this")], "a": {"name": "café", "ok": true}}
+print(to_string(data))
+print("<", data["z"], ">")
+print(to_string(parse_json("{\"z\":2,\"a\":[] }")))
+print(to_string({}))
+print(to_string([[], {}, false, -0.0, 9223372036854775807]))
+let original := "café"
+mut rendered := to_string(original)
+rendered += "!"
+print(original, rendered)
+let zero := 0
+try { print("partial", 4 / zero) } except err { print("caught") }
+print("value=${data}")
+struct Label { z: int, a: string }
+let label := Label { z: 5, a: "café" }
+print(to_string(label))
+mut dense := {}
+dense[0] = 7
+dense[1] = null
+print(to_string(dense))
+mut sparse := {}
+sparse[-4] = false
+sparse[2] = label
+print(to_string(sparse))"#,
+        r#"{"a": {"name": café, "ok": true}, "z": [3.5, -2, null, ***]}
+< [3.5, -2, null, ***] >
+{"a": [], "z": 2}
+{}
+[[], {}, false, -0, 9223372036854775807]
+café café!
+caught
+value={"a": {"name": café, "ok": true}, "z": [3.5, -2, null, ***]}
+Label { a: café, z: 5 }
+{"0": 7, "1": null}
+{"-4": false, "2": Label { a: café, z: 5 }}"#,
+    );
+}
+
+#[test]
 fn errors_and_capability_denial_keep_runtime_exit_class() {
     for (source, message) in [
         ("to_json(decode_base64(\"AA==\"))", "Cannot convert"),
