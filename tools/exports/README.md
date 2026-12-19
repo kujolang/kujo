@@ -534,3 +534,9 @@ supply its true length. No NUL is added. See paint_pixels for sentinels,
 embedded zero, invalid sizes and exact fit. The `outdouble` descriptor
 on an i32 status export writes a validated floating-point result to
 an optional double pointer. See paint_ratio.
+
+`outkey` behaves like `out` and also supplies the destination address as
+an opaque key. This supports caller-owned objects whose first field is
+a pointer to an immutable method table. The caller must supply a
+properly aligned writable pointer slot and keep the object stable until
+close. The paint_open example checks null and successful publication.

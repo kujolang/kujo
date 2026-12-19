@@ -316,3 +316,9 @@ export func paint_pixels(state,capacity) {
 }
 // @abi paint_ratio -1 outdouble
 export func paint_ratio(state) { return [state,0,1.125] }
+
+// @abi paint_open -1 outkey record:PAINT
+export func paint_open(state,owner,table) {
+    if owner == 0 { return [state,1,0] }
+    return [state,0,table]
+}

@@ -408,7 +408,8 @@ macro_rules! export_state {
                     );
                     native
                 }
-                "out" | "tail" => {
+                "out" | "outkey" | "tail" => {
+                    if ty == "outkey" { inputs.push(format!("Value::Int({arg} as usize as i64)")); }
                     layout.push('p');
                     init += &format!(
                         "if !{arg}.is_null() {{unsafe {{ {arg}.write(std::ptr::null_mut()); }} }}"

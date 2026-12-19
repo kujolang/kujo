@@ -276,6 +276,9 @@ int main(void) {
     };
     extern const struct palette_api *paint_table(void);
     const struct palette_api *table=paint_table();
+    extern int paint_open(const struct palette_api **);
+    const struct palette_api *opened=NULL;
+    assert(paint_open(NULL)==1 && !paint_open(&opened) && opened==table);
     assert(table && table==paint_table() && table->version==2 && table->width==8);
     assert(!table->next && !strcmp(table->name,"ochre"));
     assert(table->channel((void*)table,5)==12 && table->channel(NULL,5)==-1);
