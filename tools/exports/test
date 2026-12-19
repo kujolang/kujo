@@ -47,6 +47,14 @@ static int filter(void *p,int n,const char *a,const char *b,const char *c,const 
     assert(p==(void*)42 && n==42 && !strcmp(a,"cyan") && !b && !*c && !strcmp(d,"α"));return -7;
 }
 extern int next_color(void*,const char*,int,void**,const char**);
+extern int set_matcher(void*,int(*)(void*,int,const void*,int,const void*));
+extern int match_swatches(void*);
+static int match(void *owner,int n,const void *a,int m,const void *b) {
+    assert(owner==(void*)42 && n==6 && m==0 && b);
+    assert(scale(2.5)==5.0);
+    assert(!memcmp(a,"red\0π",6));
+    return -17;
+}
 extern int on_progress(void*,int(*)(void*,int));
 extern int percentage(void*);
 static int progress(void *p,int v){ assert(p==(void*)42 && v==73);return 4; }
@@ -67,6 +75,8 @@ int main(void) {
     assert(set_printer(owner,notice,(void*)56)==(void*)55);
     assert(set_printer(owner,NULL,NULL)==(void*)56 && !print_color(owner));
     assert(!set_filter(owner,filter) && filter_color(owner)==-7 && !release_brush(owner));
+    assert(!set_matcher(owner,match) && match_swatches(owner)==-17);
+    assert(!set_matcher(owner,NULL) && match_swatches(owner)==-2 && !release_brush(owner));
     assert(!on_progress(owner,progress) && percentage(owner)==4 && !release_brush(owner));
 
     assert(accumulate(17)==17);

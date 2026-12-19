@@ -135,3 +135,13 @@ export func glyph_bytes(previous,raw) {
 
 // @abi label_wide -1 handle slot lease16z:-1
 export func label_wide(previous,owner,index,raw) { return [raw,0] }
+
+// @abi set_matcher -1 handle pair_bytes
+export func set_matcher(previous,key,callback) { return [callback,0] }
+
+// @abi match_swatches -1 dispatch_status handle
+export func match_swatches(previous,key) {
+    if previous == 0 { return [previous,-2] }
+    return [previous,[previous,key,[key,"red"+utf8_decode(bytes([0]))+"π",""]]]
+}
+export func match_swatches_resume(previous,key,result) { return [previous,result] }

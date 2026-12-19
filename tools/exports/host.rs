@@ -252,6 +252,13 @@ fn invoke_vectors(
     }
 }
 
+type PairBytes = unsafe extern "C" fn(
+    *mut std::ffi::c_void,
+    i32,
+    *const std::ffi::c_void,
+    i32,
+    *const std::ffi::c_void,
+) -> i32;
 type Progress = unsafe extern "C" fn(*mut std::ffi::c_void, i32) -> i32;
 type Notice = unsafe extern "C" fn(*mut std::ffi::c_void, *const i8);
 type Filter4 = unsafe extern "C" fn(
@@ -266,6 +273,7 @@ type Filter4 = unsafe extern "C" fn(
 enum Registered {
     Visitor(Visitor),
     Notice(Notice),
+    PairBytes(PairBytes),
     Progress(Progress),
     Filter4(Filter4),
 }
@@ -274,6 +282,7 @@ impl Registered {
         match (self, other) {
             (Self::Visitor(a), Self::Visitor(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Notice(a), Self::Notice(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::PairBytes(a), Self::PairBytes(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Progress(a), Self::Progress(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Filter4(a), Self::Filter4(b)) => std::ptr::fn_addr_eq(a, b),
             _ => false,
@@ -328,6 +337,21 @@ fn invoke_visitors(
 fn call_visitor(id: i64, ctx: i64, items: &[Value]) -> Option<Option<i64>> {
     let callback = VISITORS.with(|map| map.borrow().get(&id).copied())?.1;
     let callback = match callback {
+        Registered::PairBytes(compare) => {
+            let [Value::Int(user), Value::Str(a), Value::Str(b)] = items else { return None };
+            // Owned strings remain live across re-entry. Supply byte counts,
+            // so interior NULs and empty spans need no sentinel handling.
+            let status = unsafe {
+                compare(
+                    *user as usize as *mut _,
+                    i32::try_from(a.len()).ok()?,
+                    a.as_ptr().cast(),
+                    i32::try_from(b.len()).ok()?,
+                    b.as_ptr().cast(),
+                )
+            };
+            return Some(Some(i64::from(status)));
+        }
         Registered::Progress(check) => {
             let [Value::Int(user), Value::Int(count)] = items else { return None };
             return Some(Some(i64::from(unsafe {

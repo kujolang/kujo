@@ -161,3 +161,11 @@ termination for negative lengths. Positive counts copy exactly that many
 bytes, including zeros. These forms preserve byte order. The Kujo caller
 selects an encoding and validates the content. The label test covers
 unaligned reads, explicit lengths, internal zeros and replacement releases.
+
+A nullable `pair_bytes` registration accepts a callback of type
+`int(void*, int, const void*, int, const void*)`. Dispatch with
+`[state,[token,continuation,[user,left,right]]]` and two Kujo strings.
+Each length counts UTF-8 bytes, including embedded zero bytes. Pointers
+remain valid only during this call, including nested calls. The resume
+function receives the signed C result. See the swatch matcher in
+`counter.kujo` and `test` for registration, reentry and removal.
