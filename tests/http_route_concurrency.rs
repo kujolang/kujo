@@ -166,19 +166,62 @@ fn exhausted_capacity_returns_service_unavailable() {
         let script = temp_script(
             "capacity",
             &format!(
-                "server := http_server({port})\nserver = server.route(\"GET\", \"/ready\", func(req) {{ return http_response(200, \"ready\") }})\nserver = server.route(\"GET\", \"/hold\", func(req) {{ sleep(400) return http_response(200, \"done\") }})\nserver.listen()\n"
+                "server := http_server({port})\nserver = server.route(\"GET\", \"/hold\", func(req) {{ print(\"holding\") input(\"\") return http_response(200, \"done\") }})\nserver.listen()\n"
             ),
         );
-        let child = spawn_server(&script, interpreter, 1);
-        wait_until_ready(port);
+        let mut command = Command::new(env!("CARGO_BIN_EXE_kujo"));
+        command.arg("run").arg(&script);
+        if interpreter {
+            command.arg("--interpreter");
+        }
+        let mut child = command
+            .args(["--allow-net-server", "--allow-clock"])
+            .env("KUJO_HTTP_SERVER_MAX_IN_FLIGHT", "1")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .expect("launch capacity probe");
 
-        let first = thread::spawn(move || request(port, "/hold"));
-        thread::sleep(Duration::from_millis(60));
-        let (status, body) = request(port, "/hold").expect("overload response should complete");
+        // Use the actual first request as the readiness probe. A separate
+        // /ready response can still own the only worker after client EOF.
+        // Hold that worker until the second response is fully received.
+        let first = thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            loop {
+                match request(port, "/hold") {
+                    Err(e)
+                        if e.kind() == std::io::ErrorKind::ConnectionRefused
+                            && Instant::now() < deadline =>
+                    {
+                        thread::sleep(Duration::from_millis(10))
+                    }
+                    result => break result,
+                }
+            }
+        });
+        let out = child.stdout.take().unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let reader = thread::spawn(move || {
+            use std::io::BufRead;
+            for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+                if line.trim() == "holding" {
+                    let _ = tx.send(());
+                }
+            }
+        });
+        let admitted = rx.recv_timeout(Duration::from_secs(6));
+        let second = admitted.map(|()| request(port, "/hold"));
+        let release = child.stdin.take().unwrap().write_all(b"release\n");
+        let response = first.join();
+        terminate(child, &script);
+        reader.join().unwrap();
+        let (status, body) = second
+            .expect("first handler did not acquire capacity")
+            .expect("overload response should complete");
         assert_eq!(status, 503);
         assert_eq!(body, "Service Unavailable");
-        assert_eq!(first.join().expect("first request joins").expect("first request").0, 200);
-        terminate(child, &script);
+        release.expect("release first worker");
+        assert_eq!(response.expect("first request joins").expect("first request").0, 200);
     });
 }
 
