@@ -27,11 +27,12 @@ jobs:
           cargo test --locked --test cli_contracts -- cli_run_ higher_order_callbacks
           cargo test --locked --lib -- lexer::tests builtins::tests::test_format_date packed_integer_sort map_bridge direct_decode module_helpers_keep
           cargo test --locked --lib -- vm::tests interpreter::native_functions builtins::json interpreter::environment module::tests
-          cargo test --locked --test vm_interpreter_parity_surfaces --test imported_native_defaults_contracts
-      - name: Build Linux CLI with release defaults
+          cargo test --locked --test vm_interpreter_parity_surfaces --test imported_native_defaults_contracts --test pdf_render_html
+      - name: Build single-file Linux CLI with a deferred PDF renderer
         if: matrix.task == 'build'
         run: |
-          cargo build --locked --release --bin kujo
+          scripts/build_lazy_pdf.sh
+          scripts/check_lazy_pdf.sh
           file=target/release/kujo
           readelf -SW "$file" | grep -E '\.kujo\.entry .* AX '
           readelf -hW "$file" | grep 'Type:.*DYN'
