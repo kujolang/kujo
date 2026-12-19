@@ -454,3 +454,27 @@ Sampled calls may use `optout32` and `optcount64`. The latter accepts
 a nonnegative signed 64-bit count or null to preserve the destination.
 A negative count fails validation before either optional output is written.
 See paint_counts for untouched sentinel and mixed width checks.
+
+## Opaque resource leases
+
+The byte leases on 7def5e44 require a readable byte span and its length.
+A device token such as the paint fixture's (void*)17 has no readable
+representation. To retain it across calls, declare `handle slot opaque
+zbytes release` or `handle opaque release`. The first handle is the
+owner. The optional signed slot defaults to zero. The opaque pointer
+arrives in Kujo as an integer handle and is never read. A final nullable
+C callback of type `void (*)(void*)` belongs to the bridge. It does not
+add a Kujo parameter. Integer and string inputs may occur between the
+pointer and the final callback.
+
+A successful zero status replaces the owner's previous lease for that
+slot. A failed call releases the rejected token and leaves the previous
+lease intact. A non-null callback also runs for a null opaque token.
+Byte leases retain their existing null and sentinel rules. Use valid
+callbacks only and keep them loaded until release. A direct `unlease` or
+`dispose` clears all slots owned by the first handle. To drop leases for
+temporary owners from a continuation, yield
+`[state,["unlease",context,[owner1,owner2]]]`. The vector equivalent
+uses `[[owner1,owner2],cursor]` as the payload. Owners are processed in
+order. Callbacks run outside the VM and registry guards and may re-enter.
+Release each temporary owner before reusing its handle.

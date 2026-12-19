@@ -188,7 +188,7 @@ macro_rules! export_state {
                         format!("copy{i}")
                     };
                     init += &format!(
-                        "let {binding}=Lease{{data:{arg} as usize,release:r{i},copy_tag:{tag}}};"
+                        "let {binding}=Lease{{data:{arg} as usize,release:r{i},copy_tag:Some({tag})}};"
                     );
                     inputs.push(format!(
                         "if {arg}.is_null() {{Value::Null}} else if n{i}>{max}u64 {{Value::Int(-1)}} else {{unsafe {{{binding}.copy(n{i} as i32,false)?}}}}"
@@ -198,13 +198,36 @@ macro_rules! export_state {
                 s if s.starts_with("copy:") || s.starts_with("copyz:") => {
                     let tag = s.split_once(':').unwrap().1.parse::<isize>().unwrap();
                     init += &format!(
-                        "let copy{i}=Lease{{data:{arg} as usize,release:r{i},copy_tag:{tag}}};"
+                        "let copy{i}=Lease{{data:{arg} as usize,release:r{i},copy_tag:Some({tag})}};"
                     );
                     inputs.push(format!(
                         "unsafe {{copy{i}.copy(n{i},{})?}}",
                         s.starts_with("copyz:")
                     ));
                     "*const u8"
+                }
+                "opaque" => {
+                    assert_eq!(arguments.first(), Some(&"handle"));
+                    assert!(lease.is_none() && arguments.last() == Some(&"release"));
+                    let end = arguments.len()-1;
+                    assert!(i < end && arguments[i+1..end].iter().all(|t| matches!(*t, "zbytes" | "utf8" | "i32")));
+                    if slot.is_none() {
+                        assert_eq!(i, 1);
+                        slot = Some("0".to_string());
+                    } else {
+                        assert_eq!(i, 2);
+                    }
+                    lease = Some("Some(lease)");
+                    init += &format!(
+                        "let lease=Lease{{data:{arg} as usize,release:a{end}.map_or(0, |f| f as usize),copy_tag:None}};"
+                    );
+                    inputs.push(format!("Value::Int({arg} as usize as i64)"));
+                    "*mut std::ffi::c_void"
+                }
+                "release" => {
+                    assert_eq!(i+1, arguments.len());
+                    assert!(arguments.contains(&"opaque"));
+                    "Option<Finalizer>"
                 }
                 "slot" => {
                     assert_eq!(i, 1);
@@ -235,7 +258,7 @@ macro_rules! export_state {
                     assert!(slot.is_some() && lease.is_none());
                     let tag = s.split_once(':').unwrap().1.parse::<isize>().unwrap();
                     init += &format!(
-                        "let lease=Lease{{data:{arg} as usize,release:r{i},copy_tag:{tag}}};"
+                        "let lease=Lease{{data:{arg} as usize,release:r{i},copy_tag:Some({tag})}};"
                     );
                     if s.starts_with("lease16z:") {
                         inputs.push(format!("unsafe {{units16({arg}, n{i})?}}"));
