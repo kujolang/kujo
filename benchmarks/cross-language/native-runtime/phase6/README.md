@@ -56,3 +56,16 @@ An incomplete or mismatched campaign fails validation. A complete campaign
 can still report false. Exactly 15% fails. A memory pass alone never enables
 a runtime feature. Review startup, applications, capability, platform parity
 and release controls independently. Shared runners have no wall-clock CI gate.
+
+Use the original replay driver with extra explicit VM controls when both
+binaries support the flag. This verifies identical strict offline output
+for all modes and excludes the initial warmup round from comparisons.
+
+```sh
+rustc --edition 2021 -O "$p/replay.rs" -o "$out/replay"
+KUJO_REPLAY_BENCH_VM=1 "$out/replay" "$control" "$candidate" >"$out/replay.json"
+"$control" run --vm --scheduler-no-timeout "$p/held-out/run.kujo" "$control" "$base_rev" "$candidate" "$revision" "$out" 11 3 phase5
+```
+
+The last command needs pkg-config and Jansson. The phase5 option selects
+both unflagged builds, explicit VM, automatic and JIT modes, and Clang.
