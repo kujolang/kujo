@@ -3,6 +3,10 @@ name: native-find-qualification
 on:
   workflow_dispatch:
     inputs:
+      joint:
+        description: Qualify both utilities from one ordinary release and run full regressions
+        type: boolean
+        default: false
       build_features:
         description: Cargo features for both ordinary builds
         type: choice
@@ -98,8 +102,11 @@ jobs:
   linux:
     name: Linux x64 bfd and cold filesystem caches
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 210
+
     env:
+      JOINT: ${{ inputs.joint || false }}
+      PCRE2_SYS_STATIC: '1'
       FIND_BUILD_FEATURES: ${{ inputs.build_features || 'release' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -140,15 +147,26 @@ jobs:
             2>&1 | tee qualification/packed-runtime-tables.log
           cargo +1.96.0 test --color never --locked --no-default-features --features runtime-network \
             --test interpreter_tests test_jwt_ 2>&1 | tee qualification/jwt-runtime.log
+          if [[ "$JOINT" == true ]]; then
+            test "$FIND_BUILD_FEATURES" = release
+            printf '%s\n' --features find-fd,search-rg,search-pcre2 > qualification/build-features.txt
+          else
           case "$FIND_BUILD_FEATURES" in
             release) printf '%s\n' --features find-fd > qualification/build-features.txt ;;
             historical) printf '%s\n' --no-default-features --features runtime-network,find-fd > qualification/build-features.txt ;;
             *) exit 2 ;;
           esac
+          fi
           mapfile -t features < qualification/build-features.txt
-          cargo +1.96.0 build --locked --release "${features[@]}" --bin kujo --bin fd
+          bins=(--bin kujo --bin fd)
+          if [[ "$JOINT" == true ]]; then bins+=(--bin rg); fi
+          cargo +1.96.0 build --locked --release "${features[@]}" "${bins[@]}"
           mkdir -p "$RUNNER_TEMP/native-find-candidate"
           cp target/release/{kujo,fd} "$RUNNER_TEMP/native-find-candidate/"
+          if [[ "$JOINT" == true ]]; then
+            cp target/release/rg "$RUNNER_TEMP/native-find-candidate/"
+            (cd "$RUNNER_TEMP/native-find-candidate" && sha256sum kujo fd rg) > qualification/candidate.sha256
+          fi
       - name: Verify that the ordinary Linux binary loads its runtime on demand
         shell: bash
         run: |
@@ -290,10 +308,13 @@ jobs:
           git worktree add --detach "$tree" "$baseline"
           git -C "$tree" rev-parse HEAD > qualification/baseline-revision.txt
           mapfile -t features < qualification/build-features.txt
+          bins=(--bin kujo --bin fd)
+          if [[ "$JOINT" == true ]]; then bins+=(--bin rg); fi
           CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo +1.96.0 build --manifest-path "$tree/Cargo.toml" \
-            --locked --release "${features[@]}" --bin kujo --bin fd
+            --locked --release "${features[@]}" "${bins[@]}"
           mkdir -p "$RUNNER_TEMP/native-find-baseline"
           cp target/release/{kujo,fd} "$RUNNER_TEMP/native-find-baseline/"
+          if [[ "$JOINT" == true ]]; then cp target/release/rg "$RUNNER_TEMP/native-find-baseline/"; fi
       - name: Fetch checksum-pinned fd and Blood bfd executables
         shell: bash
         run: |
@@ -500,7 +521,17 @@ jobs:
           python3 scripts/native_find_benchmark.py "${common[@]}" --cold-cache-command "$tools/cold-filesystem-cache" \
             --output qualification/real-cold.json || status=$?
           exit "$status"
+      - name: Compare the same release with bgrep and ripgrep
+        if: inputs.joint
+        run: bash scripts/native_joint_search.sh
+      - name: Verify candidate identity across both matrices
+        if: always() && inputs.joint
+        run: |
+          cd "$RUNNER_TEMP/native-find-candidate"
+          sha256sum -c "$GITHUB_WORKSPACE/qualification/candidate.sha256" | tee "$GITHUB_WORKSPACE/qualification/identity.txt"
+          sha256sum -c "$GITHUB_WORKSPACE/qualification/candidate.sha256"
       - name: Require both Kujo binaries to beat bfd across the matrix
+        if: always() && steps.find-matrix.outcome == 'success'
         shell: bash
         run: |
           set -o pipefail
@@ -627,3 +658,23 @@ jobs:
           path: qualification/
           if-no-files-found: error
           retention-days: 14
+
+  regression:
+    if: inputs.joint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      PCRE2_SYS_STATIC: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install 1.96.0 --profile minimal --component rustfmt
+      - name: Run all default runtime and utility tests
+        shell: bash
+        run: bash scripts/native_joint_regression.sh 2>&1 | tee "$RUNNER_TEMP/regression.log"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: native-joint-regression
+          path: ${{ runner.temp }}/regression.log

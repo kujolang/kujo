@@ -3,6 +3,10 @@ name: native-search-qualification
 on:
   workflow_dispatch:
     inputs:
+      differential_only:
+        description: Run regression and oracle tests without a separate benchmark build
+        type: boolean
+        default: false
       pre_merge_baseline:
         description: Compare with the pre-regression native search build
         type: boolean
@@ -162,7 +166,7 @@ jobs:
 
       - name: Benchmark both optimized entry points on the same runner
         shell: bash
-        if: matrix.platform == 'linux-x64'
+        if: inputs.differential_only != true && matrix.platform == 'linux-x64'
         run: |
           baseline=dcd9b67c627e5011f5bb6a5f97bc3448a9c03a3b
           if [[ "${{ inputs.pre_merge_baseline }}" == true ]]; then
@@ -233,7 +237,7 @@ jobs:
           fi
 
       - name: Compare the general Linux walker with default directory traversal
-        if: matrix.platform == 'linux-x64' && env.SEARCH_WORKER_EOF == '0'
+        if: inputs.differential_only != true && matrix.platform == 'linux-x64' && env.SEARCH_WORKER_EOF == '0'
         shell: bash
         run: |
           release="$RUNNER_TEMP/kujo-search-release/release"
@@ -251,7 +255,7 @@ jobs:
             --report target/search-raw-walk/benchmark.json
 
       - name: Profile the repository search gap after timing
-        if: matrix.platform == 'linux-x64'
+        if: inputs.differential_only != true && matrix.platform == 'linux-x64'
         shell: bash
         run: |
           if ! command -v strace >/dev/null; then
@@ -284,7 +288,7 @@ jobs:
             "$RUNNER_TEMP/ripgrep-oracle/target/release/rg" "$hook" target/search-worker-eof
 
       - name: Compare batched EOF reads with the ordinary reader
-        if: matrix.platform == 'linux-x64' && github.event_name == 'workflow_dispatch' && inputs.eof_experiment
+        if: inputs.differential_only != true && matrix.platform == 'linux-x64' && github.event_name == 'workflow_dispatch' && inputs.eof_experiment
         shell: bash
         run: |
           if ! pkg-config --exists liburing; then
