@@ -458,6 +458,12 @@ pub(crate) struct CallFrame {
     prev_chunk: Option<BytecodeChunk>,
 }
 
+#[cfg(test)]
+thread_local! {
+    // One-shot, per-test-thread failure at the fallible backend boundary.
+    static REJECT_NEXT_COMPILER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 #[cfg(feature = "runtime-jit")]
 impl Drop for VM {
     fn drop(&mut self) {
@@ -975,7 +981,16 @@ impl VM {
         if self.jit_compiler.is_some() {
             return true;
         }
-        match JitCompiler::new_with_cancellation(self.interpreter.task_cancellation.is_some()) {
+        let create =
+            || JitCompiler::new_with_cancellation(self.interpreter.task_cancellation.is_some());
+        #[cfg(test)]
+        let create = || {
+            if REJECT_NEXT_COMPILER.with(|flag| flag.replace(false)) {
+                return Err("injected backend initialization failure".to_owned());
+            }
+            create()
+        };
+        match create() {
             Ok(compiler) => {
                 self.jit_compiler = Some(Box::new(compiler));
                 #[cfg(feature = "runtime-jit")]
@@ -11873,6 +11888,22 @@ mod tests {
         )
         .expect("assignment to a builtin name should retain its global semantics");
         assert!(matches!(result, Value::Int(7)));
+    }
+
+    #[test]
+    fn cold_auto_skips_initialization_and_a_failed_hot_entry_stays_on_vm() {
+        let mut vm = VM::new();
+        vm.enable_auto_jit();
+        REJECT_NEXT_COMPILER.with(|flag| flag.set(true));
+        assert!(matches!(vm.execute(compile_chunk("return 42")), Ok(Value::Int(42))));
+        assert!(REJECT_NEXT_COMPILER.with(|flag| flag.get()));
+        assert!(vm.jit_compiler.is_none());
+        let hot = compile_chunk("mut i := 0 while i < 40000 { i += 1 } return i");
+        assert!(matches!(vm.execute(hot), Ok(Value::Int(40000))));
+        assert!(!REJECT_NEXT_COMPILER.with(|flag| flag.get()));
+        assert!(!vm.jit_enabled());
+        assert!(!vm.ensure_jit_compiler());
+        assert!(vm.jit_compiler.is_none());
     }
 
     #[test]
