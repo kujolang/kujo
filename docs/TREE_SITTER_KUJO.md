@@ -1,41 +1,38 @@
 # Tree-sitter Kujo Grammar
 
-Status: stable v1.0.0 editor asset baseline; originally scaffolded during the v0.13.0 editor-adapter track
-
-Kujo now includes a dedicated Tree-sitter grammar package at:
-
-- `tree-sitter-kujo/`
+Kujo ships a Tree-sitter grammar for editor syntax trees and highlighting. Kujo's
+runtime parser remains the authority for valid source. The editor grammar
+covers common declarations, expressions, and control flow. Some language
+features, including destructuring bindings and interpolation structure, are
+outside its current coverage.
 
 ## Included Assets
 
 - Grammar definition: `tree-sitter-kujo/grammar.js`
-- Corpus fixtures: `tree-sitter-kujo/test/corpus/core.txt`
-- Regression corpus fixtures: `tree-sitter-kujo/test/corpus/regressions.txt`
-- Highlight queries: `tree-sitter-kujo/queries/highlights.scm`
-- Injection queries: `tree-sitter-kujo/queries/injections.scm`
+- Language discovery: `tree-sitter-kujo/tree-sitter.json` (scope `source.kujo`)
+- Corpus fixtures: `tree-sitter-kujo/test/corpus/core.txt` and `regressions.txt`
+- Queries: `tree-sitter-kujo/queries/highlights.scm` and `injections.scm`
+- Highlight assertions: `tree-sitter-kujo/test/highlight/editor.kujo`
 
 ## CI Contract Coverage
 
-Asset/corpus guard test:
+From the repository root, run the generation, corpus, and highlighting checks
+with Tree-sitter CLI 0.25.4 and a Node version supported by the grammar package.
 
 ```bash
-cargo test --test tree_sitter_kujo_assets
+cd tree-sitter-kujo
+npm install --no-save --package-lock=false --no-audit --no-fund tree-sitter-cli@0.25.4
+npm run check
 ```
 
-This test enforces that required grammar/corpus/query assets exist and include expected baseline rules/tokens.
+The check generates ABI 14 so editors with older Tree-sitter runtimes can load
+the parser. It compiles that parser, compares syntax trees against the corpus,
+and checks capture names on real source. The LSP contract workflow runs the
+same commands. `cargo test --test tree_sitter_kujo_assets` checks the presence
+of the source assets and baseline rule names.
 
-Regression fixture highlights include:
+## Editor Integration
 
-- async/await function patterns
-- struct literal/field-access patterns
-- match/option pattern structures
-
-Highlight query coverage is validated against representative keyword/function/variable captures used by these fixtures.
-
-## Editor Integration Baseline
-
-A baseline integration path for Neovim highlighting is documented in `docs/EDITOR_ADAPTER_BASELINES.md` and can consume `tree-sitter-kujo/queries/highlights.scm` once the grammar package is generated and installed through the editor's Tree-sitter toolchain.
-
-Canonical goal:
-
-- `.kujo` files highlighted through Tree-sitter grammar + Kujo query files
+Generate the parser before installing it through your editor's Tree-sitter
+toolchain, then load `queries/highlights.scm` for `.kujo` files.
+[Editor adapter baselines](EDITOR_ADAPTER_BASELINES.md)

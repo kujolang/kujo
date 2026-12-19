@@ -6,6 +6,7 @@
 
 pub mod async_ops;
 mod callbacks;
+pub(crate) use callbacks::Callback;
 pub mod collections;
 pub mod compression;
 pub mod concurrency;
@@ -251,6 +252,23 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
         if let Err(error) = interp.require_capability(*capability, canonical_name) {
             return error;
         }
+    }
+
+    // Common valid calls need neither allocated parameter names nor a scan
+    // through unrelated handlers. Keep capability checks above and let the
+    // normal dispatcher diagnose arity errors and unsupported overloads.
+    let direct = match (canonical_name, arg_values.len()) {
+        ("trim", 1) | ("split" | "join", 2) => strings::handle(canonical_name, arg_values),
+        ("len", 1) => strings::handle(canonical_name, arg_values)
+            .or_else(|| collections::handle(interp, canonical_name, arg_values)),
+        ("has_key" | "push" | "append", 2) | ("slice", 3) => {
+            collections::handle(interp, canonical_name, arg_values)
+        }
+        ("type", 1) => type_ops::handle(canonical_name, arg_values),
+        _ => None,
+    };
+    if let Some(value) = direct {
+        return value;
     }
 
     if let Some(arity) = Interpreter::native_function_arity(canonical_name) {
@@ -2881,36 +2899,43 @@ mod tests {
             && matches!(&values[0], Value::Array(window) if window.len() == 2)
             && matches!(&values[1], Value::Array(window) if window.len() == 2)));
 
-        let map_success = call_native_function(
-            &mut interpreter,
-            "map",
-            &[base_array.clone(), empty_function.clone()],
+        let bad_callback =
+            call_native_function(&mut interpreter, "map", &[base_array.clone(), empty_function]);
+        assert!(
+            matches!(bad_callback, Value::Error(message) if message.contains("expects 0 arguments"))
         );
-        assert!(matches!(map_success, Value::Array(values) if values.len() == 3));
+
+        let predicate = Value::Function(
+            vec!["item".to_string()],
+            LeakyFunctionBody::new(vec![crate::ast::Stmt::Return(Some(crate::ast::Expr::Bool(
+                true,
+            )))]),
+            None,
+        );
+        let map_success =
+            call_native_function(&mut interpreter, "map", &[base_array.clone(), predicate.clone()]);
+        assert!(matches!(map_success, Value::Array(values) if values.len() == 3
+            && values.iter().all(|value| matches!(value, Value::Bool(true)))));
 
         let filter_success = call_native_function(
             &mut interpreter,
             "filter",
-            &[base_array.clone(), empty_function.clone()],
+            &[base_array.clone(), predicate.clone()],
         );
         assert!(matches!(filter_success, Value::Array(values) if values.len() == 3));
 
         let find_success = call_native_function(
             &mut interpreter,
             "find",
-            &[base_array.clone(), empty_function.clone()],
+            &[base_array.clone(), predicate.clone()],
         );
         assert!(matches!(find_success, Value::Int(3)));
 
-        let any_success = call_native_function(
-            &mut interpreter,
-            "any",
-            &[base_array.clone(), empty_function.clone()],
-        );
+        let any_success =
+            call_native_function(&mut interpreter, "any", &[base_array.clone(), predicate.clone()]);
         assert!(matches!(any_success, Value::Bool(true)));
 
-        let all_success =
-            call_native_function(&mut interpreter, "all", &[base_array, empty_function]);
+        let all_success = call_native_function(&mut interpreter, "all", &[base_array, predicate]);
         assert!(matches!(all_success, Value::Bool(true)));
     }
 

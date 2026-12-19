@@ -162,6 +162,13 @@ knowledge profile at `examples/owned-agent-project`.
 --json` reuses the canonical Doctor report. There is deliberately no `kujo agent
 doctor` command.
 
+Agent Project manifests, configuration and prompt files are read as regular
+UTF-8 files with an 8 MiB limit. Each child process stream has the same
+capture limit. An oversized stream fails the command with an error instead
+of returning a partial run or evaluation receipt. Inspection and Doctor
+parse `kennel.toml` as TOML and report malformed dependency metadata.
+A run uses the provider configuration it validated at startup.
+
 The Doctor report's secret-like values check inspects regular project files up
 to 1 MiB. It skips symbolic links, special files, `.env.local`, and
 `.env.example`, and excludes transient credential staging files. A finding lists

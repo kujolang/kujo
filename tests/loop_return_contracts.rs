@@ -47,6 +47,46 @@ fn execute(chunk: BytecodeChunk) -> Result<Value, String> {
     vm.execute(chunk)
 }
 
+#[test]
+fn folded_float_equality_matches_the_vm_and_interpreter() {
+    let root = tempfile::tempdir().unwrap();
+    let script = root.path().join("float-comparisons.kujo");
+    std::fs::write(
+        &script,
+        r#"
+print(0.0 == 0.0000000000000001)
+print(0.0 != 0.0000000000000001)
+print(0.0 == 0.0000000000000003)
+let zero := 0.0
+print(zero == 0.0000000000000001)
+"#,
+    )
+    .unwrap();
+    for interpreter in [false, true] {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_kujo"));
+        command.arg("run");
+        if interpreter {
+            command.arg("--interpreter");
+        }
+        let output = command.arg(&script).output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(output.stdout, b"true\nfalse\nfalse\ntrue\n");
+    }
+}
+
+#[test]
+fn a_discarded_constant_still_reports_conversion_errors() {
+    let mut chunk = BytecodeChunk::new();
+    let annotation = chunk.add_constant(Constant::Type(kujo::ast::TypeAnnotation::Int));
+    chunk.emit(OpCode::LoadConst(annotation));
+    chunk.emit(OpCode::Pop);
+    chunk.emit(OpCode::ReturnNone);
+    let expected = execute(chunk.clone()).unwrap_err();
+    Optimizer::new().optimize(&mut chunk);
+    assert!(expected.contains("Cannot convert type annotation to value"));
+    assert_eq!(execute(chunk).unwrap_err(), expected);
+}
+
 fn dump(chunk: &BytecodeChunk, stage: &str) {
     println!("{stage} {:?}", chunk.name);
     for (i, op) in chunk.instructions.iter().enumerate() {

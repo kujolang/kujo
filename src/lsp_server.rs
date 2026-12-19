@@ -646,7 +646,13 @@ impl LspServer {
                 };
 
                 let options = formatter_options_from_lsp_params(params);
-                let formatted = formatter::format_source(&source, &options);
+                let Some(formatted) = formatter::format_source_with_limit(
+                    &source,
+                    &options,
+                    crate::runtime_limits::MAX_FILE_IO_BYTES,
+                ) else {
+                    return invalid_params_response(id, "Formatted source exceeds 8 MiB");
+                };
 
                 let edits = if formatted == source.as_ref() {
                     Vec::new()
@@ -681,14 +687,24 @@ impl LspServer {
                         return invalid_params_response(id, "Missing or invalid range");
                     }
                 };
-                let selected = match source_text_in_range(&source, range) {
+                let byte_range = match source_byte_range(&source, range) {
                     Some(value) => value,
                     None => {
                         return invalid_params_response(id, "Range is outside the document");
                     }
                 };
+                if byte_range.is_empty() || formatter::splits_protected_text(&source, &byte_range) {
+                    return json!({ "jsonrpc": "2.0", "id": id, "result": [] });
+                }
+                let selected = &source[byte_range];
                 let options = formatter_options_from_lsp_params(params);
-                let formatted = formatter::format_source(&selected, &options);
+                let Some(formatted) = formatter::format_source_with_limit(
+                    selected,
+                    &options,
+                    crate::runtime_limits::MAX_FILE_IO_BYTES,
+                ) else {
+                    return invalid_params_response(id, "Formatted source exceeds 8 MiB");
+                };
                 let edits = if formatted == selected {
                     Vec::new()
                 } else {
@@ -1314,10 +1330,10 @@ fn position_in_range(position: (usize, usize), range: LspRange) -> bool {
     range.0 <= position && position < range.1
 }
 
-fn source_text_in_range(source: &str, range: LspRange) -> Option<String> {
+fn source_byte_range(source: &str, range: LspRange) -> Option<std::ops::Range<usize>> {
     let start = source_byte_offset(source, range.0)?;
     let end = source_byte_offset(source, range.1)?;
-    source.get(start..end).map(ToString::to_string)
+    Some(start..end)
 }
 
 fn source_byte_offset(source: &str, position: (usize, usize)) -> Option<usize> {
@@ -2121,6 +2137,32 @@ mod tests {
         assert_eq!(edits[0]["range"]["start"], json!({"line": 1, "character": 0}));
         assert_eq!(edits[0]["range"]["end"], json!({"line": 1, "character": 13}));
         assert_eq!(edits[0]["newText"], "let second := 2");
+    }
+
+    #[test]
+    fn range_formatting_leaves_partial_comments_and_literals_untouched() {
+        let mut server = LspServer::new(LspServerConfig::default());
+        let uri = "file:///tmp/range_protected_text.kujo";
+        server.process_message(&json!({
+            "jsonrpc": "2.0", "method": "textDocument/didOpen",
+            "params": { "textDocument": {
+                "uri": uri, "text": "/* first\na+b */\nprint(\"x+y\")\n"
+            }}
+        }));
+
+        for (line, start, end) in [(1, 0, 3), (2, 7, 10)] {
+            let response = server.process_message(&json!({
+                "jsonrpc": "2.0", "id": 42, "method": "textDocument/rangeFormatting",
+                "params": {
+                    "textDocument": { "uri": uri },
+                    "range": {
+                        "start": { "line": line, "character": start },
+                        "end": { "line": line, "character": end }
+                    }
+                }
+            }));
+            assert_eq!(response[0]["result"], json!([]));
+        }
     }
 
     #[test]

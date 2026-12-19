@@ -1,0 +1,19 @@
+{
+  "grammars": [
+    {
+      "name": "kujo",
+      "scope": "source.kujo",
+      "path": ".",
+      "file-types": [
+        "kujo"
+      ],
+      "highlights": "queries/highlights.scm",
+      "injections": "queries/injections.scm"
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "MIT",
+    "description": "Tree-sitter grammar for Kujo language"
+  }
+}

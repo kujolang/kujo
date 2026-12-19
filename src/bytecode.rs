@@ -494,6 +494,7 @@ struct BytecodeStorage {
     identity: u64,
     data: BytecodeData,
     named_bindings: OnceLock<HashSet<String>>,
+    strings: OnceLock<Vec<OnceLock<Arc<String>>>>,
     call_metadata: OnceLock<CallMetadata>,
     parameter_bindings: OnceLock<Vec<(Option<usize>, bool)>>,
 }
@@ -539,6 +540,7 @@ impl std::ops::DerefMut for BytecodeChunk {
         // Any mutation invalidates native code, even when storage was uniquely owned.
         storage.identity = next_code_id();
         storage.named_bindings.take();
+        storage.strings.take();
         storage.call_metadata.take();
         storage.parameter_bindings.take();
         &mut storage.data
@@ -614,6 +616,7 @@ impl BytecodeChunk {
                 is_async: false,
             },
             named_bindings: OnceLock::new(),
+            strings: OnceLock::new(),
             call_metadata: OnceLock::new(),
             parameter_bindings: OnceLock::new(),
         }))
@@ -622,6 +625,21 @@ impl BytecodeChunk {
     /// Stable for shared immutable code; independent of names and allocation reuse.
     pub(crate) fn code_identity(&self) -> u64 {
         self.0.identity
+    }
+
+    // Materialize each loaded literal once. Value::Str uses copy-on-write,
+    // so a runtime edit cannot modify the pool or a sibling activation.
+    pub(crate) fn string_literal(&self, index: usize) -> Arc<String> {
+        let slots = self
+            .0
+            .strings
+            .get_or_init(|| (0..self.constants.len()).map(|_| OnceLock::new()).collect());
+        slots[index]
+            .get_or_init(|| {
+                let Constant::String(text) = &self.constants[index] else { unreachable!() };
+                Arc::new(text.clone())
+            })
+            .clone()
     }
 
     pub(crate) fn call_metadata(&self) -> &CallMetadata {

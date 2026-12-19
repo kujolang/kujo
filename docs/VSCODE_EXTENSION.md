@@ -6,13 +6,24 @@ This guide covers the first-party Kujo VS Code extension in
 The extension provides:
 
 - Kujo language registration for `.kujo` files
+- Light and dark Kujo K icons in Explorer and tabs for compatible file icon themes
 - TextMate syntax highlighting
 - Optional LSP integration through `kujo lsp`
 
+## Install in VS Code
+
+Install [Kujo Language Tools](https://marketplace.visualstudio.com/items?itemName=kujolang.kujo-language-tools) from the Visual Studio Marketplace or run the following command.
+
+```bash
+code --install-extension kujolang.kujo-language-tools
+```
+
+Open a `.kujo` file for highlighting and file icons. For language server features,
+install Kujo separately and verify that `kujo lsp --help` works in your terminal.
+
 ## Install From This Repository
 
-Use this path while the extension is not yet published to the Visual Studio
-Marketplace, or when testing a local change before publishing.
+Build a VSIX to test a local change or install in a compatible editor.
 
 ### Prerequisites
 
@@ -46,7 +57,7 @@ vsce package
 This creates a VSIX file such as:
 
 ```text
-kujo-language-tools-0.1.0.vsix
+kujo-language-tools-0.1.2.vsix
 ```
 
 The exact filename follows the `name` and `version` in
@@ -57,19 +68,19 @@ The exact filename follows the `name` and `version` in
 Command-line install:
 
 ```bash
-code --install-extension kujo-language-tools-0.1.0.vsix
+code --install-extension kujo-language-tools-0.1.2.vsix
 ```
 
 For VS Code Insiders:
 
 ```bash
-code-insiders --install-extension kujo-language-tools-0.1.0.vsix
+code-insiders --install-extension kujo-language-tools-0.1.2.vsix
 ```
 
 For Cursor:
 
 ```bash
-cursor --install-extension kujo-language-tools-0.1.0.vsix
+cursor --install-extension kujo-language-tools-0.1.2.vsix
 ```
 
 UI install:
@@ -112,7 +123,7 @@ To disable LSP startup while keeping syntax highlighting:
 Publishing makes the extension searchable and installable from the VS Code
 Extensions view instead of requiring users to install a VSIX from the repo.
 
-The Marketplace extension ID will be:
+The Marketplace extension ID is:
 
 ```text
 kujolang.kujo-language-tools
@@ -153,7 +164,7 @@ That ID comes from:
 
 ### Pre-Publish Checklist
 
-Before the first public release:
+Before each Marketplace release:
 
 - Run `npm run check`.
 - Make sure `package.json` has the correct `publisher`, `name`,
@@ -190,7 +201,7 @@ vsce publish patch
 You can also publish an exact version:
 
 ```bash
-vsce publish 0.1.1
+vsce publish 0.1.2
 ```
 
 After publishing, users can install the extension from VS Code by searching for
@@ -218,7 +229,7 @@ old.
 
 ## End-User Install Path
 
-Once the extension is published:
+To install from the Extensions view:
 
 1. Install Kujo and make sure `kujo --version` works.
 2. Make sure `kujo lsp --help` works.
@@ -229,10 +240,10 @@ Once the extension is published:
 7. Click `Install`.
 8. Open a `.kujo` file.
 
-If the extension is distributed as a release VSIX instead:
+To install a locally built VSIX instead:
 
 ```bash
-code --install-extension kujo-language-tools-0.1.0.vsix
+code --install-extension kujo-language-tools-0.1.2.vsix
 ```
 
 Then open a `.kujo` file and confirm the language mode is `Kujo`.

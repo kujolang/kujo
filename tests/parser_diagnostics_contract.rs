@@ -304,6 +304,29 @@ fn parser_reports_block_depth_limit_for_nested_if_blocks() {
 }
 
 #[test]
+fn parser_checks_destructuring_delimiters_and_anonymous_rest() {
+    let limits = ParserLimits::default();
+    for (source, message) in [
+        ("let [item := [1]", "to close array destructuring pattern"),
+        ("let {item := {\"item\": 1}", "to close dictionary destructuring pattern"),
+        ("let [...] := [1]", "Expected binding name after '...'"),
+        ("let { ...rest, ...other } := {}", "only one rest binding"),
+    ] {
+        let parsed = parse_output_with_limits(source, limits);
+        assert!(
+            parsed.diagnostics.iter().any(|issue| issue.message.contains(message)),
+            "{source}: {:?}",
+            parsed.diagnostics
+        );
+    }
+    let valid = parse_output_with_limits(
+        "let [_, ...tail,] := [1, 2]\nlet {...rest, key,} := {\"key\": 3}",
+        limits,
+    );
+    assert!(valid.diagnostics.is_empty(), "{:?}", valid.diagnostics);
+}
+
+#[test]
 fn parser_applies_existing_limits_to_recursive_declaration_and_branch_syntax() {
     let limits =
         ParserLimits { max_expression_depth: 2, max_block_depth: 2, ..ParserLimits::default() };
@@ -453,4 +476,72 @@ fn cli_run_enforces_the_source_limit_on_streams() {
     let stderr = String::from_utf8(output.stderr).expect("UTF-8 diagnostic");
     assert!(stderr.contains("[KUJOPARSE001]"));
     assert!(stderr.contains("Source size (at least 1048577 bytes) exceeds maximum"));
+}
+
+#[test]
+fn binary_operators_keep_precedence_and_left_associativity() {
+    use kujo::ast::{Expr, Stmt};
+
+    let output = parse_output("let value := a |> b ?? c || d && e == f < g + h * i / j\n");
+    assert!(output.diagnostics.is_empty(), "{:?}", output.diagnostics);
+    let [Stmt::Let { value, .. }] = output.stmts.as_slice() else {
+        panic!("expected a single declaration");
+    };
+
+    let mut expr = value;
+    for expected in ["|>", "??", "||", "&&", "==", "<", "+", "/"] {
+        let Expr::BinaryOp { op, left, right } = expr else {
+            panic!("expected binary operator {expected}");
+        };
+        assert_eq!(op, expected);
+        if expected == "/" {
+            assert!(matches!(left.as_ref(), Expr::BinaryOp { op, .. } if op == "*"));
+        }
+        expr = right;
+    }
+    assert!(matches!(expr, Expr::Identifier(name) if name == "j"));
+}
+
+#[test]
+fn identifier_expression_statement_records_each_span_once() {
+    use kujo::parser::AstNodeSpanKind;
+
+    let output = parse_output("print(value)");
+    assert!(output.diagnostics.is_empty(), "{:?}", output.diagnostics);
+    assert_eq!(
+        output.ast_spans.iter().filter(|span| span.kind == AstNodeSpanKind::Expression).count(),
+        2
+    );
+}
+
+#[test]
+fn speculative_destructuring_does_not_reject_collection_expression_statements() {
+    use kujo::ast::{Expr, Stmt};
+
+    let output = parse_output("[first, 2]\n{\"a\": 1}\n");
+    assert!(output.diagnostics.is_empty(), "{:?}", output.diagnostics);
+    assert!(matches!(
+        output.stmts.as_slice(),
+        [Stmt::ExprStmt(Expr::ArrayLiteral(_)), Stmt::ExprStmt(Expr::DictLiteral(_))]
+    ));
+
+    let malformed = parse_output("[first, 2] := [1, 2]\n");
+    assert!(!malformed.diagnostics.is_empty());
+}
+
+#[test]
+fn ast_span_covers_the_full_utf8_identifier() {
+    use kujo::parser::AstNodeSpanKind;
+
+    let source = "café";
+    let output = parse_output(source);
+    assert!(output.diagnostics.is_empty(), "{:?}", output.diagnostics);
+    let span = &output
+        .ast_spans
+        .iter()
+        .find(|node| node.kind == AstNodeSpanKind::Expression)
+        .expect("identifier expression span")
+        .span;
+    assert_eq!(source.get(span.start_byte..span.end_byte), Some(source));
+    assert_eq!(span.end.column - span.start.column, source.chars().count());
 }

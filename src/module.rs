@@ -531,7 +531,7 @@ impl ModuleLoader {
             }
 
             let mut captured_environment = interpreter.env.clone();
-            captured_environment.share_module_native_defaults();
+            captured_environment.share_module_defaults();
             let module_env = Arc::new(Mutex::new(captured_environment));
 
             let mut exports = HashMap::new();
@@ -597,6 +597,26 @@ impl ModuleLoader {
 /// Inherited by child Kujo processes launched by packaged script entry points.
 pub fn isolated_imports_enabled() -> bool {
     std::env::var("KUJO_ISOLATED_IMPORTS").as_deref() == Ok("1")
+}
+
+/// Return the source directory and, for a source under src/, its project root.
+pub fn entry_script_search_paths(entry_file: &Path) -> Vec<PathBuf> {
+    let mut search_paths = Vec::with_capacity(2);
+
+    if let Some(parent) = entry_file.parent() {
+        let normalized_parent = if parent.as_os_str().is_empty() { Path::new(".") } else { parent };
+        search_paths.push(normalized_parent.to_path_buf());
+
+        if parent.file_name().and_then(|name| name.to_str()) == Some("src") {
+            if let Some(project_root) = parent.parent() {
+                let normalized_root =
+                    if project_root.as_os_str().is_empty() { Path::new(".") } else { project_root };
+                search_paths.push(normalized_root.to_path_buf());
+            }
+        }
+    }
+
+    search_paths
 }
 
 pub fn initial_module_search_paths() -> Vec<PathBuf> {

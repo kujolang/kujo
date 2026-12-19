@@ -696,6 +696,15 @@ fn ensure_generated_string_chars(function_name: &str, requested_chars: usize) ->
     Ok(())
 }
 
+// A whole-source slice can share the existing immutable string allocation.
+fn string_slice(source: &Arc<String>, part: &str) -> Value {
+    if part.len() == source.len() {
+        Value::Str(Arc::clone(source))
+    } else {
+        Value::Str(Arc::new(part.to_owned()))
+    }
+}
+
 pub fn handle(name: &str, args: &[Value]) -> Option<Value> {
     let result = match name {
         "len" => {
@@ -810,7 +819,7 @@ pub fn handle(name: &str, args: &[Value]) -> Option<Value> {
 
         "trim" => {
             if let Some(Value::Str(s)) = args.first() {
-                Value::Str(Arc::new(builtins::trim(&**s)))
+                string_slice(s, s.trim())
             } else {
                 Value::Error("trim() requires a string argument".to_string())
             }
@@ -818,7 +827,7 @@ pub fn handle(name: &str, args: &[Value]) -> Option<Value> {
 
         "trim_start" => {
             if let Some(Value::Str(s)) = args.first() {
-                Value::Str(Arc::new(builtins::trim_start(&**s)))
+                string_slice(s, s.trim_start())
             } else {
                 Value::Error("trim_start() requires a string argument".to_string())
             }
@@ -826,7 +835,7 @@ pub fn handle(name: &str, args: &[Value]) -> Option<Value> {
 
         "trim_end" => {
             if let Some(Value::Str(s)) = args.first() {
-                Value::Str(Arc::new(builtins::trim_end(&**s)))
+                string_slice(s, s.trim_end())
             } else {
                 Value::Error("trim_end() requires a string argument".to_string())
             }
@@ -958,7 +967,11 @@ pub fn handle(name: &str, args: &[Value]) -> Option<Value> {
             if let (Some(Value::Str(s)), Some(Value::Str(old)), Some(Value::Str(new))) =
                 (args.first(), args.get(1), args.get(2))
             {
-                Value::Str(Arc::new(builtins::replace(&**s, &**old, &**new)))
+                if old == new {
+                    Value::Str(Arc::clone(s))
+                } else {
+                    Value::Str(Arc::new(builtins::replace(s, old, new)))
+                }
             } else {
                 Value::Error(
                     "replace() requires string, from-string, and to-string arguments".to_string(),
@@ -1008,27 +1021,37 @@ pub fn handle(name: &str, args: &[Value]) -> Option<Value> {
         }
 
         "repeat" => {
-            let s = match require_string_arg(args, 0, "repeat", "value") {
-                Ok(value) => value,
-                Err(error) => return Some(error),
+            let Some(Value::Str(s)) = args.first() else {
+                return Some(Value::Error("repeat() requires a string argument for value".into()));
             };
             let count = match require_non_negative_i64_arg(args, 1, "repeat", "count") {
-                Ok(value) => value,
+                Ok(value) => usize::try_from(value).unwrap_or(usize::MAX),
                 Err(error) => return Some(error),
             };
-            let requested_chars = s.chars().count().saturating_mul(count as usize);
+            if s.is_empty() {
+                return Some(Value::Str(Arc::clone(s)));
+            }
+            if count == 0 {
+                return Some(Value::Str(Arc::new(String::new())));
+            }
+            let requested_chars = crate::interpreter::string_access::len(s).saturating_mul(count);
             if let Err(error) = ensure_generated_string_chars("repeat", requested_chars) {
                 return Some(error);
             }
-            Value::Str(Arc::new(builtins::repeat(s, count as f64)))
+            if count == 1 {
+                Value::Str(Arc::clone(s))
+            } else {
+                Value::Str(Arc::new(s.repeat(count)))
+            }
         }
 
         "split" => {
             if let (Some(Value::Str(s)), Some(Value::Str(delimiter))) = (args.first(), args.get(1))
             {
-                let parts = builtins::split(&**s, &**delimiter);
-                let values: Vec<Value> =
-                    parts.into_iter().map(|s| Value::Str(Arc::new(s))).collect();
+                let values: Vec<Value> = s
+                    .split(delimiter.as_str())
+                    .map(|part| Value::Str(Arc::new(part.to_owned())))
+                    .collect();
                 Value::Array(Arc::new(values))
             } else {
                 Value::Error("split() requires string and delimiter string arguments".to_string())
@@ -1111,6 +1134,9 @@ pub fn handle(name: &str, args: &[Value]) -> Option<Value> {
             if let (Some(Value::Array(arr)), Some(Value::Str(separator))) =
                 (args.first(), args.get(1))
             {
+                if let [Value::Str(text)] = arr.as_slice() {
+                    return Some(Value::Str(Arc::clone(text)));
+                }
                 let text_bytes: usize = arr
                     .iter()
                     .filter_map(|item| match item {
@@ -1262,55 +1288,35 @@ pub fn handle(name: &str, args: &[Value]) -> Option<Value> {
             }
         }
 
-        "pad_left" | "pad_start" => {
+        "pad_left" | "pad_start" | "pad_right" | "pad_end" => {
             if let (Some(Value::Str(s)), Some(width_val), Some(Value::Str(pad_char))) =
                 (args.first(), args.get(1), args.get(2))
             {
                 let width = match width_val {
-                    Value::Int(n) => *n,
-                    Value::Float(n) if n.is_finite() => *n as i64,
-                    Value::Float(_) => {
+                    Value::Int(n) if *n >= 0 => *n,
+                    Value::Float(n) if !n.is_finite() => {
                         return Some(Value::Error(format!("{}() width must be finite", name)))
+                    }
+                    Value::Float(n) if *n >= 0.0 => *n as i64,
+                    Value::Int(_) | Value::Float(_) => {
+                        return Some(Value::Error(format!(
+                            "{}() width must be greater than or equal to 0",
+                            name
+                        )))
                     }
                     _ => return Some(Value::Error(format!("{}() width must be a number", name))),
                 };
-                if width < 0 {
-                    return Some(Value::Error(format!(
-                        "{}() width must be greater than or equal to 0",
-                        name
-                    )));
-                }
-                if let Err(error) = ensure_generated_string_chars(name, width as usize) {
+                let width = usize::try_from(width).unwrap_or(usize::MAX);
+                if let Err(error) = ensure_generated_string_chars(name, width) {
                     return Some(error);
                 }
-                Value::Str(Arc::new(builtins::str_pad_left(&**s, width, &**pad_char)))
-            } else {
-                Value::Error(format!("{}() requires 3 arguments: string, width, char", name))
-            }
-        }
-
-        "pad_right" | "pad_end" => {
-            if let (Some(Value::Str(s)), Some(width_val), Some(Value::Str(pad_char))) =
-                (args.first(), args.get(1), args.get(2))
-            {
-                let width = match width_val {
-                    Value::Int(n) => *n,
-                    Value::Float(n) if n.is_finite() => *n as i64,
-                    Value::Float(_) => {
-                        return Some(Value::Error(format!("{}() width must be finite", name)))
-                    }
-                    _ => return Some(Value::Error(format!("{}() width must be a number", name))),
-                };
-                if width < 0 {
-                    return Some(Value::Error(format!(
-                        "{}() width must be greater than or equal to 0",
-                        name
-                    )));
+                let count = width.saturating_sub(crate::interpreter::string_access::len(s));
+                if count == 0 {
+                    Value::Str(Arc::clone(s))
+                } else {
+                    let left = matches!(name, "pad_left" | "pad_start");
+                    Value::Str(Arc::new(builtins::pad_text(s, count, pad_char, left)))
                 }
-                if let Err(error) = ensure_generated_string_chars(name, width as usize) {
-                    return Some(error);
-                }
-                Value::Str(Arc::new(builtins::str_pad_right(&**s, width, &**pad_char)))
             } else {
                 Value::Error(format!("{}() requires 3 arguments: string, width, char", name))
             }
@@ -1768,6 +1774,25 @@ mod tests {
     }
 
     #[test]
+    fn unchanged_string_transforms_share_source_storage() {
+        let source = Arc::new("é🦀".to_owned());
+        let text = Value::Str(Arc::clone(&source));
+        for (name, arguments) in [
+            ("trim", vec![text.clone()]),
+            ("trim_start", vec![text.clone()]),
+            ("trim_end", vec![text.clone()]),
+            ("repeat", vec![text.clone(), Value::Int(1)]),
+            ("pad_left", vec![text.clone(), Value::Int(2), str_value("界")]),
+            ("pad_end", vec![text.clone(), Value::Int(1), str_value("")]),
+            ("replace", vec![text.clone(), str_value("é"), str_value("é")]),
+            ("join", vec![Value::Array(Arc::new(vec![text.clone()])), str_value("/")]),
+        ] {
+            let actual = handle(name, &arguments).unwrap();
+            assert!(matches!(actual, Value::Str(s) if Arc::ptr_eq(&s, &source)), "{name}");
+        }
+    }
+
+    #[test]
     fn test_join_and_split_preserve_empty_parts_and_mixed_value_formatting() {
         let parts = handle("split", &[str_value("é🦀"), str_value("")]).unwrap();
         let Value::Array(values) = &parts else { panic!("expected split parts") };
@@ -2065,6 +2090,21 @@ mod tests {
         assert!(
             matches!(truncate_negative, Value::Error(message) if message.contains("truncate() length must be greater than or equal to 0"))
         );
+    }
+
+    #[test]
+    fn padding_rejects_negative_fractional_width_before_truncation() {
+        for name in ["pad_left", "pad_right", "pad_start", "pad_end"] {
+            let result = handle(name, &[str_value("a"), Value::Float(-0.5), str_value("x")]);
+            assert!(
+                matches!(result, Some(Value::Error(message)) if message == format!("{name}() width must be greater than or equal to 0"))
+            );
+        }
+
+        for (name, expected) in [("pad_left", "xa"), ("pad_right", "ax")] {
+            let result = handle(name, &[str_value("a"), Value::Float(2.5), str_value("x")]);
+            assert!(matches!(result, Some(Value::Str(value)) if value.as_str() == expected));
+        }
     }
 
     #[test]

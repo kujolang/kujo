@@ -126,32 +126,45 @@ pub fn tokenize_with_file(
     source: &str,
     file: Option<&str>,
 ) -> Result<Vec<Token>, Vec<LexerDiagnostic>> {
-    tokenize_with_diagnostics_and_file(source, file, None).into_result()
+    tokenize_with_diagnostics_and_file(source, file, None, None).into_result()
 }
 
 pub fn tokenize_with_diagnostics(source: &str) -> LexOutput {
-    tokenize_with_diagnostics_and_file(source, None, None)
+    tokenize_with_diagnostics_and_file(source, None, None, None)
 }
 
 pub(crate) fn tokenize_with_string_ends(
     source: &str,
     string_ends: &mut Vec<usize>,
 ) -> Result<Vec<Token>, Vec<LexerDiagnostic>> {
-    tokenize_with_diagnostics_and_file(source, None, Some(string_ends)).into_result()
+    tokenize_with_diagnostics_and_file(source, None, Some(string_ends), None).into_result()
+}
+
+pub(crate) fn tokenize_repl_submission(source: &str) -> (LexOutput, bool) {
+    let mut unfinished = false;
+    let output = tokenize_with_diagnostics_and_file(source, None, None, Some(&mut unfinished));
+    (output, unfinished)
 }
 
 fn tokenize_with_diagnostics_and_file(
     source: &str,
     file: Option<&str>,
     mut string_ends: Option<&mut Vec<usize>>,
+    mut unfinished: Option<&mut bool>,
 ) -> LexOutput {
     let chars: Vec<char> = source.chars().collect();
-    let mut offsets = Vec::with_capacity(chars.len());
-    let mut byte_offset = 0usize;
-    for ch in &chars {
-        offsets.push(byte_offset);
-        byte_offset += ch.len_utf8();
-    }
+    // Character indices are already byte offsets for ASCII input.
+    let offsets = (!source.is_ascii()).then(|| {
+        let mut offset = 0;
+        chars
+            .iter()
+            .map(|ch| {
+                let start = offset;
+                offset += ch.len_utf8();
+                start
+            })
+            .collect::<Vec<_>>()
+    });
 
     let mut tokens = Vec::new();
     let mut diagnostics = Vec::new();
@@ -159,8 +172,11 @@ fn tokenize_with_diagnostics_and_file(
     let mut line = 1usize;
     let mut col = 1usize;
 
-    fn current_offset(offsets: &[usize], idx: usize, source_len: usize) -> usize {
-        offsets.get(idx).copied().unwrap_or(source_len)
+    fn current_offset(offsets: Option<&[usize]>, idx: usize, source_len: usize) -> usize {
+        offsets.map_or_else(
+            || idx.min(source_len),
+            |offsets| offsets.get(idx).copied().unwrap_or(source_len),
+        )
     }
 
     fn push_diag(
@@ -232,7 +248,7 @@ fn tokenize_with_diagnostics_and_file(
             '\0' => {
                 let diagnostic_line = line;
                 let diagnostic_col = col;
-                let offset = current_offset(&offsets, idx, source.len());
+                let offset = current_offset(offsets.as_deref(), idx, source.len());
                 bump(&chars, &mut idx);
                 advance_position('\0', &mut line, &mut col);
                 push_diag(
@@ -260,7 +276,7 @@ fn tokenize_with_diagnostics_and_file(
             '"' => {
                 let start_line = line;
                 let start_col = col;
-                let start_offset = current_offset(&offsets, idx, source.len());
+                let start_offset = current_offset(offsets.as_deref(), idx, source.len());
                 bump(&chars, &mut idx);
                 advance_position('"', &mut line, &mut col);
 
@@ -285,7 +301,7 @@ fn tokenize_with_diagnostics_and_file(
                         advance_position('\\', &mut line, &mut col);
                         let escape_line = line;
                         let escape_col = col;
-                        let escape_offset = current_offset(&offsets, idx, source.len());
+                        let escape_offset = current_offset(offsets.as_deref(), idx, source.len());
                         if let Some(esc) = peek(&chars, idx) {
                             bump(&chars, &mut idx);
                             advance_position(esc, &mut line, &mut col);
@@ -364,6 +380,9 @@ fn tokenize_with_diagnostics_and_file(
                         }
 
                         if !interpolation_closed {
+                            if let Some(flag) = unfinished.as_deref_mut() {
+                                *flag = true;
+                            }
                             string_error = true;
                             push_diag(
                                 &mut diagnostics,
@@ -444,14 +463,14 @@ fn tokenize_with_diagnostics_and_file(
                     };
                     push_token(&mut tokens, kind, start_line, start_col, start_offset);
                     if let Some(ends) = string_ends.as_deref_mut() {
-                        ends.push(current_offset(&offsets, idx, source.len()));
+                        ends.push(current_offset(offsets.as_deref(), idx, source.len()));
                     }
                 }
             }
             '0'..='9' => {
                 let start_line = line;
                 let start_col = col;
-                let start_offset = current_offset(&offsets, idx, source.len());
+                let start_offset = current_offset(offsets.as_deref(), idx, source.len());
                 let mut num = String::new();
                 let mut has_decimal = false;
 
@@ -589,7 +608,7 @@ fn tokenize_with_diagnostics_and_file(
             'a'..='z' | 'A'..='Z' | '_' => {
                 let start_line = line;
                 let start_col = col;
-                let start_offset = current_offset(&offsets, idx, source.len());
+                let start_offset = current_offset(offsets.as_deref(), idx, source.len());
                 let mut ident = String::new();
                 while let Some(ch) = peek(&chars, idx) {
                     if ch.is_alphanumeric() || ch == '_' {
@@ -637,7 +656,7 @@ fn tokenize_with_diagnostics_and_file(
             ':' => {
                 let start_line = line;
                 let start_col = col;
-                let start_offset = current_offset(&offsets, idx, source.len());
+                let start_offset = current_offset(offsets.as_deref(), idx, source.len());
                 bump(&chars, &mut idx);
                 advance_position(':', &mut line, &mut col);
                 if peek(&chars, idx) == Some('=') {
@@ -673,7 +692,7 @@ fn tokenize_with_diagnostics_and_file(
             '=' | '+' | '-' | '*' | '<' | '>' | '!' => {
                 let start_line = line;
                 let start_col = col;
-                let start_offset = current_offset(&offsets, idx, source.len());
+                let start_offset = current_offset(offsets.as_deref(), idx, source.len());
                 let op = bump(&chars, &mut idx).expect("peeked char should exist");
                 advance_position(op, &mut line, &mut col);
                 let maybe_next = peek(&chars, idx);
@@ -750,7 +769,7 @@ fn tokenize_with_diagnostics_and_file(
             '?' => {
                 let start_line = line;
                 let start_col = col;
-                let start_offset = current_offset(&offsets, idx, source.len());
+                let start_offset = current_offset(offsets.as_deref(), idx, source.len());
                 bump(&chars, &mut idx);
                 advance_position('?', &mut line, &mut col);
                 if peek(&chars, idx) == Some('?') {
@@ -786,7 +805,7 @@ fn tokenize_with_diagnostics_and_file(
             '/' => {
                 let start_line = line;
                 let start_col = col;
-                let start_offset = current_offset(&offsets, idx, source.len());
+                let start_offset = current_offset(offsets.as_deref(), idx, source.len());
                 bump(&chars, &mut idx);
                 advance_position('/', &mut line, &mut col);
 
@@ -822,6 +841,9 @@ fn tokenize_with_diagnostics_and_file(
                     }
 
                     if !found_end {
+                        if let Some(flag) = unfinished.as_deref_mut() {
+                            *flag = true;
+                        }
                         push_diag(
                             &mut diagnostics,
                             LexerDiagnosticKind::UnterminatedComment,
@@ -858,7 +880,7 @@ fn tokenize_with_diagnostics_and_file(
             '%' => {
                 let start_line = line;
                 let start_col = col;
-                let start_offset = current_offset(&offsets, idx, source.len());
+                let start_offset = current_offset(offsets.as_deref(), idx, source.len());
                 bump(&chars, &mut idx);
                 advance_position('%', &mut line, &mut col);
                 if peek(&chars, idx) == Some('=') {
@@ -884,7 +906,7 @@ fn tokenize_with_diagnostics_and_file(
             '|' => {
                 let start_line = line;
                 let start_col = col;
-                let start_offset = current_offset(&offsets, idx, source.len());
+                let start_offset = current_offset(offsets.as_deref(), idx, source.len());
                 bump(&chars, &mut idx);
                 advance_position('|', &mut line, &mut col);
                 if peek(&chars, idx) == Some('|') {
@@ -920,7 +942,7 @@ fn tokenize_with_diagnostics_and_file(
             '&' => {
                 let start_line = line;
                 let start_col = col;
-                let start_offset = current_offset(&offsets, idx, source.len());
+                let start_offset = current_offset(offsets.as_deref(), idx, source.len());
                 bump(&chars, &mut idx);
                 advance_position('&', &mut line, &mut col);
                 if peek(&chars, idx) == Some('&') {
@@ -946,7 +968,7 @@ fn tokenize_with_diagnostics_and_file(
             '.' => {
                 let start_line = line;
                 let start_col = col;
-                let start_offset = current_offset(&offsets, idx, source.len());
+                let start_offset = current_offset(offsets.as_deref(), idx, source.len());
                 bump(&chars, &mut idx);
                 advance_position('.', &mut line, &mut col);
                 if peek(&chars, idx) == Some('.') {
@@ -991,7 +1013,7 @@ fn tokenize_with_diagnostics_and_file(
             '(' | ')' | '{' | '}' | '[' | ']' | ',' | ';' => {
                 let start_line = line;
                 let start_col = col;
-                let start_offset = current_offset(&offsets, idx, source.len());
+                let start_offset = current_offset(offsets.as_deref(), idx, source.len());
                 let ch = bump(&chars, &mut idx).expect("peeked char should exist");
                 advance_position(ch, &mut line, &mut col);
                 push_token(
@@ -1005,7 +1027,7 @@ fn tokenize_with_diagnostics_and_file(
             _ => {
                 let diagnostic_line = line;
                 let diagnostic_col = col;
-                let offset = current_offset(&offsets, idx, source.len());
+                let offset = current_offset(offsets.as_deref(), idx, source.len());
                 let ch = bump(&chars, &mut idx).expect("peeked char should exist");
                 advance_position(ch, &mut line, &mut col);
                 push_diag(
@@ -1190,6 +1212,22 @@ mod tests {
         assert!(operators.contains(&"*="));
         assert!(operators.contains(&"/="));
         assert!(operators.contains(&"%="));
+    }
+
+    #[test]
+    fn ascii_and_utf8_offset_paths_agree_before_unicode() {
+        let ascii = tokenize("let key := 42\n").unwrap();
+        let unicode = tokenize("let key := 42\n# café\n").unwrap();
+        let offsets = |tokens: Vec<super::Token>| {
+            tokens
+                .into_iter()
+                .filter(|token| token.kind != TokenKind::Eof)
+                .map(|token| token.byte_offset)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(offsets(ascii), [0, 4, 8, 11]);
+        assert_eq!(offsets(unicode), [0, 4, 8, 11]);
+        assert_eq!(tokenize("print(\"é\")\nprint(1)").unwrap()[4].byte_offset, 12);
     }
 
     #[test]

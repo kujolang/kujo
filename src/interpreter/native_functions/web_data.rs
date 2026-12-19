@@ -81,12 +81,12 @@ fn regular(path: &Path, max: u64) -> Result<File, String> {
     Ok(file)
 }
 fn decoded(json: Json) -> Result<Value, String> {
-    validate_json_nesting_depth(&json, 64)?;
+    validate_json_nesting_depth(&json)?;
     Ok(json_to_kujo_value(json))
 }
 fn parse_line(line: &str) -> Result<Json, String> {
     let v = serde_json::from_str(line).map_err(|e| e.to_string())?;
-    validate_json_nesting_depth(&v, 64)?;
+    validate_json_nesting_depth(&v)?;
     Ok(v)
 }
 fn line_read(reader: &mut impl BufRead, max: usize) -> Result<Option<String>, String> {
@@ -982,7 +982,12 @@ pub fn handle(interp: &mut Interpreter, name: &str, args: &[Value]) -> Option<Va
                         None => break,
                     }
                 }
-                decoded(json!({"rows":values,"offset":offset+used,"eof":offset+used>=total}))
+                let next_offset = offset + used;
+                decoded(Json::Object(serde_json::Map::from_iter([
+                    ("rows".into(), Json::Array(values)),
+                    ("offset".into(), Json::from(next_offset)),
+                    ("eof".into(), Json::Bool(next_offset >= total)),
+                ])))
             }
             "jsonl_write" => {
                 let path = Path::new(text(&args[0])?);

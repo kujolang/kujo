@@ -5,6 +5,11 @@
 // subcommand (run, repl, or test).
 #![allow(clippy::all)]
 
+// CLI-only: keep the embedding application's allocator unchanged.
+#[cfg(all(target_os = "linux", target_env = "gnu"))]
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 mod agent_project;
 mod analyzed_program;
 mod ast;
@@ -1145,6 +1150,35 @@ fn initialize_project_file(path: &Path, content: &str) -> std::io::Result<()> {
     }
 }
 
+fn read_package_metadata(path: &Path, opened: Option<&fs::File>) -> String {
+    let limit = runtime_limits::MAX_FILE_IO_BYTES;
+    let result = match opened {
+        Some(file) => file.metadata().and_then(|metadata| {
+            if metadata.len() > limit as u64 {
+                Ok(None)
+            } else {
+                runtime_limits::read_bounded(file, limit)
+            }
+        }),
+        None => runtime_limits::read_regular_file_bounded(path, limit),
+    };
+    let result = result.and_then(|bytes| decode_bounded_text(bytes, limit));
+    result.unwrap_or_else(|error| {
+        eprintln!("Failed to read '{}': {}", path.display(), error);
+        std::process::exit(CliExitCode::IoError.code());
+    })
+}
+
+fn decode_bounded_text(bytes: Option<Vec<u8>>, limit: usize) -> std::io::Result<String> {
+    let bytes = bytes.ok_or_else(|| file_size_limit_error(limit))?;
+    String::from_utf8(bytes)
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
+}
+
+fn file_size_limit_error(limit: usize) -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::InvalidData, format!("exceeds {limit} bytes"))
+}
+
 fn lock_package_manifest(path: &Path) -> std::io::Result<(fs::File, fs::File)> {
     use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt, OpenOptionsSyncExt};
     use cap_std::fs::{Dir, OpenOptions};
@@ -1178,6 +1212,10 @@ fn lock_package_manifest(path: &Path) -> std::io::Result<(fs::File, fs::File)> {
 
 fn write_package_lockfile(manifest: &Path, lockfile: &Path, text: &str) -> std::io::Result<()> {
     use std::io::{Error, ErrorKind, Write};
+
+    if text.len() > runtime_limits::MAX_FILE_IO_BYTES {
+        return Err(file_size_limit_error(runtime_limits::MAX_FILE_IO_BYTES));
+    }
 
     let (target, permissions) = match fs::symlink_metadata(lockfile) {
         Ok(_) => {
@@ -1227,48 +1265,17 @@ fn write_package_lockfile(manifest: &Path, lockfile: &Path, text: &str) -> std::
 }
 
 fn read_kujo_source_for_parse(file: &Path) -> String {
-    use std::io::{self, Read};
-
-    let max_source_bytes = parser::DEFAULT_MAX_SOURCE_BYTES;
-    let file_label = file.to_string_lossy().to_string();
-    let report_read_error = |err| -> ! {
-        report_cli_error_and_exit(
-            format!("Failed to read .kujo file '{}': {}", file.display(), err),
+    match parser::read_source_file(file) {
+        Ok(source) => source,
+        Err(parser::SourceReadError::Io(error)) => report_cli_error_and_exit(
+            format!("Failed to read .kujo file '{}': {error}", file.display()),
             CliExitCode::IoError,
-        )
-    };
-
-    let source_file = fs::File::open(file).unwrap_or_else(|err| report_read_error(err));
-    let known_size = source_file
-        .metadata()
-        .ok()
-        .filter(|metadata| metadata.is_file())
-        .map_or(0, |metadata| usize::try_from(metadata.len()).unwrap_or(usize::MAX));
-    if known_size > max_source_bytes {
-        let diagnostic = parser::source_size_limit_diagnostic(known_size, max_source_bytes);
-        report_parser_diagnostics_and_exit(&file_label, &[diagnostic]);
+        ),
+        Err(parser::SourceReadError::TooLarge(diagnostic)) => report_parser_diagnostics_and_exit(
+            &file.to_string_lossy(),
+            std::slice::from_ref(diagnostic.as_ref()),
+        ),
     }
-
-    let mut bytes = Vec::with_capacity(known_size + usize::from(known_size > 0));
-    if let Err(err) = source_file.take(max_source_bytes as u64 + 1).read_to_end(&mut bytes) {
-        report_read_error(err);
-    }
-    if bytes.len() > max_source_bytes {
-        let mut diagnostic = parser::source_size_limit_diagnostic(bytes.len(), max_source_bytes);
-        diagnostic.message = format!(
-            "Source size (at least {} bytes) exceeds maximum allowed {} bytes",
-            bytes.len(),
-            max_source_bytes
-        );
-        report_parser_diagnostics_and_exit(&file_label, &[diagnostic]);
-    }
-
-    String::from_utf8(bytes).unwrap_or_else(|_| {
-        report_read_error(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "stream did not contain valid UTF-8",
-        ))
-    })
 }
 
 fn parse_kujo_program(file: &Path) -> (String, String, Vec<ast::Stmt>) {
@@ -1284,25 +1291,6 @@ fn parse_kujo_program(file: &Path) -> (String, String, Vec<ast::Stmt>) {
         report_parser_diagnostics_and_exit(&filename, &parse_output.diagnostics);
     }
     (code, filename, parse_output.stmts)
-}
-
-fn entry_script_search_paths(entry_file: &Path) -> Vec<PathBuf> {
-    let mut search_paths = Vec::new();
-
-    if let Some(parent) = entry_file.parent() {
-        let normalized_parent = if parent.as_os_str().is_empty() { Path::new(".") } else { parent };
-        search_paths.push(normalized_parent.to_path_buf());
-
-        if parent.file_name().and_then(|name| name.to_str()) == Some("src") {
-            if let Some(project_root) = parent.parent() {
-                let normalized_root =
-                    if project_root.as_os_str().is_empty() { Path::new(".") } else { project_root };
-                search_paths.push(normalized_root.to_path_buf());
-            }
-        }
-    }
-
-    search_paths
 }
 
 fn is_known_cli_subcommand(name: &str) -> bool {
@@ -1590,7 +1578,7 @@ async fn async_main(cli: Option<Cli>) {
                             .spawn(move || {
                                 let setup_started = benchmarks::profiler::runtime::clock();
                                 let mut vm = vm::VM::new();
-                                for search_path in entry_script_search_paths(&file) {
+                                for search_path in module::entry_script_search_paths(&file) {
                                     vm.add_module_search_path(search_path);
                                 }
                                 let jit_requested = jit && std::env::var("DISABLE_JIT").is_err();
@@ -1710,7 +1698,7 @@ async fn async_main(cli: Option<Cli>) {
             } else {
                 // Use tree-walking interpreter (fallback mode)
                 // Type checking phase (optional - won't stop execution even if errors found)
-                let search_paths = entry_script_search_paths(&file);
+                let search_paths = module::entry_script_search_paths(&file);
                 let (_, errors) = analyzed_program::analyze_statements(
                     &stmts,
                     search_paths.iter(),
@@ -1735,7 +1723,7 @@ async fn async_main(cli: Option<Cli>) {
                     .spawn(move || {
                         let mut interpreter =
                             interpreter::Interpreter::with_capability_policy(capability_policy);
-                        for search_path in entry_script_search_paths(&file) {
+                        for search_path in module::entry_script_search_paths(&file) {
                             interpreter.module_loader.add_search_path(search_path);
                         }
                         interpreter.set_source(filename, &code);
@@ -1944,7 +1932,14 @@ async fn async_main(cli: Option<Cli>) {
         }
 
         Commands::Bench { path, iterations, warmup } => {
-            use benchmarks::{BenchmarkRunner, Reporter};
+            use benchmarks::{BenchmarkRunner, ExecutionMode, Reporter};
+
+            if iterations == 0 {
+                report_cli_error_and_exit(
+                    "Benchmark iterations must be greater than zero",
+                    CliExitCode::UsageError,
+                );
+            }
 
             let runner = BenchmarkRunner::new().with_iterations(iterations).with_warmup(warmup);
 
@@ -1986,10 +1981,23 @@ async fn async_main(cli: Option<Cli>) {
 
             // Print summary
             Reporter::print_summary(&results);
+            if results.is_empty() {
+                report_cli_error_and_exit("No benchmark source files found", CliExitCode::IoError);
+            }
+            if results
+                .iter()
+                .flat_map(|(_, modes)| modes)
+                .any(|result| !matches!(result.mode, ExecutionMode::JIT) && !result.success)
+            {
+                report_cli_error_and_exit("Benchmark failed", CliExitCode::RuntimeError);
+            }
         }
 
         Commands::Format { file, indent, line_length, no_sort_imports, check, write, json } => {
-            let source = match fs::read_to_string(&file) {
+            let limit = runtime_limits::MAX_FILE_IO_BYTES;
+            let read = runtime_limits::read_regular_file_bounded(&file, limit)
+                .and_then(|bytes| decode_bounded_text(bytes, limit));
+            let source = match read {
                 Ok(content) => content,
                 Err(err) => {
                     eprintln!("Failed to read .kujo file '{}': {}", file.display(), err);
@@ -2001,10 +2009,16 @@ async fn async_main(cli: Option<Cli>) {
                 line_length,
                 sort_imports: !no_sort_imports,
             };
-            let formatted = formatter::format_source(&source, &options);
+            let formatted = formatter::format_source_with_limit(&source, &options, limit)
+                .unwrap_or_else(|| {
+                    report_cli_error_and_exit(
+                        format!("Formatted source exceeds {limit} bytes"),
+                        CliExitCode::RuntimeError,
+                    );
+                });
             let changed = source != formatted;
 
-            if write {
+            if write && changed {
                 if let Err(err) = fs::write(&file, &formatted) {
                     eprintln!("Failed to write formatted file '{}': {}", file.display(), err);
                     std::process::exit(CliExitCode::IoError.code());
@@ -2030,9 +2044,9 @@ async fn async_main(cli: Option<Cli>) {
                     "status": status,
                     "changed": changed,
                     "options": {
-                        "indent": indent,
-                        "line_length": line_length,
-                        "sort_imports": !no_sort_imports,
+                        "indent": options.indent_width,
+                        "line_length": options.line_length,
+                        "sort_imports": options.sort_imports,
                         "check": check,
                         "write": write,
                     },
@@ -2125,7 +2139,14 @@ async fn async_main(cli: Option<Cli>) {
                     .to_string(),
             };
 
-            if let Some(reservation) = reserved_names::reservation_for_package_name(&package_name) {
+            let trimmed_name = package_name.trim();
+            if trimmed_name.is_empty() {
+                report_cli_error_and_exit(
+                    "Package name must not be empty",
+                    CliExitCode::UsageError,
+                );
+            }
+            if let Some(reservation) = reserved_names::reservation_for_package_name(trimmed_name) {
                 report_cli_error_and_exit(
                     format!(
                         "Package name '{}' is reserved by Kujo (category: {}). Choose a different project/package name.",
@@ -2156,7 +2177,7 @@ async fn async_main(cli: Option<Cli>) {
         }
 
         Commands::PackageAdd { name, version, manifest } => {
-            use std::io::{Read, Write};
+            use std::io::Write;
 
             let manifest_path = manifest.unwrap_or_else(|| PathBuf::from("kujo.toml"));
             let report_read_error = |err| -> ! {
@@ -2169,12 +2190,9 @@ async fn async_main(cli: Option<Cli>) {
             };
             let target =
                 fs::canonicalize(&manifest_path).unwrap_or_else(|err| report_read_error(err));
-            let (lock, mut manifest_file) =
+            let (lock, manifest_file) =
                 lock_package_manifest(&target).unwrap_or_else(|err| report_write_error(err));
-            let mut content = String::new();
-            if let Err(err) = manifest_file.read_to_string(&mut content) {
-                report_read_error(err);
-            }
+            let content = read_package_metadata(&manifest_path, Some(&manifest_file));
             let updated = match package_workflow::add_dependency(&content, &name, &version) {
                 Ok(manifest_content) => manifest_content,
                 Err(message) => {
@@ -2183,6 +2201,9 @@ async fn async_main(cli: Option<Cli>) {
                 }
             };
 
+            if updated.len() > runtime_limits::MAX_FILE_IO_BYTES {
+                report_write_error(file_size_limit_error(runtime_limits::MAX_FILE_IO_BYTES));
+            }
             if updated != content {
                 let write_result = (|| -> std::io::Result<()> {
                     let permissions = manifest_file.metadata()?.permissions();
@@ -2206,13 +2227,7 @@ async fn async_main(cli: Option<Cli>) {
 
         Commands::PackageInstall { manifest, lockfile, frozen } => {
             let manifest_path = manifest.unwrap_or_else(|| PathBuf::from("kujo.toml"));
-            let content = match fs::read_to_string(&manifest_path) {
-                Ok(content) => content,
-                Err(err) => {
-                    eprintln!("Failed to read '{}': {}", manifest_path.display(), err);
-                    std::process::exit(CliExitCode::IoError.code());
-                }
-            };
+            let content = read_package_metadata(&manifest_path, None);
             let parsed = match package_workflow::parse_manifest(&content) {
                 Ok(manifest_data) => manifest_data,
                 Err(message) => {
@@ -2223,16 +2238,8 @@ async fn async_main(cli: Option<Cli>) {
 
             let lockfile_path =
                 lockfile.unwrap_or_else(|| package_workflow::default_lockfile_path(&manifest_path));
-            let expected_lockfile = package_workflow::lockfile_from_manifest(&parsed);
-
             if frozen {
-                let lockfile_content = match fs::read_to_string(&lockfile_path) {
-                    Ok(content) => content,
-                    Err(err) => {
-                        eprintln!("Failed to read '{}': {}", lockfile_path.display(), err);
-                        std::process::exit(CliExitCode::IoError.code());
-                    }
-                };
+                let lockfile_content = read_package_metadata(&lockfile_path, None);
 
                 let lockfile_data = match package_workflow::parse_lockfile(&lockfile_content) {
                     Ok(lockfile_data) => lockfile_data,
@@ -2251,6 +2258,7 @@ async fn async_main(cli: Option<Cli>) {
 
                 println!("lockfile verified\t{}", lockfile_path.display());
             } else {
+                let expected_lockfile = package_workflow::lockfile_from_manifest(&parsed);
                 let lockfile_text = match package_workflow::serialize_lockfile(&expected_lockfile) {
                     Ok(lockfile_text) => lockfile_text,
                     Err(message) => {
@@ -2280,13 +2288,7 @@ async fn async_main(cli: Option<Cli>) {
 
         Commands::PackagePublish { manifest, publish } => {
             let manifest_path = manifest.unwrap_or_else(|| PathBuf::from("kujo.toml"));
-            let content = match fs::read_to_string(&manifest_path) {
-                Ok(content) => content,
-                Err(err) => {
-                    eprintln!("Failed to read '{}': {}", manifest_path.display(), err);
-                    std::process::exit(CliExitCode::IoError.code());
-                }
-            };
+            let content = read_package_metadata(&manifest_path, None);
             let parsed = match package_workflow::parse_manifest(&content) {
                 Ok(manifest_data) => manifest_data,
                 Err(message) => {

@@ -105,8 +105,10 @@ while_stmt        = "while" expression block ;
 loop_stmt         = "loop" block ;
 for_stmt          = "for" identifier "in" expression block ;
 
-match_stmt        = "match" expression "{" { case_clause } "}" ;
-case_clause       = "case" pattern [ "if" expression ] block ;
+match_stmt        = "match" expression "{" { case_clause | default_clause } "}" ;
+case_clause       = "case" case_pattern ":" block ;
+case_pattern      = identifier [ "::" identifier ] [ "(" identifier ")" ] ;
+default_clause    = "default" ":" block ;
 
 try_except_stmt   = "try" block "except" [ identifier ] block ;
 
@@ -373,6 +375,8 @@ detached spawn now performs its body and can produce effects.
 - Tasks inherit the submitting capability policy. Generator resume intersects creation and resumer policies. Neither mechanism grants additional host capabilities.
 - Generator aliases share progress. Yield suspends owned state, return completes without yielding, and a terminal error is cached. Iteration is lazy; `break` does not drain the generator. Struct generator methods use the same continuation contract and snapshot their receiver at invocation. Async generators remain explicitly unsupported.
 - `yield from` is not supported. Forward values with `for item in source { yield item }` inside a synchronous generator. The [delegation decision](designs/YIELD_FROM_DECISION.md) specifies the deferred candidate and its compatibility prerequisites.
+- Array and dictionary destructuring require their closing delimiter. A rest
+  binding uses `...name` and may appear once per pattern. A trailing comma is allowed.
 - Current VM/interpreter parity and capability notes for `spawn`, spread/destructuring, and match-binding surfaces are tracked in `docs/VM_INTERPRETER_PARITY_MATRIX.md`.
 
 ### 5.8 Numeric semantics
@@ -480,6 +484,11 @@ from src.core.math import add
 - `kujo package-install --frozen` verifies that the manifest and lockfile remain in sync without rewriting either file.
 - Package workflow imports use the same package-root-aware module resolution rules as ordinary runtime imports, so nested layouts under `src/` remain available on the default VM path.
 - Installations may add shared first-party source-module roots with the platform path-list environment variable `KUJO_MODULE_PATH`; local project roots and explicit paths retain precedence over locked Kennel package roots. `KUJO_MODULE_PATH` remains available for custom modules and non-Kennel workflows.
+
+Local package commands accept UTF-8 regular files of at most 8 MiB for
+`kujo.toml` and `kujo.lock`. Generated manifest edits and lockfiles obey the
+same limit. Package and dependency names and versions must contain at least
+one non-whitespace character.
 
 ### 5.12 Diagnostics and CLI exit codes
 

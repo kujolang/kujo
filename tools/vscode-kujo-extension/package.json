@@ -1,8 +1,8 @@
 {
   "name": "kujo-language-tools",
   "displayName": "Kujo Language Tools",
-  "description": "Syntax highlighting and LSP integration for Kujo (.kujo) files.",
-  "version": "0.1.0",
+  "description": "Syntax highlighting, file icons and language server support for Kujo.",
+  "version": "0.1.2",
   "publisher": "kujolang",
   "engines": {
     "vscode": "^1.91.0",
@@ -26,7 +26,11 @@
         "extensions": [
           ".kujo"
         ],
-        "configuration": "./language-configuration.json"
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icons/kujo-light.svg",
+          "dark": "./icons/kujo-dark.svg"
+        }
       }
     ],
     "grammars": [
@@ -83,5 +87,27 @@
   },
   "devDependencies": {
     "@types/node": "^20.12.12"
+  },
+  "license": "MIT",
+  "icon": "media/kujo.png",
+  "homepage": "https://kujolang.ai/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kujolang/kujo.git",
+    "directory": "tools/vscode-kujo-extension"
+  },
+  "bugs": {
+    "url": "https://github.com/kujolang/kujo/issues"
+  },
+  "keywords": [
+    "kujo",
+    "kujolang",
+    "syntax highlighting",
+    "language server",
+    "lsp"
+  ],
+  "galleryBanner": {
+    "color": "#0d1117",
+    "theme": "dark"
   }
 }

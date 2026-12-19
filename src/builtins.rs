@@ -31,12 +31,13 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use time::{Date, OffsetDateTime, UtcDateTime};
 use uuid::Uuid;
 
+mod json_decode;
 mod json_serialize;
 
 /// Global seeded RNG for deterministic testing
@@ -308,14 +309,17 @@ pub fn capitalize(s: &str) -> String {
     }
 }
 
+#[allow(dead_code)] // Public library API.
 pub fn trim(s: &str) -> String {
     s.trim().to_string()
 }
 
+#[allow(dead_code)] // Public library API.
 pub fn trim_start(s: &str) -> String {
     s.trim_start().to_string()
 }
 
+#[allow(dead_code)] // Public library API.
 pub fn trim_end(s: &str) -> String {
     s.trim_end().to_string()
 }
@@ -343,6 +347,7 @@ pub fn index_of(s: &str, substr: &str) -> f64 {
     }
 }
 
+#[allow(dead_code)] // Public library API.
 pub fn repeat(s: &str, count: f64) -> String {
     let count = count as usize;
     s.repeat(count)
@@ -364,6 +369,8 @@ pub fn count_chars(s: &str) -> i64 {
     s.chars().count() as i64
 }
 
+// Public compatibility API. The runtime collects directly into Values.
+#[allow(dead_code)]
 pub fn split(s: &str, delimiter: &str) -> Vec<String> {
     s.split(delimiter).map(|s| s.to_string()).collect()
 }
@@ -374,41 +381,36 @@ pub fn join(arr: &[String], separator: &str) -> String {
     arr.join(separator)
 }
 
-/// Advanced string methods
-/// Pad string on the left with specified character to reach target width
+/// Pad on the left to the requested Unicode-scalar width.
+#[allow(dead_code)] // Public library API.
 pub fn str_pad_left(s: &str, width: i64, pad_char: &str) -> String {
-    let pad_char = pad_char.chars().next().unwrap_or(' ');
-    let current_len = s.chars().count();
-    let target_width = width as usize;
-
-    if current_len >= target_width {
-        return s.to_string();
-    }
-
-    let pad_count = target_width - current_len;
-    format!("{}{}", pad_char.to_string().repeat(pad_count), s)
+    pad_text(s, (width as usize).saturating_sub(s.chars().count()), pad_char, true)
 }
 
-/// Pad string on the right with specified character to reach target width
+/// Pad on the right to the requested Unicode-scalar width.
+#[allow(dead_code)] // Public library API.
 pub fn str_pad_right(s: &str, width: i64, pad_char: &str) -> String {
-    let pad_char = pad_char.chars().next().unwrap_or(' ');
-    let current_len = s.chars().count();
-    let target_width = width as usize;
-
-    if current_len >= target_width {
-        return s.to_string();
-    }
-
-    let pad_count = target_width - current_len;
-    format!("{}{}", s, pad_char.to_string().repeat(pad_count))
+    pad_text(s, (width as usize).saturating_sub(s.chars().count()), pad_char, false)
 }
 
-/// Split string into lines (handles \n, \r\n, and \r)
+pub(crate) fn pad_text(s: &str, count: usize, pad_char: &str, left: bool) -> String {
+    if count == 0 {
+        return s.to_owned();
+    }
+    let padding = pad_char.chars().next().unwrap_or(' ').to_string().repeat(count);
+    if left {
+        format!("{padding}{s}")
+    } else {
+        format!("{s}{padding}")
+    }
+}
+
+/// Split on LF or CRLF, preserving lone carriage returns.
 pub fn str_lines(s: &str) -> Vec<String> {
     s.lines().map(|line| line.to_string()).collect()
 }
 
-/// Split string into words (splits on whitespace)
+/// Split on Unicode whitespace.
 pub fn str_words(s: &str) -> Vec<String> {
     s.split_whitespace().map(|word| word.to_string()).collect()
 }
@@ -617,9 +619,13 @@ pub fn parse_json(json_str: &str) -> Result<Value, String> {
         ));
     }
 
+    if let Some(value) = json_decode::decode(json_str) {
+        return Ok(value);
+    }
+
     match serde_json::from_str::<serde_json::Value>(json_str) {
         Ok(json_value) => {
-            validate_json_nesting_depth(&json_value, MAX_JSON_NESTING_DEPTH)?;
+            validate_json_nesting_depth(&json_value)?;
             Ok(json_to_kujo_value(json_value))
         }
         Err(e) => Err(format!("JSON parse error: {}", e)),
@@ -750,33 +756,38 @@ fn kujo_value_to_json_with_depth(value: &Value, depth: usize) -> Result<serde_js
     }
 }
 
-pub(crate) fn validate_json_nesting_depth(
-    root: &serde_json::Value,
-    max_depth: usize,
-) -> Result<(), String> {
-    let mut stack: Vec<(&serde_json::Value, usize)> = vec![(root, 0)];
+pub(crate) fn validate_json_nesting_depth(root: &serde_json::Value) -> Result<(), String> {
+    if !json_fits_depth(root, MAX_JSON_NESTING_DEPTH) {
+        return Err(format!(
+            "JSON input exceeds maximum nesting depth of {MAX_JSON_NESTING_DEPTH}"
+        ));
+    }
+    Ok(())
+}
 
-    while let Some((value, depth)) = stack.pop() {
-        if depth > max_depth {
-            return Err(format!("JSON input exceeds maximum nesting depth of {}", max_depth));
-        }
+// Keep one frame per level. A wide array of scalars needs no recursive calls
+// or temporary list of pending values.
+fn json_fits_depth(value: &serde_json::Value, remaining: usize) -> bool {
+    use serde_json::Value as Json;
 
-        match value {
-            serde_json::Value::Array(items) => {
-                for item in items {
-                    stack.push((item, depth + 1));
-                }
-            }
-            serde_json::Value::Object(entries) => {
-                for nested in entries.values() {
-                    stack.push((nested, depth + 1));
-                }
-            }
-            _ => {}
+    fn children_fit<'a>(
+        mut children: impl ExactSizeIterator<Item = &'a Json>,
+        remaining: usize,
+    ) -> bool {
+        if remaining == 0 {
+            return children.len() == 0;
         }
+        children.all(|child| match child {
+            Json::Array(_) | Json::Object(_) => json_fits_depth(child, remaining - 1),
+            _ => true,
+        })
     }
 
-    Ok(())
+    match value {
+        Json::Array(items) => children_fit(items.iter(), remaining),
+        Json::Object(entries) => children_fit(entries.values(), remaining),
+        _ => true,
+    }
 }
 
 /// TOML functions
@@ -1191,7 +1202,11 @@ fn csv_row_fields(value: &Value) -> Result<std::collections::BTreeMap<&str, &Val
 /// Date/Time functions
 /// Get current Unix timestamp (seconds since epoch)
 pub fn now() -> f64 {
-    jiff::Timestamp::now().as_second() as f64
+    timestamp_seconds(jiff::Timestamp::now())
+}
+
+fn timestamp_seconds(timestamp: jiff::Timestamp) -> f64 {
+    timestamp.as_duration().as_secs_f64()
 }
 
 /// Get current UTC time as an ISO-8601 UTC timestamp.
@@ -1215,57 +1230,36 @@ pub fn current_timestamp() -> i64 {
     safe_duration_since_unix_epoch(SystemTime::now()).as_millis() as i64
 }
 
-/// High-resolution performance timer in milliseconds
-/// Returns elapsed time in milliseconds since an arbitrary point in time
-/// This is ideal for measuring performance and elapsed time between operations
-/// Note: The starting point is arbitrary and consistent within the process lifetime
+fn monotonic_elapsed() -> Duration {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed()
+}
+
+/// High-resolution monotonic time in milliseconds from a common process-local origin.
 pub fn performance_now() -> f64 {
-    // Use a static Instant that's initialized once for consistent measurements
-    // This ensures performance_now() returns milliseconds since program start
-    use std::sync::OnceLock;
-    static START: OnceLock<Instant> = OnceLock::new();
-    let start = START.get_or_init(Instant::now);
-
-    start.elapsed().as_secs_f64() * 1000.0
+    monotonic_elapsed().as_secs_f64() * 1000.0
 }
 
-/// High-resolution timer in microseconds since program start
-/// Returns elapsed time with microsecond precision (1/1,000,000 second)
-/// Ideal for measuring very fast operations and detailed performance analysis
+/// High-resolution monotonic time in whole microseconds from the same origin.
 pub fn time_us() -> f64 {
-    use std::sync::OnceLock;
-    static START: OnceLock<Instant> = OnceLock::new();
-    let start = START.get_or_init(Instant::now);
-
-    start.elapsed().as_micros() as f64
+    monotonic_elapsed().as_micros() as f64
 }
 
-/// High-resolution timer in nanoseconds since program start
-/// Returns elapsed time with nanosecond precision (1/1,000,000,000 second)
-/// Highest precision available - ideal for CPU-level performance analysis
+/// High-resolution monotonic time in whole nanoseconds from the same origin.
 pub fn time_ns() -> f64 {
-    use std::sync::OnceLock;
-    static START: OnceLock<Instant> = OnceLock::new();
-    let start = START.get_or_init(Instant::now);
-
-    start.elapsed().as_nanos() as f64
+    monotonic_elapsed().as_nanos() as f64
 }
 
-/// Format a duration in milliseconds to a human-readable string
-/// Automatically chooses the best unit (s, ms, μs, ns)
-/// Examples: "1.23s", "456.78ms", "123.45μs", "789ns"
+/// Format signed milliseconds as seconds, milliseconds, microseconds, or nanoseconds.
 pub fn format_duration(ms: f64) -> String {
-    if ms >= 1000.0 {
-        // Format as seconds
+    let magnitude = ms.abs();
+    if magnitude >= 1000.0 {
         format!("{:.2}s", ms / 1000.0)
-    } else if ms >= 1.0 {
-        // Format as milliseconds
-        format!("{:.2}ms", ms)
-    } else if ms >= 0.001 {
-        // Format as microseconds
+    } else if magnitude >= 1.0 {
+        format!("{ms:.2}ms")
+    } else if magnitude >= 0.001 {
         format!("{:.2}μs", ms * 1000.0)
     } else {
-        // Format as nanoseconds
         format!("{:.0}ns", ms * 1_000_000.0)
     }
 }
@@ -3273,6 +3267,14 @@ mod tests {
         assert_eq!(items.len(), 2);
         assert_eq!(items[0]["id"], serde_json::Value::Number(1.into()));
         assert_eq!(items[1]["id"], serde_json::Value::Number(2.into()));
+    }
+
+    #[test]
+    fn clock_unix_seconds_keep_fractions_on_both_sides_of_epoch() {
+        for (millis, expected) in [(125, 0.125), (-125, -0.125), (1500, 1.5), (-1500, -1.5)] {
+            let timestamp = jiff::Timestamp::from_millisecond(millis).unwrap();
+            assert_eq!(timestamp_seconds(timestamp), expected);
+        }
     }
 
     #[test]

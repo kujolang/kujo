@@ -22,6 +22,7 @@ use crate::errors::{
 use crate::lexer::{Token, TokenKind};
 use crate::runtime_limits;
 use std::fs;
+use std::io::{self, Read};
 use std::path::Path;
 use std::process::Command;
 use std::time::Instant;
@@ -77,6 +78,48 @@ pub fn source_size_limit_diagnostic(
             source_bytes, max_source_bytes
         ),
     }
+}
+
+/// Errors from loading UTF-8 source for a CLI parser.
+#[derive(Debug)]
+pub enum SourceReadError {
+    Io(io::Error),
+    TooLarge(Box<ParseDiagnostic>),
+}
+
+/// Load a script within the parser's source limit, including files with no known length.
+pub fn read_source_file(file: &Path) -> Result<String, SourceReadError> {
+    let limit = DEFAULT_MAX_SOURCE_BYTES;
+    let file = fs::File::open(file).map_err(SourceReadError::Io)?;
+    let known_size = file
+        .metadata()
+        .ok()
+        .filter(|metadata| metadata.is_file())
+        .map_or(0, |metadata| usize::try_from(metadata.len()).unwrap_or(usize::MAX));
+    if known_size > limit {
+        return Err(SourceReadError::TooLarge(Box::new(source_size_limit_diagnostic(
+            known_size, limit,
+        ))));
+    }
+
+    let mut bytes = Vec::with_capacity(known_size + usize::from(known_size > 0));
+    file.take(limit as u64 + 1).read_to_end(&mut bytes).map_err(SourceReadError::Io)?;
+    if bytes.len() > limit {
+        let mut diagnostic = source_size_limit_diagnostic(bytes.len(), limit);
+        diagnostic.message = format!(
+            "Source size (at least {} bytes) exceeds maximum allowed {} bytes",
+            bytes.len(),
+            limit
+        );
+        return Err(SourceReadError::TooLarge(Box::new(diagnostic)));
+    }
+
+    String::from_utf8(bytes).map_err(|_| {
+        SourceReadError::Io(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "stream did not contain valid UTF-8",
+        ))
+    })
 }
 
 #[allow(dead_code)] // Public convenience for callers that already have source text.
@@ -223,7 +266,13 @@ impl Parser {
             let start = SourceLocation::new(token.line, start_column);
             let end = SourceLocation::new(token.line, start_column.saturating_add(width_chars));
             let start_byte = token.byte_offset;
-            let end_byte = start_byte.saturating_add(width_chars);
+            let width_bytes = match &token.kind {
+                TokenKind::Identifier(value)
+                | TokenKind::Keyword(value)
+                | TokenKind::Operator(value) => value.len(),
+                _ => width_chars,
+            };
+            let end_byte = start_byte.saturating_add(width_bytes);
             SourceSpan::new(start, end, start_byte, end_byte)
         } else if let Some(token) = self.tokens.last() {
             let loc = SourceLocation::new(token.line, token.column);
@@ -501,14 +550,22 @@ impl Parser {
 
     /// Parse the entire token stream into statements and parser diagnostics.
     pub fn parse_with_diagnostics(&mut self) -> ParseOutput {
-        self.parse_program(true)
+        self.parse_program(true, |_| true)
     }
 
     pub(crate) fn parse_without_ast_spans(&mut self) -> ParseOutput {
-        self.parse_program(false)
+        self.parse_program(false, |_| true)
     }
 
-    fn parse_program(&mut self, record_ast_spans: bool) -> ParseOutput {
+    pub(crate) fn parse_export_statements(&mut self) -> ParseOutput {
+        self.parse_program(false, |stmt| matches!(stmt, Stmt::Export { .. }))
+    }
+
+    fn parse_program(
+        &mut self,
+        record_ast_spans: bool,
+        retain: impl Fn(&Stmt) -> bool,
+    ) -> ParseOutput {
         self.record_ast_spans = record_ast_spans;
         self.diagnostics.clear();
         self.ast_spans.clear();
@@ -523,7 +580,9 @@ impl Parser {
             let diagnostics_before = self.diagnostics.len();
             let pos_before = self.pos;
             if let Some(stmt) = self.parse_stmt() {
-                stmts.push(stmt);
+                if retain(&stmt) {
+                    stmts.push(stmt);
+                }
             } else {
                 if self.diagnostics.len() == diagnostics_before {
                     self.push_diagnostic("Invalid statement");
@@ -614,6 +673,7 @@ impl Parser {
             // Handle destructuring patterns: [a, b] := expr or {x, y} := expr
             TokenKind::Punctuation('[') | TokenKind::Punctuation('{') => {
                 let saved_pos = self.pos;
+                let saved_diagnostics = self.diagnostics.len();
                 // Try to parse as destructuring pattern
                 if let Some(pattern) = self.parse_pattern() {
                     // Check if next token is :=
@@ -628,14 +688,15 @@ impl Parser {
                         });
                     }
                 }
-                // Not a destructuring pattern, restore and parse as expression
+                // Literal expressions share the opening delimiter. Discard
+                // diagnostics from the speculative pattern before parsing one.
                 self.pos = saved_pos;
+                self.diagnostics.truncate(saved_diagnostics);
                 self.parse_expr().map(Stmt::ExprStmt)
             }
             TokenKind::Identifier(_) => {
                 // Check for variable assignment (name := expr or expr[...] := expr)
                 // We need to look ahead and parse an expression to see if it's followed by :=
-                let saved_pos = self.pos;
                 if let Some(expr) = self.parse_expr() {
                     // Check if next token is an assignment operator.
                     if let Some(operator) = self.consume_statement_assignment_operator() {
@@ -669,9 +730,7 @@ impl Parser {
 
                         Some(Stmt::Assign { target, value })
                     } else {
-                        // Not an assignment, restore position and parse as expression statement.
-                        self.pos = saved_pos;
-                        self.parse_expr().map(Stmt::ExprStmt)
+                        Some(Stmt::ExprStmt(expr))
                     }
                 } else {
                     None
@@ -799,103 +858,65 @@ impl Parser {
         match self.peek() {
             // Array destructuring: [a, b, ...rest]
             TokenKind::Punctuation('[') => {
-                self.advance(); // [
+                self.advance();
                 let mut elements = Vec::new();
                 let mut rest = None;
-
-                loop {
-                    match self.peek() {
-                        TokenKind::Punctuation(']') => {
-                            self.advance();
-                            break;
+                while !matches!(self.peek(), TokenKind::Punctuation(']')) {
+                    if matches!(self.peek(), TokenKind::Operator(operator) if operator == "...") {
+                        if rest.is_some() {
+                            self.push_diagnostic(
+                                "Destructuring pattern may contain only one rest binding",
+                            );
+                            return None;
                         }
-                        TokenKind::Operator(op) if op == "..." => {
-                            // Rest element: ...rest
-                            self.advance(); // ...
-                            if let TokenKind::Identifier(name) = self.advance() {
-                                rest = Some(name.clone());
-                            }
-                            // After rest element, expect closing bracket
-                            if matches!(self.peek(), TokenKind::Punctuation(']')) {
-                                self.advance();
-                                break;
-                            }
-                        }
-                        TokenKind::Identifier(name) if name == "_" => {
-                            // Ignore placeholder
-                            self.advance();
-                            elements.push(Pattern::Ignore);
-                        }
-                        _ => {
-                            // Regular pattern (can be nested)
-                            let pattern = self.with_expression_depth(
-                                "nested destructuring pattern",
-                                Self::parse_pattern,
-                            )?;
-                            elements.push(pattern);
-                        }
+                        rest = Some(self.parse_pattern_rest()?);
+                    } else {
+                        elements.push(self.with_expression_depth(
+                            "nested destructuring pattern",
+                            Self::parse_pattern,
+                        )?);
                     }
-
-                    // Check for comma or closing bracket
-                    match self.peek() {
-                        TokenKind::Punctuation(',') => {
-                            self.advance();
-                        }
-                        TokenKind::Punctuation(']') => {
-                            self.advance();
-                            break;
-                        }
-                        _ => break,
+                    if !matches!(self.peek(), TokenKind::Punctuation(',')) {
+                        break;
                     }
+                    self.advance();
                 }
 
-                Some(Pattern::Array { elements, rest })
+                self.expect_punctuation(']', "to close array destructuring pattern")
+                    .then_some(Pattern::Array { elements, rest })
             }
             // Dict destructuring: {name, email, ...rest}
             TokenKind::Punctuation('{') => {
-                self.advance(); // {
+                self.advance();
                 let mut keys = Vec::new();
                 let mut rest = None;
-
-                loop {
-                    match self.peek() {
-                        TokenKind::Punctuation('}') => {
-                            self.advance();
-                            break;
+                while !matches!(self.peek(), TokenKind::Punctuation('}')) {
+                    if matches!(self.peek(), TokenKind::Operator(operator) if operator == "...") {
+                        if rest.is_some() {
+                            self.push_diagnostic(
+                                "Destructuring pattern may contain only one rest binding",
+                            );
+                            return None;
                         }
-                        TokenKind::Operator(op) if op == "..." => {
-                            // Rest element: ...rest
-                            self.advance(); // ...
-                            if let TokenKind::Identifier(name) = self.advance() {
-                                rest = Some(name.clone());
-                            }
-                            // After rest element, expect closing brace
-                            if matches!(self.peek(), TokenKind::Punctuation('}')) {
-                                self.advance();
-                                break;
-                            }
-                        }
-                        TokenKind::Identifier(key) => {
-                            keys.push(key.clone());
-                            self.advance();
-                        }
-                        _ => break,
+                        rest = Some(self.parse_pattern_rest()?);
+                    } else {
+                        let TokenKind::Identifier(key) = self.peek() else {
+                            self.push_diagnostic(
+                                "Expected binding name in dictionary destructuring pattern",
+                            );
+                            return None;
+                        };
+                        keys.push(key.clone());
+                        self.advance();
                     }
-
-                    // Check for comma or closing brace
-                    match self.peek() {
-                        TokenKind::Punctuation(',') => {
-                            self.advance();
-                        }
-                        TokenKind::Punctuation('}') => {
-                            self.advance();
-                            break;
-                        }
-                        _ => break,
+                    if !matches!(self.peek(), TokenKind::Punctuation(',')) {
+                        break;
                     }
+                    self.advance();
                 }
 
-                Some(Pattern::Dict { keys, rest })
+                self.expect_punctuation('}', "to close dictionary destructuring pattern")
+                    .then_some(Pattern::Dict { keys, rest })
             }
             // Ignore placeholder: _
             TokenKind::Identifier(name) if name == "_" => {
@@ -910,6 +931,17 @@ impl Parser {
             }
             _ => None,
         }
+    }
+
+    fn parse_pattern_rest(&mut self) -> Option<String> {
+        self.advance(); // ...
+        let TokenKind::Identifier(name) = self.peek() else {
+            self.push_diagnostic("Expected binding name after '...' in destructuring pattern");
+            return None;
+        };
+        let name = name.clone();
+        self.advance();
+        Some(name)
     }
 
     fn parse_const(&mut self) -> Option<Stmt> {
@@ -1439,8 +1471,8 @@ impl Parser {
     fn parse_expr_inner(&mut self) -> Option<Expr> {
         // Check for enum tag (e.g., Result::Ok(...))
         if let TokenKind::Identifier(a) = self.peek() {
-            if self.tokens.get(self.pos + 1).map(|t| &t.kind)
-                == Some(&TokenKind::Operator("::".into()))
+            if matches!(self.tokens.get(self.pos + 1).map(|token| &token.kind),
+                Some(TokenKind::Operator(operator)) if operator == "::")
             {
                 let base = a.clone();
                 self.advance(); // base
@@ -1472,159 +1504,68 @@ impl Parser {
             }
         }
 
-        // Check for throw - still uses Tag since it's a control-flow primitive
-        if let TokenKind::Identifier(name) = self.peek() {
-            let name_clone = name.clone();
-            if name_clone.as_str() == "throw"
-                && self.tokens.get(self.pos + 1).map(|t| &t.kind)
-                    == Some(&TokenKind::Punctuation('('))
+        // Throw uses a tag because it is a control-flow primitive.
+        if matches!(self.peek(), TokenKind::Identifier(name) if name == "throw")
+            && matches!(
+                self.tokens.get(self.pos + 1).map(|token| &token.kind),
+                Some(TokenKind::Punctuation('('))
+            )
+        {
+            self.advance(); // name
+            self.advance(); // (
+            let mut args = Vec::new();
+            while !matches!(self.peek(), TokenKind::Punctuation(')'))
+                && !matches!(self.peek(), TokenKind::Eof)
             {
-                self.advance(); // name
-                self.advance(); // (
-                let mut args = Vec::new();
-                while !matches!(self.peek(), TokenKind::Punctuation(')'))
-                    && !matches!(self.peek(), TokenKind::Eof)
-                {
-                    if let Some(arg) = self.parse_expr() {
-                        args.push(arg);
-                    }
-                    if matches!(self.peek(), TokenKind::Punctuation(',')) {
-                        self.advance();
-                    } else {
-                        break;
-                    }
+                if let Some(arg) = self.parse_expr() {
+                    args.push(arg);
                 }
-                if !self.expect_punctuation(')', "to close throw(...) arguments") {
-                    return None;
+                if matches!(self.peek(), TokenKind::Punctuation(',')) {
+                    self.advance();
+                } else {
+                    break;
                 }
-                return Some(Expr::Tag(name_clone, args));
             }
+            if !self.expect_punctuation(')', "to close throw(...) arguments") {
+                return None;
+            }
+            return Some(Expr::Tag("throw".to_owned(), args));
         }
 
-        self.parse_pipe()
+        self.parse_binary(Self::PIPE_PRECEDENCE)
     }
 
-    fn parse_pipe(&mut self) -> Option<Expr> {
-        let mut left = self.parse_null_coalescing()?;
-
-        while matches!(self.peek(), TokenKind::Operator(op) if op == "|>") {
-            let op = match self.advance() {
-                TokenKind::Operator(o) => o.clone(),
-                _ => break,
-            };
-            let right = self.parse_null_coalescing()?;
-            left = Expr::BinaryOp { left: Box::new(left), op, right: Box::new(right) };
-        }
-
-        Some(left)
-    }
-
-    fn parse_null_coalescing(&mut self) -> Option<Expr> {
-        let mut left = self.parse_or()?;
-
-        while matches!(self.peek(), TokenKind::Operator(op) if op == "??") {
-            let op = match self.advance() {
-                TokenKind::Operator(o) => o.clone(),
-                _ => break,
-            };
-            let right = self.parse_or()?;
-            left = Expr::BinaryOp { left: Box::new(left), op, right: Box::new(right) };
-        }
-
-        Some(left)
-    }
-
-    fn parse_or(&mut self) -> Option<Expr> {
-        let mut left = self.parse_and()?;
-
-        while matches!(self.peek(), TokenKind::Operator(op) if op == "||") {
-            let op = match self.advance() {
-                TokenKind::Operator(o) => o.clone(),
-                _ => break,
-            };
-            let right = self.parse_and()?;
-            left = Expr::BinaryOp { left: Box::new(left), op, right: Box::new(right) };
-        }
-
-        Some(left)
-    }
-
-    fn parse_and(&mut self) -> Option<Expr> {
-        let mut left = self.parse_equality()?;
-
-        while matches!(self.peek(), TokenKind::Operator(op) if op == "&&") {
-            let op = match self.advance() {
-                TokenKind::Operator(o) => o.clone(),
-                _ => break,
-            };
-            let right = self.parse_equality()?;
-            left = Expr::BinaryOp { left: Box::new(left), op, right: Box::new(right) };
-        }
-
-        Some(left)
-    }
+    const PIPE_PRECEDENCE: u8 = 1;
+    const EQUALITY_PRECEDENCE: u8 = 5;
 
     fn parse_equality(&mut self) -> Option<Expr> {
-        let mut left = self.parse_comparison()?;
-
-        while matches!(self.peek(), TokenKind::Operator(op) if matches!(op.as_str(), "==" | "!=")) {
-            let op = match self.advance() {
-                TokenKind::Operator(o) => o.clone(),
-                _ => break,
-            };
-            let right = self.parse_comparison()?;
-            left = Expr::BinaryOp { left: Box::new(left), op, right: Box::new(right) };
-        }
-
-        Some(left)
+        self.parse_binary(Self::EQUALITY_PRECEDENCE)
     }
 
-    fn parse_comparison(&mut self) -> Option<Expr> {
-        let mut left = self.parse_additive()?;
-
-        while matches!(
-            self.peek(),
-            TokenKind::Operator(op) if matches!(op.as_str(), ">" | "<" | ">=" | "<=")
-        ) {
-            let op = match self.advance() {
-                TokenKind::Operator(o) => o.clone(),
-                _ => break,
-            };
-            let right = self.parse_additive()?;
-            left = Expr::BinaryOp { left: Box::new(left), op, right: Box::new(right) };
-        }
-
-        Some(left)
-    }
-
-    fn parse_additive(&mut self) -> Option<Expr> {
-        let mut left = self.parse_multiplicative()?;
-
-        while matches!(self.peek(), TokenKind::Operator(op) if matches!(op.as_str(), "+" | "-")) {
-            let op = match self.advance() {
-                TokenKind::Operator(o) => o.clone(),
-                _ => break,
-            };
-            let right = self.parse_multiplicative()?;
-            left = Expr::BinaryOp { left: Box::new(left), op, right: Box::new(right) };
-        }
-
-        Some(left)
-    }
-
-    fn parse_multiplicative(&mut self) -> Option<Expr> {
+    fn parse_binary(&mut self, min_precedence: u8) -> Option<Expr> {
         let mut left = self.parse_unary()?;
-
-        while matches!(self.peek(), TokenKind::Operator(op) if matches!(op.as_str(), "*" | "/" | "%"))
-        {
-            let op = match self.advance() {
-                TokenKind::Operator(o) => o.clone(),
+        while let TokenKind::Operator(op) = self.peek() {
+            let precedence = match op.as_str() {
+                "|>" => Self::PIPE_PRECEDENCE,
+                "??" => 2,
+                "||" => 3,
+                "&&" => 4,
+                "==" | "!=" => Self::EQUALITY_PRECEDENCE,
+                ">" | "<" | ">=" | "<=" => 6,
+                "+" | "-" => 7,
+                "*" | "/" | "%" => 8,
                 _ => break,
             };
-            let right = self.parse_unary()?;
+            if precedence < min_precedence {
+                break;
+            }
+            let op = op.clone();
+            self.advance();
+            // Only tighter operators can extend the right side. Equal
+            // precedence stays in this loop, preserving left associativity.
+            let right = self.parse_binary(precedence + 1)?;
             left = Expr::BinaryOp { left: Box::new(left), op, right: Box::new(right) };
         }
-
         Some(left)
     }
 

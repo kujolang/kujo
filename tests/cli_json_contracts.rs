@@ -85,8 +85,24 @@ fn format_json_contract_is_stable() {
     assert_eq!(body["status"], "preview");
     assert!(body["changed"].is_boolean());
     assert!(body["file"].is_string());
-    assert!(body["options"].is_object());
+    assert_eq!(body["options"]["line_length"], 100);
     assert!(body["formatted_source"].is_string());
+
+    let custom = run_kujo(&[
+        "format",
+        file.to_str().unwrap(),
+        "--json",
+        "--indent",
+        "2",
+        "--line-length",
+        "72",
+        "--no-sort-imports",
+    ]);
+    assert!(custom.status.success());
+    let options = &parse_stdout_json(&custom)["options"];
+    assert_eq!(options["indent"], 2);
+    assert_eq!(options["line_length"], 72);
+    assert_eq!(options["sort_imports"], false);
 }
 
 #[test]
@@ -115,16 +131,60 @@ fn lint_json_contract_is_stable() {
 }
 
 #[test]
+fn format_write_keeps_block_comments_and_interpolation_valid() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("format_input.kujo");
+    write_fixture(&file, "let value:=1/* keep {+}\nkeep this too */+2\nprint(\"${\"x+y\"}\")\n");
+
+    let formatted = run_kujo(&["format", file.to_str().unwrap(), "--write", "--json"]);
+    assert!(formatted.status.success(), "{formatted:?}");
+    assert_eq!(parse_stdout_json(&formatted)["status"], "written");
+    assert_eq!(
+        fs::read_to_string(&file).unwrap(),
+        "let value := 1/* keep {+}\nkeep this too */ + 2\nprint(\"${\"x+y\"}\")\n"
+    );
+    let checked = run_kujo(&["check", file.to_str().unwrap()]);
+    assert!(checked.status.success(), "{checked:?}");
+
+    let stamp = UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+    fs::File::options().write(true).open(&file).unwrap().set_modified(stamp).unwrap();
+    let noop = run_kujo(&["format", file.to_str().unwrap(), "--write", "--json"]);
+    assert!(noop.status.success(), "{noop:?}");
+    assert_eq!(parse_stdout_json(&noop)["changed"], false);
+    assert_eq!(fs::metadata(&file).unwrap().modified().unwrap(), stamp);
+}
+
+#[test]
+fn format_output_budget_failure_leaves_the_file_intact() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("format_input.kujo");
+    let source = "if true {\nprint(1)\n}\n";
+    write_fixture(&file, source);
+    let output =
+        run_kujo(&["format", file.to_str().unwrap(), "--write", "--indent", "8388608", "--json"]);
+    assert_eq!(output.status.code(), Some(4));
+    assert!(output.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("Formatted source exceeds"));
+    assert_eq!(fs::read_to_string(&file).unwrap(), source);
+}
+
+#[test]
 fn lint_fix_json_stdout_is_a_single_document_after_edit_and_noop() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("lint_input.kujo");
-    write_fixture(&file, "let value := 42\r\n");
+    write_fixture(&file, "export let public := 0; let value := 42; mut other := 1\r\n");
     let args = ["lint", file.to_str().unwrap(), "--fix", "--json"];
 
     let report = run_kujo(&args);
     assert!(report.status.success());
-    assert_eq!(parse_stdout_json(&report)[0]["rule_id"], "unused-variable");
-    assert_eq!(fs::read(&file).unwrap(), b"let _value := 42\r\n");
+    let issues = parse_stdout_json(&report);
+    assert_eq!(issues.as_array().unwrap().len(), 2);
+    assert_eq!(issues[0]["rule_id"], "unused-variable");
+    assert_eq!(issues[1]["rule_id"], "unused-variable");
+    assert_eq!(
+        fs::read(&file).unwrap(),
+        b"export let public := 0; let _value := 42; mut _other := 1\r\n"
+    );
 
     let report = run_kujo(&args);
     assert!(report.status.success());

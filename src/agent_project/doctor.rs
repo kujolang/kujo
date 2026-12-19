@@ -8,7 +8,7 @@ const SECRET_SCAN_FILE_BYTES: u64 = 1_048_576;
 pub fn doctor_report(cwd: &Path, deep: bool) -> DoctorReport {
     let mut checks = Vec::new();
     match discover(cwd).and_then(|r| load(&r).map(|m| (r, m))) {
-        Ok((root, m)) => {
+        Ok((root, (m, provider))) => {
             checks.push(check(
                 "agent.project",
                 "Agent Project contract",
@@ -34,7 +34,20 @@ pub fn doctor_report(cwd: &Path, deep: bool) -> DoctorReport {
                     None,
                 ));
             }
-            let dependencies = declared_dependencies(&root);
+            let dependencies = match declared_dependencies(&root) {
+                Ok(dependencies) => dependencies,
+                Err(error) => {
+                    checks.push(check(
+                        "agent.dependencies.manifest",
+                        "Kennel dependency manifest",
+                        CheckStatus::Fail,
+                        CheckSeverity::High,
+                        Some(error.message),
+                        None,
+                    ));
+                    BTreeMap::new()
+                }
+            };
             for (name, details) in &dependencies {
                 let installed = details.get("installed").and_then(Value::as_bool).unwrap_or(false);
                 checks.push(check(
@@ -80,9 +93,7 @@ pub fn doctor_report(cwd: &Path, deep: bool) -> DoctorReport {
                     ));
                 }
             }
-            let provider =
-                parse_json_file(&root.join(&m.runtime.provider_config), "provider configuration")
-                    .unwrap_or_else(|_| json!({}));
+            let provider = &provider.value;
             if let Some(name) =
                 provider.get("api_key_env").and_then(Value::as_str).filter(|name| !name.is_empty())
             {

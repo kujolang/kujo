@@ -71,12 +71,39 @@ Automation recommendation:
 
 The following command families are covered by schema-gating integration tests in `tests/cli_json_contracts.rs`.
 
+### `kujo repl`
+
+The REPL accepts submissions up to 1 MiB. Open delimiters, block comments,
+and interpolation expressions can continue across lines. Mismatched closing
+delimiters and unterminated ordinary strings are submitted for diagnostics.
+Closing stdin while the editor is waiting for a continuation exits with code
+`4`. A runtime error stops the current submission and leaves later
+submissions usable. `:vars` lists user bindings in alphabetical order with
+secret values redacted and startup names omitted. `:reset` clears user
+bindings.
+
+### `kujo bench`
+
+The benchmark runner accepts regular UTF-8 Kujo source files up to 1 MiB.
+`--iterations 0` returns usage exit code `2`. An empty benchmark directory
+returns I/O exit code `5`. The command prints the benchmark report and returns
+exit code `4` if a required interpreter or VM run fails, including when a
+listed source file cannot be read. The JIT row is informational, so an
+unsupported or unavailable JIT does not affect the exit status.
+
 ### `kujo format --json`
 
 The `--check` and `--write` flags are mutually exclusive in both output modes.
 Combining them yields usage exit code `2` before opening or changing the file.
 A formatting mismatch with `--check` returns exit code `4` and reports
 `needs_formatting` in JSON mode.
+Formatting preserves block comments and interpolated string contents. Editor
+range formatting returns an empty edit list when a selection cuts through
+a protected comment or string.
+The CLI accepts regular UTF-8 inputs up to 8 MiB. CLI and editor formatting
+cap formatted output at 8 MiB. The CLI returns exit code `5` for an oversized
+input and `4` for oversized output, with no file mutation. An unchanged
+`--write` leaves the file's modification time intact.
 
 Top-level object fields:
 
@@ -100,7 +127,11 @@ refer to the original input. Error-severity issues return exit code `4`
 with the issue array on stdout. Unused private bindings declared with `let`,
 `mut`, or `const` can get prefix fixes. Exported bindings and bindings
 referenced by interpolation keep their names. If parsing a module with exports
-produces diagnostics, lint suppresses prefix fixes for that module.
+produces diagnostics, lint suppresses prefix fixes for that module. A single
+`--fix` invocation can apply multiple prefix fixes on the same source line.
+Each reported replacement line is based on the original input. The
+fallible-call warning uses source tokens to identify calls, try braces, and
+inline error handling.
 
 Top-level array of issue objects. Per item fields:
 
@@ -265,6 +296,12 @@ Agent Project commands use versioned payload identifiers:
   expose the provider or connector target, credential environment-variable name,
   scope, storage class, and status, but never credential bytes.
 - `kujo-agent-error/v1` on Agent Project JSON-mode failures written to `stderr`.
+
+When `kennel.toml` has malformed dependency metadata, `agent inspect --json`
+exits with code `2` and emits `kujo-agent-error/v1`. `doctor agent --json`
+includes the failed `agent.dependencies.manifest` check in its Doctor report.
+If a child stream exceeds 8 MiB, the Agent Project command exits with code `1`.
+In JSON mode it emits `kujo-agent-error/v1` on stderr and no result on stdout.
 
 Agent credentials must never be accepted as ordinary command arguments because
 arguments may be retained in shell history or visible in process listings.

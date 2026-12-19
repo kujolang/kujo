@@ -31,21 +31,20 @@ if (( ${#missing_rules[@]} > 0 )); then
   exit 1
 fi
 
+requested_head="$head_sha"
+if ! head_sha="$(git rev-parse --verify --end-of-options "$requested_head^{commit}" 2>/dev/null)"; then
+  echo "[tool-artifacts] ERROR: head SHA is not available locally: $requested_head"
+  exit 1
+fi
+
 if [[ -z "$base_sha" || "$base_sha" == "0000000000000000000000000000000000000000" ]]; then
-  if git rev-parse --verify HEAD^\{commit\} >/dev/null 2>&1; then
-    base_sha="$(git rev-parse HEAD^)"
-  else
-    echo "[tool-artifacts] OK: ignore rules are present; no commit range to scan"
-    exit 0
+  base_sha="$(git rev-parse --verify "$head_sha^" 2>/dev/null)" || base_sha=""
+else
+  requested_base="$base_sha"
+  if ! base_sha="$(git rev-parse --verify --end-of-options "$requested_base^{commit}" 2>/dev/null)"; then
+    echo "[tool-artifacts] ERROR: base SHA is not available locally: $requested_base"
+    exit 1
   fi
-fi
-if ! git rev-parse --verify "$base_sha^{commit}" >/dev/null 2>&1; then
-  echo "[tool-artifacts] ERROR: base SHA is not available locally: $base_sha"
-  exit 1
-fi
-if ! git rev-parse --verify "$head_sha^{commit}" >/dev/null 2>&1; then
-  echo "[tool-artifacts] ERROR: head SHA is not available locally: $head_sha"
-  exit 1
 fi
 
 matcher_dir="$(mktemp -d)"
@@ -53,18 +52,50 @@ trap 'rm -rf "$matcher_dir"' EXIT
 cp "$artifact_ignore_file" "$matcher_dir/.gitignore"
 git -C "$matcher_dir" init -q
 
+# At a root commit or shallow boundary, inspect all paths in the available tree.
+# Materialize Git output so a failed enumeration cannot look like an empty scan.
+paths_file="$matcher_dir/paths"
+if [[ -z "$base_sha" ]]; then
+  git ls-tree -r --name-only -z "$head_sha" >"$paths_file"
+else
+  git log --format='%H' "$base_sha..$head_sha" >"$matcher_dir/commits"
+  while IFS= read -r commit; do
+    git diff-tree --root --no-commit-id --name-only --diff-filter=ACMRTUXB -r -m -z "$commit"
+  done <"$matcher_dir/commits" >"$paths_file"
+fi
+
+# Use Git's NUL-delimited verbose format to classify every path in one process.
+matches_file="$matcher_dir/matches"
+if git -C "$matcher_dir" check-ignore --no-index -z -v --stdin <"$paths_file" >"$matches_file"; then
+  :
+elif [[ "$?" != 1 ]]; then
+  echo "[tool-artifacts] ERROR: could not check artifact paths"
+  exit 1
+fi
+
 violations=()
-while IFS= read -r -d '' changed_path; do
-  git -C "$matcher_dir" check-ignore --no-index -q -- "$changed_path" || continue
-  git check-ignore --no-index -q -- "$changed_path" || continue
-  match="$(git -C "$matcher_dir" check-ignore --no-index -v -- "$changed_path" 2>/dev/null)"
+while IFS= read -r -d '' rule_source; do
+  if ! IFS= read -r -d '' rule_line ||
+     ! IFS= read -r -d '' rule_pattern ||
+     ! IFS= read -r -d '' changed_path; then
+    echo "[tool-artifacts] ERROR: incomplete Git ignore result"
+    exit 1
+  fi
+  # Verbose mode also reports a matching negation, which allows the path.
+  if [[ "$rule_pattern" == '!'* ]]; then
+    continue
+  fi
+  if git check-ignore --no-index -q -- "$changed_path"; then
+    :
+  elif [[ "$?" == 1 ]]; then
+    continue
+  else
+    echo "[tool-artifacts] ERROR: could not check repository path: $changed_path"
+    exit 1
+  fi
+  printf -v match '%s:%s:%s\t%s' "$rule_source" "$rule_line" "$rule_pattern" "$changed_path"
   violations+=("$changed_path ($match)")
-done < <(
-  git log --format='%H' "$base_sha..$head_sha" |
-    while IFS= read -r commit; do
-      git diff-tree --root --no-commit-id --name-only --diff-filter=ACMRTUXB -r -m -z "$commit"
-    done
-)
+done <"$matches_file"
 
 if (( ${#violations[@]} > 0 )); then
   echo "[tool-artifacts] ERROR: pushed commits add or modify ignored Kujo tool artifacts"

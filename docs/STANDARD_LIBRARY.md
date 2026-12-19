@@ -34,7 +34,7 @@ Collection and numeric diagnostic contracts:
 
 JSON conversion contract (`parse_json` / `to_json` / `to_json_pretty`):
 
-- `parse_json` enforces a maximum input size of `8,388,608` bytes, aligned with file I/O, and a maximum nesting depth of `64`.
+- `parse_json` accepts any JSON root value. The maximum input size is `8,388,608` bytes and the maximum nesting depth is `64`, with the root at depth zero. Duplicate object keys keep the last value, and depth applies to the resulting tree.
 - Invalid JSON returns a `Value::Error` message including parse-location details from `serde_json`.
 - `to_json` and `to_json_pretty` reject non-finite floats (`NaN`, `+/-inf`) with a `Value::Error` instead of silently coercing values.
 - `to_json` and `to_json_pretty` accept JSON-compatible scalar/container values, including `secret` values which serialize as `"***"`; runtime structs, functions, bytes, and other unsupported values return `Value::Error`.
@@ -42,7 +42,7 @@ JSON conversion contract (`parse_json` / `to_json` / `to_json_pretty`):
   forms of integer keys and keys from fixed/dense dictionaries. For example,
   `"10"` precedes `"2"`. This matches the existing JSON output; numeric key
   order and declaration order are not preserved by JSON serialization.
-- `to_json_pretty` uses the same ordering and conversion rules as `to_json`, adding only human-readable whitespace. `parse_json` accepts any JSON root value, caps input at `8,388,608` bytes and nesting at `64`, and includes parser-location details in invalid-input errors.
+- `to_json_pretty` uses the same ordering and conversion rules as `to_json`, adding human-readable whitespace.
 
 CSV and TOML conversion contracts:
 
@@ -205,8 +205,8 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `pad_right` | `pad_right(value: string, width: number, pad_char: string) -> string` | exact 3 | string | Same contract as `pad_left`; padding counts Unicode characters. | `none` | `result := pad_right("kujo", 6, ".")` |
 | `pad_start` | `pad_start(value: string, width: number, pad_char: string) -> string` | exact 3 | string | Alias of `pad_left`; same errors and Unicode-character width. | `none` | `result := pad_start("kujo", 6, "0")` |
 | `pad_end` | `pad_end(value: string, width: number, pad_char: string) -> string` | exact 3 | string | Alias of `pad_right`; same errors and Unicode-character width. | `none` | `result := pad_end("kujo", 6, ".")` |
-| `lines` | `lines(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := lines(...)` |
-| `words` | `words(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := words(...)` |
+| `lines` | `lines(value: string) -> array` | handler-defined | array of strings | Splits on LF and CRLF. A lone carriage return stays in its line. A terminal line break adds no final empty element. | `none` | `lines("one\ntwo")` |
+| `words` | `words(value: string) -> array` | handler-defined | array of strings | Splits on runs of Unicode whitespace and omits empty elements. | `none` | `words("one  two")` |
 | `str_reverse` | `str_reverse(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := str_reverse(...)` |
 | `slugify` | `slugify(value: string) -> string` | handler-defined | string | Value::Error when the argument is not a string. Lowercases, keeps Unicode alphanumerics, maps whitespace and underscores to hyphens, removes other punctuation, halves runs of hyphens rounding up, and trims edge hyphens. | `none` | `result := slugify("Release Candidate 1")` |
 | `truncate` | `truncate(value, length, suffix)` | handler-defined | string | Counts Unicode scalar values. Returns the original text when it fits. Otherwise appends the full suffix after shortening the prefix to fit the remaining length, or returns the suffix alone when it consumes the available length. | `none` | `result := truncate(...)` |
@@ -366,10 +366,10 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `now_utc_seconds` | `now_utc_seconds() -> int` | handler-defined | int | Alias of `now_unix`; same capability and units. | `clock` | `result := now_utc_seconds()` |
 | `current_timestamp` | `current_timestamp() -> int` | handler-defined | int | Capability-denied when clock access is restricted. Unix milliseconds. | `clock` | `result := current_timestamp()` |
 | `time` | `time(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `clock` | `result := time(...)` |
-| `performance_now` | `performance_now(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `clock` | `result := performance_now(...)` |
-| `time_us` | `time_us(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `clock` | `result := time_us(...)` |
-| `time_ns` | `time_ns(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `clock` | `result := time_ns(...)` |
-| `format_duration` | `format_duration(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `clock` | `result := format_duration(...)` |
+| `performance_now` | `performance_now() -> float` | handler-defined | float | Monotonic milliseconds from the process-local origin shared by time_us and time_ns. | `clock` | `result := performance_now()` |
+| `time_us` | `time_us() -> float` | handler-defined | float | Whole monotonic microseconds from the same origin as performance_now. | `clock` | `result := time_us()` |
+| `time_ns` | `time_ns() -> float` | handler-defined | float | Whole monotonic nanoseconds from the same origin as performance_now. | `clock` | `result := time_ns()` |
+| `format_duration` | `format_duration(milliseconds: number) -> string` | handler-defined | string | Chooses seconds, milliseconds, microseconds, or nanoseconds by absolute magnitude and preserves the sign of finite inputs. | `clock` | `result := format_duration(-1250)` |
 | `elapsed` | `elapsed(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `clock` | `result := elapsed(...)` |
 | `format_date` | `format_date(timestamp: number, format: string) -> string` | handler-defined | string | Value::Error on wrong arity/types; invalid or out-of-range timestamps return an error string. Input is Unix seconds and fractional seconds are truncated. | `clock` | `result := format_date(now_unix(), "YYYY-MM-DD")` |
 | `format_date_tz` | `format_date_tz(timestamp: number, format: string, timezone: string) -> string` | exact 3 | string | Value::ErrorObject for invalid timestamps or IANA time-zone identifiers. Applies daylight-saving transitions. | `clock` | `local := format_date_tz(now_unix(), "YYYY-MM-DD HH:mm", "America/Detroit")` |
@@ -388,7 +388,7 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `args` | `args(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := args(...)` |
 | `arg_parser` | `arg_parser(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := arg_parser(...)` |
 | `exit` | `exit(code?)` | 0..=1 | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `none` | `result := exit(...)` |
-| `sleep` | `sleep(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `clock` | `result := sleep(...)` |
+| `sleep` | `sleep(milliseconds: number) -> int` | handler-defined | int | Blocks the current thread for the given number of whole milliseconds and returns 0. Rejects negative, non-finite, and out-of-range values. | `clock` | `result := sleep(25)` |
 | `execute` | `execute(command: string, options?: dict) -> string` | handler-defined | string | Runtime error on non-zero exit, timeout, output truncation, invalid command/options, or wrong types; rejects empty/newline/NUL shell text. | `shell-exec` | `result := execute("echo hi", {"timeout_ms": 1000})` |
 | `execute_status` | `execute_status(command: string, options?: dict) -> ProcessResult` | handler-defined | `ProcessResult` | Runtime error on invalid command/options or spawn/wait/read failure; rejects empty/newline/NUL shell text. | `shell-exec` | `result := execute_status("echo hi")` |
 | `os_getcwd` | `os_getcwd(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-read` | `result := os_getcwd(...)` |
@@ -589,6 +589,12 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `tls_receive` | `tls_receive(stream, size)` | handler-defined | string or bytes | Reads at most the validated receive-size limit and returns UTF-8 text or raw bytes. | `network-client` | `reply := tls_receive(tls, 4096)` |
 | `tls_close` | `tls_close(stream)` | handler-defined | bool | Performs TLS and TCP shutdown and idempotently consumes the live stream. | `none` | `tls_close(tls)` |
 | `tls_info` | `tls_info(stream_or_acceptor)` | handler-defined | dictionary | Returns a `kujo.tls.info.v1` envelope with negotiated protocol/cipher and SHA-256 certificate fingerprints, never certificate private material. | `none` | `info := tls_info(tls)` |
+
+`unique(array)` keeps the first occurrence under Kujo's runtime equality,
+including equivalent integers and floats and structurally equal collections.
+`map`, `filter`, `reduce`, `find`, `any`, and `all` stop at the first callback
+runtime error and propagate it to the caller. Callback return values such as
+`Err(value)` remain ordinary values.
 
 ## Native layout JSON-LD
 

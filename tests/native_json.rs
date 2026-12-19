@@ -76,6 +76,32 @@ fn parse_json_rejects_excessive_nesting_depth() {
 }
 
 #[test]
+fn parse_json_validates_the_final_tree_at_the_exact_depth_limit() {
+    assert!(builtins::parse_json(&nested_json_array(64)).is_ok());
+
+    for (leaf, fits) in [("{}", true), ("[]", true), ("{\"x\":0}", false), ("[0]", false)] {
+        let input = format!("{}{leaf}{}", "[".repeat(64), "]".repeat(64));
+        if fits {
+            assert!(builtins::parse_json(&input).is_ok(), "{leaf}");
+        } else {
+            assert_eq!(
+                builtins::parse_json(&input).unwrap_err(),
+                "JSON input exceeds maximum nesting depth of 64"
+            );
+        }
+    }
+
+    let deep = nested_json_array(64);
+    let overwritten = format!("{{\"key\":{deep},\"key\":7}}");
+    assert_eq!(
+        builtins::to_json(&builtins::parse_json(&overwritten).unwrap()).unwrap(),
+        r#"{"key":7}"#
+    );
+    let malformed = format!("{deep} [");
+    assert!(builtins::parse_json(&malformed).unwrap_err().starts_with("JSON parse error:"));
+}
+
+#[test]
 fn to_json_stringifies_primitive_and_nested_values() {
     assert_eq!(
         builtins::to_json(&Value::Bool(true)).expect("bool stringify should succeed"),
@@ -148,17 +174,51 @@ fn json_precision_has_vm_interpreter_parity() {
     "#,
     )
     .unwrap();
+    assert_script_output_in_both_runtimes(
+        &script,
+        "9007199254740991\n-9007199254740991\n9007199254740991\nint",
+    );
+}
+
+#[test]
+fn jsonl_chunk_preserves_rows_and_resumes_at_the_next_byte() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("jsonl.kujo");
+    let records = dir.path().join("records.jsonl");
+    let first = "{\"id\":9,\"name\":\"café\",\"id\":1}\n\n";
+    let second = "[null,true]";
+    let total = first.len() + second.len();
+    std::fs::write(&records, format!("{first}{second}")).unwrap();
+    let path = serde_json::to_string(records.to_str().unwrap()).unwrap();
+    let first_budget = total - 1;
+    std::fs::write(
+        &script,
+        format!(
+            "let first := jsonl_read_chunk({path}, 0, 10, {first_budget})\n\
+             print(to_json(first))\n\
+             print(to_json(jsonl_read_chunk({path}, first[\"offset\"], 10, 1024)))\n"
+        ),
+    )
+    .unwrap();
+    assert_script_output_in_both_runtimes(
+        &script,
+        &format!(
+            "{{\"eof\":false,\"offset\":{},\"rows\":[{{\"id\":1,\"name\":\"café\"}}]}}\n\
+             {{\"eof\":true,\"offset\":{total},\"rows\":[[null,true]]}}",
+            first.len()
+        ),
+    );
+}
+
+fn assert_script_output_in_both_runtimes(script: &std::path::Path, expected: &str) {
     for interpreter in [false, true] {
         let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_kujo"));
-        command.arg("run").arg(&script);
+        command.arg("run").arg(script);
         if interpreter {
             command.arg("--interpreter");
         }
         let output = command.output().unwrap();
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-        assert_eq!(
-            String::from_utf8_lossy(&output.stdout).trim(),
-            "9007199254740991\n-9007199254740991\n9007199254740991\nint"
-        );
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim(), expected);
     }
 }

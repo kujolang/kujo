@@ -48,7 +48,13 @@ Then keep editor adapter command stable:
 For full VS Code extension packaging, Marketplace publishing, and end-user
 install instructions, see `docs/VSCODE_EXTENSION.md`.
 
-Build/install the first-party Kujo extension baseline:
+In VS Code, install [Kujo Language Tools](https://marketplace.visualstudio.com/items?itemName=kujolang.kujo-language-tools) or run the following command.
+
+```bash
+code --install-extension kujolang.kujo-language-tools
+```
+
+To build a local VSIX for testing or another compatible editor:
 
 ```bash
 cd tools/vscode-kujo-extension
@@ -63,10 +69,10 @@ Example install commands:
 
 ```bash
 # VS Code
-code --install-extension kujo-language-tools-0.1.0.vsix
+code --install-extension kujo-language-tools-0.1.2.vsix
 
 # Cursor (Codex-compatible fork)
-cursor --install-extension kujo-language-tools-0.1.0.vsix
+cursor --install-extension kujo-language-tools-0.1.2.vsix
 ```
 
 If your editor fork does not ship a CLI installer, install the same `.vsix` artifact from the Extensions UI.

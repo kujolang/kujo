@@ -17,15 +17,26 @@ impl Default for FormatterOptions {
     }
 }
 
+#[allow(dead_code)] // Public library entry point. CLI and LSP use a bounded output.
 pub fn format_source(source: &str, options: &FormatterOptions) -> String {
-    let trailing_newline = source.ends_with('\n');
-    let mut lines: Vec<&str> = source.lines().map(str::trim_end).collect();
+    format_source_with_limit(source, options, usize::MAX)
+        .expect("formatted source exceeds addressable size")
+}
+
+pub(crate) fn format_source_with_limit(
+    source: &str,
+    options: &FormatterOptions,
+    limit: usize,
+) -> Option<String> {
+    let (protected, fragments) = protect_non_code(source);
+    let trailing_newline = protected.ends_with('\n');
+    let mut lines: Vec<&str> = protected.lines().map(str::trim_end).collect();
 
     if options.sort_imports {
-        sort_leading_import_block(&mut lines);
+        sort_leading_import_block(&mut lines, &fragments);
     }
 
-    let mut output = String::with_capacity(source.len());
+    let mut output = String::with_capacity(source.len().min(limit));
     let mut indent_level: usize = 0;
 
     for (index, line) in lines.into_iter().enumerate() {
@@ -41,9 +52,20 @@ pub fn format_source(source: &str, options: &FormatterOptions) -> String {
         let leading_closes = normalized.bytes().take_while(|byte| *byte == b'}').count();
         indent_level = indent_level.saturating_sub(leading_closes);
         // Line wrapping stays disabled until it can respect syntax.
-        output.extend(std::iter::repeat_n(' ', options.indent_width * indent_level));
-        output.push_str(normalized.trim());
+        let indentation = options.indent_width.checked_mul(indent_level)?;
+        if indentation > limit.checked_sub(output.len())? {
+            return None;
+        }
+        output.extend(std::iter::repeat_n(' ', indentation));
+        if fragments.is_empty() {
+            output.push_str(normalized.trim());
+        } else {
+            append_restored(&mut output, normalized.trim(), &fragments, NON_CODE_MARKERS);
+        }
 
+        if output.len() > limit {
+            return None;
+        }
         let (opens, closes) = count_code_braces(&normalized);
         let remaining_closes = closes.saturating_sub(leading_closes);
         if opens > remaining_closes {
@@ -56,10 +78,10 @@ pub fn format_source(source: &str, options: &FormatterOptions) -> String {
     if trailing_newline {
         output.push('\n');
     }
-    output
+    (output.len() <= limit).then_some(output)
 }
 
-fn sort_leading_import_block(lines: &mut [&str]) {
+fn sort_leading_import_block(lines: &mut [&str], fragments: &[&str]) {
     let mut start_index: Option<usize> = None;
     let mut end_index: Option<usize> = None;
 
@@ -83,16 +105,16 @@ fn sort_leading_import_block(lines: &mut [&str]) {
     }
 
     if let (Some(start), Some(end)) = (start_index, end_index) {
-        lines[start..end].sort_unstable();
+        lines[start..end].sort_by_cached_key(|line| {
+            restore_fragments(Cow::Borrowed(line), fragments, NON_CODE_MARKERS)
+        });
     }
 }
 
-fn normalize_spacing(line: &str) -> Cow<'_, str> {
-    if line.starts_with('#') || line.starts_with("//") {
-        return Cow::Borrowed(line);
-    }
+const NON_CODE_MARKERS: (char, char) = ('\u{e000}', '\u{e001}');
 
-    let (mut result, protected_fragments) = protect_non_code(line);
+fn normalize_spacing(line: &str) -> Cow<'_, str> {
+    let mut result = Cow::Borrowed(line);
 
     static COMMA_REGEX: OnceLock<Regex> = OnceLock::new();
     static SPACED_OPERATOR_REGEX: OnceLock<Regex> = OnceLock::new();
@@ -161,8 +183,7 @@ fn normalize_spacing(line: &str) -> Cow<'_, str> {
         " ",
     );
 
-    let result = restore_fragments(result, &operator_fragments, ('\u{e100}', '\u{e101}'));
-    restore_fragments(result, &protected_fragments, ('\u{e000}', '\u{e001}'))
+    restore_fragments(result, &operator_fragments, ('\u{e100}', '\u{e101}'))
 }
 
 fn replace_regex(line: &mut Cow<'_, str>, regex: &Regex, replacement: &str) {
@@ -191,32 +212,64 @@ fn protect_non_code(line: &str) -> (Cow<'_, str>, Vec<&str>) {
     }
 }
 
-fn non_code_ranges(line: &str) -> impl Iterator<Item = Range<usize>> + '_ {
-    let mut chars = line.char_indices().peekable();
-    let mut done = false;
+pub(crate) fn splits_protected_text(source: &str, range: &Range<usize>) -> bool {
+    non_code_ranges(source).take_while(|fragment| fragment.start < range.end).any(|fragment| {
+        fragment.end > range.start && (fragment.start < range.start || fragment.end > range.end)
+    })
+}
+
+fn non_code_ranges(source: &str) -> impl Iterator<Item = Range<usize>> + '_ {
+    let mut chars = source.char_indices().peekable();
     std::iter::from_fn(move || {
-        if done {
-            return None;
-        }
         while let Some((start, ch)) = chars.next() {
-            // Shield literal opening markers before inserting generated
-            // markers. Restored fragments are copied verbatim.
+            // Shield literal opening markers before inserting generated markers.
             if matches!(ch, '\u{e000}' | '\u{e100}') {
                 return Some(start..start + ch.len_utf8());
             }
             if ch == '#' || (ch == '/' && chars.peek().is_some_and(|&(_, ch)| ch == '/')) {
-                done = true;
-                return Some(start..line.len());
+                // Leave the line ending outside the comment.
+                while chars.peek().is_some_and(|&(_, ch)| !matches!(ch, '\r' | '\n')) {
+                    chars.next();
+                }
+                return Some(start..chars.peek().map_or(source.len(), |&(index, _)| index));
             }
-            if ch == '"' {
+            if ch == '/' && chars.peek().is_some_and(|&(_, ch)| ch == '*') {
+                chars.next();
                 let end = loop {
                     match chars.next() {
-                        Some((_, '\\')) => {
+                        Some((_, '*')) if chars.peek().is_some_and(|&(_, ch)| ch == '/') => {
+                            break chars.next().expect("closing slash").0 + 1;
+                        }
+                        Some(_) => {}
+                        None => break source.len(),
+                    }
+                };
+                return Some(start..end);
+            }
+            if ch == '"' {
+                let mut interpolation_depth = 0;
+                let end = loop {
+                    let Some((index, ch)) = chars.next() else { break source.len() };
+                    // The lexer counts raw braces inside the interpolation.
+                    if interpolation_depth != 0 {
+                        if ch == '{' {
+                            interpolation_depth += 1;
+                        } else if ch == '}' {
+                            interpolation_depth -= 1;
+                        }
+                        continue;
+                    }
+                    match ch {
+                        '\\' => {
                             chars.next();
                         }
-                        Some((index, '"')) => break index + 1,
-                        Some(_) => {}
-                        None => break line.len(),
+                        '$' if chars.peek().is_some_and(|&(_, ch)| ch == '{') => {
+                            chars.next();
+                            interpolation_depth = 1;
+                        }
+                        '"' => break index + 1,
+                        '\r' | '\n' => break index,
+                        _ => {}
                     }
                 };
                 return Some(start..end);
@@ -227,20 +280,12 @@ fn non_code_ranges(line: &str) -> impl Iterator<Item = Range<usize>> + '_ {
 }
 
 fn count_code_braces(line: &str) -> (usize, usize) {
-    if !line.as_bytes().iter().any(|byte| matches!(byte, b'{' | b'}')) {
+    if !line.bytes().any(|byte| matches!(byte, b'{' | b'}')) {
         return (0, 0);
     }
-    let mut start = 0;
-    let mut opens = 0;
-    let mut closes = 0;
-    for range in non_code_ranges(line).chain(std::iter::once(line.len()..line.len())) {
-        for byte in &line.as_bytes()[start..range.start] {
-            opens += usize::from(*byte == b'{');
-            closes += usize::from(*byte == b'}');
-        }
-        start = range.end;
-    }
-    (opens, closes)
+    line.bytes().fold((0, 0), |(opens, closes), byte| {
+        (opens + usize::from(byte == b'{'), closes + usize::from(byte == b'}'))
+    })
 }
 
 fn restore_fragments<'a>(
@@ -248,20 +293,28 @@ fn restore_fragments<'a>(
     fragments: &[impl AsRef<str>],
     delimiters: (char, char),
 ) -> Cow<'a, str> {
-    if fragments.is_empty() {
+    if !line.contains(delimiters.0) {
         return line;
     }
-    let (open, close) = delimiters;
     let mut restored = String::with_capacity(line.len());
+    append_restored(&mut restored, &line, fragments, delimiters);
+    Cow::Owned(restored)
+}
+
+fn append_restored(
+    output: &mut String,
+    line: &str,
+    fragments: &[impl AsRef<str>],
+    (open, close): (char, char),
+) {
     let mut parts = line.split(open);
-    restored.push_str(parts.next().unwrap_or_default());
+    output.push_str(parts.next().unwrap_or_default());
     for part in parts {
         let (marker, tail) = part.split_once(close).expect("generated placeholder terminator");
         let index: usize = marker.parse().expect("generated placeholder index");
-        restored.push_str(fragments[index].as_ref());
-        restored.push_str(tail);
+        output.push_str(fragments[index].as_ref());
+        output.push_str(tail);
     }
-    Cow::Owned(restored)
 }
 
 fn protect_operator_group(
@@ -303,6 +356,64 @@ mod tests {
         let input = format!("if true {{\r\nprint({arguments}) # {{ }}\r\n}}\r\n");
         let expected = format!("if true {{\n    print({formatted}) # {{ }}\n}}\n");
         assert_eq!(format_source(&input, &FormatterOptions::default()), expected);
+    }
+
+    #[test]
+    fn formatter_preserves_multiline_comments_and_interpolation() {
+        let source = concat!(
+            "func demo(){\n",
+            "let total:=1/* nested-looking { + \r\n",
+            "  still a comment */+2\n",
+            "print(\"${concat(\"a+b\", \"x/y\")}\")\n",
+            "print(\"${\n",
+            "  \"two  spaces\"\n",
+            "}\")\n",
+            "}\n",
+        );
+        let formatted = format_source(source, &FormatterOptions::default());
+        assert_eq!(
+            formatted,
+            concat!(
+                "func demo(){\n",
+                "    let total := 1/* nested-looking { + \r\n",
+                "  still a comment */ + 2\n",
+                "    print(\"${concat(\"a+b\", \"x/y\")}\")\n",
+                "    print(\"${\n",
+                "  \"two  spaces\"\n",
+                "}\")\n",
+                "}\n",
+            ),
+        );
+        let kinds = |text| {
+            lexer::tokenize(text).unwrap().into_iter().map(|token| token.kind).collect::<Vec<_>>()
+        };
+        assert_eq!(kinds(source), kinds(&formatted));
+        assert_eq!(format_source(&formatted, &FormatterOptions::default()), formatted);
+    }
+
+    #[test]
+    fn formatter_checks_output_budget_before_indenting() {
+        use super::format_source_with_limit;
+
+        let source = "if true {\nprint(1)\n}\n";
+        let options = FormatterOptions::default();
+        let formatted = format_source(source, &options);
+        assert_eq!(
+            format_source_with_limit(source, &options, formatted.len()).as_deref(),
+            Some(formatted.as_str())
+        );
+        assert!(format_source_with_limit(source, &options, formatted.len() - 1).is_none());
+        let excessive = FormatterOptions { indent_width: usize::MAX, ..options };
+        assert!(format_source_with_limit(source, &excessive, 1024).is_none());
+    }
+
+    #[test]
+    fn formatter_sorts_quoted_imports_by_their_original_spelling() {
+        let source = "import \"zeta\"\nimport \"alpha\"\n";
+        assert_eq!(
+            format_source(source, &FormatterOptions::default()),
+            "import \"alpha\"\nimport \"zeta\"\n",
+        );
     }
 
     #[test]

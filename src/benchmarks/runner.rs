@@ -192,7 +192,12 @@ impl BenchmarkRunner {
     pub fn run_file(&self, path: PathBuf) -> Vec<BenchmarkResult> {
         let name = path.file_stem().and_then(|s| s.to_str()).unwrap_or("unknown").to_string();
 
-        match std::fs::read_to_string(&path) {
+        let limit = crate::runtime_limits::DEFAULT_MAX_SOURCE_BYTES;
+        let read = crate::runtime_limits::read_regular_file_bounded(&path, limit)
+            .map_err(|error| error.to_string())
+            .and_then(|bytes| bytes.ok_or_else(|| format!("exceeds {limit} bytes")))
+            .and_then(|bytes| String::from_utf8(bytes).map_err(|error| error.to_string()));
+        match read {
             Ok(code) => self.run_benchmark(&name, &code),
             Err(e) => {
                 let mut result = BenchmarkResult::new(name.clone(), ExecutionMode::Interpreter);

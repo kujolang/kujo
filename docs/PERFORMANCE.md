@@ -39,10 +39,13 @@ cooperative scheduler, and regional JIT as `kujo run`, but avoids the general
 CLI command router and can omit optional database, image, PDF, and archive
 features. The reduced build above also omits network transports and the OS
 credential-store adapter; network natives fail with an explicit feature-disabled
-error, while local URL parsing helpers remain available. It accepts only
-`kujo-run [--jit] FILE`; use the full CLI whenever a program needs network or
-credential APIs, capability flags, script arguments, runtime measurements,
-interpreter fallback, process-lifetime controls, or scheduler deadlines.
+error, while local URL parsing helpers remain available. The launcher accepts
+`kujo-run [--jit] [--] FILE`. Use `--` before a file named like an option.
+The launcher reads UTF-8 source up to 1,048,576 bytes and displays up to eight
+lexer or parser diagnostics with source locations and a count of any omitted
+diagnostics. Use the full CLI for network or credential APIs, capability
+flags, script arguments, runtime measurements, interpreter fallback,
+process-lifetime controls, or scheduler deadlines.
 
 `--jit` is not the default runtime mode. When `--jit` is requested for a program
 that contains an unsupported bytecode surface, Kujo emits deterministic fallback

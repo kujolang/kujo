@@ -2,9 +2,9 @@ use clap::{Args, Subcommand};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::{fs, io};
 
 #[cfg(feature = "runtime-network")]
 mod credential_store;
@@ -304,9 +304,14 @@ fn discover(start: &Path) -> Result<PathBuf, AgentError> {
     }
     Err(usage("No Agent Project found; expected agent.project.json in this directory or a parent before the Git boundary."))
 }
-fn load(root: &Path) -> Result<ProjectManifest, AgentError> {
-    let text =
-        fs::read_to_string(root.join("agent.project.json")).map_err(|e| ioerr(e.to_string()))?;
+struct ProviderConfig {
+    source: String,
+    value: Value,
+}
+
+fn load(root: &Path) -> Result<(ProjectManifest, ProviderConfig), AgentError> {
+    let text = read_project_text(&root.join("agent.project.json"))
+        .map_err(|error| ioerr(format!("Cannot read Agent Project manifest: {error}")))?;
     let mut m: ProjectManifest = serde_json::from_str(&text)
         .map_err(|e| usage(format!("Malformed Agent Project manifest: {e}")))?;
     if m.contract != CONTRACT {
@@ -361,9 +366,13 @@ fn load(root: &Path) -> Result<ProjectManifest, AgentError> {
         validate_project_path(&root, workcell, true)?;
         validate_workcell(&root.join(workcell))?;
     }
-    m.runtime.fixture = validate_provider_config(&root.join(&m.runtime.provider_config))?;
+    let path = root.join(&m.runtime.provider_config);
+    let source = read_project_text(&path)
+        .map_err(|error| usage(format!("Cannot read provider configuration: {error}")))?;
+    let value = parse_json(&source, "provider configuration")?;
+    m.runtime.fixture = validate_provider_config(&value)?;
     validate_agent_package(&root, &m)?;
-    Ok(m)
+    Ok((m, ProviderConfig { source, value }))
 }
 
 fn validate_project_path(root: &Path, rel: &str, file: bool) -> Result<PathBuf, AgentError> {
@@ -391,10 +400,30 @@ fn validate_project_path(root: &Path, rel: &str, file: bool) -> Result<PathBuf, 
     Ok(canonical)
 }
 
+fn read_project_text(path: &Path) -> io::Result<String> {
+    let limit = crate::runtime_limits::MAX_FILE_IO_BYTES;
+    let bytes =
+        crate::runtime_limits::read_regular_file_bounded(path, limit)?.ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidData, format!("exceeds {limit} bytes"))
+        })?;
+    String::from_utf8(bytes).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+}
+
+fn read_optional_project_text(path: &Path) -> io::Result<Option<String>> {
+    match read_project_text(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+fn parse_json(source: &str, label: &str) -> Result<Value, AgentError> {
+    serde_json::from_str(source).map_err(|e| usage(format!("Malformed {label}: {e}")))
+}
+
 fn parse_json_file(path: &Path, label: &str) -> Result<Value, AgentError> {
-    let source =
-        fs::read_to_string(path).map_err(|e| usage(format!("Cannot read {label}: {e}")))?;
-    serde_json::from_str(&source).map_err(|e| usage(format!("Malformed {label}: {e}")))
+    let source = read_project_text(path).map_err(|e| usage(format!("Cannot read {label}: {e}")))?;
+    parse_json(&source, label)
 }
 
 fn required_string<'a>(value: &'a Value, key: &str, label: &str) -> Result<&'a str, AgentError> {
@@ -405,14 +434,13 @@ fn required_string<'a>(value: &'a Value, key: &str, label: &str) -> Result<&'a s
         .ok_or_else(|| usage(format!("{label} requires a non-empty '{key}' string.")))
 }
 
-fn validate_provider_config(path: &Path) -> Result<bool, AgentError> {
-    let value = parse_json_file(path, "provider configuration")?;
-    let provider = required_string(&value, "provider", "Provider configuration")?;
+fn validate_provider_config(value: &Value) -> Result<bool, AgentError> {
+    let provider = required_string(value, "provider", "Provider configuration")?;
     if provider_settings(provider).is_none() {
         return Err(usage(format!("Unsupported provider '{provider}'.")));
     }
-    required_string(&value, "model", "Provider configuration")?;
-    let mode = required_string(&value, "mode", "Provider configuration")?;
+    required_string(value, "model", "Provider configuration")?;
+    let mode = required_string(value, "mode", "Provider configuration")?;
     if !matches!(mode, "fixture" | "live") {
         return Err(usage("Provider configuration mode must be 'fixture' or 'live'."));
     }
@@ -420,8 +448,8 @@ fn validate_provider_config(path: &Path) -> Result<bool, AgentError> {
         return Err(usage("Provider configuration uses an inconsistent provider and mode."));
     }
     if mode == "live" {
-        let base_url = required_string(&value, "base_url", "Provider configuration")?;
-        let api_key_env = required_string(&value, "api_key_env", "Provider configuration")?;
+        let base_url = required_string(value, "base_url", "Provider configuration")?;
+        let api_key_env = required_string(value, "api_key_env", "Provider configuration")?;
         if !api_key_env.chars().all(|character| {
             character.is_ascii_uppercase() || character.is_ascii_digit() || character == '_'
         }) {
@@ -492,18 +520,14 @@ fn validate_workcell(path: &Path) -> Result<(), AgentError> {
     }
     Ok(())
 }
-fn inspection(root: &Path, m: &ProjectManifest) -> Value {
-    let model: Value = fs::read_to_string(root.join(&m.runtime.provider_config))
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or(json!({}));
+fn inspection(root: &Path, m: &ProjectManifest, model: &Value) -> Result<Value, AgentError> {
     let skills = list_names(&root.join(&m.agent.skills));
     let tools = list_names(&root.join(&m.agent.tools));
-    let dependencies = declared_dependencies(root);
+    let dependencies = declared_dependencies(root)?;
     let mut unresolved: Vec<String> = dependencies
-        .keys()
-        .filter(|name| !root.join("kennel_packages").join(name).is_dir())
-        .map(|name| format!("{name}: run `kennel install`"))
+        .iter()
+        .filter(|(_, receipt)| receipt["installed"].as_bool() == Some(false))
+        .map(|(name, _)| format!("{name}: run `kennel install`"))
         .collect();
     let mut external_tools = BTreeMap::new();
     for (name, tool) in &m.external_tools {
@@ -522,7 +546,7 @@ fn inspection(root: &Path, m: &ProjectManifest) -> Value {
             }),
         );
     }
-    let credentials = credential_names(root);
+    let credentials = credential_names(root)?;
     let credential_state =
         model.get("api_key_env").and_then(Value::as_str).filter(|name| !name.is_empty()).map(
             |name| {
@@ -552,7 +576,7 @@ fn inspection(root: &Path, m: &ProjectManifest) -> Value {
         .get("observability")
         .and_then(|path| parse_json_file(&root.join(path), "observability configuration").ok())
         .unwrap_or_else(|| json!({"watchdog":{"enabled":false},"runledger":{"enabled":false}}));
-    json!({
+    Ok(json!({
         "contract":INSPECT_CONTRACT,
         "project":{
             "name":m.name,
@@ -595,7 +619,7 @@ fn inspection(root: &Path, m: &ProjectManifest) -> Value {
             "watchdog":if observability.pointer("/watchdog/enabled").and_then(Value::as_bool)==Some(true){"configured"}else{"disabled"},
             "mcp_endpoints":mcp_servers
         }
-    })
+    }))
 }
 
 fn external_tool_available(root: &Path, name: &str, command: &str) -> bool {
@@ -629,48 +653,44 @@ fn external_tool_available(root: &Path, name: &str, command: &str) -> bool {
         })
 }
 
-fn declared_dependencies(root: &Path) -> BTreeMap<String, Value> {
-    let mut dependencies = BTreeMap::new();
-    let source = fs::read_to_string(root.join("kennel.toml")).unwrap_or_default();
-    let mut in_dependencies = false;
-    for line in source.lines() {
-        let trimmed = line.trim();
-        if trimmed.starts_with('[') {
-            in_dependencies = trimmed == "[dependencies]";
-            continue;
-        }
-        if !in_dependencies || trimmed.is_empty() || trimmed.starts_with('#') {
-            continue;
-        }
-        let Some((name, value)) = trimmed.split_once('=') else {
-            continue;
-        };
-        let name = name.trim();
-        if name.is_empty() {
-            continue;
-        }
-        let field = |key: &str| {
-            let marker = format!("{key} = \"");
-            value.find(&marker).and_then(|start| {
-                let rest = &value[start + marker.len()..];
-                rest.find('"').map(|end| rest[..end].to_string())
-            })
-        };
-        dependencies.insert(
-            name.to_string(),
-            json!({
-                "source":field("source"),
-                "commit":field("commit"),
-                "installed":root.join("kennel_packages").join(name).is_dir()
-            }),
-        );
-    }
+fn declared_dependencies(root: &Path) -> Result<BTreeMap<String, Value>, AgentError> {
+    let Some(source) = read_optional_project_text(&root.join("kennel.toml"))
+        .map_err(|error| usage(format!("Cannot read kennel.toml: {error}")))?
+    else {
+        return Ok(BTreeMap::new());
+    };
+    let manifest: toml::Table = toml::from_str(&source)
+        .map_err(|error| usage(format!("Malformed kennel.toml: {}", error.message())))?;
+    let Some(dependencies) = manifest.get("dependencies") else {
+        return Ok(BTreeMap::new());
+    };
+    let dependencies = dependencies
+        .as_table()
+        .ok_or_else(|| usage("kennel.toml dependencies must be a table."))?;
+    let installed_root = root.join("kennel_packages");
     dependencies
+        .iter()
+        .map(|(name, dependency)| {
+            let path = crate::path_security::sanitize_relative_path(name, "Kennel dependency name")
+                .map_err(usage)?;
+            let field = |key: &str| dependency.get(key).and_then(toml::Value::as_str);
+            Ok((
+                name.clone(),
+                json!({
+                    "source": field("source"),
+                    "commit": field("commit"),
+                    "installed": installed_root.join(path).is_dir()
+                }),
+            ))
+        })
+        .collect()
 }
 
-fn credential_names(root: &Path) -> Vec<String> {
+fn credential_names(root: &Path) -> Result<Vec<String>, AgentError> {
     let mut names = Vec::new();
-    if let Ok(source) = fs::read_to_string(root.join(".env.example")) {
+    if let Some(source) = read_optional_project_text(&root.join(".env.example"))
+        .map_err(|error| usage(format!("Cannot read .env.example: {error}")))?
+    {
         for line in source.lines() {
             let line = line.trim();
             if line.is_empty() || line.starts_with('#') {
@@ -685,7 +705,7 @@ fn credential_names(root: &Path) -> Vec<String> {
     }
     names.sort();
     names.dedup();
-    names
+    Ok(names)
 }
 fn list_names(path: &Path) -> Vec<String> {
     let mut out = Vec::new();
@@ -700,8 +720,8 @@ fn list_names(path: &Path) -> Vec<String> {
 fn inspect(a: ProjectArgs) -> Result<(), AgentError> {
     let cwd = std::env::current_dir().map_err(|e| ioerr(e.to_string()))?;
     let root = discover(&cwd)?;
-    let m = load(&root)?;
-    let v = inspection(&root, &m);
+    let (m, provider) = load(&root)?;
+    let v = inspection(&root, &m, &provider.value)?;
     if a.json {
         println!("{}", serde_json::to_string_pretty(&v).unwrap());
     } else {
@@ -766,7 +786,7 @@ fn prompt_from(a: &RunArgs, root: &Path) -> Result<String, AgentError> {
             if !c.starts_with(root) {
                 return Err(usage("Prompt file must remain inside the Agent Project."));
             }
-            fs::read_to_string(c).map_err(|e| ioerr(e.to_string()))
+            read_project_text(&c).map_err(|e| ioerr(format!("Cannot read prompt file: {e}")))
         }
         (None, None) => Ok("Hello".into()),
     }
@@ -990,6 +1010,25 @@ fn installed_package(root: &Path, package: &str) -> Result<PathBuf, AgentError> 
     }
 }
 
+fn capture_agent_process(
+    mut command: Command,
+    label: &str,
+    launch_error: impl FnOnce(String) -> AgentError,
+) -> Result<crate::interpreter::native_functions::system::ProcessExecutionResult, AgentError> {
+    use crate::interpreter::native_functions::system::run_workflow_process;
+
+    let limit = crate::runtime_limits::MAX_FILE_IO_BYTES;
+    command.stdin(Stdio::null());
+    let output = run_workflow_process(command, None, limit, label).map_err(launch_error)?;
+    if output.cancelled {
+        return Err(fail(format!("{label} was cancelled")));
+    }
+    if output.stdout_truncated || output.stderr_truncated {
+        return Err(fail(format!("{label} output exceeds {limit} bytes per stream")));
+    }
+    Ok(output)
+}
+
 fn run_kujo_script(
     cwd: &Path,
     script: &Path,
@@ -1015,8 +1054,8 @@ fn run_kujo_script(
     for (name, value) in environment {
         command.env(name, value);
     }
-    let output = command.output().map_err(|e| ioerr(e.to_string()))?;
-    if !output.status.success() {
+    let output = capture_agent_process(command, "Agent Project integration", ioerr)?;
+    if !output.success {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
         let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
         return Err(fail(if !stderr.is_empty() { stderr } else { stdout }));
@@ -1037,16 +1076,16 @@ fn parse_last_json(source: &str, label: &str) -> Result<Value, AgentError> {
 }
 
 fn truncate_text(source: &str, max_chars: usize) -> String {
-    if source.chars().count() <= max_chars {
-        return source.to_string();
+    match source.char_indices().nth(max_chars) {
+        Some((end, _)) => format!("{}…", &source[..end]),
+        None => source.to_owned(),
     }
-    source.chars().take(max_chars).collect::<String>() + "…"
 }
 
 fn run(a: RunArgs) -> Result<(), AgentError> {
     let cwd = std::env::current_dir().map_err(|e| ioerr(e.to_string()))?;
     let root = discover(&cwd)?;
-    let m = load(&root)?;
+    let (m, provider) = load(&root)?;
     let prompt = prompt_from(&a, &root)?;
     if a.workcell {
         return run_in_workcell(&root, &m, &prompt, &a);
@@ -1067,7 +1106,7 @@ fn run(a: RunArgs) -> Result<(), AgentError> {
         let live_response = if m.runtime.fixture {
             None
         } else {
-            Some(invoke_live_model(&root, &m, &prepared.prompt)?)
+            Some(invoke_live_model(&root, &provider, &prepared.prompt)?)
         };
         let exe = std::env::current_exe().map_err(|e| ioerr(e.to_string()))?;
         let mut command = Command::new(exe);
@@ -1078,8 +1117,9 @@ fn run(a: RunArgs) -> Result<(), AgentError> {
         if let Some(response) = &live_response {
             command.arg(response);
         }
-        let out = command.current_dir(&root).output().map_err(|e| ioerr(e.to_string()))?;
-        if !out.status.success() {
+        command.current_dir(&root);
+        let out = capture_agent_process(command, "Agents SDK entrypoint", ioerr)?;
+        if !out.success {
             return Err(fail(String::from_utf8_lossy(&out.stderr).trim().to_string()));
         }
         Ok((String::from_utf8_lossy(&out.stdout).trim().to_string(), prepared.evidence))
@@ -1099,15 +1139,12 @@ fn run(a: RunArgs) -> Result<(), AgentError> {
 
 fn invoke_live_model(
     root: &Path,
-    project: &ProjectManifest,
+    provider: &ProviderConfig,
     prompt: &str,
 ) -> Result<String, AgentError> {
     let ai_sdk = installed_package(root, "ai-sdk")?;
-    let config_source = fs::read_to_string(root.join(&project.runtime.provider_config))
-        .map_err(|e| ioerr(e.to_string()))?;
-    let config: Value = serde_json::from_str(&config_source)
-        .map_err(|e| usage(format!("Malformed provider configuration: {e}")))?;
-    let credential_name = required_string(&config, "api_key_env", "Provider configuration")?;
+    let config = &provider.value;
+    let credential_name = required_string(config, "api_key_env", "Provider configuration")?;
     let credential = credentials::resolve_for_project(root, credential_name)?.ok_or_else(|| {
         fail(format!(
             "{credential_name} is not configured. Run `kujo agent auth set {}` or `kujo agent auth set {} --project`.",
@@ -1134,16 +1171,17 @@ fn invoke_live_model(
     } else {
         command.env("KUJO_ALLOW_PRIVATE_NETWORK_DESTINATIONS", "1");
     }
-    let output = command
+    command
         .arg(root.join("src/live_model.kujo"))
-        .arg(&config_source)
+        .arg(&provider.source)
         .arg(prompt)
         .env(credential_name, &credential.value)
         .env("KUJO_MODULE_PATH", &ai_sdk)
-        .current_dir(root)
-        .output()
-        .map_err(|e| ioerr(format!("Failed to launch AI SDK live provider bridge: {e}")))?;
-    if !output.status.success() {
+        .current_dir(root);
+    let output = capture_agent_process(command, "AI SDK live provider bridge", |error| {
+        ioerr(format!("Failed to launch AI SDK live provider bridge: {error}"))
+    })?;
+    if !output.success {
         let redact = |source: &[u8]| {
             String::from_utf8_lossy(source)
                 .replace(&credential.value, "[REDACTED]")
@@ -1193,22 +1231,22 @@ fn run_in_workcell(
         .as_ref()
         .ok_or_else(|| usage("This Agent Project profile does not configure Workcell."))?;
     let agents_sdk = installed_package(root, "agents-sdk")?;
-    let head = Command::new("git")
-        .args(["rev-parse", "--verify", "HEAD"])
-        .current_dir(root)
-        .output()
-        .map_err(|e| ioerr(format!("Cannot inspect Agent Project Git state: {e}")))?;
-    if !head.status.success() {
+    let mut git = Command::new("git");
+    git.args(["rev-parse", "--verify", "HEAD"]).current_dir(root);
+    let head = capture_agent_process(git, "Agent Project Git revision", |error| {
+        ioerr(format!("Cannot inspect Agent Project Git state: {error}"))
+    })?;
+    if !head.success {
         return Err(usage(
             "Workcell requires an immutable Git commit. Commit the generated project before using --workcell.",
         ));
     }
-    let dirty = Command::new("git")
-        .args(["status", "--porcelain", "--untracked-files=normal"])
-        .current_dir(root)
-        .output()
-        .map_err(|e| ioerr(format!("Cannot inspect Agent Project Git state: {e}")))?;
-    if !dirty.status.success() || !dirty.stdout.is_empty() {
+    let mut git = Command::new("git");
+    git.args(["status", "--porcelain", "--untracked-files=normal"]).current_dir(root);
+    let dirty = capture_agent_process(git, "Agent Project Git status", |error| {
+        ioerr(format!("Cannot inspect Agent Project Git state: {error}"))
+    })?;
+    if !dirty.success || !dirty.stdout.is_empty() {
         return Err(usage(
             "Workcell runs the committed project state. Commit or remove repository changes before using --workcell.",
         ));
@@ -1270,17 +1308,13 @@ fn run_in_workcell(
             "Workcell profile, manifest, and backend overrides require a portable v2 definition.",
         ));
     }
-    let output = command
-        .env("KUJO_BIN", kujo)
-        .env("TMPDIR", &workcell_temp)
-        .current_dir(root)
-        .output()
-        .map_err(|e| {
-            fail(format!(
+    command.env("KUJO_BIN", kujo).env("TMPDIR", &workcell_temp).current_dir(root);
+    let output = capture_agent_process(command, "Workcell", |e| {
+        fail(format!(
                 "Workcell is required for isolated execution but is unavailable: {e}. Install it with `bash install.sh --group agent`."
             ))
-        })?;
-    if !output.status.success() {
+    })?;
+    if !output.success {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
         let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
         return Err(fail(if !stderr.is_empty() { stderr } else { stdout }));
@@ -1428,16 +1462,13 @@ fn invoke_runledger(root: &Path, args: &[&str]) -> Result<String, AgentError> {
         run_kujo_script(&local_root, &local_entry, &local_root, args, &[], false)?
     } else {
         let mut command = Command::new("runledger");
-        let output = command
-            .args(args)
-            .current_dir(root)
-            .output()
-            .map_err(|e| {
-                fail(format!(
+        command.args(args).current_dir(root);
+        let output = capture_agent_process(command, "RunLedger", |e| {
+            fail(format!(
                     "RunLedger is required by this profile but is unavailable: {e}. Install it with `bash install.sh --group agent`."
                 ))
-            })?;
-        if !output.status.success() {
+        })?;
+        if !output.success {
             return Err(fail(String::from_utf8_lossy(&output.stderr).trim().to_string()));
         }
         String::from_utf8_lossy(&output.stdout).trim().to_string()
@@ -1480,7 +1511,7 @@ fn apply_runtime_capabilities(
 fn eval(a: ProjectArgs) -> Result<(), AgentError> {
     let cwd = std::env::current_dir().map_err(|e| ioerr(e.to_string()))?;
     let root = discover(&cwd)?;
-    let m = load(&root)?;
+    let (m, _) = load(&root)?;
     let eval_root = root.join("kennel_packages/eval");
     let eval_entrypoint = eval_root.join("main.kujo");
     if !eval_entrypoint.is_file() {
@@ -1490,7 +1521,7 @@ fn eval(a: ProjectArgs) -> Result<(), AgentError> {
     let mut command = Command::new(exe);
     command.env("KUJO_MODULE_PATH", &eval_root);
     prepend_executable_dir_to_path(&mut command)?;
-    let out = command
+    command
         .arg("run")
         .arg(&eval_entrypoint)
         .arg("run")
@@ -1498,12 +1529,11 @@ fn eval(a: ProjectArgs) -> Result<(), AgentError> {
         .arg("--output-dir")
         .arg(root.join(".eval-results"))
         .arg("--json")
-        .current_dir(&root)
-        .output()
-        .map_err(|e| ioerr(e.to_string()))?;
-    let passed = out.status.success();
+        .current_dir(&root);
+    let out = capture_agent_process(command, "Agent Project Eval", ioerr)?;
+    let passed = out.success;
     if a.json {
-        let summary = fs::read_to_string(root.join(".eval-results/summary.json"))
+        let summary = read_project_text(&root.join(".eval-results/summary.json"))
             .ok()
             .and_then(|value| serde_json::from_str::<Value>(&value).ok());
         println!(
@@ -1542,4 +1572,18 @@ fn prepend_executable_dir_to_path(command: &mut Command) -> Result<(), AgentErro
         .map_err(|e| ioerr(format!("Cannot construct Eval PATH: {e}")))?;
     command.env("PATH", joined);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::truncate_text;
+
+    #[test]
+    fn truncate_text_preserves_utf8_boundaries_and_exact_fits() {
+        assert_eq!(truncate_text("", 0), "");
+        assert_eq!(truncate_text("a", 0), "…");
+        assert_eq!(truncate_text("aé🐕", 3), "aé🐕");
+        assert_eq!(truncate_text("aé🐕!", 3), "aé🐕…");
+        assert_eq!(truncate_text("é🐕", 1), "é…");
+    }
 }

@@ -6,6 +6,12 @@ const { createRequire } = require('node:module');
 const extension_root = path.resolve(__dirname, '..');
 
 const required_files = [
+	'LICENSE',
+	'CHANGELOG.md',
+	'README.md',
+	'media/kujo.png',
+	'media/kujo-dark.png',
+	'media/kujo-light.png',
 	'package.json',
 	'extension.js',
 	'language-configuration.json',
@@ -50,6 +56,13 @@ if (!kujo_language) {
 
 if (!Array.isArray(kujo_language.extensions) || !kujo_language.extensions.includes('.kujo')) {
 	throw new Error('Kujo language must declare .kujo extension association.');
+}
+
+for (const theme of ['light', 'dark']) {
+	const icon = kujo_language.icon?.[theme];
+	if (icon !== './icons/kujo-' + theme + '.svg' || !fs.existsSync(path.join(extension_root, icon))) {
+		throw new Error('Missing Kujo file icon for ' + theme + ' themes.');
+	}
 }
 
 if (!Array.isArray(package_json.activationEvents) || !package_json.activationEvents.includes('onLanguage:kujo')) {

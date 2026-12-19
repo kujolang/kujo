@@ -19,6 +19,32 @@ This file records user-visible changes to Kujo, following
 
 - Add experimental native search via `kujo grep`, the embedded `std.search` module, and the opt-in `rg` build target.
 
+- Kujo Language Tools 0.1.2 adds light and dark K file icons in VS Code Explorer and editor tabs for compatible icon themes.
+
+- Validate JSON nesting without buffering sibling values and reuse decoded JSONL rows when assembling a chunk.
+- Reuse unchanged string results across common text builtins.
+- Reject negative fractional widths consistently across the string padding builtins.
+- Match runtime float equality during constant folding, preserve failing constant loads, and make optimizer traversal and statistics reliable across nested bytecode.
+- Preserve fractional wall-clock seconds, align monotonic timer units, format signed durations by magnitude, and reject invalid synchronous delays.
+- Apply the shared source size limit to the lean launcher, report concise source diagnostics, resolve project-root imports for relative source paths, and accept an option terminator before the filename.
+- Restore Tree-sitter parser generation and verify Kujo editor syntax and highlighting in CI.
+- Bound Agent Project files and child output, reuse the validated provider configuration, and parse Kennel dependency declarations as TOML.
+- Stop scanning Agent Project context once the Unicode truncation boundary is known.
+- Use lexer-aware REPL continuation, handle UTF-8 completion boundaries, and report incomplete input at EOF.
+- Isolate REPL runtime errors between submissions, bound their source size, and show user bindings with redacted secrets.
+- Make `unique` use runtime equality and stop collection callbacks at the first runtime error in either execution mode.
+- Enforce exact callback arity on the VM fast path.
+- Reject empty or failed benchmark runs, bound benchmark inputs, and reuse overflow-safe statistics for benchmark receipts.
+- Bound local package manifest and lockfile I/O, reject blank package metadata, and avoid cloning lockfiles in frozen installs.
+- Preserve block comments and interpolated string contents during formatting, including editor range formatting.
+- Bound formatter input and editor and CLI output, and skip writes to already formatted files.
+- Reduce export validation time by parsing identifier-led expressions once and using a single binary-operator precedence loop.
+- Accept collection literal statements after speculative destructuring and keep AST byte spans aligned with UTF-8 identifiers.
+- Apply every compatible unused-binding prefix fix on a shared source line.
+- Keep only export statements during lint validation and build fixes without indexing all source lines.
+- Avoid parser lookahead string allocations and use direct byte offsets for ASCII lexer input.
+- Recognize fallible calls and try-block braces from tokens when linting source.
+- Reject unclosed destructuring patterns and require a name for the single permitted rest binding.
 - Validate lint exports without cloning tokens or recording unused AST spans, and avoid preparing edits for exported bindings.
 - Recognize unused standalone mutable declarations and identify obvious type mismatches from source tokens, so comments and strings do not produce type errors.
 - Apply parser nesting limits to recursive type annotations, destructuring, exported statements, and else-if clauses.

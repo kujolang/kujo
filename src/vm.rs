@@ -4,6 +4,7 @@ use crate::benchmarks::profiler::runtime::{self as measurement, Metric};
 // Virtual Machine for executing Kujo bytecode.
 // Stack-based VM with support for function calls, closures, and all Kujo features.
 
+mod string_map;
 use crate::ast::Pattern;
 use crate::bytecode::{BytecodeBindingKind, BytecodeChunk, CaptureSource, Constant, OpCode};
 use crate::http_request_utils;
@@ -2594,7 +2595,7 @@ impl VM {
     /// an empty virtual stack. Callees still use the ordinary JIT hot-call policy.
     fn execute_preloaded_callback(&mut self) -> Result<Value, String> {
         stacker::maybe_grow(512 * 1024, 2 * 1024 * 1024, || {
-            self.execute_dispatch(BytecodeChunk::new(), false)
+            self.execute_dispatch(self.chunk.clone(), false)
         })
     }
 
@@ -2607,21 +2608,105 @@ impl VM {
         Self::get_field_value(object, field, |name| self.globals.lock().unwrap().get(name))
     }
 
-    fn execute_named_load(&mut self) -> Result<(), String> {
+    // Fuse only argument-only calls. Resolve on every invocation so that
+    // shadowing in a frame, closure or global scope remains observable.
+    fn try_named_native_call(&mut self) -> Result<bool, String> {
+        let [load, OpCode::Call(argc), ..] = &self.chunk.instructions[self.ip..] else {
+            return Ok(false);
+        };
+        let name = match load {
+            OpCode::LoadVar(n)
+                if !self.call_frames.last().is_some_and(|frame| {
+                    frame.captured.contains_key(n) || frame.locals.contains_key(n)
+                }) =>
+            {
+                n
+            }
+            OpCode::LoadGlobal(n) => n,
+            _ => return Ok(false),
+        };
+        if !matches!(
+            name.as_str(),
+            "trim"
+                | "split"
+                | "join"
+                | "len"
+                | "slice"
+                | "type"
+                | "has_key"
+                | "push"
+                | "append"
+                | "__vm_for_iterable"
+        ) {
+            return Ok(false);
+        }
+        {
+            let env = self.globals.lock().unwrap();
+            if !env.module_native_is_unshadowed(name)
+                && (env.contains_binding(name) || !Interpreter::is_builtin_name(name))
+            {
+                return Ok(false);
+            }
+        }
+        let Some(start) = self.stack.len().checked_sub(*argc) else { return Ok(false) };
+        // The regular bridge handles bytecode generators specially.
+        if name == "__vm_for_iterable" && !matches!(&self.stack[start..], [Value::Array(_)]) {
+            return Ok(false);
+        }
+        self.ip += 2;
+        measurement::add(Metric::Calls, 1);
+        let value = self.interpreter.call_native_function_impl(name, &self.stack[start..]);
+        self.stack.truncate(start);
+        match value {
+            Value::Error(message) | Value::ErrorObject { message, .. } => {
+                self.throw_runtime_value(Value::Error(message))?
+            }
+            other => self.stack.push(other),
+        }
+        Ok(true)
+    }
+
+    // Borrow the array and its index directly from the frame. All malformed
+    // operands, generators and byte sequences keep normal ForNext dispatch.
+    fn try_array_step(&mut self) -> bool {
+        let [OpCode::LoadLocal(a), OpCode::LoadLocal(i), OpCode::ForNext(end), ..] =
+            &self.chunk.instructions[self.ip..]
+        else {
+            return false;
+        };
+        let Some(frame) = self.call_frames.last() else { return false };
+        let (Some(Value::Array(items)), Some(Value::Int(index))) =
+            (frame.local_slots.get(*a), frame.local_slots.get(*i))
+        else {
+            return false;
+        };
+        if *index < 0 {
+            return false;
+        }
+        if let Some(value) = items.get(*index as usize) {
+            self.stack.push(value.clone());
+            self.ip += 3;
+        } else {
+            self.ip = *end;
+        }
+        true
+    }
+
+    fn execute_named_load(&mut self, debug_vm: bool) -> Result<(), String> {
         let instruction = &self.chunk.instructions[self.ip];
         self.ip += 1;
         match instruction {
             OpCode::LoadVar(name) => {
                 // Look in current call frame first - check captured variables (Arc<Mutex<Value>>) first, then locals
                 let value = if let Some(frame) = self.call_frames.last() {
-                    if std::env::var("DEBUG_VM").is_ok() {
+                    if debug_vm {
                         eprintln!("LoadVar('{}'):  checking frame captured ({} entries) and locals ({} entries)",
                         name, frame.captured.len(), frame.locals.len());
                     }
 
                     // Check captured variables first (these are shared mutable references)
                     if let Some(captured_ref) = frame.captured.get(name) {
-                        if std::env::var("DEBUG_VM").is_ok() {
+                        if debug_vm {
                             eprintln!("LoadVar('{}'): found in captured", name);
                         }
                         Some(captured_ref.lock().unwrap().clone())
@@ -2630,7 +2715,7 @@ impl VM {
                         frame.locals.get(name).cloned()
                     }
                 } else {
-                    if std::env::var("DEBUG_VM").is_ok() {
+                    if debug_vm {
                         eprintln!("LoadVar('{}'): no call frame", name);
                     }
                     None
@@ -2639,7 +2724,7 @@ impl VM {
                 let value = value
                     .or_else(|| {
                         let global_val = self.resolve_global_value(name);
-                        if std::env::var("DEBUG_VM").is_ok() {
+                        if debug_vm {
                             eprintln!(
                                 "LoadVar('{}'): checking globals -> {:?}",
                                 name,
@@ -2649,7 +2734,7 @@ impl VM {
                         global_val
                     })
                     .ok_or_else(|| {
-                        if std::env::var("DEBUG_VM").is_ok() {
+                        if debug_vm {
                             eprintln!(
                                 "LoadVar('{}'): FAILED - not in captured, locals or globals",
                                 name
@@ -2901,6 +2986,7 @@ impl VM {
             }
         }
 
+        let debug_vm = std::env::var("DEBUG_VM").is_ok();
         // Interpreter fallback or JIT disabled
         let contains_map_fusion_op = self.jit_enabled && self.chunk.call_metadata().has_map_fusion;
 
@@ -3331,8 +3417,25 @@ impl VM {
                     }
                     continue;
                 }
+                OpCode::LoadLocal(_)
+                    if self.interpreter.task_cancellation.is_none()
+                        && matches!(
+                            self.chunk.instructions.get(self.ip + 2),
+                            Some(OpCode::ForNext(_))
+                        ) =>
+                {
+                    if self.try_array_step() {
+                        continue;
+                    }
+                }
                 OpCode::LoadVar(_) | OpCode::LoadGlobal(_) => {
-                    self.execute_named_load()?;
+                    if !debug_vm
+                        && self.interpreter.task_cancellation.is_none()
+                        && self.try_named_native_call()?
+                    {
+                        continue;
+                    }
+                    self.execute_named_load(debug_vm)?;
                     continue;
                 }
                 OpCode::UpdateBindingPath(_, _) | OpCode::UpdatePath(_) => {
@@ -3347,7 +3450,10 @@ impl VM {
             match instruction {
                 OpCode::LoadConst(index) => {
                     let constant = &self.chunk.constants[index];
-                    let value = self.constant_to_value(constant)?;
+                    let value = match constant {
+                        Constant::String(_) => Value::Str(self.chunk.string_literal(index)),
+                        _ => self.constant_to_value(constant)?,
+                    };
                     self.stack.push(value);
                 }
 
@@ -3466,51 +3572,52 @@ impl VM {
                     }
                 }
 
-                OpCode::DefineLocal(slot) => {
-                    let value = self.stack.last().ok_or("Stack underflow")?.clone();
-                    let frame =
-                        self.call_frames.last_mut().ok_or("DefineLocal requires call frame")?;
+                OpCode::DefineLocal(slot) | OpCode::StoreLocal(slot) => {
+                    let defining = matches!(instruction, OpCode::DefineLocal(_));
+                    if self.stack.is_empty() {
+                        return Err("Stack underflow".into());
+                    }
+                    let frame = self.call_frames.last_mut().ok_or(if defining {
+                        "DefineLocal requires call frame"
+                    } else {
+                        "StoreLocal requires call frame"
+                    })?;
                     let target = frame
                         .local_slots
                         .get_mut(slot)
                         .ok_or_else(|| format!("Invalid local slot: {}", slot))?;
-                    *target = value;
-                    if let Some(initialized) = frame.local_slot_initialized.get_mut(slot) {
-                        *initialized = true;
-                    }
-                }
-
-                OpCode::StoreLocal(slot) => {
-                    let value = self.stack.last().ok_or("Stack underflow")?.clone();
-                    let binding_name = self
-                        .chunk
-                        .local_names
-                        .get(slot)
-                        .cloned()
-                        .unwrap_or_else(|| format!("<local:{}>", slot));
-                    let frame =
-                        self.call_frames.last_mut().ok_or("StoreLocal requires call frame")?;
-                    if let Some(target) = frame.local_slots.get_mut(slot) {
+                    if !defining && frame.local_slot_initialized.get(slot).copied().unwrap_or(false)
+                    {
                         let kind = frame
                             .local_slot_binding_kinds
                             .get(slot)
                             .copied()
                             .unwrap_or(BytecodeBindingKind::Mutable);
-                        let initialized =
-                            frame.local_slot_initialized.get(slot).copied().unwrap_or(false);
-                        if initialized && !matches!(kind, BytecodeBindingKind::Mutable) {
+                        if !matches!(kind, BytecodeBindingKind::Mutable) {
+                            let name = self
+                                .chunk
+                                .local_names
+                                .get(slot)
+                                .cloned()
+                                .unwrap_or_else(|| format!("<local:{}>", slot));
                             self.throw_runtime_value(Value::Error(
-                                Self::local_reassignment_error(kind, &binding_name),
+                                Self::local_reassignment_error(kind, &name),
                             ))?;
                             continue;
                         }
-
-                        *target = value;
-                        if let Some(initialized_flag) = frame.local_slot_initialized.get_mut(slot) {
-                            *initialized_flag = true;
-                        }
+                    }
+                    // Statement stores discard the expression immediately. Move the
+                    // operand only after checks, leaving error and catch stacks intact.
+                    *target = if self.interpreter.task_cancellation.is_none()
+                        && matches!(self.chunk.instructions.get(self.ip), Some(OpCode::Pop))
+                    {
+                        self.ip += 1;
+                        self.stack.pop().expect("checked stack")
                     } else {
-                        return Err(format!("Invalid local slot: {}", slot));
+                        self.stack.last().expect("checked stack").clone()
+                    };
+                    if let Some(initialized) = frame.local_slot_initialized.get_mut(slot) {
+                        *initialized = true;
                     }
                 }
 
@@ -4223,6 +4330,41 @@ impl VM {
                     // Function is on top of stack, then arguments below it
                     // Stack layout: [... arg1, arg2, ..., argN, function]
                     let function = self.stack.pop().ok_or("Stack underflow in Call")?;
+
+                    // Only resolved, argument-only natives can borrow the VM stack.
+                    // Keep the normal dispatcher for capability checks and diagnostics.
+                    // Callback and receiver operations must own their argument buffers.
+                    if let Value::NativeFunction(name) = &function {
+                        if matches!(
+                            name.as_str(),
+                            "trim"
+                                | "split"
+                                | "join"
+                                | "len"
+                                | "slice"
+                                | "type"
+                                | "has_key"
+                                | "push"
+                                | "append"
+                        ) {
+                            let start = self
+                                .stack
+                                .len()
+                                .checked_sub(arg_count)
+                                .ok_or("Stack underflow in Call args")?;
+                            let result = self
+                                .interpreter
+                                .call_native_function_impl(name, &self.stack[start..]);
+                            self.stack.truncate(start);
+                            match result {
+                                Value::Error(message) | Value::ErrorObject { message, .. } => {
+                                    self.throw_runtime_value(Value::Error(message))?
+                                }
+                                value => self.stack.push(value),
+                            }
+                            continue;
+                        }
+                    }
 
                     // Reserve once: growing a Value vector repeatedly is costly at hot call sites.
                     let mut args = Vec::with_capacity(arg_count.min(self.stack.len()));
@@ -8279,12 +8421,17 @@ impl VM {
         name: &str,
         args: &[Value],
     ) -> Option<Result<Value, String>> {
+        let expected = match name {
+            "map" | "filter" | "find" | "any" | "all" => 2,
+            "reduce" => 3,
+            _ => return None,
+        };
+        if args.len() != expected {
+            // Use the shared native arity diagnostic.
+            return None;
+        }
         match name {
             "map" => {
-                if args.len() < 2 {
-                    return Some(Err("map requires two arguments: array and function".to_string()));
-                }
-
                 let (array, func) = match (args.first(), args.get(1)) {
                     (Some(Value::Array(arr)), Some(func @ Value::BytecodeFunction { .. })) => {
                         (arr.clone(), func.clone())
@@ -8293,24 +8440,25 @@ impl VM {
                 };
 
                 let mut result = Vec::with_capacity(array.len());
-                for element in array.iter() {
-                    let func_result =
-                        match self.call_function_from_jit(func.clone(), vec![element.clone()]) {
-                            Ok(value) => value,
-                            Err(message) => return Some(Err(message)),
-                        };
+                // One fixed function per operation. Only full-VM fallback uses
+                // the bridge. Native promotion and scalar dispatch stay intact.
+                let mut bridge = crate::interpreter::native_functions::Callback::new(&func);
+                string_map::prefix(self, &func, &array, &mut result);
+                for element in &array[result.len()..] {
+                    let func_result = match self.dispatch_callback(
+                        func.clone(),
+                        vec![element.clone()],
+                        Some(&mut bridge),
+                    ) {
+                        Ok(value) => value,
+                        Err(message) => return Some(Err(message)),
+                    };
                     result.push(func_result);
                 }
 
                 Some(Ok(Value::Array(Arc::new(result))))
             }
             "filter" => {
-                if args.len() < 2 {
-                    return Some(Err(
-                        "filter requires two arguments: array and function".to_string()
-                    ));
-                }
-
                 let (array, func) = match (args.first(), args.get(1)) {
                     (Some(Value::Array(arr)), Some(func @ Value::BytecodeFunction { .. })) => {
                         (arr.clone(), func.clone())
@@ -8334,13 +8482,6 @@ impl VM {
                 Some(Ok(Value::Array(Arc::new(result))))
             }
             "reduce" => {
-                if args.len() < 3 {
-                    return Some(Err(
-                        "reduce requires three arguments: array, initial value, and function"
-                            .to_string(),
-                    ));
-                }
-
                 let (array, initial, func) = match (args.first(), args.get(1), args.get(2)) {
                     (
                         Some(Value::Array(arr)),
@@ -8382,12 +8523,6 @@ impl VM {
                 Some(Ok(accumulator))
             }
             "find" => {
-                if args.len() < 2 {
-                    return Some(
-                        Err("find requires two arguments: array and function".to_string()),
-                    );
-                }
-
                 let (array, func) = match (args.first(), args.get(1)) {
                     (Some(Value::Array(arr)), Some(func @ Value::BytecodeFunction { .. })) => {
                         (arr.clone(), func.clone())
@@ -8410,10 +8545,6 @@ impl VM {
                 Some(Ok(Value::Int(0)))
             }
             "any" => {
-                if args.len() < 2 {
-                    return Some(Err("any requires two arguments: array and function".to_string()));
-                }
-
                 let (array, func) = match (args.first(), args.get(1)) {
                     (Some(Value::Array(arr)), Some(func @ Value::BytecodeFunction { .. })) => {
                         (arr.clone(), func.clone())
@@ -8436,10 +8567,6 @@ impl VM {
                 Some(Ok(Value::Bool(false)))
             }
             "all" => {
-                if args.len() < 2 {
-                    return Some(Err("all requires two arguments: array and function".to_string()));
-                }
-
                 let (array, func) = match (args.first(), args.get(1)) {
                     (Some(Value::Array(arr)), Some(func @ Value::BytecodeFunction { .. })) => {
                         (arr.clone(), func.clone())
@@ -8719,13 +8846,42 @@ impl VM {
         function: Value,
         args: Vec<Value>,
     ) -> Result<Value, String> {
+        self.dispatch_callback(function, args, None)
+    }
+
+    fn bridge_callback(
+        &mut self,
+        function: &Value,
+        args: Vec<Value>,
+        bridge: Option<&mut crate::interpreter::native_functions::Callback<'_>>,
+    ) -> Result<Value, String> {
+        let Some(bridge) = bridge else {
+            return self.call_interpreter_callable(function, args);
+        };
+        self.interpreter.env.flush_indexed_publication();
+        self.interpreter.vm_globals = Some(Arc::clone(&self.globals));
+        let saved = self.interpreter.return_value.take();
+        let result = bridge.invoke(&mut self.interpreter, &args);
+        self.interpreter.return_value = saved;
+        match result {
+            Value::Error(message) | Value::ErrorObject { message, .. } => Err(message),
+            other => Ok(other),
+        }
+    }
+
+    fn dispatch_callback(
+        &mut self,
+        function: Value,
+        args: Vec<Value>,
+        bridge: Option<&mut crate::interpreter::native_functions::Callback<'_>>,
+    ) -> Result<Value, String> {
         match &function {
             Value::BytecodeFunction { chunk, captured: _, captured_binding_kinds: _ } => {
                 self.record_jit_dispatch(&args);
                 if Self::requires_closure_vm(chunk) || chunk.call_metadata().has_try {
                     // Creation needs the full VM dispatcher. Reuse the guarded
                     // bridge, including the caller's capabilities and output.
-                    return self.call_interpreter_callable(&function, args);
+                    return self.bridge_callback(&function, args, bridge);
                 }
                 // Native callers must contribute to the same hot-call policy as
                 // VM Call opcodes. Otherwise a parent can compile just before its
@@ -9171,7 +9327,7 @@ impl VM {
                             | OpCode::PopScope
                     )
                 }) {
-                    return self.call_interpreter_callable(&function, args);
+                    return self.bridge_callback(&function, args, bridge);
                 }
 
                 // Slow path: Execute the supported scalar subset inline.
@@ -10669,6 +10825,106 @@ mod tests {
         // lifecycle contracts; await here must finish before returning a value.
         vm.cooperative_suspend_enabled = false;
         vm.execute(chunk)
+    }
+
+    #[test]
+    fn map_bridge_fused_calls_follow_bindings_and_array_boundaries() {
+        let code = r#"func trim(s) { return s + "!" }
+            func transform(xs) {
+                out := []
+                for x in xs { out = push(out,trim(x)) }
+                return out
+            }
+            return to_json(map([[],[" a ","b"]],transform))"#;
+        let result =
+            run_vm_code_with_natives(code, &["map", "to_json", "push", "__vm_for_iterable"])
+                .unwrap();
+        assert!(matches!(result,Value::Str(v) if v.as_str()==r#"[[],[" a !","b!"]]"#));
+    }
+
+    #[test]
+    fn map_bridge_flat_depth_matches_the_full_walk() {
+        for values in [
+            vec![],
+            vec![Value::Int(1), Value::Str(Arc::new("ok".into()))],
+            vec![Value::array(vec![Value::Int(1)])],
+            vec![Value::Null; 17],
+        ] {
+            let keys = Arc::new((0..values.len()).map(|n| Arc::from(n.to_string())).collect());
+            for value in
+                [Value::array(values.clone()), Value::FixedDict { keys, values: values.into() }]
+            {
+                assert_eq!(Value::nesting_depth(&value), Value::walk_nesting_depth(&value, || {}));
+            }
+        }
+    }
+
+    #[test]
+    fn map_bridge_local_stores_keep_aliases_and_respect_shadowing() {
+        let code = r#"func project(row) {
+            saved := row
+            row = trim(row)
+            if row != "" { local := row
+                row = local + "!" }
+            return [saved,row]
+        }
+        return to_json(map([" a "," "],project))"#;
+        let output = run_vm_code_with_natives(code, &["trim", "map", "to_json"]).unwrap();
+        assert!(matches!(output,Value::Str(s) if s.as_str()==r#"[[" a ","a!"],[" ",""]]"#));
+    }
+
+    #[test]
+    fn map_bridge_literals_are_copy_on_write_and_invalidate_on_edit() {
+        let mut code = BytecodeChunk::new();
+        code.constants.push(Constant::String("abc".into()));
+        let original = code.clone();
+        let mut value = code.string_literal(0);
+        assert!(Arc::ptr_eq(&value, &original.string_literal(0)));
+        Arc::make_mut(&mut value).push('x');
+        code.constants[0] = Constant::String("def".into());
+        assert_eq!(original.string_literal(0).as_str(), "abc");
+        assert_eq!(code.string_literal(0).as_str(), "def");
+        assert_eq!(value.as_str(), "abcx");
+    }
+
+    #[test]
+    fn map_bridge_native_arguments_preserve_stack_and_errors() {
+        let code = r#"func f(x) { return 5 + len(split(trim(x), ",")) }
+            return to_json(map([" a,b ", "c", "x,,y"], f))"#;
+        let names = &["map", "trim", "len", "split", "to_json"];
+        let value = run_vm_code_with_natives(code, names).unwrap();
+        assert!(matches!(value, Value::Str(s) if s.as_str() == "[7,6,8]"));
+        assert!(run_vm_code_with_natives("return trim(1)", names).unwrap_err().contains("string"));
+    }
+
+    #[test]
+    fn map_bridge_keeps_order_and_isolates_nested_calls() {
+        let code = r#"
+            func row(x) {
+                values := []
+                for n in map([x, x+1], func(v) { return v * 2 }) {
+                    values = push(values, n)
+                }
+                return {"row":values}
+            }
+            return to_json(map([3,1,4], row))
+        "#;
+        let value = run_vm_code_with_natives(code, &["map", "push", "to_json"]).unwrap();
+        assert!(
+            matches!(value, Value::Str(s) if s.as_str() == r#"[{"row":[6,8]},{"row":[2,4]},{"row":[8,10]}]"#)
+        );
+    }
+
+    #[test]
+    fn map_bridge_propagates_failure_without_replaying() {
+        let code = r#"
+            func check(x) {
+                if x == 2 { throw("map_stop") }
+                return {"item":x}
+            }
+            return map([1,2,3], check)
+        "#;
+        assert!(run_vm_code_with_natives(code, &["map"]).unwrap_err().contains("map_stop"));
     }
 
     fn run_vm_code_with_natives(code: &str, native_names: &[&str]) -> Result<Value, String> {
