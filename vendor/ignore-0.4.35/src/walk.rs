@@ -2827,8 +2827,6 @@ impl<'s> Worker<'s> {
         basename: &std::ffi::CStr,
         ty: rustix::fs::FileType,
         ino: u64,
-        skip_directory_output: bool,
-        #[cfg(target_os = "linux")]
         leaf_parts: bool,
         hidden_only: Option<bool>,
         leaf_rules: Option<&LinuxLeafRules<'_>>,
