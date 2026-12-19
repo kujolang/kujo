@@ -52,7 +52,21 @@ struct ResolvedModulePath {
     cache_key: ModuleCacheKey,
 }
 
+const SEARCH_MODULE_PATH: &str = "<stdlib>/std.search.kujo";
+const SEARCH_MODULE_SOURCE: &str = include_str!("../modules/search.kujo");
+
+pub(crate) fn embedded_module_path(name: &str) -> Option<PathBuf> {
+    (name == "std.search").then(|| PathBuf::from(SEARCH_MODULE_PATH))
+}
+
+fn embedded_module_source(path: &Path) -> Option<&'static str> {
+    (path == Path::new(SEARCH_MODULE_PATH)).then_some(SEARCH_MODULE_SOURCE)
+}
+
 pub(crate) fn read_module_source(path: &Path) -> io::Result<String> {
+    if let Some(source) = embedded_module_source(path) {
+        return Ok(source.to_owned());
+    }
     let bytes = read_regular_file_bounded(path, DEFAULT_MAX_SOURCE_BYTES)?.ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::InvalidData,
@@ -66,6 +80,9 @@ pub(crate) fn read_module_source(path: &Path) -> io::Result<String> {
 
 impl ModuleSourceState {
     fn from_path(path: &Path) -> Result<Self, Box<KujoError>> {
+        if let Some(source) = embedded_module_source(path) {
+            return Ok(Self { modified: None, len: source.len() as u64 });
+        }
         let metadata = fs::metadata(path).map_err(|error| {
             ModuleLoader::runtime_error(format!(
                 "Failed to read module metadata '{}': {}",
@@ -265,7 +282,9 @@ impl ModuleLoader {
         let mut roots = Vec::new();
 
         if let Some(active_module) = self.loading_stack.last() {
-            roots.push(active_module.cache_key.package_root.clone());
+            if !active_module.cache_key.package_root.as_os_str().is_empty() {
+                roots.push(active_module.cache_key.package_root.clone());
+            }
         }
 
         roots.extend(self.search_paths.iter().cloned());
@@ -390,7 +409,13 @@ impl ModuleLoader {
             }
         }
 
-        Ok(None)
+        Ok(embedded_module_path(module_name).map(|module_path| ResolvedModulePath {
+            cache_key: ModuleCacheKey {
+                package_root: PathBuf::new(),
+                module_path: module_path.clone(),
+            },
+            module_path,
+        }))
     }
 
     /// Loads a module by name, returning cached version if available.
@@ -476,8 +501,10 @@ impl ModuleLoader {
             let mut interpreter =
                 Interpreter::with_capability_policy(self.capability_policy.clone());
             let mut active_loader = std::mem::take(self);
-            if let Some(parent) = module_path.parent() {
-                active_loader.add_search_path(parent);
+            if embedded_module_source(&module_path).is_none() {
+                if let Some(parent) = module_path.parent() {
+                    active_loader.add_search_path(parent);
+                }
             }
             interpreter.module_loader = active_loader;
             interpreter.source_file = Some(module_path.to_string_lossy().to_string());

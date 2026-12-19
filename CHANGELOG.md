@@ -6,6 +6,19 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Match small wildcard groups directly and skip unrelated anchored parent ignore rules during single-subtree searches.
+- Defer regex text for ignore globs and publish parallel search output directly from traversal workers. Preserve match status when a downstream reader closes during parallel search.
+- Match extension-gated ignore globs with a single star using literal byte comparisons.
+- Wake idle native search workers when traversal work is available and remove periodic worker polling.
+- Add search color styles and hyperlinks, generated help and shell completions, debug and trace diagnostics, and the remaining pattern, context and output flag families.
+- Bound external search helper diagnostics and preserve match output on early helper failure. Reduce repeated record scans and writes during plain dense-output searches.
+
+- Preserve binary match bytes in search JSON, honor Unicode byte-order marks ahead of named encodings, and select implicit piped input by handle type.
+
+- Bound native search context and collected metadata. The search CLI adds compressed-file input, explicit preprocessors, timestamp sorting, zero counts, output field separators and Unicode-aware long-line previews. Default regex searches can skip records that lack a required match prefix.
+
+- Add experimental native search via `kujo grep`, the embedded `std.search` module, and the opt-in `rg` build target.
+
 - Kujo Language Tools 0.1.2 adds light and dark K file icons in VS Code Explorer and editor tabs for compatible icon themes.
 
 - Validate JSON nesting without buffering sibling values and reuse decoded JSONL rows when assembling a chunk.

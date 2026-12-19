@@ -1,0 +1,54 @@
+name: native-search-profile
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/native-search]
+    paths:
+      - '.github/workflows/native-search-profile.yml'
+      - 'scripts/native_search_profile.py'
+
+permissions:
+  contents: read
+
+jobs:
+  profile:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 40
+    env:
+      CARGO_INCREMENTAL: '0'
+      PCRE2_SYS_STATIC: '1'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Build optimized Kujo rg
+        run: |
+          rustup toolchain install 1.96.0 --profile minimal
+          cargo +1.96.0 build --locked --release --no-default-features \
+            --features runtime-network,search-rg,search-pcre2 --bin rg
+      - name: Profile equivalent repository searches
+        shell: bash
+        run: |
+          if ! command -v strace >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y strace
+          fi
+          export LC_ALL=C
+          unset RIPGREP_CONFIG_PATH
+          work="$RUNNER_TEMP/search-profile"
+          mkdir -p "$work"
+          curl --fail --silent --show-error --location --retry 3 --max-time 90 \
+            --output "$work/bgrep.tar.gz" \
+            https://blood-lang.org/releases/bgrep/v0.1.7/bgrep-0.1.7-linux-x86_64.tar.gz
+          printf '%s  %s\n' '586cddd2dbc54117ced66a79bc00991a5af8ebf37966ae2d01c52ecd222769fe' \
+            "$work/bgrep.tar.gz" | sha256sum --check
+          tar -xzf "$work/bgrep.tar.gz" -C "$work" bgrep
+          mkdir profile
+          python3 scripts/native_search_profile.py target/release/rg "$work/bgrep" profile
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-search-linux-profile
+          path: profile/
+          if-no-files-found: error
+          retention-days: 7

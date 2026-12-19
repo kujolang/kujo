@@ -1,0 +1,990 @@
+{
+  "prior": {
+    "measurements": {
+      "commit": "cf519bce159260ff8ab2af30667d731b8b04fcf8",
+      "cpu_count": 4,
+      "versions": {
+        "kujo-rg": "Kujo native search 1.10.0",
+        "bgrep": "bgrep 0.1.7"
+      },
+      "scenarios": {
+        "filenames": {
+          "args": [
+            "-Fl",
+            "fn ",
+            "src"
+          ],
+          "record_count": 154,
+          "record_sha256": "b75714075e13c9f1ab5fa521c9a8318e1cb2d5c068547f4d3c12618ffccac712",
+          "samples_ns": {
+            "kujo-rg": [
+              1442960,
+              1346122,
+              1283899,
+              1303177,
+              1287684,
+              1291790,
+              1240994,
+              1406885,
+              1282145,
+              1259802,
+              1182604
+            ],
+            "bgrep": [
+              1351290,
+              1289828,
+              1247172,
+              1203776,
+              1216876,
+              1200091,
+              1161913,
+              1310709,
+              1224848,
+              1190567,
+              1176555
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 1287684,
+            "bgrep": 1216876
+          }
+        },
+        "filenames-single": {
+          "args": [
+            "-j1",
+            "-Fl",
+            "fn ",
+            "src"
+          ],
+          "record_count": 154,
+          "record_sha256": "b75714075e13c9f1ab5fa521c9a8318e1cb2d5c068547f4d3c12618ffccac712",
+          "samples_ns": {
+            "kujo-rg": [
+              1295916,
+              1229966,
+              1275946,
+              1263487,
+              1186591,
+              1380550,
+              1234554,
+              1172349,
+              1174472,
+              1174452,
+              1241494
+            ],
+            "bgrep": [
+              1214493,
+              1186881,
+              1138397,
+              1118517,
+              1090515,
+              1133571,
+              1119108,
+              1157397,
+              1096774,
+              1103394,
+              1090886
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 1234554,
+            "bgrep": 1119108
+          }
+        },
+        "filenames-no-ignore": {
+          "args": [
+            "--no-ignore",
+            "-Fl",
+            "fn ",
+            "src"
+          ],
+          "record_count": 154,
+          "record_sha256": "b75714075e13c9f1ab5fa521c9a8318e1cb2d5c068547f4d3c12618ffccac712",
+          "samples_ns": {
+            "kujo-rg": [
+              1010904,
+              977232,
+              970242,
+              916050,
+              1018275,
+              942179,
+              913557,
+              975751,
+              955880,
+              986086,
+              967478
+            ],
+            "bgrep": [
+              1110255,
+              1026217,
+              992286,
+              1018125,
+              1009392,
+              1035572,
+              1002230,
+              989030,
+              1010463,
+              1070204,
+              1041420
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 970242,
+            "bgrep": 1018125
+          }
+        },
+        "filenames-no-parent": {
+          "args": [
+            "--no-ignore-parent",
+            "-Fl",
+            "fn ",
+            "src"
+          ],
+          "record_count": 154,
+          "record_sha256": "b75714075e13c9f1ab5fa521c9a8318e1cb2d5c068547f4d3c12618ffccac712",
+          "samples_ns": {
+            "kujo-rg": [
+              1424582,
+              1344149,
+              1386604,
+              1304660,
+              1434977,
+              1280903,
+              1495389,
+              1375587,
+              1671116,
+              1445404,
+              1424872
+            ],
+            "bgrep": [
+              1272942,
+              1260964,
+              1258169,
+              1174222,
+              1146359,
+              1190717,
+              1150226,
+              1643554,
+              1286608,
+              1285560,
+              1323178
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 1424582,
+            "bgrep": 1260964
+          }
+        },
+        "output": {
+          "args": [
+            "-F",
+            "fn ",
+            "src"
+          ],
+          "record_count": 5168,
+          "record_sha256": "c262f102f014d601bfbf8acd3498931c7da646795ba11085c809bf5fd88cac66",
+          "samples_ns": {
+            "kujo-rg": [
+              2012594,
+              2030526,
+              1784558,
+              1745458,
+              1691096,
+              1660990,
+              1800782,
+              1743055,
+              1662322,
+              1749034,
+              1923058
+            ],
+            "bgrep": [
+              2052604,
+              1885144,
+              1845751,
+              1657946,
+              1715403,
+              1669407,
+              1715032,
+              1635542,
+              2172927,
+              1636042,
+              1703035
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 1749034,
+            "bgrep": 1715032
+          }
+        },
+        "output-single": {
+          "args": [
+            "-j1",
+            "-F",
+            "fn ",
+            "src"
+          ],
+          "record_count": 5168,
+          "record_sha256": "c262f102f014d601bfbf8acd3498931c7da646795ba11085c809bf5fd88cac66",
+          "samples_ns": {
+            "kujo-rg": [
+              2364478,
+              2485612,
+              2560850,
+              2381474,
+              2313330,
+              2391068,
+              2433443,
+              2350266,
+              2410628,
+              2567175,
+              2399351
+            ],
+            "bgrep": [
+              2134059,
+              2095550,
+              2285538,
+              2175792,
+              2125826,
+              2198806,
+              2358859,
+              2237034,
+              2380211,
+              2348874,
+              2183413
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 2399351,
+            "bgrep": 2198806
+          }
+        },
+        "output-no-ignore": {
+          "args": [
+            "--no-ignore",
+            "-F",
+            "fn ",
+            "src"
+          ],
+          "record_count": 5168,
+          "record_sha256": "c262f102f014d601bfbf8acd3498931c7da646795ba11085c809bf5fd88cac66",
+          "samples_ns": {
+            "kujo-rg": [
+              1603463,
+              1672949,
+              1658947,
+              1539146,
+              1575010,
+              1482650,
+              1594670,
+              1658187,
+              1509280,
+              1580067,
+              1481228
+            ],
+            "bgrep": [
+              1705498,
+              1624104,
+              1602922,
+              1577193,
+              1589612,
+              1598655,
+              1587579,
+              1643674,
+              1599166,
+              1484082,
+              1587929
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 1580067,
+            "bgrep": 1598655
+          }
+        },
+        "output-no-parent": {
+          "args": [
+            "--no-ignore-parent",
+            "-F",
+            "fn ",
+            "src"
+          ],
+          "record_count": 5168,
+          "record_sha256": "c262f102f014d601bfbf8acd3498931c7da646795ba11085c809bf5fd88cac66",
+          "samples_ns": {
+            "kujo-rg": [
+              1753170,
+              1702424,
+              1871450,
+              1997752,
+              1856026,
+              1967216,
+              1948377,
+              1894385,
+              1811298,
+              1850918,
+              1773200
+            ],
+            "bgrep": [
+              1642813,
+              1608020,
+              1679067,
+              1615932,
+              1804859,
+              1705408,
+              1753731,
+              1745399,
+              1682493,
+              1662142,
+              1578665
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 1856026,
+            "bgrep": 1679067
+          }
+        },
+        "output-prefixed": {
+          "args": [
+            "-F",
+            "-n",
+            "fn ",
+            "src"
+          ],
+          "record_count": 5168,
+          "record_sha256": "eabc21e9c478250800ab205fb23485883eaf3b6eb2dc73f6d41af78420247e0e",
+          "samples_ns": {
+            "kujo-rg": [
+              1820322,
+              1768544,
+              1807453,
+              1727501,
+              1650305,
+              1689394,
+              1772139,
+              1869728,
+              1785590,
+              1815675,
+              2015608
+            ],
+            "bgrep": [
+              1640710,
+              1643214,
+              1704637,
+              1681601,
+              1557444,
+              1588741,
+              1580768,
+              1742715,
+              1632467,
+              1776957,
+              1843358
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 1785590,
+            "bgrep": 1643214
+          }
+        },
+        "startup": {
+          "args": [
+            "-F",
+            "absent",
+            "<fixture>/tree/scope-00/source-00.txt"
+          ],
+          "record_count": 0,
+          "record_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "samples_ns": {
+            "kujo-rg": [
+              538017,
+              474130,
+              472988,
+              463794,
+              460889,
+              487940,
+              458535,
+              441540,
+              443323,
+              614192,
+              448601
+            ],
+            "bgrep": [
+              506128,
+              536303,
+              485567,
+              502001,
+              492407,
+              474641,
+              457244,
+              477705,
+              473899,
+              472337,
+              459467
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 463794,
+            "bgrep": 477705
+          }
+        },
+        "standard-input": {
+          "args": [
+            "-Fc",
+            "KUJO_SEARCH_NEEDLE",
+            "-"
+          ],
+          "record_count": 1,
+          "record_sha256": "2115cdb6bfcfb008eb2bab2bb79347cb064a48e4e7c4115ccbe4469c787bb6c4",
+          "samples_ns": {
+            "kujo-rg": [
+              2084924,
+              1851139,
+              1712328,
+              1747522,
+              1906413,
+              1925692,
+              2261747,
+              2433818,
+              2365570,
+              2512773,
+              2396297
+            ],
+            "bgrep": [
+              2367212,
+              2118334,
+              2031242,
+              1826511,
+              2119807,
+              2117093,
+              2774941,
+              2815382,
+              2624703,
+              2572143,
+              2626756
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 2084924,
+            "bgrep": 2367212
+          }
+        }
+      }
+    },
+    "syscalls": {
+      "filenames-bgrep.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 26.16    0.002841          16       171           read\n 23.78    0.002583          13       192        13 openat\n 20.52    0.002228          12       179           close\n 16.08    0.001746          69        25         2 futex\n  4.59    0.000498          17        28           getdents64\n  2.01    0.000218          36         6           write\n  1.68    0.000182          16        11           munmap\n  1.56    0.000169           6        28           mmap\n  0.90    0.000098          32         3           clone3\n  0.76    0.000083           7        11           mprotect\n  0.60    0.000065           6        10           rt_sigprocmask\n  0.39    0.000042          10         4           uname\n  0.24    0.000026           6         4           sigaltstack\n  0.24    0.000026           6         4           rseq\n  0.22    0.000024           6         4           set_robust_list\n  0.16    0.000017           8         2           madvise\n  0.13    0.000014           2         6           brk\n  0.00    0.000000           0         8           rt_sigaction\n  0.00    0.000000           0         2         2 ioctl\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           getpid\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           getcwd\n  0.00    0.000000           0         6         6 readlink\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         8           newfstatat\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.010860          14       727        25 total\n",
+      "filenames-kujo-rg.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 20.88    0.000471           2       168           pread64\n 17.02    0.000384           2       186         3 openat\n 16.80    0.000379           2       183           close\n 14.58    0.000329          14        23         2 futex\n 14.54    0.000328           2       159           fstat\n  4.65    0.000105           8        12           sigaltstack\n  4.21    0.000095          11         8           munmap\n  2.04    0.000046          15         3           madvise\n  1.73    0.000039           3        13           rt_sigprocmask\n  1.33    0.000030           1        28           getdents64\n  1.29    0.000029          29         1           write\n  0.66    0.000015           0        18           newfstatat\n  0.27    0.000006           1         6           brk\n  0.00    0.000000           0        17           read\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0         4           lseek\n  0.00    0.000000           0        22           mmap\n  0.00    0.000000           0        17           mprotect\n  0.00    0.000000           0         6           rt_sigaction\n  0.00    0.000000           0         1         1 ioctl\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2           getcwd\n  0.00    0.000000           0         1         1 readlink\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         4           gettid\n  0.00    0.000000           0         5           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         4           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0        40        28 statx\n  0.00    0.000000           0         4           rseq\n  0.00    0.000000           0         3           clone3\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.002256           2       947        37 total\n",
+      "filenames-no-ignore-bgrep.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 25.92    0.002695          16       166           read\n 23.55    0.002449          13       176           openat\n 21.65    0.002251          12       176           close\n 15.15    0.001575          50        31         5 futex\n  4.09    0.000425          15        28           getdents64\n  1.97    0.000205           7        28           mmap\n  1.82    0.000189          17        11           munmap\n  1.37    0.000142          23         6           write\n  0.78    0.000081          27         3           clone3\n  0.75    0.000078           7        11           mprotect\n  0.60    0.000062           6        10           rt_sigprocmask\n  0.50    0.000052          13         4           uname\n  0.44    0.000046          11         4           sigaltstack\n  0.29    0.000030           7         4           rseq\n  0.27    0.000028           7         4           set_robust_list\n  0.20    0.000021           2         8           rt_sigaction\n  0.19    0.000020           4         5           brk\n  0.13    0.000014           7         2           madvise\n  0.07    0.000007           1         5           newfstatat\n  0.06    0.000006           3         2           prlimit64\n  0.05    0.000005           2         2         2 ioctl\n  0.04    0.000004           4         1           sched_getaffinity\n  0.03    0.000003           3         1           getpid\n  0.03    0.000003           1         2         1 arch_prctl\n  0.03    0.000003           3         1           set_tid_address\n  0.03    0.000003           3         1           getrandom\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.010397          14       698         9 total\n",
+      "filenames-no-ignore-kujo-rg.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 21.12    0.002333          12       181         1 openat\n 20.09    0.002219          13       168           pread64\n 18.53    0.002047          11       180           close\n 15.86    0.001752          11       159           fstat\n  8.45    0.000934          25        36         8 futex\n  3.85    0.000425          15        28           getdents64\n  1.59    0.000176          22         8           munmap\n  1.54    0.000170          11        15           mprotect\n  1.42    0.000157           8        18           newfstatat\n  1.29    0.000142          11        12           sigaltstack\n  1.28    0.000141           6        22           mmap\n  0.96    0.000106          26         4           set_robust_list\n  0.81    0.000089          29         3           clone3\n  0.73    0.000081           6        13           rt_sigprocmask\n  0.72    0.000079          15         5           sched_getaffinity\n  0.32    0.000035          11         3           madvise\n  0.32    0.000035           8         4           gettid\n  0.27    0.000030           3         8           statx\n  0.21    0.000023           2        11           read\n  0.17    0.000019           4         4           brk\n  0.16    0.000018          18         1           write\n  0.13    0.000014           3         4           rseq\n  0.09    0.000010           1         6           rt_sigaction\n  0.07    0.000008           2         3           lseek\n  0.03    0.000003           3         1           getcwd\n  0.02    0.000002           2         1         1 ioctl\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.011048          12       907        12 total\n",
+      "filenames-no-parent-bgrep.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 25.38    0.001898           9       192        13 openat\n 24.97    0.001867          10       171           read\n 23.62    0.001766           9       179           close\n 14.99    0.001121          65        17           futex\n  3.45    0.000258           9        28           getdents64\n  1.32    0.000099           9        11           munmap\n  1.31    0.000098           3        28           mmap\n  1.22    0.000091          15         6           write\n  0.63    0.000047           4        11           mprotect\n  0.63    0.000047          15         3           clone3\n  0.53    0.000040          10         4           uname\n  0.44    0.000033           8         4           sigaltstack\n  0.32    0.000024           2        10           rt_sigprocmask\n  0.21    0.000016           2         6         6 readlink\n  0.17    0.000013           6         2           madvise\n  0.17    0.000013           1         8           newfstatat\n  0.16    0.000012           3         4           set_robust_list\n  0.13    0.000010           2         4           rseq\n  0.09    0.000007           1         5           brk\n  0.08    0.000006           3         2         2 ioctl\n  0.04    0.000003           3         1           getcwd\n  0.04    0.000003           3         1           sched_getaffinity\n  0.04    0.000003           1         2           prlimit64\n  0.03    0.000002           2         1           getpid\n  0.01    0.000001           0         8           rt_sigaction\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         1           getrandom\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.007478          10       718        23 total\n",
+      "filenames-no-parent-kujo-rg.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 19.45    0.002556          13       186         3 openat\n 18.82    0.002473         103        24         4 futex\n 17.41    0.002288          13       168           pread64\n 15.54    0.002042          11       183           close\n 14.79    0.001943          12       159           fstat\n  2.69    0.000353          12        28           getdents64\n  1.47    0.000193           4        40        28 statx\n  1.16    0.000152           8        18           newfstatat\n  1.02    0.000134          16         8           munmap\n  0.95    0.000125           8        15           mprotect\n  0.88    0.000116           9        12           sigaltstack\n  0.84    0.000110           5        22           mmap\n  0.76    0.000100          33         3           clone3\n  0.75    0.000099           7        13           rt_sigprocmask\n  0.65    0.000086           9         9           brk\n  0.41    0.000054          10         5           sched_getaffinity\n  0.40    0.000053          17         3           madvise\n  0.37    0.000049           2        17           read\n  0.37    0.000048          12         4           gettid\n  0.24    0.000031           7         4           rseq\n  0.23    0.000030           7         4           set_robust_list\n  0.22    0.000029          29         1           write\n  0.19    0.000025          25         1         1 readlink\n  0.17    0.000022          11         2           getcwd\n  0.12    0.000016           4         4           lseek\n  0.06    0.000008           1         6           rt_sigaction\n  0.03    0.000004           4         1         1 ioctl\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.013139          13       949        39 total\n",
+      "filenames-single-bgrep.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 33.55    0.000675           3       204        13 openat\n 32.31    0.000650           3       171           read\n 23.61    0.000475           2       191           close\n  5.96    0.000120           4        28           getdents64\n  1.19    0.000024          12         2           prlimit64\n  0.94    0.000019          19         1           write\n  0.80    0.000016           2         6         6 readlink\n  0.60    0.000012           6         2           madvise\n  0.40    0.000008           1         8           newfstatat\n  0.30    0.000006           2         3           munmap\n  0.20    0.000004           1         4           brk\n  0.15    0.000003           3         1           getcwd\n  0.00    0.000000           0        15           mmap\n  0.00    0.000000           0         5           mprotect\n  0.00    0.000000           0         7           rt_sigaction\n  0.00    0.000000           0         2         2 ioctl\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           uname\n  0.00    0.000000           0         1           sigaltstack\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.002012           3       665        23 total\n",
+      "filenames-single-kujo-rg.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 25.66    0.000732           4       168           pread64\n 25.66    0.000732           4       182         2 openat\n 20.40    0.000582           3       180           close\n 20.26    0.000578           3       159           fstat\n  4.52    0.000129           4        28           getdents64\n  1.58    0.000045           2        18           newfstatat\n  1.19    0.000034          34         1           write\n  0.35    0.000010           5         2           munmap\n  0.25    0.000007           1         6           brk\n  0.14    0.000004           1         3           sigaltstack\n  0.00    0.000000           0        11           read\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0         1           lseek\n  0.00    0.000000           0        13           mmap\n  0.00    0.000000           0         6           mprotect\n  0.00    0.000000           0         5           rt_sigaction\n  0.00    0.000000           0         1         1 ioctl\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2           getcwd\n  0.00    0.000000           0         1         1 readlink\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           gettid\n  0.00    0.000000           0         1           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0        38        28 statx\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.002853           3       838        34 total\n",
+      "output-bgrep.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 25.29    0.003300         122        27         2 futex\n 22.52    0.002939          14       201           read\n 15.37    0.002006          10       192        13 openat\n 12.83    0.001674           9       179           close\n 11.94    0.001558           9       167           newfstatat\n  4.67    0.000610          25        24           write\n  3.39    0.000443          15        28           getdents64\n  1.11    0.000145          13        11           munmap\n  0.98    0.000128           7        18           mprotect\n  0.65    0.000085           3        28           mmap\n  0.34    0.000044          11         4           uname\n  0.25    0.000033           4         7           brk\n  0.19    0.000025           6         4           sigaltstack\n  0.15    0.000020           2        10           rt_sigprocmask\n  0.13    0.000017           8         2           madvise\n  0.09    0.000012           3         4           set_robust_list\n  0.09    0.000012           3         4           rseq\n  0.00    0.000000           0         8           rt_sigaction\n  0.00    0.000000           0         2         2 ioctl\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           getpid\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           getcwd\n  0.00    0.000000           0         6         6 readlink\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         3           clone3\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.013051          13       944        25 total\n",
+      "output-kujo-rg.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 25.35    0.002714          12       224           pread64\n 17.06    0.001826           9       187         3 openat\n 15.32    0.001640           8       184           close\n 13.39    0.001433           8       163           lseek\n 12.81    0.001371           6       199        28 statx\n  5.98    0.000640          13        49        11 futex\n  3.48    0.000372          46         8           write\n  2.95    0.000316          11        28           getdents64\n  1.00    0.000107           4        25           mprotect\n  0.78    0.000084           4        18           newfstatat\n  0.65    0.000070           8         8           munmap\n  0.32    0.000034           8         4           madvise\n  0.31    0.000033           2        12           sigaltstack\n  0.25    0.000027           2        13           rt_sigprocmask\n  0.22    0.000024           1        18           read\n  0.13    0.000014           2         6           brk\n  0.00    0.000000           0         1           fstat\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0        22           mmap\n  0.00    0.000000           0         6           rt_sigaction\n  0.00    0.000000           0         1         1 ioctl\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2           getcwd\n  0.00    0.000000           0         1         1 readlink\n  0.00    0.000000           0         4           fstatfs\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         4           gettid\n  0.00    0.000000           0         5           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         4           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         4           rseq\n  0.00    0.000000           0         3           clone3\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.010705           8      1212        46 total\n",
+      "output-no-ignore-bgrep.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 26.03    0.004054          20       196           read\n 18.46    0.002876          84        34         2 futex\n 15.96    0.002486          14       176           openat\n 14.03    0.002185          12       176           close\n 12.72    0.001982          12       164           newfstatat\n  5.17    0.000805          33        24           write\n  3.15    0.000490          17        28           getdents64\n  1.07    0.000167           5        28           mmap\n  0.92    0.000143           8        17           mprotect\n  0.89    0.000139          15         9           munmap\n  0.39    0.000060          20         3           clone3\n  0.26    0.000041          10         4           uname\n  0.21    0.000032           5         6           brk\n  0.21    0.000032           3        10           rt_sigprocmask\n  0.20    0.000031           7         4           sigaltstack\n  0.13    0.000020           5         4           set_robust_list\n  0.11    0.000017           4         4           rseq\n  0.10    0.000016           8         2           madvise\n  0.00    0.000000           0         8           rt_sigaction\n  0.00    0.000000           0         2         2 ioctl\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           getpid\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.015576          17       913         6 total\n",
+      "output-no-ignore-kujo-rg.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 19.00    0.002340          10       224           pread64\n 17.55    0.002162          11       182         1 openat\n 13.95    0.001718          10       167           statx\n 13.74    0.001693           9       181           close\n 11.60    0.001429           8       162           lseek\n  6.97    0.000859          22        38         7 futex\n  4.07    0.000501          17        28           getdents64\n  2.58    0.000318          39         8           write\n  2.01    0.000248          11        21           mprotect\n  1.28    0.000158           8        18           newfstatat\n  1.01    0.000124          15         8           munmap\n  1.00    0.000123           5        22           mmap\n  0.84    0.000104          34         3           clone3\n  0.67    0.000082           6        13           rt_sigprocmask\n  0.67    0.000082           6        12           sigaltstack\n  0.59    0.000073          18         4           fstatfs\n  0.56    0.000069          17         4           madvise\n  0.44    0.000054           7         7           brk\n  0.34    0.000042          10         4           gettid\n  0.32    0.000039           7         5           sched_getaffinity\n  0.29    0.000036           9         4           set_robust_list\n  0.27    0.000033           8         4           rseq\n  0.20    0.000025           2        12           read\n  0.03    0.000004           4         1           getcwd\n  0.02    0.000003           0         6           rt_sigaction\n  0.00    0.000000           0         1           fstat\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0         1         1 ioctl\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.012319          10      1149        11 total\n",
+      "output-no-parent-bgrep.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 21.57    0.002442          12       201           read\n 18.88    0.002137          66        32         4 futex\n 17.15    0.001941          10       192        13 openat\n 13.15    0.001488           8       179           close\n 12.98    0.001469           8       167           newfstatat\n  4.55    0.000515          21        24           write\n  2.84    0.000322          11        28           getdents64\n  2.17    0.000246           8        28           mmap\n  1.77    0.000200          11        18           mprotect\n  1.31    0.000148          16         9           munmap\n  0.77    0.000087           8        10           rt_sigprocmask\n  0.76    0.000086          28         3           clone3\n  0.38    0.000043          10         4           uname\n  0.38    0.000043          10         4           sigaltstack\n  0.27    0.000031           7         4           rseq\n  0.23    0.000026           6         4           set_robust_list\n  0.19    0.000022           3         6           brk\n  0.19    0.000022           2         8           rt_sigaction\n  0.17    0.000019           3         6         6 readlink\n  0.06    0.000007           3         2         2 ioctl\n  0.05    0.000006           3         2           prlimit64\n  0.04    0.000004           4         1           getcwd\n  0.04    0.000004           4         1           sched_getaffinity\n  0.04    0.000004           4         1           getrandom\n  0.03    0.000003           3         1           set_tid_address\n  0.02    0.000002           2         1           getpid\n  0.02    0.000002           1         2         1 arch_prctl\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         2           madvise\n  0.00    0.000000           0         1           execve\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.011319          11       946        27 total\n",
+      "output-no-parent-kujo-rg.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 20.18    0.003238          78        41         2 futex\n 18.65    0.002992          13       224           pread64\n 13.24    0.002125          11       187         3 openat\n 12.23    0.001963          10       184           close\n 12.08    0.001939           9       199        28 statx\n  9.57    0.001535           9       163           lseek\n  2.83    0.000454          50         9           write\n  2.67    0.000428          15        28           getdents64\n  1.41    0.000226           9        24           mprotect\n  1.33    0.000214          26         8           munmap\n  1.03    0.000165           9        18           newfstatat\n  0.85    0.000137          11        12           sigaltstack\n  0.67    0.000107           8        13           rt_sigprocmask\n  0.55    0.000089           4        22           mmap\n  0.54    0.000087          21         4           madvise\n  0.44    0.000070           7         9           brk\n  0.30    0.000048          12         4           fstatfs\n  0.29    0.000047          11         4           set_robust_list\n  0.26    0.000041          13         3           clone3\n  0.24    0.000038           2        18           read\n  0.21    0.000034           8         4           gettid\n  0.19    0.000031           6         5           sched_getaffinity\n  0.10    0.000016           4         4           rseq\n  0.07    0.000012           6         2           getcwd\n  0.06    0.000009           9         1         1 readlink\n  0.00    0.000000           0         1           fstat\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0         6           rt_sigaction\n  0.00    0.000000           0         1         1 ioctl\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.016045          13      1207        37 total\n",
+      "output-prefixed-bgrep.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 22.65    0.003192          15       201           read\n 22.36    0.003151         116        27         3 futex\n 15.60    0.002198          11       192        13 openat\n 13.27    0.001870          10       179           close\n 11.51    0.001622           9       167           newfstatat\n  3.87    0.000545          21        25           write\n  3.59    0.000506          18        28           getdents64\n  1.43    0.000201          18        11           munmap\n  1.42    0.000200           7        28           mmap\n  1.40    0.000198          11        18           mprotect\n  0.56    0.000079          26         3           clone3\n  0.40    0.000057          14         4           uname\n  0.36    0.000051           5        10           rt_sigprocmask\n  0.28    0.000039           9         4           sigaltstack\n  0.27    0.000038           9         4           set_robust_list\n  0.26    0.000037           5         7           brk\n  0.13    0.000019           2         8           rt_sigaction\n  0.13    0.000019           4         4           rseq\n  0.12    0.000017           2         6         6 readlink\n  0.09    0.000013           6         2           madvise\n  0.09    0.000012           3         4           pread64\n  0.04    0.000006           6         1           sched_getaffinity\n  0.04    0.000005           2         2         2 ioctl\n  0.03    0.000004           2         2           prlimit64\n  0.02    0.000003           3         1           getpid\n  0.02    0.000003           3         1           getcwd\n  0.02    0.000003           3         1           set_tid_address\n  0.02    0.000003           3         1           getrandom\n  0.01    0.000002           1         2         1 arch_prctl\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.014093          14       945        26 total\n",
+      "output-prefixed-kujo-rg.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 27.36    0.003559          15       224           pread64\n 18.60    0.002419          13       186         3 openat\n 16.98    0.002209          12       183           close\n 15.05    0.001957           9       199        28 statx\n 14.38    0.001870          11       163           lseek\n  3.38    0.000440          15        28           getdents64\n  2.11    0.000274         137         2           write\n  0.84    0.000109           6        18           newfstatat\n  0.67    0.000087           4        20           mprotect\n  0.54    0.000070           2        33         7 futex\n  0.09    0.000012           2         6           brk\n  0.00    0.000000           0        17           read\n  0.00    0.000000           0         1           fstat\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0        23           mmap\n  0.00    0.000000           0         9           munmap\n  0.00    0.000000           0         6           rt_sigaction\n  0.00    0.000000           0        13           rt_sigprocmask\n  0.00    0.000000           0         1         1 ioctl\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         3           madvise\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2           getcwd\n  0.00    0.000000           0         1         1 readlink\n  0.00    0.000000           0        12           sigaltstack\n  0.00    0.000000           0         4           fstatfs\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         4           gettid\n  0.00    0.000000           0         5           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         4           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         4           rseq\n  0.00    0.000000           0         3           clone3\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.013006          10      1183        42 total\n",
+      "output-single-bgrep.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 31.89    0.000904           4       201           read\n 23.03    0.000653           3       204        13 openat\n 17.92    0.000508           2       191           close\n 16.51    0.000468           2       167           newfstatat\n  6.31    0.000179          25         7           write\n  2.93    0.000083           2        28           getdents64\n  0.74    0.000021          10         2           madvise\n  0.49    0.000014           4         3           munmap\n  0.18    0.000005           0         7           brk\n  0.00    0.000000           0        15           mmap\n  0.00    0.000000           0         5           mprotect\n  0.00    0.000000           0         7           rt_sigaction\n  0.00    0.000000           0         2         2 ioctl\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           uname\n  0.00    0.000000           0         1           getcwd\n  0.00    0.000000           0         6         6 readlink\n  0.00    0.000000           0         1           sigaltstack\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.002835           3       863        23 total\n",
+      "output-single-kujo-rg.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 27.74    0.000584           2       224           pread64\n 18.86    0.000397           2       182         2 openat\n 15.39    0.000324           1       197        28 statx\n 14.25    0.000300           1       180           close\n 12.92    0.000272           1       160           lseek\n  5.80    0.000122          17         7           write\n  2.90    0.000061           2        28           getdents64\n  1.09    0.000023           1        18           newfstatat\n  0.57    0.000012           6         2           munmap\n  0.33    0.000007           1         6           brk\n  0.14    0.000003           1         3           sigaltstack\n  0.00    0.000000           0        11           read\n  0.00    0.000000           0         1           fstat\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0        13           mmap\n  0.00    0.000000           0         6           mprotect\n  0.00    0.000000           0         5           rt_sigaction\n  0.00    0.000000           0         1         1 ioctl\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2           getcwd\n  0.00    0.000000           0         1         1 readlink\n  0.00    0.000000           0         1           fstatfs\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           gettid\n  0.00    0.000000           0         1           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.002105           1      1061        34 total\n",
+      "standard-input-bgrep.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 98.05    0.001559           5       267           read\n  0.88    0.000014          14         1           write\n  0.69    0.000011           5         2           madvise\n  0.38    0.000006           2         3           munmap\n  0.00    0.000000           0         3           close\n  0.00    0.000000           0        15           mmap\n  0.00    0.000000           0         5           mprotect\n  0.00    0.000000           0         4           brk\n  0.00    0.000000           0         7           rt_sigaction\n  0.00    0.000000           0         2         2 ioctl\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           sigaltstack\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         3           openat\n  0.00    0.000000           0         3           newfstatat\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         1           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.001590           4       330         4 total\n",
+      "standard-input-kujo-rg.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 90.81    0.001758           6       271           read\n  1.86    0.000036           6         6           mprotect\n  1.39    0.000027          27         1           write\n  1.24    0.000024           1        13           mmap\n  0.72    0.000014           7         2           munmap\n  0.62    0.000012           2         5           rt_sigaction\n  0.46    0.000009           2         4           openat\n  0.41    0.000008           2         4           brk\n  0.41    0.000008           2         3           sigaltstack\n  0.36    0.000007           3         2           prlimit64\n  0.31    0.000006           1         4           close\n  0.15    0.000003           3         1           poll\n  0.15    0.000003           3         1         1 ioctl\n  0.15    0.000003           1         2         1 arch_prctl\n  0.15    0.000003           3         1           sched_getaffinity\n  0.15    0.000003           3         1           set_tid_address\n  0.15    0.000003           0         4           newfstatat\n  0.15    0.000003           3         1           getrandom\n  0.10    0.000002           2         1           gettid\n  0.10    0.000002           2         1           set_robust_list\n  0.10    0.000002           2         1           rseq\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           getcwd\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.001936           5       336         3 total\n",
+      "startup-bgrep.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n  0.00    0.000000           0         3           read\n  0.00    0.000000           0         4           close\n  0.00    0.000000           0        15           mmap\n  0.00    0.000000           0         5           mprotect\n  0.00    0.000000           0         3           munmap\n  0.00    0.000000           0         4           brk\n  0.00    0.000000           0         7           rt_sigaction\n  0.00    0.000000           0         2         2 ioctl\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         2           madvise\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           uname\n  0.00    0.000000           0         1           sigaltstack\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         4           openat\n  0.00    0.000000           0         6           newfstatat\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         1           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.000000           0        71         4 total\n",
+      "startup-kujo-rg.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n  0.00    0.000000           0         5           read\n  0.00    0.000000           0         5           close\n  0.00    0.000000           0         1           fstat\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0         1           lseek\n  0.00    0.000000           0        13           mmap\n  0.00    0.000000           0         6           mprotect\n  0.00    0.000000           0         2           munmap\n  0.00    0.000000           0         5           brk\n  0.00    0.000000           0         5           rt_sigaction\n  0.00    0.000000           0         1         1 ioctl\n  0.00    0.000000           0         5           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           getcwd\n  0.00    0.000000           0         3           sigaltstack\n  0.00    0.000000           0         1           fstatfs\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           gettid\n  0.00    0.000000           0         1           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         5           openat\n  0.00    0.000000           0         4           newfstatat\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         2           statx\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.000000           0        78         3 total\n"
+    }
+  },
+  "current": {
+    "measurements": {
+      "commit": "cf519bce159260ff8ab2af30667d731b8b04fcf8",
+      "cpu_count": 4,
+      "versions": {
+        "kujo-rg": "Kujo native search 1.10.0",
+        "bgrep": "bgrep 0.1.7"
+      },
+      "scenarios": {
+        "filenames": {
+          "args": [
+            "-Fl",
+            "fn ",
+            "src"
+          ],
+          "record_count": 154,
+          "record_sha256": "b75714075e13c9f1ab5fa521c9a8318e1cb2d5c068547f4d3c12618ffccac712",
+          "samples_ns": {
+            "kujo-rg": [
+              1217357,
+              1260382,
+              1176506,
+              1239150,
+              1153851,
+              1204928,
+              1436235,
+              1138427,
+              1097956,
+              1111968,
+              1118357
+            ],
+            "bgrep": [
+              1162634,
+              1146190,
+              1282442,
+              1170787,
+              1153430,
+              1538164,
+              1196035,
+              1171408,
+              1115633,
+              1109734,
+              1115032
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 1176506,
+            "bgrep": 1162634
+          }
+        },
+        "filenames-single": {
+          "args": [
+            "-j1",
+            "-Fl",
+            "fn ",
+            "src"
+          ],
+          "record_count": 154,
+          "record_sha256": "b75714075e13c9f1ab5fa521c9a8318e1cb2d5c068547f4d3c12618ffccac712",
+          "samples_ns": {
+            "kujo-rg": [
+              1284139,
+              1251409,
+              1240673,
+              1294825,
+              1177807,
+              1177637,
+              1137836,
+              1185690,
+              1227954,
+              1217528,
+              1251690
+            ],
+            "bgrep": [
+              1212570,
+              1150055,
+              1130987,
+              1107140,
+              1103534,
+              1104095,
+              1132238,
+              1143385,
+              1137926,
+              1101211,
+              1112057
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 1227954,
+            "bgrep": 1130987
+          }
+        },
+        "filenames-no-ignore": {
+          "args": [
+            "--no-ignore",
+            "-Fl",
+            "fn ",
+            "src"
+          ],
+          "record_count": 154,
+          "record_sha256": "b75714075e13c9f1ab5fa521c9a8318e1cb2d5c068547f4d3c12618ffccac712",
+          "samples_ns": {
+            "kujo-rg": [
+              1035462,
+              1041781,
+              1022552,
+              976402,
+              994520,
+              964062,
+              942050,
+              1015240,
+              1041150,
+              1005526,
+              1052357
+            ],
+            "bgrep": [
+              1127081,
+              1064325,
+              1118247,
+              1037835,
+              1038736,
+              1091106,
+              1014720,
+              1013247,
+              1220822,
+              1196346,
+              1095742
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 1015240,
+            "bgrep": 1091106
+          }
+        },
+        "filenames-no-parent": {
+          "args": [
+            "--no-ignore-parent",
+            "-Fl",
+            "fn ",
+            "src"
+          ],
+          "record_count": 154,
+          "record_sha256": "b75714075e13c9f1ab5fa521c9a8318e1cb2d5c068547f4d3c12618ffccac712",
+          "samples_ns": {
+            "kujo-rg": [
+              1491212,
+              1362428,
+              1306303,
+              1211549,
+              1266622,
+              1267484,
+              1223066,
+              1228634,
+              1216937,
+              1197027,
+              1181343
+            ],
+            "bgrep": [
+              1221063,
+              1166801,
+              1182204,
+              1118517,
+              1129303,
+              1121421,
+              1100070,
+              1075503,
+              1102052,
+              1115553,
+              1143436
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 1228634,
+            "bgrep": 1121421
+          }
+        },
+        "output": {
+          "args": [
+            "-F",
+            "fn ",
+            "src"
+          ],
+          "record_count": 5168,
+          "record_sha256": "c262f102f014d601bfbf8acd3498931c7da646795ba11085c809bf5fd88cac66",
+          "samples_ns": {
+            "kujo-rg": [
+              1726831,
+              1706419,
+              1769144,
+              1664376,
+              1639979,
+              1625667,
+              1629443,
+              1698617,
+              1587820,
+              1532425,
+              1638617
+            ],
+            "bgrep": [
+              1653820,
+              1654250,
+              2079601,
+              1567418,
+              1669934,
+              1587398,
+              1640179,
+              1662693,
+              1587098,
+              1661081,
+              1503271
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 1639979,
+            "bgrep": 1653820
+          }
+        },
+        "output-single": {
+          "args": [
+            "-j1",
+            "-F",
+            "fn ",
+            "src"
+          ],
+          "record_count": 5168,
+          "record_sha256": "c262f102f014d601bfbf8acd3498931c7da646795ba11085c809bf5fd88cac66",
+          "samples_ns": {
+            "kujo-rg": [
+              2378108,
+              2086457,
+              2025123,
+              1944581,
+              1970199,
+              2001578,
+              1999184,
+              1969418,
+              1920434,
+              1868675,
+              1948497
+            ],
+            "bgrep": [
+              2056842,
+              1971862,
+              1857329,
+              1796506,
+              1813271,
+              1836087,
+              1885921,
+              1871169,
+              1804178,
+              1840644,
+              1827253
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 1970199,
+            "bgrep": 1840644
+          }
+        },
+        "output-no-ignore": {
+          "args": [
+            "--no-ignore",
+            "-F",
+            "fn ",
+            "src"
+          ],
+          "record_count": 5168,
+          "record_sha256": "c262f102f014d601bfbf8acd3498931c7da646795ba11085c809bf5fd88cac66",
+          "samples_ns": {
+            "kujo-rg": [
+              1533808,
+              1545656,
+              1480676,
+              1546907,
+              1447977,
+              1368086,
+              1326693,
+              1332612,
+              1261144,
+              1295175,
+              1218970
+            ],
+            "bgrep": [
+              1632117,
+              1602912,
+              1607709,
+              1610334,
+              1484152,
+              1511303,
+              1379894,
+              1354305,
+              1380725,
+              1381982,
+              1344100
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 1368086,
+            "bgrep": 1484152
+          }
+        },
+        "output-no-parent": {
+          "args": [
+            "--no-ignore-parent",
+            "-F",
+            "fn ",
+            "src"
+          ],
+          "record_count": 5168,
+          "record_sha256": "c262f102f014d601bfbf8acd3498931c7da646795ba11085c809bf5fd88cac66",
+          "samples_ns": {
+            "kujo-rg": [
+              1705338,
+              1674902,
+              1715313,
+              1704988,
+              1693130,
+              1772199,
+              1771909,
+              1818279,
+              1860518,
+              1866823,
+              1788724
+            ],
+            "bgrep": [
+              1599247,
+              1613057,
+              1660489,
+              1591024,
+              1691357,
+              1612798,
+              1663384,
+              1660109,
+              1742494,
+              1684977,
+              1772510
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 1771909,
+            "bgrep": 1660489
+          }
+        },
+        "output-prefixed": {
+          "args": [
+            "-F",
+            "-n",
+            "fn ",
+            "src"
+          ],
+          "record_count": 5168,
+          "record_sha256": "eabc21e9c478250800ab205fb23485883eaf3b6eb2dc73f6d41af78420247e0e",
+          "samples_ns": {
+            "kujo-rg": [
+              1960575,
+              1958162,
+              1838219,
+              1885992,
+              1815210,
+              1802996,
+              1788884,
+              1842666,
+              1835255,
+              1756044,
+              1738829
+            ],
+            "bgrep": [
+              1788524,
+              1814764,
+              1770266,
+              1736816,
+              1783396,
+              1766501,
+              1635262,
+              1709254,
+              1781774,
+              1695142,
+              1665438
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 1835255,
+            "bgrep": 1766501
+          }
+        },
+        "startup": {
+          "args": [
+            "-F",
+            "absent",
+            "<fixture>/tree/scope-00/source-00.txt"
+          ],
+          "record_count": 0,
+          "record_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "samples_ns": {
+            "kujo-rg": [
+              509944,
+              462532,
+              469352,
+              464925,
+              469553,
+              511186,
+              488231,
+              439217,
+              462011,
+              556084,
+              455442
+            ],
+            "bgrep": [
+              498246,
+              506498,
+              513168,
+              491646,
+              492277,
+              487940,
+              470835,
+              483083,
+              495221,
+              477314,
+              469573
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 469352,
+            "bgrep": 491646
+          }
+        },
+        "standard-input": {
+          "args": [
+            "-Fc",
+            "KUJO_SEARCH_NEEDLE",
+            "-"
+          ],
+          "record_count": 1,
+          "record_sha256": "2115cdb6bfcfb008eb2bab2bb79347cb064a48e4e7c4115ccbe4469c787bb6c4",
+          "samples_ns": {
+            "kujo-rg": [
+              2114679,
+              2242373,
+              2179668,
+              2267711,
+              2144644,
+              2248552,
+              2216894,
+              2275223,
+              2258898,
+              2183233,
+              2262473
+            ],
+            "bgrep": [
+              2363907,
+              2327882,
+              2333161,
+              2394574,
+              2409366,
+              2358158,
+              2461576,
+              2565673,
+              2420463,
+              2494905,
+              2415606
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 2242373,
+            "bgrep": 2409366
+          }
+        }
+      }
+    },
+    "syscalls": {
+      "filenames-bgrep.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 23.42    0.002195          12       171           read\n 21.71    0.002035          10       192        13 openat\n 20.08    0.001882          85        22         1 futex\n 18.85    0.001767           9       179           close\n  4.19    0.000393          14        28           getdents64\n  2.49    0.000233           8        28           mmap\n  1.87    0.000175          15        11           munmap\n  1.38    0.000129          11        11           mprotect\n  1.19    0.000112          37         3           clone3\n  1.00    0.000094          15         6           write\n  0.91    0.000085           8        10           rt_sigprocmask\n  0.39    0.000037           6         6           brk\n  0.38    0.000036           9         4           set_robust_list\n  0.36    0.000034           8         4           rseq\n  0.34    0.000032           8         4           uname\n  0.33    0.000031           7         4           sigaltstack\n  0.23    0.000022           2         8           rt_sigaction\n  0.19    0.000018           2         8           newfstatat\n  0.16    0.000015           2         6         6 readlink\n  0.14    0.000013           6         2           madvise\n  0.11    0.000010           2         4           pread64\n  0.05    0.000005           2         2         2 ioctl\n  0.04    0.000004           2         2           prlimit64\n  0.03    0.000003           3         1           getcwd\n  0.03    0.000003           1         2         1 arch_prctl\n  0.03    0.000003           3         1           sched_getaffinity\n  0.03    0.000003           3         1           set_tid_address\n  0.02    0.000002           2         1           getpid\n  0.02    0.000002           2         1           getrandom\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.009373          12       724        24 total\n",
+      "filenames-kujo-rg.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 22.79    0.003286          19       168           pread64\n 18.17    0.002620          14       186         3 openat\n 15.84    0.002285          12       183           close\n 14.83    0.002139          79        27         2 futex\n 14.00    0.002019          12       159           fstat\n  2.95    0.000425          15        28           getdents64\n  1.39    0.000200           9        22           mmap\n  1.35    0.000195           4        40        28 statx\n  1.26    0.000181          10        18           mprotect\n  1.17    0.000169           9        18           newfstatat\n  1.15    0.000166          12        13           rt_sigprocmask\n  0.92    0.000133          16         8           munmap\n  0.68    0.000098          32         3           clone3\n  0.67    0.000097           8        12           sigaltstack\n  0.48    0.000069           4        17           read\n  0.33    0.000047          11         4           rseq\n  0.31    0.000044          11         4           set_robust_list\n  0.30    0.000043          14         3           madvise\n  0.24    0.000035           8         4           gettid\n  0.21    0.000031           6         5           sched_getaffinity\n  0.21    0.000030           5         6           brk\n  0.18    0.000026          26         1         1 readlink\n  0.15    0.000021          21         1           write\n  0.10    0.000015           2         6           rt_sigaction\n  0.10    0.000014           3         4           lseek\n  0.08    0.000012           6         2           getcwd\n  0.04    0.000006           3         2           prlimit64\n  0.02    0.000003           3         1           poll\n  0.02    0.000003           3         1         1 ioctl\n  0.02    0.000003           3         1         1 access\n  0.01    0.000002           1         2         1 arch_prctl\n  0.01    0.000002           2         1           set_tid_address\n  0.01    0.000002           2         1           getrandom\n  0.00    0.000000           0         1           execve\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.014421          15       952        37 total\n",
+      "filenames-no-ignore-bgrep.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 24.78    0.002567          15       166           read\n 23.22    0.002405          13       176           openat\n 19.85    0.002056          11       176           close\n 16.72    0.001732          61        28         2 futex\n  4.47    0.000463          16        28           getdents64\n  2.26    0.000234           8        28           mmap\n  1.20    0.000124          20         6           write\n  1.13    0.000117          39         3           clone3\n  1.08    0.000112          12         9           munmap\n  0.97    0.000100           9        11           mprotect\n  0.91    0.000094           9        10           rt_sigprocmask\n  0.58    0.000060          12         5           newfstatat\n  0.53    0.000055          13         4           rseq\n  0.43    0.000045          11         4           set_robust_list\n  0.34    0.000035           8         4           sigaltstack\n  0.29    0.000030           7         4           uname\n  0.28    0.000029           5         5           brk\n  0.26    0.000027           3         8           rt_sigaction\n  0.15    0.000016           8         2           madvise\n  0.14    0.000015           3         4           pread64\n  0.13    0.000013          13         1           getpid\n  0.08    0.000008           4         2         2 ioctl\n  0.07    0.000007           3         2           prlimit64\n  0.04    0.000004           2         2         1 arch_prctl\n  0.04    0.000004           4         1           sched_getaffinity\n  0.04    0.000004           4         1           set_tid_address\n  0.03    0.000003           3         1           getrandom\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.010359          14       693         6 total\n",
+      "filenames-no-ignore-kujo-rg.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 24.75    0.002226          12       181         1 openat\n 23.76    0.002137          12       168           pread64\n 20.09    0.001807          10       180           close\n 18.73    0.001684          10       159           fstat\n  4.13    0.000371          13        28         3 futex\n  3.11    0.000280          10        28           getdents64\n  1.59    0.000143           7        18           newfstatat\n  1.51    0.000136          45         3           madvise\n  1.13    0.000102          12         8           munmap\n  0.39    0.000035           2        13           rt_sigprocmask\n  0.39    0.000035           2        12           sigaltstack\n  0.26    0.000023          23         1           write\n  0.16    0.000014           0        16           mprotect\n  0.00    0.000000           0        11           read\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0         3           lseek\n  0.00    0.000000           0        22           mmap\n  0.00    0.000000           0         4           brk\n  0.00    0.000000           0         6           rt_sigaction\n  0.00    0.000000           0         1         1 ioctl\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           getcwd\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         4           gettid\n  0.00    0.000000           0         5           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         4           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         8           statx\n  0.00    0.000000           0         4           rseq\n  0.00    0.000000           0         3           clone3\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.008993           9       900         7 total\n",
+      "filenames-no-parent-bgrep.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 27.14    0.002892          16       171           read\n 24.92    0.002655          13       192        13 openat\n 20.58    0.002193          12       179           close\n 13.72    0.001462          66        22         2 futex\n  4.44    0.000473          16        28           getdents64\n  2.13    0.000227           8        28           mmap\n  1.33    0.000142          15         9           munmap\n  1.16    0.000124          20         6           write\n  0.99    0.000106           9        11           mprotect\n  0.87    0.000093          31         3           clone3\n  0.55    0.000059           5        10           rt_sigprocmask\n  0.40    0.000043          10         4           sigaltstack\n  0.39    0.000042          10         4           uname\n  0.32    0.000034           8         4           rseq\n  0.29    0.000031           7         4           set_robust_list\n  0.16    0.000017           2         8           newfstatat\n  0.14    0.000015           7         2           madvise\n  0.14    0.000015           2         6         6 readlink\n  0.09    0.000010           2         5           brk\n  0.05    0.000005           2         2         2 ioctl\n  0.04    0.000004           0         8           rt_sigaction\n  0.04    0.000004           4         1           getpid\n  0.04    0.000004           4         1           sched_getaffinity\n  0.03    0.000003           3         1           getcwd\n  0.03    0.000003           1         2           prlimit64\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         1           getrandom\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.010656          14       721        25 total\n",
+      "filenames-no-parent-kujo-rg.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 24.14    0.002664          88        30         6 futex\n 16.70    0.001843          10       168           pread64\n 16.39    0.001809           9       186         3 openat\n 13.92    0.001536           8       183           close\n 12.87    0.001420           8       159           fstat\n  2.45    0.000270           9        28           getdents64\n  1.67    0.000184           4        40        28 statx\n  1.46    0.000161           7        22           mmap\n  1.43    0.000158          19         8           munmap\n  1.31    0.000145           9        15           mprotect\n  1.31    0.000144          12        12           sigaltstack\n  1.08    0.000119           9        13           rt_sigprocmask\n  0.91    0.000100           5        18           newfstatat\n  0.75    0.000083          27         3           clone3\n  0.54    0.000060           3        17           read\n  0.49    0.000054          18         3           madvise\n  0.40    0.000044           8         5           sched_getaffinity\n  0.38    0.000042          10         4           set_robust_list\n  0.35    0.000039           4         9           brk\n  0.32    0.000035           8         4           gettid\n  0.27    0.000030          30         1           write\n  0.27    0.000030           7         4           rseq\n  0.16    0.000018           9         2           getcwd\n  0.15    0.000016           2         6           rt_sigaction\n  0.08    0.000009           2         4           lseek\n  0.04    0.000004           4         1         1 readlink\n  0.04    0.000004           2         2           prlimit64\n  0.03    0.000003           3         1           poll\n  0.03    0.000003           3         1         1 ioctl\n  0.03    0.000003           3         1           getrandom\n  0.02    0.000002           1         2         1 arch_prctl\n  0.02    0.000002           2         1           set_tid_address\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.011034          11       955        41 total\n",
+      "filenames-single-bgrep.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 28.77    0.000677           3       204        13 openat\n 28.69    0.000675           3       171           read\n 21.89    0.000515           2       191           close\n  5.18    0.000122           4        28           getdents64\n  4.25    0.000100         100         1           execve\n  2.80    0.000066           4        15           mmap\n  1.06    0.000025          25         1           write\n  1.06    0.000025           5         5           mprotect\n  1.02    0.000024           3         8           newfstatat\n  0.76    0.000018           6         3           munmap\n  0.72    0.000017           2         6         6 readlink\n  0.68    0.000016           2         7           rt_sigaction\n  0.55    0.000013           3         4           brk\n  0.51    0.000012           6         2           madvise\n  0.38    0.000009           2         4           pread64\n  0.25    0.000006           3         2           prlimit64\n  0.21    0.000005           2         2         2 ioctl\n  0.17    0.000004           2         2         1 arch_prctl\n  0.17    0.000004           4         1           sched_getaffinity\n  0.13    0.000003           3         1         1 access\n  0.13    0.000003           3         1           uname\n  0.13    0.000003           3         1           getcwd\n  0.13    0.000003           3         1           getrandom\n  0.08    0.000002           2         1           sigaltstack\n  0.08    0.000002           2         1           set_tid_address\n  0.08    0.000002           2         1           set_robust_list\n  0.08    0.000002           2         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.002353           3       665        23 total\n",
+      "filenames-single-kujo-rg.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 24.67    0.000613           3       168           pread64\n 23.82    0.000592           3       182         2 openat\n 17.95    0.000446           2       180           close\n 16.42    0.000408           2       159           fstat\n  4.31    0.000107           3        28           getdents64\n  4.19    0.000104           2        38        28 statx\n  1.53    0.000038           2        18           newfstatat\n  1.45    0.000036           3        11           read\n  1.09    0.000027          27         1           write\n  0.85    0.000021           3         6           mprotect\n  0.85    0.000021           3         6           brk\n  0.68    0.000017           8         2           munmap\n  0.48    0.000012           2         5           rt_sigaction\n  0.36    0.000009           3         3           sigaltstack\n  0.20    0.000005           2         2           getcwd\n  0.20    0.000005           2         2           prlimit64\n  0.16    0.000004           0        13           mmap\n  0.12    0.000003           3         1           poll\n  0.12    0.000003           3         1         1 ioctl\n  0.12    0.000003           3         1         1 readlink\n  0.12    0.000003           3         1           gettid\n  0.12    0.000003           3         1           sched_getaffinity\n  0.12    0.000003           3         1           getrandom\n  0.08    0.000002           2         1           lseek\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.002485           2       838        34 total\n",
+      "output-bgrep.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 24.30    0.003681          18       201           read\n 20.65    0.003128         136        23         1 futex\n 16.66    0.002523          13       192        13 openat\n 14.55    0.002204          12       179           close\n 12.00    0.001818          10       167           newfstatat\n  4.38    0.000663          27        24           write\n  3.39    0.000514          18        28           getdents64\n  0.94    0.000143          13        11           munmap\n  0.94    0.000142           7        18           mprotect\n  0.90    0.000136           4        28           mmap\n  0.44    0.000067          22         3           clone3\n  0.20    0.000030           7         4           uname\n  0.15    0.000023           5         4           set_robust_list\n  0.14    0.000021           3         7           brk\n  0.14    0.000021           2        10           rt_sigprocmask\n  0.11    0.000016           8         2           madvise\n  0.07    0.000010           2         4           sigaltstack\n  0.05    0.000007           1         4           rseq\n  0.00    0.000000           0         8           rt_sigaction\n  0.00    0.000000           0         2         2 ioctl\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           getpid\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           getcwd\n  0.00    0.000000           0         6         6 readlink\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.015147          16       940        24 total\n",
+      "output-kujo-rg.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 28.04    0.003144           8       383           pread64\n 22.83    0.002560          88        29         2 futex\n 11.41    0.001280           6       187         3 openat\n 10.27    0.001152           6       184           close\n  9.02    0.001011           6       160           fstat\n  2.02    0.000227          28         8           write\n  1.75    0.000196           4        40        28 statx\n  1.72    0.000193           8        23           mprotect\n  1.61    0.000181           8        22           mmap\n  1.29    0.000145          29         5           madvise\n  1.26    0.000141          17         8           munmap\n  1.26    0.000141           5        28           getdents64\n  1.03    0.000115           9        12           sigaltstack\n  0.88    0.000099           5        18           read\n  0.86    0.000097          97         1           execve\n  0.83    0.000093           7        13           rt_sigprocmask\n  0.79    0.000089          29         3           clone3\n  0.75    0.000084           4        18           newfstatat\n  0.35    0.000039           9         4           gettid\n  0.33    0.000037           9         4           set_robust_list\n  0.32    0.000036           7         5           sched_getaffinity\n  0.28    0.000031           5         6           brk\n  0.28    0.000031           7         4           rseq\n  0.18    0.000020          20         1         1 readlink\n  0.14    0.000016           2         6           rt_sigaction\n  0.12    0.000014           3         4           lseek\n  0.11    0.000012           6         2           getcwd\n  0.08    0.000009           4         2           prlimit64\n  0.05    0.000006           3         2         1 arch_prctl\n  0.03    0.000003           3         1           poll\n  0.03    0.000003           3         1         1 ioctl\n  0.03    0.000003           3         1         1 access\n  0.03    0.000003           3         1           set_tid_address\n  0.03    0.000003           3         1           getrandom\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.011214           9      1187        37 total\n",
+      "output-no-ignore-bgrep.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 27.70    0.003440          17       196           read\n 18.23    0.002264          12       176           openat\n 14.35    0.001782          52        34         5 futex\n 14.31    0.001777          10       176           close\n 13.76    0.001709          10       164           newfstatat\n  3.88    0.000482          19        25           write\n  2.85    0.000354          12        28           getdents64\n  1.22    0.000152         152         1           execve\n  1.04    0.000129           6        20           mprotect\n  0.88    0.000109           3        28           mmap\n  0.63    0.000078           7        11           munmap\n  0.23    0.000028           3         8           rt_sigaction\n  0.21    0.000026           6         4           uname\n  0.19    0.000023           3         6           brk\n  0.18    0.000022           5         4           sigaltstack\n  0.08    0.000010           1        10           rt_sigprocmask\n  0.05    0.000006           1         4           pread64\n  0.05    0.000006           3         2         1 arch_prctl\n  0.04    0.000005           1         4           set_robust_list\n  0.04    0.000005           2         2           prlimit64\n  0.03    0.000004           4         1           getrandom\n  0.02    0.000003           3         1         1 access\n  0.02    0.000003           0         4           rseq\n  0.01    0.000001           1         1           set_tid_address\n  0.00    0.000000           0         2         2 ioctl\n  0.00    0.000000           0         2           madvise\n  0.00    0.000000           0         1           getpid\n  0.00    0.000000           0         1           sched_getaffinity\n  0.00    0.000000           0         3           clone3\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.012418          13       919         9 total\n",
+      "output-no-ignore-kujo-rg.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 34.55    0.005905          15       383           pread64\n 17.09    0.002922          16       182         1 openat\n 14.16    0.002420          13       181           close\n 12.94    0.002211          13       160           fstat\n  6.12    0.001046          36        29         6 futex\n  2.93    0.000500          17        28           getdents64\n  2.80    0.000479          59         8           write\n  1.96    0.000335          14        23           mprotect\n  1.11    0.000189          10        18           newfstatat\n  1.01    0.000173           7        22           mmap\n  0.78    0.000133          11        12           sigaltstack\n  0.68    0.000116          14         8           munmap\n  0.54    0.000093           7        13           rt_sigprocmask\n  0.53    0.000091          30         3           clone3\n  0.47    0.000081           6        12           read\n  0.45    0.000077          19         4           madvise\n  0.40    0.000068           9         7           brk\n  0.39    0.000066          13         5           sched_getaffinity\n  0.25    0.000043          10         4           rseq\n  0.20    0.000035           4         8           statx\n  0.18    0.000030           7         4           set_robust_list\n  0.17    0.000029           7         4           gettid\n  0.13    0.000022           3         6           rt_sigaction\n  0.06    0.000011           3         3           lseek\n  0.02    0.000004           4         1           poll\n  0.02    0.000004           4         1         1 ioctl\n  0.02    0.000004           4         1           getcwd\n  0.02    0.000003           1         2           prlimit64\n  0.02    0.000003           3         1           getrandom\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           set_tid_address\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.017093          15      1138        10 total\n",
+      "output-no-parent-bgrep.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 23.79    0.003968         152        26         2 futex\n 23.07    0.003849          19       201           read\n 14.71    0.002454          12       192        13 openat\n 12.64    0.002109          11       179           close\n 12.52    0.002088          12       167           newfstatat\n  4.15    0.000693          28        24           write\n  2.84    0.000474          16        28           getdents64\n  1.40    0.000234           8        28           mmap\n  1.15    0.000192          17        11           munmap\n  1.07    0.000179           9        18           mprotect\n  0.85    0.000141          47         3           clone3\n  0.48    0.000080           8        10           rt_sigprocmask\n  0.28    0.000046          11         4           uname\n  0.17    0.000029           7         4           rseq\n  0.14    0.000024           6         4           set_robust_list\n  0.14    0.000023           3         6           brk\n  0.13    0.000021           5         4           sigaltstack\n  0.12    0.000020           2         8           rt_sigaction\n  0.10    0.000017           2         6         6 readlink\n  0.07    0.000012           6         2           madvise\n  0.04    0.000006           3         2         2 ioctl\n  0.04    0.000006           3         2           prlimit64\n  0.03    0.000005           5         1           sched_getaffinity\n  0.02    0.000003           3         1           getcwd\n  0.01    0.000002           2         1           getpid\n  0.01    0.000002           1         2         1 arch_prctl\n  0.01    0.000002           2         1           set_tid_address\n  0.01    0.000002           2         1           getrandom\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.016681          17       942        25 total\n",
+      "output-no-parent-kujo-rg.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 37.29    0.004164          10       383           pread64\n 16.93    0.001890          10       187         3 openat\n 16.24    0.001813           9       184           close\n 12.72    0.001420           8       160           fstat\n  5.42    0.000605          16        36         6 futex\n  3.69    0.000412          51         8           write\n  2.96    0.000330          11        28           getdents64\n  1.18    0.000132           7        18           newfstatat\n  1.02    0.000114           4        23           mprotect\n  0.78    0.000087          21         4           madvise\n  0.64    0.000072           9         8           munmap\n  0.58    0.000065           7         9           brk\n  0.34    0.000038           2        13           rt_sigprocmask\n  0.15    0.000017           1        12           sigaltstack\n  0.06    0.000007           0        18           read\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0         4           lseek\n  0.00    0.000000           0        22           mmap\n  0.00    0.000000           0         6           rt_sigaction\n  0.00    0.000000           0         1         1 ioctl\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2           getcwd\n  0.00    0.000000           0         1         1 readlink\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         4           gettid\n  0.00    0.000000           0         5           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         4           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0        40        28 statx\n  0.00    0.000000           0         4           rseq\n  0.00    0.000000           0         3           clone3\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.011166           9      1196        41 total\n",
+      "output-prefixed-bgrep.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 22.79    0.003581         111        32         2 futex\n 21.82    0.003429          17       201           read\n 15.33    0.002409          12       192        13 openat\n 13.82    0.002171          12       179           close\n 12.21    0.001918          11       167           newfstatat\n  4.73    0.000743          30        24           write\n  3.30    0.000518          18        28           getdents64\n  1.54    0.000242           8        28           mmap\n  0.89    0.000140           8        16           mprotect\n  0.87    0.000137          17         8           munmap\n  0.78    0.000123          41         3           clone3\n  0.52    0.000081           8        10           rt_sigprocmask\n  0.34    0.000053          13         4           uname\n  0.28    0.000044           6         7           brk\n  0.20    0.000032           8         4           set_robust_list\n  0.18    0.000029           7         4           rseq\n  0.11    0.000017           2         6         6 readlink\n  0.10    0.000015           7         2           madvise\n  0.07    0.000011           2         4           sigaltstack\n  0.04    0.000006           3         2         2 ioctl\n  0.03    0.000004           4         1           sched_getaffinity\n  0.02    0.000003           0         8           rt_sigaction\n  0.02    0.000003           3         1           getpid\n  0.02    0.000003           3         1           getcwd\n  0.01    0.000002           1         2           prlimit64\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         1           getrandom\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.015714          16       944        25 total\n",
+      "output-prefixed-kujo-rg.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 28.13    0.003975          10       383           pread64\n 18.30    0.002585          89        29         5 futex\n 13.63    0.001926          10       187         3 openat\n 11.98    0.001693          10       160           fstat\n 11.54    0.001631           8       184           close\n  2.51    0.000354         177         2           write\n  2.48    0.000351          12        28           getdents64\n  1.55    0.000219           8        25           mprotect\n  1.36    0.000192           4        40        28 statx\n  1.25    0.000177           7        23           mmap\n  1.15    0.000162          18         9           munmap\n  1.08    0.000153           8        18           newfstatat\n  0.71    0.000100          33         3           clone3\n  0.69    0.000098           7        13           rt_sigprocmask\n  0.63    0.000089           7        12           sigaltstack\n  0.57    0.000081           4        18           read\n  0.44    0.000062          15         4           madvise\n  0.38    0.000054           9         6           brk\n  0.33    0.000046          11         4           gettid\n  0.31    0.000044           8         5           sched_getaffinity\n  0.23    0.000032           8         4           set_robust_list\n  0.16    0.000023           5         4           rseq\n  0.12    0.000017           2         6           rt_sigaction\n  0.11    0.000016           8         2         1 arch_prctl\n  0.08    0.000011           5         2           getcwd\n  0.07    0.000010           2         4           lseek\n  0.04    0.000006           6         1           poll\n  0.04    0.000005           2         2           prlimit64\n  0.03    0.000004           4         1         1 readlink\n  0.03    0.000004           4         1           getrandom\n  0.02    0.000003           3         1         1 ioctl\n  0.02    0.000003           3         1         1 access\n  0.02    0.000003           3         1           set_tid_address\n  0.00    0.000000           0         1           execve\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.014129          11      1184        40 total\n",
+      "output-single-bgrep.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 29.54    0.001011           5       201           read\n 22.30    0.000763           3       204        13 openat\n 15.98    0.000547           2       191           close\n 14.58    0.000499           2       167           newfstatat\n  5.08    0.000174          24         7           write\n  4.15    0.000142           5        28           getdents64\n  2.16    0.000074           4        15           mmap\n  0.88    0.000030           4         7           brk\n  0.79    0.000027           3         7           rt_sigaction\n  0.76    0.000026           5         5           mprotect\n  0.70    0.000024           4         6         6 readlink\n  0.67    0.000023           7         3           munmap\n  0.56    0.000019           9         2           madvise\n  0.32    0.000011           2         4           pread64\n  0.23    0.000008           4         2         2 ioctl\n  0.18    0.000006           3         2           prlimit64\n  0.15    0.000005           5         1           sigaltstack\n  0.15    0.000005           2         2         1 arch_prctl\n  0.15    0.000005           5         1           sched_getaffinity\n  0.12    0.000004           4         1         1 access\n  0.12    0.000004           4         1           getcwd\n  0.12    0.000004           4         1           getrandom\n  0.09    0.000003           3         1           uname\n  0.09    0.000003           3         1           set_tid_address\n  0.09    0.000003           3         1           rseq\n  0.06    0.000002           2         1           set_robust_list\n  0.00    0.000000           0         1           execve\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.003422           3       863        23 total\n",
+      "output-single-kujo-rg.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 38.76    0.001248           3       383           pread64\n 18.98    0.000611           3       182         2 openat\n 14.78    0.000476           2       180           close\n 13.26    0.000427           2       160           fstat\n  3.91    0.000126          18         7           write\n  3.82    0.000123           4        28           getdents64\n  3.79    0.000122           3        38        28 statx\n  1.18    0.000038           2        18           newfstatat\n  0.59    0.000019           1        11           read\n  0.25    0.000008           1         5           rt_sigaction\n  0.22    0.000007           1         6           brk\n  0.19    0.000006           3         2           getcwd\n  0.09    0.000003           3         1           lseek\n  0.09    0.000003           3         1         1 ioctl\n  0.09    0.000003           3         1         1 readlink\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0        13           mmap\n  0.00    0.000000           0         6           mprotect\n  0.00    0.000000           0         2           munmap\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         3           sigaltstack\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           gettid\n  0.00    0.000000           0         1           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.003220           3      1060        34 total\n",
+      "standard-input-bgrep.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 98.67    0.001998           7       267           read\n  0.54    0.000011           5         2           madvise\n  0.49    0.000010          10         1           write\n  0.30    0.000006           2         3           munmap\n  0.00    0.000000           0         3           close\n  0.00    0.000000           0        15           mmap\n  0.00    0.000000           0         5           mprotect\n  0.00    0.000000           0         4           brk\n  0.00    0.000000           0         7           rt_sigaction\n  0.00    0.000000           0         2         2 ioctl\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           sigaltstack\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         3           openat\n  0.00    0.000000           0         3           newfstatat\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         1           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.002025           6       330         4 total\n",
+      "standard-input-kujo-rg.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 95.09    0.002362           8       271           read\n  1.05    0.000026          26         1           write\n  0.52    0.000013           2         6           mprotect\n  0.52    0.000013           2         5           rt_sigaction\n  0.44    0.000011           5         2           munmap\n  0.40    0.000010           2         4           brk\n  0.36    0.000009           2         4           openat\n  0.24    0.000006           2         3           sigaltstack\n  0.20    0.000005           2         2           prlimit64\n  0.16    0.000004           1         4           close\n  0.16    0.000004           0        13           mmap\n  0.12    0.000003           3         1           poll\n  0.12    0.000003           3         1         1 ioctl\n  0.12    0.000003           3         1           getcwd\n  0.12    0.000003           3         1           gettid\n  0.12    0.000003           3         1           sched_getaffinity\n  0.12    0.000003           0         4           newfstatat\n  0.12    0.000003           3         1           getrandom\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.002484           7       336         3 total\n",
+      "startup-bgrep.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 27.56    0.000062           4        15           mmap\n 10.67    0.000024           4         5           mprotect\n  7.11    0.000016           4         4           openat\n  7.11    0.000016           2         6           newfstatat\n  6.67    0.000015           2         7           rt_sigaction\n  6.22    0.000014           4         3           munmap\n  4.89    0.000011           2         4           close\n  4.44    0.000010           3         3           read\n  4.44    0.000010           2         4           brk\n  3.56    0.000008           2         4           pread64\n  3.56    0.000008           4         2           madvise\n  2.22    0.000005           2         2         2 ioctl\n  1.78    0.000004           4         1         1 access\n  1.33    0.000003           3         1           sigaltstack\n  1.33    0.000003           3         1           sched_getaffinity\n  1.33    0.000003           3         1           prlimit64\n  1.33    0.000003           3         1           getrandom\n  0.89    0.000002           2         1           uname\n  0.89    0.000002           1         2         1 arch_prctl\n  0.89    0.000002           2         1           set_tid_address\n  0.89    0.000002           2         1           set_robust_list\n  0.89    0.000002           2         1           rseq\n  0.00    0.000000           0         1           execve\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.000225           3        71         4 total\n",
+      "startup-kujo-rg.strace": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n  0.00    0.000000           0         5           read\n  0.00    0.000000           0         5           close\n  0.00    0.000000           0         2           fstat\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0        13           mmap\n  0.00    0.000000           0         6           mprotect\n  0.00    0.000000           0         2           munmap\n  0.00    0.000000           0         5           brk\n  0.00    0.000000           0         5           rt_sigaction\n  0.00    0.000000           0         1         1 ioctl\n  0.00    0.000000           0         6           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           getcwd\n  0.00    0.000000           0         3           sigaltstack\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           gettid\n  0.00    0.000000           0         1           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         5           openat\n  0.00    0.000000           0         4           newfstatat\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         1           statx\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.000000           0        77         3 total\n"
+    }
+  }
+}

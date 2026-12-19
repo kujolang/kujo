@@ -904,3 +904,17 @@ bridge, preserving value-copy semantics and propagating callback failures.
 `utf8_encode` converts strings directly to UTF-8 bytes. `utf8_decode` strictly
 decodes byte buffers, rejecting invalid UTF-8 without replacement. Mutable bytes
 support checked integer indexed writes with copy isolation.
+
+## Native search (unreleased)
+
+Use the embedded [`std.search` module](NATIVE_SEARCH_API.md) for pattern
+compilation, streaming visitors, file selection, and task handles.
+
+| Builtin | Tier | Example |
+| --- | --- | --- |
+| `search_compile` | preview | `pattern := search_compile("TODO", {})` |
+| `search_scan` | preview | `stats := search_scan("TODO", pattern, {}, visit)` |
+| `search_scan_file` | preview | `stats := search_scan_file("notes.txt", pattern, {}, visit)` |
+| `search_scan_files` | preview | `stats := search_scan_files(["src"], pattern, {}, {}, visit)` |
+| `search_scan_stdin` | preview | `stats := search_scan_stdin(pattern, {}, visit)` |
+| `search_walk` | preview | `stats := search_walk(["."], {}, visit)` |

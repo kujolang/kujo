@@ -1,0 +1,36 @@
+{
+  "regular": {
+    "prior": {
+      "calls": 129,
+      "bytes": 8372894,
+      "sha256": "83b82951803a97b8ae1047d02b6ee103d5dfadffae56ce12b6b12edc0ebcfb2e"
+    },
+    "same-buffer": {
+      "calls": 129,
+      "bytes": 8372894,
+      "sha256": "83b82951803a97b8ae1047d02b6ee103d5dfadffae56ce12b6b12edc0ebcfb2e"
+    },
+    "larger-file-buffer": {
+      "calls": 59,
+      "bytes": 8372894,
+      "sha256": "83b82951803a97b8ae1047d02b6ee103d5dfadffae56ce12b6b12edc0ebcfb2e"
+    }
+  },
+  "pipe": {
+    "prior": {
+      "calls": 129,
+      "bytes": 8372894,
+      "sha256": "83b82951803a97b8ae1047d02b6ee103d5dfadffae56ce12b6b12edc0ebcfb2e"
+    },
+    "same-buffer": {
+      "calls": 129,
+      "bytes": 8372894,
+      "sha256": "83b82951803a97b8ae1047d02b6ee103d5dfadffae56ce12b6b12edc0ebcfb2e"
+    },
+    "larger-file-buffer": {
+      "calls": 129,
+      "bytes": 8372894,
+      "sha256": "83b82951803a97b8ae1047d02b6ee103d5dfadffae56ce12b6b12edc0ebcfb2e"
+    }
+  }
+}

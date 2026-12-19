@@ -1,0 +1,4375 @@
+{
+  "losses": {
+    "tree-one-thread": {
+      "record_sha256": "db73fada4874bee02620c528932a5834163603f02a5620e4006b0e3b36398258",
+      "output_bytes": 11712,
+      "samples": {
+        "prior-kujo-rg": [
+          {
+            "wall_ns": 1807856,
+            "user_seconds": 0.0,
+            "system_seconds": 0.001482,
+            "minor_faults": 204,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1757847,
+            "user_seconds": 0.0006979999999999999,
+            "system_seconds": 0.0006979999999999999,
+            "minor_faults": 203,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1753601,
+            "user_seconds": 0.0,
+            "system_seconds": 0.00141,
+            "minor_faults": 202,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1599190,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0013,
+            "minor_faults": 200,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1701955,
+            "user_seconds": 0.0,
+            "system_seconds": 0.001323,
+            "minor_faults": 202,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1675274,
+            "user_seconds": 0.0,
+            "system_seconds": 0.001316,
+            "minor_faults": 203,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1780947,
+            "user_seconds": 0.0013269999999999998,
+            "system_seconds": 0.0,
+            "minor_faults": 201,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1670551,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0013109999999999999,
+            "minor_faults": 200,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1707146,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0013189999999999999,
+            "minor_faults": 202,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1786339,
+            "user_seconds": 0.0,
+            "system_seconds": 0.001354,
+            "minor_faults": 203,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1586169,
+            "user_seconds": 0.0,
+            "system_seconds": 0.001302,
+            "minor_faults": 199,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          }
+        ],
+        "kujo-rg": [
+          {
+            "wall_ns": 1677689,
+            "user_seconds": 0.0,
+            "system_seconds": 0.001353,
+            "minor_faults": 202,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1784999,
+            "user_seconds": 0.001405,
+            "system_seconds": 0.0,
+            "minor_faults": 199,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1923361,
+            "user_seconds": 0.0,
+            "system_seconds": 0.001504,
+            "minor_faults": 198,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1688014,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0013499999999999999,
+            "minor_faults": 200,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1710717,
+            "user_seconds": 0.0,
+            "system_seconds": 0.001325,
+            "minor_faults": 200,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1635080,
+            "user_seconds": 0.0,
+            "system_seconds": 0.001352,
+            "minor_faults": 201,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1704975,
+            "user_seconds": 0.00133,
+            "system_seconds": 0.0,
+            "minor_faults": 203,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1673698,
+            "user_seconds": 0.0,
+            "system_seconds": 0.001321,
+            "minor_faults": 198,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1716533,
+            "user_seconds": 0.0,
+            "system_seconds": 0.001349,
+            "minor_faults": 200,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1811698,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0013549999999999999,
+            "minor_faults": 199,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1674840,
+            "user_seconds": 0.0,
+            "system_seconds": 0.001321,
+            "minor_faults": 200,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          }
+        ],
+        "bgrep": [
+          {
+            "wall_ns": 1591265,
+            "user_seconds": 0.0,
+            "system_seconds": 0.001297,
+            "minor_faults": 208,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1732742,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0013579999999999998,
+            "minor_faults": 207,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1618953,
+            "user_seconds": 0.0,
+            "system_seconds": 0.00132,
+            "minor_faults": 209,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1641017,
+            "user_seconds": 0.0,
+            "system_seconds": 0.001277,
+            "minor_faults": 205,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1655146,
+            "user_seconds": 0.001256,
+            "system_seconds": 0.0,
+            "minor_faults": 207,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1616393,
+            "user_seconds": 0.0012619999999999999,
+            "system_seconds": 0.0,
+            "minor_faults": 207,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1564977,
+            "user_seconds": 0.001271,
+            "system_seconds": 0.0,
+            "minor_faults": 206,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1547133,
+            "user_seconds": 0.0012519999999999999,
+            "system_seconds": 0.0,
+            "minor_faults": 206,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1584987,
+            "user_seconds": 0.001268,
+            "system_seconds": 0.0,
+            "minor_faults": 206,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1598169,
+            "user_seconds": 0.0012599999999999998,
+            "system_seconds": 0.0,
+            "minor_faults": 207,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1668849,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0012699999999999999,
+            "minor_faults": 208,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          }
+        ]
+      }
+    },
+    "tree-sparse-one-thread": {
+      "record_sha256": "b0c48ada800fd76a7d09a33d6c54742d7c9d94c66c09fb05c707437c3b7872f5",
+      "output_bytes": 2304,
+      "samples": {
+        "prior-kujo-rg": [
+          {
+            "wall_ns": 3909302,
+            "user_seconds": 0.001219,
+            "system_seconds": 0.0024389999999999998,
+            "minor_faults": 195,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3913928,
+            "user_seconds": 0.000896,
+            "system_seconds": 0.002689,
+            "minor_faults": 194,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3987313,
+            "user_seconds": 0.000904,
+            "system_seconds": 0.002714,
+            "minor_faults": 193,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3907461,
+            "user_seconds": 0.000882,
+            "system_seconds": 0.002646,
+            "minor_faults": 195,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3862570,
+            "user_seconds": 0.0,
+            "system_seconds": 0.003544,
+            "minor_faults": 195,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3837304,
+            "user_seconds": 0.0,
+            "system_seconds": 0.003479,
+            "minor_faults": 194,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3972885,
+            "user_seconds": 0.000897,
+            "system_seconds": 0.002692,
+            "minor_faults": 194,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3889970,
+            "user_seconds": 0.002352,
+            "system_seconds": 0.001176,
+            "minor_faults": 194,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4039433,
+            "user_seconds": 0.0,
+            "system_seconds": 0.003515,
+            "minor_faults": 195,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3872143,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0035009999999999998,
+            "minor_faults": 195,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4060229,
+            "user_seconds": 0.000923,
+            "system_seconds": 0.002771,
+            "minor_faults": 195,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          }
+        ],
+        "kujo-rg": [
+          {
+            "wall_ns": 4007979,
+            "user_seconds": 0.0009119999999999999,
+            "system_seconds": 0.002738,
+            "minor_faults": 196,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3895788,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0035199999999999997,
+            "minor_faults": 195,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3789956,
+            "user_seconds": 0.0,
+            "system_seconds": 0.00347,
+            "minor_faults": 196,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4363579,
+            "user_seconds": 0.000983,
+            "system_seconds": 0.002951,
+            "minor_faults": 196,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3803855,
+            "user_seconds": 0.001162,
+            "system_seconds": 0.002325,
+            "minor_faults": 192,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3879378,
+            "user_seconds": 0.0017519999999999999,
+            "system_seconds": 0.0017519999999999999,
+            "minor_faults": 194,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3875561,
+            "user_seconds": 0.0,
+            "system_seconds": 0.003477,
+            "minor_faults": 193,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3847081,
+            "user_seconds": 0.000882,
+            "system_seconds": 0.002646,
+            "minor_faults": 196,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3799391,
+            "user_seconds": 0.0,
+            "system_seconds": 0.003483,
+            "minor_faults": 194,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3962597,
+            "user_seconds": 0.001201,
+            "system_seconds": 0.0024029999999999998,
+            "minor_faults": 194,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3849541,
+            "user_seconds": 0.0,
+            "system_seconds": 0.003485,
+            "minor_faults": 194,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          }
+        ],
+        "bgrep": [
+          {
+            "wall_ns": 3576391,
+            "user_seconds": 0.0008259999999999999,
+            "system_seconds": 0.0024779999999999997,
+            "minor_faults": 204,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3623228,
+            "user_seconds": 0.001078,
+            "system_seconds": 0.002156,
+            "minor_faults": 201,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3607888,
+            "user_seconds": 0.002454,
+            "system_seconds": 0.0008179999999999999,
+            "minor_faults": 207,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3587124,
+            "user_seconds": 0.001089,
+            "system_seconds": 0.002178,
+            "minor_faults": 207,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3606725,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0032779999999999997,
+            "minor_faults": 205,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 6205820,
+            "user_seconds": 0.00107,
+            "system_seconds": 0.002141,
+            "minor_faults": 203,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3659142,
+            "user_seconds": 0.001083,
+            "system_seconds": 0.002166,
+            "minor_faults": 207,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3532986,
+            "user_seconds": 0.001072,
+            "system_seconds": 0.002144,
+            "minor_faults": 207,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3972808,
+            "user_seconds": 0.001083,
+            "system_seconds": 0.002166,
+            "minor_faults": 207,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3639333,
+            "user_seconds": 0.00165,
+            "system_seconds": 0.00165,
+            "minor_faults": 206,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3719657,
+            "user_seconds": 0.0,
+            "system_seconds": 0.003333,
+            "minor_faults": 204,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          }
+        ]
+      }
+    },
+    "tree-sparse-four-threads": {
+      "record_sha256": "b0c48ada800fd76a7d09a33d6c54742d7c9d94c66c09fb05c707437c3b7872f5",
+      "output_bytes": 2304,
+      "samples": {
+        "prior-kujo-rg": [
+          {
+            "wall_ns": 2705491,
+            "user_seconds": 0.002464,
+            "system_seconds": 0.0041069999999999995,
+            "minor_faults": 305,
+            "voluntary_context_switches": 18,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2680617,
+            "user_seconds": 0.0008219999999999999,
+            "system_seconds": 0.005756,
+            "minor_faults": 302,
+            "voluntary_context_switches": 19,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2663823,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0066229999999999995,
+            "minor_faults": 308,
+            "voluntary_context_switches": 14,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2602840,
+            "user_seconds": 0.0,
+            "system_seconds": 0.00643,
+            "minor_faults": 298,
+            "voluntary_context_switches": 12,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2800438,
+            "user_seconds": 0.001465,
+            "system_seconds": 0.00513,
+            "minor_faults": 308,
+            "voluntary_context_switches": 20,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2717759,
+            "user_seconds": 0.000825,
+            "system_seconds": 0.005777,
+            "minor_faults": 299,
+            "voluntary_context_switches": 15,
+            "involuntary_context_switches": 3,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2696118,
+            "user_seconds": 0.00131,
+            "system_seconds": 0.005242999999999999,
+            "minor_faults": 296,
+            "voluntary_context_switches": 13,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2570395,
+            "user_seconds": 0.0,
+            "system_seconds": 0.00646,
+            "minor_faults": 296,
+            "voluntary_context_switches": 12,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2610246,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0064199999999999995,
+            "minor_faults": 298,
+            "voluntary_context_switches": 12,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2614842,
+            "user_seconds": 0.002399,
+            "system_seconds": 0.003998,
+            "minor_faults": 299,
+            "voluntary_context_switches": 11,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2771937,
+            "user_seconds": 0.001116,
+            "system_seconds": 0.0055839999999999996,
+            "minor_faults": 297,
+            "voluntary_context_switches": 15,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          }
+        ],
+        "kujo-rg": [
+          {
+            "wall_ns": 2733370,
+            "user_seconds": 0.0,
+            "system_seconds": 0.006579,
+            "minor_faults": 302,
+            "voluntary_context_switches": 16,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2762924,
+            "user_seconds": 0.0022559999999999998,
+            "system_seconds": 0.0045119999999999995,
+            "minor_faults": 304,
+            "voluntary_context_switches": 21,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2672194,
+            "user_seconds": 0.000937,
+            "system_seconds": 0.005625,
+            "minor_faults": 299,
+            "voluntary_context_switches": 13,
+            "involuntary_context_switches": 3,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2589093,
+            "user_seconds": 0.0,
+            "system_seconds": 0.006385999999999999,
+            "minor_faults": 305,
+            "voluntary_context_switches": 12,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2665569,
+            "user_seconds": 0.0008219999999999999,
+            "system_seconds": 0.005758,
+            "minor_faults": 303,
+            "voluntary_context_switches": 10,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2745137,
+            "user_seconds": 0.001316,
+            "system_seconds": 0.005264,
+            "minor_faults": 297,
+            "voluntary_context_switches": 15,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2810967,
+            "user_seconds": 0.0,
+            "system_seconds": 0.006625,
+            "minor_faults": 306,
+            "voluntary_context_switches": 13,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2643729,
+            "user_seconds": 0.001599,
+            "system_seconds": 0.004798,
+            "minor_faults": 293,
+            "voluntary_context_switches": 19,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2597655,
+            "user_seconds": 0.0,
+            "system_seconds": 0.006527,
+            "minor_faults": 299,
+            "voluntary_context_switches": 12,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2613563,
+            "user_seconds": 0.0009379999999999999,
+            "system_seconds": 0.005627999999999999,
+            "minor_faults": 296,
+            "voluntary_context_switches": 19,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2612878,
+            "user_seconds": 0.003783,
+            "system_seconds": 0.002522,
+            "minor_faults": 300,
+            "voluntary_context_switches": 10,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          }
+        ],
+        "bgrep": [
+          {
+            "wall_ns": 2702555,
+            "user_seconds": 0.002077,
+            "system_seconds": 0.004154,
+            "minor_faults": 275,
+            "voluntary_context_switches": 19,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2639756,
+            "user_seconds": 0.001225,
+            "system_seconds": 0.004902999999999999,
+            "minor_faults": 275,
+            "voluntary_context_switches": 21,
+            "involuntary_context_switches": 2,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2573664,
+            "user_seconds": 0.0,
+            "system_seconds": 0.006011,
+            "minor_faults": 273,
+            "voluntary_context_switches": 20,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2720042,
+            "user_seconds": 0.000883,
+            "system_seconds": 0.005301,
+            "minor_faults": 271,
+            "voluntary_context_switches": 19,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2653143,
+            "user_seconds": 0.001207,
+            "system_seconds": 0.004830999999999999,
+            "minor_faults": 273,
+            "voluntary_context_switches": 21,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2709348,
+            "user_seconds": 0.001045,
+            "system_seconds": 0.005228,
+            "minor_faults": 269,
+            "voluntary_context_switches": 18,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2728824,
+            "user_seconds": 0.001031,
+            "system_seconds": 0.005155,
+            "minor_faults": 274,
+            "voluntary_context_switches": 21,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2710462,
+            "user_seconds": 0.001245,
+            "system_seconds": 0.00498,
+            "minor_faults": 272,
+            "voluntary_context_switches": 19,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2667817,
+            "user_seconds": 0.002324,
+            "system_seconds": 0.003874,
+            "minor_faults": 270,
+            "voluntary_context_switches": 20,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2667215,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0061719999999999995,
+            "minor_faults": 269,
+            "voluntary_context_switches": 21,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2668907,
+            "user_seconds": 0.0015609999999999999,
+            "system_seconds": 0.004684,
+            "minor_faults": 272,
+            "voluntary_context_switches": 23,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          }
+        ]
+      }
+    },
+    "tree-sparse-line-count": {
+      "record_sha256": "298b4bf52a8454adb65b5b302a00a556b0864c8e2f8c18ea924d7a3624555c1b",
+      "output_bytes": 2368,
+      "samples": {
+        "prior-kujo-rg": [
+          {
+            "wall_ns": 2706396,
+            "user_seconds": 0.000842,
+            "system_seconds": 0.005895,
+            "minor_faults": 307,
+            "voluntary_context_switches": 13,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2746075,
+            "user_seconds": 0.001328,
+            "system_seconds": 0.005314999999999999,
+            "minor_faults": 314,
+            "voluntary_context_switches": 13,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2728225,
+            "user_seconds": 0.0,
+            "system_seconds": 0.006723,
+            "minor_faults": 304,
+            "voluntary_context_switches": 16,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2738825,
+            "user_seconds": 0.0007559999999999999,
+            "system_seconds": 0.006055,
+            "minor_faults": 304,
+            "voluntary_context_switches": 17,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2699873,
+            "user_seconds": 0.001335,
+            "system_seconds": 0.0053419999999999995,
+            "minor_faults": 312,
+            "voluntary_context_switches": 12,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2638374,
+            "user_seconds": 0.002457,
+            "system_seconds": 0.004095,
+            "minor_faults": 309,
+            "voluntary_context_switches": 11,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2591798,
+            "user_seconds": 0.0012929999999999999,
+            "system_seconds": 0.005175,
+            "minor_faults": 306,
+            "voluntary_context_switches": 11,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2619011,
+            "user_seconds": 0.004334,
+            "system_seconds": 0.002167,
+            "minor_faults": 306,
+            "voluntary_context_switches": 14,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2686009,
+            "user_seconds": 0.0016589999999999999,
+            "system_seconds": 0.004978,
+            "minor_faults": 305,
+            "voluntary_context_switches": 13,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2763961,
+            "user_seconds": 0.0,
+            "system_seconds": 0.006575999999999999,
+            "minor_faults": 314,
+            "voluntary_context_switches": 13,
+            "involuntary_context_switches": 2,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2590655,
+            "user_seconds": 0.0,
+            "system_seconds": 0.006663,
+            "minor_faults": 311,
+            "voluntary_context_switches": 11,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          }
+        ],
+        "kujo-rg": [
+          {
+            "wall_ns": 2742445,
+            "user_seconds": 0.00134,
+            "system_seconds": 0.00536,
+            "minor_faults": 303,
+            "voluntary_context_switches": 11,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2753194,
+            "user_seconds": 0.0,
+            "system_seconds": 0.006813,
+            "minor_faults": 315,
+            "voluntary_context_switches": 15,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2622700,
+            "user_seconds": 0.003931,
+            "system_seconds": 0.00262,
+            "minor_faults": 310,
+            "voluntary_context_switches": 15,
+            "involuntary_context_switches": 2,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2776575,
+            "user_seconds": 0.001122,
+            "system_seconds": 0.005614,
+            "minor_faults": 303,
+            "voluntary_context_switches": 21,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2673947,
+            "user_seconds": 0.0008269999999999999,
+            "system_seconds": 0.00579,
+            "minor_faults": 304,
+            "voluntary_context_switches": 13,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2691260,
+            "user_seconds": 0.0,
+            "system_seconds": 0.006601,
+            "minor_faults": 305,
+            "voluntary_context_switches": 16,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2749205,
+            "user_seconds": 0.0,
+            "system_seconds": 0.006803,
+            "minor_faults": 303,
+            "voluntary_context_switches": 20,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2638288,
+            "user_seconds": 0.0016829999999999998,
+            "system_seconds": 0.005049,
+            "minor_faults": 301,
+            "voluntary_context_switches": 14,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2672002,
+            "user_seconds": 0.001106,
+            "system_seconds": 0.005532,
+            "minor_faults": 304,
+            "voluntary_context_switches": 13,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2628993,
+            "user_seconds": 0.001112,
+            "system_seconds": 0.005562999999999999,
+            "minor_faults": 315,
+            "voluntary_context_switches": 14,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2654433,
+            "user_seconds": 0.002562,
+            "system_seconds": 0.0038429999999999996,
+            "minor_faults": 304,
+            "voluntary_context_switches": 16,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          }
+        ],
+        "bgrep": [
+          {
+            "wall_ns": 2868621,
+            "user_seconds": 0.0013109999999999999,
+            "system_seconds": 0.005245,
+            "minor_faults": 275,
+            "voluntary_context_switches": 23,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2675335,
+            "user_seconds": 0.0007019999999999999,
+            "system_seconds": 0.005617,
+            "minor_faults": 278,
+            "voluntary_context_switches": 22,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2706522,
+            "user_seconds": 0.0,
+            "system_seconds": 0.006291,
+            "minor_faults": 276,
+            "voluntary_context_switches": 23,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2742682,
+            "user_seconds": 0.0007959999999999999,
+            "system_seconds": 0.005575999999999999,
+            "minor_faults": 275,
+            "voluntary_context_switches": 20,
+            "involuntary_context_switches": 3,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2699932,
+            "user_seconds": 0.0,
+            "system_seconds": 0.006412999999999999,
+            "minor_faults": 276,
+            "voluntary_context_switches": 21,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2687462,
+            "user_seconds": 0.001246,
+            "system_seconds": 0.004985,
+            "minor_faults": 277,
+            "voluntary_context_switches": 20,
+            "involuntary_context_switches": 2,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2667806,
+            "user_seconds": 0.0,
+            "system_seconds": 0.006272,
+            "minor_faults": 275,
+            "voluntary_context_switches": 19,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2688176,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0062959999999999995,
+            "minor_faults": 276,
+            "voluntary_context_switches": 22,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2701405,
+            "user_seconds": 0.001055,
+            "system_seconds": 0.005275,
+            "minor_faults": 277,
+            "voluntary_context_switches": 22,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2747151,
+            "user_seconds": 0.001253,
+            "system_seconds": 0.005013,
+            "minor_faults": 274,
+            "voluntary_context_switches": 22,
+            "involuntary_context_switches": 2,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2689426,
+            "user_seconds": 0.00105,
+            "system_seconds": 0.005254,
+            "minor_faults": 275,
+            "voluntary_context_switches": 20,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          }
+        ]
+      }
+    },
+    "tree-dense-four-threads": {
+      "record_sha256": "aaf75688224921852830b138be8eccaf6391c36115a407f2dbd1626aef0580a8",
+      "output_bytes": 14759152,
+      "samples": {
+        "prior-kujo-rg": [
+          {
+            "wall_ns": 59762273,
+            "user_seconds": 0.003029,
+            "system_seconds": 0.018175999999999998,
+            "minor_faults": 2210,
+            "voluntary_context_switches": 41,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 59193864,
+            "user_seconds": 0.005463,
+            "system_seconds": 0.016389,
+            "minor_faults": 2210,
+            "voluntary_context_switches": 44,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 61815581,
+            "user_seconds": 0.008317,
+            "system_seconds": 0.013516,
+            "minor_faults": 2211,
+            "voluntary_context_switches": 43,
+            "involuntary_context_switches": 9,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 59423629,
+            "user_seconds": 0.003336,
+            "system_seconds": 0.018904,
+            "minor_faults": 2210,
+            "voluntary_context_switches": 41,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 58741714,
+            "user_seconds": 0.006215,
+            "system_seconds": 0.015538999999999999,
+            "minor_faults": 2209,
+            "voluntary_context_switches": 40,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 58560857,
+            "user_seconds": 0.00563,
+            "system_seconds": 0.015953,
+            "minor_faults": 2210,
+            "voluntary_context_switches": 45,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 59082563,
+            "user_seconds": 0.003297,
+            "system_seconds": 0.017584,
+            "minor_faults": 2212,
+            "voluntary_context_switches": 35,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 60428531,
+            "user_seconds": 0.007174,
+            "system_seconds": 0.015373999999999999,
+            "minor_faults": 2212,
+            "voluntary_context_switches": 46,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 58081640,
+            "user_seconds": 0.00613,
+            "system_seconds": 0.015326999999999999,
+            "minor_faults": 2209,
+            "voluntary_context_switches": 45,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 60386038,
+            "user_seconds": 0.003617,
+            "system_seconds": 0.019291,
+            "minor_faults": 2209,
+            "voluntary_context_switches": 40,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 59049513,
+            "user_seconds": 0.004617,
+            "system_seconds": 0.017546,
+            "minor_faults": 2211,
+            "voluntary_context_switches": 41,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          }
+        ],
+        "kujo-rg": [
+          {
+            "wall_ns": 60651849,
+            "user_seconds": 0.0044199999999999995,
+            "system_seconds": 0.017682,
+            "minor_faults": 2209,
+            "voluntary_context_switches": 28,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 59688112,
+            "user_seconds": 0.003884,
+            "system_seconds": 0.01748,
+            "minor_faults": 2210,
+            "voluntary_context_switches": 40,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 60363648,
+            "user_seconds": 0.007803999999999999,
+            "system_seconds": 0.014633,
+            "minor_faults": 2211,
+            "voluntary_context_switches": 31,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 59953986,
+            "user_seconds": 0.007838,
+            "system_seconds": 0.014695999999999999,
+            "minor_faults": 2210,
+            "voluntary_context_switches": 30,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 60211520,
+            "user_seconds": 0.003898,
+            "system_seconds": 0.018518,
+            "minor_faults": 2210,
+            "voluntary_context_switches": 34,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 59419260,
+            "user_seconds": 0.0039759999999999995,
+            "system_seconds": 0.017894,
+            "minor_faults": 2210,
+            "voluntary_context_switches": 34,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 60618082,
+            "user_seconds": 0.006843999999999999,
+            "system_seconds": 0.015643999999999998,
+            "minor_faults": 2209,
+            "voluntary_context_switches": 36,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 58688749,
+            "user_seconds": 0.002013,
+            "system_seconds": 0.020132999999999998,
+            "minor_faults": 2212,
+            "voluntary_context_switches": 34,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 62172711,
+            "user_seconds": 0.002921,
+            "system_seconds": 0.0185,
+            "minor_faults": 2210,
+            "voluntary_context_switches": 32,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 59272925,
+            "user_seconds": 0.0037519999999999997,
+            "system_seconds": 0.017823,
+            "minor_faults": 2210,
+            "voluntary_context_switches": 39,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 59555779,
+            "user_seconds": 0.0030399999999999997,
+            "system_seconds": 0.019256,
+            "minor_faults": 2210,
+            "voluntary_context_switches": 36,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          }
+        ],
+        "bgrep": [
+          {
+            "wall_ns": 60574615,
+            "user_seconds": 0.00264,
+            "system_seconds": 0.011441,
+            "minor_faults": 420,
+            "voluntary_context_switches": 4,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 80817060,
+            "user_seconds": 0.003921,
+            "system_seconds": 0.010784,
+            "minor_faults": 423,
+            "voluntary_context_switches": 4,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 62565388,
+            "user_seconds": 0.003854,
+            "system_seconds": 0.010598,
+            "minor_faults": 422,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 60953007,
+            "user_seconds": 0.006434,
+            "system_seconds": 0.008577999999999999,
+            "minor_faults": 425,
+            "voluntary_context_switches": 4,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 58730390,
+            "user_seconds": 0.004723,
+            "system_seconds": 0.009446999999999999,
+            "minor_faults": 420,
+            "voluntary_context_switches": 5,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 60853605,
+            "user_seconds": 0.004863,
+            "system_seconds": 0.009726,
+            "minor_faults": 425,
+            "voluntary_context_switches": 4,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 61440949,
+            "user_seconds": 0.002862,
+            "system_seconds": 0.011448,
+            "minor_faults": 422,
+            "voluntary_context_switches": 4,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 61009242,
+            "user_seconds": 0.004932,
+            "system_seconds": 0.009864,
+            "minor_faults": 425,
+            "voluntary_context_switches": 4,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 60665886,
+            "user_seconds": 0.004922999999999999,
+            "system_seconds": 0.008862,
+            "minor_faults": 422,
+            "voluntary_context_switches": 4,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 61392598,
+            "user_seconds": 0.0030759999999999997,
+            "system_seconds": 0.011278,
+            "minor_faults": 421,
+            "voluntary_context_switches": 4,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 60746054,
+            "user_seconds": 0.004144,
+            "system_seconds": 0.010360999999999999,
+            "minor_faults": 422,
+            "voluntary_context_switches": 4,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          }
+        ]
+      }
+    },
+    "repo-fn-file-list": {
+      "record_sha256": "ca0965667bfe89baf51c3c2a91ebfe8764e4d2a843833ef0f6f05a8d395de153",
+      "output_bytes": 8893,
+      "samples": {
+        "prior-kujo-rg": [
+          {
+            "wall_ns": 2278627,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002869,
+            "minor_faults": 324,
+            "voluntary_context_switches": 18,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1959583,
+            "user_seconds": 0.0011849999999999999,
+            "system_seconds": 0.0017779999999999998,
+            "minor_faults": 324,
+            "voluntary_context_switches": 11,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2100000,
+            "user_seconds": 0.002809,
+            "system_seconds": 0.0,
+            "minor_faults": 323,
+            "voluntary_context_switches": 15,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2046817,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0029449999999999997,
+            "minor_faults": 326,
+            "voluntary_context_switches": 15,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2011550,
+            "user_seconds": 0.001433,
+            "system_seconds": 0.001433,
+            "minor_faults": 325,
+            "voluntary_context_switches": 15,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2149145,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002962,
+            "minor_faults": 323,
+            "voluntary_context_switches": 18,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2074809,
+            "user_seconds": 0.002933,
+            "system_seconds": 0.0,
+            "minor_faults": 330,
+            "voluntary_context_switches": 16,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2032303,
+            "user_seconds": 0.0,
+            "system_seconds": 0.003038,
+            "minor_faults": 327,
+            "voluntary_context_switches": 23,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1953832,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002934,
+            "minor_faults": 325,
+            "voluntary_context_switches": 16,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1995286,
+            "user_seconds": 0.0014479999999999999,
+            "system_seconds": 0.0014479999999999999,
+            "minor_faults": 323,
+            "voluntary_context_switches": 18,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1939276,
+            "user_seconds": 0.0,
+            "system_seconds": 0.00282,
+            "minor_faults": 322,
+            "voluntary_context_switches": 17,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          }
+        ],
+        "kujo-rg": [
+          {
+            "wall_ns": 1988095,
+            "user_seconds": 0.001785,
+            "system_seconds": 0.0011899999999999999,
+            "minor_faults": 323,
+            "voluntary_context_switches": 15,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1932639,
+            "user_seconds": 0.00142,
+            "system_seconds": 0.00142,
+            "minor_faults": 320,
+            "voluntary_context_switches": 17,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2000179,
+            "user_seconds": 0.001429,
+            "system_seconds": 0.001429,
+            "minor_faults": 322,
+            "voluntary_context_switches": 16,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2247897,
+            "user_seconds": 0.001441,
+            "system_seconds": 0.001441,
+            "minor_faults": 322,
+            "voluntary_context_switches": 18,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1998565,
+            "user_seconds": 0.0014429999999999998,
+            "system_seconds": 0.0014429999999999998,
+            "minor_faults": 323,
+            "voluntary_context_switches": 19,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2183992,
+            "user_seconds": 0.001176,
+            "system_seconds": 0.001764,
+            "minor_faults": 324,
+            "voluntary_context_switches": 20,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1983550,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0028669999999999998,
+            "minor_faults": 322,
+            "voluntary_context_switches": 16,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2314666,
+            "user_seconds": 0.00284,
+            "system_seconds": 0.0,
+            "minor_faults": 323,
+            "voluntary_context_switches": 17,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2011447,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0029219999999999997,
+            "minor_faults": 326,
+            "voluntary_context_switches": 16,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2310454,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002946,
+            "minor_faults": 324,
+            "voluntary_context_switches": 19,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2392151,
+            "user_seconds": 0.000741,
+            "system_seconds": 0.002224,
+            "minor_faults": 324,
+            "voluntary_context_switches": 21,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          }
+        ],
+        "bgrep": [
+          {
+            "wall_ns": 2028086,
+            "user_seconds": 0.000712,
+            "system_seconds": 0.002137,
+            "minor_faults": 330,
+            "voluntary_context_switches": 23,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2235474,
+            "user_seconds": 0.000667,
+            "system_seconds": 0.002003,
+            "minor_faults": 329,
+            "voluntary_context_switches": 15,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2008015,
+            "user_seconds": 0.00071,
+            "system_seconds": 0.0021319999999999998,
+            "minor_faults": 330,
+            "voluntary_context_switches": 19,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1939772,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002724,
+            "minor_faults": 331,
+            "voluntary_context_switches": 16,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2163285,
+            "user_seconds": 0.001426,
+            "system_seconds": 0.001426,
+            "minor_faults": 332,
+            "voluntary_context_switches": 27,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1936388,
+            "user_seconds": 0.000703,
+            "system_seconds": 0.0021089999999999998,
+            "minor_faults": 328,
+            "voluntary_context_switches": 22,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 1960115,
+            "user_seconds": 0.000681,
+            "system_seconds": 0.002044,
+            "minor_faults": 334,
+            "voluntary_context_switches": 21,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2428508,
+            "user_seconds": 0.00057,
+            "system_seconds": 0.0022819999999999997,
+            "minor_faults": 335,
+            "voluntary_context_switches": 20,
+            "involuntary_context_switches": 2,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2077596,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002842,
+            "minor_faults": 333,
+            "voluntary_context_switches": 23,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2217572,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002839,
+            "minor_faults": 326,
+            "voluntary_context_switches": 23,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2063779,
+            "user_seconds": 0.001361,
+            "system_seconds": 0.001361,
+            "minor_faults": 330,
+            "voluntary_context_switches": 18,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          }
+        ]
+      }
+    },
+    "kujo-source-tree": {
+      "record_sha256": "1a8558ddd2e2c08644ca6a791bc61ee3b3d6b139b625ee7e0b41e9dc0641cf3d",
+      "output_bytes": 200,
+      "samples": {
+        "prior-kujo-rg": [
+          {
+            "wall_ns": 3355031,
+            "user_seconds": 0.001096,
+            "system_seconds": 0.001096,
+            "minor_faults": 223,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2554933,
+            "user_seconds": 0.001469,
+            "system_seconds": 0.000734,
+            "minor_faults": 221,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2554906,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002182,
+            "minor_faults": 223,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2626269,
+            "user_seconds": 0.0,
+            "system_seconds": 0.00227,
+            "minor_faults": 223,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2434051,
+            "user_seconds": 0.001054,
+            "system_seconds": 0.001054,
+            "minor_faults": 221,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2934479,
+            "user_seconds": 0.0010659999999999999,
+            "system_seconds": 0.0010659999999999999,
+            "minor_faults": 221,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2552395,
+            "user_seconds": 0.0014789999999999998,
+            "system_seconds": 0.000739,
+            "minor_faults": 223,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2551945,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002071,
+            "minor_faults": 225,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2974475,
+            "user_seconds": 0.001039,
+            "system_seconds": 0.001039,
+            "minor_faults": 221,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2779811,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002209,
+            "minor_faults": 223,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2556253,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002043,
+            "minor_faults": 220,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          }
+        ],
+        "kujo-rg": [
+          {
+            "wall_ns": 3143217,
+            "user_seconds": 0.001165,
+            "system_seconds": 0.001165,
+            "minor_faults": 221,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2651130,
+            "user_seconds": 0.0011229999999999999,
+            "system_seconds": 0.0011229999999999999,
+            "minor_faults": 220,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2926209,
+            "user_seconds": 0.0,
+            "system_seconds": 0.00213,
+            "minor_faults": 220,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2536902,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002247,
+            "minor_faults": 221,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2432368,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002133,
+            "minor_faults": 222,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2650413,
+            "user_seconds": 0.00113,
+            "system_seconds": 0.00113,
+            "minor_faults": 221,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2781905,
+            "user_seconds": 0.00112,
+            "system_seconds": 0.00112,
+            "minor_faults": 221,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2598859,
+            "user_seconds": 0.000726,
+            "system_seconds": 0.0014529999999999999,
+            "minor_faults": 219,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2399068,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002117,
+            "minor_faults": 221,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2769949,
+            "user_seconds": 0.001095,
+            "system_seconds": 0.001095,
+            "minor_faults": 222,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3108292,
+            "user_seconds": 0.001032,
+            "system_seconds": 0.001032,
+            "minor_faults": 221,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          }
+        ],
+        "bgrep": [
+          {
+            "wall_ns": 2728479,
+            "user_seconds": 0.001113,
+            "system_seconds": 0.001113,
+            "minor_faults": 287,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2442236,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002162,
+            "minor_faults": 286,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2694079,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002179,
+            "minor_faults": 288,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2788692,
+            "user_seconds": 0.0015789999999999999,
+            "system_seconds": 0.000789,
+            "minor_faults": 291,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2522919,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0021839999999999997,
+            "minor_faults": 290,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 3160588,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002155,
+            "minor_faults": 287,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2566428,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002271,
+            "minor_faults": 290,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 4622471,
+            "user_seconds": 0.001155,
+            "system_seconds": 0.001155,
+            "minor_faults": 290,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2510607,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002162,
+            "minor_faults": 286,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2568452,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002211,
+            "minor_faults": 288,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2571926,
+            "user_seconds": 0.001078,
+            "system_seconds": 0.001078,
+            "minor_faults": 288,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          }
+        ]
+      }
+    },
+    "source-tree-file-list": {
+      "record_sha256": "6406d186505defaf89b8c23824b6f9b1add7b3cde40848b9ee38401a36adb5db",
+      "output_bytes": 190,
+      "samples": {
+        "prior-kujo-rg": [
+          {
+            "wall_ns": 2188407,
+            "user_seconds": 0.000928,
+            "system_seconds": 0.000928,
+            "minor_faults": 193,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2203267,
+            "user_seconds": 0.000923,
+            "system_seconds": 0.000923,
+            "minor_faults": 193,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2189674,
+            "user_seconds": 0.0018219999999999998,
+            "system_seconds": 0.0,
+            "minor_faults": 195,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2211678,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0018299999999999998,
+            "minor_faults": 194,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2230667,
+            "user_seconds": 0.0,
+            "system_seconds": 0.001851,
+            "minor_faults": 194,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2210665,
+            "user_seconds": 0.0,
+            "system_seconds": 0.001787,
+            "minor_faults": 191,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2339844,
+            "user_seconds": 0.0009509999999999999,
+            "system_seconds": 0.0009509999999999999,
+            "minor_faults": 194,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2323259,
+            "user_seconds": 0.0009689999999999999,
+            "system_seconds": 0.0009689999999999999,
+            "minor_faults": 194,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2215607,
+            "user_seconds": 0.000923,
+            "system_seconds": 0.000923,
+            "minor_faults": 191,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2200385,
+            "user_seconds": 0.000927,
+            "system_seconds": 0.000927,
+            "minor_faults": 195,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2251525,
+            "user_seconds": 0.0,
+            "system_seconds": 0.001833,
+            "minor_faults": 195,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          }
+        ],
+        "kujo-rg": [
+          {
+            "wall_ns": 2343686,
+            "user_seconds": 0.000966,
+            "system_seconds": 0.000966,
+            "minor_faults": 193,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2258364,
+            "user_seconds": 0.0018239999999999999,
+            "system_seconds": 0.0,
+            "minor_faults": 193,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2181597,
+            "user_seconds": 0.0,
+            "system_seconds": 0.001838,
+            "minor_faults": 195,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2576964,
+            "user_seconds": 0.001091,
+            "system_seconds": 0.001091,
+            "minor_faults": 194,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2290179,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0018729999999999999,
+            "minor_faults": 194,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2142916,
+            "user_seconds": 0.0,
+            "system_seconds": 0.001836,
+            "minor_faults": 193,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2193711,
+            "user_seconds": 0.0,
+            "system_seconds": 0.001808,
+            "minor_faults": 196,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2156074,
+            "user_seconds": 0.0,
+            "system_seconds": 0.001857,
+            "minor_faults": 191,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2263023,
+            "user_seconds": 0.000927,
+            "system_seconds": 0.000927,
+            "minor_faults": 194,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2484611,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0019019999999999998,
+            "minor_faults": 192,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2228303,
+            "user_seconds": 0.0009329999999999999,
+            "system_seconds": 0.0009329999999999999,
+            "minor_faults": 193,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          }
+        ],
+        "bgrep": [
+          {
+            "wall_ns": 2570200,
+            "user_seconds": 0.0,
+            "system_seconds": 0.002202,
+            "minor_faults": 223,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2241906,
+            "user_seconds": 0.000963,
+            "system_seconds": 0.000963,
+            "minor_faults": 223,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2217966,
+            "user_seconds": 0.0,
+            "system_seconds": 0.001841,
+            "minor_faults": 219,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2210964,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0018729999999999999,
+            "minor_faults": 220,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2356332,
+            "user_seconds": 0.000642,
+            "system_seconds": 0.001284,
+            "minor_faults": 220,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 1,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2252124,
+            "user_seconds": 0.0,
+            "system_seconds": 0.001857,
+            "minor_faults": 223,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2390899,
+            "user_seconds": 0.0019549999999999997,
+            "system_seconds": 0.0,
+            "minor_faults": 221,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2282426,
+            "user_seconds": 0.0,
+            "system_seconds": 0.001903,
+            "minor_faults": 219,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2394342,
+            "user_seconds": 0.001001,
+            "system_seconds": 0.001001,
+            "minor_faults": 221,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2246838,
+            "user_seconds": 0.0009519999999999999,
+            "system_seconds": 0.0009519999999999999,
+            "minor_faults": 221,
+            "voluntary_context_switches": 2,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          },
+          {
+            "wall_ns": 2207471,
+            "user_seconds": 0.0,
+            "system_seconds": 0.0018419999999999999,
+            "minor_faults": 219,
+            "voluntary_context_switches": 3,
+            "involuntary_context_switches": 0,
+            "exit_status": 0
+          }
+        ]
+      }
+    }
+  },
+  "loss_traces": {
+    "tree-one-thread": {
+      "prior-kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 24.51    0.001154           5       214         2 openat\n 23.02    0.001084           5       196           pread64\n 17.31    0.000815           3       212           close\n 16.25    0.000765           3       192           fstat\n  3.31    0.000156           6        23        16 statx\n  3.04    0.000143           5        26           getdents64\n  1.51    0.000071          11         6           mprotect\n  1.47    0.000069           5        13           mmap\n  1.42    0.000067           7         9           read\n  1.38    0.000065           3        18           newfstatat\n  1.32    0.000062          10         6           brk\n  0.83    0.000039           7         5           rt_sigaction\n  0.64    0.000030          30         1           write\n  0.57    0.000027          13         2           munmap\n  0.55    0.000026           8         3           sigaltstack\n  0.51    0.000024           8         3         3 readlink\n  0.36    0.000017          17         1           sched_getaffinity\n  0.34    0.000016           8         2           prlimit64\n  0.21    0.000010          10         1           set_robust_list\n  0.17    0.000008           8         1           poll\n  0.17    0.000008           8         1           lseek\n  0.17    0.000008           8         1         1 ioctl\n  0.17    0.000008           8         1           set_tid_address\n  0.17    0.000008           8         1           getrandom\n  0.17    0.000008           8         1           rseq\n  0.15    0.000007           3         2         1 arch_prctl\n  0.15    0.000007           7         1           gettid\n  0.13    0.000006           6         1           getcwd\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.004708           4       945        24 total\n",
+      "kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 21.40    0.000674           3       214         2 openat\n 16.42    0.000517           2       196           pread64\n 15.05    0.000474           2       212           close\n 13.34    0.000420           2       192           fstat\n  5.78    0.000182         182         1           execve\n  4.83    0.000152          11        13           mmap\n  4.57    0.000144           6        23        16 statx\n  2.89    0.000091           3        26           getdents64\n  2.48    0.000078          13         6           mprotect\n  2.13    0.000067           7         9           read\n  2.06    0.000065           3        18           newfstatat\n  1.59    0.000050           8         6           brk\n  1.27    0.000040          40         1           write\n  0.89    0.000028          14         2           munmap\n  0.86    0.000027           5         5           rt_sigaction\n  0.73    0.000023           7         3         3 readlink\n  0.48    0.000015           5         3           sigaltstack\n  0.44    0.000014           7         2         1 arch_prctl\n  0.41    0.000013           6         2           prlimit64\n  0.32    0.000010          10         1           getrandom\n  0.29    0.000009           9         1           poll\n  0.25    0.000008           8         1         1 access\n  0.25    0.000008           8         1           rseq\n  0.22    0.000007           7         1           getcwd\n  0.22    0.000007           7         1           sched_getaffinity\n  0.22    0.000007           7         1           set_tid_address\n  0.22    0.000007           7         1           set_robust_list\n  0.19    0.000006           6         1         1 ioctl\n  0.10    0.000003           3         1           lseek\n  0.10    0.000003           3         1           gettid\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.003149           3       945        24 total\n",
+      "bgrep": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 34.76    0.000486           2       228         7 openat\n 30.40    0.000425           2       198           read\n 26.75    0.000374           1       221           close\n  3.72    0.000052           2        26           getdents64\n  2.15    0.000030          30         1           write\n  1.43    0.000020          10         2           madvise\n  0.79    0.000011           3         3           munmap\n  0.00    0.000000           0        15           mmap\n  0.00    0.000000           0         5           mprotect\n  0.00    0.000000           0         4           brk\n  0.00    0.000000           0         7           rt_sigaction\n  0.00    0.000000           0         2         2 ioctl\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           uname\n  0.00    0.000000           0         2           getcwd\n  0.00    0.000000           0         3         3 readlink\n  0.00    0.000000           0         1           sigaltstack\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         9         2 newfstatat\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.001398           1       743        16 total\n"
+    },
+    "tree-sparse-one-thread": {
+      "prior-kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 36.83    0.014899           5      2532           pread64\n 22.00    0.008902           6      1349           openat\n 18.01    0.007285           5      1349           close\n 17.05    0.006897           5      1280           fstat\n  2.81    0.001138           8       130           getdents64\n  1.06    0.000428           6        69           newfstatat\n  0.50    0.000203          15        13           mmap\n  0.37    0.000149         149         1           execve\n  0.21    0.000086          14         6           mprotect\n  0.19    0.000075          15         5           read\n  0.17    0.000067          13         5           statx\n  0.12    0.000047          11         4           brk\n  0.12    0.000047           9         5           rt_sigaction\n  0.08    0.000034          34         1           write\n  0.07    0.000027          13         2           munmap\n  0.05    0.000019           6         3           sigaltstack\n  0.04    0.000018           9         2         1 arch_prctl\n  0.04    0.000017           8         2           prlimit64\n  0.04    0.000017          17         1           getrandom\n  0.03    0.000014          14         1           sched_getaffinity\n  0.03    0.000013          13         1         1 access\n  0.03    0.000013          13         1           getcwd\n  0.03    0.000013          13         1           rseq\n  0.03    0.000012          12         1           set_tid_address\n  0.03    0.000012          12         1           set_robust_list\n  0.03    0.000011          11         1           poll\n  0.02    0.000008           8         1         1 ioctl\n  0.01    0.000004           4         1           gettid\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.040455           5      6768         3 total\n",
+      "kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 34.94    0.008988           3      2532           pread64\n 24.79    0.006376           4      1349           openat\n 18.11    0.004657           3      1280           fstat\n 17.91    0.004608           3      1349           close\n  2.92    0.000750           5       130           getdents64\n  0.92    0.000237           3        69           newfstatat\n  0.18    0.000046          46         1           write\n  0.10    0.000025           5         5           statx\n  0.07    0.000019           9         2           munmap\n  0.02    0.000006           1         4           brk\n  0.02    0.000006           6         1           getcwd\n  0.02    0.000004           1         3           sigaltstack\n  0.00    0.000000           0         5           read\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0        13           mmap\n  0.00    0.000000           0         6           mprotect\n  0.00    0.000000           0         5           rt_sigaction\n  0.00    0.000000           0         1         1 ioctl\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           gettid\n  0.00    0.000000           0         1           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.025722           3      6768         3 total\n",
+      "bgrep": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 42.34    0.011272           4      2530           read\n 29.70    0.007908           5      1411           openat\n 24.02    0.006396           4      1411           close\n  3.40    0.000904           6       130           getdents64\n  0.12    0.000033          33         1           write\n  0.10    0.000027          13         2           madvise\n  0.07    0.000018           6         3           munmap\n  0.06    0.000015           7         2           getcwd\n  0.06    0.000015           3         5           newfstatat\n  0.04    0.000011           5         2         2 ioctl\n  0.03    0.000007           7         1           sched_getaffinity\n  0.02    0.000006           1         4           brk\n  0.02    0.000006           6         1           uname\n  0.02    0.000005           2         2           prlimit64\n  0.00    0.000000           0        15           mmap\n  0.00    0.000000           0         5           mprotect\n  0.00    0.000000           0         7           rt_sigaction\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           sigaltstack\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.026623           4      5545         4 total\n"
+    },
+    "tree-sparse-four-threads": {
+      "prior-kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 36.65    0.049082          19      2532           pread64\n 21.31    0.028533          21      1349           openat\n 19.66    0.026333          19      1349           close\n 18.42    0.024674          19      1280           fstat\n  2.07    0.002778          21       130           getdents64\n  0.85    0.001144          16        69           newfstatat\n  0.57    0.000761          63        12         3 futex\n  0.17    0.000229          22        10           munmap\n  0.14    0.000187          62         3           madvise\n  0.05    0.000068           5        12           sigaltstack\n  0.05    0.000063           3        18           mprotect\n  0.03    0.000036           2        13           rt_sigprocmask\n  0.02    0.000032          32         1           write\n  0.00    0.000000           0         5           read\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0        22           mmap\n  0.00    0.000000           0         4           brk\n  0.00    0.000000           0         6           rt_sigaction\n  0.00    0.000000           0         1         1 ioctl\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           getcwd\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         4           gettid\n  0.00    0.000000           0         4           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         4           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         4           statx\n  0.00    0.000000           0         4           rseq\n  0.00    0.000000           0         3           clone3\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.133920          19      6849         6 total\n",
+      "kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 36.15    0.049195          19      2532           pread64\n 20.98    0.028550          21      1349           openat\n 19.51    0.026554          19      1349           close\n 18.35    0.024971          19      1280           fstat\n  2.15    0.002932          22       130           getdents64\n  0.90    0.001228          17        69           newfstatat\n  0.70    0.000949          45        21         4 futex\n  0.20    0.000266          14        18           mprotect\n  0.18    0.000246          20        12           sigaltstack\n  0.14    0.000190           8        22           mmap\n  0.13    0.000177          13        13           rt_sigprocmask\n  0.13    0.000175          21         8           munmap\n  0.12    0.000157          52         3           clone3\n  0.08    0.000103          34         3           madvise\n  0.06    0.000076          19         4           gettid\n  0.05    0.000065          16         4           sched_getaffinity\n  0.04    0.000058          14         4           set_robust_list\n  0.03    0.000040          10         4           rseq\n  0.02    0.000030           5         6           rt_sigaction\n  0.02    0.000028          28         1           write\n  0.02    0.000026           5         5           read\n  0.02    0.000023           5         4           brk\n  0.01    0.000018           4         4           statx\n  0.00    0.000005           5         1         1 ioctl\n  0.00    0.000005           2         2           prlimit64\n  0.00    0.000004           4         1           getcwd\n  0.00    0.000003           3         1           getrandom\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           set_tid_address\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.136074          19      6856         7 total\n",
+      "bgrep": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 43.24    0.036984          14      2530           read\n 25.42    0.021743          16      1348           openat\n 23.24    0.019874          14      1348           close\n  3.61    0.003089         118        26         3 futex\n  2.75    0.002348          18       130           getdents64\n  0.43    0.000370          12        29           mmap\n  0.24    0.000202          16        12           munmap\n  0.19    0.000159          53         3           clone3\n  0.18    0.000151          13        11           mprotect\n  0.13    0.000114          11        10           rt_sigprocmask\n  0.10    0.000084          21         4           write\n  0.09    0.000076          19         4           uname\n  0.08    0.000068          17         4           set_robust_list\n  0.07    0.000056          14         4           rseq\n  0.06    0.000049          12         4           sigaltstack\n  0.05    0.000040           5         8           rt_sigaction\n  0.04    0.000033           6         5           brk\n  0.03    0.000023           4         5           newfstatat\n  0.02    0.000014           3         4           pread64\n  0.01    0.000010           5         2         2 ioctl\n  0.01    0.000010           5         2           prlimit64\n  0.01    0.000006           6         1           getcwd\n  0.01    0.000006           6         1           sched_getaffinity\n  0.01    0.000005           5         1         1 access\n  0.01    0.000005           5         1           getpid\n  0.01    0.000005           2         2         1 arch_prctl\n  0.01    0.000005           5         1           getrandom\n  0.00    0.000004           4         1           set_tid_address\n  0.00    0.000000           0         2           madvise\n  0.00    0.000000           0         1           execve\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.085533          15      5504         7 total\n"
+    },
+    "tree-sparse-line-count": {
+      "prior-kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 36.18    0.043729          17      2564           pread64\n 20.83    0.025174          18      1349           openat\n 19.08    0.023065          17      1349           close\n 18.05    0.021814          17      1280           fstat\n  2.25    0.002718          20       130           getdents64\n  1.23    0.001490          30        49        12 futex\n  1.01    0.001215          17        69           newfstatat\n  0.27    0.000323          14        22           mmap\n  0.25    0.000306          17        18           mprotect\n  0.12    0.000149         149         1           execve\n  0.11    0.000134          11        12           sigaltstack\n  0.11    0.000129          43         3           clone3\n  0.09    0.000114          28         4           gettid\n  0.08    0.000098           7        13           rt_sigprocmask\n  0.06    0.000073          18         4           sched_getaffinity\n  0.05    0.000061           7         8           munmap\n  0.04    0.000054          13         4           rseq\n  0.04    0.000045          11         4           brk\n  0.03    0.000041           8         5           read\n  0.03    0.000039           9         4           set_robust_list\n  0.02    0.000025           4         6           rt_sigaction\n  0.01    0.000017           4         4           statx\n  0.01    0.000011           5         2           prlimit64\n  0.01    0.000010           5         2         1 arch_prctl\n  0.01    0.000007           7         1           poll\n  0.01    0.000007           7         1         1 access\n  0.00    0.000006           6         1           getrandom\n  0.00    0.000005           5         1           set_tid_address\n  0.00    0.000004           4         1         1 ioctl\n  0.00    0.000004           4         1           getcwd\n  0.00    0.000000           0         1           write\n  0.00    0.000000           0         3           madvise\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.120867          17      6916        15 total\n",
+      "kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 37.11    0.049837          19      2564           pread64\n 21.57    0.028968          21      1349           openat\n 19.67    0.026410          19      1349           close\n 18.67    0.025065          19      1280           fstat\n  2.06    0.002772          21       130           getdents64\n  0.87    0.001165          16        69           newfstatat\n  0.05    0.000065           3        18           mprotect\n  0.00    0.000000           0         5           read\n  0.00    0.000000           0         1           write\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0        22           mmap\n  0.00    0.000000           0        10           munmap\n  0.00    0.000000           0         4           brk\n  0.00    0.000000           0         6           rt_sigaction\n  0.00    0.000000           0        13           rt_sigprocmask\n  0.00    0.000000           0         1         1 ioctl\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         3           madvise\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           getcwd\n  0.00    0.000000           0        12           sigaltstack\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         4           gettid\n  0.00    0.000000           0        15         2 futex\n  0.00    0.000000           0         4           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         4           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         4           statx\n  0.00    0.000000           0         4           rseq\n  0.00    0.000000           0         3           clone3\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.134282          19      6884         5 total\n",
+      "bgrep": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 25.76    0.027081          20      1348           openat\n 23.26    0.024447          19      1285           newfstatat\n 23.20    0.024389          18      1348           close\n 23.05    0.024226          18      1282           read\n  2.69    0.002830          21       130           getdents64\n  1.96    0.002058          93        22         1 futex\n  0.09    0.000091          22         4           write\n  0.00    0.000000           0        29           mmap\n  0.00    0.000000           0        11           mprotect\n  0.00    0.000000           0        12           munmap\n  0.00    0.000000           0         5           brk\n  0.00    0.000000           0         8           rt_sigaction\n  0.00    0.000000           0        10           rt_sigprocmask\n  0.00    0.000000           0         2         2 ioctl\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         2           madvise\n  0.00    0.000000           0         1           getpid\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         4           uname\n  0.00    0.000000           0         1           getcwd\n  0.00    0.000000           0         4           sigaltstack\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         4           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         4           rseq\n  0.00    0.000000           0         3           clone3\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.105122          19      5532         5 total\n"
+    },
+    "tree-dense-four-threads": {
+      "prior-kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 46.56    0.020963         476        44         2 futex\n 25.77    0.011601        1450         8           write\n 16.18    0.007285          58       124           pread64\n  5.21    0.002346         180        13           munmap\n  3.03    0.001362          85        16           mremap\n  0.92    0.000416          19        21           mprotect\n  0.58    0.000262           9        27           mmap\n  0.51    0.000229          38         6           madvise\n  0.42    0.000187          12        15           close\n  0.34    0.000153           9        17         2 openat\n  0.26    0.000117          14         8           read\n  0.09    0.000042           3        13           rt_sigprocmask\n  0.08    0.000036           4         9           fstat\n  0.04    0.000020           1        12           sigaltstack\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0         1           lseek\n  0.00    0.000000           0         4           brk\n  0.00    0.000000           0         6           rt_sigaction\n  0.00    0.000000           0         1         1 ioctl\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           getcwd\n  0.00    0.000000           0         3         3 readlink\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         4           gettid\n  0.00    0.000000           0         4           sched_getaffinity\n  0.00    0.000000           0         2           getdents64\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         5           newfstatat\n  0.00    0.000000           0         4           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0        21        16 statx\n  0.00    0.000000           0         4           rseq\n  0.00    0.000000           0         3           clone3\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.045019         111       405        26 total\n",
+      "kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 49.08    0.017958         619        29         1 futex\n 23.24    0.008503        1062         8           write\n 19.65    0.007188          57       124           pread64\n  4.50    0.001648         126        13           munmap\n  2.38    0.000870          54        16           mremap\n  0.36    0.000130           7        17         2 openat\n  0.28    0.000103          17         6           madvise\n  0.19    0.000071           5        12           sigaltstack\n  0.14    0.000052           4        13           rt_sigprocmask\n  0.12    0.000043           2        15           close\n  0.06    0.000021           2         9           fstat\n  0.00    0.000000           0         8           read\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0         1           lseek\n  0.00    0.000000           0        27           mmap\n  0.00    0.000000           0        22           mprotect\n  0.00    0.000000           0         6           brk\n  0.00    0.000000           0         6           rt_sigaction\n  0.00    0.000000           0         1         1 ioctl\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           getcwd\n  0.00    0.000000           0         3         3 readlink\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         4           gettid\n  0.00    0.000000           0         4           sched_getaffinity\n  0.00    0.000000           0         2           getdents64\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         5           newfstatat\n  0.00    0.000000           0         4           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0        21        16 statx\n  0.00    0.000000           0         4           rseq\n  0.00    0.000000           0         3           clone3\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.036587          93       393        25 total\n",
+      "bgrep": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 71.82    0.003885         117        33           write\n 21.48    0.001162          23        50           read\n  1.83    0.000099           5        19         7 openat\n  1.16    0.000063           4        15         2 newfstatat\n  0.74    0.000040           3        12           close\n  0.46    0.000025           3         7           brk\n  0.46    0.000025          12         2           getdents64\n  0.31    0.000017           5         3           munmap\n  0.31    0.000017           8         2           madvise\n  0.31    0.000017           5         3         3 readlink\n  0.24    0.000013           0        15           mmap\n  0.22    0.000012           6         2         2 ioctl\n  0.22    0.000012           6         2           getcwd\n  0.11    0.000006           6         1           uname\n  0.11    0.000006           6         1           sched_getaffinity\n  0.11    0.000006           6         1           getrandom\n  0.07    0.000004           2         2           prlimit64\n  0.00    0.000000           0         5           mprotect\n  0.00    0.000000           0         7           rt_sigaction\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           sigaltstack\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.005409          27       194        16 total\n"
+    },
+    "repo-fn-file-list": {
+      "prior-kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 21.99    0.003853          22       169           pread64\n 20.27    0.003552          18       187         3 openat\n 17.04    0.002986          16       184           close\n 16.75    0.002934          18       160           fstat\n 12.60    0.002207         105        21         3 futex\n  2.89    0.000506          18        28           getdents64\n  1.42    0.000249          13        18           newfstatat\n  1.09    0.000191          10        18           mprotect\n  0.77    0.000135           6        22           mmap\n  0.76    0.000133           3        40        28 statx\n  0.71    0.000124          15         8           munmap\n  0.55    0.000096           8        12           sigaltstack\n  0.53    0.000093           7        13           rt_sigprocmask\n  0.45    0.000078          26         3           clone3\n  0.30    0.000053           8         6         6 readlink\n  0.26    0.000046           2        17           read\n  0.22    0.000038           9         4           rseq\n  0.21    0.000036           6         6           brk\n  0.21    0.000036          12         3           madvise\n  0.20    0.000035           7         5           sched_getaffinity\n  0.18    0.000031           7         4           gettid\n  0.13    0.000023           5         4           set_robust_list\n  0.13    0.000022          22         1           write\n  0.10    0.000017           2         6           rt_sigaction\n  0.06    0.000010           2         4           lseek\n  0.05    0.000008           4         2           prlimit64\n  0.03    0.000006           6         1           poll\n  0.03    0.000006           6         1           getrandom\n  0.03    0.000005           2         2         1 arch_prctl\n  0.03    0.000005           5         1           set_tid_address\n  0.02    0.000003           3         1         1 ioctl\n  0.02    0.000003           3         1           getcwd\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.017520          18       954        43 total\n",
+      "kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 19.24    0.003750          20       187         3 openat\n 18.60    0.003626          21       169           pread64\n 16.65    0.003246          17       184           close\n 15.35    0.002992          18       160           fstat\n 13.74    0.002678         127        21         3 futex\n  3.28    0.000639          22        28           getdents64\n  1.75    0.000342          19        18           mprotect\n  1.65    0.000322          17        18           newfstatat\n  1.49    0.000291          13        22           mmap\n  1.39    0.000270           6        40        28 statx\n  0.91    0.000177         177         1           execve\n  0.80    0.000156          52         3           clone3\n  0.79    0.000154          11        13           rt_sigprocmask\n  0.70    0.000136          13        10           munmap\n  0.59    0.000115           6        17           read\n  0.58    0.000114           9        12           sigaltstack\n  0.48    0.000094          15         6         6 readlink\n  0.40    0.000078          15         5           sched_getaffinity\n  0.31    0.000061          15         4           rseq\n  0.29    0.000057          14         4           set_robust_list\n  0.29    0.000056           9         6           brk\n  0.15    0.000030           5         6           rt_sigaction\n  0.15    0.000030           7         4           gettid\n  0.11    0.000021           5         4           lseek\n  0.06    0.000011           5         2         1 arch_prctl\n  0.05    0.000010           5         2           prlimit64\n  0.03    0.000006           6         1           poll\n  0.03    0.000006           6         1         1 ioctl\n  0.03    0.000006           6         1         1 access\n  0.03    0.000006           6         1           getcwd\n  0.03    0.000006           6         1           set_tid_address\n  0.03    0.000006           6         1           getrandom\n  0.00    0.000000           0         1           write\n  0.00    0.000000           0         3           madvise\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.019492          20       956        43 total\n",
+      "bgrep": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 26.79    0.004379          25       172           read\n 24.34    0.003979          20       193        13 openat\n 22.45    0.003669          20       180           close\n 13.92    0.002275          98        23         2 futex\n  4.37    0.000714          25        28           getdents64\n  1.84    0.000301          10        28           mmap\n  1.32    0.000215          23         9           munmap\n  0.85    0.000139          15         9           write\n  0.76    0.000125          11        11           mprotect\n  0.72    0.000117          11        10           rt_sigprocmask\n  0.61    0.000099          33         3           clone3\n  0.31    0.000050           8         6           brk\n  0.28    0.000045          11         4           rseq\n  0.26    0.000042          10         4           sigaltstack\n  0.23    0.000038           4         8           rt_sigaction\n  0.23    0.000038           9         4           set_robust_list\n  0.23    0.000037           9         4           uname\n  0.13    0.000021           5         4           pread64\n  0.11    0.000018           2         8           newfstatat\n  0.10    0.000016           2         6         6 readlink\n  0.04    0.000006           3         2           getcwd\n  0.03    0.000005           2         2         1 arch_prctl\n  0.03    0.000005           5         1           set_tid_address\n  0.03    0.000005           2         2           prlimit64\n  0.03    0.000005           5         1           getrandom\n  0.02    0.000003           3         1           getpid\n  0.00    0.000000           0         2         2 ioctl\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         2           madvise\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           sched_getaffinity\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.016346          22       730        25 total\n"
+    },
+    "kujo-source-tree": {
+      "prior-kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 40.15    0.003433           8       383           pread64\n 18.46    0.001578           8       182         2 openat\n 15.16    0.001296           7       180           close\n 13.36    0.001142           7       159           fstat\n  3.54    0.000303           7        38        28 statx\n  3.13    0.000268           9        28           getdents64\n  1.26    0.000108           6        18           newfstatat\n  1.01    0.000086           7        11           read\n  0.65    0.000056           9         6           brk\n  0.61    0.000052           8         6         6 readlink\n  0.44    0.000038          38         1           write\n  0.43    0.000037           7         5           rt_sigaction\n  0.41    0.000035          17         2           munmap\n  0.28    0.000024           8         3           sigaltstack\n  0.18    0.000015           7         2           prlimit64\n  0.13    0.000011           0        13           mmap\n  0.13    0.000011           1         6           mprotect\n  0.11    0.000009           9         1           poll\n  0.11    0.000009           9         1         1 ioctl\n  0.09    0.000008           8         1           lseek\n  0.09    0.000008           8         1           getcwd\n  0.09    0.000008           8         1           sched_getaffinity\n  0.09    0.000008           8         1           getrandom\n  0.08    0.000007           7         1           gettid\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.008550           8      1057        39 total\n",
+      "kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 40.93    0.003165           8       383           pread64\n 18.88    0.001460           8       182         2 openat\n 14.17    0.001096           6       180           close\n 12.82    0.000991           6       159           fstat\n  4.40    0.000340           8        38        28 statx\n  2.99    0.000231           8        28           getdents64\n  1.22    0.000094           8        11           read\n  1.16    0.000090           5        18           newfstatat\n  0.59    0.000046           7         6         6 readlink\n  0.49    0.000038          38         1           write\n  0.40    0.000031           6         5           rt_sigaction\n  0.38    0.000029           4         6           brk\n  0.26    0.000020          10         2           munmap\n  0.25    0.000019           6         3           sigaltstack\n  0.21    0.000016           8         2           prlimit64\n  0.16    0.000012           0        13           mmap\n  0.16    0.000012           2         6           mprotect\n  0.12    0.000009           9         1           gettid\n  0.12    0.000009           9         1           sched_getaffinity\n  0.10    0.000008           8         1           lseek\n  0.10    0.000008           8         1         1 ioctl\n  0.10    0.000008           8         1           getcwd\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.007732           7      1057        39 total\n",
+      "bgrep": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 32.89    0.002698          13       201           read\n 23.68    0.001943           9       204        13 openat\n 19.75    0.001620           8       191           close\n 17.33    0.001422           8       167           newfstatat\n  3.64    0.000299          10        28           getdents64\n  0.60    0.000049           8         6         6 readlink\n  0.46    0.000038          38         1           write\n  0.44    0.000036          18         2           madvise\n  0.27    0.000022           7         3           munmap\n  0.23    0.000019           9         2           getcwd\n  0.21    0.000017           3         5           brk\n  0.21    0.000017           8         2         2 ioctl\n  0.12    0.000010          10         1           sched_getaffinity\n  0.10    0.000008           8         1           uname\n  0.07    0.000006           3         2           prlimit64\n  0.00    0.000000           0        15           mmap\n  0.00    0.000000           0         5           mprotect\n  0.00    0.000000           0         7           rt_sigaction\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           sigaltstack\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.008204           9       856        23 total\n"
+    },
+    "source-tree-file-list": {
+      "prior-kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 42.92    0.002894           7       368           pread64\n 19.43    0.001310           7       177           openat\n 15.94    0.001075           6       177           close\n 14.24    0.000960           6       159           fstat\n  3.54    0.000239           8        28           getdents64\n  1.14    0.000077           4        18           newfstatat\n  0.56    0.000038          38         1           write\n  0.53    0.000036           7         5           statx\n  0.36    0.000024          12         2           munmap\n  0.28    0.000019           3         5           rt_sigaction\n  0.25    0.000017           5         3           sigaltstack\n  0.13    0.000009           1         6           mprotect\n  0.12    0.000008           1         5           read\n  0.12    0.000008           0        13           mmap\n  0.09    0.000006           1         4           brk\n  0.09    0.000006           6         1         1 ioctl\n  0.09    0.000006           6         1           getcwd\n  0.09    0.000006           6         1           sched_getaffinity\n  0.07    0.000005           5         1           gettid\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.006743           6       986         3 total\n",
+      "kujo-rg": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 44.10    0.002772           7       368           pread64\n 18.57    0.001167           6       177           openat\n 15.56    0.000978           5       177           close\n 13.86    0.000871           5       159           fstat\n  3.58    0.000225           8        28           getdents64\n  1.32    0.000083           4        18           newfstatat\n  0.70    0.000044           8         5           statx\n  0.62    0.000039          39         1           write\n  0.38    0.000024          12         2           munmap\n  0.32    0.000020           4         5           rt_sigaction\n  0.27    0.000017           5         3           sigaltstack\n  0.14    0.000009           1         6           mprotect\n  0.13    0.000008           0        13           mmap\n  0.11    0.000007           1         4           brk\n  0.10    0.000006           6         1           getcwd\n  0.10    0.000006           6         1           sched_getaffinity\n  0.08    0.000005           5         1         1 ioctl\n  0.08    0.000005           5         1           gettid\n  0.00    0.000000           0         5           read\n  0.00    0.000000           0         1           poll\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.006286           6       986         3 total\n",
+      "bgrep": "% time     seconds  usecs/call     calls    errors syscall\n------ ----------- ----------- --------- --------- ------------------\n 51.99    0.002153           5       366           read\n 24.75    0.001025           5       189           openat\n 17.94    0.000743           3       189           close\n  3.21    0.000133           4        28           getdents64\n  0.82    0.000034          34         1           write\n  0.80    0.000033          16         2           madvise\n  0.48    0.000020           6         3           munmap\n  0.00    0.000000           0        15           mmap\n  0.00    0.000000           0         5           mprotect\n  0.00    0.000000           0         4           brk\n  0.00    0.000000           0         7           rt_sigaction\n  0.00    0.000000           0         2         2 ioctl\n  0.00    0.000000           0         4           pread64\n  0.00    0.000000           0         1         1 access\n  0.00    0.000000           0         1           execve\n  0.00    0.000000           0         1           uname\n  0.00    0.000000           0         2           getcwd\n  0.00    0.000000           0         1           sigaltstack\n  0.00    0.000000           0         2         1 arch_prctl\n  0.00    0.000000           0         1           sched_getaffinity\n  0.00    0.000000           0         1           set_tid_address\n  0.00    0.000000           0         5           newfstatat\n  0.00    0.000000           0         1           set_robust_list\n  0.00    0.000000           0         2           prlimit64\n  0.00    0.000000           0         1           getrandom\n  0.00    0.000000           0         1           rseq\n------ ----------- ----------- --------- --------- ------------------\n100.00    0.004141           4       835         4 total\n"
+    }
+  },
+  "dense_sinks": {
+    "output_bytes": 14759152,
+    "record_sha256": "aaf75688224921852830b138be8eccaf6391c36115a407f2dbd1626aef0580a8",
+    "regular": {
+      "prior-kujo-rg": [
+        {
+          "wall_ns": 59110216,
+          "user_seconds": 0.0041789999999999996,
+          "system_seconds": 0.017764,
+          "minor_faults": 2209,
+          "voluntary_context_switches": 38,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 60280145,
+          "user_seconds": 0.007679,
+          "system_seconds": 0.014398999999999999,
+          "minor_faults": 2210,
+          "voluntary_context_switches": 38,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 59756785,
+          "user_seconds": 0.004339,
+          "system_seconds": 0.017359,
+          "minor_faults": 2212,
+          "voluntary_context_switches": 35,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 60456676,
+          "user_seconds": 0.001973,
+          "system_seconds": 0.019739,
+          "minor_faults": 2214,
+          "voluntary_context_switches": 34,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 62053748,
+          "user_seconds": 0.004769,
+          "system_seconds": 0.017171,
+          "minor_faults": 2210,
+          "voluntary_context_switches": 37,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 59634373,
+          "user_seconds": 0.0019169999999999999,
+          "system_seconds": 0.020132999999999998,
+          "minor_faults": 2212,
+          "voluntary_context_switches": 43,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 58902593,
+          "user_seconds": 0.003189,
+          "system_seconds": 0.019136,
+          "minor_faults": 2211,
+          "voluntary_context_switches": 40,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 58982574,
+          "user_seconds": 0.005965,
+          "system_seconds": 0.015907,
+          "minor_faults": 2210,
+          "voluntary_context_switches": 39,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 57531590,
+          "user_seconds": 0.006669,
+          "system_seconds": 0.015243,
+          "minor_faults": 2210,
+          "voluntary_context_switches": 41,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 85464148,
+          "user_seconds": 0.004157,
+          "system_seconds": 0.017669999999999998,
+          "minor_faults": 2209,
+          "voluntary_context_switches": 43,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 59316601,
+          "user_seconds": 0.005763,
+          "system_seconds": 0.016329,
+          "minor_faults": 2210,
+          "voluntary_context_switches": 36,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        }
+      ],
+      "kujo-rg": [
+        {
+          "wall_ns": 60110507,
+          "user_seconds": 0.006983,
+          "system_seconds": 0.014964,
+          "minor_faults": 2210,
+          "voluntary_context_switches": 36,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 59744648,
+          "user_seconds": 0.006633999999999999,
+          "system_seconds": 0.015481,
+          "minor_faults": 2210,
+          "voluntary_context_switches": 33,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 59871287,
+          "user_seconds": 0.00438,
+          "system_seconds": 0.017522,
+          "minor_faults": 2209,
+          "voluntary_context_switches": 29,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 60494789,
+          "user_seconds": 0.004846,
+          "system_seconds": 0.017445,
+          "minor_faults": 2209,
+          "voluntary_context_switches": 36,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 59298023,
+          "user_seconds": 0.0048969999999999994,
+          "system_seconds": 0.017632,
+          "minor_faults": 2212,
+          "voluntary_context_switches": 41,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 59533572,
+          "user_seconds": 0.004029,
+          "system_seconds": 0.017124,
+          "minor_faults": 2211,
+          "voluntary_context_switches": 36,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 60003903,
+          "user_seconds": 0.004481,
+          "system_seconds": 0.017925,
+          "minor_faults": 2210,
+          "voluntary_context_switches": 39,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 61179741,
+          "user_seconds": 0.003062,
+          "system_seconds": 0.020418,
+          "minor_faults": 2212,
+          "voluntary_context_switches": 38,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 60726379,
+          "user_seconds": 0.003882,
+          "system_seconds": 0.018439999999999998,
+          "minor_faults": 2213,
+          "voluntary_context_switches": 35,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 60978936,
+          "user_seconds": 0.0042239999999999995,
+          "system_seconds": 0.017953,
+          "minor_faults": 2214,
+          "voluntary_context_switches": 34,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 59354819,
+          "user_seconds": 0.008236,
+          "system_seconds": 0.013384,
+          "minor_faults": 2210,
+          "voluntary_context_switches": 30,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        }
+      ],
+      "bgrep": [
+        {
+          "wall_ns": 60471708,
+          "user_seconds": 0.005272,
+          "system_seconds": 0.008786,
+          "minor_faults": 421,
+          "voluntary_context_switches": 4,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 61685816,
+          "user_seconds": 0.003797,
+          "system_seconds": 0.010443,
+          "minor_faults": 422,
+          "voluntary_context_switches": 4,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 60053918,
+          "user_seconds": 0.0,
+          "system_seconds": 0.014776999999999998,
+          "minor_faults": 425,
+          "voluntary_context_switches": 4,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 60971099,
+          "user_seconds": 0.006213,
+          "system_seconds": 0.008284,
+          "minor_faults": 422,
+          "voluntary_context_switches": 4,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 60758128,
+          "user_seconds": 0.002846,
+          "system_seconds": 0.011385,
+          "minor_faults": 421,
+          "voluntary_context_switches": 4,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 60957508,
+          "user_seconds": 0.006873,
+          "system_seconds": 0.007855,
+          "minor_faults": 421,
+          "voluntary_context_switches": 4,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 59169374,
+          "user_seconds": 0.00511,
+          "system_seconds": 0.009198999999999999,
+          "minor_faults": 424,
+          "voluntary_context_switches": 4,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 61911099,
+          "user_seconds": 0.007207,
+          "system_seconds": 0.008237,
+          "minor_faults": 423,
+          "voluntary_context_switches": 4,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 60470350,
+          "user_seconds": 0.003959,
+          "system_seconds": 0.010889,
+          "minor_faults": 420,
+          "voluntary_context_switches": 3,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 60674055,
+          "user_seconds": 0.0055639999999999995,
+          "system_seconds": 0.008903,
+          "minor_faults": 423,
+          "voluntary_context_switches": 4,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 58889560,
+          "user_seconds": 0.005356,
+          "system_seconds": 0.008569,
+          "minor_faults": 426,
+          "voluntary_context_switches": 4,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        }
+      ]
+    },
+    "discard": {
+      "prior-kujo-rg": [
+        {
+          "wall_ns": 3775154,
+          "user_seconds": 0.009256,
+          "system_seconds": 0.001157,
+          "minor_faults": 2239,
+          "voluntary_context_switches": 24,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 3709571,
+          "user_seconds": 0.002026,
+          "system_seconds": 0.008107,
+          "minor_faults": 2240,
+          "voluntary_context_switches": 26,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 3830442,
+          "user_seconds": 0.005206,
+          "system_seconds": 0.005206,
+          "minor_faults": 2238,
+          "voluntary_context_switches": 24,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 3533454,
+          "user_seconds": 0.006933,
+          "system_seconds": 0.0029709999999999997,
+          "minor_faults": 2238,
+          "voluntary_context_switches": 26,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 3503522,
+          "user_seconds": 0.003341,
+          "system_seconds": 0.006682,
+          "minor_faults": 2239,
+          "voluntary_context_switches": 20,
+          "involuntary_context_switches": 2,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 3630725,
+          "user_seconds": 0.006447,
+          "system_seconds": 0.0036839999999999998,
+          "minor_faults": 2237,
+          "voluntary_context_switches": 29,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 3677175,
+          "user_seconds": 0.002286,
+          "system_seconds": 0.008001,
+          "minor_faults": 2240,
+          "voluntary_context_switches": 21,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 3568079,
+          "user_seconds": 0.001119,
+          "system_seconds": 0.008953,
+          "minor_faults": 2240,
+          "voluntary_context_switches": 21,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 3532198,
+          "user_seconds": 0.007676,
+          "system_seconds": 0.002193,
+          "minor_faults": 2211,
+          "voluntary_context_switches": 23,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 3633072,
+          "user_seconds": 0.006853,
+          "system_seconds": 0.003426,
+          "minor_faults": 2236,
+          "voluntary_context_switches": 25,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 3476929,
+          "user_seconds": 0.00418,
+          "system_seconds": 0.005573,
+          "minor_faults": 2239,
+          "voluntary_context_switches": 23,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        }
+      ],
+      "kujo-rg": [
+        {
+          "wall_ns": 3661213,
+          "user_seconds": 0.0046559999999999995,
+          "system_seconds": 0.005588,
+          "minor_faults": 2246,
+          "voluntary_context_switches": 22,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 3695300,
+          "user_seconds": 0.002002,
+          "system_seconds": 0.008009,
+          "minor_faults": 2241,
+          "voluntary_context_switches": 18,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 3649880,
+          "user_seconds": 0.0060149999999999995,
+          "system_seconds": 0.00401,
+          "minor_faults": 2238,
+          "voluntary_context_switches": 24,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 3495293,
+          "user_seconds": 0.0032359999999999997,
+          "system_seconds": 0.0064719999999999995,
+          "minor_faults": 2237,
+          "voluntary_context_switches": 20,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 3609975,
+          "user_seconds": 0.004663,
+          "system_seconds": 0.005595,
+          "minor_faults": 2238,
+          "voluntary_context_switches": 19,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 3613212,
+          "user_seconds": 0.003362,
+          "system_seconds": 0.006724,
+          "minor_faults": 2241,
+          "voluntary_context_switches": 21,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 3442283,
+          "user_seconds": 0.006424999999999999,
+          "system_seconds": 0.003212,
+          "minor_faults": 2212,
+          "voluntary_context_switches": 18,
+          "involuntary_context_switches": 2,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 4505022,
+          "user_seconds": 0.007845,
+          "system_seconds": 0.00112,
+          "minor_faults": 2241,
+          "voluntary_context_switches": 22,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 3564945,
+          "user_seconds": 0.0033529999999999996,
+          "system_seconds": 0.006705999999999999,
+          "minor_faults": 2240,
+          "voluntary_context_switches": 19,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 3474306,
+          "user_seconds": 0.001974,
+          "system_seconds": 0.007898,
+          "minor_faults": 2238,
+          "voluntary_context_switches": 23,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 3524084,
+          "user_seconds": 0.00083,
+          "system_seconds": 0.009132999999999999,
+          "minor_faults": 2238,
+          "voluntary_context_switches": 17,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        }
+      ],
+      "bgrep": [
+        {
+          "wall_ns": 5384439,
+          "user_seconds": 0.003183,
+          "system_seconds": 0.0021219999999999998,
+          "minor_faults": 422,
+          "voluntary_context_switches": 1,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 5499666,
+          "user_seconds": 0.005424,
+          "system_seconds": 0.0,
+          "minor_faults": 422,
+          "voluntary_context_switches": 1,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 5461858,
+          "user_seconds": 0.004308,
+          "system_seconds": 0.001077,
+          "minor_faults": 421,
+          "voluntary_context_switches": 1,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 5276553,
+          "user_seconds": 0.003119,
+          "system_seconds": 0.002079,
+          "minor_faults": 425,
+          "voluntary_context_switches": 1,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 5294648,
+          "user_seconds": 0.0026089999999999998,
+          "system_seconds": 0.0026089999999999998,
+          "minor_faults": 420,
+          "voluntary_context_switches": 1,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 5307364,
+          "user_seconds": 0.003126,
+          "system_seconds": 0.002084,
+          "minor_faults": 426,
+          "voluntary_context_switches": 1,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 5227707,
+          "user_seconds": 0.0041199999999999995,
+          "system_seconds": 0.0010299999999999999,
+          "minor_faults": 421,
+          "voluntary_context_switches": 1,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 5205966,
+          "user_seconds": 0.0041129999999999995,
+          "system_seconds": 0.001028,
+          "minor_faults": 425,
+          "voluntary_context_switches": 1,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 5224533,
+          "user_seconds": 0.005131999999999999,
+          "system_seconds": 0.0,
+          "minor_faults": 422,
+          "voluntary_context_switches": 1,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 5357426,
+          "user_seconds": 0.004226,
+          "system_seconds": 0.0010559999999999999,
+          "minor_faults": 425,
+          "voluntary_context_switches": 1,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 5346243,
+          "user_seconds": 0.003163,
+          "system_seconds": 0.0021089999999999998,
+          "minor_faults": 424,
+          "voluntary_context_switches": 1,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        }
+      ]
+    },
+    "tmpfs": {
+      "prior-kujo-rg": [
+        {
+          "wall_ns": 8263784,
+          "user_seconds": 0.0035489999999999996,
+          "system_seconds": 0.011535,
+          "minor_faults": 2209,
+          "voluntary_context_switches": 32,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 8355786,
+          "user_seconds": 0.005627999999999999,
+          "system_seconds": 0.009380999999999999,
+          "minor_faults": 2211,
+          "voluntary_context_switches": 39,
+          "involuntary_context_switches": 2,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 8312319,
+          "user_seconds": 0.002299,
+          "system_seconds": 0.012648999999999999,
+          "minor_faults": 2209,
+          "voluntary_context_switches": 39,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 8683937,
+          "user_seconds": 0.004771,
+          "system_seconds": 0.010735,
+          "minor_faults": 2213,
+          "voluntary_context_switches": 35,
+          "involuntary_context_switches": 2,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 8567967,
+          "user_seconds": 0.008765,
+          "system_seconds": 0.006816999999999999,
+          "minor_faults": 2212,
+          "voluntary_context_switches": 36,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 8480206,
+          "user_seconds": 0.002532,
+          "system_seconds": 0.012664,
+          "minor_faults": 2210,
+          "voluntary_context_switches": 38,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 8239465,
+          "user_seconds": 0.0036119999999999998,
+          "system_seconds": 0.011739,
+          "minor_faults": 2209,
+          "voluntary_context_switches": 37,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 8633835,
+          "user_seconds": 0.005613,
+          "system_seconds": 0.010104,
+          "minor_faults": 2208,
+          "voluntary_context_switches": 34,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 8707943,
+          "user_seconds": 0.0060609999999999995,
+          "system_seconds": 0.009698,
+          "minor_faults": 2211,
+          "voluntary_context_switches": 35,
+          "involuntary_context_switches": 2,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 8361243,
+          "user_seconds": 0.004752999999999999,
+          "system_seconds": 0.010695,
+          "minor_faults": 2211,
+          "voluntary_context_switches": 31,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 8720672,
+          "user_seconds": 0.003877,
+          "system_seconds": 0.011630999999999999,
+          "minor_faults": 2211,
+          "voluntary_context_switches": 36,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        }
+      ],
+      "kujo-rg": [
+        {
+          "wall_ns": 9189762,
+          "user_seconds": 0.008631,
+          "system_seconds": 0.007398,
+          "minor_faults": 2211,
+          "voluntary_context_switches": 29,
+          "involuntary_context_switches": 2,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 8661981,
+          "user_seconds": 0.00283,
+          "system_seconds": 0.012265,
+          "minor_faults": 2210,
+          "voluntary_context_switches": 25,
+          "involuntary_context_switches": 3,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 8798275,
+          "user_seconds": 0.006215999999999999,
+          "system_seconds": 0.009767999999999999,
+          "minor_faults": 2211,
+          "voluntary_context_switches": 26,
+          "involuntary_context_switches": 2,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 8169738,
+          "user_seconds": 0.006854,
+          "system_seconds": 0.007996,
+          "minor_faults": 2210,
+          "voluntary_context_switches": 31,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 8362577,
+          "user_seconds": 0.006496,
+          "system_seconds": 0.008661,
+          "minor_faults": 2211,
+          "voluntary_context_switches": 29,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 8581881,
+          "user_seconds": 0.005758,
+          "system_seconds": 0.009212999999999999,
+          "minor_faults": 2213,
+          "voluntary_context_switches": 25,
+          "involuntary_context_switches": 2,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 8370903,
+          "user_seconds": 0.003485,
+          "system_seconds": 0.011616999999999999,
+          "minor_faults": 2214,
+          "voluntary_context_switches": 31,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 8595246,
+          "user_seconds": 0.005515,
+          "system_seconds": 0.009927,
+          "minor_faults": 2216,
+          "voluntary_context_switches": 27,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 8434691,
+          "user_seconds": 0.004751,
+          "system_seconds": 0.010452999999999999,
+          "minor_faults": 2210,
+          "voluntary_context_switches": 30,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 8160171,
+          "user_seconds": 0.003453,
+          "system_seconds": 0.011512,
+          "minor_faults": 2211,
+          "voluntary_context_switches": 33,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 8620882,
+          "user_seconds": 0.005937,
+          "system_seconds": 0.009895,
+          "minor_faults": 2210,
+          "voluntary_context_switches": 26,
+          "involuntary_context_switches": 2,
+          "exit_status": 0
+        }
+      ],
+      "bgrep": [
+        {
+          "wall_ns": 10030413,
+          "user_seconds": 0.0049689999999999995,
+          "system_seconds": 0.0049689999999999995,
+          "minor_faults": 420,
+          "voluntary_context_switches": 1,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 9983546,
+          "user_seconds": 0.003964,
+          "system_seconds": 0.005946,
+          "minor_faults": 425,
+          "voluntary_context_switches": 1,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 10147214,
+          "user_seconds": 0.0,
+          "system_seconds": 0.010067999999999999,
+          "minor_faults": 424,
+          "voluntary_context_switches": 1,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 9957658,
+          "user_seconds": 0.006911,
+          "system_seconds": 0.002962,
+          "minor_faults": 423,
+          "voluntary_context_switches": 1,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 10205999,
+          "user_seconds": 0.008094,
+          "system_seconds": 0.002023,
+          "minor_faults": 422,
+          "voluntary_context_switches": 1,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 9982474,
+          "user_seconds": 0.004953,
+          "system_seconds": 0.004953,
+          "minor_faults": 421,
+          "voluntary_context_switches": 1,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 9898685,
+          "user_seconds": 0.002943,
+          "system_seconds": 0.006867,
+          "minor_faults": 419,
+          "voluntary_context_switches": 1,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 9911733,
+          "user_seconds": 0.003931,
+          "system_seconds": 0.0058969999999999995,
+          "minor_faults": 421,
+          "voluntary_context_switches": 1,
+          "involuntary_context_switches": 0,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 10139248,
+          "user_seconds": 0.009035999999999999,
+          "system_seconds": 0.001004,
+          "minor_faults": 421,
+          "voluntary_context_switches": 1,
+          "involuntary_context_switches": 2,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 9701294,
+          "user_seconds": 0.005340999999999999,
+          "system_seconds": 0.004273,
+          "minor_faults": 422,
+          "voluntary_context_switches": 1,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        },
+        {
+          "wall_ns": 9963665,
+          "user_seconds": 0.007906,
+          "system_seconds": 0.001976,
+          "minor_faults": 423,
+          "voluntary_context_switches": 1,
+          "involuntary_context_switches": 1,
+          "exit_status": 0
+        }
+      ]
+    }
+  },
+  "repository": {
+    "prior": {
+      "commit": "9e73193843c77556622357874cc003a4d0b0aa76",
+      "cpu_count": 4,
+      "versions": {
+        "kujo-rg": "Kujo native search 1.10.0",
+        "bgrep": "bgrep 0.1.7"
+      },
+      "scenarios": {
+        "filenames": {
+          "args": [
+            "-Fl",
+            "fn ",
+            "src"
+          ],
+          "record_count": 155,
+          "record_sha256": "d041a5e4bf25db3e59f12db5a228fdc761f67ca9627b05eb4afcc5dbd3908465",
+          "samples_ns": {
+            "kujo-rg": [
+              1868009,
+              1823441,
+              1794283,
+              1864260,
+              1800601,
+              1803386,
+              1862291,
+              1882967,
+              1770045,
+              1705968,
+              1795273
+            ],
+            "bgrep": [
+              2300441,
+              1850712,
+              1841793,
+              1876681,
+              1802520,
+              1786598,
+              1756596,
+              1903321,
+              1739801,
+              1836624,
+              1814679
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 1803386,
+            "bgrep": 1836624
+          }
+        },
+        "filenames-single": {
+          "args": [
+            "-j1",
+            "-Fl",
+            "fn ",
+            "src"
+          ],
+          "record_count": 155,
+          "record_sha256": "d041a5e4bf25db3e59f12db5a228fdc761f67ca9627b05eb4afcc5dbd3908465",
+          "samples_ns": {
+            "kujo-rg": [
+              1782635,
+              1794345,
+              1906922,
+              1898946,
+              1714008,
+              1787325,
+              1689157,
+              1686538,
+              1687024,
+              1658725,
+              1803032
+            ],
+            "bgrep": [
+              1742984,
+              1681781,
+              1784444,
+              1750566,
+              1635492,
+              1800025,
+              1593455,
+              1594439,
+              1540260,
+              1701474,
+              1721252
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 1782635,
+            "bgrep": 1701474
+          }
+        },
+        "filenames-no-ignore": {
+          "args": [
+            "--no-ignore",
+            "-Fl",
+            "fn ",
+            "src"
+          ],
+          "record_count": 155,
+          "record_sha256": "d041a5e4bf25db3e59f12db5a228fdc761f67ca9627b05eb4afcc5dbd3908465",
+          "samples_ns": {
+            "kujo-rg": [
+              1529394,
+              1489069,
+              1606366,
+              1585521,
+              1422349,
+              1438357,
+              1505437,
+              1576502,
+              1439083,
+              1502404,
+              1573460
+            ],
+            "bgrep": [
+              1575883,
+              1543413,
+              1585338,
+              1646419,
+              1728314,
+              1583601,
+              1663532,
+              1604985,
+              1576148,
+              1611444,
+              1595992
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 1505437,
+            "bgrep": 1595992
+          }
+        },
+        "filenames-no-parent": {
+          "args": [
+            "--no-ignore-parent",
+            "-Fl",
+            "fn ",
+            "src"
+          ],
+          "record_count": 155,
+          "record_sha256": "d041a5e4bf25db3e59f12db5a228fdc761f67ca9627b05eb4afcc5dbd3908465",
+          "samples_ns": {
+            "kujo-rg": [
+              1933954,
+              1960024,
+              1972561,
+              1926694,
+              1894881,
+              1947106,
+              1903281,
+              1920617,
+              1926484,
+              1766169,
+              1828344
+            ],
+            "bgrep": [
+              1796837,
+              1796812,
+              1660418,
+              1715918,
+              1761959,
+              1700199,
+              1719802,
+              1685805,
+              1750101,
+              1676370,
+              1722084
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 1926484,
+            "bgrep": 1719802
+          }
+        },
+        "output": {
+          "args": [
+            "-F",
+            "fn ",
+            "src"
+          ],
+          "record_count": 5188,
+          "record_sha256": "0224932dcfe130cec25dfe07a907af537649682452bf767dde6bf71bb0841fd8",
+          "samples_ns": {
+            "kujo-rg": [
+              2312938,
+              2315128,
+              2271663,
+              2258240,
+              2258526,
+              2422453,
+              2302692,
+              2410123,
+              2327398,
+              2176677,
+              2264845
+            ],
+            "bgrep": [
+              2332016,
+              2286605,
+              2378679,
+              2167507,
+              2306338,
+              2325140,
+              2285918,
+              2323764,
+              2246925,
+              2199079,
+              2174380
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 2302692,
+            "bgrep": 2286605
+          }
+        },
+        "output-single": {
+          "args": [
+            "-j1",
+            "-F",
+            "fn ",
+            "src"
+          ],
+          "record_count": 5188,
+          "record_sha256": "0224932dcfe130cec25dfe07a907af537649682452bf767dde6bf71bb0841fd8",
+          "samples_ns": {
+            "kujo-rg": [
+              2895810,
+              2958827,
+              3361637,
+              2790418,
+              2809353,
+              2789973,
+              2875619,
+              2878259,
+              2751534,
+              2730129,
+              2820807
+            ],
+            "bgrep": [
+              2807139,
+              2701758,
+              2955590,
+              2780746,
+              2726958,
+              2767374,
+              2813587,
+              2758045,
+              2714341,
+              3158341,
+              2745710
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 2820807,
+            "bgrep": 2767374
+          }
+        },
+        "output-no-ignore": {
+          "args": [
+            "--no-ignore",
+            "-F",
+            "fn ",
+            "src"
+          ],
+          "record_count": 5188,
+          "record_sha256": "0224932dcfe130cec25dfe07a907af537649682452bf767dde6bf71bb0841fd8",
+          "samples_ns": {
+            "kujo-rg": [
+              2117321,
+              2080581,
+              2074980,
+              2034259,
+              2059697,
+              2026932,
+              2010214,
+              2113781,
+              1994663,
+              2066120,
+              1995422
+            ],
+            "bgrep": [
+              2197913,
+              2244923,
+              2166921,
+              2156044,
+              2150522,
+              2318377,
+              2246602,
+              2247563,
+              2109491,
+              2197261,
+              2147029
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 2059697,
+            "bgrep": 2197261
+          }
+        },
+        "output-no-parent": {
+          "args": [
+            "--no-ignore-parent",
+            "-F",
+            "fn ",
+            "src"
+          ],
+          "record_count": 5188,
+          "record_sha256": "0224932dcfe130cec25dfe07a907af537649682452bf767dde6bf71bb0841fd8",
+          "samples_ns": {
+            "kujo-rg": [
+              2575690,
+              2493652,
+              2533319,
+              2549008,
+              2618909,
+              2581100,
+              2450856,
+              2698777,
+              2438931,
+              2367327,
+              2458112
+            ],
+            "bgrep": [
+              2469057,
+              2406966,
+              2394903,
+              2320180,
+              2358099,
+              2339822,
+              2330414,
+              2440501,
+              2400362,
+              2351848,
+              2193811
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 2533319,
+            "bgrep": 2358099
+          }
+        },
+        "output-prefixed": {
+          "args": [
+            "-F",
+            "-n",
+            "fn ",
+            "src"
+          ],
+          "record_count": 5188,
+          "record_sha256": "e8486f3f70060289d7e91d0247105c51fee5256296972a203d5ae2b7e0091855",
+          "samples_ns": {
+            "kujo-rg": [
+              2530959,
+              2479340,
+              2577282,
+              2825500,
+              2743620,
+              2581959,
+              2829474,
+              2985843,
+              2688867,
+              2636132,
+              2824682
+            ],
+            "bgrep": [
+              2385758,
+              2416931,
+              2349176,
+              2399642,
+              2541004,
+              2689788,
+              2682063,
+              2782462,
+              2633304,
+              2742893,
+              2577802
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 2688867,
+            "bgrep": 2577802
+          }
+        },
+        "startup": {
+          "args": [
+            "-F",
+            "absent",
+            "/tmp/kujo-search-profile-w16ko3j3/tree/scope-00/source-00.txt"
+          ],
+          "record_count": 0,
+          "record_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "samples_ns": {
+            "kujo-rg": [
+              779284,
+              759722,
+              762944,
+              752177,
+              894860,
+              770153,
+              931396,
+              785306,
+              835201,
+              827756,
+              842373
+            ],
+            "bgrep": [
+              763925,
+              784523,
+              780977,
+              822415,
+              833526,
+              801746,
+              830945,
+              837303,
+              925069,
+              846265,
+              829615
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 785306,
+            "bgrep": 829615
+          }
+        },
+        "standard-input": {
+          "args": [
+            "-Fc",
+            "KUJO_SEARCH_NEEDLE",
+            "-"
+          ],
+          "record_count": 1,
+          "record_sha256": "2115cdb6bfcfb008eb2bab2bb79347cb064a48e4e7c4115ccbe4469c787bb6c4",
+          "samples_ns": {
+            "kujo-rg": [
+              2686984,
+              2579569,
+              2578712,
+              2493309,
+              2471868,
+              2425019,
+              2447651,
+              2380243,
+              2285827,
+              2312271,
+              2266497
+            ],
+            "bgrep": [
+              3480587,
+              3216706,
+              3217540,
+              3216025,
+              3102843,
+              3035728,
+              3058507,
+              3083299,
+              2880441,
+              2894172,
+              2895364
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 2447651,
+            "bgrep": 3083299
+          }
+        }
+      }
+    },
+    "current": {
+      "commit": "9e73193843c77556622357874cc003a4d0b0aa76",
+      "cpu_count": 4,
+      "versions": {
+        "kujo-rg": "Kujo native search 1.10.0",
+        "bgrep": "bgrep 0.1.7"
+      },
+      "scenarios": {
+        "filenames": {
+          "args": [
+            "-Fl",
+            "fn ",
+            "src"
+          ],
+          "record_count": 155,
+          "record_sha256": "d041a5e4bf25db3e59f12db5a228fdc761f67ca9627b05eb4afcc5dbd3908465",
+          "samples_ns": {
+            "kujo-rg": [
+              1950945,
+              1958815,
+              2013278,
+              1962430,
+              2001617,
+              1915529,
+              1796834,
+              1917664,
+              1848909,
+              1940575,
+              1912420
+            ],
+            "bgrep": [
+              1922732,
+              1854976,
+              1925819,
+              1868923,
+              1978318,
+              1941659,
+              1831128,
+              1862771,
+              1969835,
+              1884859,
+              1896043
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 1940575,
+            "bgrep": 1896043
+          }
+        },
+        "filenames-single": {
+          "args": [
+            "-j1",
+            "-Fl",
+            "fn ",
+            "src"
+          ],
+          "record_count": 155,
+          "record_sha256": "d041a5e4bf25db3e59f12db5a228fdc761f67ca9627b05eb4afcc5dbd3908465",
+          "samples_ns": {
+            "kujo-rg": [
+              1987570,
+              1910944,
+              1882147,
+              1908213,
+              1898534,
+              2142390,
+              1999996,
+              1905685,
+              1886448,
+              1875886,
+              1858392
+            ],
+            "bgrep": [
+              1792911,
+              1909263,
+              1767214,
+              1826527,
+              1827740,
+              1997032,
+              1838040,
+              1811459,
+              1779027,
+              1815692,
+              1807446
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 1905685,
+            "bgrep": 1815692
+          }
+        },
+        "filenames-no-ignore": {
+          "args": [
+            "--no-ignore",
+            "-Fl",
+            "fn ",
+            "src"
+          ],
+          "record_count": 155,
+          "record_sha256": "d041a5e4bf25db3e59f12db5a228fdc761f67ca9627b05eb4afcc5dbd3908465",
+          "samples_ns": {
+            "kujo-rg": [
+              1584517,
+              1538485,
+              1553099,
+              1530110,
+              1525438,
+              1536706,
+              1587666,
+              1543947,
+              1520142,
+              1533198,
+              1507781
+            ],
+            "bgrep": [
+              1660150,
+              1684673,
+              1681135,
+              1656975,
+              1673299,
+              1694331,
+              1684214,
+              1681087,
+              1667724,
+              1714890,
+              1652023
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 1536706,
+            "bgrep": 1681087
+          }
+        },
+        "filenames-no-parent": {
+          "args": [
+            "--no-ignore-parent",
+            "-Fl",
+            "fn ",
+            "src"
+          ],
+          "record_count": 155,
+          "record_sha256": "d041a5e4bf25db3e59f12db5a228fdc761f67ca9627b05eb4afcc5dbd3908465",
+          "samples_ns": {
+            "kujo-rg": [
+              1964266,
+              1851281,
+              1956801,
+              1791968,
+              1821807,
+              2181906,
+              1832740,
+              1883831,
+              1969343,
+              1844819,
+              1791471
+            ],
+            "bgrep": [
+              1780572,
+              1717032,
+              1701931,
+              1748242,
+              1654982,
+              1757338,
+              1695451,
+              1737510,
+              1678554,
+              1647275,
+              1640949
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 1851281,
+            "bgrep": 1701931
+          }
+        },
+        "output": {
+          "args": [
+            "-F",
+            "fn ",
+            "src"
+          ],
+          "record_count": 5188,
+          "record_sha256": "0224932dcfe130cec25dfe07a907af537649682452bf767dde6bf71bb0841fd8",
+          "samples_ns": {
+            "kujo-rg": [
+              2366994,
+              2330057,
+              2330807,
+              2216441,
+              2207821,
+              2197217,
+              2600098,
+              2515053,
+              2506226,
+              2766026,
+              2643794
+            ],
+            "bgrep": [
+              2361681,
+              2387101,
+              2377920,
+              2211197,
+              2312786,
+              2308927,
+              2360175,
+              2672177,
+              2488982,
+              2684902,
+              2740916
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 2366994,
+            "bgrep": 2377920
+          }
+        },
+        "output-single": {
+          "args": [
+            "-j1",
+            "-F",
+            "fn ",
+            "src"
+          ],
+          "record_count": 5188,
+          "record_sha256": "0224932dcfe130cec25dfe07a907af537649682452bf767dde6bf71bb0841fd8",
+          "samples_ns": {
+            "kujo-rg": [
+              3103984,
+              2997117,
+              3128066,
+              3003469,
+              2997813,
+              3177460,
+              3014960,
+              2957816,
+              2953293,
+              3005744,
+              2972169
+            ],
+            "bgrep": [
+              2989915,
+              2973796,
+              3155332,
+              2935834,
+              2967512,
+              2937150,
+              2976177,
+              2886574,
+              3017293,
+              2899025,
+              2962058
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 3003469,
+            "bgrep": 2967512
+          }
+        },
+        "output-no-ignore": {
+          "args": [
+            "--no-ignore",
+            "-F",
+            "fn ",
+            "src"
+          ],
+          "record_count": 5188,
+          "record_sha256": "0224932dcfe130cec25dfe07a907af537649682452bf767dde6bf71bb0841fd8",
+          "samples_ns": {
+            "kujo-rg": [
+              2973841,
+              2335323,
+              2362155,
+              2156801,
+              2203470,
+              2170166,
+              2149387,
+              2113564,
+              2062299,
+              2308618,
+              2132590
+            ],
+            "bgrep": [
+              2868975,
+              2515111,
+              2388172,
+              2376848,
+              2297333,
+              2201761,
+              2219755,
+              2170028,
+              2138250,
+              2376561,
+              2280992
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 2170166,
+            "bgrep": 2297333
+          }
+        },
+        "output-no-parent": {
+          "args": [
+            "--no-ignore-parent",
+            "-F",
+            "fn ",
+            "src"
+          ],
+          "record_count": 5188,
+          "record_sha256": "0224932dcfe130cec25dfe07a907af537649682452bf767dde6bf71bb0841fd8",
+          "samples_ns": {
+            "kujo-rg": [
+              2620168,
+              2431276,
+              2495309,
+              2579076,
+              2539094,
+              2517536,
+              2447830,
+              2481496,
+              2440211,
+              2545151,
+              2560434
+            ],
+            "bgrep": [
+              2393381,
+              2367108,
+              2281991,
+              2350376,
+              2262167,
+              2333433,
+              2320352,
+              2356549,
+              2205831,
+              2256351,
+              2313090
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 2517536,
+            "bgrep": 2320352
+          }
+        },
+        "output-prefixed": {
+          "args": [
+            "-F",
+            "-n",
+            "fn ",
+            "src"
+          ],
+          "record_count": 5188,
+          "record_sha256": "e8486f3f70060289d7e91d0247105c51fee5256296972a203d5ae2b7e0091855",
+          "samples_ns": {
+            "kujo-rg": [
+              2527099,
+              2451118,
+              2457913,
+              2436353,
+              2486061,
+              2549468,
+              2560253,
+              2532425,
+              2489228,
+              2453277,
+              2456310
+            ],
+            "bgrep": [
+              2359379,
+              2253360,
+              2313332,
+              2502122,
+              2321825,
+              2611797,
+              2445738,
+              2362223,
+              2489099,
+              2442579,
+              2501694
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 2486061,
+            "bgrep": 2442579
+          }
+        },
+        "startup": {
+          "args": [
+            "-F",
+            "absent",
+            "/tmp/kujo-search-profile-mdfgont4/tree/scope-00/source-00.txt"
+          ],
+          "record_count": 0,
+          "record_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "samples_ns": {
+            "kujo-rg": [
+              709038,
+              693470,
+              698580,
+              688413,
+              704412,
+              772246,
+              689046,
+              671716,
+              706402,
+              695854,
+              854227
+            ],
+            "bgrep": [
+              729947,
+              731684,
+              724709,
+              719594,
+              732997,
+              679576,
+              718439,
+              821242,
+              700556,
+              676551,
+              747868
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 698580,
+            "bgrep": 724709
+          }
+        },
+        "standard-input": {
+          "args": [
+            "-Fc",
+            "KUJO_SEARCH_NEEDLE",
+            "-"
+          ],
+          "record_count": 1,
+          "record_sha256": "2115cdb6bfcfb008eb2bab2bb79347cb064a48e4e7c4115ccbe4469c787bb6c4",
+          "samples_ns": {
+            "kujo-rg": [
+              2556236,
+              2293205,
+              2294074,
+              2207306,
+              2185271,
+              2153875,
+              2106118,
+              2152179,
+              2093687,
+              2123725,
+              2093106
+            ],
+            "bgrep": [
+              3281115,
+              2911719,
+              2900256,
+              2776067,
+              2659760,
+              2621573,
+              2604970,
+              2566225,
+              2603754,
+              2645749,
+              2648548
+            ]
+          },
+          "wall_median_ns": {
+            "kujo-rg": 2153875,
+            "bgrep": 2648548
+          }
+        }
+      }
+    }
+  }
+}

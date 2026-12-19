@@ -1,0 +1,400 @@
+{
+  "platform": "darwin",
+  "oracle": "ripgrep 16.0.0 rev 669cb4c755",
+  "prior": "4ba2268226b2f359057fc63ab21d019ecebdc494",
+  "candidate": "59e333caba4c56d5304212c274068439fcfd14c3",
+  "cases": [
+    {
+      "nul_offset": 65534,
+      "args": [
+        "-j1",
+        "--no-config",
+        "--no-ignore",
+        "-Fl",
+        "needle",
+        "tree"
+      ],
+      "results": {
+        "pinned": [
+          1,
+          "",
+          ""
+        ],
+        "baseline": [
+          1,
+          "",
+          ""
+        ],
+        "candidate": [
+          1,
+          "",
+          ""
+        ]
+      }
+    },
+    {
+      "nul_offset": 65534,
+      "args": [
+        "-j1",
+        "--no-config",
+        "--no-ignore",
+        "-Fn",
+        "needle",
+        "tree"
+      ],
+      "results": {
+        "pinned": [
+          1,
+          "",
+          ""
+        ],
+        "baseline": [
+          1,
+          "",
+          ""
+        ],
+        "candidate": [
+          1,
+          "",
+          ""
+        ]
+      }
+    },
+    {
+      "nul_offset": 65535,
+      "args": [
+        "-j1",
+        "--no-config",
+        "--no-ignore",
+        "-Fl",
+        "needle",
+        "tree"
+      ],
+      "results": {
+        "pinned": [
+          1,
+          "",
+          ""
+        ],
+        "baseline": [
+          1,
+          "",
+          ""
+        ],
+        "candidate": [
+          1,
+          "",
+          ""
+        ]
+      }
+    },
+    {
+      "nul_offset": 65535,
+      "args": [
+        "-j1",
+        "--no-config",
+        "--no-ignore",
+        "-Fn",
+        "needle",
+        "tree"
+      ],
+      "results": {
+        "pinned": [
+          1,
+          "",
+          ""
+        ],
+        "baseline": [
+          1,
+          "",
+          ""
+        ],
+        "candidate": [
+          1,
+          "",
+          ""
+        ]
+      }
+    },
+    {
+      "nul_offset": 65536,
+      "args": [
+        "-j1",
+        "--no-config",
+        "--no-ignore",
+        "-Fl",
+        "needle",
+        "tree"
+      ],
+      "results": {
+        "pinned": [
+          0,
+          "tree/late-nul.txt\n",
+          ""
+        ],
+        "baseline": [
+          1,
+          "",
+          ""
+        ],
+        "candidate": [
+          1,
+          "",
+          ""
+        ]
+      }
+    },
+    {
+      "nul_offset": 65536,
+      "args": [
+        "-j1",
+        "--no-config",
+        "--no-ignore",
+        "-Fn",
+        "needle",
+        "tree"
+      ],
+      "results": {
+        "pinned": [
+          0,
+          "tree/late-nul.txt:1:needle\ntree/late-nul.txt: WARNING: stopped searching binary file after match (found \"\\0\" byte around offset 65536)\n",
+          ""
+        ],
+        "baseline": [
+          1,
+          "",
+          ""
+        ],
+        "candidate": [
+          1,
+          "",
+          ""
+        ]
+      }
+    },
+    {
+      "nul_offset": 65537,
+      "args": [
+        "-j1",
+        "--no-config",
+        "--no-ignore",
+        "-Fl",
+        "needle",
+        "tree"
+      ],
+      "results": {
+        "pinned": [
+          0,
+          "tree/late-nul.txt\n",
+          ""
+        ],
+        "baseline": [
+          1,
+          "",
+          ""
+        ],
+        "candidate": [
+          1,
+          "",
+          ""
+        ]
+      }
+    },
+    {
+      "nul_offset": 65537,
+      "args": [
+        "-j1",
+        "--no-config",
+        "--no-ignore",
+        "-Fn",
+        "needle",
+        "tree"
+      ],
+      "results": {
+        "pinned": [
+          0,
+          "tree/late-nul.txt:1:needle\ntree/late-nul.txt: WARNING: stopped searching binary file after match (found \"\\0\" byte around offset 65537)\n",
+          ""
+        ],
+        "baseline": [
+          1,
+          "",
+          ""
+        ],
+        "candidate": [
+          1,
+          "",
+          ""
+        ]
+      }
+    },
+    {
+      "nul_offset": 65538,
+      "args": [
+        "-j1",
+        "--no-config",
+        "--no-ignore",
+        "-Fl",
+        "needle",
+        "tree"
+      ],
+      "results": {
+        "pinned": [
+          0,
+          "tree/late-nul.txt\n",
+          ""
+        ],
+        "baseline": [
+          1,
+          "",
+          ""
+        ],
+        "candidate": [
+          1,
+          "",
+          ""
+        ]
+      }
+    },
+    {
+      "nul_offset": 65538,
+      "args": [
+        "-j1",
+        "--no-config",
+        "--no-ignore",
+        "-Fn",
+        "needle",
+        "tree"
+      ],
+      "results": {
+        "pinned": [
+          0,
+          "tree/late-nul.txt:1:needle\ntree/late-nul.txt: WARNING: stopped searching binary file after match (found \"\\0\" byte around offset 65538)\n",
+          ""
+        ],
+        "baseline": [
+          1,
+          "",
+          ""
+        ],
+        "candidate": [
+          1,
+          "",
+          ""
+        ]
+      }
+    },
+    {
+      "nul_offset": 65539,
+      "args": [
+        "-j1",
+        "--no-config",
+        "--no-ignore",
+        "-Fl",
+        "needle",
+        "tree"
+      ],
+      "results": {
+        "pinned": [
+          0,
+          "tree/late-nul.txt\n",
+          ""
+        ],
+        "baseline": [
+          0,
+          "tree/late-nul.txt\n",
+          ""
+        ],
+        "candidate": [
+          0,
+          "tree/late-nul.txt\n",
+          ""
+        ]
+      }
+    },
+    {
+      "nul_offset": 65539,
+      "args": [
+        "-j1",
+        "--no-config",
+        "--no-ignore",
+        "-Fn",
+        "needle",
+        "tree"
+      ],
+      "results": {
+        "pinned": [
+          0,
+          "tree/late-nul.txt:1:needle\ntree/late-nul.txt: WARNING: stopped searching binary file after match (found \"\\0\" byte around offset 65539)\n",
+          ""
+        ],
+        "baseline": [
+          0,
+          "tree/late-nul.txt:1:needle\n",
+          ""
+        ],
+        "candidate": [
+          0,
+          "tree/late-nul.txt:1:needle\n",
+          ""
+        ]
+      }
+    },
+    {
+      "nul_offset": 65540,
+      "args": [
+        "-j1",
+        "--no-config",
+        "--no-ignore",
+        "-Fl",
+        "needle",
+        "tree"
+      ],
+      "results": {
+        "pinned": [
+          0,
+          "tree/late-nul.txt\n",
+          ""
+        ],
+        "baseline": [
+          0,
+          "tree/late-nul.txt\n",
+          ""
+        ],
+        "candidate": [
+          0,
+          "tree/late-nul.txt\n",
+          ""
+        ]
+      }
+    },
+    {
+      "nul_offset": 65540,
+      "args": [
+        "-j1",
+        "--no-config",
+        "--no-ignore",
+        "-Fn",
+        "needle",
+        "tree"
+      ],
+      "results": {
+        "pinned": [
+          0,
+          "tree/late-nul.txt:1:needle\ntree/late-nul.txt: WARNING: stopped searching binary file after match (found \"\\0\" byte around offset 65540)\n",
+          ""
+        ],
+        "baseline": [
+          0,
+          "tree/late-nul.txt:1:needle\n",
+          ""
+        ],
+        "candidate": [
+          0,
+          "tree/late-nul.txt:1:needle\n",
+          ""
+        ]
+      }
+    }
+  ]
+}

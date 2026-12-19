@@ -1,0 +1,14 @@
+from std.search import compile, visit
+
+let input := repeat("ordinary line\n", 200000) + "KUJO_SEARCH_NEEDLE\n"
+let pattern := compile("KUJO_SEARCH_NEEDLE", {"fixed": true})
+func accept(event) { return true }
+mut trial := 0
+while trial < 6 {
+    let start := current_timestamp()
+    let stats := visit(input, pattern, {}, accept)
+    let elapsed := current_timestamp() - start
+    assert_equal(stats["matched_lines"], 1)
+    print(elapsed)
+    trial += 1
+}

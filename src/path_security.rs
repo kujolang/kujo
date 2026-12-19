@@ -16,6 +16,40 @@ pub(crate) fn open_regular_file(path: &Path) -> io::Result<(File, Metadata)> {
     Ok((file, metadata))
 }
 
+/// Open and validate a regular input, returning only the size needed by readers.
+pub(crate) fn open_regular_file_with_len(path: &Path) -> io::Result<(File, u64)> {
+    #[cfg(target_os = "linux")]
+    {
+        let (file, stat) = open_regular_at(rustix::fs::CWD, path, false)?;
+        Ok((file, u64::try_from(stat.st_size).unwrap_or(0)))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        open_regular_file(path).map(|(file, metadata)| (file, metadata.len()))
+    }
+}
+
+/// Validate the opened descriptor even when a directory entry advertised
+/// a regular file. Callers walking without link following reject a swapped link.
+#[cfg(target_os = "linux")]
+pub(crate) fn open_regular_at(
+    directory: impl std::os::fd::AsFd,
+    name: impl rustix::path::Arg,
+    nofollow: bool,
+) -> io::Result<(File, rustix::fs::Stat)> {
+    use rustix::fs::{fstat, openat, FileType, Mode, OFlags};
+    let mut flags = OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NONBLOCK | OFlags::NOCTTY;
+    if nofollow {
+        flags |= OFlags::NOFOLLOW;
+    }
+    let fd = openat(directory, name, flags, Mode::empty())?;
+    let stat = fstat(&fd)?;
+    if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "Input must be a regular file"));
+    }
+    Ok((File::from(fd), stat))
+}
+
 fn unsafe_path_message(context: &str, raw_path: &str, reason: &str) -> String {
     format!("Unsafe {} '{}': {}", context, raw_path, reason)
 }
@@ -252,6 +286,39 @@ fn decode_hex_nibble(byte: u8) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn validated_regular_input_returns_descriptor_and_length() {
+        use std::io::Read;
+
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("input");
+        std::fs::File::create(&path).unwrap();
+        assert_eq!(open_regular_file_with_len(&path).unwrap().1, 0);
+        std::fs::write(&path, b"search input").unwrap();
+        #[cfg(unix)]
+        let path = {
+            let link = directory.path().join("link");
+            std::os::unix::fs::symlink(&path, &link).unwrap();
+            link
+        };
+        let (mut opened, length) = open_regular_file_with_len(&path).unwrap();
+        let mut input = Vec::new();
+        opened.read_to_end(&mut input).unwrap();
+        assert_eq!(input, b"search input");
+        assert_eq!(length, input.len() as u64);
+        assert_eq!(
+            open_regular_file_with_len(directory.path().join("missing").as_path())
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::NotFound
+        );
+        #[cfg(unix)]
+        assert_eq!(
+            open_regular_file_with_len(directory.path()).unwrap_err().kind(),
+            io::ErrorKind::InvalidData
+        );
+    }
 
     #[test]
     fn sanitize_relative_path_rejects_parent_traversal() {

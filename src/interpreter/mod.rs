@@ -674,6 +674,12 @@ impl Interpreter {
             "utf8_encode",
             "utf8_decode",
             "parse_csv_rows",
+            "search_compile",
+            "search_scan",
+            "search_scan_file",
+            "search_scan_files",
+            "search_scan_stdin",
+            "search_walk",
             "regex_count",
             "regex_replace_with",
             "sort_by",
@@ -1586,8 +1592,10 @@ impl Interpreter {
         );
 
         // JSON functions
-        for (name, _) in
-            native_functions::web_data::BUILTINS.iter().chain(native_functions::platform::BUILTINS)
+        for (name, _) in native_functions::web_data::BUILTINS
+            .iter()
+            .chain(native_functions::platform::BUILTINS)
+            .chain(native_functions::search::BUILTINS)
         {
             self.env.define(name.to_string(), Value::NativeFunction(name.to_string()));
         }
@@ -4643,6 +4651,7 @@ impl Interpreter {
         if let Some((_, n)) = native_functions::web_data::BUILTINS
             .iter()
             .chain(native_functions::platform::BUILTINS)
+            .chain(native_functions::search::BUILTINS)
             .find(|(key, _)| *key == name)
         {
             return Some(CallableArity::exact(name, (0..*n).map(|i| format!("arg{i}")).collect()));
