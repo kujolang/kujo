@@ -8,6 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from evidence import report
 from measure import ROOT, measure, stats
 from parity import verify
 from render import render
@@ -249,6 +250,7 @@ def campaign(args):
             },
         )
     save(folder / "benchmark.json", info)
+    report(folder, [r for _, r in history()])
     render(folder, info)
     dashboard()
 
@@ -305,7 +307,9 @@ def main():
     ):
         parser.error("Require assertions, valid counts and a version for Rattle")
     if args.action == "render":
-        render(*lookup(args.round))
+        folder, info = lookup(args.round)
+        report(folder, [r for _, r in history() if r["round"] <= args.round])
+        render(folder, info)
         dashboard()
     elif args.action == "dashboard":
         dashboard()
