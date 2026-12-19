@@ -436,6 +436,8 @@ fn workspace(owner: i64, bytes: i64) -> i64 {
     })
 }
 type Progress = unsafe extern "C" fn(*mut std::ffi::c_void, i32) -> i32;
+type TaggedNotice =
+    unsafe extern "C" fn(*mut std::ffi::c_void, *mut std::ffi::c_void, i32, *const i8);
 type Notice = unsafe extern "C" fn(*mut std::ffi::c_void, *const i8);
 type Filter4 = unsafe extern "C" fn(
     *mut std::ffi::c_void,
@@ -449,6 +451,7 @@ type Filter4 = unsafe extern "C" fn(
 enum Registered {
     Visitor(Visitor),
     Notice(Notice),
+    TaggedNotice(TaggedNotice),
     PairBytes(PairBytes),
     Progress(Progress),
     Finalizer(Finalizer),
@@ -459,6 +462,7 @@ impl Registered {
     fn same(self, other: Self) -> bool {
         match (self, other) {
             (Self::Visitor(a), Self::Visitor(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::TaggedNotice(a), Self::TaggedNotice(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Notice(a), Self::Notice(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::PairBytes(a), Self::PairBytes(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Destructor(a), Self::Destructor(b)) => std::ptr::fn_addr_eq(a, b),
@@ -561,6 +565,18 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
             return Some(Some(i64::from(unsafe {
                 check(*user as usize as *mut _, i32::try_from(*count).ok()?)
             })));
+        }
+        Registered::TaggedNotice(send) => {
+            let [Value::Int(user), Value::Int(object), Value::Int(tag), Value::Str(text)] = items
+            else {
+                return None;
+            };
+            let message = std::ffi::CString::new(text.as_bytes()).ok()?;
+            let tag = i32::try_from(*tag).ok()?;
+            unsafe {
+                send(*user as usize as *mut _, *object as usize as *mut _, tag, message.as_ptr())
+            };
+            return Some(None);
         }
         Registered::Notice(send) => {
             let [Value::Int(user), Value::Str(text)] = items else { return None };
