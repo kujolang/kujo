@@ -3157,3 +3157,11 @@ are pending and the newest above that threshold. Preserve the 64-item
 queue limit, inline overflow, directory rule ownership and ordered,
 limited, followed-link and boundary-aware routes. Verify exact membership
 across both queue thresholds and compare independently with aa6c9e1d.
+
+### Combined leaf and cancellation paths v1
+
+Restore ordinary serial order after the grouped queue lost four wins
+against its paired control. The predicate and stop flag trials gained
+two and ten wins respectively, with lower elapsed medians than their
+controls in 106 and 109 of 160 cold cases. Test both changes together
+against aa6c9e1d without changing timed steps or output validation.
