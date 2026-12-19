@@ -4,6 +4,34 @@ This guide describes Kujo's v1 performance posture. It avoids
 public speed claims unless they are backed by committed benchmark artifacts or
 repeatable commands in this repository.
 
+## Experimental data runner
+
+For trusted batch scripts that use the VM, local files, collections and JSON,
+build the standalone runner from the repository root.
+
+```sh
+scripts/build_data.sh
+target/release/kujo-data --version
+target/release/kujo-data run benchmarks/cross-language/kujo-go-runtime/startup.kujo
+# Pass script arguments after the separator.
+target/release/kujo-data run my-script.kujo -- "input file.json"
+```
+
+The build script opts into a reduced native library. Each invocation reads,
+parses and compiles the source and runs it in a fresh VM. The runner does
+not cache scripts or results. Its only execution command is `run FILE [-- ARGS...]`.
+Use the regular CLI for database, network, HTTP server, media, PDF, JIT,
+archive, compression, platform, crypto, token, web or XML functionality.
+
+**Only run trusted code.** File access, imports and system operations remain
+available. The runner rejects `--untrusted` and provides no sandbox. Treat
+imported modules as executable code too.
+
+Report timings as **kujo-data** and record the build revision. For comparisons,
+use the same inputs and host, rotate fresh processes after warmup, verify every
+output and report median elapsed time and peak memory separately. Include
+startup and file I/O when comparing end-to-end CLI performance.
+
 ## Runtime Posture
 
 Kujo is VM-first for normal execution:
