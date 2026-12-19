@@ -1,13 +1,14 @@
 # One small program per feature. Keep native counters attributable to that
 # program. The surrounding loop can also compile, so report actual counters.
 let options := args()
-assert(len(options) == 2 || len(options) == 3, "Expected KUJO OUTPUT_DIRECTORY [auto]")
+assert(len(options) == 2 || len(options) == 3, "Expected KUJO OUTPUT_DIRECTORY [auto|phase3]")
 let executable := options[0]
 let out := options[1]
 let report := out + "/features.json"
 assert(!file_exists(report),"Choose a fresh output directory")
 mut modes := ["vm","jit","interpreter"]
-if len(options) == 3 {
+let phase3 := len(options) == 3 && options[2] == "phase3"
+if phase3 { modes = [...modes, "auto-jit", "default"] } else if len(options) == 3 {
     assert_equal(options[2],"auto")
     modes = push(modes,"auto-jit")
 }
@@ -43,12 +44,12 @@ for fixture in cases {
     for mode in modes {
         let path := out + "/" + name + "-" + mode + ".json"
         mut argv := [executable,"run",file,"--scheduler-no-timeout"]
-        if mode != "vm" { argv = push(argv, "--" + mode) }
-        if mode != "interpreter" { argv = [...argv,"--measurements",path] }
+        if mode != "default" && (mode != "vm" || phase3) { argv = push(argv, "--" + mode) }
+        if mode != "default" && mode != "interpreter" { argv = [...argv,"--measurements",path] }
         let result := spawn_process(argv,{"timeout_ms":30000,"max_output_bytes":16384})
         let ok := result.success && trim(result.stdout) == "ok"
         mut measurements := null
-        if ok && mode != "interpreter" { measurements = parse_json(read_file(path)) }
+        if ok && mode != "default" && mode != "interpreter" { measurements = parse_json(read_file(path)) }
         if !ok {
             failures += 1
             print(name + "/" + mode + " FAILED " + result.stderr)

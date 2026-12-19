@@ -5,7 +5,7 @@ use std::{env, process::Command, time::Instant};
 fn main() {
     let binaries: Vec<_> = env::args_os().skip(1).collect();
     assert_eq!(binaries.len(), 2, "expected baseline and candidate paths");
-    let cases = [(0, "vm"), (0, "jit"), (1, "vm"), (1, "jit"), (1, "auto-jit")];
+    let cases = [(0, "default"), (0, "jit"), (1, "default"), (1, "jit"), (1, "auto-jit")];
     let mut reference = None;
     let mut samples = Vec::new();
     for round in 0..=15 {
@@ -16,7 +16,7 @@ fn main() {
             cmd.env("KUJO_AI_REPLAY", "tests/fixtures/ai_cassettes")
                 .env("KUJO_AI_REPLAY_MODE", "strict")
                 .arg("run");
-            if mode != "vm" {
+            if mode != "default" {
                 cmd.arg(format!("--{mode}"));
             }
             cmd.arg("examples/ai_enterprise_replay_showcase.kujo");

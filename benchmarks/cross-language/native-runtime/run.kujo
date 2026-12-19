@@ -41,9 +41,10 @@ func runtime_argv(path, mode, script) {
 }
 
 let options := args()
-assert(len(options) == 8 || len(options) == 9, "Expected BASE BASE_REV FINAL FINAL_REV OUT quick|full PROCESSES WARM_SAMPLES [auto]")
+assert(len(options) == 8 || len(options) == 9, "Expected BASE BASE_REV FINAL FINAL_REV OUT quick|full PROCESSES WARM_SAMPLES [auto|phase3]")
 let auto := len(options) == 9
-if auto { assert_equal(options[8],"auto") }
+let phase3 := auto && options[8] == "phase3"
+if auto && !phase3 { assert_equal(options[8],"auto") }
 let out := options[4]
 let profile := options[5]
 let rounds := to_int(options[6])
@@ -69,9 +70,10 @@ let builds := [
 ]
 mut systems := ["base_vm","final_vm","clang","rust","go","base_jit","final_jit","final_interpreter"]
 if auto { systems = push(systems,"final_auto") }
+if phase3 { systems = push(systems,"final_default") }
 let passes := samples + 1
 let params := [str(passes), ...input]
-let commands := {
+mut commands := {
     "base_vm":runtime_argv(options[0],"vm",script),
     "final_vm":runtime_argv(options[2],"vm",script),
     "base_jit":runtime_argv(options[0],"jit",script),
@@ -79,6 +81,10 @@ let commands := {
     "final_interpreter":runtime_argv(options[2],"interpreter",script),
     "final_auto":runtime_argv(options[2],"auto-jit",script),
     "clang":[out+"/clang"], "rust":[out+"/rust"], "go":[out+"/go"]
+}
+if phase3 {
+    commands["final_default"] = commands["final_vm"]
+    commands["final_vm"] = push(commands["final_vm"],"--vm")
 }
 mut sources := {}
 for file in ["kernels.kujo","kernels.c","kernels.go","kernels.rs","startup.kujo","latency.rs","run.kujo","compare.kujo"] {
