@@ -3274,3 +3274,12 @@ Keep the startup grace period for underfilled leaf-heavy queues and
 use elapsed root latency when the queue is full enough to engage all
 workers. Test the transition before the record budget, keep all
 single-worker behavior and compare against the same ordinary control.
+
+### Parallel output tail coalescing v1
+
+On 50502116070 and 50502254872 both eight-worker cold sorted
+source probes issued seven writes against one for the control.
+Coalesce short worker tails in parallel while passing full chunks
+through directly and leaving serial capacity at zero. Restore the
+original root promotion heuristic. Verify short writes and errors,
+source pipe writes, extension locality and the full ordinary matrix.

@@ -574,7 +574,11 @@ fn run<const STREAM_ONLY: bool>(
             && args.exec.is_empty()
             && args.exec_batch.is_empty()
     {
-        let writer = Mutex::new((output, None));
+        // Parallel workers can finish with many short tails. Coalesce
+        // those writes, but pass full chunks and serial output through.
+        let capacity = if options.threads > 1 && !args.quiet { 64 * 1024 } else { 0 };
+        let mut batches = BufWriter::with_capacity(capacity, output);
+        let writer = Mutex::new((&mut batches, None));
         let found = AtomicBool::new(false);
         let result = visit_cli(options, !strip_prefix && !color, || {
             let mut chunk = PathOutput::new(&writer);
@@ -613,8 +617,7 @@ fn run<const STREAM_ONLY: bool>(
         }
         return Ok(u8::from(args.quiet && !found.load(Relaxed)));
     }
-    // Streaming workers already buffer complete records. Only the
-    // per-entry writer below needs an additional output buffer.
+    // Structured output writes individual fields and delimiters.
     let mut buffered = BufWriter::with_capacity(if args.quiet { 0 } else { 64 * 1024 }, output);
     let output = &mut buffered;
     let batch_size = if options.max_results.is_some()
