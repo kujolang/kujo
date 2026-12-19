@@ -880,6 +880,7 @@ impl Interpreter {
             "io_append_bytes",
             "io_read_at",
             "io_write_at",
+            "io_write_at_synced",
             "io_seek_read",
             "io_file_metadata",
             "io_set_permissions",
@@ -1549,6 +1550,10 @@ impl Interpreter {
         self.env.define("io_read_at".to_string(), Value::NativeFunction("io_read_at".to_string()));
         self.env
             .define("io_write_at".to_string(), Value::NativeFunction("io_write_at".to_string()));
+        self.env.define(
+            "io_write_at_synced".to_string(),
+            Value::NativeFunction("io_write_at_synced".to_string()),
+        );
         self.env
             .define("io_seek_read".to_string(), Value::NativeFunction("io_seek_read".to_string()));
         self.env.define(
@@ -5003,6 +5008,10 @@ impl Interpreter {
             "io_set_permissions" => CallableArity::exact(
                 "io_set_permissions",
                 vec!["path".to_string(), "mode".to_string()],
+            ),
+            "io_write_at_synced" => CallableArity::exact(
+                "io_write_at_synced",
+                vec!["path".to_string(), "bytes".to_string(), "offset".to_string()],
             ),
             "io_write_private_file" => CallableArity::exact(
                 "io_write_private_file",

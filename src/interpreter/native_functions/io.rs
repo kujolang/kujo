@@ -374,7 +374,7 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
             }
         }
 
-        "io_write_at" => {
+        "io_write_at" | "io_write_at_synced" => {
             if 3 != arg_values.len() {
                 Value::Error(
                     "io_write_at requires three arguments: path, bytes, and offset".to_string(),
@@ -401,10 +401,12 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
                             )));
                         }
 
-                        match file.write_all(bytes) {
+                        match file.write_all(bytes).and_then(|()| {
+                            if name == "io_write_at_synced" { file.sync_all() } else { Ok(()) }
+                        }) {
                             Ok(_) => Value::Bool(true),
                             Err(error) => Value::Error(format!(
-                                "Cannot write bytes at offset {} to '{}': {}",
+                                "Cannot complete {name} at offset {} to '{}': {}",
                                 offset,
                                 path.as_ref(),
                                 error

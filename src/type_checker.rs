@@ -2900,6 +2900,13 @@ impl TypeChecker {
         );
 
         self.functions.insert(
+            "io_write_at_synced".to_string(),
+            FunctionSignature {
+                param_types: vec![Some(TypeAnnotation::String), None, Some(TypeAnnotation::Int)],
+                return_type: Some(TypeAnnotation::Bool),
+            },
+        );
+        self.functions.insert(
             "io_write_at".to_string(),
             FunctionSignature {
                 param_types: vec![

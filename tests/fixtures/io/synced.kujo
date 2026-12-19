@@ -1,0 +1,6 @@
+// Run in a scratch directory. Overwrite a frame in a local audio buffer.
+let path := "frames.raw"
+write_file_atomic(path, bytes([0,1,2,3,4]), false)
+let done := io_write_at_synced(path, bytes([128,255]), 2)
+if !done || read_binary_file(path) != bytes([0,1,128,255,4]) { exit(1) }
+print("synced")

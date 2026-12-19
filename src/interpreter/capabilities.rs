@@ -221,6 +221,7 @@ pub fn capability_for_native_function(name: &str) -> Option<NativeCapability> {
         | "io_write_bytes"
         | "io_append_bytes"
         | "io_write_at"
+        | "io_write_at_synced"
         | "io_set_permissions"
         | "io_write_private_file"
         | "io_private_spool_open"

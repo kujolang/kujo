@@ -552,6 +552,7 @@ mod tests {
             "io_append_bytes",
             "io_read_at",
             "io_write_at",
+            "io_write_at_synced",
             "io_seek_read",
             "io_file_metadata",
             "io_set_permissions",
