@@ -34,7 +34,7 @@ def run(command, destination, *, trace=None, stdin_path=os.devnull, status=0, en
     return elapsed
 
 
-def allocator_control(prior, candidate, output, system=None):
+def allocator_control(prior, candidate, output):
     """Isolate allocator page policy outside the scored benchmark."""
     with tempfile.TemporaryDirectory(prefix="kujo-allocator-") as scratch:
         root = Path(scratch)
@@ -45,8 +45,6 @@ def allocator_control(prior, candidate, output, system=None):
             "prior-no-thp": (prior, dict(env, MIMALLOC_ALLOW_THP="0")),
             "candidate": (candidate, env),
         }
-        if system is not None:
-            builds["system"] = (system, env)
         batch = root / "allocations.kujo"
         batch.write_text(
             'total := 0\nfor i in range(20000) {\n'
