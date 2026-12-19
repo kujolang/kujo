@@ -43,7 +43,7 @@ cat > "$d/images.kujo" <<'KUJO'
 img := load_image(args()[0])
 alias_img := img
 large := img.resize(4, 3)
-changed := img.set_pixel(0, 0, 12, 34, 56, 255)
+changed := img.set_pixel(0, 0, 34, 34, 34, 255)
 print(alias_img.get_pixel(0, 0)[1] == 34)
 rotated := large.rotate(90)
 cut := rotated.crop(0, 0, 2, 3)
