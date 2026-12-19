@@ -79,6 +79,17 @@ fn invoke_once(
                 return Some((0, Vec::new()));
             }
         }
+        if kind == "workspace" {
+            let [state, Value::Int(owner), Value::Int(length)] = result.as_slice() else {
+                return None;
+            };
+            if outputs != 0 {
+                return None;
+            }
+            let ptr = workspace(*owner, *length);
+            host.state = state.clone();
+            return Some((ptr, Vec::new()));
+        }
         if kind == "buffer" || kind == "retained" {
             if result.len() != 4 || outputs != 0 {
                 return None;
@@ -259,6 +270,33 @@ type PairBytes = unsafe extern "C" fn(
     i32,
     *const std::ffi::c_void,
 ) -> i32;
+type Finalizer = unsafe extern "C" fn(*mut std::ffi::c_void);
+export_state! {
+    static WORKSPACES: RefCell<std::collections::BTreeMap<i64,Vec<u128>>> = const {RefCell::new(std::collections::BTreeMap::new())};
+}
+fn workspace(owner: i64, bytes: i64) -> i64 {
+    if owner == 0 {
+        return 0;
+    }
+    WORKSPACES.with(|store| {
+        let mut blocks = store.borrow_mut();
+        if let Some(block) = blocks.get_mut(&owner) {
+            return block.as_mut_ptr() as usize as i64;
+        }
+        if !(1..=8388608).contains(&bytes) {
+            return 0;
+        }
+        let words = (bytes as usize).div_ceil(16);
+        let mut block = Vec::new();
+        if block.try_reserve_exact(words).is_err() {
+            return 0;
+        }
+        block.resize(words, 0u128);
+        let pointer = block.as_mut_ptr() as usize as i64;
+        blocks.insert(owner, block);
+        pointer
+    })
+}
 type Progress = unsafe extern "C" fn(*mut std::ffi::c_void, i32) -> i32;
 type Notice = unsafe extern "C" fn(*mut std::ffi::c_void, *const i8);
 type Filter4 = unsafe extern "C" fn(
@@ -275,6 +313,7 @@ enum Registered {
     Notice(Notice),
     PairBytes(PairBytes),
     Progress(Progress),
+    Finalizer(Finalizer),
     Filter4(Filter4),
 }
 impl Registered {
@@ -283,6 +322,7 @@ impl Registered {
             (Self::Visitor(a), Self::Visitor(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Notice(a), Self::Notice(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::PairBytes(a), Self::PairBytes(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::Finalizer(a), Self::Finalizer(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Progress(a), Self::Progress(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Filter4(a), Self::Filter4(b)) => std::ptr::fn_addr_eq(a, b),
             _ => false,
@@ -351,6 +391,15 @@ fn call_visitor(id: i64, ctx: i64, items: &[Value]) -> Option<Option<i64>> {
                 )
             };
             return Some(Some(i64::from(status)));
+        }
+        Registered::Finalizer(end) => {
+            if !items.is_empty() {
+                return None;
+            }
+            // The callback may re-enter the library to access its storage.
+            unsafe { end(ctx as usize as *mut _) };
+            WORKSPACES.with(|store| store.borrow_mut().remove(&ctx));
+            return Some(None);
         }
         Registered::Progress(check) => {
             let [Value::Int(user), Value::Int(count)] = items else { return None };

@@ -169,3 +169,14 @@ Each length counts UTF-8 bytes, including embedded zero bytes. Pointers
 remain valid only during this call, including nested calls. The resume
 function receives the signed C result. See the swatch matcher in
 `counter.kujo` and `test` for registration, reentry and removal.
+
+A nullable `finalizer` callback has type `void(void*)`. Dispatch with
+`[state,[token,owner,[]]]` and a unique nonzero owner. The callback can
+reenter another export with result kind `->workspace`. That export returns
+`[state,owner,byte_count]` for an authorized active owner or a zero owner
+to return NULL. The first positive request (up to 8 MiB) obtains zeroed
+u128-aligned storage. Later requests return that original address without
+resizing. A nonpositive request only looks up an existing allocation.
+The caller must respect the original size, serialize access and dispatch
+the finalizer exactly once. On return the bridge releases the allocation
+and every borrowed pointer expires. The canvas test covers these lifetimes.

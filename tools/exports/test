@@ -55,6 +55,13 @@ static int match(void *owner,int n,const void *a,int m,const void *b) {
     assert(!memcmp(a,"red\0π",6));
     return -17;
 }
+extern int brush_end(void*,void(*)(void*));
+extern int finish_canvas(void*);
+extern void *paint_memory(void*,int);
+static void end_canvas(void *p){
+    unsigned char *buf=paint_memory(p,0);
+    assert(buf && buf[0]==42 && buf[16]==77 && buf==paint_memory(p,32));
+}
 extern int on_progress(void*,int(*)(void*,int));
 extern int percentage(void*);
 static int progress(void *p,int v){ assert(p==(void*)42 && v==73);return 4; }
@@ -77,6 +84,12 @@ int main(void) {
     assert(!set_filter(owner,filter) && filter_color(owner)==-7 && !release_brush(owner));
     assert(!set_matcher(owner,match) && match_swatches(owner)==-17);
     assert(!set_matcher(owner,NULL) && match_swatches(owner)==-2 && !release_brush(owner));
+    assert(!brush_end(owner,end_canvas));
+    assert(!paint_memory(owner,0) && !paint_memory(owner,8388609));
+    unsigned char *buf=paint_memory(owner,17);
+    assert(buf && !buf[0] && !buf[16]);
+    buf[0]=42; buf[16]=77;
+    assert(!finish_canvas(owner) && !paint_memory(owner,0) && !release_brush(owner));
     assert(!on_progress(owner,progress) && percentage(owner)==4 && !release_brush(owner));
 
     assert(accumulate(17)==17);

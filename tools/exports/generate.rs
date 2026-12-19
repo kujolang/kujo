@@ -43,7 +43,7 @@ macro_rules! export_state {
         let (ret, convert, fallback) = match kind {
             "void" => ("()", "{let _=code; Some(())}".into(), "()".into()),
             "i32" | "i64" => (kind, format!("{kind}::try_from(code).ok()"), failure.to_string()),
-            "handle" => {
+            "workspace" | "handle" => {
                 assert_eq!(failure, 0);
                 (
                     "*mut std::ffi::c_void",
@@ -95,9 +95,10 @@ macro_rules! export_state {
                     extra = format!("{arg},ctx{i}");
                     "Option<PairCallback>"
                 }
-                "visitor" | "notice" | "filter4" | "progress" | "pair_bytes" => {
+                "visitor" | "notice" | "filter4" | "progress" | "pair_bytes" | "finalizer" => {
                     assert!(i > 0);
                     let (variant, native) = match ty {
+                        "finalizer" => ("Finalizer", "Option<Finalizer>"),
                         "notice" => ("Notice", "Option<Notice>"),
                         "pair_bytes" => ("PairBytes", "Option<PairBytes>"),
                         "progress" => ("Progress", "Option<Progress>"),

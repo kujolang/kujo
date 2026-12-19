@@ -145,3 +145,16 @@ export func match_swatches(previous,key) {
     return [previous,[previous,key,[key,"red"+utf8_decode(bytes([0]))+"π",""]]]
 }
 export func match_swatches_resume(previous,key,result) { return [previous,result] }
+
+// @abi brush_end -1 handle finalizer
+export func brush_end(previous,key,callback) { return [callback,0] }
+
+// @abi finish_canvas -1 dispatch_status handle
+export func finish_canvas(previous,key) {
+    if previous == 0 { return [previous,-2] }
+    return [previous,[previous,key,[]]]
+}
+export func finish_canvas_resume(previous,key,answer) { return [previous,answer] }
+
+// @abi paint_memory 0 ->workspace handle i32
+export func paint_memory(previous,key,n) { return [previous,key,n] }
