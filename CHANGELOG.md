@@ -6,6 +6,10 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Reduce repeated wildcard checks in Native Find and reuse prepared
+  ignore rules for eligible Linux directories. See the [ordinary Linux
+  comparisons](docs/find/evidence/ordinary-runtime/frontier2/README.md).
+
 - Fix Linux Find returning ignored files when an inline directory listing
   used the last available file descriptor. The streaming walker retries
   rule loading once and checks the reopened directory's identity.

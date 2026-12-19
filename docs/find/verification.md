@@ -3072,3 +3072,11 @@ Short wildcards starting with ASCII classes entered every candidate set.
 Fold their accepted bytes into the existing index without growing it.
 Only filter mandatory initial classes, keeping leading-star, empty and
 unconstrained cases on the original path. Compare against 39f2641a.
+
+### Ordinary Linux paired results
+
+The [seven trials and replay instructions](evidence/ordinary-runtime/frontier2/README.md)
+cover all 27 prior losses. Retained wildcard indexing, prepared directory
+rules and leading class dispatch at f99c5f44 won 312/336 against 289 for
+the same-host control. Twenty cold and four warm losses remain.
+The 336/336 speed requirement is open.
