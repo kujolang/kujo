@@ -13,6 +13,8 @@ use printpdf::{Base64OrRaw, GeneratePdfOptions, PdfDocument, PdfSaveOptions};
 #[cfg(any(kujo_pdf_image, kujo_lazy_pdf))]
 mod bridge;
 #[cfg(kujo_lazy_pdf)]
+pub(crate) use bridge::image_entry;
+#[cfg(kujo_lazy_pdf)]
 use bridge::{render_document, validate_font_data};
 use sha2::{Digest, Sha256};
 use std::cell::{Cell, RefCell};
@@ -281,11 +283,10 @@ fn validate_image(bytes: &[u8]) -> Result<(), String> {
     if bytes.is_empty() || bytes.len() > MAX_IMAGE_BYTES {
         return Err(format!("pdf image assets must be 1..{MAX_IMAGE_BYTES} bytes"));
     }
-    let reader = image::ImageReader::new(std::io::Cursor::new(bytes))
-        .with_guessed_format()
-        .map_err(|_| "pdf image asset has an unsupported format".to_string())?;
-    let (width, height) =
-        reader.into_dimensions().map_err(|_| "pdf image asset is malformed".to_string())?;
+    #[cfg(kujo_lazy_pdf)]
+    let (width, height) = bridge::dimensions(bytes)?;
+    #[cfg(not(kujo_lazy_pdf))]
+    let (width, height) = image_dimensions(bytes)?;
     if width == 0 || height == 0 || width > 4096 || height > 4096 {
         return Err("pdf image dimensions must be between 1 and 4096 pixels".to_string());
     }
@@ -293,6 +294,14 @@ fn validate_image(bytes: &[u8]) -> Result<(), String> {
         return Err("pdf image decompressed pixel limit exceeded".to_string());
     }
     Ok(())
+}
+
+#[cfg(not(kujo_lazy_pdf))]
+fn image_dimensions(bytes: &[u8]) -> Result<(u32, u32), String> {
+    let reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .map_err(|_| "pdf image asset has an unsupported format".to_string())?;
+    reader.into_dimensions().map_err(|_| "pdf image asset is malformed".to_string())
 }
 
 fn validate_font(bytes: &[u8]) -> Result<(), String> {

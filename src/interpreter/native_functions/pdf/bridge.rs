@@ -14,6 +14,10 @@ type Request = (String, RenderOptions, Sizes, Sizes);
 
 #[cfg(kujo_pdf_image)]
 fn dispatch(meta: &[u8], mut data: &[u8]) -> Result<(Vec<u8>, usize, usize), String> {
+    if meta == b"dimensions" {
+        let (w, h) = super::image_dimensions(data)?;
+        return Ok((Vec::new(), w as usize, h as usize));
+    }
     if meta.is_empty() {
         super::validate_font_data(data)?;
         return Ok((Vec::new(), 0, 0));
@@ -71,7 +75,15 @@ mod host {
     use super::*;
     use std::{fs::File, io::Write, os::fd::AsRawFd, sync::OnceLock};
 
-    fn load() -> Result<Entry, String> {
+    use crate::interpreter::native_functions::media::Entry as ImageEntry;
+    type Entries = (Entry, ImageEntry);
+    static IMAGE: OnceLock<Result<Entries, String>> = OnceLock::new();
+
+    pub(crate) fn image_entry() -> Result<ImageEntry, String> {
+        IMAGE.get_or_init(load).as_ref().map(|entries| entries.1).map_err(Clone::clone)
+    }
+
+    fn load() -> Result<Entries, String> {
         use rustix::fs::{fcntl_add_seals, memfd_create, MemfdFlags, SealFlags};
         let error = |_| "pdf renderer image unavailable".to_string();
         let flags = MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING;
@@ -98,12 +110,16 @@ mod host {
                 return Err("pdf renderer could not be loaded".into());
             }
             let entry = libc::dlsym(handle, c"kujo_pdf_v1".as_ptr());
-            if entry.is_null() {
+            let image = libc::dlsym(handle, c"kujo_image_v1".as_ptr());
+            if entry.is_null() || image.is_null() {
                 libc::dlclose(handle);
                 return Err("pdf renderer entry missing".into());
             }
             std::mem::forget(file);
-            Ok(std::mem::transmute::<*mut c_void, Entry>(entry))
+            Ok((
+                std::mem::transmute::<*mut c_void, Entry>(entry),
+                std::mem::transmute::<*mut c_void, ImageEntry>(image),
+            ))
         }
     }
 
@@ -125,8 +141,7 @@ mod host {
     }
 
     fn invoke(meta: &[u8], bytes: &[u8]) -> Result<Output, String> {
-        static IMAGE: OnceLock<Result<Entry, String>> = OnceLock::new();
-        let entry = IMAGE.get_or_init(load).as_ref().map_err(Clone::clone)?;
+        let entry = IMAGE.get_or_init(load).as_ref().map_err(Clone::clone)?.0;
         let mut output: Output = (Vec::new(), usize::MAX, 0);
         // SAFETY: the buffers and output remain live and disjoint until return.
         unsafe {
@@ -143,6 +158,11 @@ mod host {
             return Err(String::from_utf8_lossy(&output.0).into_owned());
         }
         Ok(output)
+    }
+
+    pub(in super::super) fn dimensions(bytes: &[u8]) -> Result<(u32, u32), String> {
+        let (_, w, h) = invoke(b"dimensions", bytes)?;
+        Ok((w as u32, h as u32))
     }
 
     pub(in super::super) fn validate_font_data(bytes: &[u8]) -> Result<(), String> {
@@ -179,4 +199,6 @@ mod host {
     }
 }
 #[cfg(kujo_lazy_pdf)]
-pub(super) use host::{render_document, validate_font_data};
+pub(crate) use host::image_entry;
+#[cfg(kujo_lazy_pdf)]
+pub(super) use host::{dimensions, render_document, validate_font_data};

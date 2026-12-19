@@ -6487,6 +6487,8 @@ impl Interpreter {
         method: &str,
         args: &[Value],
     ) -> Option<Value> {
+        #[cfg(not(kujo_lazy_pdf))]
+        use image::{GenericImage, GenericImageView};
         let (data, format) = match obj {
             Value::Image { data, format } => (data, format),
             _ => return None,
@@ -6578,7 +6580,7 @@ impl Interpreter {
                             img.height()
                         ))
                     } else {
-                        let pixel = image::GenericImageView::get_pixel(&*img, x, y);
+                        let pixel = img.get_pixel(x, y);
                         Value::Array(Arc::new(
                             pixel.0.into_iter().map(|value| Value::Int(value as i64)).collect(),
                         ))
@@ -6625,10 +6627,9 @@ impl Interpreter {
                         let alpha = if channels.len() == 4 {
                             channels[3]
                         } else {
-                            image::GenericImageView::get_pixel(&*img, x, y).0[3]
+                            img.get_pixel(x, y).0[3]
                         };
-                        image::GenericImage::put_pixel(
-                            &mut *img,
+                        img.put_pixel(
                             x,
                             y,
                             image::Rgba([channels[0], channels[1], channels[2], alpha]),
@@ -6681,11 +6682,11 @@ impl Interpreter {
                 } else if let (Some(x), Some(y), Some(w), Some(h)) =
                     (as_f32(&args[0]), as_f32(&args[1]), as_f32(&args[2]), as_f32(&args[3]))
                 {
-                    let mut img = match lock_or_runtime_error(data.as_ref(), "image.crop") {
-                        Ok(guard) => guard.clone(),
+                    let img = match lock_or_runtime_error(data.as_ref(), "image.crop") {
+                        Ok(guard) => guard,
                         Err(error) => return Some(error),
                     };
-                    let cropped = img.crop(x as u32, y as u32, w as u32, h as u32);
+                    let cropped = img.crop_imm(x as u32, y as u32, w as u32, h as u32);
                     Value::Image { data: Arc::new(Mutex::new(cropped)), format: format.clone() }
                 } else {
                     Value::Error("crop requires numeric x, y, width, and height".to_string())

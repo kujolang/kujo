@@ -9,7 +9,9 @@ use crate::ast::Stmt;
 #[cfg(feature = "runtime-db")]
 use crate::interpreter::async_runtime::AsyncRuntime;
 use ahash::AHasher;
-#[cfg(feature = "runtime-image")]
+#[cfg(kujo_lazy_pdf)]
+use super::native_functions::media::Image as DynamicImage;
+#[cfg(all(feature = "runtime-image", not(kujo_lazy_pdf)))]
 use image::DynamicImage;
 #[cfg(feature = "runtime-db")]
 use mysql_async::Conn as MysqlConn;

@@ -1718,7 +1718,11 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
             }
 
             if let Some(Value::Str(path)) = arg_values.first() {
-                match image::open(path.as_ref()) {
+                #[cfg(kujo_lazy_pdf)]
+                let loaded = super::media::Image::open(path.as_ref());
+                #[cfg(not(kujo_lazy_pdf))]
+                let loaded = image::open(path.as_ref());
+                match loaded {
                     Ok(image_data) => {
                         let format = Path::new(path.as_ref())
                             .extension()

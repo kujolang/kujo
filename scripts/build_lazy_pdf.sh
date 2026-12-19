@@ -13,9 +13,9 @@ exports="$(nm -D --defined-only "$image" | awk '$2 == "T" {print $3}')"
 # Native dependencies may publish their own C entrypoints. Check the Kujo
 # ABI and the absence of the VM callbacks explicitly.
 printf '%s\n' "$exports" | grep -E '^(kujo_|jit_)' || true
-[[ "$(grep -E '^(kujo_|jit_)' <<< "$exports")" == kujo_pdf_v1 ]] || {
-    echo "Missing PDF entry or unexpected runtime exports" >&2
+[[ "$(grep -E '^(kujo_|jit_)' <<< "$exports")" == $'kujo_image_v1\nkujo_pdf_v1' ]] || {
+    echo "Missing media entry or unexpected runtime exports" >&2
     exit 1
 }
-stat -c 'PDF image bytes %s' "$image"
+stat -c 'Media library bytes %s' "$image"
 KUJO_PDF_IMAGE="$image" cargo rustc --locked --release --bin kujo -- --cfg kujo_lazy_pdf
