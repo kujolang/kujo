@@ -997,19 +997,20 @@ fn store_docgen_cached_symbols(
         ))
     };
     let mut staging =
-        tempfile::NamedTempFile::new_in(cache_dir).map_err(|error| write_error(&error))?;
+        crate::interpreter::native_functions::snapshot::Snapshot::new(cache_dir, &cache_path)
+            .map_err(|error| write_error(&error))?;
     {
-        let mut writer = BufWriter::new(&mut staging);
+        let mut writer = BufWriter::new(staging.file());
         serde_json::to_writer(&mut writer, &entry).map_err(|error| write_error(&error))?;
         writer.flush().map_err(|error| write_error(&error))?;
     }
-    if staging.as_file().metadata().map_err(|error| write_error(&error))?.len()
+    if staging.file().metadata().map_err(|error| write_error(&error))?.len()
         > MAX_CACHE_ENTRY_BYTES as u64
     {
         // The documentation is still usable when its derived cache is too large.
         return Ok(());
     }
-    staging.persist(&cache_path).map_err(|error| write_error(&error.error))?;
+    staging.publish().map_err(|error| write_error(&error))?;
     Ok(())
 }
 

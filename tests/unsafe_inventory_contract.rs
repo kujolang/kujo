@@ -165,10 +165,13 @@ fn unsafe_inventory_enforces_current_executable_budget() {
     // test sites. See benchmarks/langarena/VM_MEMORY_CANDIDATE_2026_11_03.md for ownership,
     // pointer invalidation and OS send-right obligations; public compiler
     // destruction remains unchanged. Candidate platform acceptance is pending.
+    // Four snapshot ACL sites cover LocalFree of the owned descriptor,
+    // conversion of the NUL-terminated owner-rights policy, querying the
+    // retained staging handle, and validating its descriptor-owned ACL.
     // Preserve exact total and module counts so new FFI requires explicit review.
     assert_eq!(
-        executable_count, 275,
-        "executable unsafe budget changed: expected 275, got {executable_count}"
+        executable_count, 279,
+        "executable unsafe budget changed: expected 279, got {executable_count}"
     );
 
     let csv = fs::read_to_string(&output_csv).expect("unsafe inventory csv should exist");
@@ -202,7 +205,7 @@ fn unsafe_inventory_enforces_current_executable_budget() {
                 && line.contains("\"executable\"")
         })
         .count();
-    assert_eq!(confined_write_count, 6, "review any new confined-write FFI site");
+    assert_eq!(confined_write_count, 10, "review any new confined-write FFI site");
     for (path, expected) in [
         ("src/process_lifetime.rs", 4),
         ("src/interpreter/native_functions/process_job_windows.rs", 12),

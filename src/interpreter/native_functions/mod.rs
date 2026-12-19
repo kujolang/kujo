@@ -51,6 +51,7 @@ mod file_stream;
 pub mod filesystem;
 #[cfg(feature = "runtime-network")]
 pub mod http;
+pub(crate) mod snapshot;
 #[cfg(not(feature = "runtime-network"))]
 pub mod http {
     use super::{Interpreter, Value};
