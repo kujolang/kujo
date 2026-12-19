@@ -5,8 +5,9 @@
 // subcommand (run, repl, or test).
 #![allow(clippy::all)]
 
-// CLI-only: keep the embedding application's allocator unchanged.
-#[cfg(all(target_os = "linux", target_env = "gnu"))]
+// Short CLI invocations pay for allocator startup and worker arenas.
+// Allocation-heavy batch deployments can opt in without changing rg or libkujo.
+#[cfg(all(feature = "cli-mimalloc", target_os = "linux", target_env = "gnu"))]
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
