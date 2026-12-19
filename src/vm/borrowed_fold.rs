@@ -21,6 +21,8 @@ enum Term<'a> {
     Len,
     Bytes,
     Contains,
+    StartsWith,
+    EndsWith,
     Int,
     Plus,
     Minus,
@@ -66,7 +68,11 @@ struct Scope<'a> {
 }
 
 impl<'a> Scope<'a> {
-    fn expression(&self, mut code: &'a [OpCode]) -> Option<Vec<Term<'a>>> {
+    fn expression(&self, code: &'a [OpCode]) -> Option<Vec<Term<'a>>> {
+        self.compile_expression(code, false)
+    }
+
+    fn compile_expression(&self, mut code: &'a [OpCode], predicate: bool) -> Option<Vec<Term<'a>>> {
         let mut terms = vec![];
         let mut depth = 0usize;
         while let Some((op, rest)) = code.split_first() {
@@ -116,6 +122,10 @@ impl<'a> Scope<'a> {
                         ("byte_length", 1) => (Term::Bytes, 1),
                         ("to_int", 1) => (Term::Int, 1),
                         ("contains", 2) => (Term::Contains, 2),
+                        // These builtins return booleans, not integer expressions.
+                        // Only the terminal condition consumes a truth value.
+                        ("starts_with", 2) if predicate && code.is_empty() => (Term::StartsWith, 2),
+                        ("ends_with", 2) if predicate && code.is_empty() => (Term::EndsWith, 2),
                         _ => return None,
                     }
                 }
@@ -187,6 +197,8 @@ fn eval_with<'a>(
                 let (a, b) = (stack[top], stack[top + 1]);
                 Num(match t {
                     Contains => i64::from(a.text()?.contains(b.text()?)),
+                    StartsWith => i64::from(a.text()?.starts_with(b.text()?)),
+                    EndsWith => i64::from(a.text()?.ends_with(b.text()?)),
                     Plus => a.num()?.checked_add(b.num()?)?,
                     Minus => a.num()?.checked_sub(b.num()?)?,
                     Times => a.num()?.checked_mul(b.num()?)?,
@@ -219,9 +231,14 @@ pub(super) fn run(vm: &VM, chunk: &BytecodeChunk, args: &[Value]) -> Option<i64>
     {
         return None;
     }
-    let input = match args {
+    let (input, separator) = match args {
+        [arg @ Value::Array(_), Value::Str(s)]
+            if chunk.parameter_bindings() == [(Some(0), false), (Some(1), false)] =>
+        {
+            (arg, Some(s.as_str()))
+        }
         [Value::Array(rows), init] => return grouped::run(vm, chunk, rows, init),
-        [arg] if chunk.parameter_bindings() == [(Some(0), false)] => arg,
+        [arg] if chunk.parameter_bindings() == [(Some(0), false)] => (arg, None),
         _ => return None,
     };
     let code = chunk.instructions.as_slice();
@@ -261,19 +278,33 @@ pub(super) fn run(vm: &VM, chunk: &BytecodeChunk, args: &[Value]) -> Option<i64>
         slots.push(0)
     }
     let (delimiter, inner) = match inner {
-        [LoadLocal(r), LoadConst(d), LoadVar(n), Call(2), DefineLocal(p), Pop, tail @ ..]
+        [LoadLocal(r), delimiter, LoadVar(n), Call(2), DefineLocal(p), Pop, tail @ ..]
             if r == row && n == "split" =>
         {
-            let Constant::String(s) = chunk.constants.get(*d)? else { return None };
+            let value = match (delimiter, separator) {
+                (LoadConst(d), None) => {
+                    let Constant::String(s) = chunk.constants.get(*d)? else { return None };
+                    s.as_str()
+                }
+                (LoadLocal(1), Some(s)) => {
+                    slots.push(1);
+                    s
+                }
+                _ => return None,
+            };
             slots.push(*p);
             scope.parts = Some(*p);
-            (Some(s.as_str()), tail)
+            (Some(value), tail)
         }
-        _ => (None, inner),
+        _ if separator.is_none() => (None, inner),
+        _ => return None,
     };
     slots.sort_unstable();
     slots.dedup();
-    if slots.len() != 5 + usize::from(source != 0) + usize::from(delimiter.is_some())
+    if slots.len()
+        != 5 + usize::from(source != 0)
+            + usize::from(delimiter.is_some())
+            + usize::from(separator.is_some())
         || slots.last().copied()? >= chunk.local_count
     {
         return None;
@@ -285,7 +316,7 @@ pub(super) fn run(vm: &VM, chunk: &BytecodeChunk, args: &[Value]) -> Option<i64>
         if *done != code.len() - 8 || no.checked_add(1)? != *done {
             return None;
         }
-        (Some(scope.expression(&inner[..pos])?), yes)
+        (Some(scope.compile_expression(&inner[..pos], true)?), yes)
     } else {
         (None, inner)
     };
@@ -332,20 +363,14 @@ pub(super) fn run(vm: &VM, chunk: &BytecodeChunk, args: &[Value]) -> Option<i64>
     let mut buf = [""; 16];
 
     for row in rows.iter() {
-        let mut count = 0;
-        if let Some(delimiter) = delimiter {
+        let count = if let Some(delimiter) = delimiter {
             let Value::Str(line) = row else { return None };
-            let mut save = |part| {
-                buf[count] = part;
-                count += 1;
-            };
-            if let [byte] = delimiter.as_bytes() {
-                line.split(char::from(*byte)).take(needed).for_each(&mut save);
-            } else {
-                line.split(delimiter).take(needed).for_each(&mut save);
-            }
-        }
+            text::project(line, delimiter, &mut buf[..needed])
+        } else {
+            0
+        };
         let parts = &buf[..count];
+
         if let Some(pattern) = needle {
             let Value::Str(s) = row else { return None };
             if !s.contains(pattern) {
