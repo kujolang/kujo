@@ -40,7 +40,7 @@ jobs:
           esac
           cargo check --locked "${flags[@]}"
           cargo test --locked --no-fail-fast "${flags[@]}"
-      - name: VM and dual fixtures
+      - name: VM, dual and interpreter fixtures
         if: always() && matrix.config == 'debug'
         run: |
           cargo run --locked -- test --runtime vm
