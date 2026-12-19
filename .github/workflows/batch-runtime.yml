@@ -32,6 +32,11 @@ jobs:
         if: matrix.task == 'build'
         run: |
           cargo build --locked --release --bin kujo
+          file=target/release/kujo
+          readelf -SW "$file" | grep -E '\.kujo\.entry .* AX '
+          readelf -hW "$file" | grep 'Type:.*DYN'
+          readelf -lW "$file" | grep GNU_RELRO
+          readelf -lW "$file" | awk '/LOAD|GNU_STACK/ && /W.*E/ {exit 1}'
           target/release/kujo --version
           sha256sum target/release/kujo
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
