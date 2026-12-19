@@ -3254,3 +3254,13 @@ at 0x2ea7ab0. Group those implementations with standard output
 in both ordinary Linux entry sections. Restore baseline scheduling.
 Check cached executable ranges, final partial write errors, correctness
 and all timings against 564e2848.
+
+### Extension argument storage v1
+
+On 50495541109 unrestricted output no longer cached the remote write
+span. Both commands lost cold serial extension searches on Linux and
+Kubernetes. Extension alone still cached a separate 32-page region
+at 0x2ea9000 integrated and 0x2ce000 standalone. The integrated map
+places Vec::push_mut at file offset 0x2ea9510. The extension parser
+pushes an owned string. Test grouping this helper with vector growth
+and check both extension ranges against control and complete results.
