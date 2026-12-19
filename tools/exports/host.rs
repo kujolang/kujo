@@ -192,6 +192,12 @@ fn invoke_once(
             Value::Float(n) if kind == "f64" => n.to_bits() as i64,
             _ => return None,
         };
+        if let Some(layout) = kind.strip_prefix("outputs:") {
+            i32::try_from(code).ok()?;
+            let values = typed_outputs(layout, &result[2..])?;
+            host.state = result[0].clone();
+            return Some((code, values));
+        }
         let values = result[2..]
             .iter()
             .map(|v| match v {
@@ -263,9 +269,42 @@ fn clear_leases(owner: i64) {
 fn clear_buffers(owner: i64, all: bool) {
     BUFFERS.with(|cell| cell.borrow_mut().retain(|k, _| k.0 != owner || (!all && k.2)));
 }
+// Check the entire tuple before replacing any previously returned address.
+fn typed_outputs(layout: &str, fields: &[Value]) -> Option<Vec<i64>> {
+    if layout.len() != fields.len() {
+        return None;
+    }
+    let mut keys = std::collections::BTreeSet::new();
+    let mut values = Vec::with_capacity(fields.len());
+    for (tag, field) in layout.bytes().zip(fields) {
+        let value = match (tag, field) {
+            (b'i', Value::Int(n)) => i64::from(i32::try_from(*n).ok()?),
+            (b'p', Value::Int(n)) => *n,
+            (b'b', Value::Array(item)) => {
+                let [Value::Null | Value::Str(_) | Value::Bytes(_), Value::Int(owner), Value::Int(slot)] =
+                    item.as_slice() else { return None };
+                if !keys.insert((*owner, *slot)) {
+                    return None;
+                }
+                0
+            }
+            _ => return None,
+        };
+        values.push(value);
+    }
+    for (value, field) in values.iter_mut().zip(fields) {
+        if let Value::Array(item) = field {
+            *value = pin_data(&item[0], &item[1], &item[2], true)?;
+        }
+    }
+    Some(values)
+}
 fn pin_buffer(result: &[Value], retained: bool) -> Option<i64> {
-    let (Value::Int(owner), Value::Int(index)) = (&result[2], &result[3]) else { return None };
-    let data: &[u8] = match &result[1] {
+    pin_data(&result[1], &result[2], &result[3], retained)
+}
+fn pin_data(value: &Value, owner: &Value, index: &Value, retained: bool) -> Option<i64> {
+    let (Value::Int(owner), Value::Int(index)) = (owner, index) else { return None };
+    let data: &[u8] = match value {
         Value::Null => return Some(0),
         Value::Bytes(bytes) => bytes,
         Value::Str(s) => s.as_bytes(),

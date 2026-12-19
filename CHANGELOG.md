@@ -6,6 +6,7 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add checked 32-bit integer and retained buffer output slots to the preview C export generator.
 - Add preview native-endian release stores and a memory fence for retained update handles on Linux and macOS.
 
 - Add search color styles and hyperlinks, generated help and shell completions, debug and trace diagnostics, and the remaining pattern, context and output flag families.

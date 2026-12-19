@@ -195,3 +195,13 @@ export func paint_sample(state,data) {
 
 // @abi paint_total -1 ->i64 owned_bytes
 export func paint_total(state,n) { return [state,n] }
+
+// @abi swatch_info -71 handle i32 outbuf out32 outbuf out32
+export func swatch_info(previous, owner, mode) {
+    let label := ["blue π",owner,100]
+    let raw := [bytes([82,0,66]),owner,101]
+    if mode == 1 { return [previous,0,["changed",owner,100],0,raw,2147483648] }
+    if mode == 2 { return [previous,0,label,1,label,2] }
+    if mode == 3 { return [previous,0,[null,owner,100],0,raw,0] }
+    return [previous,0,label,-2147483648,raw,2147483647]
+}

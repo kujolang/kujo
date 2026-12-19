@@ -4,8 +4,23 @@ cd "$(dirname "$0")"
 d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
 cp counter.kujo "$d/program.kujo"
-if test "$(uname -s)" = Darwin; then cat variadic.kujo >>"$d/program.kujo"; fi
-./build "$d/program.kujo" "$d"
+if test "${1:-}" = --dynamic-only; then
+    # Exercise the generator against an existing lean library without
+    # rebuilding a static archive or the optional variadic surface.
+    rlib=${2:?supply an absolute path to the lean libkujo.rlib}
+    test -s "$rlib"
+    rustc --edition=2021 generate.rs -o "$d/generate"
+    "$d/generate" counter.kujo >"$d/lib.rs"
+    ext=so
+    if test "$(uname -s)" = Darwin; then ext=dylib; fi
+    rustc --edition=2021 --crate-name kujo_exports --crate-type cdylib "$d/lib.rs" \
+        --extern "kujo=$rlib" -L "dependency=$(dirname "$rlib")/deps" \
+        -C strip=debuginfo -o "$d/libkujo_exports.$ext"
+else
+    test "$#" -eq 0
+    if test "$(uname -s)" = Darwin; then cat variadic.kujo >>"$d/program.kujo"; fi
+    ./build "$d/program.kujo" "$d"
+fi
 cc -pthread -x c - -L"$d" -lkujo_exports -o "$d/check" <<'C'
 #include <assert.h>
 #include <pthread.h>
@@ -84,6 +99,26 @@ extern int pigment(const unsigned char *);
 extern int paint_wide(void *,int,const void *,unsigned long long,void(*)(void *),unsigned char);
 extern int paint_sample(const void *,unsigned long long,void(*)(void *));
 int main(void) {
+    {
+        extern int swatch_info(void*,int,const char**,int*,const unsigned char**,int*);
+        struct { int before, low, middle, high, after; } slots={11,0,22,0,33};
+        const char *label=NULL;
+        const unsigned char *raw=NULL;
+        void *owner=(void*)123;
+        assert(!swatch_info(owner,0,&label,&slots.low,&raw,&slots.high));
+        assert(!strcmp(label,"blue π") && !memcmp(raw,"R\0B\0",4));
+        assert(slots.low==(-2147483647-1) && slots.high==2147483647);
+        assert(!swatch_info(owner,0,NULL,NULL,NULL,NULL));
+        const char *saved=label;
+        for (int mode=1; mode<=2; mode++){
+            assert(swatch_info(owner,mode,&label,&slots.low,&raw,&slots.high)==-71);
+            assert(!label && !raw && !slots.low && !slots.high);
+            assert(!strcmp(saved,"blue π"));
+        }
+        assert(!swatch_info(owner,3,&label,NULL,&raw,NULL) && !label && raw);
+        assert(slots.before==11 && slots.middle==22 && slots.after==33);
+        assert(!label_drop(owner));
+    }
     unsigned char ink[]={255,42,0};
     assert(pigment(ink)==255 && swatch_length(ink,1)==1);
     assert(swatch_length(ink,200)==2 && swatch_length(ink,-1)==0);
@@ -170,6 +205,7 @@ int main(void) {
 }
 C
 DYLD_LIBRARY_PATH="$d" LD_LIBRARY_PATH="$d" "$d/check"
+if test "${1:-}" = --dynamic-only; then exit 0; fi
 if test "$(uname -s)" != Darwin; then exit 0; fi
 cat >"$d/var.c" <<'C'
 #include <assert.h>

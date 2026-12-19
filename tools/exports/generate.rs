@@ -85,6 +85,7 @@ macro_rules! export_state {
         let mut params = Vec::new();
         let mut inputs = Vec::new();
         let mut outputs = Vec::new();
+        let mut layout = String::new();
         let mut init = String::new();
         let mut store = String::new();
         let arguments = fields.clone().collect::<Vec<_>>();
@@ -270,7 +271,23 @@ macro_rules! export_state {
                     inputs.push(format!("unsafe {{ text({arg}, n{i})? }}"));
                     "*const i8"
                 }
+                "out32" | "outbuf" => {
+                    let index = outputs.len();
+                    outputs.push(arg.clone());
+                    let (symbol, native, zero, cast) = if ty == "out32" {
+                        ('i', "*mut i32", "0", "i32")
+                    } else {
+                        ('b', "*mut *const u8", "std::ptr::null()", "*const u8")
+                    };
+                    layout.push(symbol);
+                    init += &format!("if !{arg}.is_null() {{unsafe {{ {arg}.write({zero}); }} }}");
+                    store += &format!(
+                        "if !{arg}.is_null() {{unsafe {{ {arg}.write(values[{index}] as {cast}); }} }}"
+                    );
+                    native
+                }
                 "out" | "tail" => {
+                    layout.push('p');
                     init += &format!(
                         "if !{arg}.is_null() {{unsafe {{ {arg}.write(std::ptr::null_mut()); }} }}"
                     );
@@ -318,7 +335,13 @@ macro_rules! export_state {
                 "if code==0 {{replace_lease((a0 as usize as i64,{index} as i64),{next});}}"
             );
         }
-        let invoke_kind = if kind == "write" {
+        let typed;
+        let invoke_kind = if layout.contains(['i', 'b']) {
+            assert_eq!(kind, "i32", "typed outputs require an i32 status");
+            assert_eq!(invoke, "invoke_once", "typed outputs require a direct call");
+            typed = format!("outputs:{layout}");
+            typed.as_str()
+        } else if kind == "write" {
             assert!(!gather.is_empty());
             "owned"
         } else {

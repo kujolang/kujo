@@ -278,3 +278,29 @@ A variadic type plan may emit `native_le` for a boolean indicating whether
 the compilation target is little-endian. This synthetic item occupies a
 position in the Kujo argument list without consuming any foreign argument.
 The byte_position test checks the target property and the following argument.
+
+### Typed output slots
+
+For direct functions returning an i32 status, use `out32` for a C
+`int32_t *` and `outbuf` for `const unsigned char **`. Never use `out`
+for an int destination. It stores a pointer, which can be wider than an
+int. Both new output types accept null destinations and add no Kujo input.
+Return one field for every slot in declaration order, even when omitted
+by the caller. An out32 field must fit the signed 32-bit range. For
+outbuf supply `[text_or_bytes_or_null, owner, index]` with integer keys.
+Non-null bytes have an extra trailing zero and may include internal zeros.
+Use distinct owner/index pairs, including across retained return values.
+Pointers stay valid until the slot is replaced or the owner disposed.
+Callers must synchronize concurrent replacement and access. A null
+destination suppresses the store but still processes the returned field.
+
+The bridge checks status, widths, tuple shape and duplicate output buffer
+keys before replacing buffers. Invalid results leave caller slots zeroed
+and return the declared fallback. The swatch_info example in counter.kujo
+and its C client in test cover adjacent integer sentinels, exact extrema,
+null destinations, UTF-8, binary zeros and rejected replacements.
+
+For a smaller generator regression check after building the lean crate,
+run `tools/exports/test --dynamic-only "$PWD/target/debug/libkujo.rlib"`.
+It runs the unrelated C client and counter with the supplied library.
+Static linking and variadic checks still require the full test command.
