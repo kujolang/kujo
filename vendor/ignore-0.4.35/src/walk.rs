@@ -1889,7 +1889,7 @@ impl WalkParallel {
                         unreachable!("bootstrap uses a serial stack");
                     };
                     let wake = Arc::new(WorkerWake::new(threads));
-                    let mut stacks = Stack::new_for_each_thread(threads, pending, notify_batch > 1);
+                    let mut stacks = Stack::new_for_each_thread(threads, pending);
                     caller.stack = WorkerStack::Parallel(stacks.swap_remove(0));
                     caller.wake = wake.clone();
                     caller.notify_batch = notify_batch;
@@ -1910,7 +1910,7 @@ impl WalkParallel {
         let wake = Arc::new(WorkerWake::new(threads));
         // Prepare every visitor before starting threads. A panic in the
         // builder must not strand workers waiting for peers.
-        let mut workers = Stack::new_for_each_thread(threads, stack, notify_batch > 1)
+        let mut workers = Stack::new_for_each_thread(threads, stack)
             .into_iter()
             .map(|stack| make_worker(WorkerStack::Parallel(stack), wake.clone(), notify_batch))
             .collect::<Vec<_>>();
@@ -2080,13 +2080,9 @@ impl Work {
     }
 }
 
-const STREAM_QUEUE_LIMIT: usize = 64;
-
 /// A work-stealing stack.
 #[derive(Debug)]
 struct Stack {
-    /// Cap transfers under the idle lock for batched streaming walks.
-    steal_limit: Option<usize>,
     /// This thread's index.
     index: usize,
     /// The thread-local stack.
@@ -2099,8 +2095,7 @@ impl Stack {
     /// Create a work-stealing stack for each thread. The given messages
     /// correspond to the initial paths to start the search at. They will
     /// be distributed automatically to each stack in a round-robin fashion.
-    fn new_for_each_thread(threads: usize, init: Vec<Work>, batched: bool) -> Vec<Stack> {
-        let steal_limit = batched.then(|| (STREAM_QUEUE_LIMIT / threads).max(2));
+    fn new_for_each_thread(threads: usize, init: Vec<Work>) -> Vec<Stack> {
         // Using new_lifo() ensures each worker operates depth-first, not
         // breadth-first. We do depth-first because a breadth first traversal
         // on wide directories with a lot of gitignores is disastrous (for
@@ -2116,7 +2111,6 @@ impl Stack {
             .enumerate()
             .map(|(index, deque)| Stack {
                 index,
-                steal_limit,
                 deque,
                 stealers: stealers.clone(),
             })
@@ -2152,11 +2146,7 @@ impl Stack {
         loop {
             let mut retry = false;
             for stealer in right.iter().chain(left.iter()) {
-                let result = match self.steal_limit {
-                    Some(limit) => stealer.steal_batch_with_limit_and_pop(&self.deque, limit),
-                    None => stealer.steal_batch_and_pop(&self.deque),
-                };
-                match result {
+                match stealer.steal_batch_and_pop(&self.deque) {
                     StealerResult::Success(work) => return Some(work),
                     StealerResult::Retry => retry = true,
                     StealerResult::Empty => {}
@@ -3124,7 +3114,7 @@ impl<'s> Worker<'s> {
                 return self.visitor.visit(Ok(dent));
             }
             let work = Work { dent, ignore: ig.clone(), root_device };
-            if self.streaming && self.stack.len() >= STREAM_QUEUE_LIMIT {
+            if self.streaming && self.stack.len() >= 64 {
                 #[cfg(target_os = "linux")]
                 let origin = origin.filter(|_| !self.follow_links && root_device.is_none());
                 return self.run_one(
@@ -3417,16 +3407,6 @@ mod tests {
     use crate::tests::TempDir;
 
     #[test]
-    fn streaming_transfer_limits_leave_work_for_peers() {
-        for (workers, expected) in [(2, 32), (8, 8), (32, 2), (64, 2)] {
-            let stacks = super::Stack::new_for_each_thread(workers, vec![], true);
-            assert!(stacks.iter().all(|s| s.steal_limit == Some(expected)));
-        }
-        let generic = super::Stack::new_for_each_thread(8, vec![], false);
-        assert!(generic.iter().all(|s| s.steal_limit.is_none()));
-    }
-
-    #[test]
     fn parked_workers_wake_on_work_and_quit() {
         use super::{
             FnVisitorImp, IgnoreBuilder, Stack, Work, Worker, WorkerWake,
@@ -3478,7 +3458,7 @@ mod tests {
                 leaf_parts: false,
                 streaming: false,
             };
-            let mut stacks = Stack::new_for_each_thread(2, vec![], notify_batch > 1).into_iter();
+            let mut stacks = Stack::new_for_each_thread(2, vec![]).into_iter();
             let mut parked = make_worker(stacks.next().unwrap());
             let mut producer = make_worker(stacks.next().unwrap());
             thread::scope(|scope| {
