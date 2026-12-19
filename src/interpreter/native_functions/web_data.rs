@@ -1311,6 +1311,7 @@ mod boundary_tests {
         }
     }
     #[test]
+    #[cfg(feature = "runtime-network")]
     fn streaming_http_preserves_status_and_cleans_failed_body() {
         use std::net::TcpListener;
         for (response,success) in [("HTTP/1.1 302 Found\r\nLocation: /next\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",true),("HTTP/1.1 200 OK\r\nContent-Length: 1000\r\nConnection: close\r\n\r\nshort",false)] {
