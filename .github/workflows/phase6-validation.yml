@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        config: [no-jit]
+        config: [debug, release, native-default, native-release, no-jit]
     runs-on: ubuntu-latest
     timeout-minutes: 150
     env:
@@ -30,6 +30,7 @@ jobs:
           set -euo pipefail
           flags=()
           case "${{ matrix.config }}" in
+            native-release) flags+=(--release --features native-default);;
             release) flags+=(--release);;
             native-default) flags+=(--features native-default);;
             no-jit) cargo check --locked --no-default-features
@@ -44,3 +45,4 @@ jobs:
         run: |
           cargo run --locked -- test --runtime vm
           cargo run --locked -- test --runtime dual
+          cargo run --locked -- test --runtime interpreter

@@ -1,5 +1,8 @@
 name: native-costs
 on:
+  push:
+    branches: [codex/native-performance-phase-6]
+    paths: ['.github/workflows/native-costs.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,12 +17,12 @@ jobs:
     env:
       CARGO_INCREMENTAL: '0'
       KUJO_BENCH_PROFILE: 'cargo build --locked --release --features native-default --bin kujo (thin LTO, CGU 1, strip symbols)'
-      BASE: 707c1d14d2ad07ca667ebb44e56426ad22d19f5b
+      BASE: ae7a8c4d01c6b7ac08346f6ca154797c4f53cb96
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          path: target/phase4-src
+          path: target/control-src
           ref: ${{ env.BASE }}
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
       - name: Build both locked runtime revisions on Windows
@@ -28,25 +31,25 @@ jobs:
         run: |
           # Git Bash prepends an incomplete Perl installation. Use the
           # same native environment as the Windows parity build.
-          cargo build --locked --release --features native-default --bin kujo --manifest-path target/phase4-src/Cargo.toml --target-dir target
+          cargo build --locked --release --features native-default --bin kujo --manifest-path target/control-src/Cargo.toml --target-dir target
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Copy-Item target/release/kujo.exe target/phase4.exe
+          Copy-Item target/release/kujo.exe target/control.exe
           cargo clean --release -p kujolang
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo build --locked --release --features native-default --bin kujo
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Copy-Item target/release/kujo.exe target/phase5.exe
+          Copy-Item target/release/kujo.exe target/candidate.exe
           git diff --exit-code
       - name: Build both locked runtime revisions
         if: runner.os != 'Windows'
         shell: bash
         run: |
           set -euo pipefail
-          cargo build --locked --release --features native-default --bin kujo --manifest-path target/phase4-src/Cargo.toml --target-dir target
-          cp target/release/kujo target/phase4
+          cargo build --locked --release --features native-default --bin kujo --manifest-path target/control-src/Cargo.toml --target-dir target
+          cp target/release/kujo target/control
           cargo clean --release -p kujolang
           cargo build --locked --release --features native-default --bin kujo
-          cp target/release/kujo target/phase5
+          cp target/release/kujo target/candidate
           git diff --exit-code
       - name: Verify checksums, measure matched binaries and check memory growth
         shell: bash
@@ -56,14 +59,19 @@ jobs:
           ext=""
           if [[ "$RUNNER_OS" == Windows ]]; then ext=".exe"; fi
           rustc --edition=2021 -O "$suite/run.rs" -o target/p5-lab.exe
-          target/p5-lab.exe full target/phase4 "$BASE" target/phase5 "$GITHUB_SHA" target/results
-          target/phase4 run --vm --scheduler-no-timeout "$suite/compare.kujo" target/results/samples.json test
-          target/phase4 run --vm --scheduler-no-timeout "$suite/differential.kujo" "target/phase5$ext" target/results >target/results/differential.json
-          target/phase4 run --vm --scheduler-no-timeout "$suite/growth.kujo" target/p5-lab.exe "target/phase4$ext" "target/phase5$ext" target/results 3
+          target/control run --vm --scheduler-no-timeout "$suite/../phase6/launch.kujo" "target/control$ext" "target/candidate$ext" target/launch.json
+          target/control run --vm --scheduler-no-timeout "$suite/../phase6/records.kujo" "target/control$ext" "target/candidate$ext" target/records.json
+          target/p5-lab.exe extended target/control "$BASE" target/candidate "$GITHUB_SHA" target/results
+          mv target/{launch,records}.json target/results/
+          target/control run --vm --scheduler-no-timeout "$suite/compare.kujo" target/results/samples.json test
+          target/control run --vm --scheduler-no-timeout "$suite/differential.kujo" "target/candidate$ext" target/results >target/results/differential.json
+          target/control run --vm --scheduler-no-timeout "$suite/growth.kujo" target/p5-lab.exe "target/control$ext" "target/candidate$ext" target/results 3
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: phase5-${{ matrix.os }}
+          name: phase6-${{ matrix.os }}
           path: |
+            target/results/launch.json
+            target/results/records.json
             target/results/samples.json
             target/results/results.json
             target/results/differential.json
