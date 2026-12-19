@@ -202,8 +202,19 @@ fn class_sequence(tokens: &[Token]) -> Option<WildcardMiddle> {
 }
 
 impl ShortWildcard {
-    pub(crate) fn leading_byte(&self) -> Option<(bool, u8)> {
-        self.prefix.as_bytes().first().map(|&byte| (self.basename, byte))
+    // Return every possible first-byte bucket when the match is
+    // nonempty and constrained at its left edge. Never look through a star.
+    pub(crate) fn leading_buckets(&self) -> Option<(bool, u32)> {
+        if let Some(&byte) = self.prefix.as_bytes().first() {
+            return Some((self.basename, 1 << (byte & 31)));
+        }
+        let accepted = match &self.middle {
+            WildcardMiddle::AsciiClass(mask) => *mask,
+            WildcardMiddle::Classes { masks, star } if *star != Some(0) => *masks.first()?,
+            _ => return None,
+        };
+        let halves = accepted as u64 | (accepted >> 64) as u64;
+        Some((self.basename, halves as u32 | (halves >> 32) as u32))
     }
 
     // Every candidate begins with this component, optionally followed by

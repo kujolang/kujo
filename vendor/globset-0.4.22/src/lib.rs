@@ -902,9 +902,12 @@ impl WildcardGroup {
         }
         let mut index = LeadingBytes { paths: [0; 32], names: [0; 32], always: 0 };
         for (i, (_, rule)) in self.rules.iter().enumerate() {
-            if let Some((basename, byte)) = rule.leading_byte() {
+            if let Some((basename, mut buckets)) = rule.leading_buckets() {
                 let table = if basename { &mut index.names } else { &mut index.paths };
-                table[usize::from(byte & 31)] |= 1 << i;
+                while buckets != 0 {
+                    table[buckets.trailing_zeros() as usize] |= 1 << i;
+                    buckets &= buckets - 1;
+                }
             } else {
                 index.always |= 1 << i;
             }

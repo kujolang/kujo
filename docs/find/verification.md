@@ -3063,3 +3063,12 @@ matcher. Preserve the full path for directory-only scopes, unknown types,
 followed links and debug tracing. Check anchored and nested directory
 rules, negation, cross-category precedence and regular files with similar
 names. Compare to the same 39f2641a control.
+
+### Leading character classes v1
+
+Run 50405643221 improved by seven wins against its control. Warm
+Kubernetes default at one worker was still 1.296 ms behind Blood.
+Short wildcards starting with ASCII classes entered every candidate set.
+Fold their accepted bytes into the existing index without growing it.
+Only filter mandatory initial classes, keeping leading-star, empty and
+unconstrained cases on the original path. Compare against 39f2641a.

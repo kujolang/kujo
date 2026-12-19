@@ -40,6 +40,8 @@ final component from the directory record. It preserves the existing
 extension rules and avoids scanning for the last separator again.
 
 Mixed short wildcard groups can index rule positions by the first byte
-of the path and basename. Prefix-free rules remain eligible on every
+of the path and basename. Rules with unconstrained first bytes remain eligible on every
 input. Bucket collisions receive the same full match check as all other
 candidates. Component restriction rebuilds the index after removing rules.
+Mandatory leading ASCII classes contribute every accepted byte to the
+index. An initial star never constrains the candidate's first byte.

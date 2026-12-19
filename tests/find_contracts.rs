@@ -1489,6 +1489,9 @@ fn wildcard_dispatch_preserves_mixed_path_and_basename_matches() {
         "**/z?z",
         "**/c*2",
         "**/[ab]*1",
+        "**/[._]*[a-z][0-9]",
+        "**/[A-Z]*[0-9]",
+        "**/*[0-9]",
         "src/a*1",
         "src/*1",
         "else/b*1",
@@ -1513,7 +1516,19 @@ fn wildcard_dispatch_preserves_mixed_path_and_basename_matches() {
             "{path}"
         );
     };
-    for path in ["", "..", "a1", "A1", "src/alpha1", "else/b1", "nested/é1", "src/zaz"] {
+    for path in [
+        "",
+        "..",
+        "a1",
+        "A1",
+        "src/alpha1",
+        "else/b1",
+        "nested/é1",
+        "src/zaz",
+        "src/.x7",
+        "src/_bit9",
+        "src/Q7",
+    ] {
         check(&set, path);
     }
     #[cfg(target_os = "linux")]
