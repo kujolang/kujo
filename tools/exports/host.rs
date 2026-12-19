@@ -69,6 +69,14 @@ export_state! {static INSTANCE:RefCell<Option<Instance>>=const{RefCell::new(None
 static OWNED: Mutex<std::collections::BTreeMap<usize, Vec<u64>>> =
     Mutex::new(std::collections::BTreeMap::new());
 
+// Snapshot the logical extents while holding the same lock used by
+// resize, release and temporary output transfers. Exclude Vec capacity.
+fn owned_bytes() -> Option<Value> {
+    let pool = OWNED.lock().ok()?;
+    let words = pool.values().try_fold(0usize, |sum, v| sum.checked_add(v.len()))?;
+    Some(Value::Int(i64::try_from(words.checked_mul(8)?).ok()?))
+}
+
 fn owned_extent(address: usize) -> Option<Value> {
     let pool = OWNED.lock().ok()?;
     Some(Value::Int(pool.get(&address).map_or(0, |v| (v.len() * 8) as i64)))

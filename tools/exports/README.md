@@ -262,3 +262,19 @@ The Darwin link omits debug maps (-Wl,-S). Without it, nm -ap showed
 OSO entries with absolute scratch archive paths. Two identical archives
 linked in different directories gave different image hashes. The test
 relinks from another directory and requires byte-identical libraries.
+
+### Owned allocation totals and target byte order
+
+The sole input descriptor `owned_bytes` adds no foreign argument. Kujo
+receives a signed integer equal to the sum of `extent` values for all
+live owned blocks in the library, across threads. The snapshot holds the
+ownership mutex for one pass over the blocks, then releases it before VM
+dispatch. Shrinking a block changes its reported logical size even when
+its backing Vec keeps extra capacity. VM heap, borrowed buffers, workspace
+and allocator metadata are outside this counter. See `paint_total` in
+`counter.kujo` and `tools/exports/test`.
+
+A variadic type plan may emit `native_le` for a boolean indicating whether
+the compilation target is little-endian. This synthetic item occupies a
+position in the Kujo argument list without consuming any foreign argument.
+The byte_position test checks the target property and the following argument.

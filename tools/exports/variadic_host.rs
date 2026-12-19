@@ -45,6 +45,11 @@ unsafe fn collect_arguments(
             }
             _ => return None,
         };
+        // A target property is a synthetic input. Do not advance va_list.
+        if tag == "native_le" {
+            values.push(Value::Bool(cfg!(target_endian = "little")));
+            continue;
+        }
         let kind = match tag {
             "i32" => 0,
             "u32" => 1,

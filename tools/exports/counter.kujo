@@ -192,3 +192,6 @@ export func paint_sample(state,data) {
     if type_of(data) == "int" { return [state,8] }
     return [state,len(data)]
 }
+
+// @abi paint_total -1 ->i64 owned_bytes
+export func paint_total(state,n) { return [state,n] }

@@ -72,6 +72,7 @@ extern int label_wide(void*,int,const void*,int,void(*)(void*));
 extern char *paint_copy(const char *);
 extern void *paint_resize(void *,long long);
 extern long long paint_size(const void *);
+extern long long paint_total(void);
 extern void paint_release(void *);
 static void *release_paint(void *ptr){
     assert(!strcmp(ptr,"violet"));
@@ -87,20 +88,25 @@ int main(void) {
     assert(pigment(ink)==255 && swatch_length(ink,1)==1);
     assert(swatch_length(ink,200)==2 && swatch_length(ink,-1)==0);
     assert(swatch_length(NULL,3)==-2);
+    assert(paint_total()==0);
     char *one=paint_copy("violet"), *two=paint_copy("violet");
     assert(one && two && one!=two && paint_size(one)>=7 && !paint_copy(NULL));
+    assert(paint_total()==paint_size(one)+paint_size(two));
     one[0]='V';
     assert(!paint_resize(one,-1) && !strcmp(one,"Violet"));
     one=paint_resize(one,257);
     assert(one && paint_size(one)>=257 && !strcmp(one,"Violet"));
+    assert(paint_total()==paint_size(one)+paint_size(two));
     one[256]=9;
     one=paint_resize(one,7);
+    assert(paint_total()==paint_size(one)+paint_size(two));
     assert(one && !strcmp(one,"Violet"));
     assert(!paint_resize(one,0) && !paint_size(NULL));
     pthread_t releaser;
     assert(!pthread_create(&releaser,NULL,release_paint,two));
     assert(!pthread_join(releaser,NULL));
     paint_release(NULL);
+    assert(paint_total()==0);
     void *raw=paint_resize(NULL,19);
     assert(raw && paint_size(raw)>=19);
     paint_release(raw);
@@ -170,6 +176,7 @@ cat >"$d/var.c" <<'C'
 #include <stdarg.h>
 #include <string.h>
 extern long long tally(int,...);
+extern int byte_position(int,...);
 extern char *swatches(int,char *,const char *,va_list);
 static void check(const char *label,...) {
     va_list args;
@@ -183,6 +190,8 @@ static void check(const char *label,...) {
 }
 int main(void){
     assert(tally(0)==-1);
+    unsigned short mark=1;
+    assert(byte_position(37,37)==*(unsigned char*)&mark);
     assert(tally(10,-3,~0u,0.125,9007199254740993LL,1,2,3,4,5,6)==9007199254741011LL);
     const char prefix[3]={'a','b','c'};
     const char suffix[3]={'d','e','f'};

@@ -231,6 +231,11 @@ macro_rules! export_state {
                     lease = Some("Some(lease)");
                     "*const u8"
                 }
+                "owned_bytes" => {
+                    assert_eq!(arguments.len(), 1, "owned_bytes takes no foreign arguments");
+                    inputs.push("owned_bytes()?".to_string());
+                    continue;
+                }
                 "extent" => {
                     inputs.push(format!("owned_extent({arg} as usize)?"));
                     "*const std::ffi::c_void"

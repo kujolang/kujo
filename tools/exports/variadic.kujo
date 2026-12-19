@@ -13,3 +13,11 @@ export func swatches_types(size,label) { return ["i32",["utf8_abs_at",0],["chars
 export func swatches(state,size,label,items) {
     return [state,label+items[1]+items[2]]
 }
+
+// @abi byte_position -1 i32 varargs
+export func byte_position_types(marker) { return ["native_le","i32"] }
+export func byte_position(state,marker,items) {
+    if items[1] != marker { return [state,-1] }
+    if items[0] { return [state,1] }
+    return [state,0]
+}
