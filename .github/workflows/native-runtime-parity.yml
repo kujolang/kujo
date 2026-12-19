@@ -5,6 +5,9 @@ on:
     paths:
       - 'src/jit.rs'
       - 'src/jit/**'
+      - 'tests/jit_inline_leaf.rs'
+      - 'tests/native_collections.rs'
+      - 'src/interpreter/native_functions/mod.rs'
       - 'src/vm.rs'
       - 'src/vm/**'
       - 'src/compiler.rs'
@@ -31,6 +34,7 @@ jobs:
       - name: Numeric, recursion, argument and tiering contracts
         run: >-
           cargo test --locked --no-fail-fast --lib
+          --test jit_inline_leaf --test native_collections
           --test automatic_tiering --test jit_integer_loops --test jit_scalar_recursion
           --test jit_immediate_arguments --test recursive_local_restoration
           --test imported_global_owner_contracts --test bytecode_call_profile
