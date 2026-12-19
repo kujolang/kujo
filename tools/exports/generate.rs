@@ -91,6 +91,7 @@ macro_rules! export_state {
         let arguments = fields.clone().collect::<Vec<_>>();
         let mut exported = name.to_string();
         let mut gather = String::new();
+        let mut unpin = String::new();
         if kind == "write" {
             assert!(arguments.starts_with(&["i32", "destination"]));
         }
@@ -247,6 +248,13 @@ macro_rules! export_state {
                     store += &format!("if code==0 {{owned_resize({arg} as usize,0,None)?;}}");
                     "*mut std::ffi::c_void"
                 }
+                "editbuf" => {
+                    let key = format!("{arg} as usize as i64");
+                    inputs.push(format!("Value::Int({key})"));
+                    inputs.push(format!("edited_bytes({key})"));
+                    unpin += &format!("BUFFERS.with(|m| m.borrow_mut().remove(&({key},0,false)));");
+                    "*mut std::ffi::c_void"
+                }
                 "handle" => {
                     inputs.push(format!("Value::Int({arg} as usize as i64)"));
                     "*mut std::ffi::c_void"
@@ -355,6 +363,7 @@ pub unsafe extern "C" fn {exported}({}) -> {ret} {{
     std::panic::catch_unwind(|| -> Option<{ret}> {{
         let args=vec![{}];
         {gather}
+        {unpin}
         let (code, _values)={invoke}("{name}", args, {}, "{invoke_kind}",{extra})?;
         let _ = &_values;
         {store}

@@ -13,6 +13,10 @@ pub fn emit(source: &str) {
                 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
         );
         let result = match args.first() {
+            Some(&"->void") => {
+                args.remove(0);
+                "void"
+            }
             Some(&"->owned") | Some(&"->write") => {
                 args.remove(0);
                 "char *"
@@ -61,7 +65,7 @@ pub fn emit(source: &str) {
         for (i, t) in args.iter().enumerate() {
             let ty = match *t {
                 "i32" => "int",
-                "handle" => "void *",
+                "handle" | "editbuf" => "void *",
                 "utf8" => "const char *",
                 "destination" => "char *",
                 _ => panic!("unsupported fixed argument {t}"),
@@ -77,6 +81,12 @@ pub fn emit(source: &str) {
             ("...", format!("va_start(cursor,a{})", args.len() - 1))
         };
         println!("extern {result} kujo_va_{name}({fixed},void *,uint64_t (*)(void *,int));");
-        println!("{result} {name}({fixed}, {tail}) {{\n  va_list cursor;\n  {start};\n  {result} answer=kujo_va_{name}({names},&cursor,pull);\n  va_end(cursor);\n  return answer;\n}}");
+        let call = format!("kujo_va_{name}({names},&cursor,pull)");
+        println!("{result} {name}({fixed}, {tail}) {{\n  va_list cursor;\n  {start};");
+        if result == "void" {
+            println!("  {call};\n  va_end(cursor);\n}}");
+        } else {
+            println!("  {result} answer={call};\n  va_end(cursor);\n  return answer;\n}}");
+        }
     }
 }

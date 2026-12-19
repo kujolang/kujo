@@ -269,6 +269,19 @@ fn clear_leases(owner: i64) {
 fn clear_buffers(owner: i64, all: bool) {
     BUFFERS.with(|cell| cell.borrow_mut().retain(|k, _| k.0 != owner || (!all && k.2)));
 }
+// Foreign callers may edit the live bytes of the designated slot. Keep
+// the pin in place until the bridge has copied all other call arguments.
+fn edited_bytes(owner: i64) -> Value {
+    BUFFERS.with(|cell| {
+        let buffers = cell.borrow();
+        match buffers.get(&(owner, 0, false)) {
+            Some(bytes) if !bytes.is_empty() => {
+                Value::Bytes(bytes[..bytes.len() - 1].to_vec().into())
+            }
+            _ => Value::Null,
+        }
+    })
+}
 // Check the entire tuple before replacing any previously returned address.
 fn typed_outputs(layout: &str, fields: &[Value]) -> Option<Vec<i64>> {
     if layout.len() != fields.len() {
@@ -318,7 +331,7 @@ fn pin_data(value: &Value, owner: &Value, index: &Value, retained: bool) -> Opti
             bytes.push(0);
             *entry = bytes.into_boxed_slice();
         }
-        Some(entry.as_ptr() as usize as i64)
+        Some(entry.as_mut_ptr() as usize as i64)
     })
 }
 

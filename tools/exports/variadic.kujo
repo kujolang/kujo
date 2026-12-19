@@ -21,3 +21,23 @@ export func byte_position(state,marker,items) {
     if items[0] { return [state,1] }
     return [state,0]
 }
+
+// @abi tile_pixels 0 ->buffer editbuf
+export func tile_pixels(state,tile,edits) {
+    if edits != null { return [edits,edits,tile,0] }
+    if state != null { return [state,state,tile,0] }
+    let pixels := bytes([65,0,66])
+    return [pixels,pixels,tile,0]
+}
+
+// @abi paint_tile 0 ->void editbuf i32 varargs
+export func paint_tile_types(tile,edits,n) { return ["i32"] }
+export func paint_tile(state,tile,edits,n,items) {
+    return [concat(edits,bytes([n,items[0]])),0]
+}
+
+// @abi paint_tile_list 0 ->void handle editbuf i32 valist
+export func paint_tile_list_types(palette,tile,edits,n) { return ["i32"] }
+export func paint_tile_list(state,palette,tile,edits,n,items) {
+    return [concat(edits,bytes([items[0],n])),0]
+}

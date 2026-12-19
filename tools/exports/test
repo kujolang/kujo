@@ -6,16 +6,18 @@ trap 'rm -rf "$d"' EXIT
 cp counter.kujo "$d/program.kujo"
 if test "${1:-}" = --dynamic-only; then
     # Exercise the generator against an existing lean library without
-    # rebuilding a static archive or the optional variadic surface.
+    # rebuilding a static archive or duplicating the full dependency tree.
     rlib=${2:?supply an absolute path to the lean libkujo.rlib}
     test -s "$rlib"
     rustc --edition=2021 generate.rs -o "$d/generate"
-    "$d/generate" counter.kujo >"$d/lib.rs"
+    if test "$(uname -s)" = Darwin; then cat variadic.kujo >>"$d/program.kujo"; fi
+    "$d/generate" "$d/program.kujo" >"$d/lib.rs"
+    "$d/generate" "$d/program.kujo" --variadic >"$d/variadic.c"
     ext=so
     if test "$(uname -s)" = Darwin; then ext=dylib; fi
     rustc --edition=2021 --crate-name kujo_exports --crate-type cdylib "$d/lib.rs" \
         --extern "kujo=$rlib" -L "dependency=$(dirname "$rlib")/deps" \
-        -C strip=debuginfo -o "$d/libkujo_exports.$ext"
+        -C link-arg=-Wl,-S -o "$d/libkujo_exports.$ext"
 else
     test "$#" -eq 0
     if test "$(uname -s)" = Darwin; then cat variadic.kujo >>"$d/program.kujo"; fi
@@ -205,13 +207,37 @@ int main(void) {
 }
 C
 DYLD_LIBRARY_PATH="$d" LD_LIBRARY_PATH="$d" "$d/check"
-if test "${1:-}" = --dynamic-only; then exit 0; fi
 if test "$(uname -s)" != Darwin; then exit 0; fi
 cat >"$d/var.c" <<'C'
 #include <assert.h>
 #include <stdarg.h>
 #include <string.h>
 extern long long tally(int,...);
+extern unsigned char *tile_pixels(void*);
+extern void paint_tile(void*,int,...);
+extern void paint_tile_list(void*,void*,int,va_list);
+static void repaint(void *tile,int channel,...) {
+    va_list args;
+    va_start(args,channel);
+    paint_tile_list(NULL,tile,channel,args);
+    assert(va_arg(args,int)==90);
+    va_end(args);
+}
+static void check_edits(void) {
+    void *tile=(void*)77;
+    unsigned char *p=tile_pixels(tile);
+    assert(p && !memcmp(p,"A\0B\0",4));
+    p[0]='Q'; p[2]=0;
+    paint_tile(tile,82,83);
+    p=tile_pixels(tile);
+    assert(p && !memcmp(p,"Q\0\0RS\0",6));
+    p[1]='a';
+    repaint(tile,89,90);
+    p=tile_pixels(tile);
+    assert(p && !memcmp(p,"Qa\0RSZY\0",8));
+    p[0]='X';
+    assert(!memcmp(tile_pixels(tile),"Xa\0RSZY\0",8));
+}
 extern int byte_position(int,...);
 extern char *swatches(int,char *,const char *,va_list);
 static void check(const char *label,...) {
@@ -232,8 +258,14 @@ int main(void){
     const char prefix[3]={'a','b','c'};
     const char suffix[3]={'d','e','f'};
     check("RGB:",3,prefix,suffix);
+    check_edits();
 }
 C
+if test "${1:-}" = --dynamic-only; then
+    cc "$d/var.c" "$d/variadic.c" "$d/libkujo_exports.dylib" -Wl,-rpath,"$d" -o "$d/dynamic"
+    DYLD_LIBRARY_PATH="$d" "$d/dynamic"
+    exit 0
+fi
 cc "$d/var.c" "$d/libkujo_exports.dylib" -Wl,-rpath,"$d" -o "$d/dynamic"
 cc "$d/var.c" "$d/libkujo_exports.a" -Wl,-dead_strip -liconv -o "$d/static"
 "$d/dynamic"

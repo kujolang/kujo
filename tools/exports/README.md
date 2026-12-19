@@ -303,4 +303,28 @@ null destinations, UTF-8, binary zeros and rejected replacements.
 For a smaller generator regression check after building the lean crate,
 run `tools/exports/test --dynamic-only "$PWD/target/debug/libkujo.rlib"`.
 It runs the unrelated C client and counter with the supplied library.
-Static linking and variadic checks still require the full test command.
+Static linking still requires the full test command.
+
+### Editable bytes and variadic procedures
+
+A normal handle identifies an object without passing its memory into
+Kujo. Use `editbuf` instead to accept changes to a previously returned
+`->buffer` in that handle's non-retained slot zero. This one C handle
+supplies two Kujo arguments, the token and a bytes snapshot (null when
+there is no live slot). Foreign edits may cover only the returned data
+bytes. The extra trailing zero is excluded. An empty buffer is distinct
+from an absent slot. Embedded zeros survive. The bridge copies input
+arguments before unpinning, so an input can point into the old buffer.
+
+Only use this convention with a dedicated slot and serialized access
+to the handle. The caller must stop accessing the old pointer before
+invoking another method on that object. Never free a borrowed address.
+Return a new buffer to make data available again. Use dispose when
+retiring an owner that can still hold pinned buffers. This protocol
+does not grant access to arbitrary foreign memory.
+
+Both `varargs` and `valist` support `->void` procedures. The Kujo
+function still returns a state and integer status. The C caller gets
+no result. On Darwin the dynamic-only test includes an editable tile
+with internal zeros, two positions of editbuf, both variadic forms,
+and reuse of the caller's original va_list.
