@@ -78,6 +78,8 @@ static void *release_paint(void *ptr){
 }
 extern int swatch_length(const unsigned char *,int);
 extern int pigment(const unsigned char *);
+extern int paint_wide(void *,int,const void *,unsigned long long,void(*)(void *),unsigned char);
+extern int paint_sample(const void *,unsigned long long,void(*)(void *));
 int main(void) {
     unsigned char ink[]={255,42,0};
     assert(pigment(ink)==255 && swatch_length(ink,1)==1);
@@ -152,6 +154,11 @@ int main(void) {
     assert(!label_wide(key,1,wide+1,-1,release) && !memcmp(label_get(key,1),wide+1,4));
     assert(!label_wide(key,1,wide,6,release) && disposed==4 && !memcmp(label_get(key,1),wide,6));
     assert(!label_drop(key) && disposed==5);
+    assert(paint_sample(v,3,release)==3 && disposed==6);
+    assert(paint_sample(v,33,NULL)==8);
+    assert(paint_wide(key,1,v,~0ULL,release,255)==8 && disposed==7);
+    assert(!paint_wide(key,1,v,3,release,255) && disposed==7);
+    assert(!label_drop(key) && disposed==8);
 }
 C
 DYLD_LIBRARY_PATH="$d" LD_LIBRARY_PATH="$d" "$d/check"

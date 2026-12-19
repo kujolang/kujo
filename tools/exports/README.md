@@ -209,3 +209,17 @@ before unloading. Never concurrently use and resize or release a pointer.
 A successful resize invalidates the old pointer. These functions do not
 replace the process allocator or manage pointers from other libraries.
 Trusted native callers remain responsible for pointer validity and limits.
+
+## Bounded wide input lengths
+
+The original lease descriptor takes a signed 32-bit count. Callers with
+unsigned 64-bit lengths need a check before narrowing or reading memory.
+`lease64:-1:32` and `copy64:-1:32` accept a data pointer, uint64_t count
+and release callback. The signed tag denotes the transient-copy sentinel.
+The final number is the application byte limit, up to INT32_MAX. A null
+pointer supplies null. Other inputs deliver bytes or the integer -1 when
+over limit. Handle that rejection in Kujo, including in void callbacks.
+On rejection, return a nonzero status for leased inputs so the new lease
+is released without replacing the prior slot. The `u8` descriptor accepts
+an unsigned byte. The counter test exercises both ownership paths, 255
+and UINT64_MAX with a three-byte fixture.

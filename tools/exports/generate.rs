@@ -78,6 +78,10 @@ macro_rules! export_state {
         for (i, ty) in fields.enumerate() {
             let arg = format!("a{i}");
             let native = match ty {
+                "u8" => {
+                    inputs.push(format!("Value::Int({arg} as i64)"));
+                    "u8"
+                }
                 "i32" => {
                     inputs.push(format!("Value::Int({arg} as i64)"));
                     "i32"
@@ -117,6 +121,27 @@ macro_rules! export_state {
                     inputs.push("Value::Int(a0 as usize as i64)".into());
                     store+="if code==0 {VISITORS.with(|m|m.borrow_mut().retain(|_,v|v.0!=a0 as usize as i64));clear_buffers(a0 as usize as i64,true);}";
                     "*mut std::ffi::c_void"
+                }
+                s if s.starts_with("lease64:") || s.starts_with("copy64:") => {
+                    let mut parts = s.split(':');
+                    let borrowed = parts.next().unwrap() == "lease64";
+                    let tag = parts.next().unwrap().parse::<isize>().unwrap();
+                    let max = parts.next().unwrap().parse::<i32>().unwrap();
+                    assert!(max >= 0 && parts.next().is_none());
+                    let binding = if borrowed {
+                        assert!(slot.is_some() && lease.is_none());
+                        lease = Some("Some(lease)");
+                        "lease".to_string()
+                    } else {
+                        format!("copy{i}")
+                    };
+                    init += &format!(
+                        "let {binding}=Lease{{data:{arg} as usize,release:r{i},copy_tag:{tag}}};"
+                    );
+                    inputs.push(format!(
+                        "if {arg}.is_null() {{Value::Null}} else if n{i}>{max}u64 {{Value::Int(-1)}} else {{unsafe {{{binding}.copy(n{i} as i32,false)?}}}}"
+                    ));
+                    "*const u8"
                 }
                 s if s.starts_with("copy:") || s.starts_with("copyz:") => {
                     let tag = s.split_once(':').unwrap().1.parse::<isize>().unwrap();
@@ -227,6 +252,10 @@ macro_rules! export_state {
                 _ => panic!("unsupported type {ty}"),
             };
             params.push(format!("{arg}:{native}"));
+            if ty.starts_with("lease64:") || ty.starts_with("copy64:") {
+                params.push(format!("n{i}:u64"));
+                params.push(format!("r{i}:usize"));
+            }
             if ty.starts_with("copy:")
                 || ty.starts_with("copyz:")
                 || ty.starts_with("lease:")

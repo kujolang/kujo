@@ -179,3 +179,16 @@ export func swatch_length(state,data,limit) {
 
 // @abi pigment -1 zbytes
 export func pigment(state,data) { return [state,data[0]] }
+
+// @abi paint_wide -1 handle slot lease64:-1:32 u8
+export func paint_wide(state,key,slot,data,alpha) {
+    if type_of(data) == "int" { return [state,8] }
+    if alpha != 255 || len(data) != 3 { return [state,1] }
+    return [state,0]
+}
+
+// @abi paint_sample -1 copy64:-1:32
+export func paint_sample(state,data) {
+    if type_of(data) == "int" { return [state,8] }
+    return [state,len(data)]
+}
