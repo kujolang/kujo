@@ -97,3 +97,23 @@ returns or the pool closes; acquisition no longer polls every 20 milliseconds.
 Timeouts and connection failures remove their admission ticket so later callers
 can proceed. This bounds admission by the configured deadline; it does not
 guarantee application latency or replace workload capacity testing.
+
+## Acquisition deadlines
+
+The monotonic budget covers queueing, retries, setup and the final grant. An expired candidate is retired and counts once as an eviction and an acquisition timeout. Blocking I/O can finish after expiry. The deadline prevents late grants and cannot interrupt in-flight I/O.
+
+## Pool timing
+
+Set `timing` to true in pool options to extend db_pool_stats. waiters and waiter_peak count FIFO tickets for blocked callers only. Stages checkout, queue, connect (on demand), probe, detach, reset, rollback, discard and restore each expose suffixes _active, _peak, _total_us, _max_us and four exclusive counts _lt_1ms, _1_10ms, _10_100ms, _ge_100ms. Lower bounds are inclusive. Counts include failed attempts. Counters saturate and active snapshots are approximate. Checkout includes queue and retries. Reset includes its SQL stages. Never add nested durations. Measure application dispatch from scheduled arrival to the call separately, with performance_now(). No per-request identifiers or SQL are stored.
+
+## Bounded admission
+
+Pass an optional non-negative integer remaining budget in milliseconds to db_pool_acquire(pool, budget_ms). Zero expires immediately. Larger budgets cannot extend the pool limit. The optional max_waiters pool setting (0–65535, omitted means unlimited) caps blocked FIFO tickets. Zero permits immediate acquisition only. Overload reports "database pool wait queue full" and increments queue_rejections separately from acquire_timeouts. Configuring the cap exposes queue_rejections, waiters and waiter_peak via db_pool_stats. An available connection may still need probing. No automatic retry or in-flight cancellation is implied.
+
+## Structured statement outcomes
+
+On PostgreSQL, pass the literal "diagnostics" as the fourth argument to db_execute or db_query after an explicit parameter array. Always check ok. Statement failures return a dictionary instead of throwing. Both outcomes carry ok, operation (query or execute), phase (complete, handle, driver or server), sqlstate (five-character server code or null), and value (normal success payload or null on failure). No driver message, query or bind is copied into failure fields. Success rows still contain application data. Capability and invalid argument failures remain errors. There is no retry or implicit rollback. Existing two- and three-argument calls are unchanged.
+
+## Local regression probes
+
+After building the release CLI, run `scripts/test-local-pg-pool.sh` as an unprivileged user with OpenSSL and PostgreSQL tools on PATH and loopback port 55483 available. Set KUJO_BIN to select another binary. The script provisions a temporary cluster, runs both engines and shuts it down. The budget probe deliberately holds one session while eight callers compete for one waiting slot. The diagnostics probe covers server failures, rollback, role denial, zero queue capacity, released handles and typed rows.

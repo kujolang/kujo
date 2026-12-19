@@ -43,3 +43,7 @@ jobs:
       - run: cargo build --locked
       - name: Verify TLS, pooling, RLS and lifecycle in both engines
         run: PATH="/usr/lib/postgresql/14/bin:$PATH" bash tests/postgres_tls.sh
+      - name: Check bounded admission and redacted PostgreSQL diagnostics in both engines
+        env:
+          KUJO_BIN: target/debug/kujo
+        run: PATH="/usr/lib/postgresql/14/bin:$PATH" sh scripts/test-local-pg-pool.sh

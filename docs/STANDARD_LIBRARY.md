@@ -457,7 +457,7 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `db_close` | `db_close(db: Database) -> bool` | handler-defined | bool | Releases the native connection and invalidates all aliases; repeated close returns true. Rolls back uncommitted work. Close failures return Value::Error. See `docs/DATABASE_LIFECYCLE.md`. | `database` | `db_close(db)` |
 | `db_pool` | `db_pool(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `database` | `result := db_pool(...)` |
 | `db_pool_postgres_tls` | `db_pool_postgres_tls(connection_string: string, ca_pem: string, options: dict) -> DatabasePool` | exact 3 | DatabasePool | Creates and warms a bounded PostgreSQL pool that forces TLS 1.2+, verifies hostname and a caller-supplied public CA bundle, bounds connect/acquisition/query time, checks health, expires idle/old connections, resets sessions on return, rejects double/cross-pool release, and exposes operational counters through `db_pool_stats`. Unknown options fail closed. See `docs/POSTGRES_TLS_POOL.md`. | `database` | `pool := db_pool_postgres_tls(url, read_file("postgres-ca.pem"), {"min_connections":2,"max_connections":10,"acquisition_timeout_ms":2000,"statement_timeout_ms":30000})` |
-| `db_pool_acquire` | `db_pool_acquire(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `database` | `result := db_pool_acquire(...)` |
+| `db_pool_acquire` | `db_pool_acquire(pool[, budget_ms])` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `database` | `result := db_pool_acquire(...)` |
 | `db_pool_release` | `db_pool_release(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `database` | `result := db_pool_release(...)` |
 | `db_pool_stats` | `db_pool_stats(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `database` | `result := db_pool_stats(...)` |
 | `db_pool_close` | `db_pool_close(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `database` | `result := db_pool_close(...)` |
@@ -919,3 +919,5 @@ from validating the inserted value, and dequeue is amortized constant time with
 occasional cached linear reversal. `queue_to_array` remains linear. These costs
 exclude cloning an individual compound element when returning it. See
 [collection profiling](COLLECTION_PROFILING.md) for measured cases and limits.
+
+PostgreSQL db_query and db_execute also accept an explicit params array followed by "diagnostics" for [structured statement outcomes](POSTGRES_TLS_POOL.md#structured-statement-outcomes). Check ok before consuming value.

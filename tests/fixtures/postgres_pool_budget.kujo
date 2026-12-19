@@ -1,0 +1,27 @@
+# Only the Postgres Lab disposable loopback fixture is supported.
+let id := env_required("LAB_ID")
+assert(regex_match(id,"^[0-9a-f]{32}$"),"invalid lab database")
+let password := secret(env_required("LAB_PASS"))
+assert(regex_match(reveal(password),"^[0-9a-f]{48}$"),"invalid lab credentials")
+let url := secret("postgresql://lab:"+reveal(password)+"@127.0.0.1:55483/lab_"+id+"?sslmode=require")
+let pool := db_pool_postgres_tls(reveal(url),read_file(env_required("LAB_CA")),{"min_connections":1,"max_connections":1,"max_waiters":1,"timing":true,"acquisition_timeout_ms":2000})
+let held := db_pool_acquire(pool)
+async func blocked(p) {
+    try {
+        let lease := db_pool_acquire(p,250)
+        db_pool_release(p,lease)
+    } except error { return 1 }
+    return 0
+}
+let results := promise_wait(parallel_map([pool,pool,pool,pool,pool,pool,pool,pool],blocked,8))
+assert(len(results)==8,"lost caller")
+let state := db_pool_stats(pool)
+assert(state["queue_rejections"]==7 && state["acquire_timeouts"]==1 && state["waiter_peak"]==1 && state["waiters"]==0,"overload accounting")
+db_pool_release(pool,held)
+let next := db_pool_acquire(pool,1000)
+assert(db_query(next,"SELECT 1::bigint AS n",[])[0]["n"]==1,"recovery")
+db_pool_release(pool,next)
+let final_stats := db_pool_stats(pool)
+assert(final_stats["available"]==1 && final_stats["in_use"]==0,"leak")
+db_pool_close(pool)
+print(to_json({"rejected":state["queue_rejections"],"expired":state["acquire_timeouts"],"recovered":true,"max_checkout_us":state["checkout_max_us"]}))
