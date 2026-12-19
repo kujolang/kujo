@@ -127,6 +127,17 @@ export func on_progress(previous,key,callback) { return [callback,0] }
 export func percentage(previous,key) { return [previous,[previous,key,[key,73]]] }
 export func percentage_resume(previous,key,code) { return [previous,code] }
 
+// Stop listening even when the owner's lifetime ends inside a callback.
+// @abi stop_progress -1 dispatch handle
+export func stop_progress(previous,key) { return [previous,["retire",key,[]]] }
+export func stop_progress_resume(previous,key) { return [previous,0] }
+
+// @abi stop_labels -1 handle vectors
+export func stop_labels(previous,key,enabled,cursor,status) {
+    if cursor == null { return [previous,["retire",key,[[],1]]] }
+    return [previous,status]
+}
+
 // @abi glyph_bytes -1 units16
 export func glyph_bytes(previous,raw) {
     if raw == null { return [previous,0] }

@@ -380,9 +380,9 @@ fn invoke_vectors(
         let mut pair = None;
         let result = invoke_once(name, inputs, outputs, kind, Some(&mut pair))?;
         let Some((left, right, next)) = pair else { return Some(result) };
-        if let (Value::Int(id), Value::Int(ctx), Value::Array(payload)) = (&left, &right, &next) {
+        if let (Value::Int(ctx), Value::Array(payload)) = (&right, &next) {
             let [Value::Array(handles), cursor] = payload.as_slice() else { return None };
-            status = call_visitor(*id, *ctx, handles.as_slice())?.unwrap_or(0);
+            status = call_visitor(&left, *ctx, handles.as_slice())?.unwrap_or(0);
             resume = cursor.clone();
             continue;
         }
@@ -502,10 +502,10 @@ fn invoke_visitors(
     loop {
         let mut event = None;
         let result = invoke_once(entry, inputs, outputs, kind, Some(&mut event))?;
-        let Some((Value::Int(id), Value::Int(ctx), Value::Array(items))) = event else {
+        let Some((id, Value::Int(ctx), Value::Array(items))) = event else {
             return if event.is_none() { Some(result) } else { None };
         };
-        let answer = call_visitor(id, ctx, items.as_slice())?;
+        let answer = call_visitor(&id, ctx, items.as_slice())?;
         entry = &continuation;
         inputs = vec![Value::Int(ctx)];
         if let Some(code) = answer.or(force_status.map(|_| 0)) {
@@ -514,8 +514,16 @@ fn invoke_visitors(
     }
 }
 
-fn call_visitor(id: i64, ctx: i64, items: &[Value]) -> Option<Option<i64>> {
-    let callback = VISITORS.with(|map| map.borrow().get(&id).copied())?.1;
+fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>> {
+    // A transient owner can end inside a continuation, with no later
+    // native call that could carry it as a forget argument. Do not clear
+    // unrelated workspace, leases, or buffers when retiring visitors.
+    if matches!(action, Value::Str(name) if name.as_ref() == "retire") && items.is_empty() {
+        VISITORS.with(|m| m.borrow_mut().retain(|_, (owner, _)| *owner != ctx));
+        return Some(None);
+    }
+    let Value::Int(id) = action else { return None };
+    let callback = VISITORS.with(|map| map.borrow().get(id).copied())?.1;
     let callback = match callback {
         Registered::PairBytes(compare) => {
             let [Value::Int(user), Value::Str(a), Value::Str(b)] = items else { return None };

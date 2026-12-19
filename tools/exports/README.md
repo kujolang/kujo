@@ -401,3 +401,20 @@ four blocked workers, recursive depth, wrong-thread checks, unrelated
 operations during waits, stale handles and a balanced final release.
 Run `tools/exports/test --dynamic-only "$PWD/target/debug/libkujo.rlib"`
 after building the lean library.
+
+## Retiring visitors during dispatch
+
+A temporary callback owner can expire inside an exported call. On
+46eebe19, only a later C call with a `forget` argument could unregister
+the owner's callbacks. The progress-listener example failed when it tried
+to end a subscription from a continuation.
+
+A trusted Kujo function can now yield `[state,["retire",owner,[]]]` to
+remove all registered visitors for that owner. The vector form is
+`[state,["retire",owner,[[],cursor]]]`. Both resume like a void callback.
+The action is idempotent. It does not invoke a destructor, clear borrowed
+buffers, release leases or dispose of workspace storage. Finish all pending
+calls using these tokens first. Serialize registration and retirement for
+a given owner, including during re-entry. Retiring a token cannot cancel
+a callback that has already started. The progress example in `counter.kujo`
+tests both forms and verifies that stale tokens cannot invoke foreign code.
