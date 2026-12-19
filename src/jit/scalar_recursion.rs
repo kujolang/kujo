@@ -118,6 +118,29 @@ fn analyze(chunk: &BytecodeChunk, name: &str) -> Option<Vec<Step>> {
         .then_some(steps)
 }
 
+fn nonoverflowing_sub(bound: i64, cc: IntCC, delta: i64) -> bool {
+    let range = match cc {
+        IntCC::SignedLessThan => bound..=i64::MAX,
+        IntCC::SignedLessThanOrEqual => bound.saturating_add(1)..=i64::MAX,
+        IntCC::SignedGreaterThan => i64::MIN..=bound,
+        IntCC::SignedGreaterThanOrEqual => i64::MIN..=bound.saturating_sub(1),
+        _ => return false,
+    };
+    range.start().checked_sub(delta).is_some() && range.end().checked_sub(delta).is_some()
+}
+
+#[test]
+fn fallthrough_bound_must_protect_both_endpoints() {
+    use IntCC::*;
+    assert!(nonoverflowing_sub(0, SignedLessThan, 12));
+    assert!(!nonoverflowing_sub(i64::MIN + 1, SignedLessThan, 2));
+    assert!(!nonoverflowing_sub(0, SignedLessThan, -1));
+    assert!(nonoverflowing_sub(i64::MIN, SignedLessThanOrEqual, 1));
+    assert!(!nonoverflowing_sub(i64::MAX, SignedGreaterThan, -1));
+    assert!(nonoverflowing_sub(i64::MAX, SignedGreaterThanOrEqual, -1));
+    assert!(!nonoverflowing_sub(5, Equal, 1));
+}
+
 pub(super) struct Worker {
     body: FuncId,
 }
@@ -190,7 +213,14 @@ impl Worker {
                 }
                 _ => None,
             };
-            for step in steps {
+            // A single terminal guard dominates every child of this
+            // straight-line expression. Check its shared depth budget once
+            // at the first call, after evaluating that argument. No sibling
+            // can consume depth while a previous call is still active.
+            let straight =
+                leaf.is_some() && !steps[5..].iter().any(|s| matches!(s, Step::Branch(_)));
+            let mut checked = false;
+            for (pc, &step) in steps.iter().enumerate() {
                 match step {
                     Step::Argument => stack.push(arg),
                     Step::Constant(n) => stack.push(b.ins().iconst(types::I64, n)),
@@ -206,12 +236,23 @@ impl Worker {
                     }
                     Step::Recur => {
                         let input = stack.pop().unwrap();
+                        if straight && !checked {
+                            let enough = b.ins().icmp_imm(IntCC::SignedGreaterThan, next, 0);
+                            let ok = b.create_block();
+                            b.ins().brif(enough, ok, &[], exhausted, &[]);
+                            b.switch_to_block(ok);
+                            checked = true;
+                        }
                         let join = leaf.map(|(limit, cc, result)| {
                             // Even a terminal child consumes one logical frame.
                             // Exhaustion must reach the normal error path.
-                            let enough = b.ins().icmp_imm(IntCC::SignedGreaterThan, next, 0);
                             let matches = b.ins().icmp_imm(cc, input, limit);
-                            let skip = b.ins().band(enough, matches);
+                            let skip = if straight {
+                                matches
+                            } else {
+                                let enough = b.ins().icmp_imm(IntCC::SignedGreaterThan, next, 0);
+                                b.ins().band(enough, matches)
+                            };
                             let value = match result {
                                 Step::Constant(n) => b.ins().iconst(types::I64, n),
                                 _ => input,
@@ -241,6 +282,18 @@ impl Worker {
                     Step::Add | Step::Sub | Step::Mul => {
                         let right = stack.pop().unwrap();
                         let left = stack.pop().unwrap();
+                        // A direct argument and literal in the fallthrough
+                        // arm inherit the inverse of the terminal comparison.
+                        if pc >= 7 && matches!(step, Step::Sub) {
+                            if let (Some((bound, cc, _)), [Step::Argument, Step::Constant(delta)]) =
+                                (leaf, &steps[pc - 2..pc])
+                            {
+                                if nonoverflowing_sub(bound, cc, *delta) {
+                                    stack.push(b.ins().isub(left, right));
+                                    continue;
+                                }
+                            }
+                        }
                         let ((result, overflow), op) = match step {
                             Step::Add => (b.ins().sadd_overflow(left, right), 0),
                             Step::Sub => (b.ins().ssub_overflow(left, right), 1),
