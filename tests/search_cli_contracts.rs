@@ -153,6 +153,20 @@ fn literal_chunk_prefilter_keeps_offsets_after_split_records() {
 #[cfg(target_os = "linux")]
 #[test]
 fn serial_raw_walk_matches_the_standard_walk_and_skips_stdout_aliases() {
+    // Default builds only provide kujo. The feature-enabled suite also
+    // tests the standalone executable against the same search engine.
+    let command = || {
+        #[cfg(feature = "search-rg")]
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_rg"));
+        #[cfg(not(feature = "search-rg"))]
+        let mut cmd = {
+            let mut kujo = Command::new(env!("CARGO_BIN_EXE_kujo"));
+            kujo.arg("grep");
+            kujo
+        };
+        cmd.env_remove("RIPGREP_CONFIG_PATH").env_remove("RIPGREP_THREADS");
+        cmd
+    };
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();
     let tree = root.join("tree");
@@ -164,9 +178,9 @@ fn serial_raw_walk_matches_the_standard_walk_and_skips_stdout_aliases() {
 
     for mode in ["-Fl", "-Fc"] {
         let args = ["-j1", "--no-ignore", mode, "needle", tree.to_str().unwrap()];
-        let mut ordinary = Command::new(env!("CARGO_BIN_EXE_rg"));
-        ordinary.env_remove("KUJO_EXPERIMENT_RAW_DIRECTORY_WALK");
-        let mut raw = Command::new(env!("CARGO_BIN_EXE_rg"));
+        let mut ordinary = command();
+        ordinary.env("KUJO_EXPERIMENT_RAW_DIRECTORY_WALK", "0");
+        let mut raw = command();
         raw.env("KUJO_EXPERIMENT_RAW_DIRECTORY_WALK", "1");
         let ordinary = run(ordinary, root, &args, None);
         let raw = run(raw, root, &args, None);
@@ -180,7 +194,7 @@ fn serial_raw_walk_matches_the_standard_walk_and_skips_stdout_aliases() {
         std::fs::OpenOptions::new().create_new(true).append(true).open(&destination).unwrap();
     std::fs::write(&destination, b"needle\n").unwrap();
     std::fs::hard_link(&destination, tree.join("alias")).unwrap();
-    let result = Command::new(env!("CARGO_BIN_EXE_rg"))
+    let result = command()
         .env("KUJO_EXPERIMENT_RAW_DIRECTORY_WALK", "1")
         .args(["-j1", "--no-ignore", "-Fl", "needle", tree.to_str().unwrap()])
         .stdin(Stdio::null())
