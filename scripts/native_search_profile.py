@@ -34,7 +34,7 @@ def run(command, destination, *, trace=None, stdin_path=os.devnull, status=0, en
     return elapsed
 
 
-def allocator_control(prior, candidate, output):
+def allocator_control(prior, candidate, output, system=None):
     """Isolate allocator page policy outside the scored benchmark."""
     with tempfile.TemporaryDirectory(prefix="kujo-allocator-") as scratch:
         root = Path(scratch)
@@ -45,10 +45,20 @@ def allocator_control(prior, candidate, output):
             "prior-no-thp": (prior, dict(env, MIMALLOC_ALLOW_THP="0")),
             "candidate": (candidate, env),
         }
+        if system is not None:
+            builds["system"] = (system, env)
+        batch = root / "allocations.kujo"
+        batch.write_text(
+            'total := 0\nfor i in range(20000) {\n'
+            '    row := {"key": "item-" + str(i), "values": [i, i+1, i+2]}\n'
+            '    total := total + len(row["key"]) + row["values"][2]\n'
+            '}\nprint(total)\n'
+        )
         source = root / "sample"
         source.write_bytes(b"ordinary text\n")
         cases = {
             "startup": ["grep", "-F", "ordinary", str(source)],
+            "batch": ["run", str(batch)],
             "listing": ["grep", "-0Fl", "fn ", str(Path("src").resolve())],
         }
         samples = {}
@@ -69,13 +79,13 @@ def allocator_control(prior, candidate, output):
                 if traced.stderr or not traced.stdout or records != expected:
                     raise RuntimeError(f"allocator control output mismatch: {key}/{name}")
             order = list(builds)
-            for i in range(24):
+            for i in range(8 * len(builds)):
                 for key in order:
                     exe, settings = builds[key]
                     trial = measure([str(exe)], args, os.devnull, settings)
                     if trial["exit_status"]:
                         raise RuntimeError(f"allocator control failed: {key}/{name}")
-                    if i >= 3:
+                    if i >= len(builds):
                         samples[name][key].append(trial)
                 order = order[1:] + order[:1]
         policy = Path("/sys/kernel/mm/transparent_hugepage/enabled")
