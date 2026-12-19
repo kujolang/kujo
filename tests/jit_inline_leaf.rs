@@ -126,3 +126,62 @@ fn arithmetic_decline_keeps_named_inputs_and_generic_jit_diagnostics() {
     assert!(outputs[0].contains("divide"), "{outputs:?}");
     assert_eq!(outputs[0], outputs[1]);
 }
+
+#[test]
+fn literal_and_variable_divisors_in_the_same_loop_keep_checked_arithmetic() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("divisors.kujo");
+    std::fs::write(
+        &script,
+        r#"
+        func rem(x, d) { return x % d }
+        func mixed(n, x, divisor) {
+            mut i := 0
+            mut result := x
+            while i < n {
+                result = rem(rem(result, 127) + i, divisor)
+                i += 1
+            }
+            return result
+        }
+        func zero(n, x) {
+            mut i := 0
+            mut result := x
+            while i < n {
+                result = rem(result, 0)
+                i += 1
+            }
+            return result
+        }
+        print(mixed(8, -987654321, 51))
+        print(mixed(3, 9223372036854775807, -17))
+        try { print(mixed(3, 8, 0)) } except err { print("dynamic error") }
+        print(zero(0, 7))
+        try { print(zero(1, 7)) } except err { print("literal error") }
+        print(mixed(8, -987654321, 51))
+    "#,
+    )
+    .unwrap();
+    let run = |mode: &str| {
+        let output = Command::new(env!("CARGO_BIN_EXE_kujo"))
+            .args(["run", mode])
+            .arg(&script)
+            .env("DEBUG_JIT", "1")
+            .output()
+            .unwrap();
+        let log = String::from_utf8_lossy(&output.stderr);
+        assert!(output.status.success(), "{log}");
+        if mode == "--jit" {
+            for name in ["mixed", "zero"] {
+                assert!(
+                    log.contains(&format!("selected guarded entry for Some(\"{name}\")")),
+                    "{log}"
+                );
+            }
+        }
+        String::from_utf8(output.stdout).unwrap().replace("\r\n", "\n")
+    };
+    let expected = run("--interpreter");
+    assert!(expected.contains("dynamic error\n7\nliteral error\n"), "{expected}");
+    assert_eq!(run("--jit"), expected);
+}

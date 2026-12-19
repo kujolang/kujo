@@ -153,7 +153,8 @@ fn expand(
             return None;
         }
         leaves.push((name.clone(), leaf.code_identity()));
-        let expansion = inline_expression(&mut variant, &leaf)?;
+        let literals = literal_arguments(&variant, load, arity);
+        let expansion = inline_expression(&mut variant, &leaf, literals)?;
         let after = load + expansion.len();
         variant.instructions.splice(load..=call, expansion);
         if variant.instructions.len() > 256 {
@@ -268,7 +269,49 @@ fn callee(caller: &BytecodeChunk, call: usize, arity: usize) -> Option<(usize, &
     Some((load, name))
 }
 
-fn inline_expression(variant: &mut BytecodeChunk, leaf: &BytecodeChunk) -> Option<Vec<OpCode>> {
+// Only a suffix of single-push arguments within this basic block is known.
+// In particular a branch targeting the callable load can supply an entirely
+// different stack. Keep every original argument evaluation and parameter
+// store, substituting only reads inside the private expression. This lets
+// division lowering see a literal without assuming anything about other calls.
+fn literal_arguments(chunk: &BytecodeChunk, load: usize, arity: usize) -> [Option<usize>; 4] {
+    use OpCode::*;
+    let start = chunk
+        .instructions
+        .iter()
+        .filter_map(|op| match op {
+            Jump(pc)
+            | JumpBack(pc)
+            | JumpIfTrue(pc)
+            | JumpIfFalse(pc)
+            | TryAppendAssign(_, pc)
+            | TryStringAppendAssign(_, pc)
+                if *pc <= load =>
+            {
+                Some(*pc)
+            }
+            _ => None,
+        })
+        .max()
+        .unwrap_or(0);
+    let mut literals = [None; 4];
+    for (arg, op) in (0..arity).rev().zip(chunk.instructions[start..load].iter().rev()) {
+        match op {
+            LoadConst(k) if matches!(chunk.constants.get(*k), Some(Constant::Int(_))) => {
+                literals[arg] = Some(*k);
+            }
+            LoadLocal(_) => {}
+            _ => break,
+        }
+    }
+    literals
+}
+
+fn inline_expression(
+    variant: &mut BytecodeChunk,
+    leaf: &BytecodeChunk,
+    literals: [Option<usize>; 4],
+) -> Option<Vec<OpCode>> {
     use crate::bytecode::BytecodeBindingKind::Mutable;
     use OpCode::*;
     let arity = leaf.params.len();
@@ -299,7 +342,7 @@ fn inline_expression(variant: &mut BytecodeChunk, leaf: &BytecodeChunk) -> Optio
             LoadLocal(i) if *i < arity => {
                 used |= 1 << i;
                 depth += 1;
-                LoadLocal(base + i)
+                literals[*i].map_or(LoadLocal(base + i), LoadConst)
             }
             LoadConst(i) => {
                 let Constant::Int(n) = leaf.constants.get(*i)? else { return None };
@@ -376,6 +419,35 @@ mod tests {
         let mut replacement = leaf;
         replacement.instructions[2] = Sub;
         assert!(!guard.matches(&environment(replacement).lock().unwrap()));
+    }
+
+    #[test]
+    fn literal_arguments_stop_at_merges_and_computed_values() {
+        let (mut caller, _) = sample();
+        caller.instructions = vec![JumpIfFalse(2), LoadConst(0), LoadLocal(0), LoadConst(0)];
+        assert_eq!(literal_arguments(&caller, 4, 3), [None, None, Some(0), None]);
+        caller.instructions[0] = Jump(4);
+        assert_eq!(literal_arguments(&caller, 4, 3), [None; 4]);
+        caller.instructions[0] = JumpBack(0);
+        caller.instructions[2] = Negate;
+        assert_eq!(literal_arguments(&caller, 4, 2), [None, Some(0), None, None]);
+    }
+
+    #[test]
+    fn substitute_only_proven_constant_divisors_in_the_private_body() {
+        let (mut caller, mut leaf) = sample();
+        leaf.params.push("d".into());
+        leaf.local_names = leaf.params.clone();
+        leaf.instructions = vec![LoadLocal(0), LoadLocal(1), Mod, Return];
+        caller.instructions[3] = JumpIfFalse(12);
+        caller.instructions[7] = Call(2);
+        caller.instructions.insert(6, LoadConst(0));
+        let env = environment(leaf);
+        let (body, _, _) = expand(&caller, &env).unwrap();
+        assert!(body.instructions.windows(2).any(|w| w == [LoadConst(0), Mod]));
+        caller.instructions[6] = LoadLocal(0);
+        let (body, _, _) = expand(&caller, &env).unwrap();
+        assert!(body.instructions.windows(2).any(|w| w == [LoadLocal(2), Mod]));
     }
 
     #[test]
