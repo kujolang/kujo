@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kujo / BFS lab</title>
+<style>
+*{box-sizing:border-box}body{font:16px system-ui;color:#181819;margin:4vw auto;width:92%;max-width:1600px}h1{font-size:clamp(36px,5vw,80px);letter-spacing:-.06em;margin:0}header{border-bottom:4px solid;padding-bottom:20px}b,a{color:#c53900}#stats,main{display:flex;flex-wrap:wrap;gap:24px;margin:30px 0}article{flex:1 1 430px;min-width:0}video{width:100%;border:1px solid #ddd;margin:12px 0}select,button{font:inherit;background:white;padding:7px;border:1px solid;margin:4px}table{border-collapse:collapse;width:100%;white-space:nowrap}td,th{text-align:left;padding:12px;border-bottom:1px solid #ddd}small,th{font:13px monospace;text-transform:uppercase;color:#57575b}strong{display:block;font-size:26px}#chart div{background:#ff5915;height:12px;min-width:2px;margin:5px 0 14px}section{overflow:auto}
+</style>
+<header><small>Kujo &nbsp; / &nbsp; Runtime measurements</small><h1>BFS maze lab<span style="color:#ff5915">.</span></h1></header>
+<div id="stats"></div><main></main>
+<h2>History</h2><select id="engine"></select><label><input type="checkbox" id="log">Log scale</label>
+<div id="chart"></div><section><table><thead><tr><th>Round</th><th>Commit</th><th>Median</th><th>Speedup</th><th>Rust gap</th><th>Rattle gap</th><th>RSS</th><th>Checks</th><th>Decision</th><th>Evidence</th></tr></thead><tbody></tbody></table></section>
+<script>
+const rounds=/*DATA*/, $=s=>document.querySelector(s), median=(r,k='vm-fixed')=>r.implementations[k]?.median_ns,
+ms=t=>t?(t/1e6).toLocaleString('en-US',{maximumFractionDigits:4})+' ms':'—',ratio=(a,b)=>a&&b?(a/b).toFixed(3)+'×':'—';
+if(rounds.length){
+const latest=rounds.at(-1),base=rounds[0],eligible=rounds.filter(r=>['baseline','accepted'].includes(r.status)),
+current=eligible.at(-1),best=Math.min(...eligible.flatMap(r=>['vm-fixed','interpreter-fixed'].map(k=>median(r,k)).filter(Boolean)));
+$('#stats').innerHTML=Object.entries({'Default VM':ms(median(current)),'Fastest supported':ms(best),Baseline:ms(median(base)),Speedup:ratio(median(base),median(current)),Rust:ms(median(current,'rust-fixed')),Rattle:ms(median(current,'rattle-fixed')),Accepted:eligible.length-1,Rejected:rounds.filter(r=>r.status==='rejected').length}).map(([k,v])=>'<div><small>'+k+'</small><strong>'+v+'</strong></div>').join('');
+for(const r of [latest,base]){
+ const box=document.createElement('article');$('main').append(box);
+ box.innerHTML='<select></select><button>Replay</button><select><option>1</option><option>0.5</option><option>2</option></select> ×<video controls playsinline></video><a download>MP4</a> · <a>Finish</a> · <a>JSON</a> · <a>CSV</a> · <a>Patch</a>';
+ const [pick,speed]=box.querySelectorAll('select'),v=box.querySelector('video');
+ for(const x of rounds)pick.add(new Option(x.folder,x.round,false,x===r));
+ pick.onchange=()=>{const x=rounds[pick.selectedIndex],url=x.folder+'/';v.src=url+x.video;v.poster=url+'finish.png';v.defaultPlaybackRate=+speed.value;box.querySelectorAll('a').forEach((a,i)=>a.href=url+[x.video,'finish.png','benchmark.json','benchmark.csv','patch.diff'][i])};
+ speed.onchange=()=>v.playbackRate=+speed.value;box.querySelector('button').onclick=()=>{v.currentTime=0;v.play()};pick.onchange();
+}
+for(const k of new Set(rounds.flatMap(r=>Object.keys(r.implementations))))$('#engine').add(new Option(k,k));
+$('#engine').value='vm-fixed';
+function update(){
+ const k=$('#engine').value,scale=t=>$('#log').checked?Math.log10(1+t):t,max=Math.max(...rounds.map(r=>scale(median(r,k)||0)));
+ $('#chart').innerHTML='';$('tbody').innerHTML='';
+ for(const r of rounds){
+ const t=median(r,k);if(t)$('#chart').innerHTML+=r.folder+' · '+ms(t)+'<div style="width:'+100*scale(t)/max+'%"></div>';
+ const values=[r.folder,r.commit.slice(0,8),ms(t),ratio(median(base,k),t),ratio(t,median(r,'rust-fixed')),ratio(t,median(r,'rattle-fixed')),r.implementations[k]?.peak_rss_bytes??'—',r.verification.regression,r.status,'<a href="'+r.folder+'/raw/">Raw</a>'];
+ $('tbody').innerHTML+='<tr>'+values.map(x=>'<td>'+x+'</td>').join('')+'</tr>';
+ }}
+$('#engine').onchange=$('#log').onchange=update;update();
+}else $('#stats').textContent='No completed rounds yet.';
+</script>

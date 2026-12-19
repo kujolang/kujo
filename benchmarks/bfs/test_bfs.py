@@ -1,0 +1,52 @@
+import unittest
+from verify import canonical, reference
+from measure import stats
+from render import clock
+from runner import compare
+
+
+class Tests(unittest.TestCase):
+    def test_fixture(self):
+        graph = canonical()
+        trace, route = reference(graph, 5, 93)
+        self.assertEqual(len(set(v for v, _ in trace)), 97)
+        self.assertTrue(all(b in graph[a] for a, b in zip(route, route[1:])))
+        self.assertEqual(reference([[], []], 0, 1), ([[0, 0]], []))
+        self.assertEqual(reference([[]], 0, 0), ([[0, 0]], [0]))
+
+    def test_clock(self):
+        for times in [
+            [60, 0.1, 0.07],
+            [0.1, 0.1, 0.1],
+            [0.01, 2, 100],
+            [1, None, 0.5],
+            [0.01, 0.011, 0.012],
+        ]:
+            actual = [clock(times, i / 30)[0] for i in range(420)]
+            self.assertEqual(actual, sorted(actual))
+            self.assertEqual(actual[0], 0)
+            self.assertEqual(actual[-61], max(filter(None, times)))
+            self.assertEqual(
+                actual, [clock(list(reversed(times)), i / 30)[0] for i in range(420)]
+            )
+
+    def test_summary(self):
+        rows = [
+            dict(ns=t, identity=dict(count=100, binary_sha256="test"))
+            for t in [20, 10, 200]
+        ]
+        metrics = stats(rows)
+        self.assertEqual(metrics["median_ns"], 20)
+        self.assertEqual(metrics["mad_ns"], 10)
+
+        def report(n):
+            return dict(
+                warm=1000, count=250000, implementations={"vm": dict(median_ns=n)}
+            )
+
+        self.assertEqual(compare(report(20), report(10))["vm"]["reduction_percent"], 50)
+        self.assertTrue(compare(report(20), report(21))["vm"]["investigate"])
+
+
+if __name__ == "__main__":
+    unittest.main()
