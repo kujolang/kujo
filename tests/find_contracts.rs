@@ -1698,3 +1698,36 @@ fn compiled_leaf_filters_keep_full_paths_folds_and_intersections() {
         }
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn parallel_quit_stops_visitors_during_wide_directory_transfers() {
+    use std::sync::atomic::AtomicUsize;
+    let temp = tempfile::tempdir().unwrap();
+    for i in 0..80 {
+        let dir = temp.path().join(i.to_string());
+        fs::create_dir(&dir).unwrap();
+        for n in 0..12 {
+            fs::write(dir.join(n.to_string()), []).unwrap();
+        }
+    }
+    for jobs in [2, 4, 8, 16] {
+        let mut walk = ignore::WalkBuilder::new(temp.path())
+            .standard_filters(false)
+            .threads(jobs)
+            .parallel_streaming(true)
+            .build_parallel();
+        walk.linux_leaf_parts();
+        walk.linux_batch_workers();
+        let files = AtomicUsize::new(0);
+        walk.run(|| {
+            Box::new(|entry| {
+                if entry.unwrap().depth() == 2 && files.fetch_add(1, Ordering::Relaxed) >= 20 {
+                    return ignore::WalkState::Quit;
+                }
+                ignore::WalkState::Continue
+            })
+        });
+        assert!((21..=20 + jobs).contains(&files.load(Ordering::Relaxed)));
+    }
+}

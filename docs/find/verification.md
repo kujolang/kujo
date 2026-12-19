@@ -3135,3 +3135,14 @@ ASCII extension predicates once per walk while retaining the general
 path for intersections and the existing Unicode fallback. Verify exact,
 folded, full-path and combined filters, then compare ordinary releases
 against aa6c9e1d using the full output and speed gates.
+
+### Cancellation cache locality v1
+
+Every streaming record checks a stop flag that previously shared
+storage with the idle count, condition variable and parking lock. The
+eight-worker cold generated default trace had 147 integrated futex
+calls and 39 for Blood. Separate the read-mostly cancellation flag
+from those writes on Linux x86-64 while retaining the same atomics and
+wake protocol. Compare to aa6c9e1d independently of matcher changes.
+Check quit propagation during work transfers and verify both output
+and elapsed medians on the complete ordinary matrix.
