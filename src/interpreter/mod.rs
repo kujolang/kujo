@@ -3644,6 +3644,7 @@ impl Interpreter {
         if let Some((_, n)) = native_functions::web_data::BUILTINS
             .iter()
             .chain(native_functions::platform::BUILTINS)
+            .chain(native_functions::find::BUILTINS)
             .chain(native_functions::search::BUILTINS)
             .find(|(key, _)| *key == name)
         {

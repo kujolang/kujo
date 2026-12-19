@@ -1059,6 +1059,7 @@ impl TypeChecker {
         for (name, n) in crate::interpreter::native_functions::web_data::BUILTINS
             .iter()
             .chain(crate::interpreter::native_functions::platform::BUILTINS)
+            .chain(crate::interpreter::native_functions::find::BUILTINS)
             .chain(crate::interpreter::native_functions::search::BUILTINS)
         {
             self.functions.insert(

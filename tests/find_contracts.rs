@@ -1820,3 +1820,18 @@ fn linux_directory_refills_preserve_long_records_and_subtrees() {
         assert_eq!(actual, expected);
     }
 }
+
+#[test]
+fn discovery_builtins_expose_exact_arity_alongside_search() {
+    for (name, count) in [
+        ("find_open", 2),
+        ("find_next", 1),
+        ("find_close", 1),
+        ("find_visit", 3),
+        ("find_collect", 3),
+    ] {
+        let arity = kujo::interpreter::Interpreter::native_function_arity(name).unwrap();
+        assert_eq!((arity.min_args, arity.max_args), (count, Some(count)), "{name}");
+    }
+    assert!(kujo::interpreter::Interpreter::native_function_arity("search_walk").is_some());
+}
