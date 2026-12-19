@@ -6,6 +6,10 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Native Find reuses larger primary Linux directory buffers, avoids a
+  second serial output allocation and uses recent directory times to
+  decide when to start workers. See the [full comparisons](docs/find/evidence/ordinary-runtime/round4/README.md).
+
 - Compile Linux Find basename checks once, avoid regex parsing for plain
   anchored smart-case literals and reserve output space on first use.
   See the [ordinary Linux results](docs/find/evidence/ordinary-runtime/round3/README.md).

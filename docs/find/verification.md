@@ -3325,3 +3325,13 @@ that cheap reads and per-file metadata calls do not eventually
 trigger a late launch by themselves. Keep the record and frontier
 limits, the leaf-heavy root reset, slow child release, and immediate
 branching semantics. Compare all rows against 564e2848.
+
+### Directory read and output qualification
+
+The [eleven full ordinary Linux comparisons](evidence/ordinary-runtime/round4/README.md)
+include post-timing sorted pipe traces. Retain serial output pass-through,
+parallel tail coalescing, native output and option code placement,
+worker-owned primary directory buffers and the two-directory latency
+window. The final build won 176/176 warm and 122/160 cold compared
+to 174/176 warm and 113/160 cold for the same-host control. The strict
+gate failed. Direct medians improved against control in 148/336 cases.
