@@ -75,3 +75,55 @@ fn uncaught_arithmetic_errors_keep_diagnostics() {
         "Integer overflow",
     );
 }
+
+#[test]
+fn discarded_local_updates_keep_overflow_and_readonly_checks() {
+    support::success(
+        r#"
+        func check() {
+            mut high := 9223372036854775807
+            mut low := -9223372036854775807 - 1
+            let fixed := 12
+            mut caught := 0
+            try { high += 1 } except err { caught += 1 }
+            try { low -= 1 } except err { caught += 1 }
+            try { fixed += 2 } except err { caught += 1 }
+            assert_equal(caught, 3)
+            assert_equal(high, 9223372036854775807)
+            assert_equal(low, -9223372036854775807 - 1)
+            assert_equal(fixed, 12)
+            high -= 7
+            low += 7
+            assert_equal(high, 9223372036854775800)
+            assert_equal(low, -9223372036854775801)
+        }
+        check()
+        "#,
+    );
+}
+
+#[test]
+fn integer_branches_preserve_short_circuit_values_and_local_destinations() {
+    support::success(
+        r#"
+        func step(start) {
+            mut n := start
+            mut other := 0
+            mut hits := 0
+            while n < 5 {
+                other = n + 1
+                if n == 2 { hits += 3 } else { hits -= 1 }
+                n += 1
+            }
+            assert_equal(other, 5)
+            assert_equal(n, 5)
+            assert_equal(n < 5 && (1 / 0) == 0, false)
+            assert_equal(n == 5 || (1 / 0) == 0, true)
+            return hits
+        }
+        assert_equal(step(0), -1)
+        assert_equal(step(2), 1)
+        assert_equal(step(3), -2)
+        "#,
+    );
+}

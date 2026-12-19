@@ -4,6 +4,7 @@ use crate::benchmarks::profiler::runtime::{self as measurement, Metric};
 // Virtual Machine for executing Kujo bytecode.
 // Stack-based VM with support for function calls, closures, and all Kujo features.
 
+mod integer_sort;
 mod string_map;
 use crate::ast::Pattern;
 use crate::bytecode::{BytecodeBindingKind, BytecodeChunk, CaptureSource, Constant, OpCode};
@@ -65,6 +66,7 @@ struct Upvalue {
 
 /// Virtual Machine for executing bytecode
 pub struct VM {
+    pub(crate) disposable_cli: bool,
     /// Value stack for computation
     stack: Vec<Value>,
 
@@ -643,8 +645,25 @@ impl VM {
         Self::with_interpreter(Interpreter::new_for_vm())
     }
 
+    /// Start a script with constants in the VM's original global scope.
+    /// Native functions resolve lazily. Embedded VMs still start empty.
+    pub fn new_for_script() -> Self {
+        let mut vm = Self::new();
+        let globals = Arc::get_mut(&mut vm.globals)
+            .expect("fresh VM owns its globals")
+            .get_mut()
+            .expect("fresh globals are unpoisoned");
+        for (name, value) in crate::builtins::math_constants() {
+            globals.set(name, value);
+        }
+        globals.set("null".to_string(), Value::Null);
+        vm.interpreter.set_env(Arc::clone(&vm.globals));
+        vm
+    }
+
     fn with_interpreter(interpreter: Interpreter) -> Self {
         let vm = Self {
+            disposable_cli: false,
             stack: Vec::new(),
             call_frames: Vec::new(),
             globals: Arc::new(Mutex::new(Environment::new())),
@@ -2692,6 +2711,63 @@ impl VM {
         true
     }
 
+    // Complete a discarded local integer update without moving its operands
+    // through the stack. Failures must reach the ordinary arithmetic/store
+    // instructions so catches see the original value and source location.
+    fn try_local_int_update(&mut self, slot: usize, left: i64) -> bool {
+        let [OpCode::LoadConst(index), op, OpCode::StoreLocal(dest), OpCode::Pop, ..] =
+            &self.chunk.instructions[self.ip..]
+        else {
+            return false;
+        };
+        if *dest != slot {
+            return false;
+        }
+        let Some(Constant::Int(right)) = self.chunk.constants.get(*index) else {
+            return false;
+        };
+        let result = match op {
+            OpCode::Add => left.checked_add(*right),
+            OpCode::Sub => left.checked_sub(*right),
+            _ => return false,
+        };
+        let Some(result) = result else { return false };
+        let frame = self.call_frames.last_mut().expect("validated LoadLocal frame");
+        if frame.local_slot_binding_kinds.get(slot) != Some(&BytecodeBindingKind::Mutable)
+            || frame.local_slot_initialized.get(slot) != Some(&true)
+        {
+            return false;
+        }
+        frame.local_slots[slot] = Value::Int(result);
+        self.ip += 4;
+        true
+    }
+
+    // These representations store the exact length returned by native len.
+    // Strings need character counting and other inputs use normal dispatch.
+    fn sequence_len(value: &Value) -> Option<i64> {
+        match value {
+            Value::Bytes(bytes) => Some(bytes.len() as i64),
+            Value::Array(items) => Some(items.len() as i64),
+            _ => None,
+        }
+    }
+
+    #[cfg(feature = "runtime-jit")]
+    // SAFETY:
+    // - Preconditions: vm is live and aligned with exclusive access to the
+    //   interpreter environment. The input borrows a separate native root.
+    // - Postconditions: only a successful builtin call flushes publication.
+    pub(crate) unsafe fn jit_sequence_len(vm: *mut Self, value: &Value) -> Option<i64> {
+        let len = Self::sequence_len(value)?;
+        // SAFETY:
+        // - Preconditions: the caller grants exclusive access to the environment.
+        // - Postconditions: no other VM field is borrowed and no reference escapes.
+        let env = unsafe { &mut *std::ptr::addr_of_mut!((*vm).interpreter.env) };
+        env.flush_indexed_publication();
+        Some(len)
+    }
+
     fn execute_named_load(&mut self, debug_vm: bool) -> Result<(), String> {
         let instruction = &self.chunk.instructions[self.ip];
         self.ip += 1;
@@ -3403,6 +3479,79 @@ impl VM {
 
             // These operations only borrow opcode metadata while resolving values.
             match &self.chunk.instructions[self.ip] {
+                &OpCode::LoadLocal(slot) => {
+                    if self.interpreter.task_cancellation.is_none()
+                        && matches!(
+                            self.chunk.instructions.get(self.ip + 2),
+                            Some(OpCode::ForNext(_))
+                        )
+                        && self.try_array_step()
+                    {
+                        continue;
+                    }
+                    let frame = self.call_frames.last().ok_or("LoadLocal requires call frame")?;
+                    let value = frame
+                        .local_slots
+                        .get(slot)
+                        .ok_or_else(|| format!("Invalid local slot: {}", slot))?;
+                    self.ip += 1;
+
+                    // For len(local), avoid materializing both the argument and
+                    // the lazy builtin. Recheck every scope on every execution.
+                    // Explicit bindings and debug tracing use ordinary lookup.
+                    if let [OpCode::LoadVar(name), OpCode::Call(1), ..] =
+                        &self.chunk.instructions[self.ip..]
+                    {
+                        if name == "len"
+                            && !frame.captured.contains_key(name)
+                            && !frame.locals.contains_key(name)
+                            && !debug_vm
+                            && self.interpreter.task_cancellation.is_none()
+                            && !self.globals.lock().unwrap().contains_binding(name)
+                        {
+                            if let Some(len) = Self::sequence_len(value) {
+                                self.interpreter.env.flush_indexed_publication();
+                                measurement::add(Metric::Calls, 1);
+                                self.stack.push(Value::Int(len));
+                                self.ip += 2;
+                                continue;
+                            }
+                        }
+                    }
+                    if let Value::Int(left) = value {
+                        let left = *left;
+                        if self.interpreter.task_cancellation.is_none()
+                            && self.try_local_int_update(slot, left)
+                        {
+                            continue;
+                        }
+                        self.stack.push(Value::Int(left));
+                    } else {
+                        self.stack.push(value.clone());
+                    }
+                    continue;
+                }
+                op @ (OpCode::LessThan | OpCode::Equal)
+                    if self.interpreter.task_cancellation.is_none() =>
+                {
+                    // A conditional jump peeks. Only elide its boolean if the
+                    // selected successor actually discards it (short circuit
+                    // expressions can retain the value on one edge).
+                    if let (Some(OpCode::JumpIfFalse(target)), [.., Value::Int(a), Value::Int(b)]) =
+                        (self.chunk.instructions.get(self.ip + 1), self.stack.as_slice())
+                    {
+                        let take = match op {
+                            OpCode::LessThan => a < b,
+                            _ => a == b,
+                        };
+                        let next = if take { self.ip + 2 } else { *target };
+                        if matches!(self.chunk.instructions.get(next), Some(OpCode::Pop)) {
+                            self.stack.truncate(self.stack.len() - 2);
+                            self.ip = next + 1;
+                            continue;
+                        }
+                    }
+                }
                 OpCode::FieldGetLocal(slot, field) => {
                     let result = self.read_local_field(*slot, field);
                     self.ip += 1;
@@ -3416,17 +3565,6 @@ impl VM {
                         Err(error) => self.throw_runtime_value(Value::Error(error))?,
                     }
                     continue;
-                }
-                OpCode::LoadLocal(_)
-                    if self.interpreter.task_cancellation.is_none()
-                        && matches!(
-                            self.chunk.instructions.get(self.ip + 2),
-                            Some(OpCode::ForNext(_))
-                        ) =>
-                {
-                    if self.try_array_step() {
-                        continue;
-                    }
                 }
                 OpCode::LoadVar(_) | OpCode::LoadGlobal(_) => {
                     if !debug_vm
@@ -3498,15 +3636,7 @@ impl VM {
                         }
                     }
                 }
-                OpCode::LoadLocal(slot) => {
-                    let frame = self.call_frames.last().ok_or("LoadLocal requires call frame")?;
-                    let value = frame
-                        .local_slots
-                        .get(slot)
-                        .cloned()
-                        .ok_or_else(|| format!("Invalid local slot: {}", slot))?;
-                    self.stack.push(value);
-                }
+                OpCode::LoadLocal(_) => unreachable!("handled before opcode cloning"),
 
                 OpCode::LoadVar(_) | OpCode::LoadGlobal(_) => {
                     unreachable!("named loads execute before opcode cloning")
@@ -4331,6 +4461,21 @@ impl VM {
                     // Stack layout: [... arg1, arg2, ..., argN, function]
                     let function = self.stack.pop().ok_or("Stack underflow in Call")?;
 
+                    // Test the resolved callee, so aliases work and a shadowed len
+                    // still runs user code. Read the current argument on every call.
+                    if arg_count == 1
+                        && matches!(&function, Value::NativeFunction(name) if name == "len")
+                    {
+                        if let Some(arg) = self.stack.last_mut() {
+                            if let Some(len) = Self::sequence_len(arg) {
+                                // Preserve the publication boundary of call_native_function_impl.
+                                self.interpreter.env.flush_indexed_publication();
+                                *arg = Value::Int(len);
+                                continue;
+                            }
+                        }
+                    }
+
                     // Only resolved, argument-only natives can borrow the VM stack.
                     // Keep the normal dispatcher for capability checks and diagnostics.
                     // Callback and receiver operations must own their argument buffers.
@@ -5014,7 +5159,23 @@ impl VM {
                                 self.throw_runtime_value(Value::Error(error))?;
                             }
                         }
-                        Value::NativeFunction(_) => {
+                        Value::NativeFunction(name) => {
+                            if standalone_script && name == "parse_json" {
+                                if let Some((value, consumed)) =
+                                    self.try_terminal_projection(&mut args)
+                                {
+                                    // The final print still uses normal dispatch.
+                                    self.stack.push(value);
+                                    self.ip += consumed;
+                                    continue;
+                                }
+                            }
+                            if name == "map" {
+                                if let Some(value) = self.try_map_json(&args) {
+                                    self.stack.push(value);
+                                    continue;
+                                }
+                            }
                             match self.call_native_function_vm(function.clone(), args) {
                                 Ok(result) => self.stack.push(result),
                                 Err(err) => {
@@ -5561,9 +5722,8 @@ impl VM {
                     let object = frame
                         .local_slots
                         .get(slot)
-                        .cloned()
                         .ok_or_else(|| format!("Invalid local slot: {}", slot))?;
-                    let result = match Self::get_indexed_value(&object, &index) {
+                    let result = match Self::get_indexed_value(object, &index) {
                         Ok(value) => value,
                         Err(error) => {
                             self.throw_runtime_value(Value::Error(error))?;
@@ -7315,6 +7475,19 @@ impl VM {
         }
     }
 
+    #[cfg(kujo_data)]
+    #[allow(unused_variables)]
+    fn start_http_server_vm(
+        &mut self,
+        host: String,
+        port: u16,
+        routes: Vec<(String, String, Value)>,
+        upload_routes: Vec<crate::interpreter::HttpUploadRoute>,
+    ) -> Result<Value, String> {
+        Err("HTTP serving is unavailable in kujo-data".into())
+    }
+
+    #[cfg(not(kujo_data))]
     fn start_http_server_vm(
         &mut self,
         host: String,
@@ -8413,6 +8586,148 @@ impl VM {
         } else {
             Err("Expected NativeFunction".to_string())
         }
+    }
+
+    // A one-shot CLI script may consume a fresh, unobserved binding directly.
+    // Match the entire remaining program. Embedders, shared globals, shadowed
+    // calls and scripts with any later use retain the regular decoded array.
+    fn try_terminal_projection(&self, args: &mut [Value]) -> Option<(Value, usize)> {
+        use OpCode::*;
+        let [Value::Str(text)] = args else { return None };
+        if !self.disposable_cli
+            || self.jit_enabled
+            || !self.call_frames.is_empty()
+            || !self.exception_handlers.is_empty()
+            || !self.execution_contexts.is_empty()
+            || self.active_execution_context.is_some()
+            || !self.stack.is_empty()
+            || text.len() > runtime_limits::MAX_FILE_IO_BYTES
+            || text.len() < 1024
+            || measurement::is_enabled()
+            || std::env::var_os("DEBUG_VM").is_some()
+            || !self.private_globals()
+        {
+            return None;
+        }
+        let tail = self.chunk.instructions.get(self.ip..)?;
+        let [StoreGlobal(dest) | DefineGlobal(dest, _), Pop, LoadGlobal(input), rest @ ..] = tail
+        else {
+            return None;
+        };
+        if dest != input || Interpreter::is_builtin_name(dest) {
+            return None;
+        }
+        let (callback, op, encoder, print) = match rest {
+            [LoadGlobal(f), LoadGlobal(op), Call(2), LoadGlobal(enc), Call(1), LoadGlobal(print), Call(1), Pop, ReturnNone]
+                if op == "map" && f != dest =>
+            {
+                (Some(f), op, enc, print)
+            }
+            [LoadGlobal(op), Call(1), LoadGlobal(enc), Call(1), LoadGlobal(print), Call(1), Pop, ReturnNone]
+                if op == "sort" =>
+            {
+                (None, op, enc, print)
+            }
+            _ => return None,
+        };
+        if encoder != "to_json" || print != "print" {
+            return None;
+        }
+        let env = self.globals.try_lock().ok()?;
+        if env.scopes.len() != 1
+            || env.has_live_capture()
+            || env.contains_binding(dest)
+            || [op, encoder, print]
+                .iter()
+                .any(|n| env.contains_binding(n) || !Interpreter::is_builtin_name(n))
+            || ["parse_json", op.as_str(), "to_json"]
+                .iter()
+                .any(|n| !Interpreter::native_function_capabilities(n).is_empty())
+        {
+            return None;
+        }
+        let f = match callback {
+            Some(n) => Some(env.get(n)?),
+            None => None,
+        };
+        drop(env);
+        let encoded = match f {
+            None => integer_sort::encode_argument(text)?,
+            Some(f @ Value::BytecodeFunction { .. }) => {
+                string_map::encode_strings(self, &f, text, dest)?
+            }
+            Some(f) => {
+                crate::interpreter::record_map::stream::project(&self.interpreter, &f, text)?
+            }
+        };
+        Some((Value::str(encoded), tail.len() - 4))
+    }
+
+    // Only this VM and its interpreter may have access to these globals.
+    fn private_globals(&self) -> bool {
+        self.interpreter.vm_globals.as_ref().is_some_and(|g| Arc::ptr_eq(g, &self.globals))
+            && Arc::strong_count(&self.globals) == 2
+            && Arc::weak_count(&self.globals) == 0
+    }
+
+    // At script scope a pure map consumed immediately by the standard JSON
+    // encoder can avoid keeping an entire second object graph alive. Commit
+    // only after every row and the final global lookup have been checked.
+    fn try_map_json(&mut self, args: &[Value]) -> Option<Value> {
+        let [Value::Array(rows), func] = args else { return None };
+        let [OpCode::LoadVar(name) | OpCode::LoadGlobal(name), OpCode::Call(1), ..] =
+            self.chunk.instructions.get(self.ip..)?
+        else {
+            return None;
+        };
+        if name != "to_json"
+            || !self.call_frames.is_empty()
+            || rows.len() < 32
+            || self.interpreter.task_cancellation.is_some()
+            || measurement::is_enabled()
+            || std::env::var_os("DEBUG_VM").is_some()
+            || !Interpreter::native_function_capabilities("map").is_empty()
+            || !Interpreter::native_function_capabilities("to_json").is_empty()
+            || !Interpreter::is_builtin_name("to_json")
+        {
+            return None;
+        }
+        let visible = || {
+            let env = self.globals.try_lock().ok()?;
+            (!env.has_live_capture() && !env.contains_binding("to_json")).then_some(())
+        };
+        visible()?;
+        let encoded = match func {
+            Value::BytecodeFunction { .. } => string_map::encode(self, func, rows)?,
+            Value::Function(..) => {
+                // Use the same read-only proof as ordinary map. A call that
+                // would enter user code leaves the entire operation to the VM.
+                let mut buf = String::from("[");
+                for chunk in rows.chunks(256) {
+                    let mut mapped = Vec::with_capacity(chunk.len());
+                    crate::interpreter::record_map::prefix(
+                        &self.interpreter,
+                        func,
+                        chunk,
+                        &mut mapped,
+                    );
+                    if mapped.len() != chunk.len() {
+                        return None;
+                    }
+                    let part = crate::builtins::to_json(&Value::array(mapped)).ok()?;
+                    if buf.len() > 1 {
+                        buf.push(',');
+                    }
+                    buf.push_str(part.strip_prefix('[')?.strip_suffix(']')?);
+                }
+                buf.push(']');
+                buf
+            }
+            _ => return None,
+        };
+        visible()?;
+        self.ip += 2;
+        Some(Value::str(encoded))
     }
 
     /// Handle higher-order array functions that receive bytecode closures
@@ -10442,6 +10757,22 @@ mod tests {
     use std::thread;
     use std::time::Duration;
 
+    #[test]
+    fn script_globals_match_the_interpreter_and_stay_local() {
+        let vm = VM::new_for_script();
+        let globals = vm.globals.lock().unwrap();
+        for scope in [&*globals, &vm.interpreter.env] {
+            assert!(matches!(scope.get("PI"), Some(Value::Float(x)) if x == std::f64::consts::PI));
+            assert!(matches!(scope.get("E"), Some(Value::Float(x)) if x == std::f64::consts::E));
+            assert!(matches!(scope.get("null"), Some(Value::Null)));
+        }
+        let embedded = VM::new();
+        let empty = embedded.globals.lock().unwrap();
+        for name in ["PI", "E", "null"] {
+            assert!(empty.get(name).is_none());
+        }
+    }
+
     #[cfg(feature = "runtime-jit")]
     #[test]
     fn native_private_rebind_ignores_only_caller_exception_handlers() {
@@ -10952,6 +11283,65 @@ mod tests {
         }
 
         vm.execute(chunk)
+    }
+
+    #[test]
+    fn map_bridge_terminal_projection_requires_private_dead_input_and_native_output() {
+        let mut vm = VM::new();
+        let body =
+            crate::parser::Parser::new(crate::lexer::tokenize(r#"return {"v":x["n"]}"#).unwrap())
+                .parse();
+        let f = Value::Function(
+            vec!["x".into()],
+            crate::interpreter::LeakyFunctionBody::new(body),
+            Some(Arc::new(Mutex::new(Environment::new()))),
+        );
+        let mut env = Environment::new();
+        env.define("project".into(), f);
+        vm.set_globals(Arc::new(Mutex::new(env)));
+        let src = r#"records := parse_json(data)
+            print(to_json(map(records,project)))"#;
+        vm.chunk = compile_chunk(src);
+        vm.ip =
+            vm.chunk.instructions.iter().position(|op| matches!(op, OpCode::Call(1))).unwrap() + 1;
+        let mut args = [Value::str(format!("[{}]", vec![r#"{"n":12}"#; 160].join(",")))];
+        assert!(vm.try_terminal_projection(&mut args).is_none());
+        vm.disposable_cli = true;
+        let Some((Value::Str(s), 8)) = vm.try_terminal_projection(&mut args) else {
+            panic!("{:?}", vm.chunk.instructions)
+        };
+        assert_eq!(s.as_str(), format!("[{}]", vec![r#"{"v":12}"#; 160].join(",")));
+        let shared = vm.globals.clone();
+        assert!(vm.try_terminal_projection(&mut args).is_none());
+        drop(shared);
+        vm.chunk = compile_chunk(&format!("{src}\nprint(records)"));
+        assert!(vm.try_terminal_projection(&mut args).is_none());
+        vm.chunk = compile_chunk(src);
+        vm.globals.lock().unwrap().define("print".into(), Value::Int(9));
+        assert!(vm.try_terminal_projection(&mut args).is_none());
+    }
+
+    #[test]
+    fn map_bridge_terminal_sort_keeps_signed_boundaries_and_rejects_non_integers() {
+        let mut vm = VM::new();
+        vm.set_globals(Arc::new(Mutex::new(Environment::new())));
+        vm.disposable_cli = true;
+        vm.chunk = compile_chunk("xs := parse_json(data)\nprint(to_json(sort(xs)))");
+        vm.ip =
+            vm.chunk.instructions.iter().position(|op| matches!(op, OpCode::Call(1))).unwrap() + 1;
+        let probe = |s: &str| {
+            vm.try_terminal_projection(&mut [Value::str(format!("{}{}", " ".repeat(1024), s))])
+        };
+        let Some((Value::Str(s), 7)) = probe("[9223372036854775807,-9223372036854775808,7,7]")
+        else {
+            panic!()
+        };
+        assert_eq!(s.as_str(), "[-9223372036854775808,7,7,9223372036854775807]");
+        for input in
+            ["[-0]", "[0.0]", "[9223372036854775808]", "[1,null]", "[1]true", "[true]", "{}"]
+        {
+            assert!(probe(input).is_none(), "{input}");
+        }
     }
 
     fn compile_chunk(code: &str) -> BytecodeChunk {

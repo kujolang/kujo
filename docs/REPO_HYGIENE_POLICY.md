@@ -29,6 +29,7 @@ Current allowed tracked root files:
 - `README.md`
 - `ROADMAP.md`
 - `THIRD_PARTY_NOTICES.md`
+- `build.rs`
 - `deny.toml`
 - `install.sh`
 - `rustfmt.toml`

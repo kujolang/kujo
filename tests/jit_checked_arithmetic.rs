@@ -211,3 +211,68 @@ fn loop_compiler_error_exit_preserves_completed_local_writes() {
     assert!(matches!(slots[0], Value::Int(41)));
     assert!(matches!(slots[1], Value::Int(99)));
 }
+
+#[cfg(feature = "runtime-jit")]
+#[test]
+fn native_failure_edges_save_loop_progress_and_owned_local_kinds() {
+    use kujo::{
+        bytecode::Constant,
+        compiler::Compiler,
+        interpreter::Value,
+        jit::{JitCompiler, VMContext},
+        lexer,
+        parser::Parser,
+    };
+    use std::collections::HashMap;
+    use std::hash::{DefaultHasher, Hash, Hasher};
+
+    let source = r#"
+        func probe(data) {
+            mut progress := 0
+            mut last := 0
+            while progress < 3 {
+                last = data[progress]
+                progress += 1
+            }
+            return data[4]
+        }
+    "#;
+    let mut parser = Parser::new(lexer::tokenize(source).unwrap());
+    let script = Compiler::new().compile(&parser.parse()).unwrap();
+    let chunk = script
+        .constants
+        .iter()
+        .find_map(|c| match c {
+            Constant::Function(chunk) => Some(chunk.as_ref()),
+            _ => None,
+        })
+        .unwrap();
+    let mut names = HashMap::new();
+    for name in &chunk.local_names {
+        let mut hash = DefaultHasher::new();
+        name.hash(&mut hash);
+        names.insert(hash.finish(), name.clone());
+    }
+    let mut compiler = JitCompiler::new().unwrap();
+    let code = compiler.compile_function(chunk, "probe").unwrap();
+    // Fail before the first store, on a back-edge, or after the loop. Reuse
+    // the same machine code and vary the tag of the saved local.
+    let items = [Value::Bool(true), Value::bytes(vec![255]), Value::Int(9)];
+    for n in [0, 1, 2, 3, 2, 0] {
+        let data = Value::array(items[..n].to_vec());
+        let mut locals = HashMap::from([("data".to_owned(), data)]);
+        let mut stack = Vec::new();
+        let mut ctx = VMContext::new(&mut stack, &mut locals, std::ptr::null_mut());
+        ctx.var_names_ptr = &mut names;
+        // SAFETY: compiler, stack, binding and name maps live throughout the
+        // call and are exclusively accessible through this context.
+        assert_ne!(unsafe { code(&mut ctx) }, 0);
+        let index = if n == 3 { 4 } else { n };
+        assert_eq!(ctx.runtime_error, Some(format!("Index out of bounds: {index}")));
+        assert_eq!(ctx.native_call_depth, 0);
+        assert!(stack.is_empty());
+        assert!(matches!(locals["progress"], Value::Int(v) if v == n as i64));
+        let expected = if n == 0 { &Value::Int(0) } else { &items[n - 1] };
+        assert!(Value::equals(&locals["last"], expected));
+    }
+}

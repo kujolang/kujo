@@ -12,6 +12,8 @@ pub mod builtins;
 pub mod bytecode;
 pub mod cli_output;
 pub mod compiler;
+#[cfg(feature = "data-runner")]
+pub mod data_runner;
 pub mod doc_generator;
 pub mod docgen;
 pub mod errors;

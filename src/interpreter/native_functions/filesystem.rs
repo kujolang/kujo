@@ -459,8 +459,8 @@ fn read_file_bytes(path: &str) -> Result<Vec<u8>, String> {
 }
 
 fn read_file_text(path: &str) -> Result<String, String> {
-    String::from_utf8(read_file_bytes(path)?)
-        .map_err(|_| format!("Cannot read file '{path}': stream did not contain valid UTF-8"))
+    runtime_limits::validated_text(read_file_bytes(path)?)
+        .ok_or_else(|| format!("Cannot read file '{path}': stream did not contain valid UTF-8"))
 }
 
 fn validate_write_size_limit(path: &str, payload_size: usize) -> Result<(), String> {
@@ -1196,6 +1196,13 @@ fn extract_zip_archive_with_limits(
     Ok(extracted_files)
 }
 
+pub(super) fn read_text_value(path: &str) -> Value {
+    match read_file_text(path) {
+        Ok(content) => Value::Str(Arc::new(content)),
+        Err(error) => Value::Error(error),
+    }
+}
+
 pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Option<Value> {
     let result = match name {
         // Async file operations - return Promises for true concurrency
@@ -1442,10 +1449,7 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
             }
 
             if let Some(Value::Str(path)) = arg_values.first() {
-                match read_file_text(path) {
-                    Ok(content) => Value::Str(Arc::new(content)),
-                    Err(error) => Value::Error(error),
-                }
+                read_text_value(path)
             } else {
                 Value::Error("read_file_sync requires a string path argument".to_string())
             }
@@ -1714,7 +1718,11 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
             }
 
             if let Some(Value::Str(path)) = arg_values.first() {
-                match image::open(path.as_ref()) {
+                #[cfg(kujo_lazy_pdf)]
+                let loaded = super::media::Image::open(path.as_ref());
+                #[cfg(not(kujo_lazy_pdf))]
+                let loaded = image::open(path.as_ref());
+                match loaded {
                     Ok(image_data) => {
                         let format = Path::new(path.as_ref())
                             .extension()

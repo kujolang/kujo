@@ -214,6 +214,12 @@ fn parse_non_negative_usize(value: &Value, error_message: &str) -> Result<usize,
 pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Option<Value> {
     let result = match name {
         "print" => {
+            // A sole string is already formatted. Borrow even large JSON
+            // outputs instead of cloning them and joining a one-item vector.
+            if let [Value::Str(text)] = arg_values {
+                interp.write_output(text);
+                return Some(Value::Null);
+            }
             let output_parts: Vec<String> =
                 arg_values.iter().map(Interpreter::stringify_value).collect();
             interp.write_output(&output_parts.join(" "));

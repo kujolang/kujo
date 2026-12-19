@@ -166,7 +166,8 @@ fn tokenize_with_diagnostics_and_file(
             .collect::<Vec<_>>()
     });
 
-    let mut tokens = Vec::new();
+    // Bound the initial guess for comment-heavy and literal-heavy modules.
+    let mut tokens = Vec::with_capacity((chars.len() / 4).min(4096));
     let mut diagnostics = Vec::new();
     let mut idx = 0usize;
     let mut line = 1usize;
@@ -280,6 +281,33 @@ fn tokenize_with_diagnostics_and_file(
                 bump(&chars, &mut idx);
                 advance_position('"', &mut line, &mut col);
 
+                // Simple literals need a single copy. Leave escape handling,
+                // interpolation, diagnostics and recovery to the full scanner.
+                let begin = idx;
+                while let Some(&ch) = chars.get(idx) {
+                    if matches!(ch, '"' | '\\' | '$' | '\r' | '\n') {
+                        break;
+                    }
+                    idx += 1;
+                }
+                if chars.get(idx) == Some(&'"') && idx - begin <= MAX_STRING_LITERAL_LENGTH {
+                    let end = current_offset(offsets.as_deref(), idx, source.len());
+                    let value = source[start_offset + 1..end].to_owned();
+                    col += idx - begin + 1;
+                    idx += 1;
+                    push_token(
+                        &mut tokens,
+                        TokenKind::String(value),
+                        start_line,
+                        start_col,
+                        start_offset,
+                    );
+                    if let Some(ends) = string_ends.as_deref_mut() {
+                        ends.push(end + 1);
+                    }
+                    continue;
+                }
+                idx = begin;
                 let mut parts = Vec::new();
                 let mut current_text = String::new();
                 let mut current_text_chars = 0;
@@ -471,19 +499,17 @@ fn tokenize_with_diagnostics_and_file(
                 let start_line = line;
                 let start_col = col;
                 let start_offset = current_offset(offsets.as_deref(), idx, source.len());
-                let mut num = String::new();
+                let start = idx;
                 let mut has_decimal = false;
 
                 while let Some(ch) = peek(&chars, idx) {
                     if ch.is_ascii_digit() {
                         bump(&chars, &mut idx);
                         advance_position(ch, &mut line, &mut col);
-                        num.push(ch);
                     } else if ch == '.' && !has_decimal {
                         if matches!(peek(&chars, idx + 1), Some(next) if next.is_ascii_digit()) {
                             bump(&chars, &mut idx);
                             advance_position(ch, &mut line, &mut col);
-                            num.push(ch);
                             has_decimal = true;
                         } else {
                             break;
@@ -493,7 +519,9 @@ fn tokenize_with_diagnostics_and_file(
                     }
                 }
 
-                if num.chars().count() > MAX_NUMERIC_LITERAL_LENGTH {
+                // Numeric syntax uses only ASCII digits and a decimal point.
+                let num = &source[start_offset..start_offset + (idx - start)];
+                if num.len() > MAX_NUMERIC_LITERAL_LENGTH {
                     push_diag(
                         &mut diagnostics,
                         LexerDiagnosticKind::NumericLiteralTooLong,
@@ -609,18 +637,17 @@ fn tokenize_with_diagnostics_and_file(
                 let start_line = line;
                 let start_col = col;
                 let start_offset = current_offset(offsets.as_deref(), idx, source.len());
-                let mut ident = String::new();
+                let start = idx;
                 while let Some(ch) = peek(&chars, idx) {
                     if ch.is_alphanumeric() || ch == '_' {
                         bump(&chars, &mut idx);
                         advance_position(ch, &mut line, &mut col);
-                        ident.push(ch);
                     } else {
                         break;
                     }
                 }
 
-                if ident.chars().count() > MAX_IDENTIFIER_LENGTH {
+                if idx - start > MAX_IDENTIFIER_LENGTH {
                     push_diag(
                         &mut diagnostics,
                         LexerDiagnosticKind::IdentifierTooLong,
@@ -636,16 +663,18 @@ fn tokenize_with_diagnostics_and_file(
                     continue;
                 }
 
-                let kind = match ident.as_str() {
+                let ident =
+                    &source[start_offset..current_offset(offsets.as_deref(), idx, source.len())];
+                let kind = match ident {
                     "let" | "mut" | "const" | "func" | "return" | "enum" | "match" | "case"
                     | "default" | "if" | "else" | "loop" | "while" | "for" | "in" | "break"
                     | "continue" | "try" | "except" | "int" | "float" | "string" | "bool"
                     | "import" | "export" | "from" | "struct" | "impl" | "self" | "null"
                     | "spawn" | "test" | "test_setup" | "test_teardown" | "test_group"
-                    | "yield" | "async" | "await" => TokenKind::Keyword(ident),
+                    | "yield" | "async" | "await" => TokenKind::Keyword(ident.to_owned()),
                     "true" => TokenKind::Bool(true),
                     "false" => TokenKind::Bool(false),
-                    _ => TokenKind::Identifier(ident),
+                    _ => TokenKind::Identifier(ident.to_owned()),
                 };
 
                 // Preserve legacy column semantics for identifier-like tokens:
@@ -1228,6 +1257,20 @@ mod tests {
         assert_eq!(offsets(ascii), [0, 4, 8, 11]);
         assert_eq!(offsets(unicode), [0, 4, 8, 11]);
         assert_eq!(tokenize("print(\"é\")\nprint(1)").unwrap()[4].byte_offset, 12);
+    }
+
+    #[test]
+    fn borrowed_lexemes_keep_unicode_offsets_and_fallback_positions() {
+        let src = r#""東京" café 12.5 "a\nb" "🙂""#;
+        let tokens = tokenize(src).unwrap();
+        assert_eq!(tokens[0].kind, TokenKind::String("東京".into()));
+        assert_eq!(tokens[1].kind, TokenKind::Identifier("café".into()));
+        assert_eq!(tokens[2].kind, TokenKind::Float(12.5));
+        assert_eq!(tokens[2].column, 11);
+        assert_eq!(tokens[2].byte_offset, src.find("12.5").unwrap());
+        assert_eq!(tokens[3].kind, TokenKind::String("a\nb".into()));
+        assert_eq!(tokens[4].kind, TokenKind::String("🙂".into()));
+        assert_eq!(tokens[4].byte_offset, src.rfind("\"🙂").unwrap());
     }
 
     #[test]

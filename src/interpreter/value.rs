@@ -5,11 +5,13 @@
 
 #[cfg(feature = "runtime-db")]
 use super::database_handle::DatabaseHandle;
+#[cfg(kujo_lazy_pdf)]
+use super::native_functions::media::Image as DynamicImage;
 use crate::ast::Stmt;
 #[cfg(feature = "runtime-db")]
 use crate::interpreter::async_runtime::AsyncRuntime;
 use ahash::AHasher;
-#[cfg(feature = "runtime-image")]
+#[cfg(all(feature = "runtime-image", not(kujo_lazy_pdf)))]
 use image::DynamicImage;
 #[cfg(feature = "runtime-db")]
 use mysql_async::Conn as MysqlConn;
@@ -1540,6 +1542,7 @@ pub enum Value {
     #[allow(dead_code)]
     TcpStream { stream: Arc<Mutex<Option<std::net::TcpStream>>>, peer_addr: String },
     /// TLS stream for verified client connections or server-side accepted sessions.
+    #[cfg(not(kujo_data))]
     TlsStream {
         stream: Arc<Mutex<Option<openssl::ssl::SslStream<super::tls_socket::TlsSocket>>>>,
         peer_addr: String,
@@ -1550,6 +1553,7 @@ pub enum Value {
         peer_verified: bool,
     },
     /// Reusable server TLS configuration loaded from a certificate chain and private key.
+    #[cfg(not(kujo_data))]
     TlsAcceptor {
         acceptor: Arc<openssl::ssl::SslAcceptor>,
         certificate_sha256: String,
@@ -1782,9 +1786,11 @@ impl std::fmt::Debug for Value {
             Value::TcpStream { peer_addr, .. } => {
                 write!(f, "TcpStream(peer={})", peer_addr)
             }
+            #[cfg(not(kujo_data))]
             Value::TlsStream { peer_addr, protocol, cipher, .. } => {
                 write!(f, "TlsStream(peer={}, protocol={}, cipher={})", peer_addr, protocol, cipher)
             }
+            #[cfg(not(kujo_data))]
             Value::TlsAcceptor { certificate_sha256, min_protocol, .. } => {
                 write!(
                     f,
@@ -1965,6 +1971,8 @@ impl Value {
                 Value::Database { .. } | Value::DatabasePool { .. } => {}
                 #[cfg(feature = "runtime-image")]
                 Value::Image { .. } => {}
+                #[cfg(not(kujo_data))]
+                Value::TlsStream { .. } | Value::TlsAcceptor { .. } => {}
                 #[cfg(feature = "runtime-archive")]
                 Value::ZipArchive { .. } => {}
                 Value::HttpResponse { .. }
@@ -1989,8 +1997,6 @@ impl Value {
                 | Value::DenseIntDictIntFull(_)
                 | Value::TcpListener { .. }
                 | Value::TcpStream { .. }
-                | Value::TlsStream { .. }
-                | Value::TlsAcceptor { .. }
                 | Value::PrivateSpool { .. }
                 | Value::UdpSocket { .. }
                 | Value::Channel(_)
