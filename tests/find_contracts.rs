@@ -1807,12 +1807,12 @@ fn linux_directory_refills_preserve_long_records_and_subtrees() {
         }
     }
     expected.sort_unstable();
-    for threads in ["1", "8"] {
-        let out = invoke(
-            env!("CARGO_BIN_EXE_kujo"),
-            temp.path(),
-            &["-u", "-0", "-j", threads, "-t", "f"],
-        );
+    for extra in
+        [&["-j", "1"][..], &["-j", "8"], &["-j", "8", "-L"], &["-j", "8", "--one-file-system"]]
+    {
+        let mut args = vec!["-u", "-0", "-t", "f"];
+        args.extend_from_slice(extra);
+        let out = invoke(env!("CARGO_BIN_EXE_kujo"), temp.path(), &args);
         assert!(out.status.success(), "{:?}", out.stderr);
         let text = String::from_utf8(out.stdout).unwrap();
         let mut actual = text.split_terminator('\0').collect::<Vec<_>>();

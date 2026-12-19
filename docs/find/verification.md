@@ -3305,3 +3305,12 @@ primary listing per streaming worker on the ordinary hosts. Keep nested
 inline overflow listings at 8 KiB so recursion does not multiply the
 extra space. Require exact membership across multiple large refills,
 worker and serial walks, and the full paired matrix.
+
+### Explicit primary buffer ownership v1
+
+Review of eee83f4b found that followed-link and filesystem-boundary
+walks clear the parent origin before inline descent. Track the primary
+buffer explicitly at worker construction. Temporary buffers created
+by recursive descent default to the smaller capacity regardless of
+path resolution policy. Exercise refills with both policies as well
+as ordinary serial and parallel listings.

@@ -1838,7 +1838,10 @@ impl WalkParallel {
         }
         let mut make_worker = |stack, wake: Arc<WorkerWake>, notify_batch| Worker {
             #[cfg(target_os = "linux")]
-            linux_buffers: LinuxDirectoryBuffers::default(),
+            linux_buffers: LinuxDirectoryBuffers {
+                large_page: self.leaf_parts,
+                ..Default::default()
+            },
             #[cfg(target_os = "linux")]
             directory_paths: Vec::new(),
             ignore_path: PathBuf::new(),
@@ -2244,6 +2247,7 @@ impl WorkerWake {
 #[cfg(target_os = "linux")]
 #[derive(Default)]
 struct LinuxDirectoryBuffers {
+    large_page: bool,
     page: Vec<u8>,
     names: Vec<u8>,
     prefix: Vec<(std::ops::Range<usize>, rustix::fs::FileType, u64)>,
@@ -2617,14 +2621,16 @@ impl<'s> Worker<'s> {
 
         // Stage a bounded prefix only when a complete listing can replace
         // individual probes for ignore files. Large dirs keep using probes.
-        let LinuxDirectoryBuffers { page, names, prefix, leaf_path, directory_prefix } = buffers;
+        let LinuxDirectoryBuffers {
+            large_page, page, names, prefix, leaf_path, directory_prefix,
+        } = buffers;
         names.clear();
         prefix.clear();
         let mut entries = fd.as_ref().map(|fd| {
             // Reuse a larger read across ordinary queued listings. An
             // inline overflow descent still holds its parent's page, so
             // keep the smaller allocation at every recursive level.
-            page.reserve(if origin.is_none() && self.leaf_parts { 32 * 1024 } else { 8192 });
+            page.reserve(if *large_page { 32 * 1024 } else { 8192 });
             RawDir::new(fd, page.spare_capacity_mut())
         });
         let mut complete = false;
