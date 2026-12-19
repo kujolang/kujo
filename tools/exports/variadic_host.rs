@@ -5,6 +5,7 @@ unsafe fn collect_arguments(
     fixed: &mut Vec<Value>,
     cursor: *mut std::ffi::c_void,
     pull: Pull,
+    mut output: Option<&mut *mut i32>,
 ) -> Option<()> {
     let plan = INSTANCE.with(|cell| {
         let mut slot = cell.try_borrow_mut().ok()?;
@@ -61,10 +62,15 @@ unsafe fn collect_arguments(
             "take" => 7,
             "long" => 8,
             "ulong" => 9,
+            "out32" if output.is_some() => 10,
             _ => return None,
         };
         let raw = unsafe { pull(cursor, kind) };
         let value = match kind {
+            10 => {
+                *output.take()? = raw as *mut i32;
+                Value::Bool(raw != 0)
+            }
             4 => Value::Float(f64::from_bits(raw)),
             6 => {
                 let bound = if limit < 0 {

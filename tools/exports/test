@@ -411,6 +411,14 @@ int main(void){
     const char prefix[3]={'a','b','c'};
     const char suffix[3]={'d','e','f'};
     check("RGB:",3,prefix,suffix);
+    extern int tint_adjust(int,...);
+    int shade=19;
+    assert(tint_adjust(0)==7);
+    assert(tint_adjust(2,0,&shade)==3 && shade==19);
+    assert(tint_adjust(3,0,&shade)==-1 && shade==19);
+    assert(tint_adjust(4,&shade,&shade)==-1 && shade==19);
+    assert(tint_adjust(1,27,(int*)0)==9);
+    assert(!tint_adjust(1,27,&shade) && shade==29);
     check_edits();
 }
 C

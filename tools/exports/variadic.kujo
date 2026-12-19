@@ -41,3 +41,17 @@ export func paint_tile_list_types(palette,tile,edits,n) { return ["i32"] }
 export func paint_tile_list(state,palette,tile,edits,n,items) {
     return [concat(edits,bytes([items[0],n])),0]
 }
+
+// @abi tint_adjust -1 i32 varargs32
+export func tint_adjust_types(mode) {
+    if mode == 0 { return [] }
+    if mode == 4 { return ["out32","out32"] }
+    return ["i32","out32"]
+}
+export func tint_adjust(state,mode,values) {
+    if mode == 0 { return [state,7,null] }
+    if mode == 2 { return [state,3,null] }
+    if mode == 3 { return [state,0,2147483648] }
+    if !values[1] { return [state,9,null] }
+    return [state,0,values[0]+2]
+}

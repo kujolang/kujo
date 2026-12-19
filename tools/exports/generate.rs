@@ -116,7 +116,7 @@ macro_rules! export_state {
                     assert!(kind == "write" && i == 1);
                     "*mut std::ffi::c_void"
                 }
-                "varargs" | "valist" => {
+                "varargs" | "varargs32" | "valist" => {
                     assert!(i > 0 && i + 1 == arguments.len() && invoke == "invoke_once");
                     assert!(source
                         .lines()
@@ -126,7 +126,19 @@ macro_rules! export_state {
                         helper = true;
                     }
                     exported = format!("kujo_va_{name}");
-                    gather=format!("let mut args=args; unsafe {{collect_arguments(\"{name}_types\",&mut args,{arg},pull)?;}}");
+                    let destination = if ty == "varargs32" {
+                        assert!(outputs.is_empty() && kind == "i32");
+                        outputs.push("destination".to_string());
+                        layout.push('o');
+                        store += "if !destination.is_null() && values[0] != i64::MIN { unsafe { destination.write_unaligned(values[0] as i32); } }";
+                        "Some(&mut destination)"
+                    } else {
+                        "None"
+                    };
+                    gather = format!(r#"let mut args=args;
+                        #[allow(unused_mut,unused_variables)]
+                        let mut destination: *mut i32 = std::ptr::null_mut();
+                        unsafe {{collect_arguments("{name}_types",&mut args,{arg},pull,{destination})?;}}"#);
                     "*mut std::ffi::c_void,pull:Pull"
                 }
                 "u8" => {

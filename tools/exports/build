@@ -48,7 +48,7 @@ for ext in dylib so a; do
   if test -f "$file"; then cp "$file" "$out/libkujo_exports.$ext"; fi
 done
 if test "$#" -eq 3; then cp "$CARGO_TARGET_DIR/debug/embedded" "$out/embedded"; fi
-if grep -Eq '^// @abi .* (varargs|valist)[[:space:]]*$' "$source_file"; then
+if grep -Eq '^// @abi .* (varargs|varargs32|valist)[[:space:]]*$' "$source_file"; then
   test "$(uname -s)" = Darwin || { echo "Variadic exports currently require Darwin" >&2; exit 1; }
   "$out/generate" "$source_file" --variadic >"$out/variadic.c"
   awk '/^\/\/ @abi / {print "_" $3}' "$source_file" >"$out/exports.txt"

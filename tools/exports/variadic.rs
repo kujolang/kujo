@@ -7,7 +7,7 @@ pub fn emit(source: &str) {
         let name = words.next().unwrap();
         let _failure = words.next().unwrap();
         let mut args = words.collect::<Vec<_>>();
-        let Some(last @ ("varargs" | "valist")) = args.pop() else { continue };
+        let Some(last @ ("varargs" | "varargs32" | "valist")) = args.pop() else { continue };
         assert!(
             name.starts_with(|c: char| c.is_ascii_alphabetic())
                 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
@@ -47,13 +47,14 @@ pub fn emit(source: &str) {
                 "char *",
                 "long",
                 "unsigned long",
+                "int *",
             ]
             .iter()
             .enumerate()
             {
                 let convert = match *ty {
                     "double" => "uint64_t bits; memcpy(&bits,&value,sizeof bits); return bits;",
-                    "void *" | "const char *" | "char *" => "return (uintptr_t)value;",
+                    "int *" | "void *" | "const char *" | "char *" => "return (uintptr_t)value;",
                     _ => "return (uint64_t)value;",
                 };
                 println!("    case {i}: {{ {ty} value = va_arg(*ap,{ty}); {convert} }}");

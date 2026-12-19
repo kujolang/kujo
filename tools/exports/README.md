@@ -488,3 +488,16 @@ temporary owners from a continuation, yield
 uses `[[owner1,owner2],cursor]` as the payload. Owners are processed in
 order. Callbacks run outside the VM and registry guards and may re-enter.
 Release each temporary owner before reusing its handle.
+
+### Variadic integer outputs
+
+An ordinary variadic type plan can read inputs but cannot pass back an
+integer through an optional argument. For i32 status functions ending
+in `varargs32`, the plan may consume one `out32` argument. The caller
+must supply an int pointer or a typed null where the plan requests it.
+The VM receives a presence boolean and returns [state, status, value].
+A null value leaves storage untouched. A signed i32 value is written
+only after result validation, when a destination exists. Other values
+and duplicate destinations fail. A plan with no out32 reads no pointer.
+The generated C uses va_arg with int* rather than guessing a pointer
+type. The tint_adjust fixture covers all these cases.
