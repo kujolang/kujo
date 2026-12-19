@@ -11,3 +11,8 @@ export func accumulate(previous, increment) {
 export func distance(previous, offset) {
     return [previous, 9007199254740992 + offset]
 }
+
+// @abi echo_offset 0 ->i64 i64
+export func echo_offset(previous, offset) {
+    return [previous, offset]
+}

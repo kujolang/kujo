@@ -8,9 +8,13 @@ cc -x c - -L"$d" -lkujo_exports -o "$d/check" <<'C'
 #include <assert.h>
 extern int accumulate(int);
 extern long long distance(int);
+extern long long echo_offset(long long);
 int main(void) {
     assert(accumulate(17)==17);
     assert(distance(1)==9007199254740993LL);
+    assert(echo_offset(9007199254740993LL)==9007199254740993LL);
+    assert(echo_offset(-9223372036854775807LL-1)==-9223372036854775807LL-1);
+    assert(echo_offset(9223372036854775807LL)==9223372036854775807LL);
     assert(accumulate(-3)==14);
 }
 C

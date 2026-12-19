@@ -32,3 +32,4 @@ without the optional optimizer to keep debug statistics off host stderr.
 For macOS static clients, link the archive with -Wl,-dead_strip -liconv.
 The unrelated counter is tested through the dynamic route.
 Add ->i64 after the fallback code to return a signed 64-bit integer.
+Use i64 for signed 64-bit input parameters. These map directly to Kujo integers without floating-point conversion.

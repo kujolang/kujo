@@ -32,6 +32,10 @@ fn main() {
                     inputs.push(format!("Value::Int({arg} as i64)"));
                     "i32"
                 }
+                "i64" => {
+                    inputs.push(format!("Value::Int({arg})"));
+                    "i64"
+                }
                 "handle" => {
                     inputs.push(format!("Value::Int({arg} as usize as i64)"));
                     "*mut std::ffi::c_void"
