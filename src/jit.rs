@@ -5504,8 +5504,7 @@ pub struct JitCompiler {
     compiled_fn_info: HashMap<String, CompiledFnInfo>,
     // At most one guarded variant per immutable chunk, owned by this module.
     integer_loops: HashMap<u64, CompiledFn>,
-    guarded_loops: HashMap<u64, (CompiledFn, leaf_loop::Binding)>,
-    closed_only: HashSet<u64>,
+    guarded_loops: HashMap<u64, leaf_loop::GuardedLoop>,
     recursive_entries: HashMap<u64, CompiledFnWithArg>,
     admission: admission::Admission,
     // Key-vector allocations embedded in native instructions must outlive code.
@@ -10675,7 +10674,6 @@ impl JitCompiler {
             compiled_fn_info: HashMap::new(),
             integer_loops: HashMap::new(),
             guarded_loops: HashMap::new(),
-            closed_only: HashSet::new(),
             recursive_entries: HashMap::new(),
             admission: admission::Admission::default(),
             dictionary_keys: HashMap::new(),

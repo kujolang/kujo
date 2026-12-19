@@ -45,7 +45,7 @@ impl JitCompiler {
         if self.admission.enabled && std::env::var_os("DEBUG_JIT").is_some() {
             eprintln!("JIT: automatic attempts={} bytecodes={} denied={} closed={} partial_loops={} loop_sites={}",
                 self.admission.attempts,self.admission.work,self.admission.declined,
-                self.closed_only.len(), self.compiled_loop_cache.len(), self.loop_execution_counts.len());
+                self.guarded_loops.values().filter(|worker| worker.closed).count(), self.compiled_loop_cache.len(), self.loop_execution_counts.len());
         }
     }
 }

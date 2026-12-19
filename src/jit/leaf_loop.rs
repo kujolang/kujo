@@ -5,6 +5,14 @@ use crate::bytecode::{BytecodeChunk, Constant, MutationBinding, OpCode};
 use crate::interpreter::{Environment, Interpreter, Value};
 use std::sync::Mutex;
 
+// Keep the entry provenance and guard in one table. Replacing an entry
+// cannot leave a stale "closed" bit in a second index.
+pub(super) struct GuardedLoop {
+    entry: CompiledFn,
+    binding: Binding,
+    pub(super) closed: bool,
+}
+
 pub(super) enum Binding {
     Leaves(Vec<(String, u64)>),
     Builtins(Vec<String>),
@@ -46,7 +54,10 @@ impl JitCompiler {
             && !builtins.iter().any(|name| chunk.local_names.iter().any(|local| local == *name))
         {
             let guard = Binding::Builtins(builtins.iter().map(|s| s.to_string()).collect());
-            self.guarded_loops.insert(chunk.code_identity(), (entry, guard));
+            self.guarded_loops.insert(
+                chunk.code_identity(),
+                GuardedLoop { entry, binding: guard, closed: false },
+            );
         }
     }
 
@@ -66,7 +77,8 @@ impl JitCompiler {
                 if std::env::var_os("DEBUG_JIT").is_some() {
                     eprintln!("JIT: guarded integer leaf inlined into '{name}'");
                 }
-                self.guarded_loops.insert(chunk.code_identity(), (entry, binding));
+                self.guarded_loops
+                    .insert(chunk.code_identity(), GuardedLoop { entry, binding, closed: false });
             }
             Err(error) if std::env::var_os("DEBUG_JIT").is_some() => {
                 eprintln!("JIT: skipped leaf inlining for '{name}': {error}");
@@ -113,8 +125,8 @@ impl JitCompiler {
             };
             (entry, Binding::Builtins(builtins.into_iter().map(String::from).collect()))
         };
-        self.guarded_loops.insert(chunk.code_identity(), (entry, binding));
-        self.closed_only.insert(chunk.code_identity());
+        self.guarded_loops
+            .insert(chunk.code_identity(), GuardedLoop { entry, binding, closed: true });
         if let Some(start) = started {
             eprintln!(
                 "JIT: Successfully compiled function '{}' (closed worker, VM fallback, {} ns)",
@@ -132,7 +144,8 @@ impl JitCompiler {
         globals: &Mutex<Environment>,
         remaining: usize,
     ) -> Option<i64> {
-        if !self.closed_only.contains(&chunk.code_identity()) || args.len() != chunk.params.len() {
+        let worker = self.guarded_loops.get(&chunk.code_identity())?;
+        if !worker.closed || args.len() != chunk.params.len() {
             return None;
         }
         // The closed emitter only reads the four integer arguments and
@@ -141,7 +154,7 @@ impl JitCompiler {
         let mut locals = std::collections::HashMap::new();
         let mut global_values = std::collections::HashMap::new();
         let mut ctx = VMContext::new(&mut stack, &mut locals, &mut global_values);
-        let entry = self.guarded_target(chunk, args, globals, remaining, &mut ctx)?;
+        let entry = worker.select(chunk, args, globals, remaining, &mut ctx)?;
         let status = super::invoke_compiled_fn(entry, &mut ctx);
         if status == 0
             && ctx.has_return_value
@@ -169,11 +182,23 @@ impl JitCompiler {
         remaining: usize,
         ctx: &mut VMContext,
     ) -> Option<CompiledFn> {
-        let (entry, binding) = self.guarded_loops.get(&chunk.code_identity())?;
+        self.guarded_loops.get(&chunk.code_identity())?.select(chunk, args, globals, remaining, ctx)
+    }
+}
+
+impl GuardedLoop {
+    fn select(
+        &self,
+        chunk: &BytecodeChunk,
+        args: &[Value],
+        globals: &Mutex<Environment>,
+        remaining: usize,
+        ctx: &mut VMContext,
+    ) -> Option<CompiledFn> {
         if remaining < 2
             || !ctx.task_cancellation.is_null()
             || super::measurement::is_enabled()
-            || !binding.matches(&*globals.lock().ok()?)
+            || !self.binding.matches(&*globals.lock().ok()?)
         {
             return None;
         }
@@ -188,7 +213,7 @@ impl JitCompiler {
         if std::env::var_os("DEBUG_JIT").is_some() {
             eprintln!("JIT: selected guarded entry for {:?}", chunk.name);
         }
-        Some(*entry)
+        Some(self.entry)
     }
 }
 
@@ -487,6 +512,25 @@ mod tests {
             },
         );
         Mutex::new(env)
+    }
+
+    #[test]
+    fn replacing_a_closed_entry_also_replaces_its_provenance() {
+        let (caller, leaf) = sample();
+        let mut jit = JitCompiler::new().unwrap();
+        let id = caller.code_identity();
+        // Only inspect the cache. Neither sentinel is executed.
+        jit.guarded_loops.insert(
+            id,
+            GuardedLoop {
+                entry: crate::jit::jit_runtime_failed,
+                binding: Binding::Builtins(Vec::new()),
+                closed: true,
+            },
+        );
+        jit.register_guarded_loop(&caller, crate::jit::jit_get_return_int, &[]);
+        assert!(!jit.guarded_loops[&id].closed);
+        assert_eq!(jit.run_closed_loop(&caller, &[Value::Int(1)], &environment(leaf), 4), None);
     }
 
     #[test]
