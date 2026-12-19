@@ -47,6 +47,9 @@ static int filter(void *p,int n,const char *a,const char *b,const char *c,const 
     assert(p==(void*)42 && n==42 && !strcmp(a,"cyan") && !b && !*c && !strcmp(d,"α"));return -7;
 }
 extern int next_color(void*,const char*,int,void**,const char**);
+extern int on_progress(void*,int(*)(void*,int));
+extern int percentage(void*);
+static int progress(void *p,int v){ assert(p==(void*)42 && v==73);return 4; }
 int main(void) {
     assert(register_brush((void*)42,brush)==0);
     pthread_t worker; assert(!pthread_create(&worker,NULL,thread_paint,(void*)42));
@@ -62,6 +65,7 @@ int main(void) {
     assert(set_printer(owner,notice,(void*)56)==(void*)55);
     assert(set_printer(owner,NULL,NULL)==(void*)56 && !print_color(owner));
     assert(!set_filter(owner,filter) && filter_color(owner)==-7 && !release_brush(owner));
+    assert(!on_progress(owner,progress) && percentage(owner)==4 && !release_brush(owner));
 
     assert(accumulate(17)==17);
     assert(distance(1)==9007199254740993LL);

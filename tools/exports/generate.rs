@@ -59,12 +59,13 @@ macro_rules! export_state {
             _ => panic!("unsupported result {kind}"),
         };
         let mut invoke = "invoke_once";
-        if fields.clone().next() == Some("dispatch") {
+        let force_status = fields.clone().next() == Some("dispatch_status");
+        if force_status || fields.clone().next() == Some("dispatch") {
             fields.next();
             invoke = "invoke_visitors";
             assert!(source.lines().any(|s| s.starts_with(&format!("export func {name}_resume("))));
         }
-        let mut extra = "None".to_string();
+        let mut extra = if force_status { "Some(())" } else { "None" }.to_string();
         let mut slot = None;
         let mut span_index = None;
         let mut lease = None;
@@ -94,10 +95,11 @@ macro_rules! export_state {
                     extra = format!("{arg},ctx{i}");
                     "Option<PairCallback>"
                 }
-                "visitor" | "notice" | "filter4" => {
+                "visitor" | "notice" | "filter4" | "progress" => {
                     assert!(i > 0);
                     let (variant, native) = match ty {
                         "notice" => ("Notice", "Option<Notice>"),
+                        "progress" => ("Progress", "Option<Progress>"),
                         "filter4" => ("Filter4", "Option<Filter4>"),
                         _ => ("Visitor", "Option<Visitor>"),
                     };

@@ -119,3 +119,10 @@ export func next_color(previous,key,source) {
     return [previous,1,0,0]
 }
 export func next_color_resume(previous,key) { return [previous,1,0,0] }
+
+// @abi on_progress -1 handle progress
+export func on_progress(previous,key,callback) { return [callback,0] }
+
+// @abi percentage -1 dispatch_status handle
+export func percentage(previous,key) { return [previous,[previous,key,[key,73]]] }
+export func percentage_resume(previous,key,code) { return [previous,code] }

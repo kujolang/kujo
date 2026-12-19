@@ -146,3 +146,10 @@ counter.kujo for replacement, null and signed-status examples.
 A tail output uses the first preceding span argument. The result type
 and dispatch modifiers consume no native arguments. The next_color test
 checks a span, an opaque output and the exact position of the tail pointer.
+
+A progress callback has type int(void*,int). Yield [state, [token,
+continuationHandle, [userHandle, count]]]. Use dispatch_status instead
+of dispatch for operations which need a uniform two-argument resume
+signature after state. It supplies status zero after void calls and the
+returned integer for a progress or filter result. The percentage test
+passes an opaque owner and a progress count to C and checks the response.

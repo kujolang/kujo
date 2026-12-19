@@ -252,6 +252,7 @@ fn invoke_vectors(
     }
 }
 
+type Progress = unsafe extern "C" fn(*mut std::ffi::c_void, i32) -> i32;
 type Notice = unsafe extern "C" fn(*mut std::ffi::c_void, *const i8);
 type Filter4 = unsafe extern "C" fn(
     *mut std::ffi::c_void,
@@ -265,6 +266,7 @@ type Filter4 = unsafe extern "C" fn(
 enum Registered {
     Visitor(Visitor),
     Notice(Notice),
+    Progress(Progress),
     Filter4(Filter4),
 }
 impl Registered {
@@ -272,6 +274,7 @@ impl Registered {
         match (self, other) {
             (Self::Visitor(a), Self::Visitor(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Notice(a), Self::Notice(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::Progress(a), Self::Progress(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Filter4(a), Self::Filter4(b)) => std::ptr::fn_addr_eq(a, b),
             _ => false,
         }
@@ -302,7 +305,7 @@ fn invoke_visitors(
     args: Vec<Value>,
     outputs: usize,
     kind: &str,
-    _unused: Option<()>,
+    force_status: Option<()>,
 ) -> Option<(i64, Vec<i64>)> {
     let continuation = format!("{name}_resume");
     let mut entry = name;
@@ -316,7 +319,7 @@ fn invoke_visitors(
         let answer = call_visitor(id, ctx, items.as_slice())?;
         entry = &continuation;
         inputs = vec![Value::Int(ctx)];
-        if let Some(code) = answer {
+        if let Some(code) = answer.or(force_status.map(|_| 0)) {
             inputs.push(Value::Int(code));
         }
     }
@@ -325,6 +328,12 @@ fn invoke_visitors(
 fn call_visitor(id: i64, ctx: i64, items: &[Value]) -> Option<Option<i64>> {
     let callback = VISITORS.with(|map| map.borrow().get(&id).copied())?.1;
     let callback = match callback {
+        Registered::Progress(check) => {
+            let [Value::Int(user), Value::Int(count)] = items else { return None };
+            return Some(Some(i64::from(unsafe {
+                check(*user as usize as *mut _, i32::try_from(*count).ok()?)
+            })));
+        }
         Registered::Notice(send) => {
             let [Value::Int(user), Value::Str(text)] = items else { return None };
             let message = std::ffi::CString::new(text.as_bytes()).ok()?;
