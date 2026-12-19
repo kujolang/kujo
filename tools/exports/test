@@ -101,6 +101,7 @@ extern char *paint_copy(const char *);
 extern void *paint_resize(void *,long long);
 extern long long paint_size(const void *);
 extern long long paint_total(void);
+extern int paint_counts(int,int*,long long*);
 extern int paint_metrics(int,long long*,long long*,long long*);
 extern void paint_release(void *);
 static void *release_paint(void *ptr){
@@ -181,6 +182,19 @@ static void check_locks(void) {
 int main(void) {
     check_locks();
     {
+        extern int temperature(int,void*);
+        struct {int before, reading, after;} slots={11,73,22};
+        assert(temperature(0,&slots.reading)==19 && slots.reading==73);
+        assert(temperature(3,&slots.reading)==-71 && slots.reading==73);
+        assert(!temperature(1,&slots.reading) && slots.reading==INT32_MIN);
+        assert(!temperature(2,&slots.reading) && slots.reading==INT32_MAX);
+        assert(!temperature(4,&slots.reading) && !slots.reading);
+        assert(slots.before==11 && slots.after==22);
+        assert(!temperature(1,NULL));
+        unsigned char raw[6]={1,2,3,4,5,6};
+        assert(!temperature(4,raw+1) && !memcmp(raw,"\1\0\0\0\0\6",6));
+    }
+    {
         extern int swatch_info(void*,int,const char**,int*,const unsigned char**,int*);
         struct { int before, low, middle, high, after; } slots={11,0,22,0,33};
         const char *label=NULL;
@@ -235,6 +249,10 @@ int main(void) {
     assert(paint_metrics(0,NULL,&blocks,NULL)==0 && blocks==0);
     void *raw=paint_resize(NULL,19);
     assert(raw && paint_size(raw)>=19);
+    int live=-19; long long total=-31;
+    assert(paint_counts(0,&live,&total)==1 && live==-19 && total==-31);
+    assert(paint_counts(2,&live,&total)==-1 && live==-19 && total==-31);
+    assert(!paint_counts(1,&live,&total) && live==1 && total==24);
     paint_release(raw);
 
     assert(register_brush((void*)42,brush)==0);

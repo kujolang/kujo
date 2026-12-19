@@ -258,3 +258,19 @@ export func paint_metrics_reset(state,mask) { return [state,mask] }
 export func paint_metrics(state,mask,stats) {
     return [state,stats[2],stats[1],stats[3],stats[5]]
 }
+// @abi temperature -71 i32 optout32
+export func temperature(state,mode) {
+    if mode == 1 { return [state,0,-2147483648] }
+    if mode == 2 { return [state,0,2147483647] }
+    if mode == 3 { return [state,0,2147483648] }
+    if mode == 4 { return [state,0,0] }
+    return [state,19,null]
+}
+
+// @abi paint_counts -1 i32 optout32 optcount64 owned_sample
+export func paint_counts_reset(state,mode) { return [state,0] }
+export func paint_counts(state,mode,sample) {
+    if mode == 1 { return [state,0,sample[2],sample[0]] }
+    if mode == 2 { return [state,0,7,-1] }
+    return [state,1,null,null]
+}

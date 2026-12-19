@@ -251,7 +251,7 @@ macro_rules! export_state {
                 "owned_sample" => {
                     assert_eq!(i + 1, arguments.len());
                     assert_eq!(invoke, "invoke_once");
-                    assert!(arguments[..i].iter().all(|s| matches!(*s, "i32" | "out32" | "out64")));
+                    assert!(arguments[..i].iter().all(|s| matches!(*s, "i32" | "out32" | "out64" | "optout32" | "optcount64")));
                     assert!(source.lines().any(|s| s.starts_with(&format!("export func {name}_reset("))));
                     gather = format!(r#"let mut args=args;
                         let (mask, _) = invoke_once("{name}_reset", args.clone(), 0, "i64", None)?;
@@ -303,6 +303,24 @@ macro_rules! export_state {
                     span_index.get_or_insert(i);
                     inputs.push(format!("unsafe {{ text({arg}, n{i})? }}"));
                     "*const i8"
+                }
+                "optcount64" => {
+                    let index = outputs.len();
+                    outputs.push(arg.clone());
+                    layout.push('n');
+                    store += &format!(
+                        "if !{arg}.is_null() && values[{index}] >= 0 {{unsafe {{ {arg}.write_unaligned(values[{index}]); }} }}"
+                    );
+                    "*mut i64"
+                }
+                "optout32" => {
+                    let index = outputs.len();
+                    outputs.push(arg.clone());
+                    layout.push('o');
+                    store += &format!(
+                        "if !{arg}.is_null() && values[{index}] != i64::MIN {{unsafe {{ {arg}.cast::<i32>().write_unaligned(values[{index}] as i32); }} }}"
+                    );
+                    "*mut std::ffi::c_void"
                 }
                 "out32" | "out64" | "outbuf" => {
                     let index = outputs.len();
@@ -371,7 +389,7 @@ macro_rules! export_state {
             );
         }
         let typed;
-        let invoke_kind = if layout.contains(['i', 'b', 'q']) {
+        let invoke_kind = if layout.contains(['i', 'b', 'o', 'q', 'n']) {
             assert_eq!(kind, "i32", "typed outputs require an i32 status");
             assert_eq!(invoke, "invoke_once", "typed outputs require a direct call");
             typed = format!("outputs:{layout}");

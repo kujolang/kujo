@@ -438,3 +438,19 @@ destination. Like out32, it starts at zero. The paint_metrics fixture
 covers growth, shrink, failed resize, independent resets and a worker
 thread releasing the final block. Run `tools/exports/test --dynamic-only`
 with an absolute lean rlib path on Intel macOS.
+### Deferred integer outputs
+
+For a direct i32-status export, `optout32` accepts a C `void *` without
+exposing the address to Kujo. Like `out32`, the destination adds no input
+and consumes one return field. Unlike `out32`, it is never initialized.
+A null field skips the store, as does an invalid result tuple or null
+destination. An integer field requests a signed 32-bit native-endian
+store after tuple validation, regardless of status. The caller must supply
+four writable bytes for any operation that can request a store. Alignment
+is optional. The temperature test covers unsupported modes, invalid width,
+unaligned storage and the full signed range.
+
+Sampled calls may use `optout32` and `optcount64`. The latter accepts
+a nonnegative signed 64-bit count or null to preserve the destination.
+A negative count fails validation before either optional output is written.
+See paint_counts for untouched sentinel and mixed width checks.
