@@ -3186,3 +3186,13 @@ and ascii_extension at 0x2ec11e0. Group both and the reverse UTF-8
 decoder with the CLI filter code. Verify actual residency with an added
 untimed extension trace, retain segment permission checks, and qualify
 the combined changes against the same aa6c9e1d control.
+
+### Shared CLI matcher state v1
+
+The matcher locality build won 316/336 against 313 for aa6c9e1d.
+Regex avoided the remote matcher range, but the anchored and extension
+traces both included a cached range starting at 0x2dea000. Its first
+page includes String::clone. Both specialized filters cloned a string
+already owned by the immutable shared filter. Share the compiled filter
+with each callback and use the same single-pattern route for exact
+matches. Check the page ranges and both commands against aa6c9e1d.

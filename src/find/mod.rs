@@ -1353,22 +1353,16 @@ where
         let patterns = if filter.cwd.is_none() { &filter.patterns[..] } else { &[] };
         match (extensions, patterns) {
             ([], []) => {}
-            ([], [Pattern::Exact(literal)]) => {
-                let literal = literal.clone();
-                walk.filter_linux_leaves(move |name, _| {
-                    name.as_encoded_bytes() == literal.as_bytes()
-                });
-            }
             ([ext], []) if filter.extensions.is_none() => {
-                let ext = ext.clone();
                 let end = ext.as_bytes().last().copied().unwrap_or(b'.');
+                let filter = Arc::clone(&filter);
                 walk.filter_linux_leaves(move |name, _| {
                     let bytes = name.as_encoded_bytes();
                     // Non-ASCII endings may fold to an ASCII letter.
                     bytes
                         .last()
                         .is_some_and(|last| !last.is_ascii() || last.eq_ignore_ascii_case(&end))
-                        && ascii_extension(bytes, &ext)
+                        && ascii_extension(bytes, &filter.options.extensions[0])
                 });
             }
             ([], [_]) => {
