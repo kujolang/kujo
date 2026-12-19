@@ -1339,14 +1339,41 @@ where
                 types.into_iter().filter(|&kind| filter.accepts_kind(Kind::of_linux(kind))),
             );
         }
-        if !filter.options.extensions.is_empty()
-            || filter.cwd.is_none() && !filter.patterns.is_empty()
-        {
-            let filter = Arc::clone(&filter);
-            walk.filter_linux_leaves(move |name, _| {
-                filter.accepts_extension(name)
-                    && (filter.cwd.is_some() || filter.accepts_pattern(name))
-            });
+        // Select a single basename predicate once per walk. General
+        // combinations and full-path patterns retain the normal matcher.
+        let extensions = filter.options.extensions.as_slice();
+        let patterns = if filter.cwd.is_none() { &filter.patterns[..] } else { &[] };
+        match (extensions, patterns) {
+            ([], []) => {}
+            ([], [Pattern::Exact(literal)]) => {
+                let literal = literal.clone();
+                walk.filter_linux_leaves(move |name, _| {
+                    name.as_encoded_bytes() == literal.as_bytes()
+                });
+            }
+            ([ext], []) if filter.extensions.is_none() => {
+                let ext = ext.clone();
+                let end = ext.as_bytes().last().copied().unwrap_or(b'.');
+                walk.filter_linux_leaves(move |name, _| {
+                    let bytes = name.as_encoded_bytes();
+                    // Non-ASCII endings may fold to an ASCII letter.
+                    bytes
+                        .last()
+                        .is_some_and(|last| !last.is_ascii() || last.eq_ignore_ascii_case(&end))
+                        && ascii_extension(bytes, &ext)
+                });
+            }
+            ([], [_]) => {
+                let filter = Arc::clone(&filter);
+                walk.filter_linux_leaves(move |name, _| filter.patterns[0].matches(name));
+            }
+            _ => {
+                let filter = Arc::clone(&filter);
+                walk.filter_linux_leaves(move |name, _| {
+                    filter.accepts_extension(name)
+                        && (filter.cwd.is_some() || filter.accepts_pattern(name))
+                });
+            }
         }
         walk
     };

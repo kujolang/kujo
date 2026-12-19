@@ -3124,3 +3124,14 @@ passed correctness and failed the speed gate. Keep synchronous directory
 borrowing and the CLI output eligibility check. Restore locked batch
 transfers. The final ordinary build won 149 integrated and 158 standalone
 comparisons, with 23 cold and six warm losses.
+
+### Linux leaf predicate selection v1
+
+Run 50436715506 had 29 losses. Of the 23 cold losses, 15 used one
+worker. Its only fully separated loss was integrated generated traversal
+at eight workers. Extension, regex and no-match queries all repeated
+filter selection for every known leaf. Select single-pattern and single
+ASCII extension predicates once per walk while retaining the general
+path for intersections and the existing Unicode fallback. Verify exact,
+folded, full-path and combined filters, then compare ordinary releases
+against aa6c9e1d using the full output and speed gates.

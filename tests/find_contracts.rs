@@ -1663,3 +1663,38 @@ fn file_only_output_still_descends_and_reports_selected_directories() {
         }
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn compiled_leaf_filters_keep_full_paths_folds_and_intersections() {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::create_dir(tmp.path().join("in")).unwrap();
+    for name in ["Exact", "exact", "a.RS", "b.rſ", "c.K", "d.rs", "bad.rs.tmp"] {
+        fs::write(tmp.path().join("in").join(name), []).unwrap();
+    }
+    for jobs in ["1", "8"] {
+        for (options, expected) in [
+            (vec!["^Exact$"], vec!["Exact"]),
+            (vec!["-e", "k"], vec!["c.K"]),
+            (vec!["-e", "rs"], vec!["a.RS", "b.rſ", "d.rs"]),
+            (vec!["-e", "rs", "^a"], vec!["a.RS"]),
+            (vec!["-e", "rs", "-p", "/in/b"], vec!["b.rſ"]),
+            (vec!["-e", "rs", "-e", "k", "^[bc]"], vec!["b.rſ", "c.K"]),
+            (vec![r"[ad]\.rs$"], vec!["a.RS", "d.rs"]),
+        ] {
+            let out = invoke(
+                env!("CARGO_BIN_EXE_kujo"),
+                tmp.path(),
+                &[&["-j", jobs, "-0", "-t", "f"][..], &options].concat(),
+            );
+            assert!(out.status.success(), "{options:?}: {:?}", out.stderr);
+            let text = String::from_utf8(out.stdout).unwrap();
+            let mut actual = text
+                .split_terminator('\0')
+                .map(|p| Path::new(p).file_name().unwrap().to_str().unwrap())
+                .collect::<Vec<_>>();
+            actual.sort_unstable();
+            assert_eq!(actual, expected, "{options:?}");
+        }
+    }
+}
