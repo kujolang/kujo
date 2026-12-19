@@ -33,7 +33,7 @@ jobs:
             release) flags+=(--release);;
             native-default) flags+=(--features native-default);;
             no-jit) cargo check --locked --no-default-features
-                    cargo test --locked --no-default-features --lib --no-fail-fast
+                    cargo test --locked --no-default-features --features runtime-db,runtime-image,runtime-pdf,runtime-archive,runtime-network --lib --no-fail-fast
                     exit 0;;
           esac
           cargo check --locked "${flags[@]}"

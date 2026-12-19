@@ -25,17 +25,31 @@ jobs:
           path: target/phase4-src
           ref: ${{ env.BASE }}
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+      - name: Build both locked runtime revisions on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # Git Bash prepends an incomplete Perl installation. Use the
+          # same native environment as the Windows parity build.
+          cargo build --locked --release --features native-default --bin kujo --manifest-path target/phase4-src/Cargo.toml --target-dir target
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item target/release/kujo.exe target/phase4.exe
+          cargo clean --release -p kujolang
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --locked --release --features native-default --bin kujo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item target/release/kujo.exe target/phase5.exe
+          git diff --exit-code
       - name: Build both locked runtime revisions
+        if: runner.os != 'Windows'
         shell: bash
         run: |
           set -euo pipefail
-          ext=''
-          if [[ "$RUNNER_OS" == Windows ]]; then ext='.exe'; fi
           cargo build --locked --release --features native-default --bin kujo --manifest-path target/phase4-src/Cargo.toml --target-dir target
-          cp "target/release/kujo$ext" "target/phase4$ext"
+          cp target/release/kujo target/phase4
           cargo clean --release -p kujolang
           cargo build --locked --release --features native-default --bin kujo
-          cp "target/release/kujo$ext" "target/phase5$ext"
+          cp target/release/kujo target/phase5
           git diff --exit-code
       - name: Check equivalence, measure matched binaries and verify report
         shell: bash
