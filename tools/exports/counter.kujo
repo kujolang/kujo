@@ -16,3 +16,24 @@ export func distance(previous, offset) {
 export func echo_offset(previous, offset) {
     return [previous, offset]
 }
+
+// @abi label_set -1 handle slot lease:-1
+export func label_set(previous, owner, index, data) {
+    if index < 0 { return [previous,1] }
+    return [data,0]
+}
+
+// @abi label_get 0 ->buffer handle i32
+export func label_get(previous, owner, index) {
+    return [previous,previous,owner,index]
+}
+
+// @abi label_drop -1 dispose
+export func label_drop(previous, owner) {
+    return [null,0]
+}
+
+// @abi scale 0 ->f64 f64
+export func scale(previous, amount) {
+    return [previous,amount*2.0]
+}

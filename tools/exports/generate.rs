@@ -14,12 +14,21 @@ fn main() {
         );
         assert!(source.lines().any(|s| s.starts_with(&format!("export func {name}("))));
         let failure = fields.next().unwrap().parse::<i32>().unwrap();
-        let ret = if fields.clone().next() == Some("->i64") {
+        let kind = fields.clone().next().and_then(|t| t.strip_prefix("->")).unwrap_or("i32");
+        if fields.clone().next().is_some_and(|t| t.starts_with("->")) {
             fields.next();
-            "i64"
-        } else {
-            "i32"
+        }
+        let (ret, convert, fallback) = match kind {
+            "i32" | "i64" => (kind, format!("{kind}::try_from(code).ok()"), failure.to_string()),
+            "f64" => ("f64", "Some(f64::from_bits(code as u64))".into(), format!("{failure}.0")),
+            "buffer" => {
+                assert_eq!(failure, 0);
+                ("*const u8", "Some(code as usize as *const u8)".into(), "std::ptr::null()".into())
+            }
+            _ => panic!("unsupported result {kind}"),
         };
+        let mut slot = None;
+        let mut lease = None;
         let mut params = Vec::new();
         let mut inputs = Vec::new();
         let mut outputs = Vec::new();
@@ -35,6 +44,38 @@ fn main() {
                 "i64" => {
                     inputs.push(format!("Value::Int({arg})"));
                     "i64"
+                }
+                "f64" => {
+                    inputs.push(format!("Value::Float({arg})"));
+                    "f64"
+                }
+                "slot" => {
+                    assert_eq!(i, 1);
+                    slot = Some(arg.clone());
+                    inputs.push(format!("Value::Int({arg} as i64)"));
+                    "i32"
+                }
+                "invalidate" | "unlease" | "dispose" => {
+                    assert_eq!(i, 0);
+                    inputs.push(format!("Value::Int({arg} as usize as i64)"));
+                    if ty != "unlease" {
+                        store += &format!("clear_buffers({arg} as usize as i64);");
+                    }
+                    if ty != "invalidate" {
+                        store += &format!("clear_leases({arg} as usize as i64);");
+                    }
+                    "*mut std::ffi::c_void"
+                }
+                s if s.starts_with("lease:") || s.starts_with("leasez:") => {
+                    assert!(slot.is_some() && lease.is_none());
+                    let tag = s.split_once(':').unwrap().1.parse::<isize>().unwrap();
+                    init += &format!("let lease=Lease{{data:{arg},release:r{i},copy_tag:{tag}}};");
+                    inputs.push(format!(
+                        "unsafe {{ lease.copy(n{i},{})? }}",
+                        s.starts_with("leasez:")
+                    ));
+                    lease = Some("Some(lease)");
+                    "*const u8"
                 }
                 "handle" => {
                     inputs.push(format!("Value::Int({arg} as usize as i64)"));
@@ -70,9 +111,19 @@ fn main() {
                 _ => panic!("unsupported type {ty}"),
             };
             params.push(format!("{arg}:{native}"));
+            if ty.starts_with("lease:") || ty.starts_with("leasez:") {
+                params.push(format!("n{i}:i32"));
+                params.push(format!("r{i}:usize"));
+            }
             if ty == "span" {
                 params.push(format!("n{i}:i32"));
             }
+        }
+        if let Some(index) = slot {
+            let next = lease.unwrap_or("None");
+            store += &format!(
+                "if code==0 {{replace_lease((a0 as usize as i64,{index} as i64),{next});}}"
+            );
         }
         println!(
             r#"
@@ -80,11 +131,11 @@ fn main() {
 pub unsafe extern "C" fn {name}({}) -> {ret} {{
     {init}
     std::panic::catch_unwind(|| -> Option<{ret}> {{
-        let (code, _values)=invoke("{name}", vec![{}], {})?;
+        let (code, _values)=invoke("{name}", vec![{}], {}, "{kind}")?;
         let _ = &_values;
         {store}
-        {ret}::try_from(code).ok()
-    }}).ok().flatten().unwrap_or({failure})
+        {convert}
+    }}).ok().flatten().unwrap_or({fallback})
 }}"#,
             params.join(","),
             inputs.join(","),

@@ -33,3 +33,34 @@ For macOS static clients, link the archive with -Wl,-dead_strip -liconv.
 The unrelated counter is tested through the dynamic route.
 Add ->i64 after the fallback code to return a signed 64-bit integer.
 Use i64 for signed 64-bit input parameters. These map directly to Kujo integers without floating-point conversion.
+
+## Buffers and ownership
+
+The counter fixture also tests a binary label cache. The previous bridge
+accepted NUL-delimited text only, could not return stable data addresses
+and had no foreign buffer lifetime mechanism. `tools/exports/test` now
+covers embedded zero bytes, independent output slots, transient copies,
+rejected and replaced inputs, disposal and a binary64 calculation.
+
+- `f64` and `->f64` pass a C double and a Kujo float.
+- `->buffer` takes fallback 0 and no out parameters. Return
+  `[state, bytes_or_string_or_null, owner, index]` with two signed integer
+  keys. Null returns NULL. Otherwise the read-only address has a trailing
+  zero and remains stable until different content replaces that key, its
+  owner is invalidated, or the thread exits.
+- `handle slot lease:-1` expands to an opaque owner, signed int slot,
+  byte pointer, signed int byte count and a pointer-sized release callback.
+  `leasez:-1` also accepts a negative count for NUL-terminated input.
+  Kujo receives owner, slot and copied bytes (or null). The declaration
+  chooses the reserved integer tag for copy-only inputs. Null callback
+  pointers also require no release. Other callbacks must implement
+  `void release(void*)`. A successful zero status replaces the slot's
+  lease, releasing its previous input. A failed call releases the rejected
+  non-null input. A plain `slot` without a new lease also replaces the
+  previous lease on success.
+- Use `invalidate`, `unlease` or `dispose` in place of the first handle to
+  clear output storage, release all input leases or do both respectively
+  after invocation, independent of its status. The caller must dispose
+  owners before thread teardown and before unloading any callback code.
+  Callbacks must not throw, unwind, jump or reenter. No cross-thread use.
+  The pointer-sized function representation is tested on Intel macOS only.

@@ -9,6 +9,12 @@ cc -x c - -L"$d" -lkujo_exports -o "$d/check" <<'C'
 extern int accumulate(int);
 extern long long distance(int);
 extern long long echo_offset(long long);
+extern int label_set(void*,int,const void*,int,void(*)(void*));
+extern const unsigned char *label_get(void*,int);
+extern int label_drop(void*);
+extern double scale(double);
+static int disposed;
+static void release(void *p) { assert(p); ++disposed; }
 int main(void) {
     assert(accumulate(17)==17);
     assert(distance(1)==9007199254740993LL);
@@ -16,6 +22,18 @@ int main(void) {
     assert(echo_offset(-9223372036854775807LL-1)==-9223372036854775807LL-1);
     assert(echo_offset(9223372036854775807LL)==9223372036854775807LL);
     assert(accumulate(-3)==14);
+    unsigned char v[]={0,255,17}; void *key=v;
+    assert(scale(-2.25)==-4.5);
+    assert(label_set(key,2,v,3,release)==0);
+    const unsigned char *p=label_get(key,2);
+    assert(p && !p[0] && p[1]==255 && p[2]==17 && !p[3]);
+    assert(label_get(key,2)==p && label_get(key,3)!=p && p[1]==255);
+    assert(label_set(key,-1,v,3,release)==1 && disposed==1);
+    assert(label_set(key,2,v,3,release)==0 && disposed==2);
+    assert(label_drop(key)==0 && disposed==3 && !label_get(key,2));
+    assert(label_set(key,1,v,3,(void(*)(void*))-1)==0);
+    v[1]=42; assert(label_get(key,1)[1]==255);
+    assert(label_drop(key)==0 && disposed==3);
 }
 C
 DYLD_LIBRARY_PATH="$d" LD_LIBRARY_PATH="$d" "$d/check"
