@@ -1,8 +1,5 @@
 name: phase6-validation
 on:
-  push:
-    branches: [codex/native-performance-phase-6]
-    paths: ['.github/workflows/phase6-validation.yml', 'tests/phase6_*.rs']
   workflow_dispatch:
 permissions:
   contents: read

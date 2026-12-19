@@ -1,8 +1,5 @@
 name: native-costs
 on:
-  push:
-    branches: [codex/native-performance-phase-6]
-    paths: ['.github/workflows/native-costs.yml']
   workflow_dispatch:
 permissions:
   contents: read
