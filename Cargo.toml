@@ -26,11 +26,17 @@ name = "kujo-run"
 path = "src/bin/kujo-run.rs"
 
 [[bin]]
+name = "kujo-data"
+path = "src/bin/kujo-data.rs"
+required-features = ["data-runner"]
+
+[[bin]]
 name = "rg"
 path = "src/bin/rg.rs"
 required-features = ["search-rg"]
 
 [features]
+data-runner = []
 search-rg = []
 search-worker-eof = ["dep:io-uring"]
 search-pcre2 = ["dep:pcre2"]
@@ -56,19 +62,21 @@ ahash = "0.8"
 clap = { version = "4", features = ["derive"] }
 once_cell = "1.21.3"
 colored = "2.1"
+itoa = "1.0.18"
+simdutf8 = "0.1.5"
+memchr = "2.8.3"
 serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
 rand = "0.8"
-itoa = "1"
 jiff = "0.2.37"
 time = { version = "0.3.55", features = ["large-dates", "parsing"] }
 tzdb = { version = "0.7.3", default-features = false }
+tz-rs = { version = "0.7.3", default-features = false, features = ["alloc"] }
 uuid = { version = "1.10", features = ["v4"] }
 regex = "1"
 regex-automata = "0.4"
 regex-syntax = "0.8"
 pcre2 = { version = "0.2.11", optional = true }
 aho-corasick = "1.1"
-memchr = "2"
 ignore = "=0.4.35"
 encoding_rs_io = "0.1.7"
 lexopt = "0.3"
@@ -165,10 +173,10 @@ apple-native-keyring-store = { version = "1.0.1", features = ["keychain"], optio
 [target.'cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))'.dependencies]
 dbus-secret-service-keyring-store = { version = "1.0.1", features = ["crypto-rust", "vendored"], optional = true }
 
-[target.'cfg(all(target_os = "linux", target_env = "gnu"))'.dependencies]
-mimalloc = { version = "0.1.52", default-features = false }
-
 [patch.crates-io]
+# Use the pinned, pointer-free HTML and Unicode tables from Native Find.
+web_atoms = { path = "vendor/web_atoms-0.2.6" }
+regex-syntax = { path = "vendor/regex-syntax-0.8.11" }
 # Avoid building eager DFAs for extension-gated ignore expressions.
 globset = { path = "vendor/globset-0.4.22" }
 ignore = { path = "vendor/ignore-0.4.35" }

@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 pub(super) fn encode(value: &Value, pretty: bool) -> Result<String, String> {
     if !pretty {
-        if let Some(encoded) = flat_records(value) {
+        if let Some(encoded) = flat_records(value).or_else(|| nested_records(value)) {
             return Ok(encoded);
         }
     }
@@ -19,6 +19,59 @@ pub(super) fn encode(value: &Value, pretty: bool) -> Result<String, String> {
     let result =
         if pretty { serde_json::to_string_pretty(&view) } else { serde_json::to_string(&view) };
     result.map_err(|error| format!("JSON serialization error: {error}"))
+}
+
+// Nested arrays of compiled records have a shared key vector. Prepare
+// JSON prefixes once and check actual key identity and scalar types on every
+// item. Mixed shapes, duplicate keys and unsupported values use JsonView.
+fn nested_records(value: &Value) -> Option<String> {
+    let Value::Array(groups) = value else { return None };
+    if groups.len() < 32 {
+        return None;
+    }
+    let Value::Array(first) = groups.first()? else { return None };
+    let Value::FixedDict { keys, .. } = first.first()? else { return None };
+    if keys.is_empty() || keys.len() > 16 || !keys.windows(2).all(|p| p[0] < p[1]) {
+        return None;
+    }
+    let mut prefixes = Vec::new();
+    for (i, key) in keys.iter().enumerate() {
+        let mut buf = vec![if i == 0 { b'{' } else { b',' }];
+        serde_json::to_writer(&mut buf, key.as_ref()).ok()?;
+        buf.push(b':');
+        prefixes.push(buf);
+    }
+    let mut out = Vec::with_capacity(groups.len().min(16384) * first.len().min(8) * 48);
+    out.push(b'[');
+    for (g, group) in groups.iter().enumerate() {
+        let Value::Array(items) = group else { return None };
+        if g != 0 {
+            out.push(b',');
+        }
+        out.push(b'[');
+        for (i, item) in items.iter().enumerate() {
+            let Value::FixedDict { keys: actual, values } = item else { return None };
+            if !std::sync::Arc::ptr_eq(keys, actual) || values.len() != keys.len() {
+                return None;
+            }
+            if i != 0 {
+                out.push(b',');
+            }
+            for (prefix, v) in prefixes.iter().zip(values.iter()) {
+                out.extend_from_slice(prefix);
+                match v {
+                    Value::Str(s) => serde_json::to_writer(&mut out, s.as_str()).ok()?,
+                    Value::Int(n) => serde_json::to_writer(&mut out, n).ok()?,
+                    Value::Bool(b) => serde_json::to_writer(&mut out, b).ok()?,
+                    _ => return None,
+                }
+            }
+            out.push(b'}');
+        }
+        out.push(b']');
+    }
+    out.push(b']');
+    String::from_utf8(out).ok()
 }
 
 // For uniform batches, order and escape the keys once. Validate every row's
@@ -308,6 +361,23 @@ mod tests {
             });
             assert_eq!(encode(value, pretty), expected, "pretty={pretty}, value={value:?}");
         }
+    }
+
+    #[test]
+    fn direct_decode_nested_records_validate_every_shape() {
+        let item = Value::FixedDict {
+            keys: Arc::new(vec!["a\n".into(), "b".into()]),
+            values: Arc::new(vec![Value::str("🌱\"".into()), Value::Int(-3)]),
+        };
+        let mut groups = vec![Value::array(vec![item.clone(), item]); 32];
+        groups[2] = Value::array(vec![]);
+        let batch = Value::array(groups.clone());
+        assert!(nested_records(&batch).is_some());
+        assert_matches_owned(&batch);
+        groups[31] = Value::array(vec![Value::Null]);
+        let mixed = Value::array(groups);
+        assert!(nested_records(&mixed).is_none());
+        assert_matches_owned(&mixed);
     }
 
     #[test]

@@ -281,7 +281,9 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
                     Value::ZipArchive { .. } => "ziparchive",
                     Value::TcpListener { .. } => "tcplistener",
                     Value::TcpStream { .. } => "tcpstream",
+                    #[cfg(not(kujo_data))]
                     Value::TlsStream { .. } => "tlsstream",
+                    #[cfg(not(kujo_data))]
                     Value::TlsAcceptor { .. } => "tlsacceptor",
                     Value::PrivateSpool { .. } => "privatespool",
                     Value::UdpSocket { .. } => "udpsocket",

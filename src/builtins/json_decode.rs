@@ -18,7 +18,7 @@ pub(super) fn decode(text: &str) -> Option<Value> {
 // Keep only a small per-document vocabulary. Arbitrary user keys must not
 // accumulate across requests. Collisions cost a miss, never a wrong key.
 #[derive(Default)]
-struct Keys([Option<Arc<str>>; 32]);
+struct Keys([[Option<Arc<str>>; 32]; 4]);
 
 struct Key<'a>(&'a mut Keys);
 
@@ -40,7 +40,7 @@ impl<'de> Visitor<'de> for Key<'_> {
         }
         let bytes = key.as_bytes();
         let index = (key.len() * 7 + bytes[0] as usize + bytes[key.len() - 1] as usize) % 32;
-        let slot = &mut self.0 .0[index];
+        let slot = &mut self.0 .0[(bytes[key.len() / 2] as usize) % 4][index];
         if let Some(hit) = slot.as_ref().filter(|s| s.as_ref() == key) {
             return Ok(hit.clone());
         }
@@ -109,7 +109,9 @@ impl Document {
             if key.len() > 96 {
                 return None;
             }
-            key.hash(&mut hash);
+            // Interned keys are stable while a cached object is alive.
+            // A missed intern only loses a hit. Equality is checked in full.
+            std::ptr::hash(Arc::as_ptr(key), &mut hash);
             match value {
                 Value::Dict(child) => std::ptr::hash(Arc::as_ptr(child), &mut hash),
                 Value::Int(n) => n.hash(&mut hash),

@@ -165,12 +165,18 @@ fn unsafe_inventory_enforces_current_executable_budget() {
     // test sites. See benchmarks/langarena/VM_MEMORY_CANDIDATE_2026_11_03.md for ownership,
     // pointer invalidation and OS send-right obligations; public compiler
     // destruction remains unchanged. Candidate platform acceptance is pending.
+    // The optional Linux renderer adds 19 sites. Only a sealed, embedded
+    // image is loaded, and it stays live while its entry points are used.
+    // Synchronous callbacks copy borrowed slices before return. Images
+    // have a single owner, are shared behind a mutex and are freed by the
+    // allocating library. The remaining site converts an owned byte vector
+    // immediately after SIMD validation of the entire unchanged buffer.
     // Guarded sequence length adds a JIT entry and two VM sites for exclusive
     // environment access. The arithmetic test invokes one live compiled function.
     // Preserve exact total and module counts so new FFI requires explicit review.
     assert_eq!(
-        executable_count, 287,
-        "executable unsafe budget changed: expected 287, got {executable_count}"
+        executable_count, 307,
+        "executable unsafe budget changed: expected 307, got {executable_count}"
     );
 
     let csv = fs::read_to_string(&output_csv).expect("unsafe inventory csv should exist");
@@ -206,6 +212,9 @@ fn unsafe_inventory_enforces_current_executable_budget() {
         .count();
     assert_eq!(confined_write_count, 6, "review any new confined-write FFI site");
     for (path, expected) in [
+        ("src/runtime_limits.rs", 1),
+        ("src/interpreter/native_functions/media.rs", 10),
+        ("src/interpreter/native_functions/pdf/bridge.rs", 9),
         // Search uses Windows platform calls, initialized spool copies,
         // feature-checked SIMD loads and opt-in queued Linux reads.
         ("src/search/command.rs", 3),

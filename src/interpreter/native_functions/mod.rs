@@ -80,6 +80,8 @@ pub mod http {
 pub mod io;
 pub mod json;
 pub mod math;
+#[cfg(any(kujo_lazy_pdf, kujo_pdf_image))]
+pub(crate) mod media;
 #[cfg(feature = "runtime-network")]
 pub mod network;
 #[cfg(feature = "runtime-pdf")]
@@ -258,6 +260,18 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
     // through unrelated handlers. Keep capability checks above and let the
     // normal dispatcher diagnose arity errors and unsupported overloads.
     let direct = match (canonical_name, arg_values.len()) {
+        ("args", 0) => Some(system::cli_args()),
+        ("read_file" | "read_file_sync", 1) => match &arg_values[0] {
+            Value::Str(path) => Some(filesystem::read_text_value(path)),
+            _ => None,
+        },
+        ("print", 1) => match &arg_values[0] {
+            Value::Str(text) => {
+                interp.write_output(text);
+                Some(Value::Null)
+            }
+            _ => None,
+        },
         ("trim", 1) | ("split" | "join", 2) => strings::handle(canonical_name, arg_values),
         ("len", 1) => strings::handle(canonical_name, arg_values)
             .or_else(|| collections::handle(interp, canonical_name, arg_values)),
@@ -277,6 +291,18 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
         }
     }
 
+    // Avoid touching the entire native registry on short CLI runs. These
+    // routes share the ordinary capability and arity checks above.
+    let io_result = match canonical_name {
+        "args" => system::handle(canonical_name, arg_values),
+        "read_file" | "read_file_sync" => filesystem::handle(interp, canonical_name, arg_values),
+        "print" | "eprint" => io::handle(interp, canonical_name, arg_values),
+        _ => None,
+    };
+    if let Some(value) = io_result {
+        return value;
+    }
+    #[cfg(not(kujo_data))]
     if let Some(result) = search::handle(interp, canonical_name, arg_values) {
         return result;
     }
@@ -298,6 +324,7 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
     if let Some(result) = vector::handle(canonical_name, arg_values) {
         return result;
     }
+    #[cfg(not(kujo_data))]
     if let Some(result) = token::handle(canonical_name, arg_values) {
         return result;
     }
@@ -307,6 +334,7 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
     if let Some(result) = collections::handle(interp, canonical_name, arg_values) {
         return result;
     }
+    #[cfg(not(kujo_data))]
     if let Some(result) = compression::handle(canonical_name, arg_values) {
         return result;
     }
@@ -329,21 +357,25 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
     if let Some(result) = json::handle(canonical_name, arg_values) {
         return result;
     }
+    #[cfg(not(kujo_data))]
     if let Some(result) = platform::handle(interp, canonical_name, arg_values) {
         return result;
     }
     if let Some(result) = pdf::handle(canonical_name, arg_values) {
         return result;
     }
+    #[cfg(not(kujo_data))]
     if let Some(result) = web_data::handle(interp, canonical_name, arg_values) {
         return result;
     }
+    #[cfg(not(kujo_data))]
     if let Some(result) = xml::handle(canonical_name, arg_values) {
         return result;
     }
     if let Some(result) = schema::handle(canonical_name, arg_values) {
         return result;
     }
+    #[cfg(not(kujo_data))]
     if let Some(result) = crypto::handle(canonical_name, arg_values) {
         return result;
     }
@@ -373,6 +405,10 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
         return result;
     }
 
+    #[cfg(kujo_data)]
+    if Interpreter::is_builtin_name(canonical_name) {
+        return Value::Error(format!("{name} is unavailable in kujo-data"));
+    }
     // Unknown function
     Value::Error(format!("Unknown native function: {}", name))
 }
@@ -856,6 +892,40 @@ mod tests {
                 result
             );
         }
+    }
+
+    #[test]
+    fn builtin_catalog_preserves_registered_targets_and_constants() {
+        let interpreter = Interpreter::new();
+        let names = Interpreter::get_builtin_names();
+        assert_eq!(interpreter.env.scopes[0].len(), names.len() + 3);
+        for name in names {
+            assert!(Interpreter::is_builtin_name(name));
+            let target = match name {
+                "println" => "print",
+                "str" => "to_string",
+                "type_of" => "type",
+                "time" => "current_timestamp",
+                "pad_start" => "pad_left",
+                "pad_end" => "pad_right",
+                "now_utc_seconds" => "now_unix",
+                other => other,
+            };
+            assert!(
+                matches!(interpreter.env.get(name), Some(Value::NativeFunction(n)) if n == target),
+                "{name}"
+            );
+        }
+        for name in ["PI", "E", "null", "Print", "", "Promise", "print\0"] {
+            assert!(!Interpreter::is_builtin_name(name));
+        }
+        assert!(matches!(interpreter.env.get("null"), Some(Value::Null)));
+        assert!(
+            matches!(interpreter.env.get("PI"), Some(Value::Float(v)) if v == std::f64::consts::PI)
+        );
+        assert!(
+            matches!(interpreter.env.get("E"), Some(Value::Float(v)) if v == std::f64::consts::E)
+        );
     }
 
     #[test]

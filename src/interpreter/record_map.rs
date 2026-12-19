@@ -1,12 +1,13 @@
 //! Speculative, read-only path for imported record projections. No user code
 //! runs here. On a miss the ordinary interpreter starts at the first unhandled
 //! row, so earlier results stand and observable calls are never replayed.
+pub(crate) mod stream;
 use super::{ControlFlow, DictMap, Environment, Interpreter, Value};
 use crate::ast::{DictElement, Expr, Pattern, Stmt};
 use crate::runtime_limits::DEFAULT_MAX_INTERPRETER_CALL_DEPTH as LIMIT;
 use std::sync::Arc;
 
-pub(super) fn prefix(interp: &Interpreter, func: &Value, rows: &[Value], out: &mut Vec<Value>) {
+pub(crate) fn prefix(interp: &Interpreter, func: &Value, rows: &[Value], out: &mut Vec<Value>) {
     let Value::Function(params, body, Some(owner)) = func else { return };
     let [param] = params.as_slice() else { return };
     if !matches!(rows.first(), Some(Value::Dict(_)))
@@ -210,6 +211,19 @@ impl<'s> Frame<'_, 's> {
                             {
                                 return Some(Value::Bool((expected == "dict") == (op == "==")));
                             }
+                        }
+                    }
+                }
+                // Comparisons between bound integer fields need neither temporary
+                // Values nor the generic operator dispatch. A path miss remains
+                // eligible for normal expression evaluation below.
+                if let (Expr::Identifier(_), Expr::Identifier(_)) = (left.as_ref(), right.as_ref())
+                {
+                    if let (Some(a @ Value::Int(_)), Some(b @ Value::Int(_))) =
+                        (self.path(left, depth + 1), self.path(right, depth + 1))
+                    {
+                        if matches!(op.as_str(), "<" | ">" | "<=" | ">=") {
+                            return Value::compare_order(a, op, b).ok().map(Value::Bool);
                         }
                     }
                 }
