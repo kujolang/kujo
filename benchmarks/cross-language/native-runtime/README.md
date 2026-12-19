@@ -5,6 +5,12 @@ paired Kujo binaries, inside-process timers and a C reference. It is for
 internal regressions. Follow the [publication policy](../../../docs/BENCHMARK_PUBLICATION_POLICY.md)
 before making public claims.
 
+For matched Phase IV and V trial builds, pass `phase5` as the final argument
+to both runtime and held-out drivers. This selects the same modes as
+`phase4` with the main comparison labeled `default_vs_phase4`. The
+[portable Phase V driver](phase5/README.md) adds paired tree recursion,
+strided indexing, longer reductions and live memory checkpoints.
+
 ## Reproduce
 
 Use a quiet Linux or macOS host with Git, Kujo, Clang, Rust, Go and

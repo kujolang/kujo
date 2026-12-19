@@ -1,0 +1,39 @@
+# Run with matched binaries and the compact.json fixture from held-out/run.kujo.
+let opts := args()
+assert_equal(len(opts),3)
+let suite := "benchmarks/cross-language/native-runtime/"
+func sample(argv) {
+    let started := time_ns()
+    let p := spawn_process(argv,{"timeout_ms":30000,"max_output_bytes":65536})
+    let elapsed := time_ns()-started
+    assert(p.success && !p.timed_out,p.stderr)
+    return [elapsed,trim(p.stdout)]
+}
+mut pairs := []
+mut i := 0
+let checks := [41901,285680,12130997,5304,20325072,20325072]
+let names := ["nested_calls","bucket_array","keyed_counts","utf8_scan","dynamic_logs","json_decode"]
+let version := sample([opts[0],"--version"])[1]
+while i < 32 {
+    for slot in [i%2,1-i%2] {
+        let exe := opts[slot]
+        let v := sample([exe,"--version"])
+        assert_equal(v[1],version)
+        let startup := sample([exe,"run","--vm",suite+"startup.kujo"])
+        assert_equal(startup[1],"ready")
+        let p := sample([exe,"run","--scheduler-no-timeout",suite+"held-out/probe.kujo",opts[2],"32"])
+        mut observations := []
+        mut j := 0
+        for line in split(p[1],"\n") {
+            let fields := split(trim(line)," ")
+            assert_equal(fields[0],names[j%6])
+            assert_equal(fields[1],str(checks[j%6]))
+            if j%6 == 1 { observations = push(observations,to_int(fields[2])) }
+            j += 1
+        }
+        assert_equal(len(observations),32)
+        pairs = push(pairs,{"round":i,"slot":slot,"version_ns":v[0],"vm_ns":startup[0],"compact_ns":observations})
+    }
+    i += 1
+}
+print(to_json({"sha256":[sha256_file(opts[0]),sha256_file(opts[1]),sha256_file(opts[2])],"samples":pairs}))

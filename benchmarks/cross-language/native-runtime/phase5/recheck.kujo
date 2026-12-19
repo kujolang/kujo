@@ -1,0 +1,35 @@
+# Run from the repository root. Pass Phase IV, Phase V and a full-campaign invoice fixture.
+let opts := args()
+assert_equal(len(opts),3)
+let suite := "benchmarks/cross-language/native-runtime/"
+let source := suite+"phase5/probe.kujo"
+func sample(argv) {
+    let started := time_ns()
+    let p := spawn_process(argv,{"timeout_ms":30000,"max_output_bytes":65536})
+    let elapsed := time_ns()-started
+    assert(p.success && !p.timed_out,p.stderr)
+    return [elapsed,trim(p.stdout)]
+}
+mut pairs := []
+mut i := 0
+while i < 42 {
+    for slot in [i%2,1-i%2] {
+        let exe := opts[slot]
+        let startup := sample([exe,"run",suite+"startup.kujo"])
+        assert_equal(startup[1],"ready")
+        let checked := sample([exe,"check","--quiet",source])
+        assert_equal(checked[1],"")
+        let p := sample([exe,"run","--vm","--scheduler-no-timeout",source,"invoice","8192","29","32",opts[2]])
+        mut observations := []
+        for line in split(p[1],"\n") {
+            let fields := split(trim(line)," ")
+            assert_equal(fields[0],str(len(observations)))
+            assert_equal(fields[1],"369097215")
+            observations = push(observations,to_int(fields[2]))
+        }
+        assert_equal(len(observations),32)
+        pairs = push(pairs,{"round":i,"slot":slot,"startup_ns":startup[0],"check_ns":checked[0],"invoice_ns":observations})
+    }
+    i += 1
+}
+print(to_json({"sha256":[sha256_file(opts[0]),sha256_file(opts[1]),sha256_file(opts[2])],"samples":pairs}))
