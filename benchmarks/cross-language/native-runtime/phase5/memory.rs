@@ -57,7 +57,7 @@ pub(crate) fn working_set(handle: std::os::windows::io::RawHandle) -> (u64, u64)
     (c.peak as u64, c.current as u64)
 }
 
-pub(crate) fn sample(argv: &[String]) {
+pub(crate) fn sample(argv: &[String], large: bool) {
     let mut cmd = Command::new(&argv[0]);
     cmd.args(["run", "--scheduler-no-timeout"]);
     match argv[2].as_str() {
@@ -87,10 +87,15 @@ pub(crate) fn sample(argv: &[String]) {
     let mut child = cmd.arg(&argv[1]).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
     let mut output = BufReader::new(child.stdout.take().unwrap());
     let mut input = child.stdin.take().unwrap();
-    for n in [0_u64, 1, 2, 10, 64, 100, 128, 160, 1160] {
+    let stages: &[u64] = if large {
+        &[0, 1, 2, 10, 50, 64, 100, 128, 160, 500, 1000, 2000]
+    } else {
+        &[0, 1, 2, 10, 64, 100, 128, 160, 1160]
+    };
+    for &n in stages {
         let mut row = String::new();
         assert!(output.read_line(&mut row).unwrap() > 0, "missing checkpoint {n}");
-        let unique = n.min(160);
+        let unique = n.min(if large { 1000 } else { 160 });
         let expected = n * (16384 * 16383 / 2) + unique * (unique + 1) / 2 + (n - unique);
         assert_eq!(row.trim(), format!("{n} {expected}"));
         let bytes = rss(&child);

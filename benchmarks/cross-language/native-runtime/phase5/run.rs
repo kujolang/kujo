@@ -92,7 +92,8 @@ fn main() {
             println!("{ns} {peak}");
             io::stdout().write_all(&output.stdout).unwrap();
         }
-        Some("--sample") if args.len() == 5 => memory::sample(&args[2..]),
+        Some("--sample") if args.len() == 5 => memory::sample(&args[2..], false),
+        Some("--sample-large") if args.len() == 5 => memory::sample(&args[2..], true),
         Some("--host") => host(),
         Some("--verify-auto") => {
             let out = Command::new(&args[2])

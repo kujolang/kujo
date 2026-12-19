@@ -1,6 +1,9 @@
 # Diagnostic only. Keep every guest declaration constant across modes.
 let opts := args()
-assert_equal(len(opts),5)
+assert(len(opts)==5 || (len(opts)==6 && opts[5]=="large"),"Expected five arguments and optional large")
+let large := len(opts)==6
+mut sites := 160
+if large { sites = 1000 }
 let helper := opts[0]
 let base := opts[1]
 let candidate := opts[2]
@@ -10,11 +13,12 @@ assert(rounds>=1 && rounds<=20,"1..20 rounds")
 let source := out+"/growth-cases.kujo"
 let report := out+"/growth.json"
 assert(!file_exists(source) && !file_exists(report),"Provide fresh growth paths")
-let stages := [0,1,2,10,64,100,128,160,1160]
+mut stages := [0,1,2,10,64,100,128,160,1160]
+if large { stages = [0,1,2,10,50,64,100,128,160,500,1000,2000] }
 mut declarations := []
 mut calls := ["mut total := 0","print(\"0 0\")","input()"]
 mut i := 1
-while i <= 160 {
+while i <= sites {
     let name := "work_"+str(i)
     let body := "func "+name+"(n) { mut total := "+str(i)+" mut i := 0 while i < n { total += i i += 1 } return total }"
     declarations = push(declarations,body)
@@ -30,11 +34,13 @@ while i < 1000 {
     calls = push(calls,"total += work_1(16384)")
     i += 1
 }
-calls = [...calls,"print(\"1160 \" + str(total))","input()"]
+calls = [...calls,"print(\""+str(sites+1000)+" \" + str(total))","input()"]
 write_file(source,join([...declarations,...calls],"\n")+"\n",true)
 
-func invoke(helper,bin,script,mode) {
-    let result := spawn_process([helper,"--sample",bin,script,mode],{"timeout_ms":300000,"max_output_bytes":16384})
+func invoke(helper,bin,script,mode,large) {
+    mut action := "--sample"
+    if large { action = "--sample-large" }
+    let result := spawn_process([helper,action,bin,script,mode],{"timeout_ms":300000,"max_output_bytes":16384})
     assert(result.success && !result.timed_out,result.stderr)
     return split(trim(result.stdout),"\n")
 }
@@ -52,7 +58,7 @@ while round < rounds {
         mut mode := "vm"
         if starts_with(system,"final") { bin = candidate }
         if ends_with(system,"default") { mode = "default" }
-        let rows := invoke(helper,bin,source,mode)
+        let rows := invoke(helper,bin,source,mode,large)
         assert_equal(len(rows),len(stages))
         mut rss := []
         for row in rows {
@@ -82,7 +88,7 @@ for mode in modes {
 }
 mut traces := []
 for bin in [base,candidate] {
-    let rows := invoke(helper,bin,source,"trace")
+    let rows := invoke(helper,bin,source,"trace",large)
     traces = push(traces,{"automatic":trim(rows[0]),"emitted_bytes":to_int(trim(rows[1]))})
 }
 write_file(report,to_json({"schema":"kujo-phase5-growth/v1","stages":stages,"runs":runs,"median_bytes":summary,
