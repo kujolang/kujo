@@ -1,0 +1,60 @@
+name: native-costs
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/native-performance-phase-5]
+    paths: ['.github/workflows/native-costs.yml']
+permissions:
+  contents: read
+jobs:
+  matched:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    env:
+      CARGO_INCREMENTAL: '0'
+      KUJO_BENCH_PROFILE: 'cargo build --locked --release --features native-default --bin kujo (thin LTO, CGU 1, strip symbols)'
+      BASE: 707c1d14d2ad07ca667ebb44e56426ad22d19f5b
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: target/phase4-src
+          ref: ${{ env.BASE }}
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+      - name: Build both locked runtime revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          ext=''
+          if [[ "$RUNNER_OS" == Windows ]]; then ext='.exe'; fi
+          cargo build --locked --release --features native-default --bin kujo --manifest-path target/phase4-src/Cargo.toml --target-dir target
+          cp "target/release/kujo$ext" "target/phase4$ext"
+          cargo clean --release -p kujolang
+          cargo build --locked --release --features native-default --bin kujo
+          cp "target/release/kujo$ext" "target/phase5$ext"
+          git diff --exit-code
+      - name: Check equivalence, measure matched binaries and verify report
+        shell: bash
+        run: |
+          set -euo pipefail
+          suite=benchmarks/cross-language/native-runtime/phase5
+          ext=""
+          if [[ "$RUNNER_OS" == Windows ]]; then ext=".exe"; fi
+          rustc --edition=2021 -O "$suite/run.rs" -o target/p5-lab.exe
+          target/p5-lab.exe full target/phase4 "$BASE" target/phase5 "$GITHUB_SHA" target/results
+          target/phase4 run --vm --scheduler-no-timeout "$suite/compare.kujo" target/results/samples.json test
+          target/phase4 run --vm --scheduler-no-timeout "$suite/differential.kujo" "target/phase5$ext" target/results >target/results/differential.json
+          target/phase4 run --vm --scheduler-no-timeout "$suite/growth.kujo" target/p5-lab.exe "target/phase4$ext" "target/phase5$ext" target/results 3
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: phase5-${{ matrix.os }}
+          path: |
+            target/results/samples.json
+            target/results/results.json
+            target/results/differential.json
+            target/results/growth.json
+          if-no-files-found: error

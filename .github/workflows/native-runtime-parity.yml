@@ -1,9 +1,13 @@
 name: native-runtime-parity
 on:
+  push:
+    branches: [codex/native-performance-phase-5]
+    paths: [".github/workflows/native-runtime-parity.yml"]
   workflow_dispatch:
   pull_request:
     paths:
       - 'tests/phase4_*.rs'
+      - "tests/phase5_*.rs"
       - 'src/jit.rs'
       - 'src/jit/**'
       - 'tests/jit_inline_leaf.rs'
@@ -39,6 +43,7 @@ jobs:
           cargo test --locked --no-fail-fast --lib
           --test jit_inline_leaf --test native_collections
           --test phase4_arrays --test phase4_text --test phase4_tiering
+          --test phase5_recursion --test phase5_arrays
           --test automatic_tiering --test jit_integer_loops --test jit_scalar_recursion
           --test jit_immediate_arguments --test recursive_local_restoration
           --test imported_global_owner_contracts --test bytecode_call_profile
@@ -49,6 +54,7 @@ jobs:
         run: >-
           cargo test --locked --features native-default --no-fail-fast
           --test phase4_arrays --test phase4_text --test phase4_tiering
+          --test phase5_recursion --test phase5_arrays
           --test automatic_tiering --test native_collections --test jit_inline_leaf
           --test jit_error_propagation --test task_jit_policy --test cli_json_contracts
       - name: Checked benchmark smoke without timing assertions
