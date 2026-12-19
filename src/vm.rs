@@ -2711,6 +2711,63 @@ impl VM {
         true
     }
 
+    // Complete a discarded local integer update without moving its operands
+    // through the stack. Failures must reach the ordinary arithmetic/store
+    // instructions so catches see the original value and source location.
+    fn try_local_int_update(&mut self, slot: usize, left: i64) -> bool {
+        let [OpCode::LoadConst(index), op, OpCode::StoreLocal(dest), OpCode::Pop, ..] =
+            &self.chunk.instructions[self.ip..]
+        else {
+            return false;
+        };
+        if *dest != slot {
+            return false;
+        }
+        let Some(Constant::Int(right)) = self.chunk.constants.get(*index) else {
+            return false;
+        };
+        let result = match op {
+            OpCode::Add => left.checked_add(*right),
+            OpCode::Sub => left.checked_sub(*right),
+            _ => return false,
+        };
+        let Some(result) = result else { return false };
+        let frame = self.call_frames.last_mut().expect("validated LoadLocal frame");
+        if frame.local_slot_binding_kinds.get(slot) != Some(&BytecodeBindingKind::Mutable)
+            || frame.local_slot_initialized.get(slot) != Some(&true)
+        {
+            return false;
+        }
+        frame.local_slots[slot] = Value::Int(result);
+        self.ip += 4;
+        true
+    }
+
+    // These representations store the exact length returned by native len.
+    // Strings need character counting and other inputs use normal dispatch.
+    fn sequence_len(value: &Value) -> Option<i64> {
+        match value {
+            Value::Bytes(bytes) => Some(bytes.len() as i64),
+            Value::Array(items) => Some(items.len() as i64),
+            _ => None,
+        }
+    }
+
+    #[cfg(feature = "runtime-jit")]
+    // SAFETY:
+    // - Preconditions: vm is live and aligned with exclusive access to the
+    //   interpreter environment. The input borrows a separate native root.
+    // - Postconditions: only a successful builtin call flushes publication.
+    pub(crate) unsafe fn jit_sequence_len(vm: *mut Self, value: &Value) -> Option<i64> {
+        let len = Self::sequence_len(value)?;
+        // SAFETY:
+        // - Preconditions: the caller grants exclusive access to the environment.
+        // - Postconditions: no other VM field is borrowed and no reference escapes.
+        let env = unsafe { &mut *std::ptr::addr_of_mut!((*vm).interpreter.env) };
+        env.flush_indexed_publication();
+        Some(len)
+    }
+
     fn execute_named_load(&mut self, debug_vm: bool) -> Result<(), String> {
         let instruction = &self.chunk.instructions[self.ip];
         self.ip += 1;
@@ -3422,6 +3479,79 @@ impl VM {
 
             // These operations only borrow opcode metadata while resolving values.
             match &self.chunk.instructions[self.ip] {
+                &OpCode::LoadLocal(slot) => {
+                    if self.interpreter.task_cancellation.is_none()
+                        && matches!(
+                            self.chunk.instructions.get(self.ip + 2),
+                            Some(OpCode::ForNext(_))
+                        )
+                        && self.try_array_step()
+                    {
+                        continue;
+                    }
+                    let frame = self.call_frames.last().ok_or("LoadLocal requires call frame")?;
+                    let value = frame
+                        .local_slots
+                        .get(slot)
+                        .ok_or_else(|| format!("Invalid local slot: {}", slot))?;
+                    self.ip += 1;
+
+                    // For len(local), avoid materializing both the argument and
+                    // the lazy builtin. Recheck every scope on every execution.
+                    // Explicit bindings and debug tracing use ordinary lookup.
+                    if let [OpCode::LoadVar(name), OpCode::Call(1), ..] =
+                        &self.chunk.instructions[self.ip..]
+                    {
+                        if name == "len"
+                            && !frame.captured.contains_key(name)
+                            && !frame.locals.contains_key(name)
+                            && !debug_vm
+                            && self.interpreter.task_cancellation.is_none()
+                            && !self.globals.lock().unwrap().contains_binding(name)
+                        {
+                            if let Some(len) = Self::sequence_len(value) {
+                                self.interpreter.env.flush_indexed_publication();
+                                measurement::add(Metric::Calls, 1);
+                                self.stack.push(Value::Int(len));
+                                self.ip += 2;
+                                continue;
+                            }
+                        }
+                    }
+                    if let Value::Int(left) = value {
+                        let left = *left;
+                        if self.interpreter.task_cancellation.is_none()
+                            && self.try_local_int_update(slot, left)
+                        {
+                            continue;
+                        }
+                        self.stack.push(Value::Int(left));
+                    } else {
+                        self.stack.push(value.clone());
+                    }
+                    continue;
+                }
+                op @ (OpCode::LessThan | OpCode::Equal)
+                    if self.interpreter.task_cancellation.is_none() =>
+                {
+                    // A conditional jump peeks. Only elide its boolean if the
+                    // selected successor actually discards it (short circuit
+                    // expressions can retain the value on one edge).
+                    if let (Some(OpCode::JumpIfFalse(target)), [.., Value::Int(a), Value::Int(b)]) =
+                        (self.chunk.instructions.get(self.ip + 1), self.stack.as_slice())
+                    {
+                        let take = match op {
+                            OpCode::LessThan => a < b,
+                            _ => a == b,
+                        };
+                        let next = if take { self.ip + 2 } else { *target };
+                        if matches!(self.chunk.instructions.get(next), Some(OpCode::Pop)) {
+                            self.stack.truncate(self.stack.len() - 2);
+                            self.ip = next + 1;
+                            continue;
+                        }
+                    }
+                }
                 OpCode::FieldGetLocal(slot, field) => {
                     let result = self.read_local_field(*slot, field);
                     self.ip += 1;
@@ -3435,17 +3565,6 @@ impl VM {
                         Err(error) => self.throw_runtime_value(Value::Error(error))?,
                     }
                     continue;
-                }
-                OpCode::LoadLocal(_)
-                    if self.interpreter.task_cancellation.is_none()
-                        && matches!(
-                            self.chunk.instructions.get(self.ip + 2),
-                            Some(OpCode::ForNext(_))
-                        ) =>
-                {
-                    if self.try_array_step() {
-                        continue;
-                    }
                 }
                 OpCode::LoadVar(_) | OpCode::LoadGlobal(_) => {
                     if !debug_vm
@@ -3517,15 +3636,7 @@ impl VM {
                         }
                     }
                 }
-                OpCode::LoadLocal(slot) => {
-                    let frame = self.call_frames.last().ok_or("LoadLocal requires call frame")?;
-                    let value = frame
-                        .local_slots
-                        .get(slot)
-                        .cloned()
-                        .ok_or_else(|| format!("Invalid local slot: {}", slot))?;
-                    self.stack.push(value);
-                }
+                OpCode::LoadLocal(_) => unreachable!("handled before opcode cloning"),
 
                 OpCode::LoadVar(_) | OpCode::LoadGlobal(_) => {
                     unreachable!("named loads execute before opcode cloning")
@@ -4349,6 +4460,21 @@ impl VM {
                     // Function is on top of stack, then arguments below it
                     // Stack layout: [... arg1, arg2, ..., argN, function]
                     let function = self.stack.pop().ok_or("Stack underflow in Call")?;
+
+                    // Test the resolved callee, so aliases work and a shadowed len
+                    // still runs user code. Read the current argument on every call.
+                    if arg_count == 1
+                        && matches!(&function, Value::NativeFunction(name) if name == "len")
+                    {
+                        if let Some(arg) = self.stack.last_mut() {
+                            if let Some(len) = Self::sequence_len(arg) {
+                                // Preserve the publication boundary of call_native_function_impl.
+                                self.interpreter.env.flush_indexed_publication();
+                                *arg = Value::Int(len);
+                                continue;
+                            }
+                        }
+                    }
 
                     // Only resolved, argument-only natives can borrow the VM stack.
                     // Keep the normal dispatcher for capability checks and diagnostics.
@@ -5596,9 +5722,8 @@ impl VM {
                     let object = frame
                         .local_slots
                         .get(slot)
-                        .cloned()
                         .ok_or_else(|| format!("Invalid local slot: {}", slot))?;
-                    let result = match Self::get_indexed_value(&object, &index) {
+                    let result = match Self::get_indexed_value(object, &index) {
                         Ok(value) => value,
                         Err(error) => {
                             self.throw_runtime_value(Value::Error(error))?;

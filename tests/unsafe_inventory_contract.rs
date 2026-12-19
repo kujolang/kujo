@@ -171,10 +171,12 @@ fn unsafe_inventory_enforces_current_executable_budget() {
     // have a single owner, are shared behind a mutex and are freed by the
     // allocating library. The remaining site converts an owned byte vector
     // immediately after SIMD validation of the entire unchanged buffer.
+    // Guarded sequence length adds a JIT entry and two VM sites for exclusive
+    // environment access. The arithmetic test invokes one live compiled function.
     // Preserve exact total and module counts so new FFI requires explicit review.
     assert_eq!(
-        executable_count, 303,
-        "executable unsafe budget changed: expected 303, got {executable_count}"
+        executable_count, 307,
+        "executable unsafe budget changed: expected 307, got {executable_count}"
     );
 
     let csv = fs::read_to_string(&output_csv).expect("unsafe inventory csv should exist");
@@ -222,10 +224,10 @@ fn unsafe_inventory_enforces_current_executable_budget() {
         ("src/process_lifetime.rs", 4),
         ("src/interpreter/native_functions/process_job_windows.rs", 12),
         ("tests/process_lifetime_contracts.rs", 4),
-        ("src/vm.rs", 19),
+        ("src/vm.rs", 21),
         ("tests/bytecode_call_profile.rs", 8),
         ("tests/jit_boolean_returns.rs", 1),
-        ("tests/jit_checked_arithmetic.rs", 3),
+        ("tests/jit_checked_arithmetic.rs", 4),
         ("tests/jit_global_assignment.rs", 1),
         ("tests/jit_immediate_values.rs", 1),
         ("tests/jit_short_circuit.rs", 2),
@@ -248,7 +250,7 @@ fn unsafe_inventory_enforces_current_executable_budget() {
         .count();
 
     assert_eq!(
-        jit_executable_count, 149,
-        "jit executable unsafe budget changed: expected 149, got {jit_executable_count}"
+        jit_executable_count, 150,
+        "jit executable unsafe budget changed: expected 150, got {jit_executable_count}"
     );
 }
