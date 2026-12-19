@@ -2607,6 +2607,38 @@ impl VM {
         Self::get_field_value(object, field, |name| self.globals.lock().unwrap().get(name))
     }
 
+    // Complete a discarded local integer update without moving its operands
+    // through the stack. Failures must reach the ordinary arithmetic/store
+    // instructions so catches see the original value and source location.
+    fn try_local_int_update(&mut self, slot: usize, left: i64) -> bool {
+        let [OpCode::LoadConst(index), op, OpCode::StoreLocal(dest), OpCode::Pop, ..] =
+            &self.chunk.instructions[self.ip..]
+        else {
+            return false;
+        };
+        if *dest != slot {
+            return false;
+        }
+        let Some(Constant::Int(right)) = self.chunk.constants.get(*index) else {
+            return false;
+        };
+        let result = match op {
+            OpCode::Add => left.checked_add(*right),
+            OpCode::Sub => left.checked_sub(*right),
+            _ => return false,
+        };
+        let Some(result) = result else { return false };
+        let frame = self.call_frames.last_mut().expect("validated LoadLocal frame");
+        if frame.local_slot_binding_kinds.get(slot) != Some(&BytecodeBindingKind::Mutable)
+            || frame.local_slot_initialized.get(slot) != Some(&true)
+        {
+            return false;
+        }
+        frame.local_slots[slot] = Value::Int(result);
+        self.ip += 4;
+        true
+    }
+
     // These representations store the exact length returned by native len.
     // Strings need character counting and other inputs use normal dispatch.
     fn sequence_len(value: &Value) -> Option<i64> {
@@ -3357,8 +3389,35 @@ impl VM {
                             }
                         }
                     }
-                    self.stack.push(value.clone());
+                    if let Value::Int(left) = value {
+                        let left = *left;
+                        if self.try_local_int_update(*slot, left) {
+                            continue;
+                        }
+                        self.stack.push(Value::Int(left));
+                    } else {
+                        self.stack.push(value.clone());
+                    }
                     continue;
+                }
+                op @ (OpCode::LessThan | OpCode::Equal) => {
+                    // A conditional jump peeks. Only elide its boolean if the
+                    // selected successor actually discards it (short circuit
+                    // expressions can retain the value on one edge).
+                    if let (Some(OpCode::JumpIfFalse(target)), [.., Value::Int(a), Value::Int(b)]) =
+                        (self.chunk.instructions.get(self.ip + 1), self.stack.as_slice())
+                    {
+                        let take = match op {
+                            OpCode::LessThan => a < b,
+                            _ => a == b,
+                        };
+                        let next = if take { self.ip + 2 } else { *target };
+                        if matches!(self.chunk.instructions.get(next), Some(OpCode::Pop)) {
+                            self.stack.truncate(self.stack.len() - 2);
+                            self.ip = next + 1;
+                            continue;
+                        }
+                    }
                 }
                 OpCode::FieldGetLocal(slot, field) => {
                     let result = self.read_local_field(*slot, field);
