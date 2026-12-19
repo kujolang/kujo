@@ -28,6 +28,14 @@ fi
 sed '/^\/\/ @shared$/d' "$d/program.kujo" >"$d/local.kujo"
 if "$d/generate" "$d/local.kujo" >/dev/null 2>"$d/local.err"; then exit 1; fi
 grep -Fq 'synchronize requires a shared direct export' "$d/local.err"
+sed "s/fn:paint_channel/fn:missing_channel/" "$d/program.kujo" >"$d/invalid.kujo"
+if "$d/generate" "$d/invalid.kujo" >/dev/null 2>"$d/invalid.err"; then exit 1; fi
+grep -Fq "unknown entry" "$d/invalid.err"
+if test "$(uname -s)" = Darwin; then
+    nm -gUj "$d/libkujo_exports.dylib" >"$d/public"
+    grep -Fxq _paint_table "$d/public"
+    if grep -Fxq _paint_channel "$d/public"; then exit 1; fi
+fi
 cc -pthread -x c - -L"$d" -lkujo_exports -o "$d/check" <<'C'
 #include <assert.h>
 #include <pthread.h>
@@ -252,6 +260,15 @@ int main(void) {
     assert(paint_total()==0);
     long long peak, blocks, request;
     assert(paint_metrics(7,&peak,&blocks,&request)==0);
+    struct palette_api {
+        int version, width; void *next; const char *name;
+        int (*channel)(void *, int);
+    };
+    extern const struct palette_api *paint_table(void);
+    const struct palette_api *table=paint_table();
+    assert(table && table==paint_table() && table->version==2 && table->width==8);
+    assert(!table->next && !strcmp(table->name,"ochre"));
+    assert(table->channel((void*)table,5)==12 && table->channel(NULL,5)==-1);
     char *one=paint_copy("violet"), *two=paint_copy("violet");
     assert(one && two && one!=two && paint_size(one)>=7 && !paint_copy(NULL));
     assert(paint_total()==paint_size(one)+paint_size(two));

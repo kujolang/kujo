@@ -1,5 +1,6 @@
 //! Generate C ABI entry points from // @abi declarations in a trusted Kujo source.
 mod variadic;
+mod records;
 use std::{env, fs};
 fn main() {
     let source = fs::read_to_string(env::args().nth(1).expect("source file")).unwrap();
@@ -34,7 +35,10 @@ macro_rules! export_state {
 
     let mut locks = false;
     let mut count = 0;
-    for line in source.lines().filter_map(|s| s.strip_prefix("// @abi ")) {
+    let records = records::emit(&source);
+    for raw in source.lines() {
+        let private = raw.starts_with("// @entry ");
+        let Some(line) = raw.strip_prefix("// @abi ").or_else(|| raw.strip_prefix("// @entry ")) else { continue };
         let mut fields = line.split_whitespace();
         let name = fields.next().unwrap();
         assert!(
@@ -46,6 +50,9 @@ macro_rules! export_state {
         let kind = fields.clone().next().and_then(|t| t.strip_prefix("->")).unwrap_or("i32");
         if fields.clone().next().is_some_and(|t| t.starts_with("->")) {
             fields.next();
+        }
+        if private {
+            assert!(!fields.clone().any(|s| matches!(s,"varargs"|"varargs32"|"valist")), "variadic entry");
         }
         let (ret, convert, fallback) = match kind {
             "void" => ("()", "{let _=code; Some(())}".into(), "()".into()),
@@ -285,6 +292,12 @@ macro_rules! export_state {
                     lease = Some("Some(lease)");
                     "*const u8"
                 }
+                record if record.starts_with("record:") => {
+                    let id = &record[7..];
+                    assert!(records.contains(id), "unknown record");
+                    inputs.push(format!("Value::Int(std::ptr::addr_of!(RECORD_{id}) as usize as i64)"));
+                    continue;
+                }
                 "owned_sample" => {
                     assert_eq!(i + 1, arguments.len());
                     assert_eq!(invoke, "invoke_once");
@@ -439,7 +452,7 @@ macro_rules! export_state {
         };
         println!(
             r#"
-#[no_mangle]
+{visibility}
 pub unsafe extern "C" fn {exported}({}) -> {ret} {{
     {init}
     std::panic::catch_unwind(|| -> Option<{ret}> {{
@@ -452,9 +465,11 @@ pub unsafe extern "C" fn {exported}({}) -> {ret} {{
         {convert}
     }}).ok().flatten().unwrap_or({fallback})
 }}"#,
+
             params.join(","),
             inputs.join(","),
             outputs.len(),
+            visibility = if private { "" } else { "#[no_mangle]" },
             store = store.replace("values[", "_values[")
         );
         count += 1;

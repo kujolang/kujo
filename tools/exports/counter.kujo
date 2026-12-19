@@ -299,3 +299,12 @@ export func paint_scratch(state,key,resource) { return [state,0] }
 // @abi release_sources -1 dispatch handle handle
 export func release_sources(state,key,other) { return [state,["unlease",key,[key,other]]] }
 export func release_sources_resume(state,key) { return [state,0] }
+
+// @record PAINT i32:2 i32:8 null str:ochre fn:paint_channel
+// @entry paint_channel -1 handle i32 record:PAINT
+export func paint_channel(state,key,channel,table) {
+    if key != table { return [state,-1] }
+    return [state,channel+7]
+}
+// @abi paint_table 0 ->handle record:PAINT
+export func paint_table(state,table) { return [state,table] }

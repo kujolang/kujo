@@ -501,3 +501,22 @@ only after result validation, when a destination exists. Other values
 and duplicate destinations fail. A plan with no out32 reads no pointer.
 The generated C uses va_arg with int* rather than guessing a pointer
 type. The tint_adjust fixture covers all these cases.
+
+### Immutable callback records
+
+A handle alone cannot describe a C interface containing a version,
+name and callable entrypoints. A trusted source may declare
+`// @record PAINT i32:2 i32:8 null str:ochre fn:paint_channel`. The
+generator emits a constant with C field order and alignment. i32
+fields are signed native integers. The remaining fields are pointers.
+Strings are NUL-terminated UTF-8 tokens without whitespace. null is a
+null data pointer. fn refers to a nonvariadic `// @entry` function
+with the usual ABI descriptors. It can be called through the table but
+is omitted from the public symbol list.
+
+A synthetic `record:PAINT` input supplies the stable record address to
+Kujo without consuming a caller argument. The foreign consumer must use
+the correct structure and function signatures, treat all fields as
+read-only and keep the library loaded. This is for targets with matching
+data and function pointer layout. Intel macOS is tested by paint_table
+in tools/exports/test. The generator rejects missing entrypoints.
