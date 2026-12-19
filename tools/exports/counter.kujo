@@ -112,3 +112,10 @@ export func filter_color(previous,key) {
     return [previous,[previous,key,[key,42,"cyan",null,"","α"]]]
 }
 export func filter_color_resume(previous,key,response) { return [previous,response] }
+
+// @abi next_color -1 dispatch handle span out tail
+export func next_color(previous,key,source) {
+    if source == "red,blue" { return [previous,0,key,4] }
+    return [previous,1,0,0]
+}
+export func next_color_resume(previous,key) { return [previous,1,0,0] }

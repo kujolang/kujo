@@ -66,6 +66,7 @@ macro_rules! export_state {
         }
         let mut extra = "None".to_string();
         let mut slot = None;
+        let mut span_index = None;
         let mut lease = None;
         let mut params = Vec::new();
         let mut inputs = Vec::new();
@@ -163,6 +164,7 @@ macro_rules! export_state {
                     "*const i8"
                 }
                 "span" => {
+                    span_index.get_or_insert(i);
                     inputs.push(format!("unsafe {{ text({arg}, n{i})? }}"));
                     "*const i8"
                 }
@@ -173,7 +175,7 @@ macro_rules! export_state {
                     let index = outputs.len();
                     outputs.push(arg.clone());
                     let ptr = if ty == "tail" {
-                        let j = fields_span_index(line);
+                        let j = span_index.expect("tail needs preceding span");
                         format!("a{j}.wrapping_add(values[{index}] as usize).cast_mut()")
                     } else {
                         format!("values[{index}] as usize as *mut std::ffi::c_void")
@@ -229,7 +231,4 @@ pub unsafe extern "C" fn {name}({}) -> {ret} {{
         count += 1;
     }
     assert!(count > 0, "no exports");
-}
-fn fields_span_index(line: &str) -> usize {
-    line.split_whitespace().skip(2).position(|t| t == "span").expect("tail needs span")
 }

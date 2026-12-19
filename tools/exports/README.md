@@ -142,3 +142,7 @@ Registration returning a handle installs the callback regardless of the
 previous handle returned. Integer registrations still require status zero.
 Release all registrations via forget. See set_printer and set_filter in
 counter.kujo for replacement, null and signed-status examples.
+
+A tail output uses the first preceding span argument. The result type
+and dispatch modifiers consume no native arguments. The next_color test
+checks a span, an opaque output and the exact position of the tail pointer.

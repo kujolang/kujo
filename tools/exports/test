@@ -46,6 +46,7 @@ static void notice(void *p,const char *s) {assert(p==(void*)55 && !strcmp(s,"blu
 static int filter(void *p,int n,const char *a,const char *b,const char *c,const char *d) {
     assert(p==(void*)42 && n==42 && !strcmp(a,"cyan") && !b && !*c && !strcmp(d,"α"));return -7;
 }
+extern int next_color(void*,const char*,int,void**,const char**);
 int main(void) {
     assert(register_brush((void*)42,brush)==0);
     pthread_t worker; assert(!pthread_create(&worker,NULL,thread_paint,(void*)42));
@@ -55,6 +56,8 @@ int main(void) {
     assert(release_brush((void*)42)==0);
     disposed=0;
     void *owner=(void*)42;
+    void *key_out=NULL; const char *tail=NULL; const char *line="red,blue";
+    assert(next_color(owner,line,8,&key_out,&tail)==0 && key_out==owner && tail==line+4);
     assert(!set_printer(owner,notice,(void*)55) && print_color(owner)==1);
     assert(set_printer(owner,notice,(void*)56)==(void*)55);
     assert(set_printer(owner,NULL,NULL)==(void*)56 && !print_color(owner));
