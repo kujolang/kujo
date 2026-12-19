@@ -49,7 +49,7 @@ jobs:
           --test imported_global_owner_contracts --test bytecode_call_profile
           --test jit_argument_guards --test jit_callback_depth
           --test task_jit_policy --test jit_error_propagation
-      - name: Native default rollout, argument guards and rollback
+      - name: Native default rollout, weighted reductions and recursive guards
         if: ${{ !cancelled() }}
         run: >-
           cargo test --locked --features native-default --no-fail-fast

@@ -97,7 +97,7 @@ jobs:
           path: .agent-fixtures/relay
           persist-credentials: false
 
-      - name: Locked checks and full suites
+      - name: Locked checks and integration suites with pinned fixtures
         shell: bash
         run: |
           set -euo pipefail

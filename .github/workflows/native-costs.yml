@@ -51,7 +51,7 @@ jobs:
           cargo build --locked --release --features native-default --bin kujo
           cp target/release/kujo target/phase5
           git diff --exit-code
-      - name: Check equivalence, measure matched binaries and verify report
+      - name: Verify checksums, measure matched binaries and check memory growth
         shell: bash
         run: |
           set -euo pipefail
