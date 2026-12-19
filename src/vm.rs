@@ -13190,7 +13190,14 @@ mod tests {
             return server
         "#;
 
-        match run_vm_code_with_natives(code, &["http_server", "http_response"]) {
+        let result = run_vm_code_with_natives(code, &["http_server", "http_response"]);
+        #[cfg(not(feature = "runtime-network"))]
+        assert_eq!(
+            result.unwrap_err(),
+            "Network native APIs are disabled in this build (enable the 'runtime-network' feature)"
+        );
+        #[cfg(feature = "runtime-network")]
+        match result {
             Ok(Value::HttpServer { host, port, routes, .. }) => {
                 assert_eq!(host, "0.0.0.0");
                 assert_eq!(port, 4123);
@@ -13246,7 +13253,14 @@ mod tests {
         req_fields.insert("params".into(), Value::Dict(Arc::new(DictMap::default())));
         req_fields.insert("headers".into(), Value::Dict(Arc::new(DictMap::default())));
 
-        match vm.call_http_handler_vm(handler, Value::Dict(Arc::new(req_fields))) {
+        let result = vm.call_http_handler_vm(handler, Value::Dict(Arc::new(req_fields)));
+        #[cfg(not(feature = "runtime-network"))]
+        assert_eq!(
+            result.unwrap_err(),
+            "Network native APIs are disabled in this build (enable the 'runtime-network' feature)"
+        );
+        #[cfg(feature = "runtime-network")]
+        match result {
             Ok(Value::HttpResponse { status, body, .. }) => {
                 assert_eq!(status, 200);
                 let body_text = String::from_utf8_lossy(&body);
