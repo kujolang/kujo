@@ -707,6 +707,8 @@ impl Interpreter {
             "bit_and",
             "bit_or",
             "bit_xor",
+            "f64_from_bits",
+            "f64_to_bits",
             "bit_not",
             "bit_shl",
             "bit_shr",
@@ -1254,6 +1256,12 @@ impl Interpreter {
         self.env.define("bit_and".to_string(), Value::NativeFunction("bit_and".to_string()));
         self.env.define("bit_or".to_string(), Value::NativeFunction("bit_or".to_string()));
         self.env.define("bit_xor".to_string(), Value::NativeFunction("bit_xor".to_string()));
+        self.env.define(
+            "f64_from_bits".to_string(),
+            Value::NativeFunction("f64_from_bits".to_string()),
+        );
+        self.env
+            .define("f64_to_bits".to_string(), Value::NativeFunction("f64_to_bits".to_string()));
         self.env.define("bit_not".to_string(), Value::NativeFunction("bit_not".to_string()));
         self.env.define("bit_shl".to_string(), Value::NativeFunction("bit_shl".to_string()));
         self.env.define("bit_shr".to_string(), Value::NativeFunction("bit_shr".to_string()));
@@ -4704,6 +4712,8 @@ impl Interpreter {
             "collect" => CallableArity::exact("collect", vec!["iterable".to_string()]),
             "len" => CallableArity::exact("len", vec!["value".to_string()]),
             "byte_length" => CallableArity::exact("byte_length", vec!["value".to_string()]),
+            "f64_from_bits" => CallableArity::exact("f64_from_bits", vec!["value".to_string()]),
+            "f64_to_bits" => CallableArity::exact("f64_to_bits", vec!["value".to_string()]),
             "bit_not" => CallableArity::exact("bit_not", vec!["value".to_string()]),
             "bit_and" | "bit_or" | "bit_xor" | "bit_shl" | "bit_shr" => {
                 CallableArity::exact(name, vec!["left".to_string(), "right".to_string()])

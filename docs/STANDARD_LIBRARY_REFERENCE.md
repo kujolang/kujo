@@ -34,6 +34,10 @@ Source of truth:
 Recently promoted helper surfaces worth calling out:
 
 - `eprint(...)` for stderr-friendly output when you want normal stdout reserved for machine-readable data.
+- `f64_to_bits(sample)` returns the signed 64-bit pattern of a binary64 float.
+  `f64_from_bits(bits)` reverses it. These require exact argument types and
+  preserve negative zero and NaN payloads without arithmetic conversion.
+  Choose byte order explicitly when exchanging samples with other systems.
 - `bit_and(...)`, `bit_or(...)`, `bit_xor(...)`, `bit_not(...)`, `bit_shl(...)`, and `bit_shr(...)` for masks, flags, and other low-level integer work.
 - `type_of(...)` and `is_truthy(...)` for runtime introspection in dynamic scripts.
 - `pad_start(...)` and `pad_end(...)` for aligned CLI output and human-readable reports.
@@ -337,6 +341,8 @@ Secret redaction contract:
 | `bit_and` | stable | `mask := bit_and(6, 3)` |
 | `bit_or` | stable | `mask := bit_or(4, 1)` |
 | `bit_xor` | stable | `mask := bit_xor(6, 3)` |
+| `f64_from_bits` | experimental | `sample := f64_from_bits(0)` |
+| `f64_to_bits` | experimental | `bits := f64_to_bits(1.0)` |
 | `bit_not` | stable | `mask := bit_not(0)` |
 | `bit_shl` | stable | `mask := bit_shl(1, 3)` |
 | `bit_shr` | stable | `mask := bit_shr(8, 1)` |

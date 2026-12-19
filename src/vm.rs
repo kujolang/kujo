@@ -8318,6 +8318,8 @@ impl VM {
                     | "bit_and"
                     | "bit_or"
                     | "bit_xor"
+                    | "f64_from_bits"
+                    | "f64_to_bits"
                     | "bit_not"
                     | "bit_shl"
                     | "bit_shr"

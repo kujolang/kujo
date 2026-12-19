@@ -1071,6 +1071,8 @@ impl TypeChecker {
             ("bit_and", 2),
             ("bit_or", 2),
             ("bit_xor", 2),
+            ("f64_from_bits", 1),
+            ("f64_to_bits", 1),
             ("bit_not", 1),
             ("bit_shl", 2),
             ("bit_shr", 2),

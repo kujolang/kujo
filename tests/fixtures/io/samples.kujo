@@ -1,0 +1,6 @@
+// Interchange exact IEEE 754 audio samples, including signed zero.
+for bits in [0,bit_shl(1,63),1,4607182418800017408,-4616189618054758400,9218868437227405312,9221120237041090561] {
+    assert_equal(f64_to_bits(f64_from_bits(bits)),bits)
+}
+assert_equal(f64_from_bits(4607182418800017408),1.0)
+print("samples")

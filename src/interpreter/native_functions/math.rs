@@ -125,6 +125,14 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
             Value::Int(result)
         }
 
+        "f64_from_bits" => match arg_values {
+            [Value::Int(bits)] => Value::Float(f64::from_bits(*bits as u64)),
+            _ => Value::Error("f64_from_bits() expects one integer".into()),
+        },
+        "f64_to_bits" => match arg_values {
+            [Value::Float(sample)] => Value::Int(sample.to_bits() as i64),
+            _ => Value::Error("f64_to_bits() expects one float".into()),
+        },
         "bit_not" => {
             if arg_values.len() != 1 {
                 return Some(Value::Error("bit_not() expects 1 argument".to_string()));
