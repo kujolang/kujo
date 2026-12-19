@@ -2204,7 +2204,7 @@ struct StopFlag(AtomicBool);
 /// Batch stealing and the transition to idle share a lock. A producer
 /// only takes it to wake an idle worker.
 struct WorkerWake {
-    idle_lock: Mutex<()>,
+    idle_lock: Mutex<usize>,
     idle_count: AtomicUsize,
     available: Condvar,
     threads: usize,
@@ -2214,7 +2214,7 @@ struct WorkerWake {
 impl WorkerWake {
     fn new(threads: usize) -> WorkerWake {
         WorkerWake {
-            idle_lock: Mutex::new(()),
+            idle_lock: Mutex::new(0),
             idle_count: AtomicUsize::new(0),
             available: Condvar::new(),
             threads,
@@ -2222,8 +2222,17 @@ impl WorkerWake {
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, ()> {
+    fn lock(&self) -> MutexGuard<'_, usize> {
         self.idle_lock.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    // Notified workers are still counted as idle until they reacquire
+    // this lock. Avoid waking the same cohort for every new child.
+    fn notify_waiter(&self, outstanding: &mut usize) {
+        if *outstanding < self.idle_count.load(AtomicOrdering::Relaxed) {
+            *outstanding += 1;
+            self.available.notify_one();
+        }
     }
 
     // Caller holds the idle lock.
@@ -3161,13 +3170,16 @@ impl<'s> Worker<'s> {
                 .available
                 .wait(idle)
                 .unwrap_or_else(PoisonError::into_inner);
+            // A spurious return can consume a credit early, allowing
+            // a redundant wake. Always recheck work and shutdown above.
+            *idle = idle.saturating_sub(1);
         };
         let was_idle = self.wake.idle_count.fetch_sub(1, AtomicOrdering::AcqRel);
         if result.is_some() && was_idle > 1
             && (self.notify_batch == 1 || self.stack.len() != 0)
         {
             // A batch steal may have made more work available here.
-            self.wake.available.notify_one();
+            self.wake.notify_waiter(&mut idle);
         }
         result
     }
@@ -3200,10 +3212,7 @@ impl<'s> Worker<'s> {
         // itself idle afterward. If a worker is already idle, acquiring the
         // lock prevents a notification between its queue check and sleep.
         if self.wake.idle_count.fetch_or(0, AtomicOrdering::AcqRel) != 0 {
-            let _idle = self.wake.lock();
-            if self.wake.idle_count.load(AtomicOrdering::Relaxed) != 0 {
-                self.wake.available.notify_one();
-            }
+            self.wake.notify_waiter(&mut self.wake.lock());
         }
     }
 }
@@ -3405,6 +3414,19 @@ mod tests {
 
     use super::{DirEntry, WalkBuilder, WalkState};
     use crate::tests::TempDir;
+
+    #[test]
+    fn notifications_cannot_exceed_registered_workers() {
+        let wake = super::WorkerWake::new(4);
+        let mut outstanding = wake.lock();
+        for idle in 0..4 {
+            wake.idle_count.store(idle, super::AtomicOrdering::Relaxed);
+            for _ in 0..32 {
+                wake.notify_waiter(&mut outstanding);
+            }
+            assert_eq!(*outstanding, idle);
+        }
+    }
 
     #[test]
     fn parked_workers_wake_on_work_and_quit() {

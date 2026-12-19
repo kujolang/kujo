@@ -529,17 +529,23 @@ jobs:
               baseline-kujo-fd) command=("$RUNNER_TEMP/native-find-baseline/fd") ;;
               bfd) command=("$tools/bfd") ;;
             esac
-            for corpus in source wide source-default generated-default; do
+            for corpus in source wide source-default generated-default source-sorted; do
               flags=(-u)
               if [[ "$corpus" == *-default ]]; then flags=(); fi
               case "$corpus" in
-                source|source-default) cd "$GITHUB_WORKSPACE/src" ;;
+                source|source-default|source-sorted) cd "$GITHUB_WORKSPACE/src" ;;
                 generated-default) cd "$RUNNER_TEMP/native-find-corpus" ;;
                 wide) cd "$RUNNER_TEMP/native-find-wide-frontier" ;;
               esac
               for workers in 1 8; do
                 for cache in cold warm; do
                   if [[ "$cache" == cold ]]; then "$tools/cold-filesystem-cache"; fi
+                  if [[ "$corpus" == source-sorted ]]; then
+                    strace -f -qq -c -w -e trace=getdents64,open,openat,close,statx,newfstatat,futex,clone,clone3,write \
+                      -o "$root/waits-$tool-$corpus-$workers-$cache.txt" \
+                      "${command[@]}" -j "$workers" "${flags[@]}" -t f -0 '' . | LC_ALL=C sort -z >/dev/null
+                    continue
+                  fi
                   strace -f -qq -c -w -e trace=getdents64,open,openat,close,statx,newfstatat,futex,clone,clone3,write \
                     -o "$root/waits-$tool-$corpus-$workers-$cache.txt" \
                     "${command[@]}" -j "$workers" "${flags[@]}" -t f -0 '' . >/dev/null

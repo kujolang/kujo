@@ -3215,3 +3215,13 @@ traversal with compiled leaf checks, an isolated stop flag, literal
 smart-case detection, adjacent matcher code, shared strings and lazy
 output capacity. The final build won 312/336 against 310 for its paired
 control. Nineteen cold and five warm comparisons remain open.
+
+### Outstanding worker notifications v1
+
+Run 50462045349 won 312/336. The eight-worker generated default cold
+diagnostic counted 127 integrated futex calls vs 46 for Blood. Workers
+remain registered as idle until they reacquire the lock. Bound pending
+notifications by that count under the existing lock. Preserve publication,
+termination and batch stealing. Check repeated parking, quit and exact
+membership. Add untimed producer traces with the same downstream sort
+after scoring. Compare both ordinary binaries against 564e2848 and Blood.
