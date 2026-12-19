@@ -15,6 +15,17 @@ extern int label_drop(void*);
 extern double scale(double);
 static int disposed;
 static void release(void *p) { assert(p); ++disposed; }
+#include <string.h>
+extern const char *palette(void*);
+extern void *palette_refresh(void*);
+extern int show_labels(int(*)(void*,int,char**,char**),void*);
+static int visit(void *ctx,int n,char **values,char **keys) {
+    int *index=ctx; assert(n==2);
+    assert(scale(2.25)==4.5);
+    if (!*index) { assert(!strcmp(values[0],"red") && !values[1] && !strcmp(keys[0],"R")); }
+    else { assert(!strcmp(values[1],"blue") && !strcmp(keys[1],"B")); }
+    return ++*index==2 ? 17 : 0;
+}
 int main(void) {
     assert(accumulate(17)==17);
     assert(distance(1)==9007199254740993LL);
@@ -24,6 +35,10 @@ int main(void) {
     assert(accumulate(-3)==14);
     unsigned char v[]={0,255,17}; void *key=v;
     assert(scale(-2.25)==-4.5);
+    int visited=0; assert(show_labels(visit,&visited)==17 && visited==2);
+    assert(show_labels(NULL,NULL)==0);
+    const char *title=palette(key); assert(palette_refresh(key)==key);
+    assert(title==palette(key) && !strcmp(title,"RGB"));
     assert(label_set(key,2,v,3,release)==0);
     const unsigned char *p=label_get(key,2);
     assert(p && !p[0] && p[1]==255 && p[2]==17 && !p[3]);

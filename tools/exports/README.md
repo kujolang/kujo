@@ -64,3 +64,23 @@ rejected and replaced inputs, disposal and a binary64 calculation.
   owners before thread teardown and before unloading any callback code.
   Callbacks must not throw, unwind, jump or reenter. No cross-thread use.
   The pointer-sized function representation is tested on Intel macOS only.
+
+## Callback vectors and owner metadata
+
+`->handle` returns an opaque pointer token from an integer. A
+`->retained` result works like `->buffer` with a separate lifetime that
+survives `invalidate` until disposal or replacement. Both require fallback 0.
+
+A `vectors` input expands to a callback and its opaque context. The
+signature is `int (*)(void *, int, char **, char **)`. Both arrays have
+the same length. Their nullable entries are private NUL-terminated copies
+valid during this callback only. Kujo receives three trailing arguments,
+a callback-present flag, a continuation (initially null) and the previous
+return code (initially 0). Return `[state, [left, right, continuation]]`
+to yield or the regular result to finish. The bridge commits state and
+releases the VM borrow before calling foreign code, allowing a nested
+same-thread invocation. Only yield when the callback is present. Handle
+its status in Kujo and keep continuations bounded. Foreign code must
+return normally. This facility does not authorize reentry during release
+callbacks. The counter test traverses paired color labels, reenters
+the exported scale operation and returns an early-stop code.

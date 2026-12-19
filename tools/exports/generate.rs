@@ -20,13 +20,23 @@ fn main() {
         }
         let (ret, convert, fallback) = match kind {
             "i32" | "i64" => (kind, format!("{kind}::try_from(code).ok()"), failure.to_string()),
+            "handle" => {
+                assert_eq!(failure, 0);
+                (
+                    "*mut std::ffi::c_void",
+                    "Some(code as usize as *mut std::ffi::c_void)".into(),
+                    "std::ptr::null_mut()".into(),
+                )
+            }
             "f64" => ("f64", "Some(f64::from_bits(code as u64))".into(), format!("{failure}.0")),
-            "buffer" => {
+            "buffer" | "retained" => {
                 assert_eq!(failure, 0);
                 ("*const u8", "Some(code as usize as *const u8)".into(), "std::ptr::null()".into())
             }
             _ => panic!("unsupported result {kind}"),
         };
+        let mut invoke = "invoke_once";
+        let mut extra = "None".to_string();
         let mut slot = None;
         let mut lease = None;
         let mut params = Vec::new();
@@ -49,6 +59,12 @@ fn main() {
                     inputs.push(format!("Value::Float({arg})"));
                     "f64"
                 }
+                "vectors" => {
+                    assert_eq!(invoke, "invoke_once");
+                    invoke = "invoke_vectors";
+                    extra = format!("{arg},ctx{i}");
+                    "Option<PairCallback>"
+                }
                 "slot" => {
                     assert_eq!(i, 1);
                     slot = Some(arg.clone());
@@ -59,7 +75,8 @@ fn main() {
                     assert_eq!(i, 0);
                     inputs.push(format!("Value::Int({arg} as usize as i64)"));
                     if ty != "unlease" {
-                        store += &format!("clear_buffers({arg} as usize as i64);");
+                        store +=
+                            &format!("clear_buffers({arg} as usize as i64,{});", ty == "dispose");
                     }
                     if ty != "invalidate" {
                         store += &format!("clear_leases({arg} as usize as i64);");
@@ -115,6 +132,9 @@ fn main() {
                 params.push(format!("n{i}:i32"));
                 params.push(format!("r{i}:usize"));
             }
+            if ty == "vectors" {
+                params.push(format!("ctx{i}:*mut std::ffi::c_void"));
+            }
             if ty == "span" {
                 params.push(format!("n{i}:i32"));
             }
@@ -131,7 +151,7 @@ fn main() {
 pub unsafe extern "C" fn {name}({}) -> {ret} {{
     {init}
     std::panic::catch_unwind(|| -> Option<{ret}> {{
-        let (code, _values)=invoke("{name}", vec![{}], {}, "{kind}")?;
+        let (code, _values)={invoke}("{name}", vec![{}], {}, "{kind}",{extra})?;
         let _ = &_values;
         {store}
         {convert}

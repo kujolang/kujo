@@ -49,7 +49,13 @@ impl Instance {
     }
 }
 thread_local! {static INSTANCE:RefCell<Option<Instance>>=const{RefCell::new(None)};}
-fn invoke(name: &str, mut args: Vec<Value>, outputs: usize, kind: &str) -> Option<(i64, Vec<i64>)> {
+fn invoke_once(
+    name: &str,
+    mut args: Vec<Value>,
+    outputs: usize,
+    kind: &str,
+    pair: Option<&mut Option<(Value, Value, Value)>>,
+) -> Option<(i64, Vec<i64>)> {
     INSTANCE.with(|cell| {
         let mut slot = cell.try_borrow_mut().ok()?;
         if slot.is_none() {
@@ -63,11 +69,21 @@ fn invoke(name: &str, mut args: Vec<Value>, outputs: usize, kind: &str) -> Optio
         else {
             return None;
         };
-        if kind == "buffer" {
+        if let Some(slot) = pair {
+            if let [state, Value::Array(event)] = result.as_slice() {
+                if event.len() != 3 {
+                    return None;
+                }
+                *slot = Some((event[0].clone(), event[1].clone(), event[2].clone()));
+                host.state = state.clone();
+                return Some((0, Vec::new()));
+            }
+        }
+        if kind == "buffer" || kind == "retained" {
             if result.len() != 4 || outputs != 0 {
                 return None;
             }
-            let ptr = pin_buffer(&result)?;
+            let ptr = pin_buffer(&result, kind == "retained")?;
             host.state = result[0].clone();
             return Some((ptr, Vec::new()));
         }
@@ -124,7 +140,7 @@ impl Lease {
 }
 thread_local! {
     static LEASES:RefCell<std::collections::BTreeMap<Key,Lease>> = const {RefCell::new(std::collections::BTreeMap::new())};
-    static BUFFERS:RefCell<std::collections::BTreeMap<Key,Box<[u8]>>> = const {RefCell::new(std::collections::BTreeMap::new())};
+    static BUFFERS:RefCell<std::collections::BTreeMap<(i64,i64,bool),Box<[u8]>>> = const {RefCell::new(std::collections::BTreeMap::new())};
 }
 fn replace_lease(key: Key, next: Option<Lease>) {
     let old = LEASES.with(|cell| {
@@ -147,10 +163,10 @@ fn clear_leases(owner: i64) {
     });
     drop(old);
 }
-fn clear_buffers(owner: i64) {
-    BUFFERS.with(|cell| cell.borrow_mut().retain(|k, _| k.0 != owner));
+fn clear_buffers(owner: i64, all: bool) {
+    BUFFERS.with(|cell| cell.borrow_mut().retain(|k, _| k.0 != owner || (!all && k.2)));
 }
-fn pin_buffer(result: &[Value]) -> Option<i64> {
+fn pin_buffer(result: &[Value], retained: bool) -> Option<i64> {
     let (Value::Int(owner), Value::Int(index)) = (&result[2], &result[3]) else { return None };
     let data: &[u8] = match &result[1] {
         Value::Null => return Some(0),
@@ -160,7 +176,7 @@ fn pin_buffer(result: &[Value]) -> Option<i64> {
     };
     BUFFERS.with(|cell| {
         let mut buffers = cell.borrow_mut();
-        let entry = buffers.entry((*owner, *index)).or_default();
+        let entry = buffers.entry((*owner, *index, retained)).or_default();
         if entry.len() != data.len() + 1 || &entry[..data.len()] != data {
             let mut bytes = data.to_vec();
             bytes.push(0);
@@ -168,4 +184,63 @@ fn pin_buffer(result: &[Value]) -> Option<i64> {
         }
         Some(entry.as_ptr() as usize as i64)
     })
+}
+
+type PairCallback =
+    unsafe extern "C" fn(*mut std::ffi::c_void, i32, *mut *mut i8, *mut *mut i8) -> i32;
+
+fn vector_data(value: &Value) -> Option<Vec<Option<Vec<u8>>>> {
+    let Value::Array(items) = value else { return None };
+    items
+        .iter()
+        .map(|v| {
+            let mut bytes = match v {
+                Value::Null => return Some(None),
+                Value::Bytes(b) => b.to_vec(),
+                Value::Str(s) => s.as_bytes().to_vec(),
+                _ => return None,
+            };
+            bytes.push(0);
+            Some(Some(bytes))
+        })
+        .collect()
+}
+fn vector_ptrs(data: &mut [Option<Vec<u8>>]) -> Vec<*mut i8> {
+    data.iter_mut()
+        .map(|s| s.as_mut().map_or(std::ptr::null_mut(), |v| v.as_mut_ptr().cast()))
+        .collect()
+}
+
+// The VM yields before the foreign call. Keep continuation data on this
+// invocation's stack so nested callers can safely use the updated state.
+fn invoke_vectors(
+    name: &str,
+    args: Vec<Value>,
+    outputs: usize,
+    kind: &str,
+    callback: Option<PairCallback>,
+    context: *mut std::ffi::c_void,
+) -> Option<(i64, Vec<i64>)> {
+    let mut resume = Value::Null;
+    let mut status = 0;
+    loop {
+        let mut inputs = args.clone();
+        inputs.push(Value::Bool(callback.is_some()));
+        inputs.push(resume);
+        inputs.push(Value::Int(status));
+        let mut pair = None;
+        let result = invoke_once(name, inputs, outputs, kind, Some(&mut pair))?;
+        let Some((left, right, next)) = pair else { return Some(result) };
+        let mut a = vector_data(&left)?;
+        let mut b = vector_data(&right)?;
+        if a.len() != b.len() {
+            return None;
+        }
+        let mut ap = vector_ptrs(&mut a);
+        let mut bp = vector_ptrs(&mut b);
+        status = unsafe {
+            callback?(context, i32::try_from(a.len()).ok()?, ap.as_mut_ptr(), bp.as_mut_ptr())
+        } as i64;
+        resume = next;
+    }
 }

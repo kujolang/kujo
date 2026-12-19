@@ -37,3 +37,22 @@ export func label_drop(previous, owner) {
 export func scale(previous, amount) {
     return [previous,amount*2.0]
 }
+
+// @abi show_labels -1 vectors
+export func show_labels(previous, enabled, cursor, status) {
+    if !enabled { return [previous,0] }
+    if cursor == null { return [previous,[["red",null],["R","none"],1]] }
+    if status != 0 { return [previous,status] }
+    if cursor == 1 { return [previous,[["green","blue"],["G","B"],2]] }
+    return [previous,0]
+}
+
+// @abi palette 0 ->retained handle
+export func palette(previous, owner) {
+    return [previous,"RGB",owner,0]
+}
+
+// @abi palette_refresh 0 ->handle invalidate
+export func palette_refresh(previous, owner) {
+    return [previous,owner]
+}
