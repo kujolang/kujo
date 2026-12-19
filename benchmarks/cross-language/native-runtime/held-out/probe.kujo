@@ -1,0 +1,109 @@
+func advance(x, delta, divisor) {
+    return (x * 37 + delta) % divisor
+}
+
+func calls(n, seed, width) {
+    mut x := seed
+    mut i := 0
+    while i < n {
+        x = advance(advance(x, i, 99991), width, 65521)
+        i += 1
+    }
+    return x
+}
+
+func buckets(indices, width) {
+    mut values := []
+    mut i := 0
+    while i < width {
+        values = push(values, 0)
+        i += 1
+    }
+    mut sum := 0
+    i = 0
+    while i < len(indices) {
+        let key := indices[i]
+        values[key] += 1
+        sum += values[key] * (key + 1)
+        i += 1
+    }
+    return sum
+}
+
+func keyed(routes, labels) {
+    mut counts := {}
+    for label in labels { counts[label] = 0 }
+    mut sum := 0
+    mut i := 0
+    while i < len(routes) {
+        let key := routes[i]
+        counts[key] += 1
+        sum += counts[key] * (i + 1)
+        i += 1
+    }
+    return sum
+}
+
+func matches(lines) {
+    mut sum := 0
+    for line in lines {
+        if contains(line, "café/") { sum += byte_length(line) }
+    }
+    return sum
+}
+
+func logs(lines) {
+    mut sum := 0
+    for line in lines {
+        let fields := split(line, " ")
+        sum += to_int(fields[2]) * byte_length(fields[1]) + to_int(fields[3])
+    }
+    return sum
+}
+
+func decode(source) {
+    let rows := parse_json(source)
+    mut sum := 0
+    for row in rows {
+        sum += row["status"] * byte_length(row["path"]) + row["size"]
+    }
+    return sum
+}
+
+func emit(name, checksum, start, end) {
+    print(name + " " + str(checksum) + " " + str(end - start))
+}
+
+let opts := args()
+let dataset := parse_json(read_file(opts[0]))
+let rounds := to_int(opts[1])
+let lines := dataset["lines"]
+let routes := dataset["routes"]
+let labels := dataset["labels"]
+let indices := dataset["indices"]
+let source := dataset["source"]
+let width := len(labels)
+let n := len(lines) * 6
+let seed := dataset["seed"]
+mut i := 0
+while i < rounds {
+    mut start := time_ns()
+    let a := calls(n, seed, width)
+    emit("nested_calls", a, start, time_ns())
+    start = time_ns()
+    let b := buckets(indices, width)
+    emit("bucket_array", b, start, time_ns())
+    start = time_ns()
+    let c := keyed(routes, labels)
+    emit("keyed_counts", c, start, time_ns())
+    start = time_ns()
+    let d := matches(lines)
+    emit("utf8_scan", d, start, time_ns())
+    start = time_ns()
+    let e := logs(lines)
+    emit("dynamic_logs", e, start, time_ns())
+    start = time_ns()
+    let f := decode(source)
+    emit("json_decode", f, start, time_ns())
+    i += 1
+}

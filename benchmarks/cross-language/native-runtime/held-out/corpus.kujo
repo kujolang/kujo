@@ -1,0 +1,34 @@
+# Produce a shared immutable corpus outside timed processes. Reuse route names
+# across differently weighted status codes and response sizes.
+export func dataset(n, width, seed) {
+    mut labels := []
+    mut i := 0
+    while i < width {
+        mut prefix := "/orders/"
+        if i % 5 == 0 { prefix = "/café/" }
+        labels = push(labels, prefix + str(i))
+        i += 1
+    }
+    let statuses := [200,201,301,403,404,500,503]
+    mut lines := []
+    mut routes := []
+    mut indices := []
+    mut rows := []
+    mut state := seed
+    i = 0
+    while i < n {
+        state = (state * 48271) % 2147483647
+        let index := state % width
+        let path := labels[index]
+        let status := statuses[state % len(statuses)]
+        let size := (state / 41) % 32768
+        mut method := "GET"
+        if state % 3 == 0 { method = "PATCH" }
+        lines = push(lines, method + " " + path + " " + str(status) + " " + str(size))
+        rows = push(rows, {"method":method,"path":path,"status":status,"size":size})
+        routes = push(routes, path)
+        indices = push(indices, index)
+        i += 1
+    }
+    return {"seed":seed,"lines":lines,"routes":routes,"labels":labels,"indices":indices,"source":to_json(rows)}
+}

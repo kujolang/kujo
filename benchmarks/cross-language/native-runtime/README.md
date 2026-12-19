@@ -130,3 +130,10 @@ zero and compare per-binary medians over the next 51 alternating pairs.
 kujo run "$suite/latency.kujo" --scheduler-no-timeout "$out/latency" \
     "$BASE_BIN" "$FINAL_BIN" "$out/latency.json"
 ```
+
+## Held-out data and general JSON decoding
+
+Run the independent [held-out campaign](held-out/README.md) for variable-size
+arrays, dictionaries, nested calls, UTF-8 scanning, dynamic logs and complete
+JSON parsing against Clang and Jansson. Its input profiles, timing regions and
+checksums differ from those of the original eight kernels.

@@ -1,0 +1,143 @@
+# Held-out series. Keep this separate from the original fixed-kernel campaign.
+from corpus import dataset
+
+func invoke(argv) {
+    let result := spawn_process(argv, {"timeout_ms":600000,"max_output_bytes":1048576})
+    assert(result.success && !result.timed_out, join(argv, " ") + "\n" + result.stderr)
+    return trim(result.stdout)
+}
+
+func median(values) {
+    let ordered := sort(values)
+    let n := len(ordered)
+    assert(n > 0, "No samples")
+    return (to_float(ordered[(n-1)/2]) + to_float(ordered[n/2])) / 2.0
+}
+
+func read_rows(text, names, expected, samples) {
+    let lines := split(text,"\n")
+    assert_equal(len(lines),len(names)*(samples+1))
+    mut durations := {}
+    mut j := 0
+    for name in names {
+        mut values := []
+        mut pass := 0
+        while pass <= samples {
+            let fields := split(trim(lines[pass*len(names)+j])," ")
+            assert_equal(len(fields),3)
+            assert_equal(fields[0],name)
+            assert_equal(fields[1],str(expected[j]))
+            let ns := to_int(fields[2])
+            assert(ns > 0 && str(ns) == fields[2],"Invalid duration")
+            values = push(values,ns)
+            pass += 1
+        }
+        durations[name] = values
+        j += 1
+    }
+    return durations
+}
+
+func summarize(runs, systems, names, rounds) {
+    mut summary := {}
+    for name in names {
+        mut times := {}
+        for system in systems {
+            mut first := []
+            mut warmed := []
+            for sample in runs {
+                if sample.system == system {
+                    let data := sample.ns[name]
+                    first = push(first,data[0])
+                    mut tail := []
+                    mut j := 1
+                    while j < len(data) {
+                        tail = push(tail,data[j])
+                        j += 1
+                    }
+                    warmed = push(warmed,median(tail))
+                }
+            }
+            assert_equal(len(warmed),rounds)
+            let ordered := sort(warmed)
+            times[system] = {"first_ns":median(first),"median_ns":median(ordered),
+                "min_ns":ordered[0],"max_ns":ordered[rounds-1],"p90_ns":ordered[(rounds*9+9)/10-1]}
+        }
+        let vm := times.base_vm.median_ns / times.final_vm.median_ns
+        let jit := times.base_jit.median_ns / times.final_jit.median_ns
+        let auto := times.base_auto.median_ns / times.final_auto.median_ns
+        let gap := times.final_jit.median_ns / times.clang.median_ns
+        summary[name] = {"timings":times,"vm_speedup":vm,"jit_speedup":jit,"auto_speedup":auto,"jit_over_clang":gap}
+        print(name + "  VM " + str(vm) + "x  JIT " + str(jit) + "x  JIT/C " + str(gap))
+    }
+    return summary
+}
+
+let args_list := args()
+assert_equal(len(args_list),7)
+let before := args_list[0]
+let after := args_list[2]
+let out := args_list[4]
+let rounds := to_int(args_list[5])
+let samples := to_int(args_list[6])
+assert(rounds >= 1 && rounds <= 20 && samples >= 1 && samples <= 20,"Expected 1..20 processes and warm samples")
+assert(!file_exists(out+"/held-out.json"),"Use a fresh output directory")
+let root := "benchmarks/cross-language/native-runtime/held-out/"
+let probe := root + "probe.kujo"
+let clang := out+"/reference"
+let flags := split(invoke(["pkg-config","--cflags","--libs","jansson"])," ")
+let build := ["clang","-std=c11","-O3","-Werror","-Wall","-Wextra",root+"probe.c",...flags,"-o",clang]
+invoke(build)
+let sources := [root+"run.kujo",root+"corpus.kujo",probe,root+"probe.c",before,after,clang]
+mut hashes := {}
+for path in sources { hashes[path] = sha256_file(path) }
+mut cpu := ""
+if invoke(["uname","-s"]) == "Darwin" { cpu = invoke(["sysctl","-n","machdep.cpu.brand_string"]) }
+else { cpu = invoke(["lscpu"]) }
+let metadata := {"cpu":cpu,"os":invoke(["uname","-srm"]),"compiler":invoke(["clang","--version"]),
+    "jansson":invoke(["pkg-config","--modversion","jansson"]),"build":build,"sha256":hashes,
+    "harness":invoke(["git","rev-parse","HEAD"]),"base":[before,args_list[1],invoke([before,"--version"])],
+    "candidate":[after,args_list[3],invoke([after,"--version"])],"profile":env("KUJO_BENCH_PROFILE")}
+let systems := ["base_vm","final_vm","base_jit","final_jit","base_auto","final_auto","clang","interpreter"]
+let commands := {
+    "base_vm":[before,"run",probe],"final_vm":[after,"run",probe],
+    "base_jit":[before,"run","--jit",probe],"final_jit":[after,"run","--jit",probe],
+    "base_auto":[before,"run","--auto-jit",probe],"final_auto":[after,"run","--auto-jit",probe],
+    "clang":[clang],"interpreter":[after,"run","--interpreter",probe]
+}
+let names := ["nested_calls","bucket_array","keyed_counts","utf8_scan","dynamic_logs","json_decode"]
+let profiles := [
+    ["compact",1024,31,97,[41901,285680,12130997,5304,20325072,20325072]],
+    ["wide",8192,257,271,[39481,18042138,745832964,40896,164738597,164738597]]
+]
+mut results := {}
+for spec in profiles {
+    let label := spec[0]
+    let file := out + "/" + label + ".json"
+    write_file(file,to_json(dataset(spec[1],spec[2],spec[3])),true)
+    let hash := sha256_file(file)
+    mut runs := []
+    mut round := 0
+    while round < rounds {
+        mut i := 0
+        while i < len(systems) {
+            mut index := (i + round/2) % len(systems)
+            if round % 2 == 1 { index = len(systems)-1-index }
+            let system := systems[index]
+            let cmd := [...commands[system],file,str(samples+1)]
+            let data := read_rows(invoke(cmd),names,spec[4],samples)
+            runs = push(runs,{"system":system,"process":round,"ns":data,"argv":cmd})
+            i += 1
+        }
+        round += 1
+        print(label+" round "+str(round)+"/"+str(rounds))
+    }
+    assert_equal(hash,sha256_file(file))
+    let summary := summarize(runs,systems,names,rounds)
+    results[label] = {"rows":spec[1],"width":spec[2],"seed":spec[3],"sha256":hash,
+        "checksums":spec[4],"runs":runs,"summary":summary}
+}
+for path in sources { assert_equal(hashes[path],sha256_file(path)) }
+let report := {"schema":"kujo-held-out/v1","metadata":metadata,"processes":rounds,
+    "warm_samples":samples,"warmups":1,"kernels":names,"results":results}
+write_file(out+"/held-out.json",to_json(report),true)
