@@ -416,3 +416,4 @@ __pycache__/
 /publishing-house-*/.runs/
 /agency-runner/.tmp/
 /webops-dashboard/ui/node_modules/
+/reports/bfs/
