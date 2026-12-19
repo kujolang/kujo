@@ -258,12 +258,15 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
     // normal dispatcher diagnose arity errors and unsupported overloads.
     let direct = match (canonical_name, arg_values.len()) {
         ("trim", 1) | ("split" | "join", 2) => strings::handle(canonical_name, arg_values),
-        ("len", 1) => strings::handle(canonical_name, arg_values)
+        ("len", 1) | ("contains", 2) => strings::handle(canonical_name, arg_values)
             .or_else(|| collections::handle(interp, canonical_name, arg_values)),
-        ("has_key" | "push" | "append", 2) | ("slice", 3) => {
+        ("to_json" | "parse_json", 1) => json::handle(canonical_name, arg_values),
+        ("byte_length", 1) | ("has_key" | "push" | "append", 2) | ("slice", 3) => {
             collections::handle(interp, canonical_name, arg_values)
         }
-        ("type", 1) => type_ops::handle(canonical_name, arg_values),
+        ("type" | "to_int" | "to_float" | "to_string", 1) => {
+            type_ops::handle(canonical_name, arg_values)
+        }
         _ => None,
     };
     if let Some(value) = direct {

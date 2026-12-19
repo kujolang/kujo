@@ -2663,61 +2663,134 @@ impl VM {
         Self::get_field_value(object, field, |name| self.globals.lock().unwrap().get(name))
     }
 
-    // Fuse only argument-only calls. Resolve on every invocation so that
-    // shadowing in a frame, closure or global scope remains observable.
-    fn try_named_native_call(&mut self) -> Result<bool, String> {
-        let [load, OpCode::Call(argc), ..] = &self.chunk.instructions[self.ip..] else {
-            return Ok(false);
-        };
-        let name = match load {
-            OpCode::LoadVar(n)
-                if !self.call_frames.last().is_some_and(|frame| {
-                    frame.captured.contains_key(n) || frame.locals.contains_key(n)
-                }) =>
-            {
-                n
-            }
-            OpCode::LoadGlobal(n) => n,
-            _ => return Ok(false),
-        };
-        if !matches!(
-            name.as_str(),
+    // These builtins inspect their arguments without calling back into the
+    // VM or borrowing a receiver. They still use the shared native dispatcher.
+    fn borrows_native_arguments(name: &str) -> bool {
+        matches!(
+            name,
             "trim"
                 | "split"
                 | "join"
                 | "len"
+                | "byte_length"
+                | "to_int"
+                | "to_float"
+                | "to_string"
+                | "str"
                 | "slice"
                 | "type"
                 | "has_key"
+                | "contains"
+                | "parse_json"
+                | "to_json"
                 | "push"
                 | "append"
-                | "__vm_for_iterable"
-        ) {
-            return Ok(false);
+        )
+    }
+
+    // Resolve on every invocation so that shadowing in a frame, closure
+    // or global scope remains observable.
+    fn borrowed_native_name<'a>(&self, load: &'a OpCode) -> Option<&'a str> {
+        let name = match load {
+            OpCode::LoadVar(n) | OpCode::LoadGlobal(n) => n,
+            _ => return None,
+        };
+        if !Self::borrows_native_arguments(name) && name != "__vm_for_iterable" {
+            return None;
         }
+        if matches!(load, OpCode::LoadVar(_))
+            && self.call_frames.last().is_some_and(|frame| {
+                frame.captured.contains_key(name) || frame.locals.contains_key(name)
+            })
         {
-            let env = self.globals.lock().unwrap();
-            if !env.module_native_is_unshadowed(name)
-                && (env.contains_binding(name) || !Interpreter::is_builtin_name(name))
-            {
-                return Ok(false);
-            }
+            return None;
         }
-        let Some(start) = self.stack.len().checked_sub(*argc) else { return Ok(false) };
+        let env = self.globals.lock().unwrap();
+        if !env.module_native_is_unshadowed(name)
+            && (env.contains_binding(name) || !Interpreter::is_builtin_name(name))
+        {
+            return None;
+        }
+        Some(name)
+    }
+
+    // A single local argument can be borrowed directly without cloning
+    // its contents onto the VM stack.
+    fn try_named_native_call(&mut self, local: Option<usize>) -> Result<bool, String> {
+        let load_ip = self.ip + usize::from(local.is_some());
+        let [load, OpCode::Call(argc), ..] = &self.chunk.instructions[load_ip..] else {
+            return Ok(false);
+        };
+        let Some(name) = self.borrowed_native_name(load) else { return Ok(false) };
+        let (start, args) = match local {
+            Some(slot) if *argc == 1 => {
+                let Some(value) = self.call_frames.last().and_then(|f| f.local_slots.get(slot))
+                else {
+                    return Ok(false);
+                };
+                (self.stack.len(), std::slice::from_ref(value))
+            }
+            Some(_) => return Ok(false),
+            None => {
+                let Some(start) = self.stack.len().checked_sub(*argc) else { return Ok(false) };
+                (start, &self.stack[start..])
+            }
+        };
         // The regular bridge handles bytecode generators specially.
-        if name == "__vm_for_iterable" && !matches!(&self.stack[start..], [Value::Array(_)]) {
+        if name == "__vm_for_iterable" && !matches!(args, [Value::Array(_)]) {
             return Ok(false);
         }
-        self.ip += 2;
+        self.ip = load_ip + 2;
         measurement::add(Metric::Calls, 1);
-        let value = self.interpreter.call_native_function_impl(name, &self.stack[start..]);
+        let value = self.interpreter.call_native_function_impl(name, args);
         self.stack.truncate(start);
+        self.push_borrowed_native_result(value)?;
+        Ok(true)
+    }
+
+    fn push_borrowed_native_result(&mut self, value: Value) -> Result<(), String> {
         match value {
             Value::Error(message) | Value::ErrorObject { message, .. } => {
                 self.throw_runtime_value(Value::Error(message))?
             }
             other => self.stack.push(other),
         }
+        Ok(())
+    }
+
+    // Literal array positions and record fields need no temporary index
+    // Value. Misses, conversions and negative indices retain normal dispatch
+    // so the failed access is reported before any following call.
+    fn try_literal_index(&mut self, constant: usize, slot: usize) -> Result<bool, String> {
+        let Some(object) = self.call_frames.last().and_then(|f| f.local_slots.get(slot)) else {
+            return Ok(false);
+        };
+        let item = match (object, self.chunk.constants.get(constant)) {
+            (Value::Array(items), Some(Constant::Int(i))) => {
+                usize::try_from(*i).ok().and_then(|index| items.get(index))
+            }
+            (Value::Dict(map), Some(Constant::String(key))) => map.get(key.as_str()),
+            (Value::FixedDict { keys, values }, Some(Constant::String(key))) => keys
+                .iter()
+                .position(|k| k.as_ref() == key.as_str())
+                .and_then(|index| values.get(index)),
+            _ => None,
+        };
+        let Some(item) = item else { return Ok(false) };
+        self.ip += 2;
+        if let [load, OpCode::Call(1), ..] = &self.chunk.instructions[self.ip..] {
+            if let Some(name) =
+                self.borrowed_native_name(load).filter(|name| *name != "__vm_for_iterable")
+            {
+                self.ip += 2;
+                measurement::add(Metric::Calls, 1);
+                let result =
+                    self.interpreter.call_native_function_impl(name, std::slice::from_ref(item));
+                self.push_borrowed_native_result(result)?;
+                return Ok(true);
+            }
+        }
+        self.stack.push(item.clone());
         Ok(true)
     }
 
@@ -2745,6 +2818,31 @@ impl VM {
             self.ip = *end;
         }
         true
+    }
+
+    /// The compiler emits this sequence for a statement such as a[i] = x.
+    /// Take a snapshot of the index before mutating the receiver, including
+    /// when the two slots alias. Leave immutable or malformed cases to the
+    /// original instruction for its exact diagnostic.
+    fn try_local_index_store(&mut self, index_slot: usize) -> Result<bool, String> {
+        let [OpCode::IndexSetInPlace(dest), OpCode::Pop, ..] =
+            &self.chunk.instructions[self.ip + 1..]
+        else {
+            return Ok(false);
+        };
+        let Some(frame) = self.call_frames.last_mut() else { return Ok(false) };
+        if frame.local_slot_binding_kinds.get(*dest) != Some(&BytecodeBindingKind::Mutable) {
+            return Ok(false);
+        }
+        let Some(index) = frame.local_slots.get(index_slot).cloned() else { return Ok(false) };
+        let Some(object) = frame.local_slots.get_mut(*dest) else { return Ok(false) };
+        let Some(value) = self.stack.pop() else { return Ok(false) };
+        self.ip += 2;
+        match Self::set_indexed_value(object, index, value) {
+            Ok(()) => self.ip += 1,
+            Err(error) => self.throw_runtime_value(Value::Error(error))?,
+        }
+        Ok(true)
     }
 
     /// Evaluate a prefix of `load local; (load operand; binary op)+` in a
@@ -3581,6 +3679,17 @@ impl VM {
                     }
                     continue;
                 }
+                OpCode::LoadConst(index)
+                    if !debug_vm && self.interpreter.task_cancellation.is_none() =>
+                {
+                    if let Some(OpCode::IndexGetInPlace(slot)) =
+                        self.chunk.instructions.get(self.ip + 1)
+                    {
+                        if self.try_literal_index(*index, *slot)? {
+                            continue;
+                        }
+                    }
+                }
                 OpCode::LoadLocal(slot) if self.interpreter.task_cancellation.is_none() => {
                     let slot = *slot;
                     // The normal IndexGetInPlace consumes its index before
@@ -3602,6 +3711,10 @@ impl VM {
                     }
                     let handled = match self.chunk.instructions.get(self.ip + 2) {
                         Some(OpCode::ForNext(_)) => self.try_array_step(),
+                        Some(OpCode::Pop) => self.try_local_index_store(slot)?,
+                        Some(OpCode::Call(1)) if !debug_vm => {
+                            self.try_named_native_call(Some(slot))?
+                        }
                         Some(
                             OpCode::Add
                             | OpCode::Sub
@@ -3622,7 +3735,7 @@ impl VM {
                 OpCode::LoadVar(_) | OpCode::LoadGlobal(_) => {
                     if !debug_vm
                         && self.interpreter.task_cancellation.is_none()
-                        && self.try_named_native_call()?
+                        && self.try_named_native_call(None)?
                     {
                         continue;
                     }
@@ -4515,18 +4628,7 @@ impl VM {
                     // Keep the normal dispatcher for capability checks and diagnostics.
                     // Callback and receiver operations must own their argument buffers.
                     if let Value::NativeFunction(name) = &function {
-                        if matches!(
-                            name.as_str(),
-                            "trim"
-                                | "split"
-                                | "join"
-                                | "len"
-                                | "slice"
-                                | "type"
-                                | "has_key"
-                                | "push"
-                                | "append"
-                        ) {
+                        if Self::borrows_native_arguments(name) {
                             let start = self
                                 .stack
                                 .len()
@@ -5501,53 +5603,33 @@ impl VM {
                 }
 
                 // Collection operations
-                OpCode::MakeArray(count) => {
-                    // Collect elements from stack
-                    // If the bottom-most element is ArrayMarker, collect until marker
-                    // Otherwise, collect exactly 'count' elements
-                    let mut elements = Vec::with_capacity(count);
-                    let mut found_marker = false;
-
-                    for _ in 0..count {
-                        let value = self.stack.pop().ok_or("Stack underflow in MakeArray")?;
-                        if matches!(value, Value::ArrayMarker) {
-                            found_marker = true;
-                            break;
+                OpCode::MakeArray(_) | OpCode::MakeArrayFromMarker => {
+                    // The stack suffix is already in source order. Move it
+                    // once, respecting the closest marker even in legacy
+                    // counted chunks and nested spreads.
+                    let count = match instruction {
+                        OpCode::MakeArray(n) => Some(n),
+                        _ => None,
+                    };
+                    let len = self.stack.len();
+                    let start = len.saturating_sub(count.unwrap_or(len));
+                    let marker =
+                        self.stack[start..].iter().rposition(|v| matches!(v, Value::ArrayMarker));
+                    let elements = if let Some(offset) = marker {
+                        let elements = self.stack.split_off(start + offset + 1);
+                        self.stack.pop();
+                        elements
+                    } else if count.is_some_and(|n| n <= len) {
+                        self.stack.split_off(start)
+                    } else {
+                        self.stack.clear();
+                        return Err(if count.is_some() {
+                            "Stack underflow in MakeArray"
+                        } else {
+                            "Missing array marker in MakeArrayFromMarker"
                         }
-                        elements.push(value);
-                    }
-
-                    // If we found a marker, that's it
-                    // Otherwise we need to check if there are more elements (from spreads)
-                    if found_marker {
-                        // Collect any remaining elements until we reach the marker
-                        // Actually, we already hit the marker, so we're done
-                    }
-
-                    elements.reverse();
-                    if !self.push_checked_value(
-                        Value::Array(Arc::new(elements)),
-                        "building array literal",
-                    )? {
-                        continue;
-                    }
-                }
-
-                OpCode::MakeArrayFromMarker => {
-                    let mut elements = Vec::new();
-
-                    loop {
-                        let value = self
-                            .stack
-                            .pop()
-                            .ok_or("Missing array marker in MakeArrayFromMarker")?;
-                        if matches!(value, Value::ArrayMarker) {
-                            break;
-                        }
-                        elements.push(value);
-                    }
-
-                    elements.reverse();
+                        .into());
+                    };
                     if !self.push_checked_value(
                         Value::Array(Arc::new(elements)),
                         "building array literal",
@@ -5822,8 +5904,13 @@ impl VM {
                         }
                     }
 
-                    // Push a null value to keep stack balanced (will be popped by following Pop instruction)
-                    self.stack.push(Value::Null);
+                    if self.interpreter.task_cancellation.is_none()
+                        && matches!(self.chunk.instructions.get(self.ip), Some(OpCode::Pop))
+                    {
+                        self.ip += 1;
+                    } else {
+                        self.stack.push(Value::Null);
+                    }
                 }
 
                 OpCode::FieldGetLocal(_, _) => unreachable!("handled before opcode cloning"),
@@ -6617,12 +6704,25 @@ impl VM {
                 // Native function calls
                 OpCode::CallNative(name, arg_count) => {
                     measurement::add(Metric::NativeCalls, 1);
-                    // Collect arguments from stack
-                    let mut args = Vec::new();
-                    for _ in 0..arg_count {
-                        args.push(self.stack.pop().ok_or("Stack underflow in CallNative")?);
+                    let start = self
+                        .stack
+                        .len()
+                        .checked_sub(arg_count)
+                        .ok_or("Stack underflow in CallNative")?;
+                    if Self::borrows_native_arguments(&name) {
+                        self.ensure_interpreter_environment();
+                        let result =
+                            self.interpreter.call_native_function_impl(&name, &self.stack[start..]);
+                        self.stack.truncate(start);
+                        match result {
+                            Value::Error(_) | Value::ErrorObject { .. } => {
+                                self.throw_runtime_value(result)?
+                            }
+                            value => self.stack.push(value),
+                        }
+                        continue;
                     }
-                    args.reverse();
+                    let args = self.stack.split_off(start);
 
                     let result: Result<Value, Value> = match name.as_str() {
                         "__vm_import_all" => self.vm_import_all(&args).map_err(Value::Error),
@@ -11212,6 +11312,108 @@ mod tests {
         assert!(error.contains("Maximum VM call stack depth"));
         assert!(matches!(vm.stack.as_slice(), [Value::Int(7)]));
         assert!(vm.call_frames.is_empty());
+    }
+
+    #[test]
+    fn literal_index_calls_preserve_utf8_and_conversion_failure_order() {
+        let source = r#"
+            func read_record(fields, row) {
+                mut errors := 0
+                try { to_int(fields[8]) } except e { errors += 1 }
+                try { to_int(fields[1]) } except e { errors += 1 }
+                try { byte_length(row["other"]) } except e { errors += 1 }
+                try { byte_length(row["count"]) } except e { errors += 1 }
+                return [to_int(fields[0]), byte_length(fields[1]), len(fields[1]),
+                    to_float(row["id"]), row["count"], fields[-1], errors]
+            }
+            func override_reader(row) {
+                func to_int(value) { return 99 }
+                func byte_length(value) { return 41 }
+                return to_int(row["id"]) + byte_length(row["id"])
+            }
+            let vals := ["  -42 ", "café", "end"]
+            let obj := {"id":"1.5", "count":8}
+            return to_json([read_record(vals, obj), override_reader(obj)])
+        "#;
+        let result = run_vm_code_with_natives(
+            source,
+            &["to_int", "to_float", "byte_length", "len", "to_json"],
+        )
+        .unwrap();
+        assert!(
+            matches!(result, Value::Str(text) if text.as_str() == r#"[[-42,5,4,1.5,8,"end",4],140]"#)
+        );
+        let error = run_vm_code_with_natives(
+            "func missing(a) { return to_int(a[2]) } return missing([])",
+            &["to_int"],
+        )
+        .unwrap_err();
+        assert!(error.contains("Index out of bounds: 2"), "{error}");
+    }
+
+    #[test]
+    fn borrowed_builtin_windows_preserve_types_shadowing_and_errors() {
+        let code = r#"
+            func inspect(data, delim) {
+                let pieces := split(data, delim)
+                let encoded := to_json(pieces)
+                let decoded := parse_json(encoded)
+                let f := contains
+                return [len(data), contains(data, delim), contains(decoded,"β"), f(decoded,"x"), len(decoded)]
+            }
+            func custom() {
+                func len(x) { return 41 }
+                func contains(x,y) { return 7 }
+                func to_json(x) { return 6 }
+                let s := "ok"
+                return len(s)+contains(s,"o")+to_json(s)
+            }
+            func update(i,key) {
+                mut arr := [1,2]
+                mut mapping := {"k":10}
+                let old := arr
+                arr[i] = 9
+                mapping[key] = arr[i]
+                mut caught := 0
+                let fixed := [1]
+                try { arr[5] = 0 } except err { caught += 1 }
+                try { fixed[i] = 8 } except err { caught += 1 }
+                try { contains(arr) } except err { caught += 1 }
+                try { parse_json(key) } except err { caught += 1 }
+                return [arr[i], old[i], mapping[key], caught]
+            }
+            return to_json([inspect("a β"," "), custom(), update(-1,"k"), [1,...[2,3],...[4], []]])
+        "#;
+        let result =
+            run_vm_code_with_natives(code, &["len", "split", "contains", "to_json", "parse_json"])
+                .unwrap();
+        assert!(
+            matches!(result, Value::Str(text) if text.as_str() == "[[3,1,true,false,2],54,[9,2,9,4],[1,2,3,4,[]]]")
+        );
+    }
+
+    #[test]
+    fn counted_array_and_direct_native_windows_keep_outer_operands() {
+        let mut chunk = BytecodeChunk::new();
+        chunk.constants = vec![Constant::Int(41), Constant::Int(5)];
+        chunk.instructions = vec![
+            OpCode::LoadConst(0),
+            OpCode::PushArrayMarker,
+            OpCode::LoadConst(1),
+            OpCode::MakeArray(3),
+            OpCode::CallNative("len".into(), 1),
+            OpCode::Add,
+            OpCode::Return,
+        ];
+        assert!(matches!(VM::new().execute(chunk), Ok(Value::Int(42))));
+        for (op, diagnostic) in [
+            (OpCode::MakeArray(1), "Stack underflow in MakeArray"),
+            (OpCode::MakeArrayFromMarker, "Missing array marker in MakeArrayFromMarker"),
+        ] {
+            let mut chunk = BytecodeChunk::new();
+            chunk.emit(op);
+            assert_eq!(VM::new().execute(chunk).unwrap_err(), diagnostic);
+        }
     }
 
     #[test]
