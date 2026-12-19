@@ -4923,6 +4923,7 @@ impl VM {
                                                 native_call_depth: 0,
                                                 #[cfg(feature = "runtime-jit")]
                                                 scalar_budget: 0,
+                                                #[cfg(feature = "runtime-jit")]
                                                 scalar_second: 0,
                                                 #[cfg(feature = "runtime-jit")]
                                                 native_stack_bases: Default::default(),
@@ -5082,6 +5083,7 @@ impl VM {
                                                     native_call_depth: 0,
                                                     #[cfg(feature = "runtime-jit")]
                                                     scalar_budget: 0,
+                                                    #[cfg(feature = "runtime-jit")]
                                                     scalar_second: 0,
                                                     #[cfg(feature = "runtime-jit")]
                                                     native_stack_bases: Default::default(),
@@ -5273,6 +5275,7 @@ impl VM {
                                         native_call_depth: 0,
                                         #[cfg(feature = "runtime-jit")]
                                         scalar_budget: 0,
+                                        #[cfg(feature = "runtime-jit")]
                                         scalar_second: 0,
                                         #[cfg(feature = "runtime-jit")]
                                         native_stack_bases: Default::default(),
@@ -9592,6 +9595,7 @@ impl VM {
                                         native_call_depth: 0,
                                         #[cfg(feature = "runtime-jit")]
                                         scalar_budget: 0,
+                                        #[cfg(feature = "runtime-jit")]
                                         scalar_second: 0,
                                         #[cfg(feature = "runtime-jit")]
                                         native_stack_bases: Default::default(),
@@ -9784,6 +9788,7 @@ impl VM {
                             native_call_depth: 0,
                             #[cfg(feature = "runtime-jit")]
                             scalar_budget: 0,
+                            #[cfg(feature = "runtime-jit")]
                             scalar_second: 0,
                             #[cfg(feature = "runtime-jit")]
                             native_stack_bases: Default::default(),
