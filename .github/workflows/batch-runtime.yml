@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        task: [test, build]
+        task: [test, build, data]
     env:
       CARGO_PROFILE_TEST_DEBUG: "0"
       CARGO_INCREMENTAL: "0"
@@ -45,5 +45,32 @@ jobs:
         with:
           name: linux-runtime-candidate
           path: target/release/kujo
+          retention-days: 3
+          if-no-files-found: error
+
+      - name: Verify the lean data runner separately
+        if: matrix.task == 'data'
+        run: |
+          scripts/build_data.sh
+          file=target/release/kujo-data
+          readelf -hW "$file" | grep 'Type:.*DYN'
+          readelf -lW "$file" | grep GNU_RELRO
+          readelf -lW "$file" | awk '/LOAD|GNU_STACK/ && /W.*E/ {exit 1}'
+          "$file" --version
+          for program in startup integer_mix prime_count; do
+            suite=benchmarks/cross-language/kujo-go-runtime
+            "$file" run "$suite/$program.kujo" > "$RUNNER_TEMP/actual"
+            diff -u "$suite/expected/$program.txt" "$RUNNER_TEMP/actual"
+          done
+          echo 'print(to_json(args()))' > "$RUNNER_TEMP/args.kujo"
+          "$file" run "$RUNNER_TEMP/args.kujo" -- 'a b' '' --quiet | grep -Fx '["a b","","--quiet"]'
+          if "$file" run "$RUNNER_TEMP/args.kujo" --untrusted; then exit 1; fi
+          mkdir -p "$RUNNER_TEMP/data"
+          cp "$file" "$RUNNER_TEMP/data/kujo"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: matrix.task == 'data'
+        with:
+          name: linux-data-candidate
+          path: ${{ runner.temp }}/data/kujo
           retention-days: 3
           if-no-files-found: error
