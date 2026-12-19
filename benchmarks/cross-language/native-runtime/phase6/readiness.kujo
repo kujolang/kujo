@@ -38,7 +38,9 @@ func launches(doc) {
             ratios = push(ratios,ratio)
             i+=1
         }
-        metrics[name] = {"baseline_ns":before,"candidate_ns":after,"paired_ratio":median(ratios),"slower_over_five_percent":slower}
+        let ordered := sort(ratios)
+        metrics[name] = {"baseline_ns":before,"candidate_ns":after,"paired_ratio":median(ratios),
+            "interval":[ordered[13],ordered[26]],"slower_over_five_percent":slower}
     }
     return metrics
 }
@@ -66,7 +68,13 @@ func records(doc) {
             }
             i+=1
         }
-        series[name]={"base_ns":median(warm[0]),"candidate_ns":median(warm[1]),"first_ns":[median(cold[0]),median(cold[1])]}
+        mut ratios := []
+        for index in range(0,11) {
+            ratios=push(ratios,warm[0][index]/warm[1][index])
+        }
+        let ordered := sort(ratios)
+        series[name]={"base_ns":median(warm[0]),"candidate_ns":median(warm[1]),
+            "first_ns":[median(cold[0]),median(cold[1])],"interval":[ordered[1],ordered[9]]}
     }
     return series
 }

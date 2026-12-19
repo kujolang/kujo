@@ -69,3 +69,24 @@ KUJO_REPLAY_BENCH_VM=1 "$out/replay" "$control" "$candidate" >"$out/replay.json"
 
 The last command needs pkg-config and Jansson. The phase5 option selects
 both unflagged builds, explicit VM, automatic and JIT modes, and Clang.
+
+To repeat the analysis from checked-in samples, copy the production tree
+to an empty temporary directory. The verifier writes one recomputed file
+per host and rejects stale output. Render the report even when the strict
+memory decision is false.
+
+```sh
+p=benchmarks/cross-language/native-runtime
+out=$(mktemp -d)
+root="$out/production"
+cp -R docs/audits/native-runtime-phase-6/production "$root"
+revision=$(git rev-parse 304b8c91)
+"$control" run --vm --scheduler-no-timeout "$p/phase6/verify.kujo" "$control" "$root" "$revision" >"$out/readiness.json"
+"$control" run --vm --scheduler-no-timeout "$p/phase6/report.kujo" "$root" "$out/readiness.json" >"$out/platforms.md"
+```
+
+The paired intervals use sorted round ratios with one-based ranks 14 and
+27 of 40 for launches and 2 and 10 of 11 for record workloads. These
+are distribution-free median intervals with nominal coverage of about
+96% and 98.8% under independent continuous observations. Scheduling,
+ties and correlated load can affect coverage on shared hosts.
