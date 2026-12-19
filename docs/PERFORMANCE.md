@@ -228,3 +228,7 @@ Last updated: 2026-06-20 for v1.0 benchmark publication posture.
 
 The [paired runtime lab](../benchmarks/cross-language/native-runtime/README.md) separates process latency, first use, warm execution and output checks. Report per-workload timings and disclose missing tiers.
 See the [engineering record](audits/native-runtime-performance-2026-12-18.md).
+
+The [Phase II study](audits/native-runtime-phase-2.md) separates fixed local
+aggregates from runtime-supplied records and JSON decoding. Check which
+operations materialize output before comparing rates.

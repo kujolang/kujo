@@ -271,3 +271,7 @@ not stable runtime APIs; remote trust and broader context/graph work remain defe
 
 VM local fusion uses existing bytecode. Cranelift consumes bounded integer data-flow facts and guards a second entry for eligible loops. Closed integer recursion uses a private worker and the shared logical depth limit.
 See the [engineering record](audits/native-runtime-performance-2026-12-18.md).
+
+[Phase II](audits/native-runtime-phase-2.md) adds private integer call and
+collection variants. The VM can also evaluate proven array reductions using
+borrowed rows before selecting a JIT tier. Both paths retain generic retry.

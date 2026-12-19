@@ -227,3 +227,8 @@ return, body errors and generator suspension follow ordinary loop semantics.
 
 Experimental `run --auto-jit` starts in the VM. It shares the explicit JIT fallback rules and does not select the interpreter. The feature probes compare checked output across runtime choices.
 See the [engineering record](audits/native-runtime-performance-2026-12-18.md).
+
+`native_collections` checks borrowed reductions, integer arguments, UTF-8,
+shape changes, bounds and late conversion errors. `jit_inline_leaf` covers
+nested calls, rebinding and generic diagnostic retry. See the
+[Phase II study](audits/native-runtime-phase-2.md).

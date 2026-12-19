@@ -124,3 +124,8 @@ For trusted developer runs, `DEBUG_JIT_IR=asm` adds the Cranelift machine
 instruction listing and emitted size to the IR on stderr for whole functions,
 recursive workers and scripts. Avoid timing with diagnostics enabled. Listings
 can reveal literal values and are outside the machine-readable JSON contract.
+
+Measurement mode retains ordinary frames for speculative integer calls,
+local aggregate workers and borrowed reductions. Use a separate unmeasured
+run for timing and a diagnostic run with `DEBUG_JIT=1` for selection evidence.
+See the [Phase II record](audits/native-runtime-phase-2.md).

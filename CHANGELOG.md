@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Optimize VM argument and collection access, guarded integer calls and local
+  aggregate loops. Add dynamic data comparisons and parity checks.
 - Add experimental `kujo run --auto-jit` and a checked cross-language runtime lab.
   Reduce VM argument allocations, fuse local arithmetic, index large literal pools
   and specialize eligible integer loops and recursion. Default execution stays on the VM.
