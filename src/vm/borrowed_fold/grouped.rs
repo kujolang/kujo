@@ -138,6 +138,21 @@ pub(super) fn run(vm: &VM, c: &BytecodeChunk, rows: &[Value], initial: &Value) -
     if slots.len() != size || *slots.last()? >= c.local_count {
         return None;
     }
+    if let (Some(write), Some(read)) =
+        (numeric::Plan::lower(&update), numeric::Plan::lower(&reduce))
+    {
+        for (index, key) in rows.iter().enumerate() {
+            let cell = table.cell(key)?;
+            let mut row = numeric::Row { key, index: index as i64, acc, cell: *cell };
+            row.cell = write.run(&row)?;
+            *cell = row.cell;
+            acc = read.run(&row)?;
+        }
+        if std::env::var_os("DEBUG_JIT").is_some() {
+            eprintln!("VM: typed grouped reduction for {:?}", c.name);
+        }
+        return Some(acc);
+    }
     for (index, key) in rows.iter().enumerate() {
         let cell = table.cell(key)?;
         *cell = eval(&update, key, &[], acc, index as i64, *cell)?;

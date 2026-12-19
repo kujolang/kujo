@@ -2,6 +2,9 @@
 //! and optional predicate are the only loop-carried state. No host effects,
 //! callbacks, writes to input values or escaping borrows are possible.
 mod grouped;
+mod json;
+mod numeric;
+mod text;
 use super::*;
 use OpCode::*;
 
@@ -140,7 +143,23 @@ fn eval(
     index: i64,
     cell: i64,
 ) -> Option<i64> {
+    eval_with(terms, Some(row), parts, acc, index, cell, |key| {
+        let Value::Dict(map) = row else { return None };
+        Atom::read(map.get(key)?)
+    })
+}
+
+fn eval_with<'a>(
+    terms: &[Term<'a>],
+    row: Option<&'a Value>,
+    parts: &[&'a str],
+    acc: i64,
+    index: i64,
+    cell: i64,
+    field: impl Fn(&str) -> Option<Atom<'a>>,
+) -> Option<i64> {
     use Atom::*;
+
     use Term::*;
     let mut stack = [Num(0); 16];
     let mut top = 0;
@@ -149,13 +168,10 @@ fn eval(
             Acc => Num(acc),
             Index => Num(index),
             Cell => Num(cell),
-            Row => Atom::read(row)?,
+            Row => Atom::read(row?)?,
             Number(n) => Num(n),
             Text(s) => Str(s),
-            Field(key) => {
-                let Value::Dict(map) = row else { return None };
-                Atom::read(map.get(key)?)?
-            }
+            Field(key) => field(key)?,
             Part(k) => Str(parts.get(k)?),
             Len | Bytes | Int => {
                 top -= 1;
@@ -285,29 +301,65 @@ pub(super) fn run(vm: &VM, chunk: &BytecodeChunk, args: &[Value]) -> Option<i64>
     let decoded;
     let data = if source != 0 {
         let Value::Str(json) = input else { return None };
+        if delimiter.is_none() {
+            if let Some(result) = json::run(json, acc, predicate.as_deref(), &terms) {
+                if std::env::var_os("DEBUG_JIT").is_some() {
+                    eprintln!("VM: streaming borrowed reduction for {:?}", chunk.name);
+                }
+                return Some(result);
+            }
+        }
         decoded = crate::builtins::parse_json(json).ok()?;
+
         &decoded
     } else {
         input
     };
     let Value::Array(rows) = data else { return None };
+    // Split only as far as the greatest statically referenced field. Using
+    // char for one-byte separators avoids building a substring searcher.
+    let needed = terms
+        .iter()
+        .chain(predicate.iter().flatten())
+        .filter_map(|t| if let Term::Part(k) = t { Some(k + 1) } else { None })
+        .max()
+        .unwrap_or(0);
+    let projection = delimiter.and_then(|_| text::Plan::lower(&terms));
+    let needle = match predicate.as_deref() {
+        Some([Term::Row, Term::Text(s), Term::Contains]) => Some(*s),
+        _ => None,
+    };
     let mut buf = [""; 16];
+
     for row in rows.iter() {
         let mut count = 0;
         if let Some(delimiter) = delimiter {
             let Value::Str(line) = row else { return None };
-            for (dst, part) in buf.iter_mut().zip(line.split(delimiter)) {
-                *dst = part;
+            let mut save = |part| {
+                buf[count] = part;
                 count += 1;
+            };
+            if let [byte] = delimiter.as_bytes() {
+                line.split(char::from(*byte)).take(needed).for_each(&mut save);
+            } else {
+                line.split(delimiter).take(needed).for_each(&mut save);
             }
         }
         let parts = &buf[..count];
-        if let Some(condition) = &predicate {
+        if let Some(pattern) = needle {
+            let Value::Str(s) = row else { return None };
+            if !s.contains(pattern) {
+                continue;
+            }
+        } else if let Some(condition) = &predicate {
             if eval(condition, row, parts, acc, 0, 0)? == 0 {
                 continue;
             }
         }
-        acc = eval(&terms, row, parts, acc, 0, 0)?;
+        acc = match &projection {
+            Some(plan) => plan.run(parts, acc)?,
+            None => eval(&terms, row, parts, acc, 0, 0)?,
+        };
     }
     if std::env::var_os("DEBUG_JIT").is_some() {
         eprintln!("VM: borrowed reduction for {:?}", chunk.name);

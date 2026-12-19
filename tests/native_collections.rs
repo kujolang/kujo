@@ -161,6 +161,7 @@ fn private_tables_keep_duplicate_keys_order_and_nontrivial_updates() {
     "#;
     let (expected, _) = run(source, "--interpreter");
     let (out, log) = run(source, "");
+    assert!(log.contains("typed grouped reduction for Some(\"bins\")"), "{log}");
     assert_eq!(out, expected);
     for name in ["group", "bins"] {
         assert!(log.contains(&format!("grouped reduction for Some(\"{name}\")")), "{log}");
@@ -284,4 +285,37 @@ fn early_leaf_return_preserves_fallthrough_and_noninteger_dispatch() {
     assert_eq!(expected, run(src, "").0);
     assert!(expected.contains("slow\n9\n"));
     assert!(expected.contains("caught\n42\n"));
+}
+
+#[test]
+fn streaming_json_and_split_projections_preserve_fallback() {
+    let source = r#"
+    func score(text) {
+        let rows := parse_json(text)
+        mut total := 5
+        for row in rows { total += row["n"] * len(row["s"]) }
+        return total
+    }
+    func project(lines) {
+        mut total := 0
+        for line in lines {
+            let p := split(line, "→")
+            total += len(p[0]) + to_int(p[2])
+        }
+        return total
+    }
+    print(score("[{\"n\":4,\"n\":-3,\"s\":\"β😀\"}]"))
+    print(score("[{\"n\":3,\"s\":\"a\\nb\",\"nested\":[{}]}]"))
+    try { print(score("[{\"n\":1,\"s\":\"a\"}]x")) } except e { print("bad tail") }
+    try { print(score("[{\"n\":1,\"s\":\"a\"},{}]")) } except e { print("missing") }
+    print(project(["β→→3→ignored→x","→a→-1"]))
+    try { print(project(["a→b→2","c→d"])) } except e { print("short") }
+    "#;
+    let expected = run(source, "--interpreter").0;
+    let (out, log) = run(source, "--vm");
+    assert_eq!(out, expected);
+    assert!(log.contains("streaming borrowed reduction"), "{log}");
+    for mode in ["", "--jit", "--auto-jit"] {
+        assert_eq!(run(source, mode).0, expected);
+    }
 }
