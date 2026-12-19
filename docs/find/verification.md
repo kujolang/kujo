@@ -3234,3 +3234,13 @@ tail copy for that path. Keep the outer buffer for structured output.
 Check short writes and errors on the final partial chunk, all matrices,
 and the producer write count including small parallel tails. The latter
 can increase when the final writes no longer coalesce.
+
+### Bounded parallel steals v1
+
+Single buffering won 175 warm but only 108 cold comparisons on
+50487222068. It was directly faster than control in 101 cold cases.
+Keep it for this trial. Crossbeam can transfer 32 of 64 pending
+directories while holding the idle lock. Limit batched Linux streaming
+transfers to one worker share of a full queue, at least two. Preserve
+local LIFO processing, the default generic walker and shutdown protocol.
+Verify skewed tree membership and repeat the unchanged release matrix.
