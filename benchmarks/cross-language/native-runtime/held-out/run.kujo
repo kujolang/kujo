@@ -85,9 +85,9 @@ func summarize(runs, systems, names, rounds) {
 
 let args_list := args()
 # Optional trailing phase3 requires a candidate with an explicit --vm switch.
-let phase4 := len(args_list) == 8 && args_list[7] == "phase4"
+let phase4 := len(args_list) == 8 && (args_list[7] == "phase4" || args_list[7] == "phase5")
 let phase3 := phase4 || len(args_list) == 8 && args_list[7] == "phase3"
-assert(len(args_list) == 7 || phase3,"Expected seven arguments and optional phase3 or phase4")
+assert(len(args_list) == 7 || phase3,"Expected seven arguments and optional phase3, phase4 or phase5")
 let before := args_list[0]
 let after := args_list[2]
 let out := args_list[4]

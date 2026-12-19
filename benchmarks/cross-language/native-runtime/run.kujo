@@ -41,9 +41,10 @@ func runtime_argv(path, mode, script) {
 }
 
 let options := args()
-assert(len(options) == 8 || len(options) == 9, "Expected BASE BASE_REV FINAL FINAL_REV OUT quick|full PROCESSES WARM_SAMPLES [auto|phase3|phase4]")
+assert(len(options) == 8 || len(options) == 9, "Expected BASE BASE_REV FINAL FINAL_REV OUT quick|full PROCESSES WARM_SAMPLES [auto|phase3|phase4|phase5]")
 let auto := len(options) == 9
-let phase4 := auto && options[8] == "phase4"
+let phase5 := auto && options[8] == "phase5"
+let phase4 := phase5 || auto && options[8] == "phase4"
 let phase3 := phase4 || auto && options[8] == "phase3"
 if auto && !phase3 { assert_equal(options[8],"auto") }
 let out := options[4]
@@ -111,7 +112,8 @@ for command in builds {
     let target := command[index_of(command,"-o")+1]
     compilation = push(compilation, {"argv":command, "wall_ns":build.wall_ns, "sha256":sha256_file(target)})
 }
-let config := {"profile":profile,"processes":rounds,"samples":samples,"warmups":1,"input":input,"names":names,"expected":expected,"systems":systems}
+mut config := {"profile":profile,"processes":rounds,"samples":samples,"warmups":1,"input":input,"names":names,"expected":expected,"systems":systems}
+if phase5 { config["baseline_phase"] = 4 }
 let flags := {"lto":env("CARGO_PROFILE_RELEASE_LTO"),"codegen_units":env("CARGO_PROFILE_RELEASE_CODEGEN_UNITS"),"strip":env("CARGO_PROFILE_RELEASE_STRIP"),"profile_note":env("KUJO_BENCH_PROFILE")}
 let metadata := {"build_environment":flags,"host":host, "base":base, "final":final_binary, "sources":sources, "harness_revision":output(["git","rev-parse","HEAD"]), "builds":compilation}
 mut runs := []

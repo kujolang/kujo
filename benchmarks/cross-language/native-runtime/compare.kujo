@@ -139,7 +139,11 @@ func summarize(doc) {
         }
         if has_key(samples,"final_default") {
             if has_key(samples,"base_default") {
-                kernels[name]["default_vs_phase3"] = compare(samples.base_default,samples.final_default)
+                if has_key(cfg,"baseline_phase") && cfg.baseline_phase == 4 {
+                    kernels[name]["default_vs_phase4"] = compare(samples.base_default,samples.final_default)
+                } else {
+                    kernels[name]["default_vs_phase3"] = compare(samples.base_default,samples.final_default)
+                }
             } else {
                 kernels[name]["default_vs_phase2"] = compare(samples.base_vm,samples.final_default)
             }

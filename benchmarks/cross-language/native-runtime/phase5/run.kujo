@@ -1,0 +1,158 @@
+from corpus import scenarios, systems, process_count, fixture
+
+func invoke(argv) {
+    let result := spawn_process(argv, {"timeout_ms":600000, "max_output_bytes":1048576})
+    assert(result.success && !result.timed_out, join(argv," ") + "\n" + result.stderr)
+    return trim(result.stdout)
+}
+
+func hashes(paths) {
+    mut table := {}
+    for key in keys(paths) { table[key] = sha256_file(paths[key]) }
+    return table
+}
+
+func measure(helper, command, allow_missing) {
+    let raw := split(invoke([helper,"--time",...command]),"\n")
+    let metrics := split(trim(raw[0])," ")
+    assert_equal(len(metrics),2)
+    let wall := to_int(metrics[0])
+    mut peak := to_int(metrics[1])
+    assert(wall > 0 && (peak > 0 || (allow_missing && metrics[1]=="0")),"Unavailable process statistics")
+    if peak == 0 { peak = null }
+    return {"wall_ns":wall,"peak_bytes":peak,"raw":raw}
+}
+
+func checked(result, spec) {
+    let rows := result.raw
+    assert_equal(len(rows),spec[4]+1)
+    mut samples := []
+    mut i := 0
+    while i < spec[4] {
+        let parts := split(trim(rows[i+1])," ")
+        assert_equal(len(parts),3)
+        assert_equal(parts[0],str(i))
+        assert_equal(parts[1],str(spec[5]))
+        let ns := to_int(parts[2])
+        assert(ns > 0 && str(ns) == parts[2],"Invalid duration")
+        samples = push(samples,ns)
+        i += 1
+    }
+    return samples
+}
+
+func cranelift_version() {
+    mut found := false
+    for line in split(read_file("Cargo.lock"),"\n") {
+        if found { return split(line,"\"")[1] }
+        found = trim(line) == "name = \"cranelift-codegen\""
+    }
+    throw("Missing Cranelift version")
+}
+
+let opts := args()
+assert_equal(len(opts),9)
+let helper := opts[0]
+let profile := opts[1]
+let base := opts[2]
+let candidate := opts[4]
+let out := opts[6]
+let os := opts[7]
+let arch := opts[8]
+let build_profile := env("KUJO_BENCH_PROFILE")
+assert(build_profile != null && len(build_profile)>0,"Set KUJO_BENCH_PROFILE to the actual build settings")
+for key in ["KUJO_BENCH_BASE_PROFILE","KUJO_BENCH_CANDIDATE_PROFILE"] {
+    let declared := env(key)
+    if declared != null && declared != "" { assert_equal(declared,build_profile) }
+}
+let rounds := process_count(profile)
+let modes := systems(profile)
+let cases := scenarios(profile)
+let dir := "benchmarks/cross-language/native-runtime/phase5/"
+let script := dir+"probe.kujo"
+let exe := out+"/reference.exe"
+let raw := out+"/samples.json"
+let report := out+"/results.json"
+assert(!file_exists(raw) && !file_exists(report) && !file_exists(exe),"Use a fresh directory")
+let build := ["clang","-O3","-std=c11","-Wall","-Wextra","-Werror",dir+"probe.c","-o",exe]
+let start := time_ns()
+invoke(build)
+let compilation := time_ns() - start
+
+mut paths := {"base":base,"candidate":candidate,"clang":exe,"timer":helper,"lock":"Cargo.lock","startup":dir+"../startup.kujo"}
+for file in ["probe.c","probe.kujo","run.rs","memory.rs","run.kujo","compare.kujo","corpus.kujo"] { paths[file] = dir+file }
+for spec in cases {
+    if spec[1] == "scatter" || spec[1] == "invoice" {
+        let file := out+"/"+spec[0]+".json"
+        write_file(file,fixture(spec),true)
+        paths[spec[0]] = file
+    }
+}
+let provenance := hashes(paths)
+for binary in [base,candidate] {
+    assert_equal(invoke([helper,"--verify-auto",binary,script]),"automatic")
+}
+let config := {"profile":profile,"processes":rounds,"modes":modes,"scenarios":cases,
+    "os":os,"arch":arch,"timer":"process peak bytes, monotonic kernel ns","warmups":0,
+    "build":build_profile,"mode_verified":true,"profiles_equal":true}
+let metadata := {"conditions":env("KUJO_BENCH_CONDITIONS"),"base_revision":opts[3],"candidate_revision":opts[5],
+    "base_version":invoke([base,"--version"]),"candidate_version":invoke([candidate,"--version"]),
+    "base_bytes":file_size(base),"candidate_bytes":file_size(candidate),
+    "harness":invoke(["git","rev-parse","HEAD"]),"dirty":len(invoke(["git","status","--porcelain"]))>0,
+    "sha256":provenance,"host":invoke([helper,"--host"]),"clang":split(invoke(["clang","--version"]),"\n")[0],
+    "cranelift":cranelift_version(),"rustc":invoke(["rustc","-Vv"]),"compile_flags":["-O3","-std=c11","-Wall","-Wextra","-Werror"],
+    "compile_reference_wall_ns":compilation}
+
+mut samples := {}
+for spec in cases {
+    let params := [spec[1],str(spec[2]),str(spec[3]),str(spec[4])]
+    mut fixture_path := "none"
+    if has_key(paths,spec[0]) { fixture_path = paths[spec[0]] }
+    mut runs := []
+    mut round := 0
+    while round < rounds {
+        mut i := 0
+        while i < len(modes) {
+            mut index := (i + round/2) % len(modes)
+            if round%2 == 1 { index = len(modes)-1-index }
+            let mode := modes[index]
+            mut bin := candidate
+            if starts_with(mode,"base_") { bin = base }
+            mut argv := [bin,"run","--scheduler-no-timeout"]
+            if ends_with(mode,"_vm") { argv = push(argv,"--vm") }
+            if ends_with(mode,"_jit") { argv = push(argv,"--jit") }
+            if mode == "interpreter" { argv = push(argv,"--interpreter") }
+            argv = [...argv,script,...params,fixture_path]
+            if mode == "clang" { argv = [exe,...params] }
+            let result := measure(helper,argv,os=="linux" && mode=="clang")
+            let times := checked(result,spec)
+            runs = push(runs,{"round":round,"mode":mode,"ns":times,"verified_checksum":spec[5],
+                "wall_ns":result.wall_ns,"peak_bytes":result.peak_bytes})
+            i += 1
+        }
+        round += 1
+    }
+    samples[spec[0]] = runs
+    print("Checked "+spec[0])
+}
+
+mut latency := []
+mut r := 0
+while r < rounds {
+    for slot in [r%2,1-r%2] {
+        let bin := [base,candidate][slot]
+        let startup := measure(helper,[bin,"run",paths.startup],false)
+        assert_equal(len(startup.raw),2)
+        assert_equal(trim(startup.raw[1]),"ready")
+        let check := measure(helper,[bin,"check","--quiet",script],false)
+        assert_equal(len(check.raw),1)
+        latency = push(latency,{"round":r,"slot":slot,"startup_ns":startup.wall_ns,"check_ns":check.wall_ns,
+            "startup_bytes":startup.peak_bytes,"check_bytes":check.peak_bytes})
+    }
+    r += 1
+}
+assert_equal(hashes(paths),provenance)
+write_file(raw,to_json({"schema":"kujo-phase5/v1","config":config,"metadata":metadata,
+    "samples":samples,"latency":latency}),true)
+print(invoke([base,"run","--vm","--scheduler-no-timeout",dir+"compare.kujo",raw,report]))
+assert(file_exists(report),"Failed to write summary")

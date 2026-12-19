@@ -1,0 +1,91 @@
+# Diagnostic only. Keep every guest declaration constant across modes.
+let opts := args()
+assert_equal(len(opts),5)
+let helper := opts[0]
+let base := opts[1]
+let candidate := opts[2]
+let out := opts[3]
+let rounds := to_int(opts[4])
+assert(rounds>=1 && rounds<=20,"1..20 rounds")
+let source := out+"/growth-cases.kujo"
+let report := out+"/growth.json"
+assert(!file_exists(source) && !file_exists(report),"Provide fresh growth paths")
+let stages := [0,1,2,10,64,100,128,160,1160]
+mut declarations := []
+mut calls := ["mut total := 0","print(\"0 0\")","input()"]
+mut i := 1
+while i <= 160 {
+    let name := "work_"+str(i)
+    let body := "func "+name+"(n) { mut total := "+str(i)+" mut i := 0 while i < n { total += i i += 1 } return total }"
+    declarations = push(declarations,body)
+    calls = push(calls,"total += "+name+"(16384)")
+    if contains(stages,i) {
+        calls = [...calls,"print(\""+str(i)+" \" + str(total))","input()"]
+    }
+    i += 1
+}
+# Use literal calls to avoid measuring an extra hot driver loop.
+i = 0
+while i < 1000 {
+    calls = push(calls,"total += work_1(16384)")
+    i += 1
+}
+calls = [...calls,"print(\"1160 \" + str(total))","input()"]
+write_file(source,join([...declarations,...calls],"\n")+"\n",true)
+
+func invoke(helper,bin,script,mode) {
+    let result := spawn_process([helper,"--sample",bin,script,mode],{"timeout_ms":300000,"max_output_bytes":16384})
+    assert(result.success && !result.timed_out,result.stderr)
+    return split(trim(result.stdout),"\n")
+}
+
+let modes := ["base_vm","final_vm","base_default","final_default"]
+mut runs := []
+mut round := 0
+while round < rounds {
+    i = 0
+    while i < len(modes) {
+        mut index := (i+round/2)%len(modes)
+        if round%2 == 1 { index = len(modes)-1-index }
+        let system := modes[index]
+        mut bin := base
+        mut mode := "vm"
+        if starts_with(system,"final") { bin = candidate }
+        if ends_with(system,"default") { mode = "default" }
+        let rows := invoke(helper,bin,source,mode)
+        assert_equal(len(rows),len(stages))
+        mut rss := []
+        for row in rows {
+            let fields := split(trim(row)," ")
+            assert_equal(len(fields),2)
+            assert_equal(fields[0],str(stages[len(rss)]))
+            rss = push(rss,to_int(fields[1]))
+        }
+        runs = push(runs,{"system":system,"round":round,"rss_bytes":rss})
+        i += 1
+    }
+    round += 1
+}
+mut summary := {}
+for mode in modes {
+    mut medians := []
+    for stage in stages {
+        mut series := []
+        for row in runs {
+            if row.system == mode { series = push(series,row.rss_bytes[len(medians)]) }
+        }
+        assert_equal(len(series),rounds)
+        let ordered := sort(series)
+        medians = push(medians,(ordered[(rounds-1)/2]+ordered[rounds/2])/2.0)
+    }
+    summary[mode] = medians
+}
+mut traces := []
+for bin in [base,candidate] {
+    let rows := invoke(helper,bin,source,"trace")
+    traces = push(traces,{"automatic":trim(rows[0]),"emitted_bytes":to_int(trim(rows[1]))})
+}
+write_file(report,to_json({"schema":"kujo-phase5-growth/v1","stages":stages,"runs":runs,"median_bytes":summary,
+    "traces":traces,"source_sha256":sha256_file(source),"baseline":sha256_file(base),
+    "candidate":sha256_file(candidate),"timer":sha256_file(helper),"profile":env("KUJO_BENCH_PROFILE")}),true)
+print(report)

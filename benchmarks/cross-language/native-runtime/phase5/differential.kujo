@@ -1,0 +1,60 @@
+# Untimed generated inputs. Compare the complete output of every mode
+# against the same bounded, seeded program in the interpreter.
+func execute(binary, file, flags) {
+    let cmd := [binary,"run","--scheduler-no-timeout",...flags,file]
+    let result := spawn_process(cmd, {"timeout_ms":180000,"max_output_bytes":1048576})
+    assert(result.success && !result.timed_out, join(cmd," ")+"\n"+result.stderr)
+    return result.stdout
+}
+
+func sweep(width) {
+    let name := "exercise_"+str(width)
+    let n := str(width)
+    mut values := []
+    mut i := 0
+    while i < width {
+        values = push(values,str(i%11))
+        i += 1
+    }
+    mut body := ["func "+name+"(count,seed) {","mut items := ["+join(values,",")+"]","mut sum := 0"]
+    if width > 0 {
+        body = [...body,
+            "mut i := 0",
+            "mut state := seed",
+            "while i < count {",
+            "state = (state * 48271) % 2147483647",
+            "let j := state % "+n,
+            "let k := "+n+"-1-(i % "+n+")",
+            "items[j] = items[j]+i",
+            "items[j] = items[j]-1",
+            "sum += items[j]+items[k]+items[0]",
+            "i += 1",
+            "}"]
+    }
+    body = [...body,
+        "try { sum += items["+n+"] } except e { sum += 7 }",
+        "try { sum += items[-1] } except e { sum += 13 }",
+        "return sum",
+        "}",
+        "print("+name+"(0, 1))",
+        "print("+name+"(97, 173))",
+        "print("+name+"(131, 527))"]
+    return join(body,"\n")
+}
+
+let opts := args()
+assert_equal(len(opts),2)
+let file := opts[1]+"/differential-cases.kujo"
+assert(!file_exists(file),"Provide a fresh output path")
+mut bodies := [read_file("benchmarks/cross-language/native-runtime/phase5/recurrences.kujo")]
+let widths := [0,1,2,3,4,7,8,15,16,31,32,64,128,256,1024]
+for width in widths { bodies = push(bodies,sweep(width)) }
+write_file(file,join(bodies,"\n")+"\n",true)
+let oracle := execute(opts[0],file,["--interpreter"])
+assert(len(trim(oracle))>0,"Empty interpreter result")
+for flags in [["--vm"],["--jit"],["--auto-jit"],[],["--untrusted"]] {
+    let output := execute(opts[0],file,flags)
+    assert_equal(output,oracle)
+}
+print(to_json({"schema":"kujo-phase5-differential/v1","widths":widths,"source":sha256_file(file),
+    "executable":sha256_file(opts[0]),"output":sha256(oracle),"modes":6,"verified":true}))
