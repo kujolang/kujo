@@ -1346,7 +1346,17 @@ fn reserved_external_alias_error(name: &str) -> Option<String> {
     None
 }
 
-fn run_cli(cli: Option<Cli>) {
+fn needs_async_runtime(cli: &Cli) -> bool {
+    !matches!(cli.command, Some(Commands::Check { .. } | Commands::Run(_)))
+}
+
+fn run_cli(cli: Cli) {
+    // Parse first so help/version/usage exits never start a worker pool.
+    // check performs synchronous frontend work on the existing large stack.
+    if !needs_async_runtime(&cli) {
+        return futures::executor::block_on(async_main(cli));
+    }
+
     let runtime = Builder::new_multi_thread()
         .thread_stack_size(8 * 1024 * 1024)
         .enable_all()
@@ -1375,10 +1385,7 @@ fn main() {
     let runner = std::thread::Builder::new()
         .name("kujo-cli-runner".to_string())
         .stack_size(VM_EXECUTION_STACK_SIZE)
-        .spawn(move || match fast_run_cli {
-            Some(cli) => futures::executor::block_on(async_main(Some(cli))),
-            None => run_cli(None),
-        })
+        .spawn(move || run_cli(fast_run_cli.unwrap_or_else(Cli::parse)))
         .unwrap_or_else(|error| {
             eprintln!("Error: failed to initialize CLI runner: {}", error);
             std::process::exit(1);
@@ -1389,9 +1396,7 @@ fn main() {
     }
 }
 
-async fn async_main(cli: Option<Cli>) {
-    let cli = cli.unwrap_or_else(Cli::parse);
-
+async fn async_main(cli: Cli) {
     // Handle workflow pack commands via external subcommand routing.
     // When the user runs `kujo acme doctor`, clap sees "acme" as an unknown
     // subcommand and leaves `command` as None (allow_external_subcommands = true).
@@ -3347,6 +3352,16 @@ mod tests {
             apply_untrusted_network_destination_policy_defaults(&args);
             assert!(std::env::var(crate::network_policy::OUTBOUND_DESTINATION_POLICY_ENV).is_err());
         });
+    }
+
+    #[test]
+    fn compiler_only_commands_skip_tokio() {
+        use clap::Parser;
+        for command in ["check", "run"] {
+            let cli = super::Cli::try_parse_from(["kujo", command, "sample.kujo"]).unwrap();
+            assert!(!super::needs_async_runtime(&cli));
+        }
+        assert!(super::needs_async_runtime(&super::Cli::try_parse_from(["kujo", "repl"]).unwrap()));
     }
 
     #[test]
