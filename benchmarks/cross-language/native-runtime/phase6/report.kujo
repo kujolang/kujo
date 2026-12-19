@@ -66,3 +66,26 @@ for host in hosts {
     }
     line(items)
 }
+
+print("\n## First use and crossover\n")
+print("Each cell shows V → VI. Crossover is the first invocation from which cumulative median automatic time stays at or below explicit VM time through the measured window. A dash means no sustained crossover. Near ties can produce unstable counts even for VM-only paths. All times here are µs.\n")
+func count_label(value) {
+    if value==null { return "–" }
+    return str(value)
+}
+for host in hosts {
+    let data := parse_json(read_file(opts[0]+"/"+host+"/results.json"))
+    print("### "+host+" first use\n")
+    line(["Workload","First VM","First automatic","Crossover","Warm VM","Warm eager JIT"])
+    print("|---|---:|---:|---:|---:|---:|")
+    for key in sort(keys(data.results)) {
+        let result := data.results[key]
+        let m := result.metrics
+        line([key,cell(m.base_vm.first_ns.median/1000.0)+" → "+cell(m.final_vm.first_ns.median/1000.0),
+            cell(m.base_default.first_ns.median/1000.0)+" → "+cell(m.final_default.first_ns.median/1000.0),
+            count_label(result.base_break_even)+" → "+count_label(result.candidate_break_even),
+            cell(m.base_vm.warm_ns.median/1000.0)+" → "+cell(m.final_vm.warm_ns.median/1000.0),
+            cell(m.base_jit.warm_ns.median/1000.0)+" → "+cell(m.final_jit.warm_ns.median/1000.0)])
+    }
+    print("")
+}
