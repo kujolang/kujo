@@ -774,6 +774,28 @@ struct ZstdOutputPlan {
     unknown: bool,
 }
 
+/// A size-less, dictionary-free stream has a fixed six-byte frame
+/// header. For a single final block, its length and optional checksum
+/// locate the end without walking the frame a second time in libzstd.
+/// Any unrecognized layout takes the general path. The decoder still
+/// verifies the entire frame, including its checksum.
+#[cfg(unix)]
+fn single_stream_block(bytes: &[u8]) -> bool {
+    let [0x28, 0xb5, 0x2f, 0xfd, flags, window, lo, mid, hi, rest @ ..] = bytes else {
+        return false;
+    };
+    if !matches!(*flags, 0 | 4) || *window > 0x60 || lo & 1 == 0 {
+        return false;
+    }
+    let length = (u32::from_le_bytes([*lo, *mid, *hi, 0]) >> 3) as usize;
+    let payload = match (lo >> 1) & 3 {
+        0 | 2 => length,
+        1 => 1, // RLE stores just the repeated byte.
+        _ => return false,
+    };
+    length <= 128 * 1024 && rest.len() == payload + usize::from(*flags)
+}
+
 /// Keep the streaming decoder's 4 MiB window ceiling for every frame.
 /// Declared sizes only guide allocation. The decoder validates the data
 /// and the caller still checks the actual output length and binary marker.
@@ -781,6 +803,9 @@ struct ZstdOutputPlan {
 fn zstd_output_plan(mut frames: &[u8], limit: usize) -> Option<ZstdOutputPlan> {
     use zstd::zstd_safe::{find_frame_compressed_size, get_frame_content_size};
 
+    if single_stream_block(frames) {
+        return Some(ZstdOutputPlan { initial: (64 * 1024).min(limit), unknown: true });
+    }
     let mut known = 0usize;
     let mut unknown = false;
     while let [0x28, 0xb5, 0x2f, 0xfd, descriptor, window, ..] = frames {
@@ -1840,6 +1865,30 @@ mod tests {
         assert!(text.verified_text(None, Some(4)).is_none());
         assert!(source(b"\xff\xfeab").verified_text(None, None).is_none());
         assert!(source(b"\xef\xbb\xbfabc").verified_text(None, None).is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn single_block_requires_an_exact_frame_boundary() {
+        for checksum in [false, true] {
+            let mut encoder = zstd::stream::Encoder::new(Vec::new(), 1).unwrap();
+            encoder.include_checksum(checksum).unwrap();
+            std::io::Write::write_all(&mut encoder, &b"example".repeat(4096)).unwrap();
+            let frame = encoder.finish().unwrap();
+            assert!(single_stream_block(&frame));
+            for end in 0..frame.len() {
+                assert!(!single_stream_block(&frame[..end]));
+            }
+            let pair = [frame.as_slice(), frame.as_slice()].concat();
+            assert!(!single_stream_block(&pair));
+            assert!(zstd_output_plan(&pair, 65536).unwrap().unknown);
+            let mut invalid = frame.clone();
+            invalid[5] = 0x61;
+            assert!(zstd_output_plan(&invalid, 65536).is_none());
+            invalid[5] = frame[5];
+            invalid[6] &= !1;
+            assert!(!single_stream_block(&invalid));
+        }
     }
 
     #[cfg(unix)]
