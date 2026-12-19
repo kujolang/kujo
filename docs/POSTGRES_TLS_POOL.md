@@ -109,3 +109,7 @@ Set `timing` to true in pool options to extend db_pool_stats. waiters and waiter
 ## Bounded admission
 
 Pass an optional non-negative integer remaining budget in milliseconds to db_pool_acquire(pool, budget_ms). Zero expires immediately. Larger budgets cannot extend the pool limit. The optional max_waiters pool setting (0–65535, omitted means unlimited) caps blocked FIFO tickets. Zero permits immediate acquisition only. Overload reports "database pool wait queue full" and increments queue_rejections separately from acquire_timeouts. Configuring the cap exposes queue_rejections, waiters and waiter_peak via db_pool_stats. An available connection may still need probing. No automatic retry or in-flight cancellation is implied.
+
+## Structured statement outcomes
+
+On PostgreSQL, pass the literal "diagnostics" as the fourth argument to db_execute or db_query after an explicit parameter array. Always check ok. Statement failures return a dictionary instead of throwing. Both outcomes carry ok, operation (query or execute), phase (complete, handle, driver or server), sqlstate (five-character server code or null), and value (normal success payload or null on failure). No driver message, query or bind is copied into failure fields. Success rows still contain application data. Capability and invalid argument failures remain errors. There is no retry or implicit rollback. Existing two- and three-argument calls are unchanged.

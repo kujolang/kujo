@@ -2041,7 +2041,7 @@ impl TypeChecker {
         self.functions.insert(
             "db_execute".to_string(),
             FunctionSignature {
-                param_types: vec![None, Some(TypeAnnotation::String), None], // db, sql, params (optional array)
+                param_types: vec![None, Some(TypeAnnotation::String), None, None], // db, SQL, params, optional diagnostics
                 return_type: None, // Returns number (rows affected) or Error
             },
         );
@@ -2049,7 +2049,7 @@ impl TypeChecker {
         self.functions.insert(
             "db_query".to_string(),
             FunctionSignature {
-                param_types: vec![None, Some(TypeAnnotation::String), None], // db, sql, params (optional array)
+                param_types: vec![None, Some(TypeAnnotation::String), None, None], // db, SQL, params, optional diagnostics
                 return_type: None, // Returns array of dicts
             },
         );

@@ -137,6 +137,38 @@ fn to_mysql_value(value: &Value) -> mysql_async::Value {
     }
 }
 
+enum PgFailure {
+    Handle(String),
+    Driver(postgres::Error),
+}
+
+fn pg_result(operation: &str, diagnostic: bool, result: Result<Value, PgFailure>) -> Value {
+    if !diagnostic {
+        let label = if operation == "execute" { "execution" } else { "query" };
+        return match result {
+            Ok(value) => value,
+            Err(PgFailure::Handle(e)) => Value::Error(format!("PostgreSQL {label} error: {e}")),
+            Err(PgFailure::Driver(e)) => Value::Error(format!("PostgreSQL {label} error: {e}")),
+        };
+    }
+    let text = |s: &str| Value::Str(Arc::new(s.to_owned()));
+    let mut out = DictMap::default();
+    out.insert("ok".into(), Value::Bool(result.is_ok()));
+    out.insert("operation".into(), text(operation));
+    let (phase, code, value) = match result {
+        Ok(value) => ("complete", Value::Null, value),
+        Err(PgFailure::Handle(_)) => ("handle", Value::Null, Value::Null),
+        Err(PgFailure::Driver(e)) => match e.code() {
+            Some(code) => ("server", text(code.code()), Value::Null),
+            None => ("driver", Value::Null, Value::Null),
+        },
+    };
+    out.insert("phase".into(), text(phase));
+    out.insert("sqlstate".into(), code);
+    out.insert("value".into(), value);
+    Value::Dict(Arc::new(out))
+}
+
 pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
     let result = match name {
         "db_connect" => {
@@ -319,7 +351,8 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
         }
 
         "db_execute" => {
-            if arg_values.len() > 3 {
+            let diagnostic = matches!(arg_values, [Value::Database {connection: DatabaseConnection::Postgres(_), ..}, Value::Str(_), Value::Array(_), Value::Str(mode)] if mode.as_str()=="diagnostics");
+            if arg_values.len() > 3 && !diagnostic {
                 return Some(Value::Error(
                     "db_execute requires 2 or 3 arguments: connection, SQL string, optional params array"
                         .to_string(),
@@ -379,7 +412,9 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
                             let execute_result =
                                 AsyncRuntime::run_runtime_safe_blocking(move || {
                                     let mut client = client.lock().map_err(|error| {
-                                        error.message("PostgreSQL client lock poisoned")
+                                        PgFailure::Handle(
+                                            error.message("PostgreSQL client lock poisoned"),
+                                        )
                                     })?;
                                     let params_refs: Vec<&(dyn postgres::types::ToSql + Sync)> =
                                         postgres_params
@@ -390,15 +425,14 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
                                             .collect();
                                     client
                                         .execute(sql.as_ref(), params_refs.as_slice())
-                                        .map_err(|error| error.to_string())
+                                        .map_err(PgFailure::Driver)
                                 });
 
-                            match execute_result {
-                                Ok(rows_affected) => Value::Int(rows_affected as i64),
-                                Err(error) => {
-                                    Value::Error(format!("PostgreSQL execution error: {}", error))
-                                }
-                            }
+                            pg_result(
+                                "execute",
+                                diagnostic,
+                                execute_result.map(|n| Value::Int(n as i64)),
+                            )
                         }
                         (DatabaseConnection::Mysql(connection), "mysql") => {
                             let mut connection =
@@ -441,7 +475,8 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
         }
 
         "db_query" => {
-            if arg_values.len() > 3 {
+            let diagnostic = matches!(arg_values, [Value::Database {connection: DatabaseConnection::Postgres(_), ..}, Value::Str(_), Value::Array(_), Value::Str(mode)] if mode.as_str()=="diagnostics");
+            if arg_values.len() > 3 && !diagnostic {
                 return Some(Value::Error(
                     "db_query requires 2 or 3 arguments: connection, SQL string, optional params array"
                         .to_string(),
@@ -549,7 +584,9 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
                             };
                             let query_result = AsyncRuntime::run_runtime_safe_blocking(move || {
                                 let mut client = client.lock().map_err(|error| {
-                                    error.message("PostgreSQL client lock poisoned")
+                                    PgFailure::Handle(
+                                        error.message("PostgreSQL client lock poisoned"),
+                                    )
                                 })?;
                                 let params_refs: Vec<&(dyn postgres::types::ToSql + Sync)> =
                                     postgres_params
@@ -558,11 +595,13 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
                                         .collect();
                                 client
                                     .query(sql.as_ref(), params_refs.as_slice())
-                                    .map_err(|error| error.to_string())
+                                    .map_err(PgFailure::Driver)
                             });
 
-                            match query_result {
-                                Ok(rows) => {
+                            pg_result(
+                                "query",
+                                diagnostic,
+                                query_result.map(|rows| {
                                     let mut results = Vec::new();
                                     for row in rows {
                                         let mut row_dict = DictMap::default();
@@ -587,11 +626,8 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
                                         results.push(Value::Dict(Arc::new(row_dict)));
                                     }
                                     Value::Array(Arc::new(results))
-                                }
-                                Err(error) => {
-                                    Value::Error(format!("PostgreSQL query error: {}", error))
-                                }
-                            }
+                                }),
+                            )
                         }
                         (DatabaseConnection::Mysql(connection), "mysql") => {
                             let mut connection =
@@ -1181,6 +1217,16 @@ mod tests {
     fn bundled_sqlite_includes_the_wal_restart_fix() {
         // RUSTSEC-2026-0459 was fixed in upstream SQLite 3.54.0.
         assert!(rusqlite::version_number() >= 3_054_000, "linked SQLite: {}", rusqlite::version());
+    }
+
+    #[test]
+    fn database_postgres_diagnostics_exclude_error_text() {
+        let result = pg_result("query", true, Err(PgFailure::Handle("secret-canary".into())));
+        let Value::Dict(fields) = result else { panic!("expected diagnostics") };
+        assert_eq!(fields.len(), 5);
+        assert!(!format!("{fields:?}").contains("secret-canary"));
+        assert!(matches!(fields.get("sqlstate"), Some(Value::Null)));
+        assert!(matches!(fields.get("ok"), Some(Value::Bool(false))));
     }
 
     #[test]

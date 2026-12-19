@@ -919,3 +919,5 @@ from validating the inserted value, and dequeue is amortized constant time with
 occasional cached linear reversal. `queue_to_array` remains linear. These costs
 exclude cloning an individual compound element when returning it. See
 [collection profiling](COLLECTION_PROFILING.md) for measured cases and limits.
+
+PostgreSQL db_query and db_execute also accept an explicit params array followed by "diagnostics" for [structured statement outcomes](POSTGRES_TLS_POOL.md#structured-statement-outcomes). Check ok before consuming value.
