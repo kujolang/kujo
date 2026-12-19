@@ -287,6 +287,46 @@ impl Worker {
     }
 }
 
+// An unsigned offset in 0..=1 recognizes exactly two consecutive
+// signed inputs. The offset is compiler-internal, never guest arithmetic.
+// Keep the general equality pair for nonadjacent keys (including MIN/MAX).
+fn literal_pair(
+    b: &mut FunctionBuilder,
+    input: Reg,
+    a: i64,
+    x: i64,
+    other: i64,
+    y: i64,
+) -> (Reg, Reg) {
+    if a.abs_diff(other) == 1 {
+        let (low, first, last) = if a < other { (a, x, y) } else { (other, y, x) };
+        let offset = b.ins().iadd_imm(input, low.wrapping_neg());
+        let matched = b.ins().icmp_imm(IntCC::UnsignedLessThanOrEqual, offset, 1);
+        // Only matched offsets reach the join. Equal or consecutive
+        // results need no select. No off-range value can be observed.
+        let result = match last.wrapping_sub(first) {
+            0 => b.ins().iconst(types::I64, first),
+            1 => b.ins().iadd_imm(offset, first),
+            -1 => {
+                let base = b.ins().iconst(types::I64, first);
+                b.ins().isub(base, offset)
+            }
+            _ => {
+                let nonzero = b.ins().icmp_imm(IntCC::NotEqual, offset, 0);
+                let first = b.ins().iconst(types::I64, first);
+                let last = b.ins().iconst(types::I64, last);
+                b.ins().select(nonzero, last, first)
+            }
+        };
+        return (matched, result);
+    }
+    let matches = b.ins().icmp_imm(IntCC::Equal, input, a);
+    let other_match = b.ins().icmp_imm(IntCC::Equal, input, other);
+    let first = b.ins().iconst(types::I64, x);
+    let last = b.ins().iconst(types::I64, y);
+    (b.ins().bor(matches, other_match), b.ins().select(matches, first, last))
+}
+
 struct Expression<'a> {
     steps: &'a [Step],
     this: FuncRef,
@@ -376,17 +416,11 @@ impl Expression<'_> {
                     let join = leaf.map(|(limit, cc, result)| {
                         // Even a terminal child consumes one logical frame.
                         // Exhaustion must reach the normal error path.
-                        let matches = b.ins().icmp_imm(cc, input, limit);
                         let (matches, value) =
                             if let Some((second, first_result, second_result)) = pair {
-                                let other_match = b.ins().icmp_imm(IntCC::Equal, input, second);
-                                let first = b.ins().iconst(types::I64, first_result);
-                                let last = b.ins().iconst(types::I64, second_result);
-                                (
-                                    b.ins().bor(matches, other_match),
-                                    b.ins().select(matches, first, last),
-                                )
+                                literal_pair(b, input, limit, first_result, second, second_result)
                             } else {
+                                let matches = b.ins().icmp_imm(cc, input, limit);
                                 let value = match result {
                                     Step::Constant(n) => b.ins().iconst(types::I64, n),
                                     Step::Second => other.unwrap(),
