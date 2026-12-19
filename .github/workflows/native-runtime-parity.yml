@@ -1,8 +1,12 @@
 name: native-runtime-parity
 on:
+  push:
+    branches: [codex/native-performance-phase-4]
+    paths: ['src/**', 'tests/**', 'Cargo.*', '.github/workflows/native-runtime-parity.yml', 'benchmarks/cross-language/native-runtime/**']
   workflow_dispatch:
   pull_request:
     paths:
+      - 'tests/phase4_*.rs'
       - 'src/jit.rs'
       - 'src/jit/**'
       - 'tests/jit_inline_leaf.rs'
@@ -32,11 +36,12 @@ jobs:
       CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
       - name: Numeric, recursion, argument and tiering contracts
         run: >-
           cargo test --locked --no-fail-fast --lib
           --test jit_inline_leaf --test native_collections
+          --test phase4_arrays --test phase4_text --test phase4_tiering
           --test automatic_tiering --test jit_integer_loops --test jit_scalar_recursion
           --test jit_immediate_arguments --test recursive_local_restoration
           --test imported_global_owner_contracts --test bytecode_call_profile
@@ -45,6 +50,7 @@ jobs:
       - name: Native default rollout and rollback
         run: >-
           cargo test --locked --features native-default --no-fail-fast
+          --test phase4_arrays --test phase4_text --test phase4_tiering
           --test automatic_tiering --test native_collections --test jit_inline_leaf
           --test jit_error_propagation --test task_jit_policy --test cli_json_contracts
       - name: Checked benchmark smoke without timing assertions
@@ -55,7 +61,7 @@ jobs:
           suite=benchmarks/cross-language/native-runtime
           out=$(mktemp -d target/native-check.XXXXXX)
           cli=target/debug/kujo
-          "$cli" run "$suite/run.kujo" --scheduler-no-timeout "$cli" "$GITHUB_SHA" "$cli" "$GITHUB_SHA" "$out" quick 1 1 auto
+          "$cli" run "$suite/run.kujo" --scheduler-no-timeout "$cli" "$GITHUB_SHA" "$cli" "$GITHUB_SHA" "$out" quick 1 1 phase4
           "$cli" run "$suite/compare.kujo" "$out/samples.json" test
-          "$cli" run "$suite/features.kujo" --scheduler-no-timeout "$cli" "$out" auto
+          "$cli" run "$suite/features.kujo" --scheduler-no-timeout "$cli" "$out" phase3
           "$cli" run "$suite/coverage.kujo" "$out/features.json"
