@@ -21,7 +21,7 @@ may be null. The Kujo function takes prior state (initially null), followed
 by inputs, and returns [next state, int result, ...integer outputs] with
 tail offsets in bytes. A bad result shape or conversion selects the fallback.
 
-This prototype has one instance per calling thread. Never pass handles
+The default profile has one instance per calling thread. Never pass its handles
 between threads. Recursive entry fails. It does not isolate untrusted code,
 recover from process aborts or support unloading with live instances.
 The C declaration must match the generated signature. Only tested on Intel macOS.
@@ -62,7 +62,7 @@ rejected and replaced inputs, disposal and a binary64 calculation.
   clear output storage, release all input leases or do both respectively
   after invocation, independent of its status. The caller must dispose
   owners before thread teardown and before unloading any callback code.
-  Callbacks must not throw, unwind, jump or reenter. No cross-thread use.
+  Callbacks must not throw, unwind, jump or reenter. No cross-thread use in the default profile.
   The pointer-sized function representation is tested on Intel macOS only.
 
 ## Callback vectors and owner metadata
@@ -93,7 +93,7 @@ The Kujo function receives zero for null or a thread-local token. A zero
 status installs the pointer. Keep the foreign code valid until successful
 `forget` on the owner, which removes its entries and output buffers.
 Repeated registration of the same address and owner reuses the token.
-Do not reuse a token after forgetting its owner or across threads.
+Do not reuse a token after forgetting its owner or outside its instance.
 
 Put `dispatch` before the native parameters to allow the exported function
 to yield [state, [visitorToken, contextHandle, argumentHandles]]. The bridge
@@ -108,3 +108,16 @@ and `copyz:-1` take the same pointer, length and release arguments as
 lease and leasez. They release the input at function return without storing
 a lease. The caller must provide a valid span and a valid release function,
 null or the designated copy sentinel.
+
+## Sharing an exported instance
+
+An explicit `// @shared` line in trusted source selects one library-wide
+instance and shared registries. The brush test registers on the main thread
+and dispatches, reenters and releases an input on a worker. A mutex protects
+VM state during each invocation. It is released across visitor callbacks.
+Callers must serialize access to a given owner across the entire operation,
+including suspended calls, borrowed pointers and disposal. Do not rely on
+a thread exit to release resources. Release all leases and forget all owners
+before unloading. Release callbacks must tolerate execution on the thread
+that replaces or disposes the value. Shared selection does not make other
+thread-affine native APIs portable.

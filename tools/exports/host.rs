@@ -48,7 +48,7 @@ impl Instance {
         Some(Self { vm, globals, state: Value::Null })
     }
 }
-thread_local! {static INSTANCE:RefCell<Option<Instance>>=const{RefCell::new(None)};}
+export_state! {static INSTANCE:RefCell<Option<Instance>>=const{RefCell::new(None)};}
 fn invoke_once(
     name: &str,
     mut args: Vec<Value>,
@@ -111,34 +111,34 @@ fn invoke_once(
 // Never hold a RefCell borrow while invoking a foreign release callback.
 type Key = (i64, i64);
 struct Lease {
-    data: *const u8,
+    data: usize,
     release: usize,
     copy_tag: isize,
 }
 impl Drop for Lease {
     fn drop(&mut self) {
-        if !self.data.is_null() && self.release != 0 && self.release as isize != self.copy_tag {
+        if self.data != 0 && self.release != 0 && self.release as isize != self.copy_tag {
             // SAFETY: caller promises a valid void(void*) or declared sentinel.
             let release: unsafe extern "C" fn(*mut u8) =
                 unsafe { std::mem::transmute(self.release) };
-            unsafe { release(self.data.cast_mut()) };
+            unsafe { release(self.data as *mut u8) };
         }
     }
 }
 impl Lease {
     unsafe fn copy(&self, n: i32, terminated: bool) -> Option<Value> {
-        if self.data.is_null() {
+        if self.data == 0 {
             return Some(Value::Null);
         }
         let data = if n < 0 && terminated {
-            unsafe { std::ffi::CStr::from_ptr(self.data.cast()).to_bytes() }
+            unsafe { std::ffi::CStr::from_ptr(self.data as *const i8).to_bytes() }
         } else {
-            unsafe { std::slice::from_raw_parts(self.data, usize::try_from(n).ok()?) }
+            unsafe { std::slice::from_raw_parts(self.data as *const u8, usize::try_from(n).ok()?) }
         };
         Some(Value::Bytes(Arc::new(data.to_vec())))
     }
 }
-thread_local! {
+export_state! {
     static LEASES:RefCell<std::collections::BTreeMap<Key,Lease>> = const {RefCell::new(std::collections::BTreeMap::new())};
     static BUFFERS:RefCell<std::collections::BTreeMap<(i64,i64,bool),Box<[u8]>>> = const {RefCell::new(std::collections::BTreeMap::new())};
 }
@@ -146,7 +146,7 @@ fn replace_lease(key: Key, next: Option<Lease>) {
     let old = LEASES.with(|cell| {
         let mut map = cell.borrow_mut();
         if let Some(item) = next {
-            if !item.data.is_null() && item.release != 0 && item.release as isize != item.copy_tag {
+            if item.data != 0 && item.release != 0 && item.release as isize != item.copy_tag {
                 return map.insert(key, item);
             }
         }
@@ -246,7 +246,7 @@ fn invoke_vectors(
 }
 
 type Visitor = unsafe extern "C" fn(*mut std::ffi::c_void, i32, *mut *mut std::ffi::c_void);
-thread_local! {
+export_state! {
     static VISITORS: RefCell<std::collections::BTreeMap<i64,(i64,Visitor)>> = const {RefCell::new(std::collections::BTreeMap::new())};
     static NEXT_VISITOR: std::cell::Cell<i64> = const {std::cell::Cell::new(0)};
 }

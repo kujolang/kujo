@@ -4,8 +4,9 @@ cd "$(dirname "$0")"
 d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT
 ./build counter.kujo "$d"
-cc -x c - -L"$d" -lkujo_exports -o "$d/check" <<'C'
+cc -pthread -x c - -L"$d" -lkujo_exports -o "$d/check" <<'C'
 #include <assert.h>
+#include <pthread.h>
 extern int accumulate(int);
 extern long long distance(int);
 extern long long echo_offset(long long);
@@ -35,8 +36,11 @@ static void brush(void *p,int n,void **v) {
     unsigned char rgb[]={20,31,45};
     set_pixel(p,rgb,3,release);
 }
+static void *thread_paint(void *key) { assert(paint(key)==31); return NULL; }
 int main(void) {
-    assert(register_brush((void*)42,brush)==0 && paint((void*)42)==31 && disposed==1);
+    assert(register_brush((void*)42,brush)==0);
+    pthread_t worker; assert(!pthread_create(&worker,NULL,thread_paint,(void*)42));
+    assert(!pthread_join(worker,NULL) && disposed==1);
     assert(register_brush((void*)42,NULL)==0 && paint((void*)42)==-2);
     assert(release_brush((void*)42)==0);
     disposed=0;

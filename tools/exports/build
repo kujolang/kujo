@@ -26,6 +26,7 @@ if test "$#" -eq 3; then
   cat >"$out/main.rs" <<'RUST'
 #![allow(dead_code)]
 const SOURCE: &str = include_str!("program.kujo");
+use std::thread_local as export_state;
 include!("host.rs");
 fn main() {
     if Instance::new().is_none() {

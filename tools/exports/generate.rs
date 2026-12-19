@@ -3,7 +3,29 @@ use std::{env, fs};
 fn main() {
     let source = fs::read_to_string(env::args().nth(1).expect("source file")).unwrap();
     println!("const SOURCE: &str = {source:?};");
+    if source.lines().any(|line| line == "// @shared") {
+        print!(
+            "{}",
+            r#"
+struct Shared<T>(std::sync::Mutex<T>);
+impl<T> Shared<T> {
+    fn with<R>(&self, f:impl FnOnce(&T)->R)->R {
+        let guard=self.0.lock().expect("poisoned export store");
+        f(&*guard)
+    }
+}
+macro_rules! export_state {
+    ($(static $name:ident:$ty:ty = const $init:block;)*) => {
+        $(static $name:Shared<$ty>=Shared(std::sync::Mutex::new($init));)*
+    };
+}
+"#
+        );
+    } else {
+        println!("use std::thread_local as export_state;");
+    }
     print!("{}", include_str!("host.rs"));
+
     let mut count = 0;
     for line in source.lines().filter_map(|s| s.strip_prefix("// @abi ")) {
         let mut fields = line.split_whitespace();
@@ -19,7 +41,7 @@ fn main() {
             fields.next();
         }
         let (ret, convert, fallback) = match kind {
-            "void" => ("()", "Some(())".into(), "()".into()),
+            "void" => ("()", "{let _=code; Some(())}".into(), "()".into()),
             "i32" | "i64" => (kind, format!("{kind}::try_from(code).ok()"), failure.to_string()),
             "handle" => {
                 assert_eq!(failure, 0);
@@ -86,8 +108,9 @@ fn main() {
                 }
                 s if s.starts_with("copy:") || s.starts_with("copyz:") => {
                     let tag = s.split_once(':').unwrap().1.parse::<isize>().unwrap();
-                    init +=
-                        &format!("let copy{i}=Lease{{data:{arg},release:r{i},copy_tag:{tag}}};");
+                    init += &format!(
+                        "let copy{i}=Lease{{data:{arg} as usize,release:r{i},copy_tag:{tag}}};"
+                    );
                     inputs.push(format!(
                         "unsafe {{copy{i}.copy(n{i},{})?}}",
                         s.starts_with("copyz:")
@@ -115,7 +138,9 @@ fn main() {
                 s if s.starts_with("lease:") || s.starts_with("leasez:") => {
                     assert!(slot.is_some() && lease.is_none());
                     let tag = s.split_once(':').unwrap().1.parse::<isize>().unwrap();
-                    init += &format!("let lease=Lease{{data:{arg},release:r{i},copy_tag:{tag}}};");
+                    init += &format!(
+                        "let lease=Lease{{data:{arg} as usize,release:r{i},copy_tag:{tag}}};"
+                    );
                     inputs.push(format!(
                         "unsafe {{ lease.copy(n{i},{})? }}",
                         s.starts_with("leasez:")
