@@ -1,0 +1,32 @@
+name: phase5-memory
+on:
+  push:
+    branches: [codex/native-performance-phase-5]
+    paths: ['.github/workflows/phase5-memory.yml']
+permissions:
+  contents: read
+jobs:
+  view:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Exercise the weak index cache in isolation
+        run: |
+          rustup toolchain install nightly-2026-09-05 --profile minimal --component miri,rust-src
+          mkdir -p target/view/src
+          printf '%s\n' '[package]' 'name="view-test"' 'version="0.0.0"' 'edition="2021"' '[workspace]' >target/view/Cargo.toml
+          cat >target/view/src/lib.rs <<'RS'
+          #![allow(dead_code)]
+          mod vm {
+              #[derive(Clone)]
+              enum Value { Int(i64), Bool(bool) }
+              mod indices;
+          }
+          RS
+          mkdir target/view/src/vm
+          cp src/vm/borrowed_fold/indices.rs target/view/src/vm/
+          cd target/view
+          cargo +nightly-2026-09-05 miri test
