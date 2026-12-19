@@ -1,0 +1,91 @@
+{
+  "changed_files": [
+    "CHANGELOG.md",
+    "docs/find/evidence/ordinary-runtime/serial2/README.md",
+    "docs/find/evidence/ordinary-runtime/serial2/activebatch-analysis.md",
+    "docs/find/evidence/ordinary-runtime/serial2/activebatch-history.md",
+    "docs/find/evidence/ordinary-runtime/serial2/activebatch-pages.md",
+    "docs/find/evidence/ordinary-runtime/serial2/activebatch-paired.md",
+    "docs/find/evidence/ordinary-runtime/serial2/activebatch-ranges.md",
+    "docs/find/evidence/ordinary-runtime/serial2/activebatch-scores.md",
+    "docs/find/evidence/ordinary-runtime/serial2/activebatch.tar.gz",
+    "docs/find/evidence/ordinary-runtime/serial2/borrowed-analysis.md",
+    "docs/find/evidence/ordinary-runtime/serial2/borrowed-history.md",
+    "docs/find/evidence/ordinary-runtime/serial2/borrowed-pages.md",
+    "docs/find/evidence/ordinary-runtime/serial2/borrowed-paired.md",
+    "docs/find/evidence/ordinary-runtime/serial2/borrowed-ranges.md",
+    "docs/find/evidence/ordinary-runtime/serial2/borrowed-scores.md",
+    "docs/find/evidence/ordinary-runtime/serial2/borrowed.tar.gz",
+    "docs/find/evidence/ordinary-runtime/serial2/controls.md",
+    "docs/find/evidence/ordinary-runtime/serial2/eligible-analysis.md",
+    "docs/find/evidence/ordinary-runtime/serial2/eligible-history.md",
+    "docs/find/evidence/ordinary-runtime/serial2/eligible-pages.md",
+    "docs/find/evidence/ordinary-runtime/serial2/eligible-paired.md",
+    "docs/find/evidence/ordinary-runtime/serial2/eligible-ranges.md",
+    "docs/find/evidence/ordinary-runtime/serial2/eligible-scores.md",
+    "docs/find/evidence/ordinary-runtime/serial2/eligible.tar.gz",
+    "docs/find/evidence/ordinary-runtime/serial2/recurrence.md",
+    "docs/find/evidence/ordinary-runtime/serial2/shipcheck.json",
+    "docs/find/verification.md",
+    "src/find/mod.rs",
+    "tests/find_contracts.rs",
+    "vendor/ignore-0.4.35/README.kujo.md",
+    "vendor/ignore-0.4.35/src/walk.rs"
+  ],
+  "commands": [],
+  "correlation": {
+    "dispatch_run_id": null,
+    "eval_run_id": null,
+    "relay_run_id": null,
+    "watchdog_run_id": null,
+    "watchdog_trace_id": null
+  },
+  "cost": {
+    "cache_cost": null,
+    "currency": "USD",
+    "input_cost": null,
+    "output_cost": null,
+    "total_cost": null
+  },
+  "created_at": "2026-12-19T01:40:46Z",
+  "end_commit": "083b7d4237719b3bc2a812cb8de4352d7c067bda",
+  "followups": [],
+  "git_dirty_end": false,
+  "git_dirty_start": false,
+  "id": "2026-12-19-codex-qualify-native-find-directory-locality-001",
+  "model": "codex",
+  "notes": [
+    {
+      "at": "2026-12-19T04:25:13Z",
+      "text": "Paired 34a3f06f control. Retained directory borrowing and output eligibility b8b55b94. Removed active batch transfers. See docs/find/evidence/ordinary-runtime/serial2."
+    }
+  ],
+  "prompt_file": null,
+  "provider": "openai",
+  "repo_path": "/Users/robertdevore/2026/Kujolang/kujo-repos/artifacts/kujo-native-find-runtime-startup-20261214/checkout",
+  "start_commit": "34a3f06f5b41a0d66ad21148d71508500dee782b",
+  "status": "partial",
+  "task_name": "Qualify Native Find directory locality",
+  "tests": [
+    {
+      "at": "2026-12-19T04:25:14Z",
+      "details": null,
+      "name": "Three matrices, Linux and Windows correctness, 192 fd comparisons each, 12 report tests, archive replay, formatting, ShipCheck with four warnings",
+      "status": "pass"
+    },
+    {
+      "at": "2026-12-19T04:25:14Z",
+      "details": null,
+      "name": "Strict 336/336 speed gate",
+      "status": "fail"
+    }
+  ],
+  "updated_at": "2026-12-19T01:40:46Z",
+  "usage": {
+    "cache_read_tokens": null,
+    "cache_write_tokens": null,
+    "input_tokens": null,
+    "output_tokens": null
+  },
+  "verdict": "307/336 against Blood, 304 for paired control. 23 cold and 6 warm losses."
+}
