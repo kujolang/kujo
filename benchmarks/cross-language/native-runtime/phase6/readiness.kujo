@@ -97,7 +97,28 @@ func evaluate(dir,platform,revision) {
     assert_equal(launch.sha256,[meta.sha256.base,meta.sha256.candidate])
     assert_equal(record.sha256,[meta.sha256.base,meta.sha256.candidate,sha256_file("benchmarks/cross-language/native-runtime/phase6/records.kujo")])
     assert_equal([growth.baseline,growth.candidate,growth.timer],[meta.sha256.base,meta.sha256.candidate,meta.sha256.timer])
+    assert_equal(growth.profile,data.config.build)
+    assert_equal(growth.stages,[0,1,2,10,64,100,128,160,1160])
     assert_equal(len(growth.runs),12)
+    assert_equal(len(growth.traces),2)
+    for mode in ["base_vm","base_default","final_vm","final_default"] {
+        mut values := []
+        for row in growth.runs {
+            if row.system==mode {
+                assert_equal(row.round,len(values))
+                assert_equal(len(row.rss_bytes),len(growth.stages))
+                values=push(values,row.rss_bytes)
+            }
+        }
+        assert_equal(len(values),3)
+        mut derived := []
+        for i in range(0,len(growth.stages)) {
+            let group := [values[0][i],values[1][i],values[2][i]]
+            assert(sort(group)[0]>0,"Missing residency")
+            derived=push(derived,median(group))
+        }
+        assert_equal(derived,growth.median_bytes[mode])
+    }
     assert_equal([diff.executable,diff.modes,diff.verified],[meta.sha256.candidate,6,true])
     mut misses := []
     mut costs := {}
