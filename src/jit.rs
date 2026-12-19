@@ -3,6 +3,7 @@
 // JIT Compilation module for Kujo bytecode using Cranelift.
 // Provides just-in-time compilation of hot bytecode functions to native machine code.
 
+mod admission;
 mod constant_division;
 mod integer_analysis;
 mod leaf_loop;
@@ -13,6 +14,9 @@ mod scalar_recursion;
 /// Cranelift post-register-allocation listing. Never read executable memory.
 fn print_machine_code(ctx: &cranelift::codegen::Context, name: &str) {
     if let Some(code) = ctx.compiled_code() {
+        if std::env::var_os("DEBUG_JIT").is_some() {
+            eprintln!("JIT: emitted {} machine-code bytes for {name}", code.code_buffer().len());
+        }
         if let Some(listing) = &code.vcode {
             eprintln!(
                 "JIT machine code for {name} ({} bytes):\n{listing}",
@@ -5501,6 +5505,8 @@ pub struct JitCompiler {
     // At most one guarded variant per immutable chunk, owned by this module.
     integer_loops: HashMap<u64, CompiledFn>,
     guarded_loops: HashMap<u64, (CompiledFn, leaf_loop::Binding)>,
+    closed_only: HashSet<u64>,
+    admission: admission::Admission,
     // Key-vector allocations embedded in native instructions must outlive code.
     dictionary_keys: HashMap<usize, Arc<Vec<Arc<str>>>>,
     struct_shapes: HashMap<NativeStructShape, Arc<NativeStructShape>>,
@@ -10298,6 +10304,7 @@ impl JitCompiler {
     // - Postconditions: All generated code/data pointers, including loop and
     //   direct-argument entries, are invalid.
     pub(crate) unsafe fn free_vm_owned_memory(self) {
+        self.report_admission();
         // SAFETY:
         // - Preconditions: The private VM owner has retired all native entries.
         // - Postconditions: The module is consumed and its entries cannot be used.
@@ -10670,6 +10677,8 @@ impl JitCompiler {
             compiled_fn_info: HashMap::new(),
             integer_loops: HashMap::new(),
             guarded_loops: HashMap::new(),
+            closed_only: HashSet::new(),
+            admission: admission::Admission::default(),
             dictionary_keys: HashMap::new(),
             struct_shapes: HashMap::new(),
             field_names: HashMap::new(),
@@ -10696,6 +10705,11 @@ impl JitCompiler {
         end: usize,
     ) -> bool {
         if !self.enabled {
+            return false;
+        }
+        if !self.admission.site_available(self.loop_execution_counts.len())
+            && !self.loop_execution_counts.contains_key(&(code, start, end))
+        {
             return false;
         }
         let state = self.loop_execution_counts.entry((code, start, end)).or_default();
@@ -10910,6 +10924,9 @@ impl JitCompiler {
         if let Some(compiled) = self.compiled_loop_cache.get(&key) {
             measurement::add(Metric::JitCacheHits, 1);
             return Ok(*compiled);
+        }
+        if !self.admission.reserve(loop_end.saturating_sub(offset).saturating_add(1)) {
+            return Err("Automatic loop compilation budget exhausted".into());
         }
         measurement::add(Metric::JitCacheMisses, 1);
         let compiled =
@@ -12651,6 +12668,9 @@ impl JitCompiler {
         chunk: &BytecodeChunk,
         name: &str,
     ) -> Result<CompiledFnInfo, String> {
+        if !self.admission.reserve(chunk.instructions.len()) {
+            return Err("Automatic function compilation budget exhausted".into());
+        }
         self.compile_function_info(chunk, name, false)
     }
 

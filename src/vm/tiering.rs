@@ -78,8 +78,20 @@ pub(super) fn large_loop(chunk: &super::BytecodeChunk, args: &[super::Value]) ->
                 ) =>
             {
                 let LoadLocal(bound) = code[pc + 1] else { return false };
+                // Two or more calls per iteration pay extra dispatch
+                // and frame costs. Only count calls inside this loop.
+                let Some(back) = code[pc + 4..].iter().position(|op| *op == JumpBack(pc)) else {
+                    return false;
+                };
+                let calls = code[pc + 4..pc + 4 + back]
+                    .iter()
+                    .filter(|op| matches!(op, Call(_)))
+                    .take(2)
+                    .count();
+                let threshold = if calls >= 2 { 4096 } else { 16384 };
                 if !args.iter().zip(chunk.parameter_bindings()).any(|(arg, binding)| {
-                    *binding == (Some(bound), false) && matches!(arg, Value::Int(n) if *n >= 16384)
+                    *binding == (Some(bound), false)
+                        && matches!(arg, Value::Int(n) if *n >= threshold)
                 }) {
                     return false;
                 }
@@ -87,7 +99,7 @@ pub(super) fn large_loop(chunk: &super::BytecodeChunk, args: &[super::Value]) ->
                     matches!(ops,
                     [LoadConst(k), DefineLocal(slot), Pop] if slot == counter &&
                     matches!(chunk.constants.get(*k), Some(Constant::Int(0))))
-                }) && code[pc + 4..].contains(&JumpBack(pc));
+                });
             }
             LoadLocal(_) | LoadConst(_) | DefineLocal(_) | Pop | MakeArray(_) | MakeDict(_)
             | MakeDictWithKeys(_) | ReleaseDeadLocal(_) => {}

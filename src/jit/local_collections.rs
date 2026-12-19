@@ -108,6 +108,7 @@ fn emit<'a>(
     chunk: &'a BytecodeChunk,
     width: FuncRef,
     ret: FuncRef,
+    allow_scalar: bool,
 ) -> Option<Vec<&'static str>> {
     use OpCode::*;
     let code = &chunk.instructions;
@@ -155,7 +156,7 @@ fn emit<'a>(
     let mut pc = 0;
     let mut branched = false;
     let mut preheader = None;
-    let mut useful = false;
+    let mut useful = allow_scalar;
     let mut allocation = 0;
     let mutable =
         |i: usize| matches!(chunk.local_binding_kinds.get(i), Some(BytecodeBindingKind::Mutable));
@@ -181,6 +182,11 @@ fn emit<'a>(
                     _ => return None, // no first-class container aliases
                 };
                 stack.push(value);
+            }
+            // A last-use marker can only discard a private integer here.
+            // Refuse any later read of the discarded slot.
+            ReleaseDeadLocal(i) if allow_scalar && pc < start => {
+                locals.get_mut(*i)?.take()?.int()?;
             }
             StoreLocal(i) | DefineLocal(i) => {
                 let binding = locals.get_mut(*i)?;
@@ -215,12 +221,30 @@ fn emit<'a>(
                 stack.push(Item::Int(val, None));
             }
             Mod | Div => {
-                let Item::Int(_, Some(d)) = stack.pop()? else { return None };
-                if d == 0 || d == -1 {
-                    return None;
-                }
+                let Item::Int(y, literal) = stack.pop()? else { return None };
                 let x = stack.pop()?.int()?;
-                let val = constant_division::lower(b, x, d, matches!(code[pc], Mod));
+                let remainder = matches!(code[pc], Mod);
+                let val = match literal {
+                    Some(0 | -1) => return None,
+                    Some(d) => constant_division::lower(b, x, d, remainder),
+                    None if allow_scalar => {
+                        // Never let an arithmetic trap escape generated code.
+                        // Retry the private loop in the VM for language diagnostics.
+                        let invalid = b.ins().icmp_imm(IntCC::Equal, y, 0);
+                        let minus_one = b.ins().icmp_imm(IntCC::Equal, y, -1);
+                        let min = b.ins().icmp_imm(IntCC::Equal, x, i64::MIN);
+                        let overflow = b.ins().band(min, minus_one);
+                        let bad = b.ins().bor(invalid, overflow);
+                        guard(b, failure, bad);
+                        if remainder {
+                            b.ins().srem(x, y)
+                        } else {
+                            b.ins().sdiv(x, y)
+                        }
+                    }
+                    None => return None,
+                };
+
                 stack.push(Item::Int(val, None));
             }
             LessThan | LessEqual | GreaterThan | GreaterEqual => {
@@ -410,6 +434,16 @@ pub(super) fn compile(
     module: &mut JITModule,
     chunk: &BytecodeChunk,
 ) -> Option<(CompiledFn, Vec<&'static str>)> {
+    compile_worker(module, chunk, false)
+}
+
+// Automatic tiering can omit the generic entry for a completely closed
+// scalar or aggregate loop. Its only side exit is a clean VM retry.
+pub(super) fn compile_worker(
+    module: &mut JITModule,
+    chunk: &BytecodeChunk,
+    allow_scalar: bool,
+) -> Option<(CompiledFn, Vec<&'static str>)> {
     if !(1..=4).contains(&chunk.params.len())
         || chunk.is_generator
         || chunk.is_async
@@ -422,10 +456,11 @@ pub(super) fn compile(
         || chunk.instructions.len() > 256
         || !chunk.local_names.starts_with(&chunk.params)
         || chunk.local_names.iter().collect::<HashSet<_>>().len() != chunk.local_names.len()
-        || !chunk
-            .instructions
-            .iter()
-            .any(|op| matches!(op, OpCode::MakeArray(_) | OpCode::MakeDictWithKeys(_)))
+        || !allow_scalar
+            && !chunk
+                .instructions
+                .iter()
+                .any(|op| matches!(op, OpCode::MakeArray(_) | OpCode::MakeDictWithKeys(_)))
     {
         return None;
     }
@@ -442,9 +477,10 @@ pub(super) fn compile(
     let mut b = FunctionBuilder::new(&mut context.func, &mut fc);
     let width = module.declare_func_in_func(width, b.func);
     let ret = module.declare_func_in_func(ret, b.func);
-    let guards = emit(&mut b, chunk, width, ret)?;
+    let guards = emit(&mut b, chunk, width, ret, allow_scalar)?;
     b.finalize();
-    let name = format!("kujo_collections_{}", chunk.code_identity());
+    let prefix = if allow_scalar { "closed" } else { "collections" };
+    let name = format!("kujo_{prefix}_{}", chunk.code_identity());
     let id = module.declare_function(&name, Linkage::Local, &context.func.signature).ok()?;
     if let Ok(level) = std::env::var("DEBUG_JIT_IR") {
         context.set_disasm(level == "asm");

@@ -932,6 +932,8 @@ impl VM {
         self.interpreter.vm_jit_requested = enabled;
         if let Some(compiler) = self.jit_compiler.as_mut() {
             compiler.set_enabled(enabled);
+            #[cfg(feature = "runtime-jit")]
+            compiler.set_admission_limits(false);
         }
     }
 
@@ -939,6 +941,16 @@ impl VM {
     pub fn enable_auto_jit(&mut self) {
         self.set_jit_enabled(true);
         self.warmup = Some(Box::default());
+        #[cfg(feature = "runtime-jit")]
+        if let Some(compiler) = self.jit_compiler.as_mut() {
+            compiler.set_admission_limits(true);
+        }
+    }
+
+    fn track_native_site(&self, code: u64) -> bool {
+        self.warmup.is_none()
+            || self.function_call_counts.len() < 512
+            || self.function_call_counts.contains_key(&code)
     }
 
     fn promote_function(&self, calls: usize, chunk: &BytecodeChunk) -> bool {
@@ -964,6 +976,10 @@ impl VM {
         match JitCompiler::new_with_cancellation(self.interpreter.task_cancellation.is_some()) {
             Ok(compiler) => {
                 self.jit_compiler = Some(compiler);
+                #[cfg(feature = "runtime-jit")]
+                if self.warmup.is_some() {
+                    self.jit_compiler.as_mut().unwrap().set_admission_limits(true);
+                }
                 true
             }
             Err(error) => {
@@ -4635,6 +4651,37 @@ impl VM {
                         }
                     }
 
+                    // A closed worker borrows the original argument window. A
+                    // missed guard leaves it untouched for ordinary dispatch.
+                    #[cfg(feature = "runtime-jit")]
+                    if self.warmup.is_some()
+                        && self.jit_enabled
+                        && !debug_vm
+                        && (1..=4).contains(&arg_count)
+                        && arg_count <= self.stack.len()
+                        && !self.task_async_entry
+                        && self.interpreter.task_cancellation.is_none()
+                        && !measurement::is_enabled()
+                    {
+                        if let (Some(compiler), Value::BytecodeFunction { chunk, captured, .. }) =
+                            (self.jit_compiler.as_ref(), &function)
+                        {
+                            let start = self.stack.len() - arg_count;
+                            if captured.is_empty() && chunk.call_metadata().has_loop {
+                                if let Some(value) = compiler.run_closed_loop(
+                                    chunk,
+                                    &self.stack[start..],
+                                    &self.globals,
+                                    self.remaining_native_depth(),
+                                ) {
+                                    self.stack.truncate(start);
+                                    self.stack.push(Value::Int(value));
+                                    continue;
+                                }
+                            }
+                        }
+                    }
+
                     // Ordinary exact-arity calls already have their arguments in
                     // parameter order. Move them straight into the callee frame.
                     // Receiver adaptation, tasks and JIT retries still need an owned buffer.
@@ -4739,6 +4786,7 @@ impl VM {
                                 && !chunk.is_generator
                                 && !chunk.is_async
                                 && raw_arg_count == args.len()
+                                && self.track_native_site(chunk.code_identity())
                                 && !Self::requires_closure_vm(chunk)
                                 // Scalar arguments use the immediate ABI; other parameters move
                                 // from named callee bindings into frame-local owned roots.
@@ -5323,7 +5371,43 @@ impl VM {
                                         }
                                     }
 
+                                    // Emit just the closed worker when all observable state
+                                    // can be reconstructed from the original arguments.
+                                    #[cfg(feature = "runtime-jit")]
+                                    if self.warmup.is_some()
+                                        && !measurement::is_enabled()
+                                        && !debug_vm
+                                        && !self.task_async_entry
+                                        && self.interpreter.task_cancellation.is_none()
+                                        && raw_args.is_none()
+                                        && matches!(&function, Value::BytecodeFunction {captured,..} if captured.is_empty())
+                                        && args.iter().all(|v| matches!(v, Value::Int(_)))
+                                        && self.remaining_native_depth() >= 2
+                                        && self
+                                            .jit_compiler
+                                            .as_mut()
+                                            .unwrap()
+                                            .compile_closed_loop(chunk, &self.globals)
+                                    {
+                                        if let Some(value) =
+                                            self.jit_compiler.as_ref().unwrap().run_closed_loop(
+                                                chunk,
+                                                &args,
+                                                &self.globals,
+                                                self.remaining_native_depth(),
+                                            )
+                                        {
+                                            self.stack.push(Value::Int(value));
+                                        } else if let Err(error) =
+                                            self.call_bytecode_function(function, Vec::new(), args)
+                                        {
+                                            self.throw_runtime_value(Value::Error(error))?;
+                                        }
+                                        continue;
+                                    }
+
                                     // Attempt to compile the function with enhanced info
+
                                     // This creates both standard and direct-arg variants for recursion
                                     match self
                                         .jit_compiler
@@ -9351,7 +9435,9 @@ impl VM {
                 // helper reaches the threshold and strand that helper in fallback.
                 if self.jit_enabled && args.len() == chunk.params.len() {
                     let name = chunk.name.as_deref().unwrap_or("<anonymous>");
-                    if !self.compiled_functions.contains_key(&chunk.code_identity()) {
+                    if !self.compiled_functions.contains_key(&chunk.code_identity())
+                        && self.track_native_site(chunk.code_identity())
+                    {
                         let count =
                             self.function_call_counts.entry(chunk.code_identity()).or_insert(0);
                         *count = count.saturating_add(1);

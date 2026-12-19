@@ -75,6 +75,88 @@ impl JitCompiler {
         }
     }
 
+    /// No generic entry or indirect VM callback can reach this worker. Only
+    /// the automatic call dispatcher can use it, after rechecking its guard.
+    pub(crate) fn compile_closed_loop(
+        &mut self,
+        chunk: &BytecodeChunk,
+        globals: &Mutex<Environment>,
+    ) -> bool {
+        if self.guarded_loops.len() >= 64
+            || self.guarded_loops.contains_key(&chunk.code_identity())
+            || !chunk.call_metadata().has_loop
+            || chunk.instructions.len() > 256
+            || !(1..=4).contains(&chunk.params.len())
+            || chunk.name.as_deref().is_some_and(|s| s.contains('.'))
+        {
+            return false;
+        }
+        if !self.admission.reserve(chunk.instructions.len()) {
+            return false;
+        }
+        let started = std::env::var_os("DEBUG_JIT").map(|_| std::time::Instant::now());
+        let (entry, binding) = if let Some((body, binding, _)) = expand(chunk, globals) {
+            let Some((entry, builtins)) =
+                super::local_collections::compile_worker(&mut self.module, &body, true)
+            else {
+                return false;
+            };
+            if !builtins.is_empty() {
+                return false;
+            }
+            (entry, binding)
+        } else {
+            let Some((entry, builtins)) =
+                super::local_collections::compile_worker(&mut self.module, chunk, true)
+            else {
+                return false;
+            };
+            (entry, Binding::Builtins(builtins.into_iter().map(String::from).collect()))
+        };
+        self.guarded_loops.insert(chunk.code_identity(), (entry, binding));
+        self.closed_only.insert(chunk.code_identity());
+        if let Some(start) = started {
+            eprintln!(
+                "JIT: Successfully compiled function '{}' (closed worker, VM fallback, {} ns)",
+                chunk.name.as_deref().unwrap_or("<anonymous>"),
+                start.elapsed().as_nanos()
+            );
+        }
+        true
+    }
+
+    pub(crate) fn run_closed_loop(
+        &self,
+        chunk: &BytecodeChunk,
+        args: &[Value],
+        globals: &Mutex<Environment>,
+        remaining: usize,
+    ) -> Option<i64> {
+        if !self.closed_only.contains(&chunk.code_identity()) || args.len() != chunk.params.len() {
+            return None;
+        }
+        // The closed emitter only reads the four integer arguments and
+        // writes a scalar result. Guest storage is never exposed.
+        let mut stack = Vec::new();
+        let mut locals = std::collections::HashMap::new();
+        let mut global_values = std::collections::HashMap::new();
+        let mut ctx = VMContext::new(&mut stack, &mut locals, &mut global_values);
+        let entry = self.guarded_target(chunk, args, globals, remaining, &mut ctx)?;
+        let status = super::invoke_compiled_fn(entry, &mut ctx);
+        if status == 0
+            && ctx.has_return_value
+            && ctx.runtime_error.is_none()
+            && ctx.return_value_kind == crate::native_scalar::INTEGER
+        {
+            Some(ctx.return_value)
+        } else {
+            if std::env::var_os("DEBUG_JIT").is_some() {
+                eprintln!("JIT: closed worker declined, retrying in VM");
+            }
+            None
+        }
+    }
+
     // An entry guard is sufficient only for closed regions that cannot call
     // guest code or change bindings. As with jit_load_operand, match the root
     // map, excluding caller-local shadowing at compile time. Release the lock
