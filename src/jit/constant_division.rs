@@ -50,6 +50,23 @@ impl Magnitude {
     }
 }
 
+// For 0 <= x <= i64::MAX and d > 0, Magnitude's reciprocal already
+// computes floor(x / d). An unsigned high product needs neither the
+// signed high-product correction nor adjustment toward zero.
+pub(super) fn nonnegative_remainder(builder: &mut FunctionBuilder, x: Value, d: i64) -> Value {
+    debug_assert!(d > 0);
+    match Magnitude::new(d as u64) {
+        Magnitude::Power(_) => builder.ins().band_imm(x, d - 1),
+        Magnitude::Reciprocal { multiplier, shift } => {
+            let m = builder.ins().iconst(cranelift::prelude::types::I64, multiplier);
+            let high = builder.ins().umulhi(x, m);
+            let q = builder.ins().ushr_imm(high, i64::from(shift));
+            let product = builder.ins().imul_imm(q, d);
+            builder.ins().isub(x, product)
+        }
+    }
+}
+
 pub(super) fn lower(
     builder: &mut FunctionBuilder,
     x: Value,
@@ -79,6 +96,11 @@ mod tests {
             let high = ((i128::from(x) * i128::from(multiplier)) >> 64) as i64;
             let q = ((high + x) >> shift) + i64::from(x < 0);
             assert_eq!(q, x / d as i64, "x={x}, d={d}");
+            if x >= 0 {
+                let upper = (x as u128 * u128::from(multiplier as u64)) >> 64;
+                let quotient = (upper >> shift) as i64;
+                assert_eq!(x - quotient * d as i64, x % d as i64, "unsigned x={x}, d={d}");
+            }
         }
     }
 

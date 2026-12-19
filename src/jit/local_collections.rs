@@ -174,6 +174,59 @@ fn induction(chunk: &BytecodeChunk, start: usize, back: usize) -> Option<(usize,
     seed.then_some((*slot, increment?))
 }
 
+// A common arithmetic expression after a private array read is
+// (value * scale + induction) % modulus. Combine the two overflow checks
+// and the sign test on the common path. Full-width and negative inputs
+// stay native with the original checked arithmetic in evaluation order.
+fn scaled_remainder(
+    b: &mut FunctionBuilder,
+    failure: Block,
+    x: Reg,
+    i: Reg,
+    scale: i64,
+    modulus: i64,
+) -> Reg {
+    let normal = b.create_block();
+    let slow = b.create_block();
+    let join = b.create_block();
+    b.append_block_param(join, types::I64);
+
+    // An unsigned check of the OR proves both operands are nonnegative
+    // and <= i32::MAX. With scale in 1..=i32::MAX both the product and
+    // the sum then fit in a signed 64-bit integer.
+    let bits = b.ins().bor(x, i);
+    let wide = b.ins().icmp_imm(IntCC::UnsignedGreaterThan, bits, i64::from(i32::MAX));
+    b.ins().brif(wide, slow, &[], normal, &[]);
+    b.switch_to_block(normal);
+    let product = b.ins().imul_imm(x, scale);
+    let total = b.ins().iadd(product, i);
+    let fast = constant_division::nonnegative_remainder(b, total, modulus);
+    b.ins().jump(join, &[fast]);
+
+    b.switch_to_block(slow);
+    b.set_cold_block(slow);
+    let factor = b.ins().iconst(types::I64, scale);
+    let (product, bad) = b.ins().smul_overflow(x, factor);
+    guard(b, failure, bad);
+    let (total, bad) = b.ins().sadd_overflow(product, i);
+    guard(b, failure, bad);
+    let signed = constant_division::lower(b, total, modulus, true);
+    b.ins().jump(join, &[signed]);
+    b.switch_to_block(join);
+    b.block_params(join)[0]
+}
+
+fn scaled_operands(chunk: &BytecodeChunk, ops: &[OpCode], counter: usize) -> Option<(i64, i64)> {
+    use OpCode::*;
+    let [LoadConst(m), Mul, LoadLocal(slot), Add, LoadConst(d), Mod, ..] = ops else {
+        return None;
+    };
+    let Constant::Int(scale) = chunk.constants.get(*m)? else { return None };
+    let Constant::Int(modulus) = chunk.constants.get(*d)? else { return None };
+    (*slot == counter && (1..=i64::from(i32::MAX)).contains(scale) && *modulus > 0)
+        .then_some((*scale, *modulus))
+}
+
 fn emit<'a>(
     b: &mut FunctionBuilder,
     chunk: &'a BytecodeChunk,
@@ -334,11 +387,7 @@ fn emit<'a>(
                             && pc < back
                             && bound.end(x).is_some() =>
                     {
-                        let value = if (d as u64).is_power_of_two() {
-                            b.ins().band_imm(x, d - 1)
-                        } else {
-                            constant_division::lower(b, x, d, true)
-                        };
+                        let value = constant_division::nonnegative_remainder(b, x, d);
                         bound = IndexBound(Some((value, d as u64)));
                         value
                     }
@@ -486,6 +535,20 @@ fn emit<'a>(
                         Item::Int(b.ins().load(types::I64, MemFlags::new(), addr, 0), None)
                     }
                 };
+                if branched && pc < back && matches!(item, Item::Vector(..)) {
+                    if let Some((slot, _)) = counted {
+                        if let Some((scale, modulus)) =
+                            scaled_operands(chunk, &code[pc + 1..back], slot)
+                        {
+                            let counter = b.use_var(vars[slot]);
+                            let result =
+                                scaled_remainder(b, failure, v.int()?, counter, scale, modulus);
+                            stack.push(Item::Int(result, None));
+                            pc += 7;
+                            continue;
+                        }
+                    }
+                }
                 stack.push(v);
             }
             IndexSetInPlace(i) if mutable(*i) && matches!(code.get(pc + 1), Some(Pop)) => {
