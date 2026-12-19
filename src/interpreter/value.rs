@@ -628,11 +628,9 @@ mod tests {
     #[cfg(feature = "runtime-db")]
     #[test]
     fn database_pool_reserves_capacity_atomically() {
-        let path = std::env::temp_dir().join(format!(
-            "kujo_pool_capacity_{}_{}.sqlite",
-            std::process::id(),
-            std::thread::current().name().unwrap_or("test")
-        ));
+        // A Rust test name includes "::", which is not a portable filename.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("capacity.sqlite");
         let mut config = HashMap::new();
         config.insert("min_connections".to_string(), Value::Int(0));
         config.insert("max_connections".to_string(), Value::Int(1));
@@ -658,9 +656,16 @@ mod tests {
             .collect::<Vec<_>>();
         assert_eq!(connections.len(), 1);
         assert_eq!(pool.stats().get("total"), Some(&1));
-        drop(connections);
+        assert_eq!(pool.stats()["connection_errors"], 0);
+        assert_eq!(pool.stats()["acquire_timeouts"], 15);
+        pool.release(connections.into_iter().next().unwrap()).unwrap();
+        let reused = pool.acquire().expect("released slot should be reusable");
+        assert_eq!(pool.stats()["in_use"], 1);
+        pool.release(reused).unwrap();
         pool.close();
-        let _ = std::fs::remove_file(path);
+        assert_eq!(pool.stats()["total"], 0);
+        drop(pool);
+        dir.close().expect("pool shutdown must release the database file");
     }
 
     #[cfg(feature = "runtime-db")]

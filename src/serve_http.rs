@@ -1265,6 +1265,10 @@ mod tests {
             name.eq_ignore_ascii_case("cache-control") && value == "no-store"
         }));
 
+        // Reading the body to EOF does not close its file. Release both
+        // capabilities before testing directory removal on Windows.
+        drop(response);
+        drop(root);
         fs::remove_dir_all(&test_root).expect("test root should be removed");
     }
 
