@@ -5,6 +5,7 @@ use crate::benchmarks::profiler::runtime::{self as measurement, Metric};
 // Stack-based VM with support for function calls, closures, and all Kujo features.
 
 mod integer_sort;
+pub(crate) mod local_ops;
 mod string_map;
 use crate::ast::Pattern;
 use crate::bytecode::{BytecodeBindingKind, BytecodeChunk, CaptureSource, Constant, OpCode};
@@ -3721,7 +3722,17 @@ impl VM {
                     self.stack.pop().ok_or("Stack underflow")?;
                     continue;
                 }
-                &OpCode::Jump(target) | &OpCode::JumpBack(target) => {
+                &OpCode::JumpBack(target) => {
+                    self.ip = target;
+                    if !debug_vm
+                        && !self.jit_enabled
+                        && self.interpreter.task_cancellation.is_none()
+                    {
+                        self.run_local_ops();
+                    }
+                    continue;
+                }
+                &OpCode::Jump(target) => {
                     self.ip = target;
                     continue;
                 }
@@ -12765,6 +12776,68 @@ mod tests {
             return walk([[0, 1, 4, 2], [], [3, 9, 8]])
         "#;
         assert!(matches!(run_vm_code(code), Ok(Value::Int(6))));
+    }
+
+    #[test]
+    fn local_ops_keep_array_snapshots_and_resume_on_mixed_values() {
+        let code = r#"
+            func change(rows, source, count) {
+                mut copy := source
+                mut i := 0
+                mut sum := 0
+                while i < count {
+                    let x := source[i]
+                    copy[i] = x
+                    for item in rows[i] {
+                        sum += item
+                        copy[i] = sum
+                    }
+                    i += 1
+                }
+                return copy[1] + source[1] + copy[2]
+            }
+            return change([[1], [2, 3], [4.5]], [0, 10, 20], 3)
+        "#;
+        assert!(matches!(run_vm_code(code), Ok(Value::Float(26.5))));
+    }
+
+    #[test]
+    fn local_ops_resume_bounds_failure_without_replaying_updates() {
+        let code = r#"
+            func fill(source, bound) {
+                mut out := source
+                mut i := 0
+                try {
+                    while i < bound {
+                        out[i] = i
+                        i += 1
+                    }
+                } except e { return i + out[2] + source[2] }
+                return -1
+            }
+            return fill([8, 8, 8], 4)
+        "#;
+        assert!(matches!(run_vm_code(code), Ok(Value::Int(13))));
+    }
+
+    #[test]
+    fn local_ops_overflow_keeps_last_valid_value() {
+        let code = r#"
+            func bump(items, bound) {
+                mut i := 0
+                mut n := 9223372036854775805
+                try {
+                    while i < bound {
+                        let x := items[i]
+                        n = n + 1
+                        i += 1
+                    }
+                } except e { return i }
+                return -1
+            }
+            return bump([0, 1, 2], 3)
+        "#;
+        assert!(matches!(run_vm_code(code), Ok(Value::Int(2))));
     }
 
     #[test]
