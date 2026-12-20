@@ -68,3 +68,12 @@ the last five samples within 1 MiB of the first five and a median
 pairwise growth slope below 32 KiB/min. Inspect individual counters and
 peaks separately. This does not establish cache saturation, ownership
 or leak freedom in distinct workloads.
+
+The independent chain uses two generated checked loops and one
+precompiled affine operation per iteration. `phase12/chain.rs` checks
+two runtime inputs against its own scalar implementation, requires 20
+successful generated returns, two emissions, ten affine entries and
+one complete backend lifetime per diagnostic launch. It separately
+measures 12 alternating pairs of explicit VM and trial processes per
+input. A negative checksum is intentional. The original single-loop
+probe remains mandatory.

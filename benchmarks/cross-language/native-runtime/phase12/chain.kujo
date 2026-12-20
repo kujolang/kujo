@@ -1,0 +1,33 @@
+func ascend(limit, seed) {
+    mut index := 0
+    mut result := seed
+    while index < limit {
+        result += 3
+        index += 1
+    }
+    return result
+}
+func alternate(limit, seed) {
+    mut index := 0
+    mut result := seed
+    while index < limit {
+        result = (result * 19 + index) % 9973
+        index += 1
+    }
+    return result
+}
+func descend(limit, seed) {
+    mut j := 0
+    mut value := seed
+    while j < limit { value -= 7 j += 1 }
+    return value
+}
+func chain(n, seed) { return descend(n,alternate(n,ascend(n,seed))) }
+let n := to_int(args()[0])
+mut total := 0
+mut k := 0
+while k < 10 {
+    total += chain(n+k,k-5)
+    k+=1
+}
+print(total)
