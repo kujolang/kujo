@@ -1,0 +1,24 @@
+# Each column belongs to one host and one production campaign.
+let params := args()
+let host := params[0]
+let raw := params[1]
+let row := parse_json(read_file(raw+"/campaign.json"))
+assert_equal(row.host,host)
+let old := parse_json(read_file("docs/audits/native-runtime-phase-8-11/production/"+host+"/results.json"))
+assert_equal(old.config.os+"-"+old.config.arch,host)
+let results := parse_json(read_file(raw+"/results.json"))
+assert_equal(results.metadata.sha256.candidate,row.binary)
+func number(x) { return str(round(x*1000)/1000.0) }
+func line(items) { print("| "+join(items," | ")+" |") }
+print("### "+host+"\n")
+line(["Workload","XI ns¹","Main ns","XII ns","Clang ns","XII / C","XII / composed C","Main / XII"])
+print("|---|---:|---:|---:|---:|---:|---:|---:|")
+for key in ["arithmetic","calls","short","fib","lucas","tree","fixed8","strided7","dynamic","invoice"] {
+    let item := row.primary[key]
+    let prior := old.results[key].metrics.final_default.warm_ns.median
+    assert_equal(item.candidate_ns,results.results[key].metrics.final_default.warm_ns.median)
+    mut composed := "—"
+    if has_key(row.composed_ns,key)==1 { composed=number(item.candidate_ns/row.composed_ns[key]) }
+    line([key,str(prior),str(item.base_ns),str(item.candidate_ns),str(item.clang_ns),number(item.over_c),composed,number(item.base_ns/item.candidate_ns)])
+}
+print("")
