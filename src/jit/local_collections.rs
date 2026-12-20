@@ -1,6 +1,9 @@
 //! Scalar replacement for closed, single-loop functions. All state is private
 //! until the terminal integer return. A failed guard can therefore restart the
 //! generic entry without replaying an effect or restoring a VM stack window.
+mod cyclic;
+pub(super) use cyclic::{plan, run, Plan};
+
 use super::*;
 use cranelift::prelude::Value as Reg;
 
@@ -627,6 +630,21 @@ pub(super) fn compile(
     compile_worker(module, chunk, false)
 }
 
+fn eligible(chunk: &BytecodeChunk) -> bool {
+    (1..=4).contains(&chunk.params.len())
+        && !chunk.is_generator
+        && !chunk.is_async
+        && chunk.lexical_self.is_none()
+        && chunk.upvalues.is_empty()
+        && chunk.exception_handlers.is_empty()
+        && !chunk.call_metadata().requires_closure_vm
+        && chunk.call_metadata().has_loop
+        && chunk.local_names.len() <= 64
+        && chunk.instructions.len() <= 256
+        && chunk.local_names.starts_with(&chunk.params)
+        && chunk.local_names.iter().collect::<HashSet<_>>().len() == chunk.local_names.len()
+}
+
 // Automatic tiering can omit the generic entry for a completely closed
 // scalar or aggregate loop. Its only side exit is a clean VM retry.
 pub(super) fn compile_worker(
@@ -634,18 +652,7 @@ pub(super) fn compile_worker(
     chunk: &BytecodeChunk,
     allow_scalar: bool,
 ) -> Option<(CompiledFn, Vec<&'static str>)> {
-    if !(1..=4).contains(&chunk.params.len())
-        || chunk.is_generator
-        || chunk.is_async
-        || chunk.lexical_self.is_some()
-        || !chunk.upvalues.is_empty()
-        || !chunk.exception_handlers.is_empty()
-        || chunk.call_metadata().requires_closure_vm
-        || !chunk.call_metadata().has_loop
-        || chunk.local_names.len() > 64
-        || chunk.instructions.len() > 256
-        || !chunk.local_names.starts_with(&chunk.params)
-        || chunk.local_names.iter().collect::<HashSet<_>>().len() != chunk.local_names.len()
+    if !eligible(chunk)
         || !allow_scalar
             && !chunk
                 .instructions
