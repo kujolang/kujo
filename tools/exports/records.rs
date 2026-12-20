@@ -1,10 +1,38 @@
-// Emit fixed immutable C layouts. A record may contain only inline
-// scalars, nulls, static strings, and entrypoints of the same library.
+// Emit fixed C layouts with immutable fields and an optional list link.
 use std::collections::BTreeSet;
 
 fn identifier(name: &str) -> bool {
     name.starts_with(|c: char| c.is_ascii_alphabetic())
         && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+}
+
+// A native list may rewrite the link field of every member. Require
+// matching field kinds, including link position, before exposing another
+// static record as a writable member. Labels and callbacks may differ.
+fn fields<'a>(source: &'a str, name: &str) -> Vec<&'a str> {
+    source.lines().filter_map(|s| s.strip_prefix("// @record "))
+        .map(str::split_whitespace)
+        .find_map(|mut words| (words.next() == Some(name)).then(|| words.collect()))
+        .expect("unknown linked record")
+}
+
+pub fn validate_member(source: &str, base: &str, member: &str) {
+    let shape = |name| fields(source, name).into_iter()
+        .map(|word| word.split(':').next().unwrap()).collect::<Vec<_>>();
+    let layout = shape(base);
+    assert!(layout.contains(&"link"), "missing link field");
+    assert_eq!(layout, shape(member), "incompatible linked records");
+}
+
+fn initial_link(source: &str, name: &str, next: &str) -> String {
+    let mut seen = BTreeSet::from([name]);
+    let mut member = Some(next);
+    while let Some(id) = member {
+        assert!(seen.insert(id), "cyclic record links");
+        validate_member(source, name, id);
+        member = fields(source, id).into_iter().find_map(|word| word.strip_prefix("link:"));
+    }
+    format!("std::ptr::addr_of!(RECORD_{next}).cast()")
 }
 
 pub fn emit(source: &str) -> BTreeSet<&str> {
@@ -38,9 +66,13 @@ pub fn emit(source: &str) -> BTreeSet<&str> {
             let pointer = "*const std::ffi::c_void";
             let (kind, value) = if let Some(n) = token.strip_prefix("i32:") {
                 ("i32", n.parse::<i32>().expect("invalid record i32").to_string())
-            } else if token == "link" {
+            } else if token == "link" || token.starts_with("link:") {
                 assert!(link.replace(index).is_none(), "one link per record");
-                ("std::cell::UnsafeCell<*const std::ffi::c_void>", "std::cell::UnsafeCell::new(std::ptr::null())".into())
+                let address = match token.strip_prefix("link:") {
+                    Some(next) => initial_link(source, name, next),
+                    None => "std::ptr::null()".into(),
+                };
+                ("std::cell::UnsafeCell<*const std::ffi::c_void>", format!("std::cell::UnsafeCell::new({address})"))
             } else if let Some(s) = token.strip_prefix("str:") {
                 assert!(!s.contains('\0'));
                 let terminated = format!("{s}\0");
@@ -59,7 +91,11 @@ pub fn emit(source: &str) -> BTreeSet<&str> {
         // Aside from an optional caller-synchronized link, pointer fields
         // are immutable and refer only to static data or entry points.
         println!("#[repr(C)] struct Record{name} {{ {fields} }}");
-        if let Some(index) = link {
+        // A static list member may never itself serve as a list head.
+        let descriptor = format!("node:{name}:");
+        if let Some(index) = link.filter(|_| source.lines()
+            .filter(|s| s.starts_with("// @entry ") || s.starts_with("// @abi "))
+            .flat_map(str::split_whitespace).any(|s| s.starts_with(&descriptor))) {
             println!("static LINKS_{name}:Mutex<std::collections::BTreeSet<usize>>=Mutex::new(std::collections::BTreeSet::new());");
             println!("const LINK_{name}:usize=std::mem::offset_of!(Record{name},a{index});");
         }

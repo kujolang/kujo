@@ -528,19 +528,28 @@ export func try_label(previous,key,data,release,accept) {
 }
 export func try_label_resume(current,key) { return [current,-3] }
 
-// @record INK i32:4 link str:black
+// @record INK i32:4 link:WHITE str:black
+// @record WHITE i32:5 link str:white
 // @abi first_ink 0 ->handle record:INK
 export func first_ink(state,base) { return [state,base] }
 
-// @abi link_ink -71 node:INK:2 i32
-export func link_ink(state,item,label,base,mode) {
+// @abi link_ink -71 node:INK:2 i32 record:WHITE
+export func link_ink(state,item,label,base,mode,white) {
     if mode == 0 { return [state,0,[base]] }
     if mode == 2 { return [state,0,[base,item,item]] }
     if mode == 3 { return [state,0,[base,999]] }
     if mode == 4 { return [state,0,[base,state]] }
+    if mode == 5 { return [state,0,[base,white]] }
+    if mode == 6 { return [state,0,[white,base]] }
+    if mode == 7 && label == "cyan" { return [state,0,[base,item,white]] }
+    if mode == 8 { return [white,0,[base]] }
     if label != "cyan" { return [state,1,[base]] }
     return [item,0,[base,item]]
 }
+
+// The initial static link is not itself authority to restore a member.
+// @abi restore_ink -71 node:INK:2
+export func restore_ink(state,item,label,base) { return [state,0,[base,state]] }
 
 // @abi palette_size -1 utf8v
 export func palette_size(state,names) {

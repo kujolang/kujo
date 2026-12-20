@@ -1,8 +1,8 @@
 // A record contributes exactly one writable link field. All other
 // fields remain caller-owned. Never chase a foreign link to find nodes.
-struct LinkLayout {
+struct LinkLayout<'a> {
     known: &'static Mutex<std::collections::BTreeSet<usize>>,
-    base: usize,
+    statics: &'a [usize],
     incoming: usize,
     offset: usize,
 }
@@ -12,7 +12,7 @@ fn invoke_links(
     mut args: Vec<Value>,
     _: usize,
     _: &str,
-    layout: LinkLayout,
+    layout: LinkLayout<'_>,
 ) -> Option<(i64, Vec<i64>)> {
     INSTANCE.with(|cell| {
         let mut slot = cell.try_borrow_mut().ok()?;
@@ -39,7 +39,7 @@ fn invoke_links(
             let address = *key as usize;
             if address == 0
                 || !(address == layout.incoming
-                    || address == layout.base
+                    || layout.statics.contains(&address)
                     || known.contains(&address))
                 || !seen.insert(address)
             {

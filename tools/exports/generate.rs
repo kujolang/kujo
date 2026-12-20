@@ -200,14 +200,20 @@ macro_rules! export_state {
             let native = match ty {
                 token if token.starts_with("node:") => {
                     assert!(shared && i == 0 && invoke == "invoke_once" && kind == "i32");
-                    assert!(arguments[1..].iter().all(|t| matches!(*t,"i32"|"i64")));
                     let (id, label) = token[5..].split_once(':').expect("node:record:label");
                     assert!(records.contains(id));
                     let label = label.parse::<usize>().expect("label index");
                     let declaration = source.lines().filter_map(|s| s.strip_prefix("// @record "))
                         .find(|s| s.split_whitespace().next()==Some(id)).unwrap();
                     assert!(declaration.split_whitespace().nth(label+1).unwrap().starts_with("str:"));
-                    assert!(declaration.split_whitespace().any(|s|s=="link"));
+                    records::validate_member(&source, id, id);
+                    let mut statics = vec![format!("std::ptr::addr_of!(RECORD_{id}) as usize")];
+                    for ty in &arguments[1..] {
+                        if matches!(*ty, "i32" | "i64") { continue; }
+                        let member = ty.strip_prefix("record:").expect("expected integer or linked record");
+                        records::validate_member(&source, id, member);
+                        statics.push(format!("std::ptr::addr_of!(RECORD_{member}) as usize"));
+                    }
                     if !links {
                         print!("{}", include_str!("links.rs"));
                         links = true;
@@ -216,7 +222,7 @@ macro_rules! export_state {
                     inputs.push("Value::Int(a0 as usize as i64)".into());
                     inputs.push(format!("if a0.is_null() {{Value::Null}} else {{unsafe {{text(std::ptr::addr_of!((*a0.cast::<Record{id}>()).a{label}).read().cast(),-1)?}}}}"));
                     inputs.push(format!("Value::Int(std::ptr::addr_of!(RECORD_{id}) as usize as i64)"));
-                    extra = format!("LinkLayout{{known:&LINKS_{id},base:std::ptr::addr_of!(RECORD_{id}) as usize,incoming:a0 as usize,offset:LINK_{id}}}");
+                    extra = format!("LinkLayout{{known:&LINKS_{id},statics:&[{}],incoming:a0 as usize,offset:LINK_{id}}}",statics.join(","));
                     "*mut std::ffi::c_void"
                 }
                 token if token.starts_with("region:") => {

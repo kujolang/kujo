@@ -48,6 +48,14 @@ grep -Fq 'synchronize requires a shared direct export' "$d/local.err"
 sed "s/fn:paint_channel/fn:missing_channel/" "$d/program.kujo" >"$d/invalid.kujo"
 if "$d/generate" "$d/invalid.kujo" >/dev/null 2>"$d/invalid.err"; then exit 1; fi
 grep -Fq "unknown entry" "$d/invalid.err"
+for pair in 'MISSING:unknown linked record' 'PAINT:incompatible linked records' 'INK:cyclic record links'; do
+    sed "s/link:WHITE/link:${pair%:*}/" "$d/program.kujo" >"$d/invalid.kujo"
+    if "$d/generate" "$d/invalid.kujo" >/dev/null 2>"$d/invalid.err"; then exit 1; fi
+    grep -Fq "${pair#*:}" "$d/invalid.err"
+done
+sed "s/i32 record:WHITE/i32 record:PAINT/" "$d/program.kujo" >"$d/invalid.kujo"
+if "$d/generate" "$d/invalid.kujo" >/dev/null 2>"$d/invalid.err"; then exit 1; fi
+grep -Fq 'incompatible linked records' "$d/invalid.err"
 if test "$(uname -s)" = Darwin; then
     nm -gUj "$d/libkujo_exports.dylib" >"$d/public"
     grep -Fxq _paint_table "$d/public"
@@ -650,14 +658,22 @@ int main(void) {
     struct ink { int code; struct ink *next; const char *label; };
     extern struct ink *first_ink(void);
     extern int link_ink(struct ink *,int);
+    extern int restore_ink(struct ink *);
     struct ink *black=first_ink(), cyan={7,black,"cyan"};
-    assert(black && !black->next && !strcmp(black->label,"black"));
+    assert(black && black->next && !strcmp(black->label,"black"));
+    struct ink *white=black->next;
+    assert(!white->next && white->code==5 && !strcmp(white->label,"white"));
+    assert(!link_ink(&cyan,7) && black->next==&cyan && cyan.next==white && !white->next);
     assert(!link_ink(&cyan,1) && black->next==&cyan && !cyan.next);
     assert(link_ink(&cyan,2)==-71 && black->next==&cyan && !cyan.next);
     assert(link_ink(NULL,3)==-71 && black->next==&cyan && !cyan.next);
     assert(!link_ink(NULL,4) && black->next==&cyan && !cyan.next);
     assert(!link_ink(NULL,0) && !black->next);
     assert(link_ink(NULL,4)==-71 && !black->next);
+    assert(!link_ink(NULL,6) && white->next==black && !black->next);
+    assert(!link_ink(NULL,5) && black->next==white && !white->next);
+    assert(!link_ink(NULL,8) && !black->next);
+    assert(restore_ink(NULL)==-71 && !black->next);
     assert(!paint_memory(owner,0) && !release_brush(owner));
     int checks=0;
     on_paint_cancel(owner,cancel_paint,&checks);

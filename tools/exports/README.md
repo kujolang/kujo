@@ -765,14 +765,23 @@ refusal, acceptance and preservation after a repeated rejection.
 ### Linked public records
 
 A shared library can declare one pointer-sized `link` in a record.
+Plain `link` starts null. Use `link:WHITE` to point at another static
+record before the first call. Initial chains must be acyclic. Members
+must have identical field kinds in order, including the link position.
+Integer values, labels and callback names may differ.
 A direct i32 export whose first descriptor is `node:INK:2` takes a
 pointer to a writable INK layout and passes its opaque address, the
 UTF-8 string at field 2 and the static record address to Kujo. Null
-provides address zero and a null name. Additional arguments are integer
-scalars. The function returns `[state, code, ordered_addresses]`.
+provides address zero and a null name. Additional arguments may be
+integer scalars or synthetic records of the same layout. For example,
+`node:INK:2 i32 record:WHITE` takes a pointer and an integer from C.
+Kujo receives `(state,item,label,base,mode,white)`. The function returns
+`[state, code, ordered_addresses]`.
 
-Only the static record, incoming node and nodes retained in the last
-successful order can be linked. Duplicate, stale and invented addresses
+Only the base record, explicit synthetic members, incoming node and nodes
+retained in the last successful order can be linked. Declare every static
+member needed on a first call or after removal. An initial link alone
+does not authorize the target. Duplicate, stale and invented addresses
 fail before any state or pointer is published. The host never follows
 caller-supplied links. The program decides membership and ordering.
 Callers must provide valid aligned writable records and terminated names,
