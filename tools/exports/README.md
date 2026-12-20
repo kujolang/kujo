@@ -144,6 +144,22 @@ tags outside signed 32-bit range fail before calling native code.
 Like other void callbacks this resumes with the continuation alone, or
 with a trailing zero status under `dispatch_status`. See `request_swatch`.
 
+The meter example in `counter.kujo` registers three nullable callbacks.
+Use the following payloads in the argument array of a visitor event.
+
+| Descriptor | C callback | Payload |
+| --- | --- | --- |
+| `measured_notice` | `void(void*, const char*, uint64_t)` | `[user,text,amount]` |
+| `paired_notice` | `void(void*, int, const char*, const char*, int64_t)` | `[user,tag,first,second,value]` |
+| `named_status` | `int(void*, void*, const char*, int)` | `[user,object,name,count]` |
+
+Strings must be NUL-free UTF-8. Their storage lasts through callback
+return, including reentry. Amount accepts nonnegative signed Kujo integers
+through INT64_MAX. Value accepts the full signed 64-bit range. Tag and
+count must fit signed 32 bits. Invalid arguments select the fallback
+without invoking the callback. The two notices resume like other void
+callbacks. The status callback resumes with the signed return value.
+
 A nullable `notice` callback has signature `void(void*, const char*)`.
 Yield [state, [token, continuationHandle, [userHandle, text]]] to send a
 notification. A nullable `filter4` callback returns int and takes a void

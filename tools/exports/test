@@ -53,6 +53,7 @@ fi
 cc -pthread -x c - -L"$d" -lkujo_exports -o "$d/check" <<'C'
 #include <assert.h>
 #include <pthread.h>
+#include <stdint.h>
 extern int accumulate(int);
 extern int palette_size(const char *const *);
 extern long long distance(int);
@@ -99,6 +100,26 @@ static void *thread_paint(void *key) { assert(paint(key)==31); return NULL; }
 extern void *set_printer(void*,void(*)(void*,const char*),void*);
 extern int print_color(void*);
 extern int set_palette(void*,void*,void(*)(void*,void*,int,const char*));
+extern int set_readings(void*,void*,void(*)(void*,const char*,uint64_t),
+    void(*)(void*,int,const char*,const char*,int64_t),int(*)(void*,void*,const char*,int));
+extern int emit_reading(void*,int,int64_t);
+static int readings;
+static void measured(void *user,const char *unit,uint64_t n) {
+    assert(user==&readings && n==9007199254740993ULL);
+    assert(scale(2.0)==4.0 && !strcmp(unit,"litres"));
+    readings++;
+}
+static void paired(void *user,int tag,const char *a,const char *b,int64_t n) {
+    assert(user==&readings && tag==-2 && n==-9007199254740993LL);
+    assert(scale(2.0)==4.0 && !strcmp(a,"red") && !strcmp(b,"π"));
+    readings++;
+}
+static int named(void *user,void *object,const char *name,int n) {
+    assert(user==&readings && object==(void*)42 && n==-3);
+    assert(scale(2.0)==4.0 && !strcmp(name,"tank"));
+    readings++;
+    return -19;
+}
 extern int set_meter(void*,int(*)(unsigned,void*,void*,void*),void*);
 extern int meter_read(void*,int);
 static int meter_event(unsigned tag,void *user,void *object,void *payload) {
@@ -525,6 +546,13 @@ int main(void) {
     assert(!set_printer(owner,notice,(void*)55) && print_color(owner)==1);
     assert(set_printer(owner,notice,(void*)56)==(void*)55);
     assert(set_printer(owner,NULL,NULL)==(void*)56 && !print_color(owner));
+    assert(!set_readings(owner,&readings,measured,paired,named));
+    assert(emit_reading(owner,1,-1)==-1 && emit_reading(owner,3,2147483648LL)==-1);
+    assert(!readings && !emit_reading(owner,1,9007199254740993LL));
+    assert(!emit_reading(owner,2,-9007199254740993LL));
+    assert(emit_reading(owner,3,-3)==-19 && readings==3);
+    assert(!set_readings(owner,NULL,NULL,NULL,NULL));
+    for(int kind=1;kind<=3;kind++) assert(emit_reading(owner,kind,0)==2);
     int meter=0;
     assert(!set_meter(&meter,meter_event,&meter));
     for(int tag=12;tag<=14;tag++) assert(!meter_read(&meter,tag));

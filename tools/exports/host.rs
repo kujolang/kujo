@@ -708,6 +708,9 @@ type TaggedEvent =
     unsafe extern "C" fn(u32, *mut std::ffi::c_void, *mut std::ffi::c_void, *mut std::ffi::c_void) -> i32;
 type TaggedNotice =
     unsafe extern "C" fn(*mut std::ffi::c_void, *mut std::ffi::c_void, i32, *const i8);
+type MeasuredNotice = unsafe extern "C" fn(NativeObject, *const i8, u64);
+type PairedNotice = unsafe extern "C" fn(NativeObject, i32, *const i8, *const i8, i64);
+type NamedStatus = unsafe extern "C" fn(NativeObject, NativeObject, *const i8, i32) -> i32;
 type Notice = unsafe extern "C" fn(*mut std::ffi::c_void, *const i8);
 type Filter4 = unsafe extern "C" fn(
     *mut std::ffi::c_void,
@@ -720,6 +723,9 @@ type Filter4 = unsafe extern "C" fn(
 #[derive(Clone, Copy)]
 enum Registered {
     Visitor(Visitor),
+    MeasuredNotice(MeasuredNotice),
+    PairedNotice(PairedNotice),
+    NamedStatus(NamedStatus),
     Notice(Notice),
     Initializer(Initializer, usize),
     TaggedEvent(TaggedEvent),
@@ -744,6 +750,9 @@ impl Registered {
             (Self::Initializer(a, x), Self::Initializer(b, y)) => x == y && std::ptr::fn_addr_eq(a, b),
             (Self::TaggedEvent(a), Self::TaggedEvent(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::TaggedNotice(a), Self::TaggedNotice(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::MeasuredNotice(a), Self::MeasuredNotice(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::PairedNotice(a), Self::PairedNotice(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::NamedStatus(a), Self::NamedStatus(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Notice(a), Self::Notice(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::PairBytes(a), Self::PairBytes(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Destructor(a), Self::Destructor(b)) => std::ptr::fn_addr_eq(a, b),
@@ -1126,6 +1135,34 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
                 send(*user as usize as *mut _, *object as usize as *mut _, tag, message.as_ptr())
             };
             return Some(None);
+        }
+        Registered::MeasuredNotice(send) => {
+            let [Value::Int(user), Value::Str(text), Value::Int(amount)] = items else {
+                return None;
+            };
+            let message = std::ffi::CString::new(text.as_bytes()).ok()?;
+            let amount = u64::try_from(*amount).ok()?;
+            unsafe { send(*user as usize as *mut _, message.as_ptr(), amount) };
+            return Some(None);
+        }
+        Registered::PairedNotice(send) => {
+            let [Value::Int(user), Value::Int(tag), Value::Str(a), Value::Str(b), Value::Int(n)] = items
+            else { return None; };
+            let first = std::ffi::CString::new(a.as_bytes()).ok()?;
+            let second = std::ffi::CString::new(b.as_bytes()).ok()?;
+            let tag = i32::try_from(*tag).ok()?;
+            unsafe { send(*user as usize as *mut _, tag, first.as_ptr(), second.as_ptr(), *n) };
+            return Some(None);
+        }
+        Registered::NamedStatus(check) => {
+            let [Value::Int(user), Value::Int(object), Value::Str(text), Value::Int(n)] = items
+            else { return None; };
+            let name = std::ffi::CString::new(text.as_bytes()).ok()?;
+            let count = i32::try_from(*n).ok()?;
+            let status = unsafe {
+                check(*user as usize as *mut _, *object as usize as *mut _, name.as_ptr(), count)
+            };
+            return Some(Some(i64::from(status)));
         }
         Registered::Notice(send) => {
             let [Value::Int(user), Value::Str(text)] = items else { return None };

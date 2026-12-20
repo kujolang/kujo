@@ -388,6 +388,21 @@ export func palette_owner(previous, key) {
     return [previous,key[0]]
 }
 
+// @abi set_readings -1 handle handle measured_notice paired_notice named_status
+export func set_readings(previous,key,user,measured,paired,status) {
+    return [[user,measured,paired,status],0]
+}
+// @abi emit_reading -1 dispatch_status handle i32 i64
+export func emit_reading(previous,key,kind,n) {
+    let user := previous[0]
+    let token := previous[kind]
+    if token == 0 { return [previous,2] }
+    if kind == 1 { return [previous,[token,key,[user,"litres",n]]] }
+    if kind == 2 { return [previous,[token,key,[user,-2,"red","π",n]]] }
+    return [previous,[token,key,[user,key,"tank",n]]]
+}
+export func emit_reading_resume(previous,key,status) { return [previous,status] }
+
 // @abi set_meter -1 handle tagged_event handle
 export func set_meter(previous, key, cb, user) { return [[cb,user],0] }
 // @abi meter_read -1 dispatch handle i32
