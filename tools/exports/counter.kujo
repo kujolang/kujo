@@ -406,3 +406,29 @@ export func paint_packet(state,mode) {
     if mode == 4 { return [state,bytes([]),0] }
     return [state,bytes([9,0,255]),3]
 }
+
+// @abi paint_canvas -7 dispatch_status handle region:2:3 i64 i64 i32
+export func paint_canvas(state,owner,packet,n,room,mode) {
+    if packet[1] == null || len(packet[1]) != n { return [state,-3] }
+    return [[state,packet[0],n],["region_keep",owner,[packet[0],mode == 2,mode != 0,mode == 2]]]
+}
+export func paint_canvas_resume(state,owner,status) { return [state,status] }
+
+// @abi paint_draw -7 dispatch_status handle
+export func paint_draw(state,owner) {
+    return [state,["region_write",owner,[state[1],owner,bytes([33,0,254,40])]]]
+}
+export func paint_draw_resume(state,owner,status) {
+    if status == 0 { return [[state[0],state[1],4],status] }
+    return [state,status]
+}
+
+// @abi paint_view 0 ->owned handle out64
+export func paint_view(state,owner) { return [state,["region",owner,state[1]],state[2]] }
+
+// @abi paint_finish -7 dispatch_status handle
+export func paint_finish(state,owner) { return [state,["region_release",owner,[state[1]]]] }
+export func paint_finish_resume(state,owner,status) {
+    if status != 0 { return [state,status] }
+    return [state[0],status]
+}

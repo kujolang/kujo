@@ -121,6 +121,7 @@ macro_rules! export_state {
         let arguments = fields.clone().collect::<Vec<_>>();
         let mut exported = name.to_string();
         let mut gather = String::new();
+        let mut prelude = String::new();
         let mut unpin = String::new();
         if kind == "write" {
             assert!(arguments.starts_with(&["i32", "destination"]));
@@ -128,6 +129,18 @@ macro_rules! export_state {
         for (i, ty) in fields.enumerate() {
             let arg = format!("a{i}");
             let native = match ty {
+                token if token.starts_with("region:") => {
+                    let (used, capacity) = token[7..].split_once(':').expect("region:used:capacity");
+                    let used = used.parse::<usize>().expect("used index");
+                    let capacity = capacity.parse::<usize>().expect("capacity index");
+                    assert_eq!(arguments.get(used), Some(&"i64"));
+                    assert_eq!(arguments.get(capacity), Some(&"i64"));
+                    assert_eq!(invoke, "invoke_visitors");
+                    assert!(arguments.iter().filter(|t| t.starts_with("region:")).count() == 1);
+                    prelude = format!("let region = unsafe {{ incoming_region({arg},a{used},a{capacity})? }};");
+                    inputs.push("region.1.clone()".into());
+                    "*mut u8"
+                }
                 token if token.starts_with("initializer:") || token.starts_with("initializer_key:") => {
                     let (mode, record) = token.split_once(':').unwrap();
                     assert!(records.contains(record) && i == 0);
@@ -526,6 +539,7 @@ macro_rules! export_state {
 pub unsafe extern "C" fn {exported}({}) -> {ret} {{
     {init}
     std::panic::catch_unwind(|| -> Option<{ret}> {{
+        {prelude}
         let args=vec![{}];
         {gather}
         {unpin}

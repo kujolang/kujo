@@ -36,6 +36,135 @@ unsafe fn text(p: *const i8, n: i32) -> Option<Value> {
     };
     Some(Value::Str(std::str::from_utf8(bytes).ok()?.to_owned().into()))
 }
+// Only a generated foreign entry may introduce a retained native address.
+// Kujo sees a snapshot and a non-reused token. Publication and borrowing
+// validate the owner, live token and range before touching native storage.
+struct ExportRegion {
+    valid: bool,
+    address: usize,
+    capacity: usize,
+    owner: Option<i64>,
+    owned: bool,
+    writable: bool,
+    grow: bool,
+}
+static REGIONS: Mutex<std::collections::BTreeMap<i64, ExportRegion>> =
+    Mutex::new(std::collections::BTreeMap::new());
+struct IncomingRegion(i64, Value);
+impl Drop for IncomingRegion {
+    fn drop(&mut self) {
+        if let Ok(mut map) = REGIONS.lock() {
+            if map.get(&self.0).is_some_and(|r| r.owner.is_none()) {
+                map.remove(&self.0);
+            }
+        }
+    }
+}
+unsafe fn incoming_region(ptr: *mut u8, used: i64, capacity: i64) -> Option<IncomingRegion> {
+    static NEXT: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(1);
+    use std::sync::atomic::Ordering::Relaxed;
+    let key = NEXT.fetch_update(Relaxed, Relaxed, |n| n.checked_add(1)).ok()?;
+    let address = ptr as usize;
+    let Value::Int(extent) = owned_extent(address)? else { return None };
+    let managed = extent != 0 || ptr.is_null();
+    let valid = used >= 0
+        && used <= capacity
+        && (capacity == 0 || !ptr.is_null())
+        && (!managed || capacity <= extent);
+    let data = if !valid || used > 8388608 {
+        Value::Null
+    } else if used == 0 {
+        Value::bytes(Vec::new())
+    } else {
+        // Caller guarantees the input prefix is initialized and readable.
+        Value::bytes(unsafe { std::slice::from_raw_parts(ptr, used as usize) }.to_vec())
+    };
+    let packet = Value::Array(vec![Value::Int(key), data, Value::Bool(managed)].into());
+    REGIONS.lock().ok()?.insert(
+        key,
+        ExportRegion {
+            valid: valid && used <= 8388608,
+            address,
+            capacity: if valid { capacity as usize } else { 0 },
+            owner: None,
+            owned: false,
+            writable: false,
+            grow: false,
+        },
+    );
+    Some(IncomingRegion(key, packet))
+}
+fn region_command(name: &str, owner: i64, args: &[Value]) -> Option<Option<i64>> {
+    let mut map = REGIONS.lock().ok()?;
+    let [Value::Int(key), tail @ ..] = args else { return None };
+    let Some(r) = map.get_mut(key) else { return Some(Some(-1)) };
+    match (name, tail) {
+        ("region_keep", [Value::Bool(owned), Value::Bool(write), Value::Bool(grow)])
+            if r.valid && r.owner.is_none() && owner != 0 =>
+        {
+            if *grow && !*owned {
+                return Some(Some(-1));
+            }
+            if *owned && r.address != 0 && matches!(owned_extent(r.address)?, Value::Int(0)) {
+                return Some(Some(-1));
+            }
+            r.owner = Some(owner);
+            r.owned = *owned;
+            r.writable = *write;
+            r.grow = *grow;
+            Some(Some(0))
+        }
+        ("region_reject", [Value::Bool(release)]) if r.owner.is_none() => {
+            if *release {
+                owned_resize(r.address, 0, None)?;
+            }
+            map.remove(key);
+            Some(Some(0))
+        }
+        ("region_release", []) if r.owner == Some(owner) => {
+            if r.owned {
+                owned_resize(r.address, 0, None)?;
+            }
+            map.remove(key);
+            Some(None)
+        }
+        ("region_write", [Value::Int(bound), Value::Bytes(data)])
+            if r.owner == Some(*bound) && r.writable =>
+        {
+            if data.len() > r.capacity {
+                if !r.grow {
+                    return Some(Some(-1));
+                }
+                let Some(new) = owned_resize(r.address, i64::try_from(data.len()).ok()?, None)
+                else {
+                    return Some(Some(-2));
+                };
+                r.address = new as usize;
+                r.capacity = data.len();
+            }
+            if !data.is_empty() {
+                // The foreign caller grants exclusive write access until release.
+                unsafe {
+                    std::ptr::copy_nonoverlapping(data.as_ptr(), r.address as *mut u8, data.len())
+                };
+            }
+            Some(Some(0))
+        }
+        _ => Some(Some(-1)),
+    }
+}
+fn region_pointer(value: &[Value], len: i64) -> Option<i64> {
+    let [Value::Str(tag), Value::Int(owner), Value::Int(key)] = value else { return None };
+    let map = REGIONS.lock().ok()?;
+    let r = map.get(key)?;
+    if tag.as_ref() != "region"
+        || r.owner != Some(*owner)
+        || usize::try_from(len).ok()? > r.capacity
+    {
+        return None;
+    }
+    Some(r.address as i64)
+}
 struct Instance {
     vm: VM,
     globals: Arc<Mutex<Environment>>,
@@ -186,6 +315,7 @@ fn invoke_once(
                 return None;
             }
             let ptr = match payload {
+                Value::Array(v) => region_pointer(v.as_slice(), *length)?,
                 Value::Null => 0,
                 Value::Bytes(src) if usize::try_from(*length).ok()? == src.len() => {
                     owned_resize(0, *length, Some(src))?
@@ -657,6 +787,9 @@ fn invoke_visitors(
 }
 
 fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>> {
+    if let Value::Str(name) = action {
+        if name.starts_with("region_") {return region_command(name,ctx,items)}
+    }
     // A transient owner can end inside a continuation, with no later
     // native call that could carry it as a forget argument. Do not clear
     // unrelated workspace, leases, or buffers when retiring visitors.

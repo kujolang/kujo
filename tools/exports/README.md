@@ -649,3 +649,33 @@ the owner lifetime must remain resident. Darwin tested, Linux unverified.
 An i32 export using dispatch may return one `outowned` string. Only
 the final return allocates caller storage. The module test covers a
 discarded error, transfer of a message through reentry and caller release.
+
+### Retained byte regions
+
+A trusted dispatch export may use one `region:U:C` pointer with i64 used
+and capacity arguments at zero-based positions U and C. The VM receives
+`[token, snapshot, managed]`. A null snapshot means invalid bounds or a
+prefix over 8 MiB. A managed address belongs to this library's owned pool
+or is null with zero capacity. Tokens expire on return unless retained.
+
+The foreign caller guarantees a readable prefix and a stable, exclusive
+range through release. Writable grants require the entire capacity to be
+writable. Never free, move or alias a retained allocation independently.
+Only use managed, independently releasable allocations for ownership
+transfer. Serialize all calls affecting a region, including release.
+These declarations grant native memory authority to trusted programs.
+
+- Dispatch `["region_keep",owner,[token,owned,writable,grow]]` with three
+  booleans and nonzero owner. Growth requires ownership. Reject an input
+  with `["region_reject",owner,[token,release]]` to optionally free it.
+- `["region_write",context,[token,owner,bytes]]` checks the grant and
+  capacity before copying. A successful resize can move the allocation.
+  Success returns 0, a rejected operation -1, and failed growth -2.
+- `["region_release",owner,[token]]` revokes the grant and frees an owned
+  allocation. Successful release resumes with no value (0 on dispatch_status).
+- A direct owned result with out64 can return
+  `[state,["region",owner,token],length]` for a borrowed pointer. It is valid
+  only until growth or release and must never be freed by the recipient.
+
+The palette fixture exercises readonly and short regions, sentinel bytes,
+owner mismatch, zero-length start, growth, borrowing and release accounting.
