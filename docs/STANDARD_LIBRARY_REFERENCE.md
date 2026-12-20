@@ -353,6 +353,7 @@ Secret redaction contract:
 | `vec_top_k` | stable | `matches := vec_top_k([1, 0], [[1, 0], [0, 1]], 1)` |
 | `random` | preview | `v := random()` |
 | `random_int` | preview | `v := random_int(1, 10)` |
+| `secure_random_bytes` | preview | `let nonce := secure_random_bytes(24)` |
 | `random_choice` | preview | `v := random_choice(["a", "b"])` |
 | `uuid_v4` | preview | `id := uuid_v4()` |
 | `random_id` | preview | `id := random_id(12)` |
