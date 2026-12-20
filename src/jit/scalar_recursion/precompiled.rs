@@ -132,6 +132,26 @@ impl Plan {
                 Some(reduce(n, start, left, right, |_| x))
             }
             Leaf::Pair(x, y) if x.unsigned_abs().max(y.unsigned_abs()) <= limit => {
+                // Fold the first nonterminal only after proving the original
+                // logical depth and every original sum. With a unit edge and
+                // steps <= 2, a parent above start can reach only start or
+                // start-1 at the new boundary. Preserve the order of both
+                // children. No table or additional call state is retained.
+                if left == 1 || right == 1 {
+                    let terminal = |d| if d == 1 { y } else { x };
+                    let first = terminal(left) + terminal(right);
+                    if n == start {
+                        return Some(first);
+                    }
+                    // n > start proves start + 1 is representable.
+                    return Some(reduce(n, start + 1, left, right, |v| {
+                        if v == start {
+                            first
+                        } else {
+                            y
+                        }
+                    }));
+                }
                 // Adjacent terminals and steps of at most two guarantee
                 // that no child can cross below the lower terminal.
                 Some(reduce(n, start, left, right, |v| if v == start - 1 { y } else { x }))
@@ -183,6 +203,28 @@ level!(sum3, reduce, tree3, accumulate, #[inline(always)]);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn terminal_fold_preserves_both_orders_depth_and_checked_bounds() {
+        for (left, right) in [(1, 1), (1, 2), (2, 1), (2, 2)] {
+            for (x, y) in [(-37, 13), (11, -29), (0, 0), (1, 1)] {
+                let p = Plan { start: -3, left, right, leaf: Leaf::Pair(x, y) };
+                let mut serial = vec![x, y];
+                for k in 2..18 {
+                    let next = serial[k - left as usize] + serial[k - right as usize];
+                    serial.push(next);
+                    let n = p.start + (k - 2) as i64;
+                    let depth = (k - 2) / left.min(right) as usize + 2;
+                    assert_eq!(p.evaluate(n, 0, depth), Some(next));
+                    assert_eq!(p.evaluate(n, 0, depth - 1), None);
+                }
+            }
+        }
+        let p = Plan { start: i64::MAX, left: 1, right: 2, leaf: Leaf::Pair(8, -3) };
+        assert_eq!(p.evaluate(i64::MAX, 0, 2), Some(5));
+        let large = Plan { leaf: Leaf::Pair(i64::MAX, 1), ..p };
+        assert_eq!(large.evaluate(i64::MAX, 0, 2), None);
+    }
 
     #[test]
     fn guard_counts_terminal_children_and_declines_non_integer_or_cancellable_calls() {
