@@ -16,7 +16,7 @@ pub(crate) enum LocalOp {
     Bool(usize, usize),
     LessConst(usize, i64, usize),
     Compare(usize, usize, Compare, usize),
-    Update(usize, i64, bool),
+    Update(usize, i64, bool, usize),
     SetInt(usize, i64),
     Read(usize, usize, usize, bool),
     Write(usize, Index, usize),
@@ -48,6 +48,12 @@ pub(crate) fn decode(chunk: &BytecodeChunk) -> Option<Arc<[LocalOp]>> {
         return None;
     }
     let pops = |pc: usize| matches!(code.get(pc), Some(Pop));
+    // Thread one unconditional edge. Every original PC stays addressable
+    // for branches and guard misses. Do not follow chains or cycles here.
+    let successor = |pc: usize| match code.get(pc) {
+        Some(Jump(dest) | JumpBack(dest)) => *dest,
+        _ => pc,
+    };
     let decode_at = |pc: usize| -> Option<LocalOp> {
         Some(match &code[pc..] {
             [LoadLocal(i), LoadLocal(a), LoadVar(name), Call(1), LessThan, JumpIfFalse(dest), Pop, ..]
@@ -58,7 +64,7 @@ pub(crate) fn decode(chunk: &BytecodeChunk) -> Option<Arc<[LocalOp]>> {
             [LoadLocal(a), LoadLocal(v), LoadVar(name), TryAppendAssign(crate::bytecode::MutationBinding::Local(to), end), ..]
                 if name == "push" && a == to =>
             {
-                LocalOp::Push(*a, *v, *end)
+                LocalOp::Push(*a, *v, successor(*end))
             }
             [Jump(dest) | JumpBack(dest), ..] => LocalOp::Jump(*dest),
             [LoadLocal(slot), JumpIfFalse(dest), Pop, ..] if pops(*dest) => {
@@ -81,7 +87,7 @@ pub(crate) fn decode(chunk: &BytecodeChunk) -> Option<Arc<[LocalOp]>> {
                 if slot == to =>
             {
                 let Constant::Int(rhs) = chunk.constants.get(*k)? else { return None };
-                LocalOp::Update(*slot, *rhs, matches!(op, Sub))
+                LocalOp::Update(*slot, *rhs, matches!(op, Sub), successor(pc + 5))
             }
             [LoadConst(k), StoreLocal(dest), Pop, ..] => {
                 let Constant::Int(v) = chunk.constants.get(*k)? else { return None };
@@ -109,7 +115,7 @@ pub(crate) fn decode(chunk: &BytecodeChunk) -> Option<Arc<[LocalOp]>> {
                 LocalOp::Iterate(*a, *i, *dest)
             }
             [LoadLocal(a), LoadLocal(i), ForNext(end), StoreLocal(dest), Pop, ..] => {
-                LocalOp::Next(*a, *i, *dest, *end)
+                LocalOp::Next(*a, *i, *dest, successor(*end))
             }
             _ => return None,
         })
@@ -169,6 +175,7 @@ struct Builtins {
 }
 
 impl Builtins {
+    #[inline(never)]
     fn resolve(
         &mut self,
         frame: &CallFrame,
@@ -223,167 +230,179 @@ impl VM {
         let frame = self.call_frames.last_mut()?;
         let plan = self.chunk.local_ops()?;
         let mut builtins = Builtins::default();
-        for _ in 0..1024 {
-            let pc = self.ip;
-            self.ip = match *plan.get(pc)? {
-                Stop => return None,
-                LengthLess(i, a, no) => {
-                    let left = int(frame, i)?;
-                    let len = Self::sequence_len(frame.local_slots.get(a)?)?;
-                    if !builtins.length
-                        && !builtins.resolve(
-                            frame,
-                            &mut self.globals,
-                            &mut self.interpreter.vm_globals,
-                            "len",
-                        )
-                    {
-                        return None;
-                    }
-                    self.interpreter.env.flush_indexed_publication();
-                    measurement::add(Metric::Calls, 1);
-                    if left < len {
-                        pc + 7
-                    } else {
-                        no
-                    }
-                }
-                Push(a, v, end) => {
-                    // Both arguments are plain local loads. Nothing can rebind
-                    // the destination between reading it and TryAppendAssign.
-                    let item = int(frame, v)?;
-                    if frame.local_slot_binding_kinds.get(a) != Some(&BytecodeBindingKind::Mutable)
-                        || (!builtins.push
+        // Keep the cursor local across helper calls. A failed operation has
+        // not advanced it, so the caller can replay that exact instruction.
+        let mut pc = self.ip;
+        let result = (|| {
+            for _ in 0..1024 {
+                pc = match *plan.get(pc)? {
+                    Stop => return None,
+                    LengthLess(i, a, no) => {
+                        let left = int(frame, i)?;
+                        let len = Self::sequence_len(frame.local_slots.get(a)?)?;
+                        if !builtins.length
                             && !builtins.resolve(
                                 frame,
                                 &mut self.globals,
                                 &mut self.interpreter.vm_globals,
-                                "push",
-                            ))
-                    {
-                        return None;
-                    }
-                    let Value::Array(items) = frame.local_slots.get_mut(a)? else { return None };
-                    Arc::make_mut(items).push(Value::Int(item));
-                    end
-                }
-                Jump(target) => target,
-                Bool(slot, no) => {
-                    let Value::Bool(b) = frame.local_slots.get(slot)? else { return None };
-                    if *b {
-                        pc + 3
-                    } else {
-                        no
-                    }
-                }
-                LessConst(a, rhs, no) => {
-                    if int(frame, a)? < rhs {
-                        pc + 5
-                    } else {
-                        no
-                    }
-                }
-                Compare(a, b, op, no) => {
-                    let (a, b) = (int(frame, a)?, int(frame, b)?);
-                    let yes = match op {
-                        self::Compare::Less => a < b,
-                        self::Compare::Equal => a == b,
-                        self::Compare::Different => a != b,
-                    };
-                    if yes {
-                        pc + 5
-                    } else {
-                        no
-                    }
-                }
-                Update(slot, rhs, sub) => {
-                    let x = int(frame, slot)?;
-                    let n = if sub { x.checked_sub(rhs) } else { x.checked_add(rhs) }?;
-                    put(frame, slot, n, false)?;
-                    pc + 5
-                }
-                SetInt(slot, x) => {
-                    put(frame, slot, x, false)?;
-                    pc + 3
-                }
-                Read(a, i, to, define) => {
-                    let Value::Int(x) = indexed(frame, a, i)? else { return None };
-                    put(frame, to, *x, define)?;
-                    pc + 4
-                }
-                Write(a, i, v) => {
-                    if frame.local_slot_binding_kinds.get(a) != Some(&BytecodeBindingKind::Mutable)
-                    {
-                        return None;
-                    }
-                    let index = match i {
-                        Index::Slot(slot) => usize::try_from(int(frame, slot)?).ok()?,
-                        Index::Immediate(n) => n,
-                    };
-                    let value = int(frame, v)?;
-                    let Value::Array(items) = frame.local_slots.get_mut(a)? else { return None };
-                    if !matches!(items.get(index), Some(Value::Int(_))) {
-                        return None;
-                    }
-                    // No guard follows the detach. Cloning is required if an alias
-                    // or iterator snapshot is still live at this instruction.
-                    let Value::Int(dest) = &mut Arc::make_mut(items)[index] else {
-                        unreachable!("checked integer element")
-                    };
-                    *dest = value;
-                    pc + 4
-                }
-                Test(a, i, rhs, no) => {
-                    let Value::Int(x) = indexed(frame, a, i)? else { return None };
-                    if *x == rhs {
-                        pc + 6
-                    } else {
-                        no
-                    }
-                }
-                Iterate(a, i, to) => {
-                    if !writable(frame, to)
-                        || !matches!(frame.local_slots.get(to)?, Value::Array(_) | Value::Null)
-                    {
-                        return None;
-                    }
-                    let Value::Array(row) = indexed(frame, a, i)? else { return None };
-                    if !builtins.iterable
-                        && !builtins.resolve(
-                            frame,
-                            &mut self.globals,
-                            &mut self.interpreter.vm_globals,
-                            "__vm_for_iterable",
-                        )
-                    {
-                        return None;
-                    }
-                    let row = Arc::clone(row);
-                    let initialized = frame.local_slot_initialized.get_mut(to)?;
-                    measurement::add(Metric::Calls, 1);
-                    self.interpreter.env.flush_indexed_publication();
-                    match &mut frame.local_slots[to] {
-                        Value::Array(previous) => *previous = row,
-                        slot => *slot = Value::Array(row),
-                    }
-                    *initialized = true;
-                    pc + 6
-                }
-                Next(a, i, to, end) => {
-                    let index = usize::try_from(int(frame, i)?).ok()?;
-                    let Value::Array(items) = frame.local_slots.get(a)? else { return None };
-                    match items.get(index) {
-                        None => end,
-                        Some(Value::Int(x)) => {
-                            put(frame, to, *x, false)?;
-                            pc + 5
+                                "len",
+                            )
+                        {
+                            return None;
                         }
-                        _ => return None,
+                        self.interpreter.env.flush_indexed_publication();
+                        measurement::add(Metric::Calls, 1);
+                        if left < len {
+                            pc + 7
+                        } else {
+                            no
+                        }
                     }
-                }
-            };
-        }
-        Some(())
+                    Push(a, v, end) => {
+                        // Both arguments are plain local loads. Nothing can rebind
+                        // the destination between reading it and TryAppendAssign.
+                        let item = int(frame, v)?;
+                        if frame.local_slot_binding_kinds.get(a)
+                            != Some(&BytecodeBindingKind::Mutable)
+                            || (!builtins.push
+                                && !builtins.resolve(
+                                    frame,
+                                    &mut self.globals,
+                                    &mut self.interpreter.vm_globals,
+                                    "push",
+                                ))
+                        {
+                            return None;
+                        }
+                        let Value::Array(items) = frame.local_slots.get_mut(a)? else {
+                            return None;
+                        };
+                        Arc::make_mut(items).push(Value::Int(item));
+                        end
+                    }
+                    Jump(target) => target,
+                    Bool(slot, no) => {
+                        let Value::Bool(b) = frame.local_slots.get(slot)? else { return None };
+                        if *b {
+                            pc + 3
+                        } else {
+                            no
+                        }
+                    }
+                    LessConst(a, rhs, no) => {
+                        if int(frame, a)? < rhs {
+                            pc + 5
+                        } else {
+                            no
+                        }
+                    }
+                    Compare(a, b, op, no) => {
+                        let (a, b) = (int(frame, a)?, int(frame, b)?);
+                        let yes = match op {
+                            self::Compare::Less => a < b,
+                            self::Compare::Equal => a == b,
+                            self::Compare::Different => a != b,
+                        };
+                        if yes {
+                            pc + 5
+                        } else {
+                            no
+                        }
+                    }
+                    Update(slot, rhs, sub, next) => {
+                        let x = int(frame, slot)?;
+                        let n = if sub { x.checked_sub(rhs) } else { x.checked_add(rhs) }?;
+                        put(frame, slot, n, false)?;
+                        next
+                    }
+                    SetInt(slot, x) => {
+                        put(frame, slot, x, false)?;
+                        pc + 3
+                    }
+                    Read(a, i, to, define) => {
+                        let Value::Int(x) = indexed(frame, a, i)? else { return None };
+                        put(frame, to, *x, define)?;
+                        pc + 4
+                    }
+                    Write(a, i, v) => {
+                        if frame.local_slot_binding_kinds.get(a)
+                            != Some(&BytecodeBindingKind::Mutable)
+                        {
+                            return None;
+                        }
+                        let index = match i {
+                            Index::Slot(slot) => usize::try_from(int(frame, slot)?).ok()?,
+                            Index::Immediate(n) => n,
+                        };
+                        let value = int(frame, v)?;
+                        let Value::Array(items) = frame.local_slots.get_mut(a)? else {
+                            return None;
+                        };
+                        if !matches!(items.get(index), Some(Value::Int(_))) {
+                            return None;
+                        }
+                        // No guard follows the detach. Cloning is required if an alias
+                        // or iterator snapshot is still live at this instruction.
+                        let Value::Int(dest) = &mut Arc::make_mut(items)[index] else {
+                            unreachable!("checked integer element")
+                        };
+                        *dest = value;
+                        pc + 4
+                    }
+                    Test(a, i, rhs, no) => {
+                        let Value::Int(x) = indexed(frame, a, i)? else { return None };
+                        if *x == rhs {
+                            pc + 6
+                        } else {
+                            no
+                        }
+                    }
+                    Iterate(a, i, to) => {
+                        if !writable(frame, to)
+                            || !matches!(frame.local_slots.get(to)?, Value::Array(_) | Value::Null)
+                        {
+                            return None;
+                        }
+                        let Value::Array(row) = indexed(frame, a, i)? else { return None };
+                        if !builtins.iterable
+                            && !builtins.resolve(
+                                frame,
+                                &mut self.globals,
+                                &mut self.interpreter.vm_globals,
+                                "__vm_for_iterable",
+                            )
+                        {
+                            return None;
+                        }
+                        let row = Arc::clone(row);
+                        let initialized = frame.local_slot_initialized.get_mut(to)?;
+                        measurement::add(Metric::Calls, 1);
+                        self.interpreter.env.flush_indexed_publication();
+                        match &mut frame.local_slots[to] {
+                            Value::Array(previous) => *previous = row,
+                            slot => *slot = Value::Array(row),
+                        }
+                        *initialized = true;
+                        pc + 6
+                    }
+                    Next(a, i, to, end) => {
+                        let index = usize::try_from(int(frame, i)?).ok()?;
+                        let Value::Array(items) = frame.local_slots.get(a)? else { return None };
+                        match items.get(index) {
+                            None => end,
+                            Some(Value::Int(x)) => {
+                                put(frame, to, *x, false)?;
+                                pc + 5
+                            }
+                            _ => return None,
+                        }
+                    }
+                };
+            }
+            Some(())
+        })();
+        self.ip = pc;
+        result
     }
 }
 
@@ -479,4 +498,30 @@ fn builtin_proofs_are_private_and_do_not_escape_dispatch() {
     assert!(Arc::ptr_eq(&globals, duplicate.as_ref().unwrap()));
     globals.lock().unwrap().define("len".to_owned(), Value::Int(1));
     assert!(!Builtins::default().resolve(&frame, &mut globals, &mut duplicate, "len"));
+}
+
+#[test]
+fn threaded_updates_leave_branch_targets_and_guard_fallbacks_intact() {
+    use OpCode::*;
+    let mut chunk = BytecodeChunk::new();
+    chunk.constants.push(Constant::Int(1));
+    chunk.instructions = vec![
+        LoadLocal(2),
+        LoadConst(0),
+        Add,
+        StoreLocal(2),
+        Pop,
+        JumpBack(0),
+        LoadLocal(3),
+        LoadLocal(2),
+        ForNext(5),
+        StoreLocal(4),
+        Pop,
+    ];
+    let plan = chunk.local_ops().unwrap();
+    assert!(matches!(plan[0], LocalOp::Update(2, 1, false, 0)));
+    assert!(matches!(plan[5], LocalOp::Jump(0)));
+    assert!(matches!(plan[6], LocalOp::Next(3, 2, 4, 0)));
+    chunk.instructions[5] = Return;
+    assert!(matches!(chunk.local_ops().unwrap()[0], LocalOp::Update(2, 1, false, 5)));
 }
