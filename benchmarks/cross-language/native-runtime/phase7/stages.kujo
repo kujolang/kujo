@@ -1,0 +1,22 @@
+# Unlike the timed probes, pause after each verified segment for the
+# parent to sample the live process. Do not enable compiler tracing here.
+func work(n, seed) {
+    mut x := seed
+    mut i := 0
+    while i < n {
+        x = (x * 31 + i) % 1000003
+        i += 1
+    }
+    return x
+}
+
+mut calls := 0
+mut checksum := 0
+for checkpoint in [0,1,2,10,100,1000] {
+    while calls < checkpoint {
+        checksum += work(16384,17)
+        calls += 1
+    }
+    print(str(calls) + " " + str(checksum))
+    input()
+}
