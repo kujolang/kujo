@@ -1,6 +1,11 @@
 name: phase6-validation
 on:
   workflow_dispatch:
+    inputs:
+      release_recheck:
+        description: Repeat the standard release suite and closed-pipe contract
+        type: boolean
+        default: false
   schedule:
     - cron: '31 3 1 * *'
 permissions:
@@ -10,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        config: [debug, release, native-default, native-release, no-jit]
+        config: ${{ fromJSON(inputs.release_recheck && '["release"]' || '["debug","release","native-default","native-release","no-jit"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 150
     env:
@@ -112,6 +117,14 @@ jobs:
           esac
           cargo check --locked "${flags[@]}"
           cargo test --locked --no-fail-fast "${flags[@]}"
+      - name: Repeat the closed-pipe CLI contract without changing its assertion
+        if: always() && inputs.release_recheck
+        shell: bash
+        run: |
+          set -eu
+          for i in {1..20}; do
+            cargo test --release --locked --test search_cli_contracts preprocessor_cleanup_preserves_broken_stdout_pipe -- --exact
+          done
       - name: VM, dual and interpreter fixtures
         if: always() && matrix.config == 'debug'
         run: |
