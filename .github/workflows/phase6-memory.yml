@@ -1,9 +1,6 @@
 name: phase6-memory
 on:
   workflow_dispatch:
-  push:
-    branches: [codex/native-performance-phase-7]
-    paths: ['.github/workflows/phase6-memory.yml']
 permissions:
   contents: read
 jobs:

@@ -1,9 +1,6 @@
 name: native-costs
 on:
   workflow_dispatch:
-  push:
-    branches: [codex/native-performance-phase-7]
-    paths: ['.github/workflows/native-costs.yml']
 permissions:
   contents: read
 jobs:
@@ -83,6 +80,22 @@ jobs:
           done
           target/residency.exe "target/control$ext" "target/candidate$ext" >target/results/residency.json
           target/launch.exe "target/control$ext" "target/candidate$ext" >target/results/paired.json
+      - name: Check every raw summary, execution path and peak before accepting this host
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64) host=linux-x86_64;;
+            Linux-ARM64) host=linux-aarch64;;
+            macOS-X64) host=macos-x86_64;;
+            macOS-ARM64) host=macos-aarch64;;
+            Windows-X64) host=windows-x86_64;;
+            *) exit 1;;
+          esac
+          p=benchmarks/cross-language/native-runtime
+          target/control run --vm --scheduler-no-timeout "$p/phase5/compare.kujo" target/results/samples.json target/recomputed.json
+          cmp target/results/results.json target/recomputed.json
+          target/control run --vm --scheduler-no-timeout "$p/phase7/readiness.kujo" host target/results "$host" "$GITHUB_SHA"
       - name: Recheck invoices and offline applications on Linux
         if: runner.os == 'Linux' && runner.arch == 'X64'
         shell: bash

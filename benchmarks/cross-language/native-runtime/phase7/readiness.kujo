@@ -224,6 +224,12 @@ let opts := args()
 if len(opts)==1 && opts[0]=="test" {
     assert(peak_gate(11499,10000) && !peak_gate(11500,10000) && !peak_gate(11501,10000),"Strict peak gate")
     print("Peak boundary checks passed")
+} else if len(opts)==4 && opts[0]=="host" {
+    assert_equal(len(opts[3]),40)
+    let result := evaluate(opts[1],opts[2],opts[3])
+    print(to_json(result))
+    assert_equal(result.compiler_activations,0)
+    assert_equal(result.memory_misses,[])
 } else if len(opts)==3 && opts[2]=="one" {
     # Exercise the host verifier in isolation. Never emit a fleet decision.
     let single := evaluate(opts[0]+"/linux-x86_64","linux-x86_64",opts[1])

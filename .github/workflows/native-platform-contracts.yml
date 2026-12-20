@@ -1,9 +1,6 @@
 name: native-platform-contracts
 on:
   workflow_dispatch:
-  push:
-    branches: [codex/native-performance-phase-7]
-    paths: ['.github/workflows/native-platform-contracts.yml']
 permissions:
   contents: read
 jobs:

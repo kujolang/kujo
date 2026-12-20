@@ -1,9 +1,6 @@
 name: native-runtime-parity
 on:
   workflow_dispatch:
-  push:
-    branches: [codex/native-performance-phase-7]
-    paths: ['.github/workflows/native-runtime-parity.yml']
   pull_request:
     paths:
       - 'tests/phase4_*.rs'
@@ -77,3 +74,8 @@ jobs:
           "$cli" run "$suite/features.kujo" --scheduler-no-timeout "$cli" "$out" phase3
           "$cli" run "$suite/coverage.kujo" "$out/features.json"
           "$cli" run --vm "$suite/phase6/readiness.kujo" test
+          "$cli" run --vm "$suite/phase7/readiness.kujo" test
+          for tool in launch coverage; do
+            rustc --edition=2021 --test "$suite/phase7/$tool.rs" -o "target/$tool-tests"
+            "target/$tool-tests"
+          done

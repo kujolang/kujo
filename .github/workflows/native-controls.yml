@@ -1,9 +1,6 @@
 name: native-controls
 on:
   workflow_dispatch:
-  push:
-    branches: [codex/native-performance-phase-7]
-    paths: ['.github/workflows/native-controls.yml']
 permissions:
   contents: read
 jobs:
