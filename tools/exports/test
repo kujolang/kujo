@@ -460,6 +460,30 @@ int main(void) {
 }
 C
 DYLD_LIBRARY_PATH="$d" LD_LIBRARY_PATH="$d" "$d/check"
+cc -shared -fPIC -x c - -o "$d/palette.plugin" <<'C'
+struct api { char *(*copy)(const char *); long long (*total)(void); };
+int mix(void *object, char **error, const struct api *table) {
+    if (!object || *error || table->total()) return 8;
+    *error=table->copy("violet");
+    return 19;
+}
+C
+cc -x c - -L"$d" -lkujo_exports -o "$d/modules" <<'C'
+#include <assert.h>
+extern int palette_import(void*,const char*,const char*);
+extern int palette_release(void*);
+extern long long paint_total(void);
+int main(int argc,char **argv) {
+    int key,other;
+    assert(argc==2 && palette_import(&key,"./missing.file","mix")==1);
+    assert(palette_import(&key,argv[1],"missing")==2);
+    assert(palette_import(&key,argv[1],"mix")==19 && !paint_total());
+    assert(palette_release(&other)==-1);
+    assert(palette_release(&key)==0);
+    assert(palette_release(&key)==-1);
+}
+C
+DYLD_LIBRARY_PATH="$d" LD_LIBRARY_PATH="$d" "$d/modules" "$d/palette.plugin"
 if test "$(uname -s)" != Darwin; then exit 0; fi
 cat >"$d/var.c" <<'C'
 #include <assert.h>

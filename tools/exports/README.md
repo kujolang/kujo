@@ -616,3 +616,27 @@ The message must be null or a NUL-terminated allocation from this module's
 owned pool. The bridge consumes the allocation even on success. The colors
 fixture exercises reentry via public function pointers, identity and message
 ownership. The application controls registration order and cancellation.
+
+### Trusted native modules
+
+Only a generated library containing an explicit `// @modules TABLE`
+declaration can dispatch a native module load. This grants arbitrary
+native code execution, including library constructors, with process
+privileges. It must never be offered to untrusted callers. It is not
+a VM builtin and is unavailable to ordinary scripts. Host code must
+validate policy before dispatch and trust the module and every path
+searched by its platform loader.
+
+A dispatch event `["module_load",context,[owner,paths,symbols]]` takes
+ordered lists of NUL-free strings. The host opens the first available
+library with local visibility and invokes the first resolved initializer
+with owner, owned message output and TABLE. Only request symbols with
+the initializer signature above. A single response array contains phase
+(0 invoked, 1 open failed, 2 symbol unavailable), image token, callback
+status and nullable message. A successful open without a matching symbol
+is closed immediately. Otherwise release the token after all callbacks
+and users of the image have retired using
+`["module_close",owner,[token]]`. Wrong owner and double release fail.
+Neither initializer nor teardown holds the registry lock. A token omitted
+from release pins its library. Native code that retains callbacks beyond
+the owner lifetime must remain resident. Darwin tested, Linux unverified.

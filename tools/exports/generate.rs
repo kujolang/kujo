@@ -36,6 +36,14 @@ macro_rules! export_state {
     let mut locks = false;
     let mut count = 0;
     let records = records::emit(&source);
+    let mut modules = source.lines().filter_map(|s| s.strip_prefix("// @modules "));
+    if let Some(name) = modules.next() {
+        assert!(records.contains(name) && modules.next().is_none(), "one declared module table required");
+        println!("fn module_table() -> *const std::ffi::c_void {{ std::ptr::addr_of!(RECORD_{name}).cast() }}");
+        print!("{}", include_str!("modules.rs"));
+    } else {
+        println!("fn visitor_value(a:&Value,c:i64,i:&[Value])->Option<Option<Value>> {{ Some(call_visitor(a,c,i)?.map(Value::Int)) }}");
+    }
     for raw in source.lines() {
         let private = raw.starts_with("// @entry ");
         let Some(line) = raw.strip_prefix("// @abi ").or_else(|| raw.strip_prefix("// @entry ")) else { continue };

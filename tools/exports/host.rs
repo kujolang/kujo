@@ -441,18 +441,18 @@ fn invoke_vectors(
     context: *mut std::ffi::c_void,
 ) -> Option<(i64, Vec<i64>)> {
     let mut resume = Value::Null;
-    let mut status = 0;
+    let mut status = Value::Int(0);
     loop {
         let mut inputs = args.clone();
         inputs.push(Value::Bool(callback.is_some()));
         inputs.push(resume);
-        inputs.push(Value::Int(status));
+        inputs.push(status);
         let mut pair = None;
         let result = invoke_once(name, inputs, outputs, kind, Some(&mut pair))?;
         let Some((left, right, next)) = pair else { return Some(result) };
         if let (Value::Int(ctx), Value::Array(payload)) = (&right, &next) {
             let [Value::Array(handles), cursor] = payload.as_slice() else { return None };
-            status = call_visitor(&left, *ctx, handles.as_slice())?.unwrap_or(0);
+            status = visitor_value(&left, *ctx, handles.as_slice())?.unwrap_or(Value::Int(0));
             resume = cursor.clone();
             continue;
         }
@@ -464,9 +464,9 @@ fn invoke_vectors(
         }
         let mut ap = vector_ptrs(&mut a);
         let mut bp = vector_ptrs(&mut b);
-        status = unsafe {
+        status = Value::Int(unsafe {
             callback?(context, i32::try_from(a.len()).ok()?, ap.as_mut_ptr(), bp.as_mut_ptr())
-        } as i64;
+        } as i64);
         resume = next;
     }
 }
@@ -629,11 +629,11 @@ fn invoke_visitors(
                 continue;
             }
         }
-        let answer = call_visitor(&id, ctx, items.as_slice())?;
+        let answer = visitor_value(&id, ctx, items.as_slice())?;
         entry = &continuation;
         inputs = vec![Value::Int(ctx)];
-        if let Some(code) = answer.or(force_status.map(|_| 0)) {
-            inputs.push(Value::Int(code));
+        if let Some(code) = answer.or(force_status.map(|_| Value::Int(0))) {
+            inputs.push(code);
         }
     }
 }
