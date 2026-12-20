@@ -1,0 +1,54 @@
+// Cover fast local operands, alias detachment and ordinary fallback paths.
+func exercise(blank, i) {
+    mut a := blank
+    mut b := blank
+    let saved := [a, b]
+    a[i] = 41
+    b[i] = a[i] + 1
+    assert_equal(a[i], 41)
+    assert_equal(b[i], 42)
+    assert_equal(saved[0][i], blank[i])
+    assert_equal(saved[1][i], blank[i])
+    return b
+}
+
+func fallback() {
+    mut values := [2, "text", [3]]
+    mut i := 0
+    values[i] = values
+    assert_equal(values[i][0], 2)
+    i = -1
+    values[i] = 8
+    assert_equal(values[i], 8)
+    i = 1.0
+    assert_equal(values[i], "text")
+    i = 3
+    mut caught := 0
+    try { values[i] = 7 } except e { caught += 1 }
+    try { print(values[i]) } except e { caught += 1 }
+    assert_equal(caught, 2)
+    i = 0
+    let empty := []
+    try { print(empty[i]) } except e { caught += 1 }
+    assert_equal(caught, 3)
+    mut d := {"a": 1}
+    i = "a"
+    d[i] = 5
+    assert_equal(d[i], 5)
+}
+
+func snapshot() {
+    mut a := [1, 2, 3]
+    mut i := 0
+    for n in a {
+        a[i] = n + 10
+        i += 1
+    }
+    return a
+}
+
+assert_equal(exercise([0], 0), [42])
+assert_equal(exercise(range(0, 100000), 99999)[99999], 42)
+assert_equal(snapshot(), [11, 12, 13])
+fallback()
+print("indexing ok")
