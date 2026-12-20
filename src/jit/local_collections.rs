@@ -233,8 +233,7 @@ fn scaled_operands(chunk: &BytecodeChunk, ops: &[OpCode], counter: usize) -> Opt
 fn emit<'a>(
     b: &mut FunctionBuilder,
     chunk: &'a BytecodeChunk,
-    width: FuncRef,
-    ret: FuncRef,
+    width: Option<FuncRef>,
     allow_scalar: bool,
 ) -> Option<Vec<&'static str>> {
     use OpCode::*;
@@ -477,7 +476,7 @@ fn emit<'a>(
                     builtins.push("to_json");
                     let mut len = b.ins().iconst(types::I64, (n + 1) as i64);
                     for v in values {
-                        let call = b.ins().call(width, &[v.int()?]);
+                        let call = b.ins().call(width?, &[v.int()?]);
                         let digits = b.inst_results(call)[0];
                         len = b.ins().iadd(len, digits);
                     }
@@ -602,7 +601,30 @@ fn emit<'a>(
                     && (pc + 1 == code.len() || matches!(&code[pc + 1..], [ReturnNone])) =>
             {
                 let result = stack.pop()?.int()?;
-                b.ins().call(ret, &[ctx, result, zero]);
+                // The same live exclusive VMContext used to load scalar
+                // arguments remains valid until the audited call returns.
+                // Only terminal integer successes reach these stores. Write
+                // the one-byte bool last. A decline publishes no payload.
+                let flags = MemFlags::new();
+                let yes = b.ins().iconst(types::I8, 1);
+                b.ins().store(
+                    flags,
+                    result,
+                    ctx,
+                    std::mem::offset_of!(VMContext, return_value) as i32,
+                );
+                b.ins().store(
+                    flags,
+                    zero,
+                    ctx,
+                    std::mem::offset_of!(VMContext, return_value_kind) as i32,
+                );
+                b.ins().store(
+                    flags,
+                    yes,
+                    ctx,
+                    std::mem::offset_of!(VMContext, has_return_value) as i32,
+                );
                 b.ins().return_(&[zero]);
                 b.switch_to_block(failure);
                 b.set_cold_block(failure);
@@ -666,19 +688,23 @@ pub(super) fn compile_worker(
     let mut sig = module.make_signature();
     sig.params.push(AbiParam::new(types::I64));
     sig.returns.push(AbiParam::new(types::I64));
-    let width = module.declare_function("kujo_decimal_width", Linkage::Import, &sig).ok()?;
-    let mut ret_sig = sig.clone();
-    ret_sig.params.extend([AbiParam::new(types::I64); 2]);
-    let ret = module.declare_function("jit_set_return_scalar", Linkage::Import, &ret_sig).ok()?;
+    // Decimal rendering is the only remaining import for this emitter.
+    // Never activate call lowering or symbol resolution for pure arithmetic.
+    let width =
+        if chunk.instructions.iter().any(|op| matches!(op, OpCode::LoadVar(n) if n == "to_json")) {
+            Some(module.declare_function("kujo_decimal_width", Linkage::Import, &sig).ok()?)
+        } else {
+            None
+        };
     let mut context = module.make_context();
     context.func.signature = sig;
     let stamp = diagnostics.mark("context_ready", stamp);
     let mut fc = FunctionBuilderContext::new();
     let mut b = FunctionBuilder::new(&mut context.func, &mut fc);
-    let width = module.declare_func_in_func(width, b.func);
-    let ret = module.declare_func_in_func(ret, b.func);
-    let guards = emit(&mut b, chunk, width, ret, allow_scalar)?;
+    let width = width.map(|id| module.declare_func_in_func(id, b.func));
+    let guards = emit(&mut b, chunk, width, allow_scalar)?;
     b.finalize();
+    drop(fc);
     let prefix = if allow_scalar { "closed" } else { "collections" };
     let name = format!("kujo_{prefix}_{}", chunk.code_identity());
     let id = module.declare_function(&name, Linkage::Local, &context.func.signature).ok()?;
@@ -690,6 +716,8 @@ pub(super) fn compile_worker(
     module.define_function(id, &mut context).ok()?;
     let stamp = diagnostics.mark("code_ready", stamp);
     print_machine_code(&context, &name);
+    // define_function has copied the body and relocations into the module.
+    drop(context);
     module.finalize_definitions().ok()?;
     diagnostics.mark("finalized", stamp);
     Some((compiled_fn_from_code_ptr(module.get_finalized_function(id)), guards))
@@ -697,6 +725,46 @@ pub(super) fn compile_worker(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn closed_integer_result_is_published_only_after_success() {
+        use super::*;
+        let src =
+            "func advance(n,x) { mut i := 0 mut y := x while i < n { y += 3 i += 1 } return y }";
+        let tokens = crate::lexer::tokenize(src).unwrap();
+        let ast = crate::parser::Parser::new(tokens).parse();
+        let script = crate::compiler::Compiler::new().compile(&ast).unwrap();
+        let chunk = script
+            .constants
+            .iter()
+            .find_map(|c| match c {
+                Constant::Function(f) => Some(&**f),
+                _ => None,
+            })
+            .unwrap();
+        let mut compiler = JitCompiler::new().unwrap();
+        let (entry, guards) = compile_worker(&mut compiler.module, chunk, true).unwrap();
+        assert!(guards.is_empty());
+        for (n, x, expected) in
+            [(0, i64::MIN, Some(i64::MIN)), (6, -7, Some(11)), (1, i64::MAX, None), (1, 0, Some(3))]
+        {
+            let mut stack = Vec::new();
+            let mut locals = HashMap::new();
+            let mut globals = HashMap::new();
+            let mut ctx = VMContext::new(&mut stack, &mut locals, &mut globals);
+            ctx.arg_count = 2;
+            ctx.arg0 = n;
+            ctx.arg1 = x;
+            ctx.return_value_kind = crate::native_scalar::BOOLEAN;
+            let status = invoke_compiled_fn(entry, &mut ctx);
+            assert_eq!(status == 0, expected.is_some());
+            assert_eq!(ctx.has_return_value, expected.is_some());
+            if let Some(v) = expected {
+                assert_eq!(ctx.return_value, v);
+                assert_eq!(ctx.return_value_kind, crate::native_scalar::INTEGER);
+            }
+            assert!(stack.is_empty());
+        }
+    }
     #[test]
     fn only_a_dominating_strict_limit_and_single_unit_update_prove_the_counter() {
         use super::{induction, BytecodeChunk, Constant, OpCode::*};
