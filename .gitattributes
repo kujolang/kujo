@@ -1,2 +1,5 @@
 # Runtime snapshots preserve exact program output, including meaningful spaces.
 tests/*.out whitespace=-blank-at-eol,-blank-at-eof
+
+# Preserve byte-for-byte performance receipts across Windows checkouts.
+docs/audits/native-runtime-phase-8-11/production/** -text whitespace=cr-at-eol
