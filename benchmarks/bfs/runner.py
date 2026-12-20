@@ -237,7 +237,11 @@ def campaign(args):
     previous = (
         initial
         if baseline
-        else [r for _, r in history() if r["status"] in ("accepted", "baseline", "qualified")][-1]
+        else [
+            r
+            for _, r in history()
+            if r["status"] in ("accepted", "baseline", "qualified")
+        ][-1]
     )
     m = entries["vm-fixed"]["median_ns"]
     info["comparison"] = dict(
@@ -278,12 +282,14 @@ def campaign(args):
 
 
 def dashboard():
+    from native_history import history as native_rows, inject
+
     data = [dict(r, folder=p.name) for p, r in history()]
     save(ROOT / "manifest.json", data)
     (ROOT / "index.html").write_text(
-        Path("dashboard.html")
-        .read_text()
-        .replace("/*DATA*/", json.dumps(data).replace("<", "\\u003c"))
+        inject(Path("dashboard.html").read_text(), native_rows()).replace(
+            "/*DATA*/", json.dumps(data).replace("<", "\\u003c")
+        )
     )
 
 

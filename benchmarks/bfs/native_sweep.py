@@ -178,6 +178,11 @@ def run(level, control):
                 writer.writerow([key, i, v["ns"], v["wall_ns"]])
     print({k: median(v) for k, v in paired.items()}, flush=True)
     render(folder, report)
+    from native_history import charts
+    from runner import dashboard
+
+    charts()
+    dashboard()
 
 
 if __name__ == "__main__":

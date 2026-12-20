@@ -5,12 +5,28 @@
 *{box-sizing:border-box}body{font:16px system-ui;color:#181819;margin:4vw auto;width:92%;max-width:1600px}h1{font-size:clamp(36px,5vw,80px);letter-spacing:-.06em;margin:0}header{border-bottom:4px solid;padding-bottom:20px}b,a{color:#c53900}#stats,main{display:flex;flex-wrap:wrap;gap:24px;margin:30px 0}article{flex:1 1 430px;min-width:0}video{width:100%;border:1px solid #ddd;margin:12px 0}select,button{font:inherit;background:white;padding:7px;border:1px solid;margin:4px}table{border-collapse:collapse;width:100%;white-space:nowrap}td,th{text-align:left;padding:12px;border-bottom:1px solid #ddd}small,th{font:13px monospace;text-transform:uppercase;color:#57575b}strong{display:block;font-size:26px}#chart div{background:#ff5915;height:12px;min-width:2px;margin:5px 0 14px}section{overflow:auto}
 </style>
 <header><small>Kujo &nbsp; / &nbsp; Runtime measurements</small><h1>BFS maze lab<span style="color:#ff5915">.</span></h1></header>
-<div id="stats"></div><main></main>
+<div id="native"></div><div id="stats"></div><main></main>
 <div id="race"></div><h2>History</h2><p>RSS and bytecode compilation are from separate 101-solve diagnostic processes. Allocation counts include reallocations. A dash means no measurement.</p><select id="engine"></select><label><input type="checkbox" id="log">Log scale</label>
 <div id="chart"></div><section><table><thead><tr><th>Round</th><th>Commit</th><th>Median</th><th>Speedup</th><th>Rust gap</th><th>Rattle gap</th><th>RSS</th><th>Allocations / solve</th><th>Compile</th><th>Checks</th><th>Decision</th><th>Evidence</th></tr></thead><tbody></tbody></table></section>
 <script>
 const rounds=/*DATA*/, $=s=>document.querySelector(s), median=(r,k='vm-fixed')=>r.implementations[k]?.median_ns,
 ms=t=>t?(t/1e6).toLocaleString('en-US',{maximumFractionDigits:4})+' ms':'—',ratio=(a,b)=>a&&b?(a/b).toFixed(3)+'×':'—';
+const nativeRows=/*NATIVE*/;
+if(nativeRows.length){
+ const node=$('#native');
+ node.innerHTML='<h2>Experimental LLVM compiler</h2><p>Five alternating pairs per step · 250,000 solves · Independent of the default VM below. Paired speedup uses the median of the five ratios. Values below 1× mean slower.</p><section><table><thead><tr><th>Priority</th><th>Before</th><th>After</th><th>Fixed paired</th><th>Wins</th><th>Dynamic paired</th><th>Rust fixed</th><th>Evidence</th></tr></thead><tbody id="nativebody"></tbody></table></section><h2>Default VM</h2>';
+ for(const r of nativeRows){
+  const tr=document.createElement('tr');
+  for(const value of [r.level+' · '+r.name,ms(r.before),ms(r.after),ratio(r.paired,1),r.wins+'/5',ratio(r.dynamic,1),ms(r.rust)]){
+   const cell=tr.insertCell();cell.textContent=value;
+  }
+  const cell=tr.insertCell();
+  for(const [title,file] of [['Replay',r.video],['CSV','benchmark.csv'],['JSON','benchmark.json']]){
+   const a=document.createElement('a');a.href=r.folder+'/'+file;a.textContent=title;cell.append(a,' ');
+  }
+  $('#nativebody').append(tr);
+ }
+}
 if(rounds.length){
 const latest=rounds.at(-1),base=rounds[0],eligible=rounds.filter(r=>['baseline','accepted','qualified'].includes(r.status)),
 current=eligible.at(-1),best=Math.min(...eligible.flatMap(r=>['vm-fixed','interpreter-fixed'].map(k=>median(r,k)).filter(Boolean)));
@@ -33,12 +49,12 @@ for(const k of new Set(rounds.flatMap(r=>Object.keys(r.implementations))))$('#en
 $('#engine').value='vm-fixed';
 function update(){
  const k=$('#engine').value,scale=t=>$('#log').checked?Math.log10(1+t):t,max=Math.max(...rounds.map(r=>scale(median(r,k)||0)));
- $('#chart').innerHTML='';$('tbody').innerHTML='';
+ $('#chart').innerHTML='';$('body > section tbody').innerHTML='';
  for(const r of rounds){
  const t=median(r,k);if(t)$('#chart').innerHTML+=r.folder+' · '+ms(t)+'<div style="width:'+100*scale(t)/max+'%"></div>';
  const compatible=!k.endsWith('-dynamic') || (r.dynamic_revision??1)>=2;
  const values=[r.folder,r.commit.slice(0,8),ms(t),k.endsWith('-dynamic') && base.dynamic_revision!==r.dynamic_revision?'—':ratio(median(base,k),t),compatible?ratio(t,median(r,'rust-'+k.split('-').at(-1))):'—',compatible?ratio(t,median(r,'rattle-'+k.split('-').at(-1))):'—',r.implementations[k]?.diagnostic_rss_bytes?(r.implementations[k].diagnostic_rss_bytes/1048576).toFixed(2)+' MiB':'—',r.implementations[k]?.allocations_per_solve??'—',ms(r.implementations[k]?.diagnostic_compile_ns),r.verification.regression,r.status,'<a href="'+r.folder+'/raw/">Raw</a>'];
- $('tbody').innerHTML+='<tr>'+values.map(x=>'<td>'+x+'</td>').join('')+'</tr>';
+ $('body > section tbody').innerHTML+='<tr>'+values.map(x=>'<td>'+x+'</td>').join('')+'</tr>';
  }}
 $('#engine').onchange=$('#log').onchange=update;update();
 }else $('#stats').textContent='No completed rounds yet.';
