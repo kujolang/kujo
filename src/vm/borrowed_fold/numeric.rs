@@ -201,7 +201,42 @@ impl Counter {
         (cell.max(weight).max(total).max(n) <= i64::MAX as u64).then_some(())
     }
 
-    // The view proves the key type and representation only. Recheck each
+    // Only a scalar sum escapes this private table. For invariant weights
+    // every occurrence of a key adds the next term of an arithmetic series.
+    // The same absolute proof as packed covers *all* original prefixes,
+    // even for signed deltas. Check the regrouped intermediates separately.
+    // No writes before success, so the ordered fallback can always retry.
+    pub(super) fn grouped(
+        &self,
+        values: &[i64],
+        counts: &[u16],
+        n: usize,
+        mut acc: i64,
+    ) -> Option<i64> {
+        if matches!(self.weight, Weight::Position(_)) || counts.len() > values.len() {
+            return None;
+        }
+        self.bounded(values, n, acc)?;
+        for (key, (&count, &initial)) in counts.iter().zip(values).enumerate() {
+            if count == 0 {
+                continue;
+            }
+            let weight = match self.weight {
+                Weight::Key(w) => (key as i64).checked_add(w)?,
+                Weight::Constant(w) => w,
+                Weight::Position(_) => return None,
+            };
+            let m = i64::from(count);
+            let steps = m * (m + 1) / 2;
+            let series = initial.checked_mul(m)?.checked_add(self.delta.checked_mul(steps)?)?;
+            let term = series.checked_mul(weight)?;
+            acc = if self.subtract { acc.checked_sub(term)? } else { acc.checked_add(term)? };
+        }
+        Some(acc)
+    }
+
+    // The view proves the key type and representation only.
+    // Recheck each
     // index against this call's table length, which may differ on every call.
     pub fn packed(&self, values: &mut [i64], keys: &[u16], mut acc: i64) -> Option<i64> {
         if self.bounded(values, keys.len(), acc).is_some() {
@@ -270,6 +305,38 @@ impl Counter {
 mod tests {
     use super::*;
     use Term::*;
+    #[test]
+    fn grouped_matches_ordered_updates_and_rejects_invalid_proofs() {
+        let mut state = 17u32;
+        for width in [1, 3, 13, 127, 256] {
+            let mut counts = vec![0u16; width];
+            let mut keys = Vec::new();
+            for _ in 0..4096 {
+                state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+                let k = state as usize % width;
+                keys.push(k as u16);
+                counts[k] += 1;
+            }
+            let values = (0..width).map(|i| i as i64 - 25).collect::<Vec<_>>();
+            for weight in [Weight::Constant(-7), Weight::Key(-9), Weight::Key(3)] {
+                for delta in [-5, 0, 4] {
+                    for subtract in [false, true] {
+                        let op = Counter { weight, delta, subtract };
+                        let result = op.grouped(&values, &counts, keys.len(), 7);
+                        assert!(result.is_some());
+                        assert_eq!(result, op.packed(&mut values.clone(), &keys, 7));
+                        assert_eq!(op.grouped(&values[..width - 1], &counts, keys.len(), 7), None);
+                    }
+                }
+            }
+        }
+        let mut op = Counter { weight: Weight::Position(0), delta: 1, subtract: false };
+        assert_eq!(op.grouped(&[0], &[8], 8, 0), None);
+        op.weight = Weight::Constant(1);
+        assert_eq!(op.grouped(&[i64::MAX], &[8], 8, 0), None);
+        assert_eq!(op.grouped(&[0], &[8], 8, i64::MAX), None);
+    }
+
     #[test]
     fn paired_updates_observe_aliases_and_validate_the_tail() {
         let counter = Counter { weight: Weight::Position(1), delta: 2, subtract: true };

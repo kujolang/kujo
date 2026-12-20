@@ -13,6 +13,9 @@ pub(in crate::vm) struct IndexView {
     source: Weak<Vec<Value>>,
     keys: Vec<u16>,
     rejected: bool,
+    // At most 1 KiB of counts for compact repeated inputs. No table,
+    // arithmetic parameters, reduction result or guest values are cached.
+    frequencies: Vec<u16>,
 }
 
 impl IndexView {
@@ -20,7 +23,12 @@ impl IndexView {
         (MIN_ROWS..=MAX_ROWS).contains(&len)
     }
 
-    pub(super) fn repeated(&mut self, rows: &Arc<Vec<Value>>) -> Option<&[u16]> {
+    pub(super) fn packed(&mut self, rows: &Arc<Vec<Value>>) -> Option<(&[u16], &[u16])> {
+        self.repeated(rows)?;
+        Some((&self.keys, &self.frequencies))
+    }
+
+    fn repeated(&mut self, rows: &Arc<Vec<Value>>) -> Option<&[u16]> {
         if !Self::eligible(rows.len()) {
             return None;
         }
@@ -31,6 +39,7 @@ impl IndexView {
         if self.source.as_ptr() != Arc::as_ptr(rows) {
             self.source = Arc::downgrade(rows);
             self.keys = Vec::new();
+            self.frequencies = Vec::new();
             self.rejected = false;
             return None;
         }
@@ -48,7 +57,19 @@ impl IndexView {
                 let Value::Int(key) = row else { return None };
                 keys.push(u16::try_from(*key).ok()?);
             }
+            // The largest possible count is MAX_ROWS, which fits in u16.
+            let width = usize::from(*keys.iter().max()?) + 1;
+            if width <= 512
+                && width <= rows.len() / 8
+                && self.frequencies.try_reserve_exact(width).is_ok()
+            {
+                self.frequencies.resize(width, 0);
+                for &key in &keys {
+                    self.frequencies[usize::from(key)] += 1;
+                }
+            }
             self.keys = keys;
+
             self.rejected = false;
         }
         Some(&self.keys)
@@ -58,6 +79,23 @@ impl IndexView {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn frequencies_follow_weak_identity_and_remain_bounded() {
+        let mut view = IndexView::default();
+        let mut rows = Arc::new(vec![Value::Int(0); MAX_ROWS]);
+        assert!(view.packed(&rows).is_none());
+        assert_eq!(view.packed(&rows).unwrap().1, &[MAX_ROWS as u16]);
+        let alias = rows.clone();
+        Arc::make_mut(&mut rows)[1] = Value::Int(2);
+        assert!(view.packed(&rows).is_none());
+        assert_eq!(view.packed(&rows).unwrap().1, &[MAX_ROWS as u16 - 1, 0, 1]);
+        assert!(view.packed(&alias).is_none());
+        assert_eq!(view.packed(&alias).unwrap().1, &[MAX_ROWS as u16]);
+        Arc::make_mut(&mut rows)[0] = Value::Int(512);
+        assert!(view.packed(&rows).is_none());
+        assert!(view.packed(&rows).unwrap().1.is_empty());
+    }
 
     #[test]
     fn conversion_is_bounded_and_cannot_observe_stale_cow_storage() {

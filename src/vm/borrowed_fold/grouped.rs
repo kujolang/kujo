@@ -33,9 +33,16 @@ impl Table<'_> {
             Self::Dense(values) => {
                 if IndexView::eligible(rows.len()) {
                     if let Ok(mut view) = view.try_lock() {
-                        if let Some(keys) = view.repeated(rows) {
+                        if let Some((keys, counts)) = view.packed(rows) {
                             if debug {
                                 eprintln!("VM: packed grouped indices");
+                            }
+                            if !counts.is_empty() {
+                                if let Some(total) =
+                                    counter.grouped(values, counts, keys.len(), acc)
+                                {
+                                    return Some(total);
+                                }
                             }
                             return counter.packed(values, keys, acc);
                         }
