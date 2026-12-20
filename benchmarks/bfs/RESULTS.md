@@ -1,5 +1,72 @@
 # Intel Mac BFS campaign · 19–20 December 2026
 
+## Default VM follow-up · 20 December
+
+The same ordinary `kujo run` solver took **15.996 s** in a separate
+confirmation against **47.919 s** for the preserved round 004 binary.
+All five alternating pairs improved (2.81–3.06×, median 2.993×).
+Rust measured 511.807 ms, leaving a 31.25× time ratio. The local
+1–2× goal remains open. The experimental backend contributed no code
+execution or timing to these results. Rattle was unavailable.
+
+| Round | Fixed before → after | Dynamic before → after | Paired fixed / dynamic | Fixed Rust |
+|---|---:|---:|---:|---:|
+| 005 | 51.942 → 20.370 s | 65.717 → 55.767 s | 2.550× / 1.177× | 496.167 ms |
+| 006 | 18.386 → 14.781 s | 51.880 → 19.065 s | 1.259× / 2.772× | 458.281 ms |
+
+Each row used five fresh controls per queue on the same unpinned Mac.
+The second row remeasured the first candidate. The confirmation compares
+004 directly to 006. Use within-run ratios given the variation in load.
+Individual nanoseconds and digests are in [campaign.json](campaign.json).
+
+The first change caches a decoded operation at each bytecode offset for
+small chunks containing array or iteration instructions. Taken back edges
+can run up to 1,024 operations directly on frame slots. Each guard miss
+resumes at the original instruction, preserving prior writes, catch paths
+and source diagnostics. Debug tracing, cancellation tokens and opt-in JIT
+execution retain ordinary dispatch. Writes still check mutability, types
+and bounds and use Arc copy-on-write. Editing a chunk invalidates its plan.
+The cache holds indices and constants, never application values.
+
+The dynamic queue and reconstruction loops still left the plan at builtin
+calls. Round 006 adds guarded local integer push rebinding and length tests,
+plus constant loop bounds and constant-index writes. Names are resolved
+again at every use. Side-effecting argument evaluation stays on the old path.
+No source, fixture, benchmark threshold or engine selection changed.
+
+Round 005 is superseded. Short controls flagged slower array operations.
+In 006, nine alternating pairs against 004 with eleven calls per array
+probe gave 7.25–7.81× on owned writes across sizes 8 through 100,000.
+The lowest median ratio on shared, read and argument probes was 0.974×.
+The shorter slowdowns did not repeat above 3%. These are local checks.
+The ecosystem and full release qualification remain untested.
+
+Both builds matched 1,001 complete traces and paths per track in VM,
+interpreter and JIT modes, and passed 150 runnable fixtures each in VM and
+dual modes. The final release library passed 1,582 tests with nine ignored.
+All 146 targeted integration tests passed across import capability policy,
+tasks, loop returns and VM/interpreter parity. Formatting and targeted
+release Clippy passed. Rolling route checks on varied inputs passed. Fixed scaling at 25k, 125k
+and 250k measured 1.738, 8.254 and 18.520 s. The final binary grew 8,208
+bytes over 004. A separate 101-solve process reported 5,660,672 bytes peak
+RSS and 866,740 ns bytecode compilation. Final allocation counts are unknown.
+
+The stripped binary's six-second macOS sample recorded 476 of 4,256 worker
+samples in platform memmove and 256 in pthread mutex lock/unlock. The
+joining main thread was idle. Stripped addresses prevent attributing all
+copies to a particular operation. The VM still dispatches tagged operations,
+rechecks global bindings and clones large Value arrays on first shared
+mutation. A next experiment should instrument those costs separately and
+test compact integer storage with materialization on escape. Eliminating
+the sampled copies alone could not close a 31× gap.
+
+Reproduce with the README paired command using builds of 5ce05af7,
+bc2a44db and 390dc923 in order. The primary binary is the release
+`kujo` executable with no engine flags. Raw receipts, regression logs,
+profiles and video are under `reports/bfs/{default-vm,round-005-local-loops,round-006-array-builtins}`.
+
+## Earlier VM campaign through round 004
+
 The unmodified fixed-queue solver took **47.429 s** for 250,000 solves
 on the optimized default VM. Main took **89.007 s** in the same run.
 The median of the five paired speedups was **1.820×** (1.764–1.909×).
