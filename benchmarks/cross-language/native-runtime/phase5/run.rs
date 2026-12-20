@@ -107,6 +107,10 @@ fn main() {
                     "1",
                     "none",
                 ])
+                // Keep exercising the optimizing backend even when a prebuilt
+                // plan can handle this loop. Phase VII checks normal dispatch
+                // independently without requesting generated IR.
+                .env("DEBUG_JIT_IR", "1")
                 .env("DEBUG_JIT", "1")
                 .output()
                 .unwrap();
