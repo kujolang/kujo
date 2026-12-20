@@ -21,8 +21,9 @@ impl Block {
     // One composed block per existing cancellation interval.
     const WIDTH: i64 = 256;
 
-    fn compose(m: i64, d: i64) -> Self {
-        let (mut a, mut b, mut c) = (i128::from(m), 1, 0);
+    fn compose(self, d: i64) -> Self {
+        let (mut a, mut b, mut c) =
+            (i128::from(self.factor), i128::from(self.slope), i128::from(self.bias));
         let d = i128::from(d);
         let mut w = 1;
         while w < i128::from(Self::WIDTH) {
@@ -45,7 +46,7 @@ pub(super) struct Plan {
     block: Block,
     seed: usize,
     start: i64,
-    scale: i64,
+    step: Block,
     modulus: i64,
     reciprocal: u64,
     leaf: Option<(String, u64)>,
@@ -58,15 +59,29 @@ fn integer(chunk: &BytecodeChunk, k: usize) -> Option<i64> {
     }
 }
 
-fn expression(chunk: &BytecodeChunk, code: &[OpCode], x: usize, i: usize) -> Option<(i64, i64)> {
+/// Lower exactly one checked guest step. Each product is independent.
+/// Do not flatten arbitrary additions: signed overflow and operand order
+/// must still agree with the original bytecode on the scalar path.
+fn expression(chunk: &BytecodeChunk, code: &[OpCode], x: usize, i: usize) -> Option<(Block, i64)> {
     use OpCode::*;
-    let [LoadLocal(a), LoadConst(m), Mul, LoadLocal(b), Add, LoadConst(d), Mod] = code else {
-        return None;
-    };
-    if (*a, *b) != (x, i) {
+    let [LoadLocal(a), terms @ .., Add, LoadConst(d), Mod] = code else { return None };
+    if *a != x {
         return None;
     }
-    Some((integer(chunk, *m)?, integer(chunk, *d)?))
+    let (factor, rhs) = match terms {
+        [LoadConst(m), Mul, rest @ ..] => (integer(chunk, *m)?, rest),
+        _ => (1, terms),
+    };
+    let (slope, bias) = match rhs {
+        [LoadLocal(b)] if *b == i => (1, 0),
+        [LoadLocal(b), LoadConst(k), Mul] if *b == i => (integer(chunk, *k)?, 0),
+        [LoadConst(k)] => (0, integer(chunk, *k)?),
+        _ => return None,
+    };
+    if factor < 0 || slope < 0 || bias < 0 {
+        return None;
+    }
+    Some((Block { factor, slope, bias }, integer(chunk, *d)?))
 }
 
 // Recheck the visible leaf even on a cache hit. A captured,
@@ -130,7 +145,7 @@ pub(super) fn plan(chunk: &BytecodeChunk, globals: &Mutex<Environment>) -> Optio
         return None;
     }
     let mut binding = None;
-    let (scale, modulus) = if let [LoadLocal(a), LoadLocal(b), .., Call(2)] = expr {
+    let (step, modulus) = if let [LoadLocal(a), LoadLocal(b), .., Call(2)] = expr {
         let (load, name) = super::leaf_loop::callee(chunk, *start + 5 + expr.len() - 1, 2)?;
         if (*a, *b, load) != (state, index, *start + 7) {
             return None;
@@ -152,14 +167,14 @@ pub(super) fn plan(chunk: &BytecodeChunk, globals: &Mutex<Environment>) -> Optio
     } else {
         expression(chunk, expr, state, index)?
     };
-    if modulus <= 1 || scale < 0 {
+    if modulus <= 1 {
         return None;
     }
     Some(Plan {
-        block: Block::compose(scale, modulus),
+        block: step.compose(modulus),
         seed,
         start: integer(chunk, initial)?,
-        scale,
+        step,
         modulus,
         reciprocal: u64::MAX / (modulus as u64) + 1,
         leaf: binding,
@@ -191,12 +206,7 @@ pub(super) fn run(
     // multiply and add before specializing. ceil(2^64 / d) contributes
     // less than y / 2^64 error to y/d. If y*d fits u64 this is <1/d,
     // so taking the high half of y*reciprocal gives exactly floor(y/d).
-    let small = x >= 0
-        && i >= 0
-        && x.max(plan.modulus - 1)
-            .checked_mul(plan.scale)
-            .and_then(|v| v.checked_add(n - 1))
-            .is_some_and(|upper| (upper as u64).checked_mul(plan.modulus as u64).is_some());
+    let small = x >= 0 && i >= 0 && plan.step.fits(x.max(plan.modulus - 1), n - 1, plan.modulus);
     // Independently prove all original checked guest operations above
     // and all composed operations below. Each block equals
     // the corresponding serial guest steps, and no intermediate value can escape.
@@ -219,12 +229,16 @@ pub(super) fn run(
                 }
             }
             while i < stop {
-                x = reduce(x * plan.scale + i);
+                x = reduce(x * plan.step.factor + i * plan.step.slope + plan.step.bias);
                 i += 1;
             }
         } else {
             while i < stop {
-                x = x.checked_mul(plan.scale)?.checked_add(i)? % plan.modulus;
+                x = x
+                    .checked_mul(plan.step.factor)?
+                    .checked_add(i.checked_mul(plan.step.slope)?)?
+                    .checked_add(plan.step.bias)?
+                    % plan.modulus;
                 i += 1;
             }
         }
@@ -248,6 +262,33 @@ mod tests {
                 _ => None,
             })
             .unwrap()
+    }
+
+    #[test]
+    fn recognized_integer_steps_preserve_guards_and_signed_remainders() {
+        let globals = Mutex::new(Environment::new());
+        for (expr, m, b, c) in
+            [("v+i", 1, 1, 0), ("v*3+i*7", 3, 7, 0), ("v*5+9", 5, 0, 9), ("v+i*12", 1, 12, 0)]
+        {
+            let code=compile(&format!("func walk(n,x) {{ mut v := x mut i := 3 while i < n {{ v = ({expr})%113 i += 1 }} return v }}"));
+            let p =
+                plan(&code, &globals).unwrap_or_else(|| panic!("{expr}: {:?}", code.instructions));
+            for seed in [-231, 0, 19, i64::MAX] {
+                for n in [0, 4, 258, 259, 260, 2001] {
+                    let expected = (3..n).try_fold(seed, |v, i| {
+                        Some(v.checked_mul(m)?.checked_add(i * b + c)? % 113)
+                    });
+                    assert_eq!(
+                        run(&p, &[Value::Int(n), Value::Int(seed)], 2, None, &globals),
+                        expected
+                    );
+                }
+            }
+        }
+        for expr in ["v*v+i", "v*3+i*i", "v*3-i", "v*3+i+1", "v*3+i*0.5"] {
+            let code=compile(&format!("func walk(n,x) {{ mut v := x mut i := 3 while i < n {{ v = ({expr})%113 i += 1 }} return v }}"));
+            assert!(plan(&code, &globals).is_none(), "{expr}");
+        }
     }
 
     #[test]
@@ -283,33 +324,44 @@ mod tests {
     #[test]
     fn bounded_and_signed_paths_match_checked_recurrences() {
         let globals = Mutex::new(Environment::new());
-        let mut seed = 0x665a_7064_f55b_9917_u64;
-        let mut draw = || {
-            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
-            seed.rotate_left(29)
-        };
-        for d in [2, 3, 4, 7, 11, 16, 97, 65537, 134217727, 1 << 31, i64::MAX] {
-            for _ in 0..128 {
-                let scale = (draw() % 100) as i64;
-                let start = (draw() % 20) as i64;
-                let n = (draw() % 3000) as i64;
-                let x = match draw() % 4 {
-                    0 => draw() as i64,
-                    1 => -(draw() as i64 & 4095),
-                    _ => (draw() % 10000) as i64,
-                };
-                let p = Plan {
-                    block: Block::compose(scale, d),
-                    seed: 0,
-                    start,
-                    scale,
-                    modulus: d,
-                    reciprocal: u64::MAX / d as u64 + 1,
-                    leaf: None,
-                };
-                let expected =
-                    (start..n).try_fold(x, |a, i| Some(a.checked_mul(scale)?.checked_add(i)? % d));
-                assert_eq!(run(&p, &[Value::Int(x), Value::Int(n)], 2, None, &globals), expected);
+        for weighted in [false, true] {
+            let mut seed = 0x665a_7064_f55b_9917_u64;
+            let mut draw = || {
+                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+                seed.rotate_left(29)
+            };
+            for d in [2, 3, 4, 7, 11, 16, 97, 65537, 134217727, 1 << 31, i64::MAX] {
+                for _ in 0..128 {
+                    let scale = (draw() % 100) as i64;
+                    let start = (draw() % 20) as i64;
+                    let n = (draw() % 3000) as i64;
+                    let x = match draw() % 4 {
+                        0 => draw() as i64,
+                        1 => -(draw() as i64 & 4095),
+                        _ => (draw() % 10000) as i64,
+                    };
+                    let step = Block {
+                        factor: scale,
+                        slope: if weighted { (draw() % 37) as i64 } else { 1 },
+                        bias: 0,
+                    };
+                    let p = Plan {
+                        block: step.compose(d),
+                        seed: 0,
+                        start,
+                        step,
+                        modulus: d,
+                        reciprocal: u64::MAX / d as u64 + 1,
+                        leaf: None,
+                    };
+                    let expected = (start..n).try_fold(x, |a, i| {
+                        Some(a.checked_mul(scale)?.checked_add(i * step.slope)? % d)
+                    });
+                    assert_eq!(
+                        run(&p, &[Value::Int(x), Value::Int(n)], 2, None, &globals),
+                        expected
+                    );
+                }
             }
         }
     }
