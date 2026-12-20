@@ -47,6 +47,24 @@ impl Plan {
     }
 
     pub fn run(&self, parts: &[&str], acc: i64) -> Option<i64> {
+        // Two-column arithmetic folds have no intermediate stack. Keep
+        // the same conversion order and checked intermediate operations.
+        if let [Op::Acc, Op::Int(a), Op::Int(b), op, combine @ (Op::Add | Op::Sub)] = &self.0[..] {
+            let x = decimal(parts.get(*a)?)?;
+            let y = decimal(parts.get(*b)?)?;
+            let term = match op {
+                Op::Add => x.checked_add(y),
+                Op::Sub => x.checked_sub(y),
+                Op::Mul => x.checked_mul(y),
+                Op::Rem => x.checked_rem(y),
+                _ => return None,
+            }?;
+            return if matches!(combine, Op::Add) {
+                acc.checked_add(term)
+            } else {
+                acc.checked_sub(term)
+            };
+        }
         let mut stack = [0i64; 16];
         let mut top = 0;
         for op in &self.0 {
@@ -127,6 +145,19 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn checked_pair_folds_preserve_order_and_decline_bad_fields() {
+        for (op, result) in [(Op::Add, 8), (Op::Sub, 4), (Op::Mul, 21), (Op::Rem, 11)] {
+            let p = Plan(vec![Op::Acc, Op::Int(2), Op::Int(0), op, Op::Sub]);
+            assert_eq!(p.run(&["-2", "", " 5 "], 11), Some(result));
+            assert_eq!(p.run(&["0"], 11), None);
+            assert_eq!(p.run(&["a", "", "1"], 11), None);
+        }
+        let p = Plan(vec![Op::Acc, Op::Int(0), Op::Int(1), Op::Mul, Op::Add]);
+        assert_eq!(p.run(&["9223372036854775807", "2"], -2), None);
+        assert_eq!(p.run(&["1", "2"], i64::MAX), None);
+    }
+
     #[test]
     fn decimal_conversions_agree_with_trim_parse() {
         for s in [
