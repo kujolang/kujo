@@ -10749,7 +10749,7 @@ mod tests {
                 assert_eq!(Arc::strong_count(&unrelated), owners, "{name}");
             }
             let err = vm.call_native_function_vm(Value::NativeFunction(name.into()), vec![]);
-            assert_eq!(err.unwrap_err(), "type() requires one argument");
+            assert_eq!(err.unwrap_err(), "type expects 1 arguments, got 0");
             assert_eq!(Arc::strong_count(&unrelated), owners, "{name} error path");
         }
     }
