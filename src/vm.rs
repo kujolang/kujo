@@ -107,6 +107,7 @@ pub struct VM {
     jit_enabled: bool,
     warmup: Option<Box<tiering::Warmup>>,
     grouped_indices: Mutex<borrowed_fold::IndexView>,
+    text_columns: Mutex<borrowed_fold::Columns>,
     // Weak identities cache only successful nested-write depth validation. Every
     // Arc::make_mut dissociates weak identities, so other mutation paths invalidate it.
     path_depth_valid: crate::interpreter::assignment::DepthCache,
@@ -726,6 +727,7 @@ impl VM {
             jit_enabled: false,
             warmup: None,
             grouped_indices: Default::default(),
+            text_columns: Default::default(),
             path_depth_valid: Default::default(),
             function_call_stack: Vec::new(),
             function_call_counts: HashMap::new(),

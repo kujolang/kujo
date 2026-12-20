@@ -85,3 +85,41 @@ fn expression_and_binding_guards_reject_unsafe_substitutions() {
         assert!(!trace.contains("borrowed reduction"), "{trace}");
     }
 }
+
+#[test]
+fn repeated_split_columns_follow_aliases_and_checked_arithmetic() {
+    let source = r#"
+func amounts(rows, sep) {
+    mut value := 4
+    for item in rows {
+        let p := split(item, sep)
+        value += to_int(p[0]) * byte_length(p[1]) - to_int(p[2])
+    }
+    return value
+}
+mut rows := []
+for i in range(0, 600) { rows = push(rows, "7|é|3") }
+print(amounts(rows,"|"))
+print(amounts(rows,"|"))
+print(amounts(rows,"|"))
+let original := rows
+rows[0] = "-2|abc|8"
+print(amounts(rows,"|"))
+print(amounts(rows,"|"))
+print(amounts(original,"|"))
+try { print(amounts(rows,":")) } except err { print("separator") }
+rows[1] = "2147483648|x|3"
+print(amounts(rows,"|"))
+print(amounts(rows,"|"))
+rows[1] = "9223372036854775807|xx|0"
+try { print(amounts(rows,"|")) } except err { print("overflow") }
+try { print(amounts(rows,"|")) } except err { print("overflow") }
+"#;
+    let (expected, _) = run(source, "--interpreter");
+    assert_eq!(expected, "6604\n6604\n6604\n6579\n6579\n6604\nseparator\n2147490213\n2147490213\noverflow\noverflow\n");
+    for mode in ["--vm", "", "--jit", "--auto-jit"] {
+        let (out, trace) = run(source, mode);
+        assert_eq!(out, expected, "{mode}");
+        assert!(trace.contains("VM: projected split columns"), "{trace}");
+    }
+}

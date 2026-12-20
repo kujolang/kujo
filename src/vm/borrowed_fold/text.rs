@@ -1,7 +1,9 @@
 //! Resolve split field conversions once. A plan holds no guest references.
 //! Unknown terms keep the general expression evaluator.
-use super::Term;
+use super::{Term, Value};
+use std::sync::{Arc, Mutex, Weak};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Op {
     Acc,
     Literal(i64),
@@ -15,6 +17,76 @@ enum Op {
 }
 
 pub(super) struct Plan(Vec<Op>);
+
+// A single weakly keyed view per VM. Hold no guest strings or fold results.
+// At most 8192 * 12 = 96 KiB of signed primitive input columns.
+#[derive(Default)]
+pub(in crate::vm) struct Columns {
+    source: Weak<Vec<Value>>,
+    shape: Option<(u8, [Op; 3])>,
+    values: Vec<[i32; 3]>,
+    rejected: bool,
+}
+
+impl Plan {
+    pub(super) fn repeated(
+        &self,
+        cache: &Mutex<Columns>,
+        rows: &Arc<Vec<Value>>,
+        delimiter: &str,
+        needed: usize,
+        mut acc: i64,
+    ) -> Option<i64> {
+        if !(512..=8192).contains(&rows.len()) || !(1..=16).contains(&needed) {
+            return None;
+        }
+        let [byte] = *delimiter.as_bytes() else { return None };
+        let [Op::Acc, a, b, first, c, second, combine] = self.0.as_slice() else {
+            return None;
+        };
+        let fields = [*a, *b, *c];
+        if !fields.iter().all(|op| matches!(op, Op::Int(_) | Op::Bytes(_) | Op::Chars(_))) {
+            return None;
+        }
+        let mut columns = cache.try_lock().ok()?;
+        let shape = Some((byte, fields));
+        // Weak owns the allocation identity. A write through Arc::make_mut
+        // detaches shared storage or invalidates this weak reference. A new
+        // allocation cannot reuse the original address while Weak exists.
+        if columns.source.as_ptr() != Arc::as_ptr(rows) || columns.shape != shape {
+            *columns = Columns { source: Arc::downgrade(rows), shape, ..Columns::default() };
+            return None;
+        }
+        if columns.rejected {
+            return None;
+        }
+        if columns.values.is_empty() {
+            columns.rejected = true;
+            let mut packed = Vec::new();
+            packed.try_reserve_exact(rows.len()).ok()?;
+            let mut buf = [""; 16];
+            for row in rows.iter() {
+                let Value::Str(line) = row else { return None };
+                let n = project(line, delimiter, &mut buf[..needed]);
+                let parts = &buf[..n];
+                packed.push([
+                    i32::try_from(a.project(parts)?).ok()?,
+                    i32::try_from(b.project(parts)?).ok()?,
+                    i32::try_from(c.project(parts)?).ok()?,
+                ]);
+            }
+            columns.values = packed;
+            columns.rejected = false;
+        }
+        // Each operation is still checked in original order. Different
+        // operators or initial values can reuse only the input projections.
+        for &[x, y, z] in &columns.values {
+            let term = first.apply(i64::from(x), i64::from(y))?;
+            acc = combine.apply(acc, second.apply(term, i64::from(z))?)?;
+        }
+        Some(acc)
+    }
+}
 
 impl Op {
     #[inline]
@@ -89,21 +161,6 @@ impl Plan {
                 acc.checked_sub(term)
             };
         }
-        // Keep a three-input left fold in scalar temporaries. Match the
-        // original postfix order, including conversion and overflow points.
-        // Other groupings, predicates and accumulator reads stay generic.
-        if let [Op::Acc, a, b, ab @ (Op::Add | Op::Sub | Op::Mul | Op::Rem), c, abc, combine] =
-            &self.0[..]
-        {
-            if !matches!(a, Op::Acc)
-                && !matches!(b, Op::Acc)
-                && matches!(c, Op::Int(_) | Op::Bytes(_) | Op::Chars(_) | Op::Literal(_))
-            {
-                let pair = ab.apply(a.project(parts)?, b.project(parts)?)?;
-                let term = abc.apply(pair, c.project(parts)?)?;
-                return combine.apply(acc, term);
-            }
-        }
         self.run_stack(parts, acc)
     }
 
@@ -169,6 +226,44 @@ pub(super) fn project<'a>(mut line: &'a str, delimiter: &str, buf: &mut [&'a str
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn repeated_columns_depend_on_source_separator_and_projection_only() {
+        let cache = Mutex::new(Columns::default());
+        let plan =
+            Plan(vec![Op::Acc, Op::Int(1), Op::Chars(0), Op::Mul, Op::Int(2), Op::Sub, Op::Add]);
+        let mut rows = Arc::new(vec![Value::Str(Arc::new("é|8|3".into())); 512]);
+        let run = |r: &Arc<Vec<Value>>, seed| plan.repeated(&cache, r, "|", 3, seed);
+        assert_eq!(run(&rows, 0), None);
+        assert_eq!(run(&rows, 2), Some(2562));
+        assert_eq!(run(&rows, i64::MAX), None);
+        assert_eq!(run(&rows, -1), Some(2559));
+        let other =
+            Plan(vec![Op::Acc, Op::Int(1), Op::Chars(0), Op::Sub, Op::Int(2), Op::Mul, Op::Sub]);
+        assert_eq!(other.repeated(&cache, &rows, "|", 3, 0), Some(-10752));
+        let bytes =
+            Plan(vec![Op::Acc, Op::Int(1), Op::Bytes(0), Op::Mul, Op::Int(2), Op::Sub, Op::Add]);
+        assert_eq!(bytes.repeated(&cache, &rows, "|", 3, 0), None);
+        assert_eq!(bytes.repeated(&cache, &rows, "|", 3, 0), Some(6656));
+        assert_eq!(bytes.repeated(&cache, &rows, ":", 3, 0), None);
+        assert_eq!(bytes.repeated(&cache, &rows, ":", 3, 0), None);
+        assert_eq!(run(&rows, 0), None);
+        assert_eq!(run(&rows, 0), Some(2560));
+        let old = Arc::clone(&rows);
+        Arc::make_mut(&mut rows)[0] = Value::Str(Arc::new("é|-2|3".into()));
+        assert_eq!(run(&rows, 0), None);
+        assert_eq!(run(&rows, 0), Some(2550));
+        assert_eq!(run(&old, 0), None);
+        assert_eq!(run(&old, 0), Some(2560));
+        for field in ["bad", "é|9999999999|3", "é|2|bad"] {
+            Arc::make_mut(&mut rows)[1] = Value::Str(Arc::new(field.into()));
+            assert_eq!(run(&rows, 0), None);
+            assert_eq!(run(&rows, 0), None);
+            assert!(cache.lock().unwrap().values.is_empty());
+        }
+        assert_eq!(plan.repeated(&cache, &rows, "é", 3, 0), None);
+        assert_eq!(plan.repeated(&cache, &Arc::new(vec![Value::Int(1); 8193]), "|", 3, 0), None);
+    }
+
     #[test]
     fn prefixes_match_unicode_split_and_never_return_stale_values() {
         let long = "α |x||".repeat(100);

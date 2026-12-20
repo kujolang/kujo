@@ -7,6 +7,7 @@ pub(super) use indices::IndexView;
 mod json;
 mod numeric;
 mod text;
+pub(super) use text::Columns;
 use super::*;
 use OpCode::*;
 
@@ -358,6 +359,16 @@ pub(super) fn run(vm: &VM, chunk: &BytecodeChunk, args: &[Value]) -> Option<i64>
         .max()
         .unwrap_or(0);
     let projection = delimiter.and_then(|_| text::Plan::lower(&terms));
+    if source == 0 && predicate.is_none() {
+        if let (Some(plan), Some(delimiter)) = (&projection, delimiter) {
+            if let Some(value) = plan.repeated(&vm.text_columns, rows, delimiter, needed, acc) {
+                if std::env::var_os("DEBUG_JIT").is_some() {
+                    eprintln!("VM: projected split columns for {:?}", chunk.name);
+                }
+                return Some(value);
+            }
+        }
+    }
     let needle = match predicate.as_deref() {
         Some([Term::Row, Term::Text(s), Term::Contains]) => Some(*s),
         _ => None,
