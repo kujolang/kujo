@@ -325,6 +325,20 @@ export func paint_channel(state,key,channel,table) {
 // @abi paint_table 0 ->handle record:PAINT
 export func paint_table(state,table) { return [state,table] }
 
+// @abi sample_pixels -2 handle bytes:2:3 i32 i32
+export func sample_pixels(state,key,data,n,offset) {
+    if n != len(data) { return [state,-3-len(data)] }
+    if n == 0 { return [state,0] }
+    return [state,data[offset]]
+}
+
+// @abi bounded_pixels -2 fill:1:3 i32
+export func bounded_pixels(state,n) {
+    if n < 0 { return [state,-3,bytes([])] }
+    if n > 3 { return [state,-4,bytes([1])] }
+    return [state,0,bytes([9,0,255])]
+}
+
 // @abi paint_pixels -2 fill:1 i32
 export func paint_pixels(state,capacity) {
     if capacity == 0 { return [state,0,bytes([])] }

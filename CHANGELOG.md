@@ -5,6 +5,7 @@ This file records user-visible changes to Kujo, following
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Add bounded `bytes:N:MAX` and `fill:N:MAX` native exports for exact binary buffers with signed size validation in Kujo.
 - Allow native `vectors` callbacks to receive a null left pointer and the count from the right array, so an export can report channel names without samples.
 - Avoid copying VM globals for strict `decode_charset` calls, including invalid input and output-limit errors.
 - Avoid copying VM globals when calling `type_of`, matching the existing `type` path. Both names use the same argument checks and return values.

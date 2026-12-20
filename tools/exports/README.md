@@ -530,6 +530,25 @@ read-only and keep the library loaded. This is for targets with matching
 data and function pointer layout. Intel macOS is tested by paint_table
 in tools/exports/test. The generator rejects missing entrypoints.
 
+### Exact byte buffers
+
+Use `bytes:N:MAX` for a caller-owned read-only buffer with a separate
+i32 byte count at zero-based descriptor index N. MAX is a nonnegative
+i32 literal. For example, `handle bytes:2:3 i32 i32` calls Kujo with
+(state, handle, data, count, offset). The bridge copies exactly count
+bytes before entering Kujo, preserving embedded zeros. It retains no
+pointer and takes no destructor. The caller must provide that many
+readable bytes. A null pointer with a positive in-range count selects
+the declared fallback. Zero bytes need no pointer.
+
+The matching output descriptor `fill:N:MAX` uses the same count rules.
+For either bounded descriptor a negative count or a count above MAX
+gives Kujo the original signed count and an empty input or zero output
+capacity. No pointer is accessed. Check the count before using the
+buffer and return an application error with empty output for invalid
+sizes. Nonempty output at zero capacity selects the fallback.
+See sample_pixels and bounded_pixels in counter.kujo.
+
 ### Caller-owned byte and floating-point outputs
 
 Use `fill:N` once in a direct i32 or void export, where N is the

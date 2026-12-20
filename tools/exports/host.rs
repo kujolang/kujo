@@ -23,6 +23,19 @@ unsafe fn zbytes(p: *const u8, limit: Option<i32>) -> Option<Value> {
     Some(Value::Bytes(unsafe { std::slice::from_raw_parts(p, n) }.to_vec().into()))
 }
 
+// The caller provides n readable bytes for a positive in-range count.
+// Zero includes rejected counts and must never inspect the pointer.
+unsafe fn copy_bytes(p: *const u8, n: i32) -> Option<Value> {
+    let n = usize::try_from(n).ok()?;
+    let mut bytes = Vec::new();
+    if n != 0 {
+        if p.is_null() { return None; }
+        bytes.try_reserve_exact(n).ok()?;
+        bytes.extend_from_slice(unsafe { std::slice::from_raw_parts(p, n) });
+    }
+    Some(Value::bytes(bytes))
+}
+
 unsafe fn text(p: *const i8, n: i32) -> Option<Value> {
     if p.is_null() {
         return Some(Value::Null);

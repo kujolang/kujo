@@ -2,6 +2,26 @@
 mod variadic;
 mod records;
 use std::{env, fs};
+fn buffer_count(spec: &str, arguments: &[&str], require_bound: bool) -> String {
+    let (field, bound) = match spec.split_once(':') {
+        Some((field, limit)) => {
+            let limit = limit.parse::<i32>().expect("invalid buffer limit");
+            assert!(limit >= 0, "negative buffer limit");
+            (field, Some(limit))
+        }
+        None => {
+            assert!(!require_bound, "missing buffer limit");
+            (spec, None)
+        }
+    };
+    let index = field.parse::<usize>().expect("invalid buffer count index");
+    assert_eq!(arguments.get(index), Some(&"i32"), "expected i32 buffer count");
+    match bound {
+        Some(limit) => format!("if (0..={limit}).contains(&a{index}) {{ a{index} }} else {{ 0 }}"),
+        None => format!("a{index}"),
+    }
+}
+
 fn main() {
     let source = fs::read_to_string(env::args().nth(1).expect("source file")).unwrap();
     if env::args().nth(2).as_deref() == Some("--variadic") {
@@ -428,6 +448,11 @@ macro_rules! export_state {
                     inputs.push(format!("Value::Int({arg} as usize as i64)"));
                     "*mut std::ffi::c_void"
                 }
+                token if token.starts_with("bytes:") => {
+                    let count = buffer_count(&token[6..], &arguments, true);
+                    inputs.push(format!("unsafe {{ copy_bytes({arg}, {count})? }}"));
+                    "*const u8"
+                }
                 s if s == "zbytes" || s.starts_with("zbytes:") => {
                     let limit = if let Some(field) = s.strip_prefix("zbytes:") {
                         let index: usize = field.parse().expect("invalid length argument");
@@ -461,13 +486,12 @@ macro_rules! export_state {
                     "*const i8"
                 }
                 token if token.starts_with("fill:") => {
-                    let length = token[5..].parse::<usize>().expect("capacity index");
-                    assert_eq!(arguments.get(length), Some(&"i32"));
+                    let count = buffer_count(&token[5..], &arguments, false);
                     assert_eq!(invoke, "invoke_once");
                     assert!(matches!(kind, "i32" | "void"));
                     assert!(arguments.iter().all(|s| matches!(*s, "handle" | "i32" | "i64" | "utf8") || s.starts_with("record:") || s.starts_with("fill:")));
                     invoke = "invoke_fill";
-                    extra = format!("{arg},a{length}");
+                    extra = format!("{arg},{count}");
                     "*mut u8"
                 }
                 "outdouble" => {

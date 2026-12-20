@@ -32,6 +32,11 @@ else
     if test "$(uname -s)" = Darwin; then cat variadic.kujo >>"$d/program.kujo"; fi
     ./build "$d/program.kujo" "$d"
 fi
+for descriptor in bytes:2 bytes:0:3 bytes:2:-1 fill:2:2147483648; do
+    sed "s/bytes:2:3 /$descriptor /" "$d/program.kujo" >"$d/bad-size.kujo"
+    if "$d/generate" "$d/bad-size.kujo" >/dev/null 2>"$d/bad-size.err"; then exit 1; fi
+    grep -Eq 'buffer (limit|count)' "$d/bad-size.err"
+done
 # Waiting on a thread-local instance cannot provide shared state. Reject
 # the configuration at generation time instead of emitting a broken ABI.
 sed '/^\/\/ @shared$/d' "$d/program.kujo" >"$d/local.kujo"
@@ -444,6 +449,17 @@ int main(void) {
     extern int paint_ratio(double *);
     double ratio=0;
     unsigned char pixel[]={1,2,3,4,5};
+    extern int sample_pixels(void *,const unsigned char *,int,int);
+    extern int bounded_pixels(unsigned char *,int);
+    assert(sample_pixels(NULL,NULL,0,0)==0 && sample_pixels(NULL,NULL,1,0)==-2);
+    assert(sample_pixels(NULL,NULL,-1,0)==-3 && sample_pixels(NULL,NULL,4,0)==-3);
+    assert(sample_pixels(NULL,pixel,4,0)==-3);
+    assert(bounded_pixels(NULL,-1)==-3 && bounded_pixels(pixel+1,4)==-2);
+    assert(pixel[1]==2 && bounded_pixels(pixel+1,3)==0);
+    assert(sample_pixels(NULL,pixel+1,3,0)==9);
+    assert(sample_pixels(NULL,pixel+1,3,1)==0);
+    assert(sample_pixels(NULL,pixel+1,3,2)==255);
+    pixel[1]=2; pixel[2]=3; pixel[3]=4;
     assert(!paint_ratio(&ratio) && ratio==1.125);
     assert(paint_pixels(NULL,0)==0 && paint_pixels(NULL,1)==-2);
     assert(paint_pixels(pixel+1,-1)==-2 && paint_pixels(pixel+1,2)==-2);
