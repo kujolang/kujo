@@ -1,9 +1,8 @@
 name: native-applications
 on:
   workflow_dispatch:
-  push:
-    branches: [codex/native-performance-8-11]
-    paths: ['.github/workflows/native-applications.yml']
+  schedule:
+    - cron: '43 5 * * 2'
 permissions:
   contents: read
 jobs:

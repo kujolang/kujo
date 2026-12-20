@@ -1,9 +1,8 @@
 name: native-runtime-parity
 on:
   workflow_dispatch:
-  push:
-    branches: [codex/native-performance-8-11]
-    paths: ['.github/workflows/native-runtime-parity.yml']
+  schedule:
+    - cron: '17 4 * * 1-6'
   pull_request:
     paths:
       - 'tests/phase4_*.rs'
@@ -11,6 +10,9 @@ on:
       - 'tests/phase7_*.rs'
       - 'tests/native_weighted_steps.rs'
       - "tests/phase5_*.rs"
+      - 'src/interpreter/value.rs'
+      - 'src/runtime_limits.rs'
+      - 'Cargo.lock'
       - 'src/jit.rs'
       - 'src/jit/**'
       - 'tests/jit_inline_leaf.rs'
@@ -82,6 +84,11 @@ jobs:
           "$cli" run "$suite/coverage.kujo" "$out/features.json"
           "$cli" run --vm "$suite/phase6/readiness.kujo" test
           "$cli" run --vm "$suite/phase7/readiness.kujo" test
+          "$cli" run --vm "$suite/qualification/check.kujo" test
+          rustc --edition=2021 -Dwarnings "$suite/qualification/observe.rs" -o target/observe
+          clang -std=c11 -O3 -Wall -Werror "$suite/qualification/steps.c" -o target/steps
+          target/steps 80003 17 >target/weighted-output
+          awk 'NF!=4 || $1!=NR-1 || $2!=21819 {exit 1} END {if(NR!=16) exit 1}' target/weighted-output
           for tool in launch coverage; do
             rustc --edition=2021 --test "$suite/phase7/$tool.rs" -o "target/$tool-tests"
             "target/$tool-tests"

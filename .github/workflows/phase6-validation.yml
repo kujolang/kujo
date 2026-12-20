@@ -1,9 +1,8 @@
 name: phase6-validation
 on:
   workflow_dispatch:
-  push:
-    branches: [codex/native-performance-8-11]
-    paths: ['.github/workflows/phase6-validation.yml']
+  schedule:
+    - cron: '31 3 1 * *'
 permissions:
   contents: read
 jobs:

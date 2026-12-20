@@ -1,9 +1,8 @@
 name: native-costs
 on:
   workflow_dispatch:
-  push:
-    branches: [codex/native-performance-8-11]
-    paths: ['.github/workflows/native-costs.yml']
+  schedule:
+    - cron: '23 5 * * 0'
 permissions:
   contents: read
 jobs:
@@ -121,6 +120,8 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then ext=".exe"; fi
           bash benchmarks/cross-language/native-runtime/qualification/package.sh "target/candidate$ext" target/packages
           cp target/packages/package.json target/results/package.json
+          target/control run --vm --scheduler-no-timeout benchmarks/cross-language/native-runtime/qualification/check.kujo target/results "$GITHUB_SHA" >target/results/summary.json
+          node benchmarks/cross-language/native-runtime/qualification/annotate.js target/results/summary.json >>"$GITHUB_STEP_SUMMARY"
       - name: Recheck invoices and offline applications on Linux
         if: runner.os == 'Linux' && runner.arch == 'X64'
         shell: bash
@@ -141,6 +142,7 @@ jobs:
           name: qualification-${{ matrix.os }}
           path: |
             target/results/observations.json
+            target/results/summary.json
             target/results/package.json
             target/results/frontend.json
             target/results/coverage.json

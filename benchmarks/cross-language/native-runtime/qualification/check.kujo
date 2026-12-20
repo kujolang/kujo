@@ -1,0 +1,99 @@
+# Supplemental checks after phase7/readiness.kujo host ... merged.
+# Never let a small median on the original ten cases stand in for codegen.
+func middle(xs) {
+    let a := sort(xs)
+    let n := len(a)
+    assert(n>0,"missing observations")
+    return (to_float(a[(n-1)/2])+a[n/2])/2.0
+}
+func peak_ok(auto,vm) {
+    assert(vm>0 && auto>0,"invalid peak")
+    return auto*100 < vm*115
+}
+func latency(rows) {
+    mut before := []
+    mut after := []
+    for pair in rows {
+        assert(len(pair)==2 && pair[0]>0 && pair[1]>0,"invalid timing")
+        before=push(before,pair[0])
+        after=push(after,pair[1])
+    }
+    let p := (len(rows)*95+99)/100-1
+    let ratio := middle(after)/middle(before)
+    let tail := to_float(sort(after)[p])/sort(before)[p]
+    return {"base_ns":middle(before),"candidate_ns":middle(after),"median_ratio":ratio,"p95_ratio":tail,"review":(ratio>=1.03 || tail>=1.05)}
+}
+func probe(data,expected) {
+    assert_equal(data.checksum,expected)
+    assert_equal(len(data.samples),12)
+    mut times := []
+    mut peaks := []
+    for slot in [0,1,2,3] {
+        mut ns := []
+        mut rss := []
+        for row in data.samples {
+            assert_equal(len(row),4)
+            let point := row[slot]
+            assert(len(point)==2 && point[0]>0 && point[1]>0,"empty sample")
+            ns=push(ns,point[0])
+            rss=push(rss,point[1])
+        }
+        times=push(times,middle(ns))
+        peaks=push(peaks,middle(rss))
+    }
+    return {"wall_ns":times,"peak_bytes":peaks,"peak_pass":peak_ok(peaks[3],peaks[2]),"overhead_percent":(peaks[3]/peaks[2]-1.0)*100.0}
+}
+func qualify(root,revision) {
+    let m := parse_json(read_file(root+"/results.json"))
+    let meta := m.metadata
+    assert_equal(meta.candidate_revision,revision)
+    assert_equal(meta.base_revision,"1a454bd7141014940467f5a80e065e2a00816fc6")
+    let pkg := parse_json(read_file(root+"/package.json"))
+    assert_equal(pkg.sha256,meta.sha256.candidate)
+    assert_equal(pkg.verified,true)
+    let front := parse_json(read_file(root+"/frontend.json"))
+    assert_equal(front.sha256,[meta.sha256.base,meta.sha256.candidate,meta.sha256["probe.kujo"]])
+    assert_equal(len(front.samples),62)
+    mut compile := []
+    mut parse := []
+    mut setup := []
+    for i in range(0,31) {
+        let a := front.samples[2*i+i%2]
+        let b := front.samples[2*i+1-i%2]
+        assert_equal([a.round,b.round,a.slot,b.slot],[i,i,0,1])
+        compile=push(compile,[a.compile_ns,b.compile_ns])
+        parse=push(parse,[a.parse_ns,b.parse_ns])
+        setup=push(setup,[a.setup_ns,b.setup_ns])
+    }
+    let doc := parse_json(read_file(root+"/observations.json"))
+    assert_equal(doc.schema,1)
+    assert_equal(len(doc.launch_ns),100)
+    mut first := []
+    for r in doc.launch_ns {
+        assert_equal(len(r),2)
+        for point in r { assert(len(point)==2 && point[0]<=point[1],"invalid launch") }
+        first=push(first,[r[0][0],r[1][0]])
+    }
+    let g := doc.probes.generated
+    let w := doc.probes.weighted
+    assert(g.compiler>0 && g.workers==0,"missing backend")
+    assert_equal([w.compiler,w.workers,w.emissions],[0,1,0])
+    mut signals := {}
+    for key in ["arithmetic","calls","short","fib","lucas","tree","fixed8","strided7","dynamic","invoice"] {
+        let warm := m.results[key].comparisons["default"].warm
+        signals[key]=[warm.signal,warm.before_over_after]
+    }
+    return {"revision":revision,"target":pkg.target,"first":latency(first),"compile":latency(compile),"parse":latency(parse),"setup":latency(setup),"generated":probe(g,42),"weighted":probe(w,21819),"warm":signals}
+}
+let opts := args()
+if len(opts)==1 && opts[0]=="test" {
+    assert(peak_ok(11499,10000) && !peak_ok(11500,10000) && !peak_ok(11501,10000),"strict threshold")
+    assert_equal(middle([3,1,2,4]),2.5)
+    assert_equal(middle([1,5,3]),3.0)
+    assert_equal(latency([[100,103],[100,103]]).review,true)
+    assert_equal(latency([[100,100],[100,100]]).review,false)
+    print("qualification checks passed")
+} else {
+    assert_equal(len(opts),2)
+    print(to_json(qualify(opts[0],opts[1])))
+}
