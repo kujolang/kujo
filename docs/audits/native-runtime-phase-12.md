@@ -167,3 +167,33 @@ mappings were released in the Windows ownership test. Shrinking the live
 heap alone cannot account for the observed Unix cost. See the
 [per-stage snapshots and process pairs](native-runtime-phase-12/engineering/50656294629-compiler.jsonl)
 and [artifact identities](native-runtime-phase-12/engineering/50656294629-archives.json).
+
+## Paired controls and startup
+
+[Three-way run 50657446986](https://github.com/kujolang/kujo/actions/runs/50657446986)
+at 7befd836, before the column cache, passed all five host reconstructions
+of the original summaries. Each row uses 36 processes per build and
+the median of the last 15 in-process calls per process. The upper
+bounds are for paired candidate/control ratios, in table order.
+
+| Probe | Main µs | XI µs | Candidate µs | Upper vs main | Upper vs XI |
+|---|---:|---:|---:|---:|---:|
+| [Windows tree](native-runtime-phase-12/engineering/windows-tree.json) | 19.900 | 18.000 | 7.800 | 0.392 | 0.436 |
+| [Intel scatter](native-runtime-phase-12/engineering/intel-scatter.json) | 18.773 | 21.327 | 9.617 | 0.515 | 0.454 |
+
+For the same run, hosted Intel main and candidate startup medians were
+11.294 and 11.351 ms. The paired interval was 0.994–1.007 and the
+p95 ratio was 1.010. This is an early hosted comparison.
+
+Local Intel i7-9750H, Darwin 25.6.0, native x86_64, unsigned matched
+release trial builds of 787211ca and a7d2dcaa. Both were mode 755 with
+no quarantine attribute reported. The historical wrapper clock and
+the direct child clock differ. Do not combine them. The two direct
+comparisons used 100 pairs per primary condition and identical copies.
+[Forward](native-runtime-phase-12/engineering/intel-forward.json) XI
+20.539 ms versus candidate 21.623 ms, paired interval 0.961–1.044.
+[Reverse](native-runtime-phase-12/engineering/intel-reverse.json)
+candidate 20.772 ms versus XI 20.712 ms, interval 0.962–1.045.
+The forward identical XI controls differed by 4.45% at the median.
+The system reported CPU speed limits of 51% then 48%. These are
+shared-machine observations. Dedicated Intel acceptance remains blocked.
