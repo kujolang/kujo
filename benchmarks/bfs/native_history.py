@@ -28,6 +28,25 @@ def history():
                 wins=sum(x > 1 for x in row["paired"]["fixed"]),
             )
         )
+    for summary in sorted(
+        (ROOT / "llvm").glob("controls-*/confirmation/benchmark.json"), reverse=True
+    ):
+        video = summary.with_name("baseline-vs-current.mp4")
+        if items and items[-1]["level"] == 8 and video.is_file():
+            data = json.loads(summary.read_text())
+            if (
+                data["implementations"]["llvm-fixed"]["binary_sha256"]
+                != row["implementations"]["llvm-fixed"]["binary_sha256"]
+            ):
+                continue
+            items[-1]["confirmation"] = dict(
+                video=str(video.relative_to(ROOT)),
+                times=[
+                    data["implementations"][key]["median_ns"]
+                    for key in ["vm-fixed", "llvm-fixed", "rust-fixed"]
+                ],
+            )
+            break
     return items
 
 

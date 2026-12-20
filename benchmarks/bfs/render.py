@@ -59,6 +59,9 @@ def render(folder, report, preview=False, comparison=None):
             f"{report['count']:,} SOLVES    /    ROUND {comparison['round']:03} MEDIAN OF {comparison['samples']}"
             f"    •    ROUND {report['round']:03} MEDIANS OF {report['samples']}"
         )
+    if report.get("native_final"):
+        names = ["Kujo VM", "Kujo AOT", "Rust"]
+        caption = f"EXPERIMENTAL LLVM    /    {report['count']:,} SOLVES    /    MEDIAN OF {report['samples']}"
     times = [e["median_ns"] / 1e9 if e else None for e in entries]
     base = Image.new("RGB", (1920, 1080), "white")
     draw = ImageDraw.Draw(base)
@@ -108,13 +111,21 @@ def render(folder, report, preview=False, comparison=None):
         val = report["comparison"][k]
         return f"{val:.3f}×" if val else "—"
 
-    label(
-        960,
-        1010,
+    footer = (
         "Scaled replay of batch medians    /    Interpolated traversal    •    Baseline "
         + ratio("baseline_speedup")
         + "    /    Previous "
-        + ratio("previous_round_speedup"),
+        + ratio("previous_round_speedup")
+    )
+    if report.get("native_final"):
+        footer = (
+            "Scaled replay of batch medians    /    Interpolated traversal    •    VM to AOT "
+            + ratio("baseline_speedup")
+        )
+    label(
+        960,
+        1010,
+        footer,
         24,
         GRAY,
     )

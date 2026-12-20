@@ -111,3 +111,90 @@ Offsets index a contiguous edge list. Padded rows use four slots per
 vertex, suitable only for graphs of degree at most four. All use the
 same fixed queue. Results live under reports/bfs/variants/jit-* and
 stay separate from the default VM race.
+
+## Experimental LLVM workflow
+
+This is a separate closed-program compiler prototype for trusted local
+experiments. The regular VM, interpreter and Cranelift JIT remain unchanged.
+The new executable parses ordinary Kujo with the repository lexer and parser
+and lowers the admitted AST directly to LLVM IR. The native support file
+implements storage, checked operations, the process-local monotonic clock,
+string conversion and printing. Traversal, route construction and the entire
+batch loop come from the submitted Kujo program. No solver is linked.
+
+With a 64-bit LLVM 23 installation containing clang, llvm-dis, llvm-link,
+opt and lli, run the following from the repository root. Use a new directory
+for every compilation. The explicit clock grant is mandatory for this tool.
+
+```sh
+export LLVM_BIN=/usr/local/opt/llvm/bin
+cargo build --release --locked --bin kujo-llvm --bin kujo
+cargo test --release --locked --bin kujo-llvm
+export KUJO_LLVM="$PWD/target/release/kujo-llvm"
+scripts/kujo-llvm.sh --allow-clock 7 example.kujo /tmp/kujo-bitcode
+"$LLVM_BIN/lli" /tmp/kujo-bitcode/program.bc
+scripts/kujo-llvm.sh --allow-clock 8 example.kujo /tmp/kujo-standalone
+/tmp/kujo-standalone/program
+```
+
+Only trusted source, build directories and toolchains belong in this
+experiment. Unsupported programs stop at compilation with exit 2.
+Use ordinary `kujo run` for full semantics. Automatic fallback after native
+side effects would risk replaying them. There is no deployment integration.
+The compiler is a separate Cargo binary. It supports integer expressions
+with checked addition, subtraction and multiplication, Boolean conditions,
+integer vectors and rows, indexed reads, integer vector writes, snapshots,
+loops, monomorphic nonrecursive functions, and a limited set of builtins.
+It has no import, filesystem, network, subprocess, async, cancellation,
+exception handling or general dynamic dispatch support. Functions must
+precede executable statements. Parameters are read-only. It rejects
+unresolved signatures, captures, polymorphism, most shadowing and mixed
+collections. Clock values are restricted to elapsed-time subtraction and
+string conversion. Error messages and source spans do not have CLI parity.
+The experimental type and ownership rules require further review before
+any general availability or use with untrusted code.
+
+### Reproduction
+
+Use an empty output root. The VM control is named third to match the
+preserved binary from VM round 003. The historical sweep used rustc 1.96.0.
+Keep different toolchain versions in distinct output roots and update the
+display labels to match the installed toolchains when reproducing.
+
+```sh
+export BFS_OUTPUT="$PWD/reports/new-llvm-study"
+mkdir "$BFS_OUTPUT"
+cp target/release/kujo "$BFS_OUTPUT/third"
+rustc -C opt-level=3 benchmarks/bfs/native/bfs.rs -o "$BFS_OUTPUT/bfs"
+cd benchmarks/bfs
+for level in 0 1 2 3 4 5 6 7 8; do
+  python3 -B native_verify.py "$level" || exit 1
+done
+python3 -B native_verify.py 8 --full
+python3 -B native_integrity.py
+for level in 1 2 3 4 5 6 7 8; do
+  python3 -B native_sweep.py "$level" "$((level-1))" || exit 1
+done
+```
+
+Do not run Python with assertions disabled. Each step recompiles both
+levels, alternates the order of five pairs on each queue, measures Rust
+separately, validates complete traces and checksums, renders MP4 and PNG,
+and refreshes the local dashboard. Raw sample times and process wall
+clocks are under llvm/round-*/raw. Each generated build directory includes
+the submitted source identity, compiler hash, command, build duration,
+unoptimized IR and verified optimized module. The JIT compiles the module
+at launch in lli. This is distinct from Kujo's existing --jit mode.
+Level 8 links the module with clang -O2. AOT and JIT may use different
+optimization pipelines. Do not attribute the internal timing difference
+to startup. The ordinary VM scoreboard stays independent.
+
+For the optional final controls, build a second copy of the compiler in
+a disposable worktree, changing only the iteration guard
+`let view = if self.level >= 3 {` to `let view = if false {`. Run
+`python3 -B native_controls.py /absolute/path/to/second/kujo-llvm` in
+benchmarks/bfs. This measures four combinations with and without forced
+index inlining and direct snapshot loads, then pairs the original AOT
+binary with the preserved VM and Rust. Use
+`./native_sanitize.sh /absolute/path/to/validation-8-DIRECTORY` to check
+the alias fixture and first graph group outside timing.
