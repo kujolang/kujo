@@ -206,20 +206,37 @@ impl Counter {
     pub fn packed(&self, values: &mut [i64], keys: &[u16], mut acc: i64) -> Option<i64> {
         if self.bounded(values, keys.len(), acc).is_some() {
             let delta = self.delta;
-            let sign = if self.subtract { -1 } else { 1 };
-            let mut fold = |factor: &dyn Fn(i64, i64) -> i64| {
-                for (i, &key) in keys.iter().enumerate() {
+            // The absolute bound above covers every subset of terms. Split
+            // the sum, never the writes: adjacent keys may name the same cell.
+            fn sum(
+                values: &mut [i64],
+                keys: &[u16],
+                delta: i64,
+                factor: impl Fn(i64, i64) -> i64,
+            ) -> Option<i64> {
+                let mut parts = [0i64; 2];
+                let mut pairs = keys.chunks_exact(2);
+                for (i, pair) in pairs.by_ref().enumerate() {
+                    for lane in 0..2 {
+                        let key = pair[lane];
+                        let cell = values.get_mut(usize::from(key))?;
+                        *cell += delta;
+                        parts[lane] += *cell * factor((2 * i + lane) as i64, i64::from(key));
+                    }
+                }
+                if let &[key] = pairs.remainder() {
                     let cell = values.get_mut(usize::from(key))?;
                     *cell += delta;
-                    acc += *cell * factor(i as i64, i64::from(key)) * sign;
+                    parts[0] += *cell * factor((keys.len() - 1) as i64, i64::from(key));
                 }
-                Some(acc)
-            };
-            return match self.weight {
-                Weight::Constant(w) => fold(&|_, _| w),
-                Weight::Key(w) => fold(&|_, k| k + w),
-                Weight::Position(w) => fold(&|i, _| i + w),
-            };
+                Some(parts[0] + parts[1])
+            }
+            let total = match self.weight {
+                Weight::Constant(w) => sum(values, keys, delta, |_, _| w),
+                Weight::Key(w) => sum(values, keys, delta, |_, k| k + w),
+                Weight::Position(w) => sum(values, keys, delta, |i, _| i + w),
+            }?;
+            return Some(if self.subtract { acc - total } else { acc + total });
         }
         for (index, &key) in keys.iter().enumerate() {
             let cell = values.get_mut(usize::from(key))?;
@@ -253,6 +270,15 @@ impl Counter {
 mod tests {
     use super::*;
     use Term::*;
+    #[test]
+    fn paired_updates_observe_aliases_and_validate_the_tail() {
+        let counter = Counter { weight: Weight::Position(1), delta: 2, subtract: true };
+        let mut cells = [3];
+        assert_eq!(counter.packed(&mut cells, &[0, 0, 0], 5), Some(5 - 5 - 14 - 27));
+        assert_eq!(cells, [9]);
+        assert_eq!(counter.packed(&mut cells, &[0, 0, 1], 0), None);
+        assert_eq!(cells, [13]);
+    }
     #[test]
     fn packed_proof_covers_all_weights_and_preserves_checked_fallback() {
         let keys = [2u16, 0, 1, 0, 2, 2, 1, 2, 0, 1];
