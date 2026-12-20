@@ -74,7 +74,7 @@ def verify(level, full):
     graphs = list(cases())[: 1001 if full else 12]
     for track in ["fixed", "dynamic"]:
         for pos in range(0, len(graphs), 25):
-            src = Path(f"kujo/{track}.kujo").read_text()
+            src = Path(f"kujo/{track}.kujo").read_text().split("func batch(")[0]
             lines = []
             for edges, start, goal in graphs[pos : pos + 25]:
                 trace, path = reference(edges, start, goal)
