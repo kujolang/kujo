@@ -1,0 +1,39 @@
+from paired import median_of
+let opts := args()
+let doc := parse_json(read_file(opts[0]))
+assert_equal(doc.os+"-"+doc.arch,opts[1])
+assert(doc.active_ns>=1800000000000 && doc.iterations>=100000,"short soak")
+mut next := 1
+mut minute := 1
+mut prev := 0
+mut last := 0
+mut rss := []
+mut times := []
+for row in doc.samples {
+    assert(row.iterations>prev && row.ns>last,"out of order")
+    assert_equal(row.caught,(row.iterations+99)/100)
+    let value := row.counters.rss_bytes
+    assert(value>0,"missing live memory")
+    if row.iterations==next && next<=100000 { next*=10 }
+    if row.ns>=minute*60000000000 {
+        assert(row.ns<(minute+1)*60000000000,"missing minute")
+        if minute>5 {
+            rss=push(rss,value)
+            times=push(times,row.ns)
+        }
+        minute+=1
+    }
+    prev=row.iterations
+    last=row.ns
+}
+assert_equal(next,1000000)
+assert(minute>=31 && prev<=doc.iterations && last<=doc.active_ns,"incomplete soak")
+mut slopes := []
+for i in range(0,len(rss)) {
+    for j in range(i+1,len(rss)) {
+        slopes=push(slopes,to_float(rss[j]-rss[i])*60000000000.0/(times[j]-times[i]))
+    }
+}
+let growth := median_of(slice(rss,len(rss)-5,len(rss)))-median_of(slice(rss,0,5))
+let slope := median_of(slopes)
+print(to_json({"growth_bytes":growth,"bytes_per_minute":slope,"within_limits":(growth<=1048576 && slope<32768)}))

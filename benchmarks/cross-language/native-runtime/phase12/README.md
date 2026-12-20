@@ -53,3 +53,18 @@ zero-based endpoints for 11, 12, 32, 36 and 100 pairs are respectively
 (1,9), (2,9), (9,22), (11,24) and (39,60). A ratio equal to 1.15
 fails either check. The report is conditional on the supplied binaries
 and host. It cannot establish execution coverage by itself.
+
+## Sustained execution
+
+Build the external observer with `rustc --edition=2021 -O benchmarks/cross-language/native-runtime/phase12/soak.rs -o target/soak`.
+Run `target/soak target/candidate 1800` after all timing campaigns.
+The workload checks checked integer updates, exceptions, type changes,
+private array snapshots, recursion and JSON requests. The clock excludes
+the pauses for external sampling. Short local runs validate only the
+protocol. A qualification run requires 30 minutes of active work, all six
+iteration checkpoints through 100,000, and minute samples. After five
+minutes require at least 24 minute intervals with the median RSS over
+the last five samples within 1 MiB of the first five and a median
+pairwise growth slope below 32 KiB/min. Inspect individual counters and
+peaks separately. This does not establish cache saturation, ownership
+or leak freedom in distinct workloads.

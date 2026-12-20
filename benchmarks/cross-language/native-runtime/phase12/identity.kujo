@@ -1,0 +1,7 @@
+let opts := args()
+let root := "benchmarks/cross-language/native-runtime/phase12/"
+let report := parse_json(read_file(opts[1]))
+let hash := sha256_file(opts[0])
+assert_equal(report.metadata.sha256.candidate,hash)
+assert_equal(report.metadata.candidate_revision,opts[2])
+print(to_json({"revision":opts[2],"binary":hash,"source":sha256_file(root+"soak.kujo"),"observer":sha256_file(root+"soak.rs")}))

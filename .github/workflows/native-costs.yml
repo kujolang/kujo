@@ -18,7 +18,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 210
+    timeout-minutes: 240
     env:
       CARGO_INCREMENTAL: '0'
       KUJO_BENCH_PROFILE: 'cargo build --locked --release --features native-default --bin kujo (fat LTO, CGU 1, strip symbols)'
@@ -211,6 +211,23 @@ jobs:
             target/results/results.json
             target/results/differential.json
             target/results/growth.json
+          if-no-files-found: error
+
+      - name: Check sustained mixed execution after collecting timing artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          ext=""
+          if [[ "$RUNNER_OS" == Windows ]]; then ext=".exe"; fi
+          p=benchmarks/cross-language/native-runtime/phase12
+          rustc --edition=2021 -O "$p/soak.rs" -o target/soak.exe
+          mkdir -p target/stability
+          target/control run --vm "$p/identity.kujo" "target/candidate$ext" target/results/results.json "$GITHUB_SHA" >target/stability/identity.json
+          target/soak.exe "target/candidate$ext" 1800 >target/stability/soak.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: stability-${{ matrix.os }}
+          path: target/stability
           if-no-files-found: error
 
   compiler-layout:

@@ -1,0 +1,45 @@
+# Untimed correctness and retention stress. Pause at milestones for the parent.
+func walk(n, offset) {
+    mut i := 0
+    mut y := offset
+    while i < n { y += 3 i += 1 }
+    return y
+}
+func branches(n) {
+    if n < 2 { return n }
+    return branches(n-1)+branches(n-2)
+}
+let seconds := to_int(args()[0])
+assert(seconds>=1 && seconds<=3600,"invalid duration")
+mut start := time_ns()
+mut count := 0
+mut next := 1
+mut stamp := start
+mut sample := 60000000000
+mut errors := 0
+while stamp-start < seconds*1000000000 {
+    mut row := [17,23]
+    let copy := row
+    row[0]=walk(40042,17)
+    assert_equal(row[0],120143)
+    assert_equal(copy[0],17)
+    assert_equal(branches(15),610)
+    if count%100==0 {
+        assert_equal(walk(0,"changed"),"changed")
+        try { walk(1,9223372036854775807) } except err { errors+=1 }
+        assert_equal(errors,count/100+1)
+        let request := parse_json("{\"items\":[2,4,6]}")
+        assert_equal(request.items[1],4)
+    }
+    count+=1
+    stamp=time_ns()
+    if count==next || stamp-start>=sample {
+        print(str(count)+" "+str(stamp-start)+" "+str(errors))
+        input()
+        start+=time_ns()-stamp
+        stamp=time_ns()
+        if count==next && count<100000 { next*=10 }
+        if stamp-start>=sample { sample+=60000000000 }
+    }
+}
+print("done "+str(count)+" "+str(stamp-start)+" "+str(errors))
