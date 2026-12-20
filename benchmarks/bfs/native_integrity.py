@@ -1,6 +1,7 @@
 """Out-of-band scaling, route consumption and sanitizer checks for LLVM."""
 
 import json
+import sys
 import subprocess
 import time
 from native_sweep import EXPERIMENT, LLVM, build, sample
@@ -60,4 +61,4 @@ def check(level):
 
 
 if __name__ == "__main__":
-    check(8)
+    check(int(sys.argv[1]) if len(sys.argv) > 1 else 8)

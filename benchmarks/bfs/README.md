@@ -198,3 +198,25 @@ index inlining and direct snapshot loads, then pairs the original AOT
 binary with the preserved VM and Rust. Use
 `./native_sanitize.sh /absolute/path/to/validation-8-DIRECTORY` to check
 the alias fixture and first graph group outside timing.
+
+### Ownership and allocation follow-up
+
+Use the same LLVM environment and completed output root. Levels 9 and
+10 are AOT builds. Both reuse the level 8 frontend. The driver selects
+the runtime layout before linking. Each comparison rebuilds its control.
+With the current compiler, use a fresh output root to reproduce all steps.
+
+```sh
+python3 -B native_verify.py 9
+python3 -B native_verify.py 10 --full
+./native_sanitize.sh /absolute/path/to/validation-10-DIRECTORY 10
+python3 -B native_sweep.py 9 8
+python3 -B native_sweep.py 10 9
+python3 -B native_integrity.py 10
+python3 -B native_final.py --confirm 10
+```
+
+The last command runs seven blocks with alternating order. It includes
+the unchanged VM, step 8 AOT executable, step 10 AOT executable and Rust.
+It checks the original executable hashes and Kujo source, then generates
+a VM/AOT/Rust replay and updates the dashboard.

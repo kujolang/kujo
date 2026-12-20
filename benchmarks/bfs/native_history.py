@@ -41,6 +41,7 @@ def history():
                 continue
             item["confirmation"] = dict(
                 video=str(video.relative_to(ROOT)),
+                samples=data["samples"],
                 times=[
                     data["implementations"][key]["median_ns"]
                     for key in ["vm-fixed", "llvm-fixed", "rust-fixed"]

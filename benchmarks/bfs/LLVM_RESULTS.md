@@ -1,6 +1,55 @@
 # Eight native compiler experiments · December 20, 2026
 
-## Final review
+## Confirmed result after two follow-ups
+
+Seven fresh processes per implementation on the same unpinned Intel Mac,
+with alternating order, 1,000 warm-ups and 250,000 timed solves each.
+
+| Implementation | Median | Time relative to Rust |
+|---|---:|---:|
+| Rust 1.96.0 opt-level 3 | 552.332 ms | 1.00× |
+| Experimental Kujo LLVM AOT 10 | 902.238 ms | 1.63× |
+| Experimental Kujo LLVM AOT 8 | 1,325.648 ms | 2.40× |
+| Default Kujo VM | 63,638.304 ms | 115.22× |
+
+All seven AOT 10/Rust pairs were between 1.498× and 1.676×. The ratio
+of medians was 1.634×. AOT 10 reduced median time by 31.94% compared with
+AOT 8 in these blocks. The paired median gain was 1.522×. The default
+engine is unchanged. Host variation is substantial across sessions. Compare
+the contemporaneous controls. Rattle remains unavailable.
+
+A five-second macOS sample of a separate 2.5-million-solve build showed
+1,267 top-of-stack samples in the compiled batch, 429 in unique, and
+substantial allocator traffic. Final assembly called unique on indexed
+writes even when only the check was needed. Its entry saved six registers
+before testing the owner count. See reports/bfs/llvm/shift/long.txt and
+before.asm. These are diagnostic observations outside the official timings.
+
+* **9, 287018af.** Split rare detachment from the inline owner check.
+  The median fixed time fell from 1.536 to 1.442 s and the median paired
+  gain was 1.244×. Dynamic fell from 2.114 to 1.876 s (1.225× paired).
+* **10, c62e8997.** Use a single checked allocation for the header and
+  elements, initializing only live cells. Growth first obtains unique
+  ownership. All shared values and iterator snapshots retain their old
+  buffers. Fixed fell from 1.488 to 1.142 s (1.305× paired). Dynamic fell
+  from 1.849 to 1.663 s (1.103× paired). The contemporaneous Rust median
+  was 697.337 ms fixed. Each of the two changes won every pair on both
+  tracks. The combined result is the seven-block confirmation above.
+  The step 10 executable was 30,336 bytes. One compile and link took
+  5.888 seconds. Compilation is excluded from execution comparisons.
+
+The final layout passed 1,001 complete graph traces per queue strategy,
+alias and integer checks, ASan and UBSan on aliases and 25 graphs per track,
+and three complete-route checksum workloads. A separate scaling run took
+0.121, 0.599 and 1.238 s at 25k, 125k and 250k. The 88 follow-up receipts
+matched their output hashes and wall-clock bounds. The two new race videos
+and final confirmation were decoded for inspection. See llvm-followup.json.
+The compiler cleanup change after the first sweep reproduced all 32 prior
+LLVM source modules byte for byte. Release build, compiler tests, repository
+formatting, targeted Clippy, Ruff and harness tests passed. The limitations
+below still apply. These are experimental results, not release qualification.
+
+## Initial eight-step review
 
 On the Intel Mac, five fresh processes per implementation measured **1.166129 s**
 for experimental standalone Kujo, **49.096318 s** for the unchanged VM

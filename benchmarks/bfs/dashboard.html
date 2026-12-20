@@ -19,7 +19,7 @@ if(nativeRows.length){
  if(confirmation){
   const a=document.createElement('a');a.href=confirmation.video;
   const [vm,native,rust]=confirmation.times;
-  a.textContent='Watch the five-sample confirmation · VM '+ms(vm)+' · AOT '+ms(native)+' · Rust '+ms(rust)+' ↗';
+  a.textContent='Watch the '+confirmation.samples+'-sample confirmation · VM '+ms(vm)+' · AOT '+ms(native)+' · Rust '+ms(rust)+' ↗';
   const p=document.createElement('p');p.append(a);
   node.querySelector('h2').after(p);
  }
