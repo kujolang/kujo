@@ -2776,6 +2776,20 @@ impl VM {
             return Ok(false);
         };
         let Some(name) = self.borrowed_native_name(load) else { return Ok(false) };
+        // The terminal JSON projection needs ownership of the input. Leave
+        // candidate global stores to Call, which validates the full suffix.
+        if name == "parse_json"
+            && self.disposable_cli
+            && !self.jit_enabled
+            && self.call_frames.is_empty()
+            && *argc == 1
+            && matches!(
+                self.chunk.instructions.get(load_ip + 2),
+                Some(OpCode::StoreGlobal(_) | OpCode::DefineGlobal(_, _))
+            )
+        {
+            return Ok(false);
+        }
         let (start, args) = match local {
             Some(slot) if *argc == 1 => {
                 let Some(value) = self.call_frames.last().and_then(|f| f.local_slots.get(slot))
@@ -12226,6 +12240,12 @@ mod tests {
         let mut args = [Value::str(format!("[{}]", vec![r#"{"n":12}"#; 160].join(",")))];
         assert!(vm.try_terminal_projection(&mut args).is_none());
         vm.disposable_cli = true;
+        vm.ip -= 2;
+        vm.stack.push(args[0].clone());
+        assert!(!vm.try_named_native_call(None).unwrap());
+        assert_eq!(vm.stack.len(), 1);
+        vm.stack.clear();
+        vm.ip += 2;
         let Some((Value::Str(s), 8)) = vm.try_terminal_projection(&mut args) else {
             panic!("{:?}", vm.chunk.instructions)
         };
