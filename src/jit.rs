@@ -4,10 +4,12 @@
 // Provides just-in-time compilation of hot bytecode functions to native machine code.
 
 mod admission;
+mod affine;
 mod constant_division;
 mod integer_analysis;
 mod leaf_loop;
 mod local_collections;
+pub(crate) mod precompiled;
 
 mod scalar_recursion;
 
@@ -10765,7 +10767,7 @@ impl JitCompiler {
                 {
                     return false;
                 }
-                if !self.is_supported_opcode(instruction, &chunk.constants) {
+                if !Self::is_supported_opcode(instruction, &chunk.constants) {
                     if std::env::var("DEBUG_JIT").is_ok() {
                         eprintln!("JIT: Unsupported opcode at {}: {:?}", pc, instruction);
                     }
@@ -10782,6 +10784,12 @@ impl JitCompiler {
         start: usize,
         end: usize,
     ) -> bool {
+        Self::supports_loop(chunk, start, end)
+    }
+
+    // This is the broadest opcode set available for loop lowering. Rejection
+    // is final for this code identity, even before the first compiler exists.
+    pub(crate) fn supports_loop(chunk: &BytecodeChunk, start: usize, end: usize) -> bool {
         for pc in start..=end {
             if let Some(instruction) = chunk.instructions.get(pc) {
                 // Named captured roots require frame cells, not the locked global environment.
@@ -10793,7 +10801,7 @@ impl JitCompiler {
                 if matches!(instruction, OpCode::IndexGetInPlace(_) | OpCode::IndexSetInPlace(_)) {
                     continue;
                 }
-                if !self.is_supported_opcode(instruction, &chunk.constants) {
+                if !Self::is_supported_opcode(instruction, &chunk.constants) {
                     if std::env::var("DEBUG_JIT").is_ok() {
                         eprintln!("JIT: Unsupported opcode at {}: {:?}", pc, instruction);
                     }
@@ -10806,7 +10814,7 @@ impl JitCompiler {
     }
 
     /// Check if a specific opcode is supported by JIT compiler
-    fn is_supported_opcode(&self, opcode: &OpCode, constants: &[Constant]) -> bool {
+    fn is_supported_opcode(opcode: &OpCode, constants: &[Constant]) -> bool {
         match opcode {
             // Only constants with a typed lowering and retained lifetime may enter native code.
             OpCode::LoadConst(idx) => {
@@ -12824,7 +12832,7 @@ impl JitCompiler {
         let _measurement = measurement::Span::new(Metric::JitCompileWallNs);
         // Check if script is compilable (all opcodes supported)
         for instr in &chunk.instructions {
-            if !self.is_supported_opcode(instr, &chunk.constants) {
+            if !Self::is_supported_opcode(instr, &chunk.constants) {
                 return Err(format!("Script '{}' contains unsupported opcode: {:?}", name, instr));
             }
         }
@@ -13346,7 +13354,7 @@ impl JitCompiler {
     /// Returns true if all opcodes in the function are supported
     pub fn can_compile_function(&self, chunk: &BytecodeChunk) -> bool {
         for instr in &chunk.instructions {
-            if !self.is_supported_opcode(instr, &chunk.constants) {
+            if !Self::is_supported_opcode(instr, &chunk.constants) {
                 return false;
             }
 
@@ -13374,7 +13382,7 @@ impl JitCompiler {
         chunk_name: &str,
     ) -> Option<UnsupportedJitSurface> {
         for (pc, instr) in chunk.instructions.iter().enumerate() {
-            if !self.is_supported_opcode(instr, &chunk.constants) {
+            if !Self::is_supported_opcode(instr, &chunk.constants) {
                 return Some(UnsupportedJitSurface {
                     chunk_name: chunk_name.to_string(),
                     instruction_offset: pc,

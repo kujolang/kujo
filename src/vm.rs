@@ -3317,7 +3317,7 @@ impl VM {
                 if let Some(jump_target) = jump_target.filter(|&start| {
                     self.warmup.as_mut().is_none_or(|heat| {
                         let code = self.chunk.code_identity();
-                        heat.hot_loop(code, self.ip, start, || {
+                        let hot = heat.hot_loop(code, self.ip, start, || {
                             // A hot backedge pays for whole-function lowering on
                             // the next call. Never reset a past or failed attempt.
                             if let Some(score) = self.function_call_counts.get_mut(&code) {
@@ -3337,7 +3337,18 @@ impl VM {
                                     );
                             }
                             false
-                        })
+                        });
+                        #[cfg(feature = "runtime-jit")]
+                        if hot
+                            && self.jit_compiler.is_none()
+                            && !debug_vm
+                            && !measurement::is_enabled()
+                        {
+                            return heat.supports(code, self.ip, || {
+                                JitCompiler::supports_loop(&self.chunk, start, self.ip)
+                            });
+                        }
+                        hot
                     })
                 }) {
                     if !self.ensure_jit_compiler() {
@@ -4705,6 +4716,23 @@ impl VM {
                         && !measurement::is_enabled()
                     {
                         let depth = self.remaining_native_depth();
+                        if let (Some(heat), Value::BytecodeFunction { chunk, captured, .. }) =
+                            (self.warmup.as_mut(), &function)
+                        {
+                            let start = self.stack.len() - arg_count;
+                            if captured.is_empty() {
+                                if let Some(n) = heat.1.execute(
+                                    chunk,
+                                    &self.stack[start..],
+                                    &self.globals,
+                                    depth,
+                                ) {
+                                    self.stack.truncate(start);
+                                    self.stack.push(Value::Int(n));
+                                    continue;
+                                }
+                            }
+                        }
                         if let (Some(compiler), Value::BytecodeFunction { chunk, captured, .. }) =
                             (self.jit_compiler.as_mut(), &function)
                         {
@@ -11888,6 +11916,33 @@ mod tests {
         )
         .expect("assignment to a builtin name should retain its global semantics");
         assert!(matches!(result, Value::Int(7)));
+    }
+
+    #[cfg(feature = "runtime-jit")]
+    #[test]
+    fn automatic_private_workers_and_unsupported_outer_loop_leave_backend_cold() {
+        let mut vm = VM::new();
+        vm.enable_auto_jit();
+        let program = compile_chunk(
+            r#"
+            func next_value(n, seed) {
+                mut x := seed
+                mut i := 0
+                while i < n { x = (x * 7 + i) % 97 i += 1 }
+                return x
+            }
+            mut sum := 0
+            mut i := 0
+            while i < 3000 {
+                if i >= 0 { sum += next_value(512, 13) }
+                i += 1
+            }
+            return sum
+        "#,
+        );
+        let expected = (0..512).fold(13i64, |x, i| (x * 7 + i) % 97);
+        assert!(matches!(vm.execute(program), Ok(Value::Int(n)) if n==expected*3000));
+        assert!(vm.jit_compiler.is_none());
     }
 
     #[test]
