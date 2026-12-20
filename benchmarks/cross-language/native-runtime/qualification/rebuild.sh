@@ -20,7 +20,7 @@ run_vm "$s/phase7/verify.kujo" "$driver" "$root" "$rev" merged >"$tmp/readiness.
 run_vm "$s/phase7/report.kujo" "$root" "$tmp/readiness.json" |
   sed 's/VII/Trial/g;s/VI/Main/g;s/819901b1/1a454bd7/g;s/64 pure/256 pure/g;s|phase7/README|qualification/README|g;s/Phase Trial/Final trial/g' >"$tmp/platforms.md"
 run_vm "$q/report.kujo" "$root" >"$tmp/controls.md"
-run_vm "$s/phase7/application-report.kujo" "$root" merged >"$tmp/applications.md"
+run_vm "$s/phase7/application-report.kujo" "$root" merged | sed '$ { /^$/d; }' >"$tmp/applications.md"
 ln -s raw "$tmp/production"
 cp "$audit/validation.json" "$tmp/"
 run_vm "$q/rollout.kujo" "$tmp" >"$tmp/rollout.json"

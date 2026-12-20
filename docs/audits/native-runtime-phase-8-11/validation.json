@@ -1,0 +1,223 @@
+{
+  "revision": "aae05ebcf6b124f0f787f4b666f18efde1caf300",
+  "reconstructed": true,
+  "parity": {
+    "macos-x86_64": {
+      "success": true,
+      "url": "https://github.com/kujolang/kujo/actions/runs/50645296356/job/156280390965",
+      "result": "parity (macos-15-intel) passed"
+    },
+    "linux-x86_64": {
+      "success": true,
+      "url": "https://github.com/kujolang/kujo/actions/runs/50645296356/job/156280392086",
+      "result": "parity (ubuntu-latest) passed"
+    },
+    "linux-aarch64": {
+      "success": true,
+      "url": "https://github.com/kujolang/kujo/actions/runs/50645296356/job/156280392264",
+      "result": "parity (ubuntu-24.04-arm) passed"
+    },
+    "macos-aarch64": {
+      "success": true,
+      "url": "https://github.com/kujolang/kujo/actions/runs/50645296356/job/156280393009",
+      "result": "parity (macos-15) passed"
+    },
+    "windows-x86_64": {
+      "success": true,
+      "url": "https://github.com/kujolang/kujo/actions/runs/50645296356/job/156280423668",
+      "result": "parity (windows-latest) passed"
+    }
+  },
+  "contracts": {
+    "windows-x86_64": {
+      "success": true,
+      "url": "https://github.com/kujolang/kujo/actions/runs/50645306937/job/156274457678",
+      "result": "contracts (windows-latest) passed"
+    },
+    "linux-x86_64": {
+      "success": true,
+      "url": "https://github.com/kujolang/kujo/actions/runs/50645306937/job/156274457960",
+      "result": "contracts (ubuntu-latest) passed"
+    },
+    "linux-aarch64": {
+      "success": true,
+      "url": "https://github.com/kujolang/kujo/actions/runs/50645306937/job/156274457968",
+      "result": "contracts (ubuntu-24.04-arm) passed"
+    },
+    "macos-x86_64": {
+      "success": true,
+      "url": "https://github.com/kujolang/kujo/actions/runs/50645306937/job/156274458030",
+      "result": "contracts (macos-15-intel) passed"
+    },
+    "macos-aarch64": {
+      "success": true,
+      "url": "https://github.com/kujolang/kujo/actions/runs/50645306937/job/156274458055",
+      "result": "contracts (macos-15) passed"
+    }
+  },
+  "lifetime": {
+    "linux-aarch64": {
+      "success": true,
+      "url": "https://github.com/kujolang/kujo/actions/runs/50645310145/job/156274467014",
+      "result": "lifetime (ubuntu-24.04-arm) passed"
+    },
+    "macos-x86_64": {
+      "success": true,
+      "url": "https://github.com/kujolang/kujo/actions/runs/50645310145/job/156274467233",
+      "result": "lifetime (macos-15-intel) passed"
+    },
+    "linux-x86_64": {
+      "success": true,
+      "url": "https://github.com/kujolang/kujo/actions/runs/50645310145/job/156274467259",
+      "result": "lifetime (ubuntu-22.04) passed"
+    },
+    "windows-x86_64": {
+      "success": true,
+      "url": "https://github.com/kujolang/kujo/actions/runs/50645310145/job/156274467267",
+      "result": "lifetime (windows-latest) passed"
+    },
+    "macos-aarch64": {
+      "success": true,
+      "url": "https://github.com/kujolang/kujo/actions/runs/50645310145/job/156274467348",
+      "result": "lifetime (macos-15) passed"
+    }
+  },
+  "soak": {
+    "success": true,
+    "url": "https://github.com/kujolang/kujo/actions/runs/50645303358/job/156274446057",
+    "result": "171709117 iterations over 1800000007658 ns. After the first sample, RSS ranged from 21132 to 21132 KiB.",
+    "rss_kib": [
+      3176,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132,
+      21132
+    ]
+  },
+  "full": {
+    "success": true,
+    "url": "https://github.com/kujolang/kujo/actions/runs/50645303358",
+    "jobs": {
+      "no-jit": {
+        "success": true,
+        "url": "https://github.com/kujolang/kujo/actions/runs/50645303358/job/156274445567",
+        "result": "suites (no-jit) passed",
+        "reported_passes": 3075
+      },
+      "native-default": {
+        "success": true,
+        "url": "https://github.com/kujolang/kujo/actions/runs/50645303358/job/156274445822",
+        "result": "suites (native-default) passed",
+        "reported_passes": 3505
+      },
+      "release": {
+        "success": true,
+        "url": "https://github.com/kujolang/kujo/actions/runs/50645303358/job/156274445875",
+        "result": "suites (release) passed",
+        "reported_passes": 3505
+      },
+      "debug": {
+        "success": true,
+        "url": "https://github.com/kujolang/kujo/actions/runs/50645303358/job/156274445909",
+        "result": "suites (debug) passed",
+        "reported_passes": 3505,
+        "fixtures": "150/150 each VM, dual and interpreter. 11 skipped per mode."
+      },
+      "native-release": {
+        "success": true,
+        "url": "https://github.com/kujolang/kujo/actions/runs/50645303358/job/156274446057",
+        "result": "suites (native-release) passed",
+        "reported_passes": 3505
+      }
+    }
+  },
+  "production": {
+    "linux-aarch64": {
+      "success": true,
+      "url": "https://github.com/kujolang/kujo/actions/runs/50645299919/job/156274435021",
+      "result": "matched (ubuntu-24.04-arm) passed"
+    },
+    "macos-aarch64": {
+      "success": true,
+      "url": "https://github.com/kujolang/kujo/actions/runs/50645299919/job/156274435224",
+      "result": "matched (macos-15) passed"
+    },
+    "macos-x86_64": {
+      "success": true,
+      "url": "https://github.com/kujolang/kujo/actions/runs/50645299919/job/156274435226",
+      "result": "matched (macos-15-intel) passed"
+    },
+    "windows-x86_64": {
+      "success": true,
+      "url": "https://github.com/kujolang/kujo/actions/runs/50645299919/job/156274435234",
+      "result": "matched (windows-latest) passed"
+    },
+    "linux-x86_64": {
+      "success": true,
+      "url": "https://github.com/kujolang/kujo/actions/runs/50645299919/job/156274435347",
+      "result": "matched (ubuntu-latest) passed"
+    }
+  },
+  "applications": {
+    "linux-x86_64": {
+      "success": true,
+      "url": "https://github.com/kujolang/kujo/actions/runs/50645314262/job/156274480753",
+      "result": "controls (ubuntu-latest, 1a454bd7141014940467f5a80e065e2a00816fc6) passed"
+    }
+  }
+}

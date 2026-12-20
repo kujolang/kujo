@@ -23,6 +23,49 @@ assert_equal(len(tests),40)
 let hosts := ["linux-x86_64","linux-aarch64","macos-x86_64","macos-aarch64","windows-x86_64"]
 mut matrix := {}
 mut approved := true
+func middle32(values) {
+    assert_equal(len(values),32)
+    let ranked := sort(values)
+    assert(ranked[0]>0,"Missing observation")
+    return (ranked[15]+ranked[16])/2.0
+}
+
+# Independent held-out results belong to the same release decision.
+func application_limits(root,revision) {
+    let app := parse_json(read_file(root+"/production/applications/applications.json"))
+    let ref := parse_json(read_file(root+"/production/applications/held-out.json"))
+    assert_equal(ref.metadata.candidate[1],revision)
+    assert_equal(ref.metadata.base[1],"1a454bd7141014940467f5a80e065e2a00816fc6")
+    mut misses := []
+    mut slower := []
+    for shape in ["compact","wide","sparse"] {
+        mut vm := []
+        mut auto := []
+        for r in app.runs {
+            if r.shape!=shape { continue }
+            if r.system=="final_vm" { vm=push(vm,r.peak_bytes) }
+            if r.system=="final_default" { auto=push(auto,r.peak_bytes) }
+        }
+        if middle32(auto)*100>=middle32(vm)*115 { misses=push(misses,shape) }
+        for k in ref.kernels {
+            mut old := []
+            mut trial := []
+            for r in app.runs {
+                if r.shape!=shape { continue }
+                let ns := sort(slice(r.ns[k],1,12))[5]
+                if r.system=="base_default" { old=push(old,ns) }
+                if r.system=="final_default" { trial=push(trial,ns) }
+            }
+            mut ratios := []
+            for i in range(0,32) { ratios=push(ratios,to_float(trial[i])/old[i]) }
+            if middle32(trial)>middle32(old)*1.05 && sort(ratios)[9]>1.0 {
+                slower=push(slower,shape+"/"+k)
+            }
+        }
+    }
+    return {"misses":misses,"slower":slower}
+}
+let apps := application_limits(root,doc.revision)
 for host in hosts {
     let dir := "production/"+host+"/"
     let row := doc.platforms[host]
@@ -148,6 +191,13 @@ for host in hosts {
             threshold="Installed unsigned trial matches measured executable and runtime overrides work"
             observed=extra.target+" offline tarball and launcher verified"
             risk="Does not verify release signing or registry delivery"
+        }
+        if host=="linux-x86_64" && (id==28 || id==29) {
+            mut issues := apps.misses
+            if id==28 { issues=apps.slower }
+            evidence+=" and production/applications/applications.json"
+            observed+=". Held-out misses "+str(issues)
+            if len(issues)>0 { status="FAIL" }
         }
         if status!="PASS" && status!="NOT APPLICABLE" { approved=false }
         gates=push(gates,{"id":id,"name":names[id-1],"platform":host,"revision":doc.revision,"test":tests[id-1],
