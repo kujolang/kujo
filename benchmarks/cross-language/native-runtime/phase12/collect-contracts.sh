@@ -11,6 +11,7 @@ for pair in linux-x86_64:ubuntu-latest linux-aarch64:ubuntu-24.04-arm macos-x86_
   host=${pair%:*}
   runner=${pair#*:}
   while read -r id kind pattern; do
+    if [[ $id == 36 && $host != windows-x86_64 ]]; then continue; fi
     run=$parity
     if [[ $kind == contracts ]]; then run=$contracts; fi
     meta="$dir/$run.jobs"
@@ -54,6 +55,7 @@ for pair in linux-x86_64:ubuntu-latest linux-aarch64:ubuntu-24.04-arm macos-x86_
 22 parity async_captures_preserve_mutation_across_completed_calls
 23 contracts cli_json_negative_paths_have_stable_failure_signals
 35 parity seeded_integer_expressions_agree_across_tiers_and_repeated_calls
+36 parity interpreter::native_functions::confined_write_windows::concurrent_snapshots_retain_private_acl_after_every_round
 39 contracts auto_jit_conflicts_with_explicit_runtime_and_preserves_restrictions
 40 contracts step:Extract an unsigned trial archive and exercise rollback
 CHECKS

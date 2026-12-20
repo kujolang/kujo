@@ -1,0 +1,89 @@
+# Read the two independently reconstructed production scorecards. The
+# caller verifies source equivalence, archived digests and platform jobs.
+let argv := args()
+let trial := argv[0]
+let host := argv[1]
+let old := parse_json(read_file("docs/audits/native-runtime-phase-8-11/rollout.json")).platforms[host]
+func issue(id,status,threshold,result,remedy) {
+    let item := old[id-1]
+    let sources := [argv[4],argv[7]]
+    mut action := remedy
+    if status=="PASS" { action="" }
+    print(to_json({"platform":host,"id":id,"revision":trial,"test":item["test"],"threshold":threshold,
+        "observed":to_json(result),"source":sources,"status":status,"remediation":action,"risk":"Hosted trials only"}))
+}
+func decide(condition) {
+    if condition { return "PASS" }
+    return "FAIL"
+}
+assert_equal(len(argv),9)
+assert(argv[4]!=argv[7],"duplicate campaign")
+mut start := true
+mut output := true
+mut compile_ok := true
+mut warm := true
+mut memory := true
+mut stable := true
+mut reports := []
+mut latency := []
+mut times := []
+mut misses := []
+mut growth := []
+mut code := []
+mut ids := []
+mut entries := true
+mut packages := []
+mut teardown := []
+mut builds := []
+mut cold := []
+mut cold_loss := false
+for k in [2,5] {
+    let row := parse_json(read_file(argv[k]))
+    assert_equal([row.host,row.revision],[host,argv[k+1]])
+    assert_equal(len(row.binary),64)
+    ids=push(ids,row.binary)
+    let pkg := parse_json(read_file("docs/audits/native-runtime-phase-12/production/"+argv[k+2]+"/"+host+"/package.json"))
+    assert_equal([pkg.verified,pkg.sha256],[true,row.binary])
+    packages=push(packages,[pkg.target,pkg.sha256])
+    entries=entries && row.lifecycle.instrumented_call_ns>0 && row.lifecycle.instrumented_compile_ns>0
+    teardown=push(teardown,row.lifecycle.rss_changes.module_freed)
+    assert_equal(len(keys(row.primary)),10)
+    start=start && row.main["pass"] && row.previous["pass"]
+    output=output && !row.first_output.review
+    compile_ok=compile_ok && !row.compile.review && row.lifecycle.instrumented_compile_ns>0
+    stable=stable && row.stability.within_limits && row.iterations>=100000
+    memory=memory && row.memory_pass
+    warm=warm && len(row.regressions)==0
+    for key in ["tree","dynamic","compact","wide","sparse"] {
+        let check := row.recovery[key]
+        if (key=="tree" && host=="windows-x86_64") || (key=="dynamic" && host=="macos-x86_64") || (host=="linux-x86_64" && contains(["compact","wide","sparse"],key)) {
+            if !check.warm.within_limits { warm=false }
+            if check.first.lower>1.03 { cold_loss=true }
+            cold=push(cold,[key,check.first.ratio,check.first.lower])
+        }
+    }
+    reports=push(reports,[row.main.startup.ratio,row.previous.startup.ratio,row.main["pass"],row.previous["pass"]])
+    times=push(times,row.first_output)
+    latency=push(latency,row.compile)
+    misses=push(misses,[row.primary_passes,row.application_passes,row.generated.stats.ratio,row.memory_pass])
+    growth=push(growth,[row.iterations,row.stability.growth_bytes,row.stability.bytes_per_minute])
+    code=push(code,row.regressions)
+    builds=push(builds,row.lifecycle.instrumented_compile_ns)
+}
+mut startup_status := decide(start)
+if argv[8]!="dedicated" && host=="macos-x86_64" && start { startup_status="BLOCKED" }
+issue(24,startup_status,"Two clean A/A and paired startup and check comparisons plus dedicated Intel verification",reports,"Repeat on quiet hardware and inspect launch tails")
+issue(25,decide(output),"No first-output review in either run",times,"Recheck first stdout byte")
+issue(26,decide(compile_ok),"No bytecode latency review in either run",latency,"Isolate frontend changes")
+mut cold_status := "PARTIAL"
+if cold_loss { cold_status="FAIL" }
+issue(27,cold_status,"Verified first-use cost against matched baseline",[builds,cold],"Measure XI compilation with the same internal timer")
+issue(28,decide(warm),"No primary regression and all host recovery checks pass",code,"Investigate per-workload uncertainty")
+issue(29,decide(memory),"Every peak and paired upper bound strictly below 15% excess",misses,"Reduce compiler and application residency")
+mut retention := "PARTIAL"
+if !stable { retention="FAIL" }
+issue(30,retention,"Attribute retained allocator and executable memory after saturation",[growth,teardown],"Separate long-lived roots from allocator retention")
+issue(33,decide(stable),"Two 30-minute mixed soaks within growth limits",growth,"Review RSS slope and sustained growth")
+issue(34,decide(entries),"Independent reconstructed coverage including generated return",ids,"Verify native call timing and entry evidence")
+issue(37,decide(len(ids)==2),"Two reconstructed host archives",ids,"Reconstruct both campaigns")
+issue(38,"PARTIAL","Full distribution and rollback qualification",packages,"Unsigned archives do not verify every distribution path")
