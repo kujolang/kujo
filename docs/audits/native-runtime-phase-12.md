@@ -288,3 +288,33 @@ gave 43.943 and 45.476 ms. Using the same wrapper on
 gave 32.377 and 31.847 ms, with check at 32.248 and 31.670 ms. The
 profiles differ between these two pairs. Neither the engineering pair
 nor a favorable wrapper result supersedes the original production hold.
+
+## Final engineering decision
+
+**Hold automatic execution as an opt-in.** [Readiness](native-runtime-phase-12/readiness.md)
+has 171 passing cells, 11 failures, 14 partials and four exclusions.
+[Verification](native-runtime-phase-12/validation.md) includes the full
+Linux suites, platform jobs, ownership and sanitizer scope.
+[Both production runs](native-runtime-phase-12/platforms.md) recovered
+the three disputed warm paths. Against original main, repeated throughput
+improved 504–506% on wide Linux logs, 475–477% on sparse logs, 314–315%
+on compact logs, 96–151% on Windows tree recursion and 95–98% on Intel
+scatter. Each figure uses 100 × (main median / trial median − 1) over
+36 rotated blocks per run. These workloads differ from the application
+measurements above. Compact first traversal took 17–18% longer. Intel
+fixed8 remains a regression against main in the repeat.
+
+The release-profile generated-code gate passed only on Windows. All 50
+primary cases passed in each campaign. They include precompiled workers,
+so their results cannot qualify optimizing compiler memory. The separate
+[five-platform build experiment](native-runtime-phase-12/profiles.md)
+reduced absolute memory and compiler time but did not close the chain
+budget. Intel startup remains unresolved. Obtain dedicated controls before
+reconsidering it. No standalone native AOT, general Rust safety equivalence,
+universal C parity or cold Go/Rust compile-time advantage was established.
+
+The native-costs workflow defines Sunday 05:23 UTC and manual dispatch.
+Scheduled execution depends on the default branch containing the workflow.
+The branch was not merged. The VM remains the ordinary runtime, with
+`--auto-jit` for the candidate and `--vm` to opt out. No release or
+package was published.
