@@ -1,0 +1,15 @@
+# Compare exact raw bytes with the reviewed manifest before recomputing.
+let root := args()[0]
+let entries := parse_json(read_file(root+"/manifest.json"))
+for host in ["linux-x86_64","linux-aarch64","macos-x86_64","macos-aarch64","windows-x86_64"] {
+    for file in ["samples.json","results.json","records.json","launch.json","growth.json",
+        "differential.json","paired.json","coverage.json","residency.json","composed-512.txt",
+        "composed-80000.txt","composed-1000000.txt"] {
+        assert_equal(len(entries[host+"/"+file]),64)
+    }
+}
+for path in sort(keys(entries)) {
+    assert(!starts_with(path,"/") && !contains(path,"..") && !contains(path,"\\"),"Invalid manifest path")
+    assert_equal(sha256_file(root+"/"+path),entries[path])
+}
+print("Verified "+str(len(keys(entries)))+" raw files")

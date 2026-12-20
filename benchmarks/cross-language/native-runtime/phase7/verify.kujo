@@ -1,0 +1,23 @@
+# Rebuild each summary using the frozen VM driver before evaluating the five-host gate.
+let opts := args()
+assert_equal(len(opts),3)
+let suite := "benchmarks/cross-language/native-runtime/"
+let driver := opts[0]
+let root := opts[1]
+let revision := opts[2]
+func invoke(cmd) {
+    let p := spawn_process(cmd,{"timeout_ms":600000,"max_output_bytes":1048576})
+    assert(p.success && !p.timed_out,p.stderr)
+    return trim(p.stdout)
+}
+for host in ["linux-x86_64","linux-aarch64","macos-x86_64","macos-aarch64","windows-x86_64"] {
+    let dir := root+"/"+host
+    let path := dir+"/recomputed.json"
+    assert(!file_exists(path),"Use a fresh extraction")
+    let cmd := [driver,"run","--vm","--scheduler-no-timeout",suite+"phase5/compare.kujo",dir+"/samples.json"]
+    invoke([...cmd,path])
+    let actual := parse_json(read_file(path))
+    let expected := parse_json(read_file(dir+"/results.json"))
+    assert_equal(to_json(actual),to_json(expected))
+}
+print(invoke([driver,"run","--vm","--scheduler-no-timeout",suite+"phase7/readiness.kujo",root,revision]))
