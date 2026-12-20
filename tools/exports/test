@@ -63,6 +63,16 @@ extern const char *palette(void*);
 extern void *palette_owner(const char *);
 extern void *palette_refresh(void*);
 extern int show_labels(int(*)(void*,int,char**,char**),void*);
+extern int palette_channels(int(*)(void*,int,char**,char**),void*);
+extern int bad_channels(int,int(*)(void*,int,char**,char**),void*);
+static int channels(void *ctx,int n,char **values,char **keys) {
+    int *visits=ctx;
+    assert(!values && n==3 && keys);
+    assert(!strcmp(keys[0],"R") && !strcmp(keys[1],"G") && !strcmp(keys[2],"B"));
+    assert(scale(1.25)==2.5);
+    ++*visits;
+    return 19;
+}
 static int visit(void *ctx,int n,char **values,char **keys) {
     int *index=ctx; assert(n==2);
     assert(scale(2.25)==4.5);
@@ -568,6 +578,11 @@ int main(void) {
     assert(scale(-2.25)==-4.5);
     int visited=0; assert(show_labels(visit,&visited)==17 && visited==2);
     assert(show_labels(NULL,NULL)==0);
+    int calls=0;
+    assert(palette_channels(channels,&calls)==22 && calls==1);
+    assert(palette_channels(NULL,NULL)==0);
+    for(int mode=1;mode<=3;mode++)assert(bad_channels(mode,channels,&calls)==-1);
+    assert(calls==1);
     {
         extern int paint_caption(int,char**,int*);
         extern int paint_report(int(*)(void*,int,char**,char**),void*,char**);

@@ -48,6 +48,22 @@ export func show_labels(previous, enabled, cursor, status) {
     return [previous,0]
 }
 
+// An empty palette can still describe its channels to the caller.
+// @abi palette_channels -1 vectors
+export func palette_channels(previous,enabled,cursor,status) {
+    if !enabled { return [previous,0] }
+    if cursor == null { return [previous,[null,["R","G","B"],3]] }
+    return [previous,cursor+status]
+}
+
+// @abi bad_channels -1 i32 vectors
+export func bad_channels(previous,mode,enabled,cursor,status) {
+    if !enabled || cursor != null { return [previous,0] }
+    if mode == 1 { return [previous,[[],["R"],1]] }
+    if mode == 2 { return [previous,[null,null,1]] }
+    return [previous,[null,[1],1]]
+}
+
 // @abi palette 0 ->retained handle
 export func palette(previous, owner) {
     return [previous,"RGB",owner,0]

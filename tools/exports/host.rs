@@ -622,17 +622,24 @@ fn invoke_vectors(
             resume = cursor.clone();
             continue;
         }
-        let mut a = vector_data(&left)?;
-
         let mut b = vector_data(&right)?;
-        if a.len() != b.len() {
-            return None;
-        }
-        let mut ap = vector_ptrs(&mut a);
+        let width = i32::try_from(b.len()).ok()?;
+        // An absent vector differs from a present vector of null entries.
+        // Keep the owned copies and pointer tables alive across reentry.
+        let mut a;
+        let mut ap;
+        let values = if matches!(left, Value::Null) {
+            std::ptr::null_mut()
+        } else {
+            a = vector_data(&left)?;
+            if a.len() != b.len() {
+                return None;
+            }
+            ap = vector_ptrs(&mut a);
+            ap.as_mut_ptr()
+        };
         let mut bp = vector_ptrs(&mut b);
-        status = Value::Int(unsafe {
-            callback?(context, i32::try_from(a.len()).ok()?, ap.as_mut_ptr(), bp.as_mut_ptr())
-        } as i64);
+        status = Value::Int(unsafe { callback?(context, width, values, bp.as_mut_ptr()) } as i64);
         resume = next;
     }
 }

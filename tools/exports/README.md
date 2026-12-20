@@ -72,9 +72,13 @@ rejected and replaced inputs, disposal and a binary64 calculation.
 survives `invalidate` until disposal or replacement. Both require fallback 0.
 
 A `vectors` input expands to a callback and its opaque context. The
-signature is `int (*)(void *, int, char **, char **)`. Both arrays have
-the same length. Their nullable entries are private NUL-terminated copies
-valid during this callback only. Kujo receives three trailing arguments,
+signature is `int (*)(void *, int, char **, char **)`. The right array
+sets the count. The left argument can be an array of the same length or
+`null` for an absent vector. For example, `[state, [null, ["R","G","B"],3]]`
+passes a count of three, a null left pointer and three channel names.
+An empty left array still requires an empty right array. Nullable entries
+in either array are private NUL-terminated copies or null pointers valid
+during this callback only. Kujo receives three trailing arguments,
 a callback-present flag, a continuation (initially null) and the previous
 return code (initially 0). Return `[state, [left, right, continuation]]`
 to yield or the regular result to finish. The bridge commits state and
