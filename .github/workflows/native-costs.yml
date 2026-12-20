@@ -2,6 +2,10 @@ name: native-costs
 on:
   workflow_dispatch:
     inputs:
+      profile_macos_only:
+        description: Restrict the profile experiment to both Apple architectures
+        type: boolean
+        default: false
       profile_windows_only:
         description: Restrict the profile experiment to Windows
         type: boolean
@@ -298,7 +302,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.profile_windows_only && '["windows-latest"]' || '["ubuntu-latest","ubuntu-24.04-arm","macos-15","macos-15-intel","windows-latest"]') }}
+        os: ${{ fromJSON(inputs.profile_macos_only && '["macos-15","macos-15-intel"]' || inputs.profile_windows_only && '["windows-latest"]' || '["ubuntu-latest","ubuntu-24.04-arm","macos-15","macos-15-intel","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 330
     env:
@@ -307,7 +311,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
         with:
-          toolchain: stable
+          toolchain: ${{ startsWith(matrix.os, 'macos-') && '1.96.0' || 'stable' }}
           components: llvm-tools-preview
       - name: Build matched release controls with isolated training
         shell: pwsh
@@ -320,6 +324,12 @@ jobs:
           $raw = "$env:RUNNER_TEMP/raw"
           $merged = "$env:RUNNER_TEMP/kujo.profdata"
           New-Item -ItemType Directory -Path target/profile,$raw -Force
+          # Verify rustc and the linked profile runtime before three large builds.
+          Set-Content target/check_profile.rs "fn main() {}"
+          rustc "-Cprofile-generate=$raw" target/check_profile.rs -o "target/check_profile$ext"
+          & "target/check_profile$ext"
+          & $prof merge -o $merged $raw
+          Remove-Item "$raw/*.profraw"
           function Build-Variant($label, $flags) {
             $env:RUSTFLAGS = $flags
             cargo build --locked --release --target $arch --features native-default --bin kujo
