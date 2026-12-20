@@ -43,6 +43,10 @@ def compare(old, new):
     assert (old["count"], old["warm"]) == (new["count"], new["warm"])
     result = {}
     for k, v in new["implementations"].items():
+        if k.endswith("-dynamic") and old.get("dynamic_revision", 1) != new.get(
+            "dynamic_revision", 1
+        ):
+            continue
         original = old["implementations"].get(k)
         if v and original:
             ratio = original["median_ns"] / v["median_ns"]
@@ -111,12 +115,17 @@ def campaign(args):
         if args.samples < 5:
             raise SystemExit("Paired comparisons require five samples or more")
         configs = {"control": (args.control, "vm"), **configs}
+    if args.data:
+        if not output(args.data, "--version").startswith("kujo-data "):
+            raise SystemExit("Expected the experimental kujo-data runner")
+        configs["data"] = (args.data, "vm")
     configs["rust"] = (args.native, "rust")
     if args.rattle:
         configs["rattle"] = (args.rattle, "rattle")
     machine = platform.uname()
     info = dict(
         schema_version=1,
+        dynamic_revision=2,
         round=number,
         name=name,
         count=args.count,
@@ -198,7 +207,9 @@ def campaign(args):
     entries = {"rattle-fixed": None, "rattle-dynamic": None}
     for key, rows in records.items():
         binary, engine = configs[key.rsplit("-", 1)[0]]
-        if engine == "rust":
+        if key.startswith("data-"):
+            label = output(binary, "--version") + " / experimental"
+        elif engine == "rust":
             label = output("rustc", "-V").split()[1] + "  /  opt-level 3"
         elif engine == "rattle":
             label = args.rattle_version + "  /  -O3 unproved"
@@ -294,7 +305,7 @@ def main():
             "integrity",
         ],
     )
-    for key in ("binary", "native", "release", "control", "rattle"):
+    for key in ("binary", "native", "release", "control", "rattle", "data"):
         parser.add_argument("--" + key, type=lambda p: Path(p).resolve())
     for key, default in [
         ("round", None),

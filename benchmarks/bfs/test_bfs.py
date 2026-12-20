@@ -30,6 +30,18 @@ class Tests(unittest.TestCase):
                 actual, [clock(list(reversed(times)), i / 30)[0] for i in range(420)]
             )
 
+    def test_dynamic_versions_are_not_pooled(self):
+        old = dict(
+            warm=1000,
+            count=250000,
+            implementations={
+                key: dict(median_ns=100) for key in ("vm-fixed", "vm-dynamic")
+            },
+        )
+        new = dict(old, dynamic_revision=2)
+        self.assertEqual(list(compare(old, new)), ["vm-fixed"])
+        self.assertEqual(len(compare(new, new)), 2)
+
     def test_summary(self):
         rows = [
             dict(ns=t, identity=dict(count=100, binary_sha256="test"))

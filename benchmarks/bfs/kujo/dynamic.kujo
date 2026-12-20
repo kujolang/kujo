@@ -2,8 +2,6 @@ func solve(edges, blank, start, goal, record) {
     mut parent := blank
     parent[start] = start
     mut queue := [start]
-    queue[0] = start
-    mut tail := 1
     mut head := 0
     while head < len(queue) {
         let u := queue[head]
@@ -24,7 +22,6 @@ func solve(edges, blank, start, goal, record) {
             if parent[v] == -1 {
                 parent[v] = u
                 queue = push(queue, v)
-                tail = tail + 1
             }
         }
     }

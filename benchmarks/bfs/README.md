@@ -89,3 +89,14 @@ round's Rust median. The dashboard can link it through a relative
 peak RSS from a separate instrumented run. The compile field measures
 bytecode compilation alone. Neither includes a claim about allocator
 retention or native build throughput.
+
+### Track A revision
+
+Round 000 through 003 used `kujo/dynamic-v1.kujo`. It checked queue length
+while also maintaining a redundant tail counter and reassigning the first
+element. Native Track A had neither redundant operation. Use those samples
+only for within-Kujo comparisons with the same revision. The corrected
+dynamic source uses only push and a moving head. Reports mark it as
+`dynamic_revision: 2`. Comparisons skip dynamic entries across revisions.
+The fixed-queue primary race is unchanged. Original generated sources are
+preserved with the raw receipts. The short variant suite exercises both.

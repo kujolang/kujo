@@ -31,7 +31,7 @@ function update(){
  $('#chart').innerHTML='';$('tbody').innerHTML='';
  for(const r of rounds){
  const t=median(r,k);if(t)$('#chart').innerHTML+=r.folder+' · '+ms(t)+'<div style="width:'+100*scale(t)/max+'%"></div>';
- const values=[r.folder,r.commit.slice(0,8),ms(t),ratio(median(base,k),t),ratio(t,median(r,'rust-fixed')),ratio(t,median(r,'rattle-fixed')),r.implementations[k]?.diagnostic_rss_bytes?(r.implementations[k].diagnostic_rss_bytes/1048576).toFixed(2)+' MiB':'—',r.implementations[k]?.allocations_per_solve??'—',ms(r.implementations[k]?.diagnostic_compile_ns),r.verification.regression,r.status,'<a href="'+r.folder+'/raw/">Raw</a>'];
+ const values=[r.folder,r.commit.slice(0,8),ms(t),k.endsWith('-dynamic') && base.dynamic_revision!==r.dynamic_revision?'—':ratio(median(base,k),t),ratio(t,median(r,'rust-'+k.split('-').at(-1))),ratio(t,median(r,'rattle-'+k.split('-').at(-1))),r.implementations[k]?.diagnostic_rss_bytes?(r.implementations[k].diagnostic_rss_bytes/1048576).toFixed(2)+' MiB':'—',r.implementations[k]?.allocations_per_solve??'—',ms(r.implementations[k]?.diagnostic_compile_ns),r.verification.regression,r.status,'<a href="'+r.folder+'/raw/">Raw</a>'];
  $('tbody').innerHTML+='<tr>'+values.map(x=>'<td>'+x+'</td>').join('')+'</tr>';
  }}
 $('#engine').onchange=$('#log').onchange=update;update();
