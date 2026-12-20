@@ -6,6 +6,9 @@ use super::*;
 use cranelift::codegen::isa::CallConv;
 use cranelift::prelude::Value as Reg;
 
+mod precompiled;
+pub(super) use precompiled::{plan, run, Plan};
+
 #[derive(Clone, Copy)]
 enum Step {
     Argument,
@@ -526,13 +529,29 @@ impl Expression<'_> {
 // a status, so the VM can reconstruct the actual error and stack itself.
 type Globals = std::sync::Mutex<crate::interpreter::Environment>;
 
-fn same_binding(chunk: &BytecodeChunk, globals: &Globals) -> bool {
+pub(super) fn same_binding(chunk: &BytecodeChunk, globals: &Globals) -> bool {
     let Some(name) = chunk.name.as_ref() else { return false };
     let Ok(env) = globals.lock() else { return false };
     !env.has_live_capture()
+        && !env.pending_visible(name)
         && matches!(env.scopes.first().and_then(|scope|scope.get(name)),
         Some(Value::BytecodeFunction{chunk: current, captured,..}) if captured.is_empty() && current.code_identity()==chunk.code_identity())
         && !env.scopes.iter().skip(1).any(|scope| scope.contains_key(name))
+}
+
+// Both the Rust worker and generated worker require a pure, closed body.
+// A separate live binding check is mandatory on every dispatch.
+fn private_steps(chunk: &BytecodeChunk, name: &str) -> Option<Vec<Step>> {
+    if chunk.call_metadata().has_loop
+        || name.contains('.')
+        || chunk.call_metadata().requires_closure_vm
+        || !chunk.exception_handlers.is_empty()
+        || chunk.parameter_bindings().len() != chunk.params.len()
+        || chunk.parameter_bindings().iter().enumerate().any(|(i, b)| *b != (Some(i), false))
+    {
+        return None;
+    }
+    analyze(chunk, name)
 }
 
 impl JitCompiler {
@@ -593,18 +612,10 @@ impl JitCompiler {
         globals: &Globals,
     ) -> bool {
         let Some(name) = chunk.name.as_deref() else { return false };
-        if self.cancellation_checks
-            || chunk.call_metadata().has_loop
-            || name.contains('.')
-            || chunk.call_metadata().requires_closure_vm
-            || !chunk.exception_handlers.is_empty()
-            || chunk.parameter_bindings().len() != chunk.params.len()
-            || chunk.parameter_bindings().iter().enumerate().any(|(i, b)| *b != (Some(i), false))
-            || self.recursive_entries.contains_key(&chunk.code_identity())
-        {
+        if self.cancellation_checks || self.recursive_entries.contains_key(&chunk.code_identity()) {
             return false;
         }
-        let Some(steps) = analyze(chunk, name) else { return false };
+        let Some(steps) = private_steps(chunk, name) else { return false };
         if !same_binding(chunk, globals) || !self.admission.reserve(chunk.instructions.len()) {
             return false;
         }
