@@ -60,157 +60,157 @@ Command: grep -RInE --include='*.rs' --exclude-dir=target --exclude='unsafe_inve
 | src/interpreter/native_functions/web_data.rs | 441 | executable | src_executable_other |         let result = unsafe { |
 | src/interpreter/native_functions/web_data.rs | 1354 | executable | src_executable_other |         let mut usage: libc::rusage = unsafe { std::mem::zeroed() }; |
 | src/interpreter/native_functions/web_data.rs | 1355 | executable | src_executable_other |         if unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut usage) } != 0 { |
-| src/jit.rs | 80 | executable | jit_executable |     let vm_ctx = unsafe { &mut *ctx }; |
-| src/jit.rs | 97 | executable | jit_executable |         let stack = unsafe { &mut *vm_ctx.stack_ptr }; |
-| src/jit.rs | 108 | executable | jit_executable |     unsafe { std::mem::transmute(code_ptr) } |
-| src/jit.rs | 116 | executable | jit_executable |     unsafe { std::mem::transmute(code_ptr) } |
-| src/jit.rs | 214 | executable | jit_executable |     unsafe fn refresh_vm_views(&mut self) { |
-| src/jit.rs | 404 | executable | jit_executable |             let vm = unsafe { &mut *(ctx.vm_ptr as *mut crate::vm::VM) }; |
-| src/jit.rs | 459 | executable | jit_executable | pub type CompiledFn = unsafe extern ""C"" fn(*mut VMContext) -> i64; |
-| src/jit.rs | 464 | executable | jit_executable | pub type CompiledFnWithArg = unsafe extern ""C"" fn(*mut VMContext, i64) -> i64; |
-| src/jit.rs | 466 | non_executable | jit_comment_or_doc | /// Invoke a compiled JIT function through one audited unsafe boundary. |
-| src/jit.rs | 484 | executable | jit_executable |     let status = unsafe { compiled_fn(ctx as *mut VMContext) }; |
-| src/jit.rs | 488 | non_executable | jit_comment_or_doc | /// Invoke a single-argument compiled JIT function through one audited unsafe boundary. |
-| src/jit.rs | 509 | executable | jit_executable |     let status = unsafe { compiled_fn(ctx as *mut VMContext, arg) }; |
-| src/jit.rs | 669 | executable | jit_executable | pub unsafe extern ""C"" fn jit_stack_push(ctx: *mut VMContext, value: i64) { |
-| src/jit.rs | 688 | executable | jit_executable | pub unsafe extern ""C"" fn jit_stack_pop(ctx: *mut VMContext) -> i64 { |
-| src/jit.rs | 716 | executable | jit_executable | pub unsafe extern ""C"" fn jit_obj_push_string(ctx: *mut VMContext, ptr: i64, len: i64) -> i64 { |
-| src/jit.rs | 744 | executable | jit_executable | pub unsafe extern ""C"" fn jit_obj_to_vm_stack(ctx: *mut VMContext, handle: i64) -> i64 { |
-| src/jit.rs | 777 | executable | jit_executable | pub unsafe extern ""C"" fn jit_load_variable( |
-| src/jit.rs | 910 | executable | jit_executable | pub unsafe extern ""C"" fn jit_duplicate_operand(ctx: *mut VMContext, value: i64, kind: i64) -> i64 { |
-| src/jit.rs | 927 | executable | jit_executable | pub unsafe extern ""C"" fn jit_release_operand(ctx: *mut VMContext, value: i64, kind: i64) -> i64 { |
-| src/jit.rs | 947 | executable | jit_executable | pub unsafe extern ""C"" fn jit_release_dead_local( |
-| src/jit.rs | 979 | executable | jit_executable | pub unsafe extern ""C"" fn jit_take_parameter( |
-| src/jit.rs | 1026 | executable | jit_executable | pub unsafe extern ""C"" fn jit_load_literal(ctx: *mut VMContext, pointer: i64) -> i64 { |
-| src/jit.rs | 1052 | executable | jit_executable | pub unsafe extern ""C"" fn jit_load_operand( |
-| src/jit.rs | 1100 | executable | jit_executable | pub unsafe extern ""C"" fn jit_field_read( |
-| src/jit.rs | 1173 | executable | jit_executable | pub unsafe extern ""C"" fn jit_field_write( |
-| src/jit.rs | 1227 | executable | jit_executable | pub unsafe extern ""C"" fn jit_index_set_result( |
-| src/jit.rs | 1289 | executable | jit_executable | pub unsafe extern ""C"" fn jit_prepare_field_call(ctx: *mut VMContext, count: i64) -> i64 { |
-| src/jit.rs | 1322 | executable | jit_executable | pub unsafe extern ""C"" fn jit_for_next( |
-| src/jit.rs | 1391 | executable | jit_executable | pub unsafe extern ""C"" fn jit_indexed_read( |
-| src/jit.rs | 1411 | executable | jit_executable | pub unsafe extern ""C"" fn jit_indexed_read_cached( |
-| src/jit.rs | 1503 | executable | jit_executable | pub unsafe extern ""C"" fn jit_loop_dense_view(ctx: *mut VMContext, slot: i64) -> i64 { |
-| src/jit.rs | 1528 | executable | jit_executable | pub unsafe extern ""C"" fn jit_loop_indexed_read( |
-| src/jit.rs | 1571 | executable | jit_executable | pub unsafe extern ""C"" fn jit_indexed_write( |
-| src/jit.rs | 1649 | executable | jit_executable | pub unsafe extern ""C"" fn jit_try_pop_rebind( |
-| src/jit.rs | 1852 | executable | jit_executable | pub unsafe extern ""C"" fn jit_guard_append_path( |
-| src/jit.rs | 1899 | executable | jit_executable | pub unsafe extern ""C"" fn jit_update_binding_path( |
-| src/jit.rs | 1929 | executable | jit_executable | pub unsafe extern ""C"" fn jit_append_binding_path( |
-| src/jit.rs | 1959 | executable | jit_executable | unsafe fn jit_mutate_binding_path( |
-| src/jit.rs | 2127 | executable | jit_executable | pub unsafe extern ""C"" fn jit_loop_resume_guard(ctx: *mut VMContext, value: i64, kind: i64) -> i64 { |
-| src/jit.rs | 2193 | executable | jit_executable | pub unsafe extern ""C"" fn jit_loop_resume_prepare(ctx: *mut VMContext, pc: i64) -> i64 { |
-| src/jit.rs | 2210 | executable | jit_executable | pub unsafe extern ""C"" fn jit_owned_operator( |
-| src/jit.rs | 2267 | executable | jit_executable | pub unsafe extern ""C"" fn jit_load_local_slot(ctx: *mut VMContext, slot: i64) -> i64 { |
-| src/jit.rs | 2299 | executable | jit_executable | pub unsafe extern ""C"" fn jit_store_local_slot( |
-| src/jit.rs | 2337 | executable | jit_executable | pub unsafe extern ""C"" fn jit_store_variable( |
-| src/jit.rs | 2382 | executable | jit_executable | pub unsafe extern ""C"" fn jit_scalar_type_error( |
-| src/jit.rs | 2418 | executable | jit_executable | pub unsafe extern ""C"" fn jit_arithmetic_error( |
-| src/jit.rs | 2446 | executable | jit_executable | pub unsafe extern ""C"" fn jit_local_initialization( |
-| src/jit.rs | 2490 | executable | jit_executable | pub unsafe extern ""C"" fn jit_runtime_failed(ctx: *mut VMContext) -> i64 { |
-| src/jit.rs | 2511 | executable | jit_executable | pub unsafe extern ""C"" fn jit_assign_variable( |
-| src/jit.rs | 2591 | executable | jit_executable | pub unsafe extern ""C"" fn jit_store_variable_from_stack(ctx: *mut VMContext, name_hash: i64) -> i64 { |
-| src/jit.rs | 2645 | executable | jit_executable | pub unsafe extern ""C"" fn jit_append_local( |
-| src/jit.rs | 2741 | executable | jit_executable | pub unsafe extern ""C"" fn jit_append_result(ctx: *mut VMContext) -> i64 { |
-| src/jit.rs | 2750 | executable | jit_executable | unsafe fn jit_append_target( |
-| src/jit.rs | 2782 | executable | jit_executable | pub unsafe extern ""C"" fn jit_release_rebind( |
-| src/jit.rs | 2859 | executable | jit_executable | pub unsafe extern ""C"" fn jit_try_string_append( |
-| src/jit.rs | 2954 | executable | jit_executable | pub unsafe extern ""C"" fn jit_try_append( |
-| src/jit.rs | 3071 | executable | jit_executable | pub unsafe extern ""C"" fn jit_append_const_string_in_place( |
-| src/jit.rs | 3121 | executable | jit_executable | pub unsafe extern ""C"" fn jit_append_const_char_in_place( |
-| src/jit.rs | 3174 | executable | jit_executable | pub unsafe extern ""C"" fn jit_local_slot_dict_get( |
-| src/jit.rs | 3337 | executable | jit_executable | pub unsafe extern ""C"" fn jit_local_slot_dict_set( |
-| src/jit.rs | 3612 | executable | jit_executable | pub unsafe extern ""C"" fn jit_local_slot_int_dict_get( |
-| src/jit.rs | 3695 | executable | jit_executable | pub unsafe extern ""C"" fn jit_local_slot_int_dict_set( |
-| src/jit.rs | 3843 | executable | jit_executable | pub unsafe extern ""C"" fn jit_int_dict_unique_ptr(ctx: *mut VMContext, slot_index: i64) -> i64 { |
-| src/jit.rs | 3922 | executable | jit_executable | pub unsafe extern ""C"" fn jit_int_dict_get_ptr(dict_ptr: i64, key: i64) -> i64 { |
-| src/jit.rs | 3981 | executable | jit_executable | pub unsafe extern ""C"" fn jit_dense_int_dict_int_get_ptr(dict_ptr: i64, key: i64) -> i64 { |
-| src/jit.rs | 4011 | executable | jit_executable | pub unsafe extern ""C"" fn jit_dense_int_dict_int_full_get_ptr(dict_ptr: i64, key: i64) -> i64 { |
-| src/jit.rs | 4038 | executable | jit_executable | pub unsafe extern ""C"" fn jit_int_dict_set_ptr(dict_ptr: i64, key: i64, value: i64) -> i64 { |
-| src/jit.rs | 4109 | executable | jit_executable | pub unsafe extern ""C"" fn jit_dense_int_dict_int_set_ptr( |
-| src/jit.rs | 4145 | executable | jit_executable | pub unsafe extern ""C"" fn jit_dense_int_dict_int_full_set_ptr( |
-| src/jit.rs | 4180 | executable | jit_executable | pub unsafe extern ""C"" fn jit_load_variable_float(ctx: *mut VMContext, name_hash: i64) -> f64 { |
-| src/jit.rs | 4226 | executable | jit_executable | pub unsafe extern ""C"" fn jit_store_variable_float(ctx: *mut VMContext, name_hash: i64, value: f64) { |
-| src/jit.rs | 4261 | executable | jit_executable | pub unsafe extern ""C"" fn jit_check_type_int(ctx: *mut VMContext, name_hash: i64) -> i64 { |
-| src/jit.rs | 4307 | executable | jit_executable | pub unsafe extern ""C"" fn jit_check_type_float(ctx: *mut VMContext, name_hash: i64) -> i64 { |
-| src/jit.rs | 4353 | executable | jit_executable | pub unsafe extern ""C"" fn jit_push_int(ctx: *mut VMContext, value: i64) -> i64 { |
-| src/jit.rs | 4389 | executable | jit_executable | pub unsafe extern ""C"" fn jit_set_return_int(ctx: *mut VMContext, value: i64) -> i64 { |
-| src/jit.rs | 4408 | executable | jit_executable | pub unsafe extern ""C"" fn jit_set_return_scalar(ctx: *mut VMContext, value: i64, kind: i64) -> i64 { |
-| src/jit.rs | 4422 | executable | jit_executable | pub unsafe extern ""C"" fn jit_return_scalar_kind(ctx: *mut VMContext) -> i64 { |
-| src/jit.rs | 4432 | executable | jit_executable | pub unsafe extern ""C"" fn jit_owned_truth(ctx: *mut VMContext, payload: i64) -> i64 { |
-| src/jit.rs | 4449 | executable | jit_executable | pub unsafe extern ""C"" fn jit_owned_equal( |
-| src/jit.rs | 4472 | executable | jit_executable | pub unsafe extern ""C"" fn jit_stack_push_scalar(ctx: *mut VMContext, value: i64, kind: i64) { |
-| src/jit.rs | 4496 | executable | jit_executable | pub unsafe extern ""C"" fn jit_stack_take_scalar(ctx: *mut VMContext, value: i64, kind: i64) -> i64 { |
-| src/jit.rs | 4522 | executable | jit_executable |     unsafe { jit_set_return_int(ctx as *mut VMContext, value) } |
-| src/jit.rs | 4535 | executable | jit_executable | pub unsafe extern ""C"" fn jit_get_return_int(ctx: *mut VMContext) -> i64 { |
-| src/jit.rs | 4559 | executable | jit_executable | pub unsafe extern ""C"" fn jit_get_arg(ctx: *mut VMContext, index: i64, name_hash: i64) -> i64 { |
-| src/jit.rs | 4580 | executable | jit_executable | pub unsafe extern ""C"" fn jit_enter_function(ctx: *mut VMContext) -> i64 { |
-| src/jit.rs | 4628 | executable | jit_executable | pub unsafe extern ""C"" fn jit_leave_function(ctx: *mut VMContext) { |
-| src/jit.rs | 4669 | executable | jit_executable | pub unsafe extern ""C"" fn jit_call_function( |
-| src/jit.rs | 4790 | executable | jit_executable | pub unsafe extern ""C"" fn jit_dict_get(ctx: *mut VMContext) -> i64 { |
-| src/jit.rs | 4921 | executable | jit_executable | pub unsafe extern ""C"" fn jit_dict_set(ctx: *mut VMContext) -> i64 { |
-| src/jit.rs | 5404 | executable | jit_executable |         let (name, names) = unsafe { &*(shape_ptr as *const NativeStructShape) }; |
-| src/jit.rs | 5448 | executable | jit_executable |         let keys = unsafe { &*(keys_ptr as *const Vec<Arc<str>>) }; |
-| src/jit.rs | 5458 | executable | jit_executable |         let owned_keys = unsafe { |
-| src/jit.rs | 10306 | executable | jit_executable |     pub(crate) unsafe fn free_vm_owned_memory(self) { |
-| src/jit.rs | 10311 | executable | jit_executable |         unsafe { self.module.free_memory() }; |
-| src/jit.rs | 13498 | executable | jit_executable |         assert_eq!(unsafe { jit_enter_function(&mut context) }, 1); |
+| src/jit.rs | 82 | executable | jit_executable |     let vm_ctx = unsafe { &mut *ctx }; |
+| src/jit.rs | 99 | executable | jit_executable |         let stack = unsafe { &mut *vm_ctx.stack_ptr }; |
+| src/jit.rs | 110 | executable | jit_executable |     unsafe { std::mem::transmute(code_ptr) } |
+| src/jit.rs | 118 | executable | jit_executable |     unsafe { std::mem::transmute(code_ptr) } |
+| src/jit.rs | 216 | executable | jit_executable |     unsafe fn refresh_vm_views(&mut self) { |
+| src/jit.rs | 406 | executable | jit_executable |             let vm = unsafe { &mut *(ctx.vm_ptr as *mut crate::vm::VM) }; |
+| src/jit.rs | 461 | executable | jit_executable | pub type CompiledFn = unsafe extern ""C"" fn(*mut VMContext) -> i64; |
+| src/jit.rs | 466 | executable | jit_executable | pub type CompiledFnWithArg = unsafe extern ""C"" fn(*mut VMContext, i64) -> i64; |
+| src/jit.rs | 468 | non_executable | jit_comment_or_doc | /// Invoke a compiled JIT function through one audited unsafe boundary. |
+| src/jit.rs | 486 | executable | jit_executable |     let status = unsafe { compiled_fn(ctx as *mut VMContext) }; |
+| src/jit.rs | 490 | non_executable | jit_comment_or_doc | /// Invoke a single-argument compiled JIT function through one audited unsafe boundary. |
+| src/jit.rs | 511 | executable | jit_executable |     let status = unsafe { compiled_fn(ctx as *mut VMContext, arg) }; |
+| src/jit.rs | 671 | executable | jit_executable | pub unsafe extern ""C"" fn jit_stack_push(ctx: *mut VMContext, value: i64) { |
+| src/jit.rs | 690 | executable | jit_executable | pub unsafe extern ""C"" fn jit_stack_pop(ctx: *mut VMContext) -> i64 { |
+| src/jit.rs | 718 | executable | jit_executable | pub unsafe extern ""C"" fn jit_obj_push_string(ctx: *mut VMContext, ptr: i64, len: i64) -> i64 { |
+| src/jit.rs | 746 | executable | jit_executable | pub unsafe extern ""C"" fn jit_obj_to_vm_stack(ctx: *mut VMContext, handle: i64) -> i64 { |
+| src/jit.rs | 779 | executable | jit_executable | pub unsafe extern ""C"" fn jit_load_variable( |
+| src/jit.rs | 912 | executable | jit_executable | pub unsafe extern ""C"" fn jit_duplicate_operand(ctx: *mut VMContext, value: i64, kind: i64) -> i64 { |
+| src/jit.rs | 929 | executable | jit_executable | pub unsafe extern ""C"" fn jit_release_operand(ctx: *mut VMContext, value: i64, kind: i64) -> i64 { |
+| src/jit.rs | 949 | executable | jit_executable | pub unsafe extern ""C"" fn jit_release_dead_local( |
+| src/jit.rs | 981 | executable | jit_executable | pub unsafe extern ""C"" fn jit_take_parameter( |
+| src/jit.rs | 1028 | executable | jit_executable | pub unsafe extern ""C"" fn jit_load_literal(ctx: *mut VMContext, pointer: i64) -> i64 { |
+| src/jit.rs | 1054 | executable | jit_executable | pub unsafe extern ""C"" fn jit_load_operand( |
+| src/jit.rs | 1102 | executable | jit_executable | pub unsafe extern ""C"" fn jit_field_read( |
+| src/jit.rs | 1175 | executable | jit_executable | pub unsafe extern ""C"" fn jit_field_write( |
+| src/jit.rs | 1229 | executable | jit_executable | pub unsafe extern ""C"" fn jit_index_set_result( |
+| src/jit.rs | 1291 | executable | jit_executable | pub unsafe extern ""C"" fn jit_prepare_field_call(ctx: *mut VMContext, count: i64) -> i64 { |
+| src/jit.rs | 1324 | executable | jit_executable | pub unsafe extern ""C"" fn jit_for_next( |
+| src/jit.rs | 1393 | executable | jit_executable | pub unsafe extern ""C"" fn jit_indexed_read( |
+| src/jit.rs | 1413 | executable | jit_executable | pub unsafe extern ""C"" fn jit_indexed_read_cached( |
+| src/jit.rs | 1505 | executable | jit_executable | pub unsafe extern ""C"" fn jit_loop_dense_view(ctx: *mut VMContext, slot: i64) -> i64 { |
+| src/jit.rs | 1530 | executable | jit_executable | pub unsafe extern ""C"" fn jit_loop_indexed_read( |
+| src/jit.rs | 1573 | executable | jit_executable | pub unsafe extern ""C"" fn jit_indexed_write( |
+| src/jit.rs | 1651 | executable | jit_executable | pub unsafe extern ""C"" fn jit_try_pop_rebind( |
+| src/jit.rs | 1854 | executable | jit_executable | pub unsafe extern ""C"" fn jit_guard_append_path( |
+| src/jit.rs | 1901 | executable | jit_executable | pub unsafe extern ""C"" fn jit_update_binding_path( |
+| src/jit.rs | 1931 | executable | jit_executable | pub unsafe extern ""C"" fn jit_append_binding_path( |
+| src/jit.rs | 1961 | executable | jit_executable | unsafe fn jit_mutate_binding_path( |
+| src/jit.rs | 2129 | executable | jit_executable | pub unsafe extern ""C"" fn jit_loop_resume_guard(ctx: *mut VMContext, value: i64, kind: i64) -> i64 { |
+| src/jit.rs | 2195 | executable | jit_executable | pub unsafe extern ""C"" fn jit_loop_resume_prepare(ctx: *mut VMContext, pc: i64) -> i64 { |
+| src/jit.rs | 2212 | executable | jit_executable | pub unsafe extern ""C"" fn jit_owned_operator( |
+| src/jit.rs | 2269 | executable | jit_executable | pub unsafe extern ""C"" fn jit_load_local_slot(ctx: *mut VMContext, slot: i64) -> i64 { |
+| src/jit.rs | 2301 | executable | jit_executable | pub unsafe extern ""C"" fn jit_store_local_slot( |
+| src/jit.rs | 2339 | executable | jit_executable | pub unsafe extern ""C"" fn jit_store_variable( |
+| src/jit.rs | 2384 | executable | jit_executable | pub unsafe extern ""C"" fn jit_scalar_type_error( |
+| src/jit.rs | 2420 | executable | jit_executable | pub unsafe extern ""C"" fn jit_arithmetic_error( |
+| src/jit.rs | 2448 | executable | jit_executable | pub unsafe extern ""C"" fn jit_local_initialization( |
+| src/jit.rs | 2492 | executable | jit_executable | pub unsafe extern ""C"" fn jit_runtime_failed(ctx: *mut VMContext) -> i64 { |
+| src/jit.rs | 2513 | executable | jit_executable | pub unsafe extern ""C"" fn jit_assign_variable( |
+| src/jit.rs | 2593 | executable | jit_executable | pub unsafe extern ""C"" fn jit_store_variable_from_stack(ctx: *mut VMContext, name_hash: i64) -> i64 { |
+| src/jit.rs | 2647 | executable | jit_executable | pub unsafe extern ""C"" fn jit_append_local( |
+| src/jit.rs | 2743 | executable | jit_executable | pub unsafe extern ""C"" fn jit_append_result(ctx: *mut VMContext) -> i64 { |
+| src/jit.rs | 2752 | executable | jit_executable | unsafe fn jit_append_target( |
+| src/jit.rs | 2784 | executable | jit_executable | pub unsafe extern ""C"" fn jit_release_rebind( |
+| src/jit.rs | 2861 | executable | jit_executable | pub unsafe extern ""C"" fn jit_try_string_append( |
+| src/jit.rs | 2956 | executable | jit_executable | pub unsafe extern ""C"" fn jit_try_append( |
+| src/jit.rs | 3073 | executable | jit_executable | pub unsafe extern ""C"" fn jit_append_const_string_in_place( |
+| src/jit.rs | 3123 | executable | jit_executable | pub unsafe extern ""C"" fn jit_append_const_char_in_place( |
+| src/jit.rs | 3176 | executable | jit_executable | pub unsafe extern ""C"" fn jit_local_slot_dict_get( |
+| src/jit.rs | 3339 | executable | jit_executable | pub unsafe extern ""C"" fn jit_local_slot_dict_set( |
+| src/jit.rs | 3614 | executable | jit_executable | pub unsafe extern ""C"" fn jit_local_slot_int_dict_get( |
+| src/jit.rs | 3697 | executable | jit_executable | pub unsafe extern ""C"" fn jit_local_slot_int_dict_set( |
+| src/jit.rs | 3845 | executable | jit_executable | pub unsafe extern ""C"" fn jit_int_dict_unique_ptr(ctx: *mut VMContext, slot_index: i64) -> i64 { |
+| src/jit.rs | 3924 | executable | jit_executable | pub unsafe extern ""C"" fn jit_int_dict_get_ptr(dict_ptr: i64, key: i64) -> i64 { |
+| src/jit.rs | 3983 | executable | jit_executable | pub unsafe extern ""C"" fn jit_dense_int_dict_int_get_ptr(dict_ptr: i64, key: i64) -> i64 { |
+| src/jit.rs | 4013 | executable | jit_executable | pub unsafe extern ""C"" fn jit_dense_int_dict_int_full_get_ptr(dict_ptr: i64, key: i64) -> i64 { |
+| src/jit.rs | 4040 | executable | jit_executable | pub unsafe extern ""C"" fn jit_int_dict_set_ptr(dict_ptr: i64, key: i64, value: i64) -> i64 { |
+| src/jit.rs | 4111 | executable | jit_executable | pub unsafe extern ""C"" fn jit_dense_int_dict_int_set_ptr( |
+| src/jit.rs | 4147 | executable | jit_executable | pub unsafe extern ""C"" fn jit_dense_int_dict_int_full_set_ptr( |
+| src/jit.rs | 4182 | executable | jit_executable | pub unsafe extern ""C"" fn jit_load_variable_float(ctx: *mut VMContext, name_hash: i64) -> f64 { |
+| src/jit.rs | 4228 | executable | jit_executable | pub unsafe extern ""C"" fn jit_store_variable_float(ctx: *mut VMContext, name_hash: i64, value: f64) { |
+| src/jit.rs | 4263 | executable | jit_executable | pub unsafe extern ""C"" fn jit_check_type_int(ctx: *mut VMContext, name_hash: i64) -> i64 { |
+| src/jit.rs | 4309 | executable | jit_executable | pub unsafe extern ""C"" fn jit_check_type_float(ctx: *mut VMContext, name_hash: i64) -> i64 { |
+| src/jit.rs | 4355 | executable | jit_executable | pub unsafe extern ""C"" fn jit_push_int(ctx: *mut VMContext, value: i64) -> i64 { |
+| src/jit.rs | 4391 | executable | jit_executable | pub unsafe extern ""C"" fn jit_set_return_int(ctx: *mut VMContext, value: i64) -> i64 { |
+| src/jit.rs | 4410 | executable | jit_executable | pub unsafe extern ""C"" fn jit_set_return_scalar(ctx: *mut VMContext, value: i64, kind: i64) -> i64 { |
+| src/jit.rs | 4424 | executable | jit_executable | pub unsafe extern ""C"" fn jit_return_scalar_kind(ctx: *mut VMContext) -> i64 { |
+| src/jit.rs | 4434 | executable | jit_executable | pub unsafe extern ""C"" fn jit_owned_truth(ctx: *mut VMContext, payload: i64) -> i64 { |
+| src/jit.rs | 4451 | executable | jit_executable | pub unsafe extern ""C"" fn jit_owned_equal( |
+| src/jit.rs | 4474 | executable | jit_executable | pub unsafe extern ""C"" fn jit_stack_push_scalar(ctx: *mut VMContext, value: i64, kind: i64) { |
+| src/jit.rs | 4498 | executable | jit_executable | pub unsafe extern ""C"" fn jit_stack_take_scalar(ctx: *mut VMContext, value: i64, kind: i64) -> i64 { |
+| src/jit.rs | 4524 | executable | jit_executable |     unsafe { jit_set_return_int(ctx as *mut VMContext, value) } |
+| src/jit.rs | 4537 | executable | jit_executable | pub unsafe extern ""C"" fn jit_get_return_int(ctx: *mut VMContext) -> i64 { |
+| src/jit.rs | 4561 | executable | jit_executable | pub unsafe extern ""C"" fn jit_get_arg(ctx: *mut VMContext, index: i64, name_hash: i64) -> i64 { |
+| src/jit.rs | 4582 | executable | jit_executable | pub unsafe extern ""C"" fn jit_enter_function(ctx: *mut VMContext) -> i64 { |
+| src/jit.rs | 4630 | executable | jit_executable | pub unsafe extern ""C"" fn jit_leave_function(ctx: *mut VMContext) { |
+| src/jit.rs | 4671 | executable | jit_executable | pub unsafe extern ""C"" fn jit_call_function( |
+| src/jit.rs | 4792 | executable | jit_executable | pub unsafe extern ""C"" fn jit_dict_get(ctx: *mut VMContext) -> i64 { |
+| src/jit.rs | 4923 | executable | jit_executable | pub unsafe extern ""C"" fn jit_dict_set(ctx: *mut VMContext) -> i64 { |
+| src/jit.rs | 5406 | executable | jit_executable |         let (name, names) = unsafe { &*(shape_ptr as *const NativeStructShape) }; |
+| src/jit.rs | 5450 | executable | jit_executable |         let keys = unsafe { &*(keys_ptr as *const Vec<Arc<str>>) }; |
+| src/jit.rs | 5460 | executable | jit_executable |         let owned_keys = unsafe { |
+| src/jit.rs | 10308 | executable | jit_executable |     pub(crate) unsafe fn free_vm_owned_memory(self) { |
+| src/jit.rs | 10313 | executable | jit_executable |         unsafe { self.module.free_memory() }; |
 | src/jit.rs | 13506 | executable | jit_executable |         assert_eq!(unsafe { jit_enter_function(&mut context) }, 1); |
-| src/jit.rs | 13515 | executable | jit_executable |         assert_eq!(unsafe { jit_enter_function(&mut context) }, 0); |
-| src/jit.rs | 13520 | executable | jit_executable |         unsafe { jit_leave_function(&mut context) }; |
-| src/jit.rs | 13683 | executable | jit_executable |                         let pair = unsafe { |
-| src/jit.rs | 13784 | executable | jit_executable |                         unsafe { |
-| src/jit.rs | 13805 | executable | jit_executable |                         unsafe { |
-| src/jit.rs | 13871 | executable | jit_executable |                 let updated = unsafe { |
-| src/jit.rs | 13892 | executable | jit_executable |             let updated = unsafe { |
-| src/jit.rs | 13932 | executable | jit_executable |                 unsafe { |
-| src/jit.rs | 14085 | executable | jit_executable |                     unsafe { |
-| src/jit.rs | 14113 | executable | jit_executable |                 unsafe { |
-| src/jit.rs | 14140 | executable | jit_executable |                 unsafe { |
-| src/jit.rs | 14297 | executable | jit_executable |                         unsafe { jit_index_set_result(&mut ctx, root, kind, 0, 0, index, 0) }; |
-| src/jit.rs | 14314 | executable | jit_executable |                 let updated = unsafe { jit_index_set_result(&mut ctx, root, kind, 0, 0, 200, 0) }; |
-| src/jit.rs | 14409 | executable | jit_executable |             unsafe { |
-| src/jit.rs | 14477 | executable | jit_executable |         assert_eq!(unsafe { jit_loop_dense_view(&mut context, 0) }, 0); |
-| src/jit.rs | 14517 | executable | jit_executable |                 unsafe { |
-| src/jit.rs | 14532 | executable | jit_executable |             unsafe { jit_indexed_write(&mut context, 1, root, kind, 0, hash as i64, 0, 0, 7, 0) }, |
-| src/jit.rs | 14543 | executable | jit_executable |             unsafe { jit_indexed_write(&mut context, 1, root, kind, 1, hash as i64, 0, 0, 9, 0) }, |
-| src/jit.rs | 14678 | executable | jit_executable |                     unsafe { jit_indexed_read_cached(&mut context, root, kind, i, ik, pointer) }; |
-| src/jit.rs | 14705 | executable | jit_executable |             unsafe { |
-| src/jit.rs | 14760 | executable | jit_executable |             let result = unsafe { |
-| src/jit.rs | 14794 | executable | jit_executable |         unsafe { |
-| src/jit.rs | 14912 | executable | jit_executable |                 unsafe { jit_append_local(&mut context, 1, payload, kind, 'a' as i64, -1) }, |
-| src/jit.rs | 14924 | executable | jit_executable |         assert_eq!(unsafe { jit_append_local(&mut context, 1, payload, kind, 'b' as i64, -1) }, 0); |
-| src/jit.rs | 15080 | executable | jit_executable |         let root = unsafe { jit_take_parameter(&mut context, hash as i64, 0) }; |
-| src/jit.rs | 15095 | executable | jit_executable |                 unsafe { |
-| src/jit.rs | 15669 | executable | jit_executable |         unsafe { |
-| src/jit.rs | 15706 | executable | jit_executable |                 assert_eq!(unsafe { jit_owned_truth(&mut context, payload) }, expected); |
-| src/jit.rs | 15714 | executable | jit_executable |             assert_eq!(unsafe { jit_owned_truth(&mut context, payload) }, 0); |
-| src/jit.rs | 15733 | executable | jit_executable |         unsafe { |
-| src/jit.rs | 15751 | executable | jit_executable |         assert_eq!(unsafe { jit_stack_take_scalar(&mut context, payload, kind) }, 1); |
-| src/jit.rs | 15760 | executable | jit_executable |         assert_eq!(unsafe { jit_stack_take_scalar(&mut context, payload, kind) }, 1); |
-| src/jit.rs | 15769 | executable | jit_executable |         assert_eq!(unsafe { jit_stack_take_scalar(&mut context, payload, kind) }, 1); |
-| src/jit.rs | 15776 | executable | jit_executable |         assert_eq!(unsafe { jit_stack_take_scalar(&mut context, payload, kind) }, 0); |
-| src/jit.rs | 15803 | executable | jit_executable |             assert_eq!(unsafe { jit_stack_take_scalar(&mut context, payload, kind) }, 0); |
-| src/jit.rs | 15827 | executable | jit_executable |         unsafe { |
-| src/jit.rs | 15855 | executable | jit_executable |         unsafe { jit_stack_push_scalar(&mut context, 123, 99) }; |
-| src/jit.rs | 15866 | executable | jit_executable |     unsafe extern ""C"" fn owned_lifetime_probe(ctx: *mut VMContext, depth: i64) -> i64 { |
-| src/jit.rs | 15891 | executable | jit_executable |     unsafe extern ""C"" fn owned_standard_probe(ctx: *mut VMContext) -> i64 { |
-| src/jit.rs | 15900 | executable | jit_executable |     unsafe extern ""C"" fn owned_direct_probe(ctx: *mut VMContext, depth: i64) -> i64 { |
-| src/jit.rs | 15953 | executable | jit_executable |                         unsafe { |
-| src/jit.rs | 16019 | executable | jit_executable |             unsafe { |
-| src/jit.rs | 16044 | executable | jit_executable |             unsafe { |
-| src/jit.rs | 16069 | executable | jit_executable |             unsafe { |
-| src/jit.rs | 16112 | executable | jit_executable |                     let result = unsafe { |
-| src/jit.rs | 16190 | executable | jit_executable |             unsafe { jit_for_next(&mut ctx, bytes, kind, 1, crate::native_scalar::INTEGER) }, |
-| src/jit.rs | 16201 | executable | jit_executable |             unsafe { jit_for_next(&mut ctx, bytes, kind, index, index_kind) }; |
-| src/jit.rs | 16211 | executable | jit_executable |         unsafe { |
-| src/jit.rs | 16297 | executable | jit_executable |     unsafe extern ""C"" fn dummy_compiled_fn(_ctx: *mut VMContext) -> i64 { |
-| src/jit.rs | 16307 | executable | jit_executable |     unsafe extern ""C"" fn dummy_compiled_fn_with_arg(_ctx: *mut VMContext, arg: i64) -> i64 { |
-| src/jit.rs | 16483 | executable | jit_executable |         assert_eq!(unsafe { jit_load_variable(&mut context, hash as i64, 0) }, -1); |
-| src/jit.rs | 16490 | executable | jit_executable |         assert_eq!(unsafe { jit_load_variable(&mut context, hash as i64, 0) }, 7); |
-| src/jit.rs | 16496 | executable | jit_executable |         assert_eq!(unsafe { jit_load_variable(&mut context, hash as i64, 0) }, 9); |
-| src/jit.rs | 16515 | executable | jit_executable |         unsafe { |
-| src/jit.rs | 17641 | executable | jit_executable |         unsafe { |
+| src/jit.rs | 13514 | executable | jit_executable |         assert_eq!(unsafe { jit_enter_function(&mut context) }, 1); |
+| src/jit.rs | 13523 | executable | jit_executable |         assert_eq!(unsafe { jit_enter_function(&mut context) }, 0); |
+| src/jit.rs | 13528 | executable | jit_executable |         unsafe { jit_leave_function(&mut context) }; |
+| src/jit.rs | 13691 | executable | jit_executable |                         let pair = unsafe { |
+| src/jit.rs | 13792 | executable | jit_executable |                         unsafe { |
+| src/jit.rs | 13813 | executable | jit_executable |                         unsafe { |
+| src/jit.rs | 13879 | executable | jit_executable |                 let updated = unsafe { |
+| src/jit.rs | 13900 | executable | jit_executable |             let updated = unsafe { |
+| src/jit.rs | 13940 | executable | jit_executable |                 unsafe { |
+| src/jit.rs | 14093 | executable | jit_executable |                     unsafe { |
+| src/jit.rs | 14121 | executable | jit_executable |                 unsafe { |
+| src/jit.rs | 14148 | executable | jit_executable |                 unsafe { |
+| src/jit.rs | 14305 | executable | jit_executable |                         unsafe { jit_index_set_result(&mut ctx, root, kind, 0, 0, index, 0) }; |
+| src/jit.rs | 14322 | executable | jit_executable |                 let updated = unsafe { jit_index_set_result(&mut ctx, root, kind, 0, 0, 200, 0) }; |
+| src/jit.rs | 14417 | executable | jit_executable |             unsafe { |
+| src/jit.rs | 14485 | executable | jit_executable |         assert_eq!(unsafe { jit_loop_dense_view(&mut context, 0) }, 0); |
+| src/jit.rs | 14525 | executable | jit_executable |                 unsafe { |
+| src/jit.rs | 14540 | executable | jit_executable |             unsafe { jit_indexed_write(&mut context, 1, root, kind, 0, hash as i64, 0, 0, 7, 0) }, |
+| src/jit.rs | 14551 | executable | jit_executable |             unsafe { jit_indexed_write(&mut context, 1, root, kind, 1, hash as i64, 0, 0, 9, 0) }, |
+| src/jit.rs | 14686 | executable | jit_executable |                     unsafe { jit_indexed_read_cached(&mut context, root, kind, i, ik, pointer) }; |
+| src/jit.rs | 14713 | executable | jit_executable |             unsafe { |
+| src/jit.rs | 14768 | executable | jit_executable |             let result = unsafe { |
+| src/jit.rs | 14802 | executable | jit_executable |         unsafe { |
+| src/jit.rs | 14920 | executable | jit_executable |                 unsafe { jit_append_local(&mut context, 1, payload, kind, 'a' as i64, -1) }, |
+| src/jit.rs | 14932 | executable | jit_executable |         assert_eq!(unsafe { jit_append_local(&mut context, 1, payload, kind, 'b' as i64, -1) }, 0); |
+| src/jit.rs | 15088 | executable | jit_executable |         let root = unsafe { jit_take_parameter(&mut context, hash as i64, 0) }; |
+| src/jit.rs | 15103 | executable | jit_executable |                 unsafe { |
+| src/jit.rs | 15677 | executable | jit_executable |         unsafe { |
+| src/jit.rs | 15714 | executable | jit_executable |                 assert_eq!(unsafe { jit_owned_truth(&mut context, payload) }, expected); |
+| src/jit.rs | 15722 | executable | jit_executable |             assert_eq!(unsafe { jit_owned_truth(&mut context, payload) }, 0); |
+| src/jit.rs | 15741 | executable | jit_executable |         unsafe { |
+| src/jit.rs | 15759 | executable | jit_executable |         assert_eq!(unsafe { jit_stack_take_scalar(&mut context, payload, kind) }, 1); |
+| src/jit.rs | 15768 | executable | jit_executable |         assert_eq!(unsafe { jit_stack_take_scalar(&mut context, payload, kind) }, 1); |
+| src/jit.rs | 15777 | executable | jit_executable |         assert_eq!(unsafe { jit_stack_take_scalar(&mut context, payload, kind) }, 1); |
+| src/jit.rs | 15784 | executable | jit_executable |         assert_eq!(unsafe { jit_stack_take_scalar(&mut context, payload, kind) }, 0); |
+| src/jit.rs | 15811 | executable | jit_executable |             assert_eq!(unsafe { jit_stack_take_scalar(&mut context, payload, kind) }, 0); |
+| src/jit.rs | 15835 | executable | jit_executable |         unsafe { |
+| src/jit.rs | 15863 | executable | jit_executable |         unsafe { jit_stack_push_scalar(&mut context, 123, 99) }; |
+| src/jit.rs | 15874 | executable | jit_executable |     unsafe extern ""C"" fn owned_lifetime_probe(ctx: *mut VMContext, depth: i64) -> i64 { |
+| src/jit.rs | 15899 | executable | jit_executable |     unsafe extern ""C"" fn owned_standard_probe(ctx: *mut VMContext) -> i64 { |
+| src/jit.rs | 15908 | executable | jit_executable |     unsafe extern ""C"" fn owned_direct_probe(ctx: *mut VMContext, depth: i64) -> i64 { |
+| src/jit.rs | 15961 | executable | jit_executable |                         unsafe { |
+| src/jit.rs | 16027 | executable | jit_executable |             unsafe { |
+| src/jit.rs | 16052 | executable | jit_executable |             unsafe { |
+| src/jit.rs | 16077 | executable | jit_executable |             unsafe { |
+| src/jit.rs | 16120 | executable | jit_executable |                     let result = unsafe { |
+| src/jit.rs | 16198 | executable | jit_executable |             unsafe { jit_for_next(&mut ctx, bytes, kind, 1, crate::native_scalar::INTEGER) }, |
+| src/jit.rs | 16209 | executable | jit_executable |             unsafe { jit_for_next(&mut ctx, bytes, kind, index, index_kind) }; |
+| src/jit.rs | 16219 | executable | jit_executable |         unsafe { |
+| src/jit.rs | 16305 | executable | jit_executable |     unsafe extern ""C"" fn dummy_compiled_fn(_ctx: *mut VMContext) -> i64 { |
+| src/jit.rs | 16315 | executable | jit_executable |     unsafe extern ""C"" fn dummy_compiled_fn_with_arg(_ctx: *mut VMContext, arg: i64) -> i64 { |
+| src/jit.rs | 16491 | executable | jit_executable |         assert_eq!(unsafe { jit_load_variable(&mut context, hash as i64, 0) }, -1); |
+| src/jit.rs | 16498 | executable | jit_executable |         assert_eq!(unsafe { jit_load_variable(&mut context, hash as i64, 0) }, 7); |
+| src/jit.rs | 16504 | executable | jit_executable |         assert_eq!(unsafe { jit_load_variable(&mut context, hash as i64, 0) }, 9); |
+| src/jit.rs | 16523 | executable | jit_executable |         unsafe { |
+| src/jit.rs | 17649 | executable | jit_executable |         unsafe { |
 | src/module.rs | 1036 | non_executable | src_comment_or_string |             ""expected unsafe traversal error, got: {}"", |
 | src/process_lifetime.rs | 29 | executable | src_executable_other |     let job = unsafe { CreateJobObjectW(ptr::null(), ptr::null()) }; |
 | src/process_lifetime.rs | 37 | executable | src_executable_other |     let configured = unsafe { |
@@ -222,24 +222,24 @@ Command: grep -RInE --include='*.rs' --exclude-dir=target --exclude='unsafe_inve
 | src/upgrade/tests.rs | 317 | executable | src_executable_other |     if unsafe { libc::geteuid() } != 0 { |
 | src/upgrade/tests.rs | 499 | non_executable | src_comment_or_string |     archive.extend(tar_bytes(&[(""../unsafe"", b""evil"", b'0')])); |
 | src/vm.rs | 476 | executable | vm_executable |             unsafe { compiler.free_vm_owned_memory() }; |
-| src/vm.rs | 9387 | executable | vm_executable |     pub(crate) unsafe fn take_native_arguments(vm: *mut Self, count: usize) -> Vec<Value> { |
-| src/vm.rs | 9392 | executable | vm_executable |         let pool = unsafe { &mut *std::ptr::addr_of_mut!((*vm).native_argument_pool) }; |
-| src/vm.rs | 9420 | executable | vm_executable |     pub(crate) unsafe fn take_native_path_depth_cache( |
-| src/vm.rs | 9427 | executable | vm_executable |         unsafe { std::mem::take(&mut *std::ptr::addr_of_mut!((*vm).path_depth_valid)) } |
-| src/vm.rs | 9435 | executable | vm_executable |     pub(crate) unsafe fn restore_native_path_depth_cache( |
-| src/vm.rs | 9443 | executable | vm_executable |         unsafe { *std::ptr::addr_of_mut!((*vm).path_depth_valid) = cache }; |
-| src/vm.rs | 11113 | executable | vm_executable |                 assert_eq!(unsafe { jit_enter_function(&mut ctx) }, 0); |
-| src/vm.rs | 11133 | executable | vm_executable |                 unsafe { |
-| src/vm.rs | 11158 | executable | vm_executable |                 unsafe { jit_leave_function(&mut ctx) }; |
-| src/vm.rs | 11219 | executable | vm_executable |             let result = unsafe { |
-| src/vm.rs | 12286 | executable | vm_executable |         let first = unsafe { VM::take_native_arguments(&mut vm, 3) }; |
-| src/vm.rs | 12289 | executable | vm_executable |         let second = unsafe { VM::take_native_arguments(&mut vm, 3) }; |
-| src/vm.rs | 12293 | executable | vm_executable |         let mut reused = unsafe { VM::take_native_arguments(&mut vm, 3) }; |
-| src/vm.rs | 12318 | executable | vm_executable |         assert_eq!(unsafe { crate::jit::jit_call_function(&mut context, std::ptr::null(), 1) }, 0); |
-| src/vm.rs | 12332 | executable | vm_executable |             let mut args = unsafe { VM::take_native_arguments(&mut vm, 1) }; |
-| src/vm.rs | 13964 | executable | vm_executable |             unsafe extern ""C"" { |
-| src/vm.rs | 13984 | executable | vm_executable |             let status = unsafe { |
-| src/vm.rs | 13997 | executable | vm_executable |                 assert_eq!(unsafe { mach_port_deallocate(mach_task_self_, object) }, 0); |
+| src/vm.rs | 9419 | executable | vm_executable |     pub(crate) unsafe fn take_native_arguments(vm: *mut Self, count: usize) -> Vec<Value> { |
+| src/vm.rs | 9424 | executable | vm_executable |         let pool = unsafe { &mut *std::ptr::addr_of_mut!((*vm).native_argument_pool) }; |
+| src/vm.rs | 9452 | executable | vm_executable |     pub(crate) unsafe fn take_native_path_depth_cache( |
+| src/vm.rs | 9459 | executable | vm_executable |         unsafe { std::mem::take(&mut *std::ptr::addr_of_mut!((*vm).path_depth_valid)) } |
+| src/vm.rs | 9467 | executable | vm_executable |     pub(crate) unsafe fn restore_native_path_depth_cache( |
+| src/vm.rs | 9475 | executable | vm_executable |         unsafe { *std::ptr::addr_of_mut!((*vm).path_depth_valid) = cache }; |
+| src/vm.rs | 11145 | executable | vm_executable |                 assert_eq!(unsafe { jit_enter_function(&mut ctx) }, 0); |
+| src/vm.rs | 11165 | executable | vm_executable |                 unsafe { |
+| src/vm.rs | 11190 | executable | vm_executable |                 unsafe { jit_leave_function(&mut ctx) }; |
+| src/vm.rs | 11251 | executable | vm_executable |             let result = unsafe { |
+| src/vm.rs | 12345 | executable | vm_executable |         let first = unsafe { VM::take_native_arguments(&mut vm, 3) }; |
+| src/vm.rs | 12348 | executable | vm_executable |         let second = unsafe { VM::take_native_arguments(&mut vm, 3) }; |
+| src/vm.rs | 12352 | executable | vm_executable |         let mut reused = unsafe { VM::take_native_arguments(&mut vm, 3) }; |
+| src/vm.rs | 12377 | executable | vm_executable |         assert_eq!(unsafe { crate::jit::jit_call_function(&mut context, std::ptr::null(), 1) }, 0); |
+| src/vm.rs | 12391 | executable | vm_executable |             let mut args = unsafe { VM::take_native_arguments(&mut vm, 1) }; |
+| src/vm.rs | 14023 | executable | vm_executable |             unsafe extern ""C"" { |
+| src/vm.rs | 14043 | executable | vm_executable |             let status = unsafe { |
+| src/vm.rs | 14056 | executable | vm_executable |                 assert_eq!(unsafe { mach_port_deallocate(mach_task_self_, object) }, 0); |
 | tests/benchmark_publication_policy_contract.rs | 58 | non_executable | test_comment_or_string |             ""retired launch-unsafe artifact should stay removed: {path}"" |
 | tests/bytecode_call_profile.rs | 40 | non_executable | test_comment_or_string | unsafe impl GlobalAlloc for CountingAllocator { |
 | tests/bytecode_call_profile.rs | 41 | executable | test_executable |     unsafe fn alloc(&self, layout: Layout) -> *mut u8 { |

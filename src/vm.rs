@@ -3345,7 +3345,11 @@ impl VM {
                             && !measurement::is_enabled()
                         {
                             return heat.supports(code, self.ip, || {
-                                JitCompiler::supports_loop(&self.chunk, start, self.ip)
+                                // Filter call-bearing outer loops. Preserve the normal
+                                // hot-entry and failure policy for standalone loops.
+                                !self.chunk.instructions.get(start..self.ip).is_some_and(|body| {
+                                    body.iter().any(|op| matches!(op, OpCode::Call(_)))
+                                }) || JitCompiler::supports_loop(&self.chunk, start, self.ip)
                             });
                         }
                         hot

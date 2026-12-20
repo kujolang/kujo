@@ -147,7 +147,7 @@ mod tests {
     }
     #[test]
     fn checked_pair_folds_preserve_order_and_decline_bad_fields() {
-        for (op, result) in [(Op::Add, 8), (Op::Sub, 4), (Op::Mul, 21), (Op::Rem, 11)] {
+        for (op, result) in [(Op::Add, 8), (Op::Sub, 4), (Op::Mul, 21), (Op::Rem, 10)] {
             let p = Plan(vec![Op::Acc, Op::Int(2), Op::Int(0), op, Op::Sub]);
             assert_eq!(p.run(&["-2", "", " 5 "], 11), Some(result));
             assert_eq!(p.run(&["0"], 11), None);
