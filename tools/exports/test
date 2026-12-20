@@ -376,6 +376,33 @@ int main(void) {
     assert(scale(-2.25)==-4.5);
     int visited=0; assert(show_labels(visit,&visited)==17 && visited==2);
     assert(show_labels(NULL,NULL)==0);
+    {
+        extern int paint_caption(int,char**,int*);
+        extern int paint_report(int(*)(void*,int,char**,char**),void*,char**);
+        long long before=paint_total();
+        char *a=(char*)1,*b=NULL;
+        int number=-1;
+        assert(!paint_caption(1,&a,&number) && !a && number==10);
+        a=(char*)1;
+        assert(!paint_caption(2,&a,&number) && !a && number==20);
+        assert(!paint_caption(3,&a,&number) && a && !*a && number==30);
+        paint_release(a);
+        assert(paint_caption(4,&a,&number)==-71 && !a && !number);
+        assert(paint_caption(5,&a,&number)==-71 && !a && !number);
+        assert(!paint_caption(0,NULL,NULL));
+        assert(paint_total()==before);
+        assert(!paint_caption(0,&a,NULL) && !strcmp(a,"violet"));
+        a[0]='V';
+        visited=0;
+        assert(paint_report(visit,&visited,&b)==17 && visited==2);
+        assert(!strcmp(b,"cancelled π") && !strcmp(a,"Violet") && a!=b);
+        assert(paint_total()==before+paint_size(a)+paint_size(b));
+        paint_release(b);
+        paint_release(a);
+        visited=0;
+        assert(paint_report(visit,&visited,NULL)==17 && visited==2);
+        assert(!paint_report(NULL,NULL,&a) && !a && paint_total()==before);
+    }
     const char *title=palette(key); assert(palette_refresh(key)==key);
     assert(title==palette(key) && !strcmp(title,"RGB"));
     assert(label_set(key,2,v,3,release)==0);

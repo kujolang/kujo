@@ -331,8 +331,14 @@ fn typed_outputs(layout: &str, fields: &[Value]) -> Option<Vec<i64>> {
     }
     let mut keys = std::collections::BTreeSet::new();
     let mut values = Vec::with_capacity(fields.len());
+    let mut owned = None;
     for (tag, field) in layout.bytes().zip(fields) {
         let value = match (tag, field) {
+            (b'a' | b'x', Value::Null | Value::Int(0)) | (b'x', Value::Str(_)) => 0,
+            (b'a', Value::Str(text)) => {
+                owned = Some((values.len(), text.as_bytes()));
+                0
+            }
             (b'd', Value::Float(n)) => n.to_bits() as i64,
             (b'n', Value::Null) => -1,
             (b'n', Value::Int(n)) if *n >= 0 => *n,
@@ -350,6 +356,12 @@ fn typed_outputs(layout: &str, fields: &[Value]) -> Option<Vec<i64>> {
             _ => return None,
         };
         values.push(value);
+    }
+    // Reserve only after validating the complete result, and before
+    // changing retained slots. The generator permits one owned string.
+    if let Some((index, bytes)) = owned {
+        let size = i64::try_from(bytes.len()).ok()?.checked_add(1)?;
+        values[index] = owned_resize(0, size, Some(bytes))?;
     }
     for (value, field) in values.iter_mut().zip(fields) {
         if let Value::Array(item) = field {

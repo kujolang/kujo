@@ -332,3 +332,22 @@ export func poll_paint(previous,key) {
     return [previous,[previous[0],key,[previous[1]]]]
 }
 export func poll_paint_resume(previous,key,result) { return [previous,result] }
+
+// @abi paint_caption -71 i32 outowned out32
+export func paint_caption(state,mode) {
+    if mode == 1 { return [state,0,null,10] }
+    if mode == 2 { return [state,0,0,20] }
+    if mode == 3 { return [state,0,"",30] }
+    if mode == 4 { return [state,0,"discard",2147483648] }
+    if mode == 5 { return [state,0,1234,50] }
+    return [state,0,"violet",0]
+}
+
+// @abi paint_report -71 vectors outowned
+export func paint_report(state,enabled,cursor,status) {
+    if !enabled { return [state,0,null] }
+    if cursor == null { return [state,[["red",null],["R","none"],1]] }
+    if status != 0 { return [state,status,"cancelled π"] }
+    if cursor == 1 { return [state,[["green","blue"],["G","B"],2]] }
+    return [state,0,"painted"]
+}

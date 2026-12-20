@@ -107,6 +107,7 @@ macro_rules! export_state {
         let mut inputs = Vec::new();
         let mut outputs = Vec::new();
         let mut layout = String::new();
+        let mut owned_output = None;
         let mut init = String::new();
         let mut store = String::new();
         let arguments = fields.clone().collect::<Vec<_>>();
@@ -392,6 +393,20 @@ macro_rules! export_state {
                     );
                     "*mut std::ffi::c_void"
                 }
+                "outowned" => {
+                    assert!(owned_output.is_none(), "one outowned per export");
+                    owned_output = Some(arg.clone());
+                    let index = outputs.len();
+                    outputs.push(arg.clone());
+                    layout.push('a');
+                    init += &format!(
+                        "if !{arg}.is_null() {{unsafe {{ {arg}.write(std::ptr::null_mut()); }} }}"
+                    );
+                    store += &format!(
+                        "if !{arg}.is_null() {{unsafe {{ {arg}.write(values[{index}] as usize as *mut i8); }} }}"
+                    );
+                    "*mut *mut i8"
+                }
                 "out32" | "out64" | "outbuf" => {
                     let index = outputs.len();
                     outputs.push(arg.clone());
@@ -460,16 +475,25 @@ macro_rules! export_state {
             );
         }
         let typed;
-        let invoke_kind = if layout.contains(['i', 'b', 'o', 'q', 'n', 'd']) {
+        let invoke_kind = if let Some(arg) = owned_output {
+            assert_eq!(kind, "i32", "outowned requires an i32 status");
+            assert!(matches!(invoke, "invoke_once" | "invoke_vectors"));
+            // Select a static layout per destination. A discarded string
+            // still has its type checked, but never enters the owned pool.
+            let discard = layout.replace('a', "x");
+            typed = format!(r#"if {arg}.is_null() {{"outputs:{discard}"}} else {{"outputs:{layout}"}}"#);
+            typed.as_str()
+        } else if layout.contains(['i', 'b', 'o', 'q', 'n', 'd']) {
             assert_eq!(kind, "i32", "typed outputs require an i32 status");
             assert_eq!(invoke, "invoke_once", "typed outputs require a direct call");
-            typed = format!("outputs:{layout}");
+            typed = format!(r#""outputs:{layout}""#);
             typed.as_str()
         } else if kind == "write" {
             assert!(!gather.is_empty());
-            "owned"
+            r#""owned""#
         } else {
-            kind
+            typed = format!("{kind:?}");
+            typed.as_str()
         };
         println!(
             r#"
@@ -480,7 +504,7 @@ pub unsafe extern "C" fn {exported}({}) -> {ret} {{
         let args=vec![{}];
         {gather}
         {unpin}
-        let (code, _values)={invoke}("{name}", args, {}, "{invoke_kind}",{extra})?;
+        let (code, _values)={invoke}("{name}", args, {}, {invoke_kind},{extra})?;
         let _ = &_values;
         {store}
         {convert}

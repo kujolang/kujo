@@ -552,3 +552,34 @@ without dereferencing it and releases the VM guard during the callback.
 Use zero to represent an absent callback and forget the owner before
 unloading its code. The paint fixture tests re-entry, state mutation,
 a negative result and a null callback.
+
+### Owned string output alongside status
+
+Use one `outowned` in a direct or `vectors` export returning an i32 status
+when a C client needs a writable string that outlives the call. A borrowed
+`outbuf` slot can change on the next call. An `outowned` string remains
+valid until released through the library's ordinary `release_owned` export.
+
+```kujo
+// @abi paint_report -71 vectors outowned
+export func paint_report(state,enabled,cursor,status) {
+    if !enabled { return [state,0,null] }
+    if cursor == null { return [state,[["red"],["R"],1]] }
+    if status != 0 { return [state,status,"cancelled"] }
+    return [state,0,"painted"]
+}
+```
+
+The C argument is a nullable `char **`. It adds no Kujo input. Include
+one field in the final result tuple even when the caller passes NULL.
+Intermediate vector events keep their usual shape. A string supplies
+UTF-8 bytes and a final zero, including a fresh one-byte payload for an
+empty string. Null and integer zero both produce a null pointer. A null
+destination skips allocation. Values can accompany nonzero statuses.
+The caller owns each returned string independently and must release it
+even after an application error. Pass a writable output slot distinct
+from all other arguments. The bridge clears it on entry and checks the
+full result tuple before allocating. Malformed tuples return the declared
+fallback. The paint_caption and paint_report probes in `tools/exports/test`
+cover optional destinations, callback cancellation, simultaneous outputs,
+mutation, release, allocation accounting and invalid results.
