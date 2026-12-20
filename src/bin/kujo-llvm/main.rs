@@ -540,6 +540,16 @@ fn compile(src: &str, level: u8) -> R<String> {
         }
         body = &body[1..];
     }
+    // Top-level rebinding could invalidate builtin resolution in a callee.
+    for stmt in body {
+        if let Stmt::Let { pattern: Pattern::Identifier(n), .. } = stmt {
+            if m.defs.contains_key(n)
+                || matches!(n.as_str(), "len" | "print" | "push" | "str" | "reverse" | "time_ns")
+            {
+                return Err("global rebinding".into());
+            }
+        }
+    }
     let mut f = Frame::default();
     if m.block(&mut f, body)? || f.result.is_some() {
         return Err("return outside function".into());
@@ -578,7 +588,8 @@ pub fn main() {
         if args.len() != 4 || args[1] != "--allow-clock" {
             return Err("usage: kujo-llvm --allow-clock LEVEL SOURCE".into());
         }
-        let text = std::fs::read_to_string(&args[3]).map_err(|e| e.to_string())?;
+        let text = kujo::parser::read_source_file(std::path::Path::new(&args[3]))
+            .map_err(|e| format!("{e:?}"))?;
         compile(&text, args[2].parse().map_err(|_| "invalid level")?)
     })();
     match result {
@@ -604,6 +615,9 @@ mod tests {
             "func g(x){return x} g(1) g(true)",
             "func f(x){return x} let x := 1 print(f())",
             "mut a := [1] a[0] = a",
+            "let len := 3 print(len([1]))",
+            "func read(a){ return a[0] } print(read([1])) print(read([[1]]))",
+            "mut a := [1] a = push(a, true)",
         ] {
             assert!(compile(s, 0).is_err(), "{s}");
         }

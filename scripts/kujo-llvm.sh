@@ -12,7 +12,11 @@ issuer=${KUJO_LLVM:-"$root/target/release/kujo-llvm"}
 mkdir "$4"
 "$issuer" --allow-clock "$2" "$3" > "$4/source.ll"
 "$L/clang" -std=c11 -Wall -Werror -O2 -DLEVEL="$2" -emit-llvm -c "$root/src/bin/kujo-llvm/runtime.c" -o "$4/runtime.bc"
-"$L/llvm-link" "$4/runtime.bc" "$4/source.ll" -o "$4/module.bc"
+"$L/llvm-dis" "$4/runtime.bc" -o "$4/runtime.ll"
+# Use the runtime's target layout for all pointer-sized LLVM operands.
+sed -n '/^target /p' "$4/runtime.ll" > "$4/target.ll"
+cat "$4/source.ll" >> "$4/target.ll"
+"$L/llvm-link" "$4/runtime.bc" "$4/target.ll" -o "$4/module.bc"
 "$L/opt" -passes='default<O2>,verify' "$4/module.bc" -o "$4/program.bc"
 if [ "$2" = 8 ]; then
   "$L/clang" -O2 "$4/program.bc" -o "$4/program"
