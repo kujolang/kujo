@@ -34,6 +34,11 @@ startup and file I/O when comparing end-to-end CLI performance.
 
 ## Runtime Posture
 
+[Phases VIII–XI](audits/native-runtime-phase-8-11.md) compare the trial with
+merged main. The [rollout matrix](audits/native-runtime-phase-8-11/rollout.md)
+keeps automatic execution opt-in. Use the generated-code probe alongside
+the ten primary workloads when checking peak memory.
+
 [Phase VII](audits/native-runtime-phase-7.md) measures precompiled integer
 workers against both the original sequential Clang program and a second
 control with equivalent block composition. Use the [verification guide](../benchmarks/cross-language/native-runtime/phase7/README.md)

@@ -1,0 +1,37 @@
+[
+  {
+    "id": 17377435440,
+    "name": "qualification-ubuntu-latest",
+    "digest": "sha256:9ef966ee7b96a50ba221e73f2ecc0b41ccbf62413b76376a85ba389a335d5e86",
+    "revision": "28ba424984430fad76f318db7d61ba109d226866",
+    "run": 50648357546
+  },
+  {
+    "id": 17377111318,
+    "name": "qualification-macos-15-intel",
+    "digest": "sha256:3fe5c4cb0665cc55d8040eee344dea2ef3f29162ece8120ea4e2bac11bdfbee9",
+    "revision": "28ba424984430fad76f318db7d61ba109d226866",
+    "run": 50648357546
+  },
+  {
+    "id": 17376769535,
+    "name": "qualification-macos-15",
+    "digest": "sha256:9082e29a5ffe9970f67cb630ed56b56fed7867c387cf28426e8d0e4ac27f7916",
+    "revision": "28ba424984430fad76f318db7d61ba109d226866",
+    "run": 50648357546
+  },
+  {
+    "id": 17376390639,
+    "name": "qualification-windows-latest",
+    "digest": "sha256:35d26ecd0403cd0bcd067a7897ded3061ac3c527c377af3beea92cbf806f8fa0",
+    "revision": "28ba424984430fad76f318db7d61ba109d226866",
+    "run": 50648357546
+  },
+  {
+    "id": 17376242664,
+    "name": "qualification-ubuntu-24.04-arm",
+    "digest": "sha256:52eda94bc94abd74d6145fb358e2b786e499a3d5213df1d4d73fe4bc9fc24617",
+    "revision": "28ba424984430fad76f318db7d61ba109d226866",
+    "run": 50648357546
+  }
+]

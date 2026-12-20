@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Expand checked modular loop and adjacent-terminal recursion workers in the native trial, improve wide aligned ring traversal and restore eligible terminal JSON projection. Automatic execution remains opt-in. See the [qualification report](docs/audits/native-runtime-phase-8-11.md).
+
 - Share immutable PostgreSQL text binds and result column names and decode scalar columns by PostgreSQL type.
 
 - Offer opt-in redacted PostgreSQL query and execute results with nullable SQLSTATE.
