@@ -8361,6 +8361,7 @@ impl VM {
                     | "to_string"
                     | "str"
                     | "type"
+                    | "type_of"
                     | "bytes"
                     | "utf8_encode"
                     | "utf8_decode"
@@ -10727,6 +10728,30 @@ mod tests {
             caller_storage
         );
         assert_eq!(vm.chunk.instructions.as_ptr(), callee_storage);
+    }
+
+    #[test]
+    fn type_aliases_inspect_arguments_without_snapshotting_globals() {
+        for name in ["type", "type_of"] {
+            let mut vm = VM::new();
+            let unrelated = Arc::new(vec![0_u8; 1024]);
+            vm.globals.lock().unwrap().define("payload".into(), Value::Bytes(unrelated.clone()));
+            let owners = Arc::strong_count(&unrelated);
+            for (value, expected) in [
+                (Value::Int(i64::MAX), "int"),
+                (Value::Null, "null"),
+                (Value::array(vec![Value::Bool(true)]), "array"),
+            ] {
+                let result = vm
+                    .call_native_function_vm(Value::NativeFunction(name.into()), vec![value])
+                    .unwrap();
+                assert!(matches!(result, Value::Str(s) if s.as_str() == expected));
+                assert_eq!(Arc::strong_count(&unrelated), owners, "{name}");
+            }
+            let err = vm.call_native_function_vm(Value::NativeFunction(name.into()), vec![]);
+            assert_eq!(err.unwrap_err(), "type() requires one argument");
+            assert_eq!(Arc::strong_count(&unrelated), owners, "{name} error path");
+        }
     }
 
     #[test]
