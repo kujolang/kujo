@@ -146,6 +146,14 @@ export func next_color(previous,key,source) {
 }
 export func next_color_resume(previous,key) { return [previous,1,0,0] }
 
+// @abi next_ink -1 bytespan span tail
+export func next_ink(previous,ink,label) {
+    if label != "ink" { return [previous,-3,0] }
+    if ink == null { return [previous,-2,0] }
+    if len(ink) == 0 { return [previous,0,0] }
+    return [previous,ink[len(ink)-1],len(ink)]
+}
+
 // @abi on_progress -1 handle progress
 export func on_progress(previous,key,callback) { return [callback,0] }
 

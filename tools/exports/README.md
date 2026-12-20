@@ -16,7 +16,7 @@ accumulate with one int argument and fallback -1. Types include i32, handle
 (pointer to handle), and tail (pointer to a pointer into the first span).
 The caller must supply valid readable input and writable, nonaliasing output
 pointers for the call. Null input text maps to null. Positive lengths must
-describe readable memory. Invalid UTF-8 selects the fallback. Output slots
+describe readable memory. Invalid UTF-8 in a text input selects the fallback. Output slots
 may be null. The Kujo function takes prior state (initially null), followed
 by inputs, and returns [next state, int result, ...integer outputs] with
 tail offsets in bytes. A bad result shape or conversion selects the fallback.
@@ -175,7 +175,17 @@ previous handle returned. Integer registrations still require status zero.
 Release all registrations via forget. See set_printer and set_filter in
 counter.kujo for replacement, null and signed-status examples.
 
-A tail output uses the first preceding span argument. The result type
+A `bytespan` expands to the same `const char *, int` pair as `span`.
+It copies raw bytes into a Kujo bytes value without decoding UTF-8.
+A negative count reads up to the first NUL. A nonnegative count stops
+at the bound or the first NUL, whichever comes first. Zero returns an
+empty buffer without reading the pointer. A null pointer always gives
+Kujo null. For binary data containing zeros, use `bytes:N` instead.
+
+A tail output uses the first preceding `span` or `bytespan` argument.
+Return a byte offset within the original input or at its end. The
+`next_ink` test passes invalid UTF-8 followed by a separate text span
+and verifies the tail still points inside the first input. The result type
 and dispatch modifiers consume no native arguments. The next_color test
 checks a span, an opaque output and the exact position of the tail pointer.
 

@@ -496,9 +496,15 @@ macro_rules! export_state {
                     inputs.push(format!("unsafe {{ text({arg}, -1)? }}"));
                     "*const i8"
                 }
-                "span" => {
+                "span" | "bytespan" => {
                     span_index.get_or_insert(i);
-                    inputs.push(format!("unsafe {{ text({arg}, n{i})? }}"));
+                    if ty == "bytespan" {
+                        inputs.push(format!(
+                            "unsafe {{ zbytes({arg}.cast(), (n{i} >= 0).then_some(n{i}))? }}"
+                        ));
+                    } else {
+                        inputs.push(format!("unsafe {{ text({arg}, n{i})? }}"));
+                    }
                     "*const i8"
                 }
                 token if token.starts_with("fill:") => {
@@ -608,7 +614,7 @@ macro_rules! export_state {
             if ty == "vectors" {
                 params.push(format!("ctx{i}:*mut std::ffi::c_void"));
             }
-            if ty == "span" {
+            if matches!(ty, "span" | "bytespan") {
                 params.push(format!("n{i}:i32"));
             }
         }

@@ -154,6 +154,7 @@ static int filter(void *p,int n,const char *a,const char *b,const char *c,const 
     assert(p==(void*)42 && n==42 && !strcmp(a,"cyan") && !b && !*c && !strcmp(d,"α"));return -7;
 }
 extern int next_color(void*,const char*,int,void**,const char**);
+extern int next_ink(const char*,int,const char*,int,const char**);
 extern int set_matcher(void*,int(*)(void*,int,const void*,int,const void*));
 extern int match_swatches(void*);
 static int match(void *owner,int n,const void *a,int m,const void *b) {
@@ -560,6 +561,14 @@ int main(void) {
     void *owner=(void*)42;
     void *key_out=NULL; const char *tail=NULL; const char *line="red,blue";
     assert(next_color(owner,line,8,&key_out,&tail)==0 && key_out==owner && tail==line+4);
+    const char raw_ink[]={(char)0xff,(char)0x80,0,'X'};
+    assert(next_ink(raw_ink,1,"ink",3,&tail)==255 && tail==raw_ink+1);
+    assert(next_ink(raw_ink,4,"ink",-1,&tail)==128 && tail==raw_ink+2);
+    assert(next_ink(raw_ink,-2,"ink",3,&tail)==128 && tail==raw_ink+2);
+    assert(next_ink(raw_ink,0,"ink",3,&tail)==0 && tail==raw_ink);
+    assert(next_ink(NULL,4,"ink",3,&tail)==-2 && tail==NULL);
+    assert(next_ink(raw_ink,1,"ink",3,NULL)==255);
+    assert(next_ink(raw_ink,1,raw_ink,1,&tail)==-1 && tail==NULL);
     assert(!set_printer(owner,notice,(void*)55) && print_color(owner)==1);
     assert(set_printer(owner,notice,(void*)56)==(void*)55);
     assert(set_printer(owner,NULL,NULL)==(void*)56 && !print_color(owner));
