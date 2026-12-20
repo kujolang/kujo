@@ -183,6 +183,8 @@ apple-native-keyring-store = { version = "1.0.1", features = ["keychain"], optio
 dbus-secret-service-keyring-store = { version = "1.0.1", features = ["crypto-rust", "vendored"], optional = true }
 
 [patch.crates-io]
+# Release VM-owned VirtualAlloc reservations on Windows at explicit teardown.
+cranelift-jit = { path = "vendor/cranelift-jit-0.113.1" }
 # Avoid building eager DFAs for extension-gated ignore expressions.
 globset = { path = "vendor/globset-0.4.22" }
 ignore = { path = "vendor/ignore-0.4.35" }

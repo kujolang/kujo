@@ -3,3 +3,6 @@ tests/*.out whitespace=-blank-at-eol,-blank-at-eof
 
 # Preserve byte-for-byte performance receipts across Windows checkouts.
 docs/audits/native-runtime-phase-8-11/production/** -text whitespace=cr-at-eol
+
+# Preserve the exact upstream Cranelift license.
+vendor/cranelift-jit-0.113.1/LICENSE whitespace=-blank-at-eof
