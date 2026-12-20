@@ -160,7 +160,17 @@ impl Module<'_> {
             }
             let result = callee.result.unwrap_or(Unit);
             self.functions.get_mut(name).unwrap().1 = Some(result);
-            let inline = if self.level >= 6 { "inlinehint" } else { "" };
+            // Only force bounded leaf inlining. Expanding a chain of repeated
+            // calls can otherwise grow the module exponentially.
+            let inline = if self.level >= 6
+                && callee.seq <= 256
+                && !callee.code.contains("call i64 @kf")
+                && self.defs.len() <= 32
+            {
+                "alwaysinline"
+            } else {
+                ""
+            };
             self.ir += &format!(
                 "define internal i64 @{symbol}({}) {inline} {{\n{}{} }}\n",
                 sig.join(", "),
