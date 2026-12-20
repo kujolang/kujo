@@ -106,3 +106,21 @@ keyed counts, 0.980 to 1.004 for UTF-8 scans and 0.995 to 0.997 for JSON.
 SSG build medians over 11 processes were 228.155 and 227.750 ms. Treat
 these differences as inconclusive. The repeated log gains coexist with
 slower cold traversal. Strict replay is a correctness check only.
+
+## Intel fixed array follow-up
+
+Two more 36-block comparisons on shared Intel hardware used release builds
+of 1a454bd7, 787211ca and a7d2dcaa. All three consumed the same arguments
+and returned 2610400548. The order rotated and reversed. Run the Phase XII
+recovery and comparison drivers with the selector `fixed8`.
+
+| Block | Main µs | XI µs | XII µs | XII / main interval | XII / XI interval |
+|---|---:|---:|---:|---|---|
+| [1](engineering/intel-fixed-1.json) | 219.626 | 235.022 | 234.909 | 1.046–1.086 | 0.975–1.005 |
+| [2](engineering/intel-fixed-2.json) | 212.075 | 225.447 | 227.387 | 0.967–1.079 | 0.997–1.029 |
+
+Both intervals against XI include parity. The main gap warrants further
+review and predates XII in these controls. Other local compilation activity
+and throttling preclude certification. The cyclic worker source is unchanged
+from XI. Its wide-path branch is skipped for eight slots, though code layout
+can still vary. No causal attribution to that branch is established.

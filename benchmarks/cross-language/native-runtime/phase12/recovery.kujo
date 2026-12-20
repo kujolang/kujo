@@ -14,12 +14,16 @@ mut params := [input,"12"]
 mut expected := []
 mut keys_out := frozen.kernels
 mut count := 12
-let primary := kind=="tree" || kind=="dynamic"
+let primary := kind=="tree" || kind=="dynamic" || kind=="fixed8"
 if primary {
     probe=suite+"phase5/probe.kujo"
     count=16
     keys_out=[kind]
-    if kind=="tree" {
+    if kind=="fixed8" {
+        expected=[2610400548]
+        input="none"
+        params=["eight","80000","17","16",input]
+    } else if kind=="tree" {
         expected=[1294336]
         input="none"
         params=["tree","15","17","16",input]

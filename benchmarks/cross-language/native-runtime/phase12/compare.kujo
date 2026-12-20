@@ -35,9 +35,10 @@ let frozen := parse_json(read_file("docs/audits/native-runtime-phase-8-11/produc
 mut hashes := slice(opts,2,6)
 mut kernels := [shape]
 mut n := 16
-if shape=="tree" || shape=="dynamic" {
+if shape=="tree" || shape=="dynamic" || shape=="fixed8" {
     hashes=push(hashes,probe_digest(suite+"phase5/probe.kujo",opts[7],data.hashes[4]))
-    if shape=="tree" { assert_equal(data.checksums,[1294336]) }
+    if shape=="fixed8" { assert_equal(data.checksums,[2610400548]) }
+    else if shape=="tree" { assert_equal(data.checksums,[1294336]) }
     else {
         assert_equal(data.checksums,[139191394])
         hashes=push(hashes,opts[6])
