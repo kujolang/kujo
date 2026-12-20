@@ -51,6 +51,8 @@ func qualify(root,revision) {
     let pkg := parse_json(read_file(root+"/package.json"))
     assert_equal(pkg.sha256,meta.sha256.candidate)
     assert_equal(pkg.verified,true)
+    let targets := {"linux-x86_64":"linux-x64","linux-aarch64":"linux-arm64","macos-x86_64":"darwin-x64","macos-aarch64":"darwin-arm64","windows-x86_64":"win32-x64"}
+    assert_equal(pkg.target,"@kujolang/kujo-"+targets[m.config.os+"-"+m.config.arch])
     let front := parse_json(read_file(root+"/frontend.json"))
     assert_equal(front.sha256,[meta.sha256.base,meta.sha256.candidate,meta.sha256["probe.kujo"]])
     assert_equal(len(front.samples),62)
@@ -76,7 +78,7 @@ func qualify(root,revision) {
     }
     let g := doc.probes.generated
     let w := doc.probes.weighted
-    assert(g.compiler>0 && g.workers==0,"missing backend")
+    assert_equal([g.compiler,g.workers,g.emissions],[1,0,1])
     assert_equal([w.compiler,w.workers,w.emissions],[0,1,0])
     mut signals := {}
     for key in ["arithmetic","calls","short","fib","lucas","tree","fixed8","strided7","dynamic","invoice"] {

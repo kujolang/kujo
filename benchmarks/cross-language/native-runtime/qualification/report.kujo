@@ -1,0 +1,88 @@
+# Supplemental probes only. Use after primary reconstruction and check.kujo.
+let root := args()[0]
+func show(x) { return str(round(x*1000.0)/1000.0) }
+func line(xs) { print("| "+join(xs," | ")+" |") }
+func middle(xs) {
+    let a := sort(xs)
+    let n := len(a)
+    return (to_float(a[(n-1)/2])+a[n/2])/2.0
+}
+func ratio(a,b) { return show(to_float(a)/b) }
+func ms(v) { return show(v/1000000.0) }
+let hosts := ["linux-x86_64","linux-aarch64","macos-x86_64","macos-aarch64","windows-x86_64"]
+print("# Additional production controls\n")
+print("The baseline is merged main. First byte and exit are timestamps from the same launch. Frontend measurements are instrumented and exclude process creation. The p95 ratio is candidate divided by control.\n")
+line(["Host","First byte ms","First byte p95 ratio","Parse µs","Bytecode µs","Setup µs"])
+print("|---|---:|---:|---:|---:|---:|")
+for h in hosts {
+    let v := parse_json(read_file(root+"/"+h+"/summary.json"))
+    mut cells := [h,ms(v.first.base_ns)+" → "+ms(v.first.candidate_ns),show(v.first.p95_ratio)]
+    for k in ["parse","compile","setup"] {
+        cells=push(cells,show(v[k].base_ns/1000.0)+" → "+show(v[k].candidate_ns/1000.0))
+    }
+    line(cells)
+}
+print("\n## Whole process controls\n")
+print("Twelve processes per column. Wall times include the measurement wrapper, program setup, calculation and output. The memory comparison uses explicit VM and automatic execution in the candidate executable. Speedup divides control by candidate time.\n")
+line(["Host","Path","Wall ms","Speedup","Base auto bytes","Trial VM bytes","Trial auto bytes","Excess %","Below 15%"])
+print("|---|---|---:|---:|---:|---:|---:|---:|---|")
+for h in hosts {
+    let v := parse_json(read_file(root+"/"+h+"/summary.json"))
+    for k in ["weighted","generated"] {
+        let t := v[k].wall_ns
+        let p := v[k].peak_bytes
+        line([h,k,ms(t[1])+" → "+ms(t[3]),ratio(t[1],t[3]),str(to_int(p[1])),str(to_int(p[2])),str(to_int(p[3])),show(v[k].overhead_percent),str(v[k].peak_pass)])
+    }
+}
+let steps := parse_json(read_file(root+"/applications/steps.json"))
+let sweep := parse_json(read_file(root+"/applications/sweep.json"))
+let apps := parse_json(read_file(root+"/applications/applications.json"))
+assert_equal(slice(steps.hashes,0,2),slice(apps.hashes,0,2))
+assert_equal(slice(sweep.hashes,0,2),slice(apps.hashes,0,2))
+assert_equal(len(steps.samples),180)
+assert_equal(len(sweep.samples),561)
+print("\n## Linux x64 weighted and helper-call controls\n")
+print("Warm ns per whole invocation. Twelve weighted or eleven helper processes per mode, with 15 warm readings per process. The weighted clock floor is a separate candidate measurement. C executes each source update. Clock quantization matters on small cases.\n")
+line(["Kind","Bound","Base","Trial","C","Clock floor","Gain"])
+print("|---|---:|---:|---:|---:|---:|---:|")
+for kind in ["weighted","helper"] {
+    mut sizes := [251,258,259,2049,80003]
+    mut rows := steps.samples
+    mut count := 12
+    if kind=="helper" {
+        sizes=[1,2,4,8,16,32,64,128,256,512,1024,2048,4096,8192,16384,32768,80000]
+        rows=sweep.samples
+        count=11
+    }
+    for n in sizes {
+        mut times := [[],[],[]]
+        mut floor := []
+        mut answer := 17
+        mut i := 0
+        if kind=="weighted" { i=2 }
+        while i<n {
+            if kind=="weighted" { answer=(answer*29+i*7)%32749 }
+            else { answer=(answer*13+i)%65521 }
+            i+=1
+        }
+        for row in rows {
+            mut slot := 0
+            if kind=="helper" {
+                if row.steps!=n { continue }
+                if row.mode=="candidate" { slot=1 }
+                else if row.mode=="clang" { slot=2 }
+                else { assert_equal(row.mode,"control") }
+            } else {
+                if row.n!=n { continue }
+                slot=row.slot
+                if slot==1 { floor=push(floor,middle(slice(row.floor,1,16))) }
+            }
+            assert_equal([row.checksum,row.round,len(row.ns)],[answer,len(times[slot]),16])
+            times[slot]=push(times[slot],middle(slice(row.ns,1,16)))
+        }
+        assert_equal([len(times[0]),len(times[1]),len(times[2])],[count,count,count])
+        mut noise := "—"
+        if kind=="weighted" { noise=show(middle(floor)) }
+        line([kind,str(n),show(middle(times[0])),show(middle(times[1])),show(middle(times[2])),noise,ratio(middle(times[0]),middle(times[1]))])
+    }
+}

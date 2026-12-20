@@ -38,7 +38,9 @@ for shape in ["compact","wide","sparse"] {
     }
     assert_equal(len(selected),128)
     print("Automatic wall ms "+pair(wall,1000000.0)+". Automatic peak MiB "+pair(peaks,1048576.0)+". Candidate VM peak "+f(median(peaks[3])/1048576.0)+" MiB. Automatic overhead "+f((median(peaks[1])/median(peaks[3])-1.0)*100.0)+"%.\n")
-    line(["Kernel","Initial gain","VI → VII automatic µs","Recheck gain","Paired range","VI → VII VM µs"])
+    mut label := "VI → VII"
+    if len(args())==2 { label="Main → Trial" }
+    line(["Kernel","Initial gain",label+" automatic µs","Recheck gain","Paired range",label+" VM µs"])
     print("|---|---:|---:|---:|---:|---:|")
     for name in ref.kernels {
         mut times := [[],[],[],[]]
@@ -86,6 +88,7 @@ for r in range(0,11) {
     }
 }
 print("10,000-file static-site build, 11 launches per executable, pipeline ms "+pair(builds,1.0)+". Reported async read stage ms "+pair(reads,1.0)+". Overlapping stages are not additive.\n")
+if len(args())==2 { assert_equal(args()[1],"merged") exit(0) }
 for host in ["linux-x86_64","macos-x86_64"] {
     let dir := "controls/"+host+"/"
     let sweep := load(dir+"sweep")

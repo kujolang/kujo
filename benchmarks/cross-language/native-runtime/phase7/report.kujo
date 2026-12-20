@@ -98,6 +98,6 @@ for host in hosts {
     for key in ["short","calls","arithmetic"] {
         let c := row.composed_ns[key]
         let k := row.costs[key].candidate_ns
-        line([host,key,cell(k/1000.0),cell(c/1000.0),cell(k/c)])
+        line([host,key,cell(k/1000.0),str(round(c*1000.0)/1000000.0),cell(k/c)])
     }
 }

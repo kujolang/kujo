@@ -72,3 +72,11 @@ identity, lost coverage or primary overhead at or above 15% blocks rollout.
 Review timing warnings by reproducing on a quiet machine with unchanged
 inputs, mirrored order and identical-binary controls. Never enable an
 execution tier from a timing workflow.
+
+For the archived VIII–XI audit run
+`bash benchmarks/cross-language/native-runtime/qualification/rebuild.sh "$driver"`
+from the repository root with jq installed. This verifies the manifest,
+reconstructs the summaries in a scratch directory and renders the reports
+using the reviewed job record in validation.json. Review the resulting diff.
+The job record and transfer digests are trust inputs. This offline check
+does not re-run hosted tests or authenticate a replacement manifest.
