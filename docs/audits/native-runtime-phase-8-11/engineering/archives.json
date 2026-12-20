@@ -1,0 +1,51 @@
+[
+  {
+    "id": 17373408602,
+    "name": "phase7-ubuntu-latest",
+    "digest": "sha256:545c56207d8ffbdd51a90b9e8048eac3108038b4966ee9e138de4439e7bee84d",
+    "revision": "35a6bafa2cd785dd6e2eda940dcde5ede36a5582",
+    "run": 50640424178
+  },
+  {
+    "id": 17373847815,
+    "name": "qualification-macos-15-intel",
+    "digest": "sha256:3beca96574d8352ae9d78f56c1954cd3a67beaa7ddc45575f2a0511fcc6181a9",
+    "revision": "6927d82ce3352bda6a8521f6489963a7ace4c86c",
+    "run": 50640950907
+  },
+  {
+    "id": 17373812048,
+    "name": "qualification-ubuntu-24.04-arm",
+    "digest": "sha256:083c38114a40dbaec47629736c4a6200d779fb8cc3b79452fa1665e87a44056e",
+    "revision": "6927d82ce3352bda6a8521f6489963a7ace4c86c",
+    "run": 50640950907
+  },
+  {
+    "id": 17373691050,
+    "name": "qualification-windows-latest",
+    "digest": "sha256:f3bbf2be33039eced75eb4c83d26b8012e7bb36d721a5f4390b223726c2608ac",
+    "revision": "6927d82ce3352bda6a8521f6489963a7ace4c86c",
+    "run": 50640950907
+  },
+  {
+    "id": 17373399154,
+    "name": "qualification-ubuntu-latest",
+    "digest": "sha256:9ce92701ebff8c9c1753296679b52dec3ce41937b1455a2ff2cad1663bfceb74",
+    "revision": "6927d82ce3352bda6a8521f6489963a7ace4c86c",
+    "run": 50640950907
+  },
+  {
+    "id": 17373381486,
+    "name": "qualification-macos-15",
+    "digest": "sha256:de3151c55d495135c3efd419bc1dc0ab3370bd2d2d69170dd2504e75e88fc34d",
+    "revision": "6927d82ce3352bda6a8521f6489963a7ace4c86c",
+    "run": 50640950907
+  },
+  {
+    "id": 17373423712,
+    "name": "applications-linux-x64",
+    "digest": "sha256:d39301f8b50f57f2fb5d02f4192ea16199624d476b0bdbf702f80fe847b7f231",
+    "revision": "e71d8fc7649a48847c093021a7a2f36c2279f9c9",
+    "run": 50641359123
+  }
+]
