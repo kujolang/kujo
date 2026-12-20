@@ -21,6 +21,11 @@ func compare_case(rows,key,n) {
     let clear := original["ratio"]<=1.0 && original["upper"]<=1.03 && original["p95_ratio"]<1.05 && recent["ratio"]<1.0 && recent["upper"]<1.0
     return {"original":original,"previous":recent,"prior_regression":paired(base,previous,36),"within_limits":clear}
 }
+func probe_digest(path,host,actual) {
+    let canonical := replace(read_file(path),"\r\n","\n")
+    if host=="windows-x86_64" && actual!=sha256(canonical) { return sha256(replace(canonical,"\n","\r\n")) }
+    return sha256(canonical)
+}
 let opts := args()
 let data := parse_json(read_file(opts[0]))
 let shape := opts[1]
@@ -31,7 +36,7 @@ mut hashes := slice(opts,2,6)
 mut kernels := [shape]
 mut n := 16
 if shape=="tree" || shape=="dynamic" {
-    hashes=push(hashes,sha256_file(suite+"phase5/probe.kujo"))
+    hashes=push(hashes,probe_digest(suite+"phase5/probe.kujo",opts[7],data.hashes[4]))
     if shape=="tree" { assert_equal(data.checksums,[1294336]) }
     else {
         assert_equal(data.checksums,[139191394])
@@ -39,7 +44,7 @@ if shape=="tree" || shape=="dynamic" {
     }
 } else {
     let item := frozen.results[shape]
-    hashes=push(hashes,sha256_file(suite+"held-out/probe.kujo"))
+    hashes=push(hashes,probe_digest(suite+"held-out/probe.kujo",opts[7],data.hashes[4]))
     hashes=push(hashes,item.sha256)
     assert_equal(data.checksums,item.checksums)
     kernels=frozen.kernels

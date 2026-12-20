@@ -37,7 +37,7 @@ previous=$(jq -er '.sha256[0]|select(test("^[a-f0-9]{64}$"))' "$dir/previous-lau
 run "$p/phase12/launch.kujo" "$dir/paired.json" "$base" "$candidate" "$host" >"$out/main.json"
 run "$p/phase12/launch.kujo" "$dir/previous-launch.json" "$previous" "$candidate" "$host" >"$out/previous.json"
 for shape in tree dynamic compact wide sparse;do
-  run "$p/phase12/compare.kujo" "$dir/recovery-$shape.json" "$shape" "$base" "$previous" "$candidate" "$timer" "$dynamic" >"$out/$shape.json"
+  run "$p/phase12/compare.kujo" "$dir/recovery-$shape.json" "$shape" "$base" "$previous" "$candidate" "$timer" "$dynamic" "$host" >"$out/$shape.json"
 done
 jq -e --arg prev "$previous" --arg trial "$candidate" --slurpfile ref "$dir/recovery-compact.json" \
   '.hashes == [$prev,$trial,$ref[0].hashes[4]] and (.runs|length)==384' "$dir/app-peaks.json" >/dev/null

@@ -1,0 +1,30 @@
+from paired import memory_gate, paired
+func compare_probe(record) {
+    assert_equal(record.schema,2)
+    let generated := record.probes.generated
+    let weighted := record.probes.weighted
+    assert_equal([generated.checksum,generated.compiler,generated.emissions,generated.finalized,generated.returns,generated.declined,generated.workers],[42,1,1,1,1,0,0])
+    assert_equal([weighted.checksum,weighted.compiler,weighted.workers],[21819,0,1])
+    mut comparisons := {}
+    for key in ["generated","weighted"] {
+        mut vm := []
+        mut auto := []
+        mut baseline := []
+        mut trial := []
+        for row in record.probes[key].samples {
+            assert_equal(len(row),4)
+            vm=push(vm,row[2][1])
+            auto=push(auto,row[3][1])
+            baseline=push(baseline,row[1][0])
+            trial=push(trial,row[3][0])
+        }
+        comparisons[key]={"peak":memory_gate(vm,auto,12),"wall":paired(baseline,trial,12)}
+    }
+    return comparisons
+}
+let root := args()[0]
+mut reports := {}
+for side in ["forward","reverse"] {
+    reports[side]=compare_probe(parse_json(read_file(root+"/"+side+".json")))
+}
+print(to_json(reports))
