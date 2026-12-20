@@ -774,7 +774,11 @@ words from the start of the record. The caller guarantees alignment,
 readable fields and the exact function signatures. The generator reads
 only the specified fields. The VM receives the record address followed
 by the tokens in declaration order as one array. A null record produces
-all zeroes. Null fields have token zero. Successful registration copies
+all zeroes. Null fields have token zero. Within one record, repeated pointers with
+the same declared signature share a token, including on the first call.
+The generator compares pending callbacks before publishing any of them.
+The brush_identity fixture checks two matching slots and a distinct one.
+Successful registration copies
 the callbacks into the owner's existing visitor registry. Their code must
 remain loaded until the owner forgets them. The record itself may expire.
 

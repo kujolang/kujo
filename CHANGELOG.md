@@ -5,6 +5,7 @@ This file records user-visible changes to Kujo, following
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Preserve callback identity across repeated slots of the same signature in a newly registered native callback record.
 - Add `range_notice` for native callbacks carrying a context, object, tag, two strings and two signed 64-bit endpoints.
 - Support measured and paired text notifications and named status callbacks in native exports.
 - Add bounded `bytes:N:MAX` and `fill:N:MAX` native exports for exact binary buffers with signed size validation in Kujo.

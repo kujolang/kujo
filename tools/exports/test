@@ -321,7 +321,14 @@ static int make_brush(void *owner,void *user,int n,const char *const *words,void
     return 0;
 }
 static int finish_brush(void *object){assert(object==&brush_object);return 73;}
+typedef int (*brush_poll)(void *);
+extern int brush_identity(void *, const brush_poll *);
+static int inspect_brush(void *object){return object!=NULL;}
 static void check_brush(void){
+    brush_poll checks[]={finish_brush,inspect_brush,finish_brush};
+    assert(brush_identity(&workshop,NULL)==1);
+    assert(brush_identity(&workshop,checks)==0);
+    assert(brush_identity(&workshop,checks)==0);
     struct brush_ops ops={1,make_brush,NULL,NULL};
     assert(brush_install(&workshop,NULL)==1);
     assert(brush_install(&workshop,&ops)==2);

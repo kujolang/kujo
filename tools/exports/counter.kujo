@@ -520,6 +520,14 @@ export func palette_size(state,names) {
     return [state,len(names)]
 }
 
+// @abi brush_identity -1 handle callbacks:poll@0,poll@1,poll@2
+export func brush_identity(state,owner,slots) {
+    if slots[1] == 0 || slots[2] == 0 || slots[3] == 0 { return [state,1] }
+    if slots[1] != slots[3] { return [state,2] }
+    if slots[1] == slots[2] { return [state,3] }
+    return [state,0]
+}
+
 // @abi brush_install -1 handle callbacks:factory@1,poll@3
 export func brush_install(state,owner,slots) {
     if slots[0] == 0 { return [state,1] }

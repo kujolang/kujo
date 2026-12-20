@@ -240,6 +240,9 @@ macro_rules! export_state {
                 token if token.starts_with("callbacks:") => {
                     assert!(i > 0 && arguments[0] == "handle" && kind == "i32");
                     let mut packet = vec![format!("Value::Int({arg} as usize as i64)")];
+                    // Successful installation publishes all slots together.
+                    // Preserve identity within this record before publication.
+                    prelude += &format!("let mut pending{i}:Vec<(Registered,i64)>=Vec::new();");
                     for (n, slot) in token[10..].split(',').enumerate() {
                         let (signature, index) = slot.split_once('@').expect("signature@word");
                         let index = index.parse::<u16>().expect("callback word offset");
@@ -258,7 +261,15 @@ macro_rules! export_state {
                             "let {key}=if {arg}.is_null() {{None}} else {{
                                 unsafe {{ {arg}.add({index}).cast::<Option<{variant}>>().read() }}.map(Registered::{variant})
                             }};
-                            let t{key}=visitor_token(a0 as usize as i64,{key})?;"
+                            let t{key}=if let Some(cb)={key} {{
+                                if let Some(id)=pending{i}.iter().find_map(|(f,id)|f.same(cb).then_some(*id)) {{
+                                    id
+                                }} else {{
+                                    let id=visitor_token(a0 as usize as i64,Some(cb))?;
+                                    pending{i}.push((cb,id));
+                                    id
+                                }}
+                            }} else {{0}};"
                         );
                         packet.push(format!("Value::Int(t{key})"));
                         store += &format!(
