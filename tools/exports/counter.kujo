@@ -139,6 +139,13 @@ export func filter_color(previous,key) {
 }
 export func filter_color_resume(previous,key,response) { return [previous,response] }
 
+// @abi filter_ink -1 dispatch handle bytes:2:8 i32
+export func filter_ink(previous,key,data,n) {
+    if len(data) != n { return [previous,-2] }
+    return [previous,[previous,key,[key,43,"ink",null,bytes([]),data]]]
+}
+export func filter_ink_resume(previous,key,response) { return [previous,response] }
+
 // @abi next_color -1 dispatch handle span out tail
 export func next_color(previous,key,source) {
     if source == "red,blue" { return [previous,0,key,4] }

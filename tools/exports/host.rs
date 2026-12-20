@@ -1198,6 +1198,7 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
                 .map(|v| match v {
                     Value::Null => Some(None),
                     Value::Str(s) => Some(Some(std::ffi::CString::new(s.as_bytes()).ok()?)),
+                    Value::Bytes(b) => Some(Some(std::ffi::CString::new(b.as_slice()).ok()?)),
                     _ => None,
                 })
                 .collect::<Option<Vec<_>>>()?;

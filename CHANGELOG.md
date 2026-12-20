@@ -5,6 +5,7 @@ This file records user-visible changes to Kujo, following
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Accept NUL-free byte buffers in native `filter4` callback fields and preserve their exact bytes.
 - Add `bytespan` to native exports for raw NUL-terminated or length-bounded byte inputs with optional tail pointers.
 - Preserve callback identity across repeated slots of the same signature in a newly registered native callback record.
 - Add `range_notice` for native callbacks carrying a context, object, tag, two strings and two signed 64-bit endpoints.

@@ -166,9 +166,12 @@ A nullable `notice` callback has signature `void(void*, const char*)`.
 Yield [state, [token, continuationHandle, [userHandle, text]]] to send a
 notification. A nullable `filter4` callback returns int and takes a void
 pointer, an int and four const char pointers. Yield with payload
-[userHandle, tag, a, b, c, d]. Fields a through d may be null. UTF-8
-strings must be NUL-free and live only inside the callback. The filter
-status follows the continuation handle in the resume function or becomes
+[userHandle, tag, a, b, c, d]. Each field may be null, a string or
+a byte buffer. Bytes are copied without UTF-8 conversion. A zero anywhere
+in a string or byte buffer selects the export fallback before calling the
+filter. A null field supplies a null pointer. An empty field supplies a
+pointer to a terminator. The pointers live only during the callback.
+The filter status follows the continuation handle in the resume function or becomes
 the status input when using vectors. Tokens distinguish callback signatures.
 Registration returning a handle installs the callback regardless of the
 previous handle returned. Integer registrations still require status zero.
