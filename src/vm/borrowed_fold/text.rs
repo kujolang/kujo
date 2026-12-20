@@ -16,6 +16,30 @@ enum Op {
 
 pub(super) struct Plan(Vec<Op>);
 
+impl Op {
+    #[inline]
+    fn project(&self, parts: &[&str]) -> Option<i64> {
+        match self {
+            Op::Literal(n) => Some(*n),
+            Op::Chars(k) => Some(parts.get(*k)?.chars().count() as i64),
+            Op::Bytes(k) => Some(parts.get(*k)?.len() as i64),
+            Op::Int(k) => decimal(parts.get(*k)?),
+            _ => None,
+        }
+    }
+
+    #[inline]
+    fn apply(&self, a: i64, b: i64) -> Option<i64> {
+        match self {
+            Op::Add => a.checked_add(b),
+            Op::Sub => a.checked_sub(b),
+            Op::Mul => a.checked_mul(b),
+            Op::Rem => a.checked_rem(b),
+            _ => None,
+        }
+    }
+}
+
 impl Plan {
     // Scope::expression has already checked stack arity and maximum depth.
     // Each fused projection replaces a push followed by a unary operation.
@@ -65,7 +89,27 @@ impl Plan {
                 acc.checked_sub(term)
             };
         }
+        // Keep a three-input left fold in scalar temporaries. Match the
+        // original postfix order, including conversion and overflow points.
+        // Other groupings, predicates and accumulator reads stay generic.
+        if let [Op::Acc, a, b, ab @ (Op::Add | Op::Sub | Op::Mul | Op::Rem), c, abc, combine] =
+            &self.0[..]
+        {
+            if !matches!(a, Op::Acc)
+                && !matches!(b, Op::Acc)
+                && matches!(c, Op::Int(_) | Op::Bytes(_) | Op::Chars(_) | Op::Literal(_))
+            {
+                let pair = ab.apply(a.project(parts)?, b.project(parts)?)?;
+                let term = abc.apply(pair, c.project(parts)?)?;
+                return combine.apply(acc, term);
+            }
+        }
+        self.run_stack(parts, acc)
+    }
+
+    fn run_stack(&self, parts: &[&str], acc: i64) -> Option<i64> {
         let mut stack = [0i64; 16];
+
         let mut top = 0;
         for op in &self.0 {
             let n = match *op {
@@ -77,13 +121,7 @@ impl Plan {
                 _ => {
                     top -= 2;
                     let (a, b) = (stack[top], stack[top + 1]);
-                    match op {
-                        Op::Add => a.checked_add(b),
-                        Op::Sub => a.checked_sub(b),
-                        Op::Mul => a.checked_mul(b),
-                        Op::Rem => a.checked_rem(b),
-                        _ => return None,
-                    }?
+                    op.apply(a, b)?
                 }
             };
             stack[top] = n;
@@ -156,6 +194,37 @@ mod tests {
         let p = Plan(vec![Op::Acc, Op::Int(0), Op::Int(1), Op::Mul, Op::Add]);
         assert_eq!(p.run(&["9223372036854775807", "2"], -2), None);
         assert_eq!(p.run(&["1", "2"], i64::MAX), None);
+    }
+
+    #[test]
+    fn scalar_projections_preserve_stack_order_and_refusals() {
+        for parts in [
+            &[" 5 ", "日é", "-3"][..],
+            &["9223372036854775807", "xy", "2"],
+            &["x", "abc", "1"],
+            &["2", "", "0"],
+            &["8", "abc"],
+        ] {
+            for op in [Op::Add, Op::Sub, Op::Mul, Op::Rem] {
+                let p =
+                    Plan(vec![Op::Acc, Op::Int(0), Op::Bytes(1), op, Op::Int(2), Op::Sub, Op::Add]);
+                assert_eq!(p.run(parts, 13), p.run_stack(parts, 13));
+            }
+        }
+        let p = Plan(vec![
+            Op::Acc,
+            Op::Chars(0),
+            Op::Literal(3),
+            Op::Mul,
+            Op::Int(1),
+            Op::Rem,
+            Op::Sub,
+        ]);
+        assert_eq!(p.run(&["日é", "4"], 10), Some(8));
+        assert_eq!(p.run(&["日é", "0"], 10), None);
+        let nested =
+            Plan(vec![Op::Acc, Op::Int(0), Op::Acc, Op::Add, Op::Int(1), Op::Mul, Op::Sub]);
+        assert_eq!(nested.run(&["2", "3"], 5), Some(-16));
     }
 
     #[test]
