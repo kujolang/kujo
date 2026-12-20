@@ -640,3 +640,17 @@ export func palette_keys(state,handles) {
     if handles[0] != 42 { return [] }
     return [925,925]
 }
+
+// @abi palette_watch -1 i32
+export func palette_watch(state,mode) {
+    if mode == 0 { return [[],0] }
+    if mode == 1 { return [[[[]]],0] }
+    if mode == 2 { return [[[[1]]],0] }
+    return [null,0]
+}
+// @guard_live palette_watch_keys 0 0
+// @guard palette_watched palette_watch_keys 0
+export func palette_watch_keys(state,items) { return [984] }
+// @abi palette_watched -1 synchronize handle
+export func palette_watched(state,token) { return [state,["held",token,false]] }
+export func palette_watched_resume(state,held) { return [state,held] }

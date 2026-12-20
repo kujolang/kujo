@@ -900,3 +900,10 @@ released on every return and unwind. Callers still own foreign pointer
 lifetimes and must avoid cycles between callbacks acquiring different locks.
 The palette test checks ownership inside a callback, recursive entry,
 retirement, and rejection of thread-local guarded declarations.
+
+For an opt-in selector, `// @guard_live palette_watch_keys 0 0` declares
+the array path containing active registrations. Missing array indices or
+an empty array at that path mean no guards apply. Other values fall back
+to the ordinary selector. Maintain this index atomically with registration
+and removal. Never use this shortcut for resources outside that index.
+The palette fixture exercises absent, empty and active registrations.

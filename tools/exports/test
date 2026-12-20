@@ -42,7 +42,7 @@ done
 sed '/^\/\/ @shared$/d' "$d/program.kujo" >"$d/local.kujo"
 if "$d/generate" "$d/local.kujo" >/dev/null 2>"$d/local.err"; then exit 1; fi
 grep -Fq "guard requires a shared export" "$d/local.err"
-sed -i.bak "/^\/\/ @guard /d" "$d/local.kujo"
+sed -i.bak "/^\/\/ @guard/d" "$d/local.kujo"
 if "$d/generate" "$d/local.kujo" >/dev/null 2>"$d/local.err"; then exit 1; fi
 grep -Fq 'synchronize requires a shared direct export' "$d/local.err"
 sed "s/fn:paint_channel/fn:missing_channel/" "$d/program.kujo" >"$d/invalid.kujo"
@@ -675,6 +675,12 @@ int main(void) {
     assert(!stop_labels(owner,NULL,NULL) && percentage(owner)==-1);
     assert(!release_brush(owner));
 
+    extern int palette_watch(int),palette_watched(void*);
+    void *watched=palette_lock(984,1);
+    assert(watched && !palette_watch(0) && palette_watched(watched)==0);
+    assert(!palette_watch(1) && palette_watched(watched)==0);
+    assert(!palette_watch(2) && palette_watched(watched)==1);
+    assert(!palette_watch(3));
     assert(accumulate(17)==17);
     const char *colors[]={"cyan","","橙",NULL};
     const char *invalid[]={"valid","\xff",NULL};

@@ -73,6 +73,14 @@ macro_rules! export_state {
         }
         assert!(!slots.is_empty() && guards.insert(export, (selector, slots, retire)).is_none());
     }
+    let mut gate_paths = std::collections::BTreeMap::new();
+    for spec in source.lines().filter_map(|s| s.strip_prefix("// @guard_live ")) {
+        let mut parts = spec.split_whitespace();
+        let selector = parts.next().expect("live guard selector");
+        let path: Vec<usize> = parts.map(|s| s.parse().expect("guard state index")).collect();
+        assert!(!path.is_empty() && guards.values().any(|g| g.0 == selector));
+        assert!(gate_paths.insert(selector, path).is_none());
+    }
     if !guards.is_empty() {
         print!("{}", include_str!("synchronize.rs"));
         print!("{}", include_str!("guards.rs"));
@@ -175,7 +183,8 @@ macro_rules! export_state {
                 assert!(matches!(arguments[index], "handle" | "dispose" | "forget" | "invalidate" | "unlease"));
                 handles.push(format!("a{index} as usize as i64"));
             }
-            acquire = format!("let _guards = std::panic::catch_unwind(|| CallGuards::acquire({selector:?}, &[{}])).ok().flatten();",handles.join(","));
+            let live = gate_paths.get(selector).map(Vec::as_slice).unwrap_or_default();
+            acquire = format!("let _guards = std::panic::catch_unwind(|| CallGuards::acquire({selector:?}, &{live:?}, &[{}])).ok().flatten();",handles.join(","));
             prelude.insert_str(0, "let _held = _guards.as_ref()?;");
             if retire {
                 assert_eq!(kind, "i32");
