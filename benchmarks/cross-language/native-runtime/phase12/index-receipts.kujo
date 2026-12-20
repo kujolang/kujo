@@ -1,0 +1,21 @@
+# Write a fresh manifest after explicit review. Never overwrite a baseline.
+let opts := args()
+let root := opts[0]
+let rev := opts[1]
+let input := parse_json(read_file(opts[2]))
+mut platforms := {}
+for host in ["linux-x86_64","linux-aarch64","macos-x86_64","macos-aarch64","windows-x86_64"] {
+    platforms[host]=[]
+}
+for item in input {
+    assert_equal(item.revision,rev)
+    let host := item.platform
+    let path := root+"/"+host+"/"+str(item.id)+".json"
+    assert(!file_exists(path),"duplicate or existing receipt")
+    write_file(path,to_json(item),true)
+    let metadata := {"id":item.id,"revision":rev,"platform":host,"status":item.status,"sha256":sha256_file(path)}
+    platforms[host]=push(platforms[host],metadata)
+}
+let destination := root+"/receipts.json"
+assert(!file_exists(destination),"existing index")
+write_file(destination,to_json({"revision":rev,"platforms":platforms}),true)

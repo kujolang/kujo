@@ -109,3 +109,15 @@ current cells. Exit 1 means hold. Invalid evidence is a runtime error.
 Only the four non-Windows instances of the Windows gate are inapplicable.
 Run `bash benchmarks/cross-language/native-runtime/phase12/test-approval.sh "$driver"`
 with jq and shasum for missing, stale, contradictory and altered inputs.
+
+For CI contract evidence, save the GitHub jobs response for each run as
+`RUN.jobs` and job logs as `JOB.log` in a private scratch directory.
+Run `bash collect-contracts.sh DIR REVISION PARITY_RUN CONTRACT_RUN`
+use the script path from the repository root
+(the script reads the historical rollout relative to the root). Review
+each returned JSON line, then combine approved records with the reviewed
+measurement receipts using `jq -s .`. Run the independent VM on
+`index-receipts.kujo ROOT REVISION ARRAY_FILE` with fresh host directories
+under ROOT. Failed jobs, absent named tests and missing logs cannot
+produce passing receipts. Keep failed observations separately and review
+them before indexing. Collection and approval remain separate.
