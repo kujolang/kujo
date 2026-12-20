@@ -283,6 +283,7 @@
 /artifacts/live-conformance.json
 
 # Local test outputs commonly emitted by Kujo tool repos
+/.venv/
 /tests/tmp/
 /tests/*.out
 /.cache/
