@@ -14,3 +14,6 @@ mkdir "$4"
 "$L/clang" -std=c11 -Wall -Werror -O2 -DLEVEL="$2" -emit-llvm -c "$root/src/bin/kujo-llvm/runtime.c" -o "$4/runtime.bc"
 "$L/llvm-link" "$4/runtime.bc" "$4/source.ll" -o "$4/module.bc"
 "$L/opt" -passes='default<O2>,verify' "$4/module.bc" -o "$4/program.bc"
+if [ "$2" = 8 ]; then
+  "$L/clang" -O2 "$4/program.bc" -o "$4/program"
+fi
