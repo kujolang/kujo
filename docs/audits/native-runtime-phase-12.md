@@ -197,3 +197,43 @@ candidate 20.772 ms versus XI 20.712 ms, interval 0.962–1.045.
 The forward identical XI controls differed by 4.45% at the median.
 The system reported CPU speed limits of 51% then 48%. These are
 shared-machine observations. Dedicated Intel acceptance remains blocked.
+
+## Dynamic log recovery and its cost
+
+[Linux application run 50661087309](https://github.com/kujolang/kujo/actions/runs/50661087309)
+compared main 1a454bd7 and a7d2dcaa with matched release trial flags.
+Verified archive SHA-256
+`6ace59047520092f1bd8223ed58bd418f82b916df15e4551922f0ecd62a6bbc7`.
+The [32-round series](native-runtime-phase-12/production/applications/applications.json)
+rotates four modes, verifies output and uses the median of calls 2–12 per
+process. Times below are µs. Repeat speedup uses main divided by candidate.
+
+| Shape | Main | Candidate | Speedup | Candidate/main interval | Explicit VM speedup |
+|---|---:|---:|---:|---:|---:|
+| Compact | 39.13 | 12.66 | 3.09× | 0.315–0.345 | 3.02× |
+| Wide | 330.57 | 72.49 | 4.56× | 0.211–0.220 | 4.63× |
+| Sparse | 168.67 | 40.18 | 4.20× | 0.234–0.240 | 4.17× |
+
+**The first two calls regressed.** The first encounter records a weak
+identity. The second packs signed input fields. Subsequent calls still
+execute the checked arithmetic. The independent [two-call probe](native-runtime-phase-12/production/applications/held-out.json)
+therefore measures a different cost. Its second calls were 2.21×, 1.58×
+and 1.40× sequential C respectively, with just one process per shape and
+mode. Those comparisons cannot establish sustained C performance.
+
+| Shape | First main → trial | Second main → trial | Third main → trial |
+|---|---:|---:|---:|
+| Compact | 48.24 → 58.59 | 43.99 → 55.35 | 42.72 → 12.91 |
+| Wide | 332.96 → 359.22 | 331.68 → 410.80 | 334.29 → 72.71 |
+| Sparse | 174.21 → 188.95 | 170.59 → 197.84 | 169.58 → 40.01 |
+
+An isolated Intel Rust experiment fused packing with checked reduction.
+Across five alternating trials of 110 measured builds per variant, results
+included a wide slowdown from 839 to 889 µs and a sparse slowdown from
+458 to 474 µs. Fusion also conflates a transient arithmetic error with
+invalid input. Rejected. The first-call loss remains unresolved.
+
+The [Intel trial](native-runtime-phase-12/engineering/intel-apps.json)
+compared XI to a7d2dcaa and yielded 3.83×, 8.97× and 6.96× repeat speedups
+respectively. Compact automatic peak was 7327744 bytes versus 6010880
+in explicit VM, above budget. This was shared hardware.
