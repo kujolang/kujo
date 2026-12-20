@@ -1,6 +1,9 @@
 name: native-applications
 on:
   workflow_dispatch:
+  push:
+    branches: [codex/native-performance-8-11]
+    paths: ['.github/workflows/native-applications.yml']
 permissions:
   contents: read
 jobs:
@@ -10,7 +13,7 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            base: 819901b120ea8632543a77c300e3d8eefde251c7
+            base: 1a454bd7141014940467f5a80e065e2a00816fc6
     runs-on: ${{ matrix.os }}
     timeout-minutes: 145
     env:
@@ -35,12 +38,27 @@ jobs:
           p=benchmarks/cross-language/native-runtime
           sudo apt-get -qq update
           sudo apt-get -y install libjansson-dev
-          export KUJO_BENCH_PROFILE='cargo build --locked --release --features native-default --bin kujo (thin LTO, CGU 1, strip symbols)'
+          export KUJO_BENCH_PROFILE='cargo build --locked --release --features native-default --bin kujo (fat LTO, CGU 1, strip symbols)'
           mkdir target/held
           target/control run --vm --scheduler-no-timeout "$p/held-out/run.kujo" target/control "${{ matrix.base }}" target/candidate "$GITHUB_SHA" target/held 1 1 phase5
           rustc --edition=2021 -O "$p/phase5/run.rs" -o target/lab
           target/control run --vm --scheduler-no-timeout "$p/phase7/applications.kujo" target/lab target/control target/candidate target/held >target/evidence/applications.json
           cp target/held/held-out.json target/evidence/
+          clang -O3 -std=c11 "$p/qualification/steps.c" -o target/steps
+          clang -O3 -std=c11 "$p/phase5/probe.c" -o target/reference
+          target/control run --vm --scheduler-no-timeout "$p/qualification/steps-control.kujo" target/control target/candidate target/steps >target/evidence/steps.json
+          target/control run --vm --scheduler-no-timeout "$p/phase7/sweep.kujo" target/control target/candidate target/reference >target/evidence/sweep.json
+          export KUJO_BENCH_SSG_TMP_DIR=target/ssg KUJO_BENCH_SSG_PROFILE_ASYNC=1
+          for i in {0..10}; do
+            modes=(control candidate)
+            if ((i%2)); then modes=(candidate control); fi
+            for mode in "${modes[@]}"; do
+              target/$mode run --scheduler-no-timeout benchmarks/cross-language/bench_ssg.kujo >"target/evidence/ssg-$i-$mode.txt"
+              grep -q '^KUJO_SSG_FILES=10000' "target/evidence/ssg-$i-$mode.txt"
+              grep -q '^KUJO_SSG_CHECKSUM=' "target/evidence/ssg-$i-$mode.txt"
+            done
+          done
+          test "$(grep -h '^KUJO_SSG_CHECKSUM=' target/evidence/ssg-*.txt | sort -u | wc -l)" = 1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: applications-linux-x64

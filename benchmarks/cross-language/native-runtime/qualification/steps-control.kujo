@@ -1,0 +1,32 @@
+let opts := args()
+assert_equal(len(opts),3)
+let probe := "benchmarks/cross-language/native-runtime/qualification/steps.kujo"
+mut rows := []
+for n in [251,258,259,2049,80003] {
+    mut x := 17
+    mut i := 2
+    while i<n {
+        x=(x*29+i*7)%32749
+        i+=1
+    }
+    for r in range(0,12) {
+        for j in range(0,3) {
+            let slot := (r+j)%3
+            mut cmd := [opts[slot],"run",probe,str(n),"17"]
+            if slot==2 { cmd=[opts[slot],str(n),"17"] }
+            let p := spawn_process(cmd,{"timeout_ms":30000,"max_output_bytes":4096})
+            assert(p.success && !p.timed_out,p.stderr)
+            mut ns := []
+            mut floor := []
+            for line in split(trim(p.stdout),"\n") {
+                let fields := split(trim(line)," ")
+                assert_equal([fields[0],fields[1]],[str(len(ns)),str(x)])
+                ns=push(ns,to_int(fields[2]))
+                floor=push(floor,to_int(fields[3]))
+            }
+            assert_equal(len(ns),16)
+            rows=push(rows,{"n":n,"round":r,"slot":slot,"checksum":x,"ns":ns,"floor":floor})
+        }
+    }
+}
+print(to_json({"hashes":[sha256_file(opts[0]),sha256_file(opts[1]),sha256_file(opts[2]),sha256_file(probe)],"samples":rows}))

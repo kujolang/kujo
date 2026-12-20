@@ -1,0 +1,22 @@
+# Clock floor and repeated invocation costs. Never subtract the floor.
+func weighted(n, seed) {
+    mut x := seed
+    mut i := 2
+    while i < n {
+        x = (x * 29 + i * 7) % 32749
+        i += 1
+    }
+    return x
+}
+let n := to_int(args()[0])
+let seed := to_int(args()[1])
+mut pass := 0
+while pass < 16 {
+    let start := time_ns()
+    let value := weighted(n,seed)
+    let elapsed := time_ns()-start
+    let before := time_ns()
+    let floor := time_ns()-before
+    print(str(pass)+" "+str(value)+" "+str(elapsed)+" "+str(floor))
+    pass += 1
+}
