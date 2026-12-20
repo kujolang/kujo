@@ -192,6 +192,13 @@ export func next_glyph(previous,raw) {
     return [previous,raw[len(raw)-1],len(raw)]
 }
 
+// @abi copy_glyph -9 copy16z:-2 utf8
+export func copy_glyph(previous,raw,label) {
+    if raw == null { return [previous,-1] }
+    if label != "glyph" { return [previous,-3] }
+    return [raw,len(raw)]
+}
+
 // @abi label_wide -1 handle slot lease16z:-1
 export func label_wide(previous,owner,index,raw) { return [raw,0] }
 

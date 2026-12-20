@@ -196,6 +196,14 @@ static int cancel_paint(void *p) {
 extern int stop_progress(void*);
 extern int stop_labels(void*,int(*)(void*,int,char**,char**),void*);
 static int progress(void *p,int v){ assert(p==(void*)42 && v==73);return 4; }
+extern int copy_glyph(const void*,int,void(*)(void*),const char*);
+static unsigned char *glyph_source;
+static int glyph_releases;
+static void release_glyph(void *p) {
+    assert(p==glyph_source);
+    glyph_source[0]=0xee;
+    ++glyph_releases;
+}
 extern int glyph_bytes(const void*);
 extern int next_glyph(const void*,int,const void**);
 extern int label_wide(void*,int,const void*,int,void(*)(void*));
@@ -740,6 +748,17 @@ int main(void) {
     assert(next_glyph(end-2,2,&glyph_tail)==-3 && glyph_tail==end-2);
     assert(next_glyph(end-1,1,NULL)==0);
     assert(!munmap(pages,2*page_size));
+    unsigned char glyph[]={0,65,0,0,0,66,0,0,0};
+    glyph_source=glyph+1;
+    assert(copy_glyph(glyph_source,6,release_glyph,"glyph")==6 && glyph_releases==1);
+    assert(glyph_source[0]==0xee && !memcmp(label_get(key,3),"A\0\0\0B\0",6));
+    assert(copy_glyph(glyph_source,-1,release_glyph,"glyph")==2 && glyph_releases==2);
+    assert(copy_glyph(glyph_source,3,NULL,"glyph")==3);
+    assert(copy_glyph(glyph_source,0,(void(*)(void*))-2,"glyph")==0);
+    assert(copy_glyph(NULL,-1,release_glyph,"glyph")==-1 && glyph_releases==2);
+    assert(copy_glyph(glyph_source,2,release_glyph,"bad")==-3 && glyph_releases==3);
+    assert(copy_glyph(glyph_source,2,release_glyph,"\xff")==-9 && glyph_releases==4);
+    assert(!label_drop(key) && glyph_releases==4);
     assert(!label_wide(key,1,wide+1,-1,release) && !memcmp(label_get(key,1),wide+1,4));
     assert(!label_wide(key,1,wide,6,release) && disposed==4 && !memcmp(label_get(key,1),wide,6));
     assert(!label_drop(key) && disposed==5);

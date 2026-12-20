@@ -344,15 +344,21 @@ macro_rules! export_state {
                     ));
                     "*const u8"
                 }
-                s if s.starts_with("copy:") || s.starts_with("copyz:") => {
+                s if s.starts_with("copy:") || s.starts_with("copyz:") || s.starts_with("copy16z:") => {
                     let tag = s.split_once(':').unwrap().1.parse::<isize>().unwrap();
+                    let wide = s.starts_with("copy16z:");
+                    let guard = if wide { "_copy" } else { "copy" };
                     init += &format!(
-                        "let copy{i}=Lease{{data:{arg} as usize,release:r{i},copy_tag:Some({tag})}};"
+                        "let {guard}{i}=Lease{{data:{arg} as usize,release:r{i},copy_tag:Some({tag})}};"
                     );
-                    inputs.push(format!(
-                        "unsafe {{copy{i}.copy(n{i},{})?}}",
-                        s.starts_with("copyz:")
-                    ));
+                    if wide {
+                        inputs.push(format!("unsafe {{ units16({arg}, n{i})? }}"));
+                    } else {
+                        inputs.push(format!(
+                            "unsafe {{copy{i}.copy(n{i},{})?}}",
+                            s.starts_with("copyz:")
+                        ));
+                    }
                     "*const u8"
                 }
                 "opaque" => {
@@ -609,6 +615,7 @@ macro_rules! export_state {
             }
             if ty.starts_with("copy:")
                 || ty.starts_with("copyz:")
+                || ty.starts_with("copy16z:")
                 || ty.starts_with("lease:")
                 || ty.starts_with("leasez:")
                 || ty.starts_with("lease16z:")

@@ -5,6 +5,7 @@ This file records user-visible changes to Kujo, following
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Add `copy16z` for native 16-bit inputs with exact byte counts or terminator scanning and release on return.
 - Add `units16span` to native exports for bounded 16-bit strings with raw bytes and byte-offset tails.
 - Accept NUL-free byte buffers in native `filter4` callback fields and preserve their exact bytes.
 - Add `bytespan` to native exports for raw NUL-terminated or length-bounded byte inputs with optional tail pointers.

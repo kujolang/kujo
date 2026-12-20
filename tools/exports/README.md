@@ -107,11 +107,18 @@ Use fresh argument handles. Their pinned output buffers expire at visitor
 return. Visitors may reenter the same instance and must return normally.
 A continuation can yield again. Kujo owns termination and context cleanup.
 
-`->void` discards the Kujo status on return. The input forms `copy:-1`
-and `copyz:-1` take the same pointer, length and release arguments as
-lease and leasez. They release the input at function return without storing
-a lease. The caller must provide a valid span and a valid release function,
-null or the designated copy sentinel.
+`->void` discards the Kujo status on return. The input forms `copy:-1`,
+`copyz:-1` and `copy16z:-1` take the same pointer, signed byte length and
+release arguments as `lease`, `leasez` and `lease16z`, respectively. For
+`copy16z`, a negative length scans through the first complete zero 16-bit
+unit and excludes that terminator. A nonnegative length copies exactly
+that many bytes, including embedded zeros or an odd final byte.
+
+The copied value can outlive the call. A supplied release function runs
+once for a non-null input before the export returns, including on argument
+conversion failure. No lease is stored. A null release pointer or the
+declared integer sentinel suppresses release. See `copy_glyph` for a
+non-default sentinel and a release callback that changes the source.
 
 ## Sharing an exported instance
 
