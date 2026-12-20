@@ -620,6 +620,7 @@ cat >"$d/var.c" <<'C'
 #include <stdarg.h>
 #include <string.h>
 extern long long tally(int,...);
+extern int tile_length(void*);
 extern unsigned char *tile_pixels(void*);
 extern void paint_tile(void*,int,...);
 extern void paint_tile_list(void*,void*,int,va_list);
@@ -634,7 +635,11 @@ static void check_edits(void) {
     void *tile=(void*)77;
     unsigned char *p=tile_pixels(tile);
     assert(p && !memcmp(p,"A\0B\0",4));
-    p[0]='Q'; p[2]=0;
+    p[0]='Q';
+    assert(tile_length(tile)==3 && tile_pixels(tile)==p);
+    assert(p[0]=='Q' && p[2]=='B');
+    p[2]=0;
+    assert(tile_length(tile)==3);
     paint_tile(tile,82,83);
     p=tile_pixels(tile);
     assert(p && !memcmp(p,"Q\0\0RS\0",6));

@@ -771,3 +771,14 @@ to null without dereferencing. Resume receives the continuation and
 `[status,bytes]` with only declared outputs copied and all other bytes
 zeroed. The independent swatch client in `tools/exports/test` exercises
 pointer relocation, invalid bounds, owner checks, reentry and expiration.
+
+### Observing a writable buffer
+
+An `editbuf` input ends the old pointer's lifetime. That is unsafe for a
+getter when its caller may continue editing the same bytes afterwards.
+Use `viewbuf` for a non-mutating getter. It supplies the same owner and
+snapshot without removing the original pin. The getter must neither
+resize nor replace the slot. Returning the unchanged snapshot in the
+same slot preserves its address. Serialized access and the other
+`editbuf` rules still apply. The tile example calls a length getter,
+checks the live address, edits another pixel and then grows the tile.

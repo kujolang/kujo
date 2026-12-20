@@ -411,11 +411,13 @@ macro_rules! export_state {
                     store += &format!("if code==0 {{owned_resize({arg} as usize,0,None)?;}}");
                     "*mut std::ffi::c_void"
                 }
-                "editbuf" => {
+                "editbuf" | "viewbuf" => {
                     let key = format!("{arg} as usize as i64");
                     inputs.push(format!("Value::Int({key})"));
                     inputs.push(format!("edited_bytes({key})"));
-                    unpin += &format!("BUFFERS.with(|m| m.borrow_mut().remove(&({key},0,false)));");
+                    if ty == "editbuf" {
+                        unpin += &format!("BUFFERS.with(|m| m.borrow_mut().remove(&({key},0,false)));");
+                    }
                     "*mut std::ffi::c_void"
                 }
                 "handle" => {

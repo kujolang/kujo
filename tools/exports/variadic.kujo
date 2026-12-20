@@ -22,7 +22,13 @@ export func byte_position(state,marker,items) {
     return [state,0]
 }
 
-// @abi tile_pixels 0 ->buffer editbuf
+// @abi tile_length -1 viewbuf
+export func tile_length(state,tile,edits) {
+    if edits == null { return [state,-1] }
+    return [state,len(edits)]
+}
+
+// @abi tile_pixels 0 ->buffer viewbuf
 export func tile_pixels(state,tile,edits) {
     if edits != null { return [edits,edits,tile,0] }
     if state != null { return [state,state,tile,0] }
