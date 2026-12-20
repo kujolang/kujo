@@ -1,11 +1,15 @@
 name: native-runtime-parity
 on:
   workflow_dispatch:
+  push:
+    branches: [codex/native-performance-8-11]
+    paths: ['.github/workflows/native-runtime-parity.yml']
   pull_request:
     paths:
       - 'tests/phase4_*.rs'
       - 'tests/phase6_*.rs'
       - 'tests/phase7_*.rs'
+      - 'tests/native_weighted_steps.rs'
       - "tests/phase5_*.rs"
       - 'src/jit.rs'
       - 'src/jit/**'
@@ -47,6 +51,7 @@ jobs:
           --test jit_inline_leaf --test native_collections
           --test phase4_arrays --test phase4_text --test phase4_tiering
           --test phase5_recursion --test phase5_arrays --test phase6_arrays --test phase6_calls
+          --test native_weighted_steps --test generator_continuation_contracts --test language_task_contracts
           --test phase7_affine --test phase7_recursion --test phase7_arrays
           --test automatic_tiering --test jit_integer_loops --test jit_scalar_recursion
           --test jit_immediate_arguments --test recursive_local_restoration
@@ -59,6 +64,7 @@ jobs:
           cargo test --locked --features native-default --no-fail-fast
           --test phase4_arrays --test phase4_text --test phase4_tiering
           --test phase5_recursion --test phase5_arrays --test phase6_arrays --test phase6_calls
+          --test native_weighted_steps --test generator_continuation_contracts --test language_task_contracts
           --test phase7_affine --test phase7_recursion --test phase7_arrays
           --test automatic_tiering --test native_collections --test jit_inline_leaf
           --test jit_error_propagation --test task_jit_policy --test cli_json_contracts
