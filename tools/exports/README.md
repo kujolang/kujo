@@ -748,3 +748,26 @@ The resume function receives state, continuation and one array of status, the op
 object address and the copied error or null. Kujo decides when to invoke
 cleanup. The brush test in `tools/exports/test --dynamic-only` checks
 missing slots, owner mismatch, reentry, vector lifetime and object identity.
+
+### Temporary callback records
+
+Some plugins take a writable request containing pointers to nested arrays.
+A factory only handles strings and an opaque object. Use the `frame@N`
+signature inside a callbacks declaration for `int(void *, void *)`. Dispatch
+`[token,continuation,[owner,object,bytes,links,outputs]]`. The owner must
+match registration. The callback receives the object and an eight-byte
+aligned temporary copy of 1 byte to 8 MiB. Each link is a pair
+of byte offsets, first a pointer-aligned slot and then its target within
+the copy. Each output is an inclusive byte range in ascending order.
+The host rejects duplicate slots, invalid bounds, overlapping output ranges,
+outputs covering links, and more than 4096 links or ranges per invocation.
+
+The record layout, field alignment, capacity of nested arrays and callback
+lifetime are the trusted caller's responsibility. Keep all output bytes
+initialized, excluding padding from output ranges. Do not retain pointers.
+A reentrant export can accept `framekey` to resolve the exact active base
+on that thread to `[owner,continuation]`. Unknown or expired pointers map
+to null without dereferencing. Resume receives the continuation and
+`[status,bytes]` with only declared outputs copied and all other bytes
+zeroed. The independent swatch client in `tools/exports/test` exercises
+pointer relocation, invalid bounds, owner checks, reentry and expiration.

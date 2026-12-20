@@ -286,8 +286,32 @@ static void check_brush(void){
     assert(!brush_open(&workshop,&ink));
     assert(brush_close(&workshop)==73);
 }
+struct swatch {unsigned char *colors; unsigned char input,output;};
+struct swatch_ops {int (*render)(void*,struct swatch*);};
+extern int swatch_register(void*,const struct swatch_ops*);
+extern int swatch_tag(const void*);
+extern int swatch_render(void*,int);
+static uintptr_t last_swatch;
+static int render(void *owner,struct swatch *s){
+    assert(owner==&workshop && swatch_tag(s)==72 && !swatch_tag(s->colors));
+    assert(s->input==12 && s->colors[0]==45 && s->colors[1]==67);
+    s->output=23;
+    s->colors[1]=65;
+    last_swatch=(uintptr_t)s;
+    return 24;
+}
+static void check_swatch(void){
+    struct swatch_ops ops={render};
+    assert(!swatch_register(&workshop,&ops));
+    assert(!swatch_tag(NULL));
+    assert(swatch_render(&ink,0)==-1);
+    for(int i=1;i<=4;i++) assert(swatch_render(&workshop,i)==-1);
+    assert(!last_swatch && !swatch_render(&workshop,0));
+    assert(last_swatch && !swatch_tag((const void*)last_swatch));
+}
 int main(void) {
     check_brush();
+    check_swatch();
     check_locks();
     check_sources();
     {

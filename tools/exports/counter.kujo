@@ -483,3 +483,32 @@ export func brush_close(state,owner) {
     return [state,[state[2],owner,[state[3]]]]
 }
 export func brush_close_resume(state,owner,code) { return [state[0],code] }
+
+// @abi swatch_register -1 handle callbacks:frame@0
+export func swatch_register(state,owner,slots) {
+    return [[state,owner,slots[1]],0]
+}
+
+// @abi swatch_tag -1 framekey
+export func swatch_tag(state,key) {
+    if key == null { return [state,0] }
+    if key[0] != state[1] { return [state,-2] }
+    return [state,key[1]]
+}
+
+// @abi swatch_render -1 dispatch_status handle i32
+export func swatch_render(state,owner,mode) {
+    let packet := bytes([0,0,0,0,0,0,0,0,12,0,0,0,0,0,0,0,45,67])
+    mut links := [[0,16]]
+    mut outputs := [[9,9],[17,17]]
+    if mode == 1 { links = [[0,18]] }
+    if mode == 2 { outputs = [[0,1]] }
+    if mode == 3 { outputs = [[9,19]] }
+    if mode == 4 { links = [[1,16]] }
+    return [state,[state[2],72,[owner,owner,packet,links,outputs]]]
+}
+export func swatch_render_resume(state,key,result) {
+    if key != 72 || result[0] != 24 { return [state,-3] }
+    if result[1] != bytes([0,0,0,0,0,0,0,0,0,23,0,0,0,0,0,0,0,65]) { return [state,-4] }
+    return [state[0],0]
+}

@@ -671,6 +671,7 @@ fn workspace(owner: i64, bytes: i64) -> i64 {
         pointer
     })
 }
+type Frame = unsafe extern "C" fn(*mut std::ffi::c_void, *mut std::ffi::c_void) -> i32;
 type Factory = unsafe extern "C" fn(
     *mut std::ffi::c_void, *mut std::ffi::c_void, i32, *const *const i8,
     *mut *mut std::ffi::c_void, *mut *mut i8,
@@ -699,6 +700,7 @@ enum Registered {
     TaggedEvent(TaggedEvent),
     TaggedNotice(TaggedNotice),
     PairBytes(PairBytes),
+    Frame(Frame),
     Factory(Factory),
     Poll(Poll),
     Progress(Progress),
@@ -717,6 +719,7 @@ impl Registered {
             (Self::PairBytes(a), Self::PairBytes(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Destructor(a), Self::Destructor(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Finalizer(a), Self::Finalizer(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::Frame(a), Self::Frame(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Factory(a), Self::Factory(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Poll(a), Self::Poll(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Progress(a), Self::Progress(b)) => std::ptr::fn_addr_eq(a, b),
@@ -802,7 +805,79 @@ fn take_message(pointer: *mut i8) -> Option<Value> {
     let end = bytes.iter().position(|byte| *byte == 0)?;
     Some(Value::Str(String::from_utf8_lossy(&bytes[..end]).into_owned().into()))
 }
+// Frame addresses are meaningful only on the calling thread during
+// dispatch. No native pointer is dereferenced to perform a lookup.
+std::thread_local! {
+    static ACTIVE_FRAMES: RefCell<Vec<(usize,i64,i64)>> = const { RefCell::new(Vec::new()) };
+}
+fn frame_key(address: usize) -> Value {
+    ACTIVE_FRAMES.with(|stack| {
+        stack.borrow().iter().rev().find_map(|&(ptr, owner, key)| {
+            (ptr == address).then(|| Value::Array(vec![Value::Int(owner), Value::Int(key)].into()))
+        }).unwrap_or(Value::Null)
+    })
+}
+struct ActiveFrame;
+impl Drop for ActiveFrame {
+    fn drop(&mut self) {
+        ACTIVE_FRAMES.with(|stack| { stack.borrow_mut().pop(); });
+    }
+}
+fn frame_range(pair: &Value, size: usize) -> Option<(usize,usize)> {
+    let Value::Array(pair) = pair else { return None };
+    let [Value::Int(a),Value::Int(b)] = pair.as_slice() else { return None };
+    let a = usize::try_from(*a).ok()?;
+    let b = usize::try_from(*b).ok()?;
+    (a < size && b < size).then_some((a,b))
+}
+fn dispatch_frame(callback: Frame, owner: i64, ctx: i64, items: &[Value]) -> Option<Value> {
+    let [Value::Int(key), Value::Int(object), Value::Bytes(input),
+         Value::Array(links), Value::Array(outputs)] = items else { return None };
+    let n = input.len();
+    if owner != *key || n == 0 || n > 8*1024*1024 || links.len() > 4096 || outputs.len() > 4096 {
+        return None;
+    }
+    let mut words = vec![0u64; n.div_ceil(8)];
+    let base = words.as_mut_ptr().cast::<u8>();
+    unsafe { std::ptr::copy_nonoverlapping(input.as_ptr(), base, n) };
+    let width = std::mem::size_of::<usize>();
+    let mut fields = std::collections::BTreeSet::new();
+    for pair in links.iter() {
+        let (slot,target) = frame_range(pair,n)?;
+        if slot % width != 0 || slot + width > n || !fields.insert(slot) { return None; }
+        unsafe { base.add(slot).cast::<*mut u8>().write(base.add(target)) };
+    }
+    // Copy only declared initialized outputs. Never copy padding or
+    // automatic relocations back to the VM.
+    let mut spans = Vec::new();
+    let mut end = 0;
+    for pair in outputs.iter() {
+        let (start,last) = frame_range(pair,n)?;
+        if start < end || last < start || fields.range(start.saturating_sub(width-1)..=last).next().is_some() {
+            return None;
+        }
+        end = last+1;
+        spans.push((start,end-start));
+    }
+    ACTIVE_FRAMES.with(|stack| stack.borrow_mut().push((base as usize,owner,ctx)));
+    let guard = ActiveFrame;
+    let code = unsafe { callback(*object as usize as *mut _,base.cast()) };
+    drop(guard);
+    let mut result = vec![0u8;n];
+    for (start,len) in spans {
+        unsafe { std::ptr::copy_nonoverlapping(base.add(start),result.as_mut_ptr().add(start),len) };
+    }
+    Some(Value::Array(vec![Value::Int(i64::from(code)),Value::Bytes(result.into())].into()))
+}
 fn visitor_answer(id: &Value, ctx: i64, items: &[Value]) -> Option<Option<Value>> {
+    if let Value::Int(token) = id {
+        if items.len() == 5 {
+            let cb = VISITORS.with(|map| map.borrow().get(token).copied());
+            if let Some((owner,Registered::Frame(callback))) = cb {
+                return Some(Some(dispatch_frame(callback,owner,ctx,items)?));
+            }
+        }
+    }
     if let (Value::Int(token), [Value::Int(owner), Value::Int(user), Value::Array(argv)]) =
         (id, items)
     {
@@ -929,7 +1004,7 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
                 check(*user as usize as *mut _, i32::try_from(*count).ok()?)
             })));
         }
-        Registered::Factory(_) | Registered::Initializer(_, _) => return None,
+        Registered::Frame(_) | Registered::Factory(_) | Registered::Initializer(_, _) => return None,
         Registered::TaggedEvent(send) => {
             let [Value::Int(tag), Value::Int(user), Value::Int(object), payload] = items else {
                 return None;

@@ -224,6 +224,7 @@ macro_rules! export_state {
                         let (signature, index) = slot.split_once('@').expect("signature@word");
                         let index = index.parse::<u16>().expect("callback word offset");
                         let variant = match signature {
+                            "frame" => "Frame",
                             "factory" => "Factory",
                             "poll" => "Poll",
                             _ => panic!("unknown callback signature"),
@@ -435,6 +436,10 @@ macro_rules! export_state {
                 "retained_key" => {
                     inputs.push(format!("retained_key({arg})"));
                     "*const u8"
+                }
+                "framekey" => {
+                    inputs.push(format!("frame_key({arg} as usize)"));
+                    "*const std::ffi::c_void"
                 }
                 "utf8v" => {
                     inputs.push(format!("unsafe {{ text_vector({arg})? }}"));
