@@ -45,6 +45,7 @@ rust-toolchain.toml
 
 # === SYSTEM ===
 .DS_Store
+/.venv/
 Thumbs.db
 ehthumbs.db
 Icon?
@@ -416,3 +417,5 @@ __pycache__/
 /publishing-house-*/.runs/
 /agency-runner/.tmp/
 /webops-dashboard/ui/node_modules/
+/.lab/
+/.lab-private/
