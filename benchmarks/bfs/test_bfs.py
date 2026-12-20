@@ -1,6 +1,7 @@
 import unittest
 from verify import canonical, reference
 from measure import stats
+from variants import sources
 from render import clock
 from runner import compare
 
@@ -13,6 +14,18 @@ class Tests(unittest.TestCase):
         self.assertTrue(all(b in graph[a] for a, b in zip(route, route[1:])))
         self.assertEqual(reference([[], []], 0, 1), ([[0, 0]], []))
         self.assertEqual(reference([[]], 0, 0), ([[0, 0]], [0]))
+
+    def test_variant_inputs(self):
+        variants = dict(sources(canonical(), 250000, warm=1000))
+        self.assertEqual(len(set(variants.values())), 7)
+        for src in variants.values():
+            self.assertTrue(
+                src.endswith(
+                    "batch(graph, blank, 5, 93, 1000)\nbatch(graph, blank, 5, 93, 250000)\n"
+                )
+            )
+        self.assertIn("u * 4", variants["padded"])
+        self.assertIn("offset[u + 1]", variants["offsets"])
 
     def test_clock(self):
         for times in [

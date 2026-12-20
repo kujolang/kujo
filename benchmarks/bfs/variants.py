@@ -1,23 +1,23 @@
-"""Short diagnostic comparisons. These never enter the canonical history."""
+"""Source diagnostic comparisons. These never enter the canonical history."""
 
+import argparse
 import json
 import random
 import subprocess
-import sys
 import time
 from pathlib import Path
 from statistics import median
-from measure import ROOT, FLAGS
+from measure import ROOT, FLAGS, measure, stats
 from verify import canonical, program, reference, digest
 
 
-def sources(graph, count):
-    fixed = program("fixed", graph, 5, 93, count, 100)
-    dynamic = program("dynamic-v1", graph, 5, 93, count, 100)
+def sources(graph, count, warm=100):
+    fixed = program("fixed", graph, 5, 93, count, warm)
+    dynamic = program("dynamic-v1", graph, 5, 93, count, warm)
     yield "fixed", fixed
     yield "dynamic-frozen", dynamic
     yield "dynamic-tail", dynamic.replace("head < len(queue)", "head < tail")
-    yield "dynamic-clean", program("dynamic", graph, 5, 93, count, 100)
+    yield "dynamic-clean", program("dynamic", graph, 5, 93, count, warm)
     loop = "for v in edges[u] {"
     yield (
         "indexed",
@@ -68,6 +68,31 @@ def sources(graph, count):
         )
 
 
+def full_jit(binary):
+    """Repeat the exploratory JIT finalists and their unchanged control."""
+    folder = ROOT / "variants" / f"jit-{time.time_ns()}"
+    folder.mkdir(parents=True)
+    print(folder, flush=True)
+    programs = dict(sources(canonical(), 250000, warm=1000))
+    order = ["fixed", "offsets", "padded"]
+    rows = {key: [] for key in order}
+    for i in range(3):
+        for key in order:
+            rows[key].append(
+                measure(
+                    folder, "jit", binary, "jit", key, i, source_override=programs[key]
+                )
+            )
+        order = order[1:] + order[:1]
+    summary = dict(
+        engine="experimental JIT",
+        count=250000,
+        warm=1000,
+        results={key: stats(samples) for key, samples in rows.items()},
+    )
+    (folder / "summary.json").write_text(json.dumps(summary, indent=2))
+
+
 def main(binaries):
     folder = ROOT / "variants" / str(time.time_ns())
     folder.mkdir(parents=True)
@@ -114,4 +139,13 @@ def main(binaries):
 
 
 if __name__ == "__main__":
-    main([Path(b).resolve() for b in sys.argv[1:]])
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--full-jit", action="store_true")
+    parser.add_argument("binaries", nargs="+", type=Path)
+    args = parser.parse_args()
+    if args.full_jit:
+        if len(args.binaries) != 1:
+            parser.error("--full-jit requires one binary")
+        full_jit(args.binaries[0].resolve())
+    else:
+        main([b.resolve() for b in args.binaries])

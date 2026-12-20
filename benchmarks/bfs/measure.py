@@ -12,7 +12,19 @@ BASE = ROOT / "round-000-baseline"
 FLAGS = {"vm": [], "interpreter": ["--interpreter"], "jit": ["--jit"]}
 
 
-def measure(folder, name, binary, engine, track, i, count=250000, warm=1000, cpu=None):
+def measure(
+    folder,
+    name,
+    binary,
+    engine,
+    track,
+    i,
+    count=250000,
+    warm=1000,
+    cpu=None,
+    *,
+    source_override=None,
+):
     graph = canonical()
     trace, route = reference(graph, 5, 93)
     raw = folder / "raw"
@@ -30,7 +42,11 @@ def measure(folder, name, binary, engine, track, i, count=250000, warm=1000, cpu
     )
     cmd = [str(binary)]
     if engine in FLAGS:
-        source = program(track, graph, 5, 93, count, warm)
+        source = (
+            source_override
+            if source_override is not None
+            else program(track, graph, 5, 93, count, warm)
+        )
         identity["source"] = source
         cmd += ["run", *FLAGS[engine], str(prefix.with_suffix(".kujo"))]
     else:

@@ -100,3 +100,14 @@ dynamic source uses only push and a moving head. Reports mark it as
 `dynamic_revision: 2`. Comparisons skip dynamic entries across revisions.
 The fixed-queue primary race is unchanged. Original generated sources are
 preserved with the raw receipts. The short variant suite exercises both.
+
+### Experimental JIT source comparison
+
+Run `python3 -B variants.py --full-jit /path/to/kujo` from this directory.
+Three fresh processes per source rotate the execution order. Each checks
+the entire canonical traversal and route, performs 1,000 warm-ups and
+times 250,000 solves. The fixed control uses nested adjacency lists.
+Offsets index a contiguous edge list. Padded rows use four slots per
+vertex, suitable only for graphs of degree at most four. All use the
+same fixed queue. Results live under reports/bfs/variants/jit-* and
+stay separate from the default VM race.
