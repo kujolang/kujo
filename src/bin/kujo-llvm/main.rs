@@ -216,13 +216,24 @@ impl Module<'_> {
                 Ok(Val(if kind == Int { Vector } else { Rows }, x))
             }
             Expr::IndexAccess { object, index } => {
-                let a = self.expr(f, object)?;
+                // No supported expression can mutate a caller slot. Calls cannot
+                // capture it, and called functions receive their own owned values.
+                let borrowed = self.level >= 5 && matches!(object.as_ref(), Expr::Identifier(_));
+                let a = match object.as_ref() {
+                    Expr::Identifier(name) if borrowed => {
+                        let slot = f.lookup(name)?;
+                        Val(slot.kind, f.load(&slot))
+                    }
+                    _ => self.expr(f, object)?,
+                };
                 let i = self.expr(f, index)?;
                 if !matches!(a.0, Vector | Rows) || i.0 != Int {
                     return Err("unsupported index".into());
                 }
                 let x = f.call("ka_get", &[&a.1, &i.1]);
-                f.release(&a);
+                if !borrowed {
+                    f.release(&a);
+                }
                 Ok(Val(if a.0 == Vector { Int } else { Vector }, x))
             }
             Expr::UnaryOp { op, operand } if op == "-" => {
@@ -305,6 +316,30 @@ impl Module<'_> {
             _ => Err("unsupported expression".into()),
         }
     }
+    fn try_transfer(&mut self, f: &mut Frame, s: &Slot, value: &Expr) -> R<bool> {
+        let Expr::Call { function, args } = value else { return Ok(false) };
+        let Expr::Identifier(name) = function.as_ref() else { return Ok(false) };
+        if self.defs.contains_key(name) || f.lookup(name).is_ok() {
+            return Ok(false);
+        }
+        if !matches!(args.first(),Some(Expr::Identifier(id)) if *id==s.name) {
+            return Ok(false);
+        }
+        let old = f.load(s);
+        let next = match (name.as_str(), args.as_slice()) {
+            ("push", [_, arg]) => {
+                let v = self.expr(f, arg)?;
+                if v.0 != Int {
+                    return Err("expected integer".into());
+                }
+                f.call("ka_push", &[&old, &v.1])
+            }
+            ("reverse", [_]) => f.call("ka_reverse", &[&old]),
+            _ => return Ok(false),
+        };
+        f.store(s, &next);
+        Ok(true)
+    }
     fn block(&mut self, f: &mut Frame, body: &[Stmt]) -> R<bool> {
         let start = f.slots.len();
         let mut terminated = false;
@@ -336,6 +371,16 @@ impl Module<'_> {
                     let s = f.lookup(name)?;
                     if !s.mutable {
                         return Err("immutable binding".into());
+                    }
+                    // The old slot dies on successful assignment. Retain it through
+                    // argument evaluation, then transfer its owner into the builtin.
+                    // ka_push still detaches when a snapshot or alias is live.
+                    if self.level >= 5
+                        && idx.is_none()
+                        && s.kind == Vector
+                        && self.try_transfer(f, &s, value)?
+                    {
+                        continue;
                     }
                     let v = self.expr(f, value)?;
                     if let Some(i) = idx {
