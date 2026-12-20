@@ -1,12 +1,18 @@
 name: native-costs
 on:
   workflow_dispatch:
+    inputs:
+      compiler_lab:
+        description: "Run only the backend text-size engineering comparison"
+        type: boolean
+        default: false
   schedule:
     - cron: '23 5 * * 0'
 permissions:
   contents: read
 jobs:
   matched:
+    if: ${{ !inputs.compiler_lab }}
     strategy:
       fail-fast: false
       matrix:
@@ -205,4 +211,55 @@ jobs:
             target/results/results.json
             target/results/differential.json
             target/results/growth.json
+          if-no-files-found: error
+
+  compiler-layout:
+    if: inputs.compiler_lab
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+      - name: Compare compiler size settings with unchanged JIT optimization
+        shell: bash
+        run: |
+          set -euo pipefail
+          p=benchmarks/cross-language/native-runtime
+          mkdir -p target/layout
+          {
+            git rev-parse HEAD
+            rustc -vV
+            uname -smr
+            shasum -a 256 Cargo.toml Cargo.lock "$p"/qualification/{generated,weighted}.kujo
+          } >target/layout/identity.txt
+          for setting in s z; do
+            cargo build --locked --release --features native-default --bin kujo \
+              --config "profile.release.package.cranelift-codegen.opt-level=\"$setting\"" \
+              --config "profile.release.package.regalloc2.opt-level=\"$setting\""
+            cp target/release/kujo "target/compiler-$setting"
+            {
+              shasum -a 256 "target/compiler-$setting"
+              size "target/compiler-$setting"
+            } >>target/layout/identity.txt
+          done
+          rustc --edition=2021 -O "$p/phase12/stages.rs" -o target/stages
+          rustc --edition=2021 -O "$p/phase5/run.rs" -o target/timer
+          rustc --edition=2021 -O "$p/qualification/observe.rs" -o target/observe
+          for setting in s z; do
+            target/stages "target/compiler-$setting" >"target/layout/stages-$setting.json"
+          done
+          target/observe target/compiler-s target/compiler-z target/timer >target/layout/forward.json
+          target/observe target/compiler-z target/compiler-s target/timer >target/layout/reverse.json
+          git diff --exit-code
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: engineering-layout-${{ matrix.os }}
+          path: target/layout
           if-no-files-found: error
