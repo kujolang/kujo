@@ -880,3 +880,23 @@ throughout dispatch. Kujo determines when to invoke cleanup.
 
 The palette example in `tools/exports/test` exercises owner mismatch,
 failed creation, linkage, reentry, integer range and signed output.
+
+### Recursive guards for shared exports
+
+A shared module can add `// @guard percentage palette_keys 0` to select
+recursive named locks for a whole call, including foreign callbacks. The
+exported Kujo selector receives the current state and an array of opaque
+handle tokens at the specified zero-based argument positions. It must be
+pure and return an array of positive integer lock names, or [] for no lock.
+Use unique names that cannot be reassigned to another live resource.
+Names share the namespace of the synchronize open operation.
+
+The bridge sorts and deduplicates names and releases the VM while waiting.
+It checks the selection again before invoking a guarded operation. Selection
+failure uses the declared failure return. A trailing `retire` on an i32
+operation retires its locks on a zero return. This is for final destruction
+only. Existing waiters fail, and a later open gets a new token. Guards are
+released on every return and unwind. Callers still own foreign pointer
+lifetimes and must avoid cycles between callbacks acquiring different locks.
+The palette test checks ownership inside a callback, recursive entry,
+retirement, and rejection of thread-local guarded declarations.

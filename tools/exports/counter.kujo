@@ -632,3 +632,11 @@ export func palette_apply_resume(state,owner,value) {
     if state[2] == 3 && value == [8,-9007199254740993] { return [state[0],0] }
     return [state,-2]
 }
+
+// Guard an entire callback, including direct re-entry through the same key.
+// @guard percentage palette_keys 0
+// @guard stop_progress palette_keys 0 retire
+export func palette_keys(state,handles) {
+    if handles[0] != 42 { return [] }
+    return [925,925]
+}

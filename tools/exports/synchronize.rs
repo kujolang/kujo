@@ -6,6 +6,7 @@ struct ExportLock {
     owner: Option<std::thread::ThreadId>,
     depth: usize,
     waiting: i64,
+    retired: bool,
 }
 
 struct ExportLocks {
@@ -40,7 +41,7 @@ fn lock_operation(op: &str, key: i64, recursive: bool) -> Option<i64> {
         locks.next += 1;
         locks
             .entries
-            .insert(id, ExportLock { name: key, recursive, owner: None, depth: 0, waiting: 0 });
+            .insert(id, ExportLock { name: key, recursive, owner: None, depth: 0, waiting: 0, retired: false });
         return Some(id);
     }
     if recursive {
@@ -49,6 +50,10 @@ fn lock_operation(op: &str, key: i64, recursive: bool) -> Option<i64> {
     loop {
         let Some(lock) = locks.entries.get_mut(&key) else { return Some(0) };
         match op {
+            "retire" if lock.owner == Some(me) => {
+                lock.retired = true;
+                return Some(1);
+            }
             "held" => return Some(i64::from(lock.owner == Some(me))),
             "waiting" => return Some(lock.waiting),
             "free" => {
@@ -63,6 +68,10 @@ fn lock_operation(op: &str, key: i64, recursive: bool) -> Option<i64> {
                     return Some(0);
                 }
                 lock.depth -= 1;
+                if lock.depth == 0 && lock.retired && lock.waiting == 0 {
+                    locks.entries.remove(&key);
+                    return Some(1);
+                }
                 if lock.depth == 0 {
                     lock.owner = None;
                     if lock.waiting != 0 {
@@ -72,6 +81,10 @@ fn lock_operation(op: &str, key: i64, recursive: bool) -> Option<i64> {
                 return Some(1);
             }
             "try" | "enter" => {
+                if lock.retired {
+                    if lock.owner.is_none() && lock.waiting == 0 { locks.entries.remove(&key); }
+                    return Some(0);
+                }
                 if lock.owner.is_none() || lock.owner == Some(me) {
                     if lock.depth != 0 && !lock.recursive || lock.depth == usize::MAX {
                         return Some(0);

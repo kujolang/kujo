@@ -54,6 +54,30 @@ macro_rules! export_state {
     print!("{}", include_str!("host.rs"));
 
     let mut locks = false;
+    let mut guards = std::collections::BTreeMap::new();
+    for spec in source.lines().filter_map(|s| s.strip_prefix("// @guard ")) {
+        let mut parts = spec.split_whitespace();
+        let export = parts.next().expect("guarded export");
+        let selector = parts.next().expect("guard selector");
+        assert!(shared, "guard requires a shared export");
+        assert!(selector.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'));
+        assert!(source.lines().any(|s| s.starts_with(&format!("export func {selector}("))));
+        let mut retire = false;
+        let mut slots = Vec::new();
+        for token in parts {
+            if token == "retire" {
+                retire = true;
+            } else {
+                slots.push(token.parse::<usize>().expect("guard handle index"));
+            }
+        }
+        assert!(!slots.is_empty() && guards.insert(export, (selector, slots, retire)).is_none());
+    }
+    if !guards.is_empty() {
+        print!("{}", include_str!("synchronize.rs"));
+        print!("{}", include_str!("guards.rs"));
+        locks = true;
+    }
     let mut links = false;
     let mut count = 0;
     let records = records::emit(&source);
@@ -143,6 +167,21 @@ macro_rules! export_state {
         let mut exported = name.to_string();
         let mut gather = String::new();
         let mut prelude = String::new();
+        let mut acquire = String::new();
+        let mut release = "";
+        if let Some((selector, slots, retire)) = guards.remove(name) {
+            let mut handles = Vec::new();
+            for index in slots {
+                assert!(matches!(arguments[index], "handle" | "dispose" | "forget" | "invalidate" | "unlease"));
+                handles.push(format!("a{index} as usize as i64"));
+            }
+            acquire = format!("let _guards = std::panic::catch_unwind(|| CallGuards::acquire({selector:?}, &[{}])).ok().flatten();",handles.join(","));
+            prelude.insert_str(0, "let _held = _guards.as_ref()?;");
+            if retire {
+                assert_eq!(kind, "i32");
+                release = "if code == 0 { _guards.as_ref()?.1.store(true,std::sync::atomic::Ordering::Relaxed); }";
+            }
+        }
         let mut unpin = String::new();
         if kind == "write" {
             assert!(arguments.starts_with(&["i32", "destination"]));
@@ -664,6 +703,7 @@ macro_rules! export_state {
             r#"
 {visibility}
 pub unsafe extern "C" fn {exported}({}) -> {ret} {{
+    {acquire}
     {init}
     std::panic::catch_unwind(|| -> Option<{ret}> {{
         {prelude}
@@ -672,6 +712,7 @@ pub unsafe extern "C" fn {exported}({}) -> {ret} {{
         {unpin}
         let (code, _values)={invoke}("{name}", args, {}, {invoke_kind},{extra})?;
         let _ = &_values;
+        {release}
         {store}
         {convert}
     }}).ok().flatten().unwrap_or({fallback})
@@ -685,5 +726,6 @@ pub unsafe extern "C" fn {exported}({}) -> {ret} {{
         );
         count += 1;
     }
+    assert!(guards.is_empty(), "unknown guarded export");
     assert!(count > 0, "no exports");
 }

@@ -41,6 +41,9 @@ done
 # the configuration at generation time instead of emitting a broken ABI.
 sed '/^\/\/ @shared$/d' "$d/program.kujo" >"$d/local.kujo"
 if "$d/generate" "$d/local.kujo" >/dev/null 2>"$d/local.err"; then exit 1; fi
+grep -Fq "guard requires a shared export" "$d/local.err"
+sed -i.bak "/^\/\/ @guard /d" "$d/local.kujo"
+if "$d/generate" "$d/local.kujo" >/dev/null 2>"$d/local.err"; then exit 1; fi
 grep -Fq 'synchronize requires a shared direct export' "$d/local.err"
 sed "s/fn:paint_channel/fn:missing_channel/" "$d/program.kujo" >"$d/invalid.kujo"
 if "$d/generate" "$d/invalid.kujo" >/dev/null 2>"$d/invalid.err"; then exit 1; fi
@@ -195,7 +198,15 @@ static int cancel_paint(void *p) {
 }
 extern int stop_progress(void*);
 extern int stop_labels(void*,int(*)(void*,int,char**,char**),void*);
-static int progress(void *p,int v){ assert(p==(void*)42 && v==73);return 4; }
+extern void *palette_lock(int,int);
+extern int palette_action(void*,int);
+static int progress(void *p,int v){
+    assert(p==(void*)42 && v==73);
+    void *key=palette_lock(925,1);
+    assert(key && palette_action(key,3)==1);
+    assert(palette_action(key,1)==1 && palette_action(key,2)==1);
+    return 4;
+}
 extern int copy_glyph(const void*,int,void(*)(void*),const char*);
 static unsigned char *glyph_source;
 static int glyph_releases;
@@ -657,7 +668,9 @@ int main(void) {
     assert(!stop_progress(&ended) && percentage(owner)==4);
     // Retain the old numeric token in the fixture to prove the host
     // rejects it. A fresh registration works until vector retirement.
+    void *before_retire=palette_lock(925,1);
     assert(!stop_progress(owner) && percentage(owner)==-1);
+    assert(before_retire!=palette_lock(925,1));
     assert(!on_progress(owner,progress) && percentage(owner)==4);
     assert(!stop_labels(owner,NULL,NULL) && percentage(owner)==-1);
     assert(!release_brush(owner));
