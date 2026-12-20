@@ -1,0 +1,32 @@
+[
+  {
+    "id": 17381698917,
+    "name": "qualification-macos-15-intel",
+    "digest": "sha256:0d2fd84a4804d82244e91863eb04a2fdd9daa825e856002c13744953aba9116d",
+    "revision": "59f471e84796e4aa2b41f55c3d6afdb1f6048698"
+  },
+  {
+    "id": 17380700452,
+    "name": "qualification-ubuntu-latest",
+    "digest": "sha256:801d90a000b4d5344daa5ad219cda969296428be26e40699c2af921047df9fab",
+    "revision": "59f471e84796e4aa2b41f55c3d6afdb1f6048698"
+  },
+  {
+    "id": 17380526084,
+    "name": "qualification-macos-15",
+    "digest": "sha256:ff6bb50b4e2f264598cdfdcaa34d99e11134313f5cfcd01a3206b3e53384cd17",
+    "revision": "59f471e84796e4aa2b41f55c3d6afdb1f6048698"
+  },
+  {
+    "id": 17380505788,
+    "name": "qualification-ubuntu-24.04-arm",
+    "digest": "sha256:d89ab21f2d77fe522469dc04478ae8b5542a8dfcca9aad571b603c76267f15af",
+    "revision": "59f471e84796e4aa2b41f55c3d6afdb1f6048698"
+  },
+  {
+    "id": 17380280763,
+    "name": "qualification-windows-latest",
+    "digest": "sha256:2551a793f56a2159c1e47e49389753239f6a3c0248278fa80ee409ec9e954c5c",
+    "revision": "59f471e84796e4aa2b41f55c3d6afdb1f6048698"
+  }
+]

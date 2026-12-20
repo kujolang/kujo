@@ -140,3 +140,30 @@ rendering even after a client timeout. All 19 PDF tests passed locally.
 Causation of the earlier intermittent failure remains unconfirmed. The
 unchanged closed-pipe assertion passed 20 sequential and 20 concurrent
 Intel debug trials, with four concurrent harnesses per batch.
+
+## First compiler activation
+
+[Matched run 50656294629](https://github.com/kujolang/kujo/actions/runs/50656294629)
+at 59f471e8 preceded the direct scalar return change. All five archive
+digests and reconstructed summaries matched. The generated control
+returned 42 with one activation, emission, finalization and return.
+Each peak column is the median of twelve fresh processes. The last two
+columns are a **separate diagnostic launch**, from backend start through
+module destruction. Those deltas include the observer and are not
+additive components of the ordinary peak.
+
+| Host | VM bytes | Auto bytes | Excess | Upper excess | RSS delta | Resident executable delta |
+|---|---:|---:|---:|---:|---:|---:|
+| Linux x64 | 14678016 | 17557504 | 19.62% | 21.57% | 3645440 | 3014656 |
+| Linux ARM64 | 11849728 | 14602240 | 23.23% | 23.23% | 3129344 | 3014656 |
+| Intel Mac | 4214784 | 5181440 | 22.93% | 22.93% | 1474560 | 1241088 |
+| Apple Silicon | 6537216 | 8077312 | 23.56% | 23.56% | 2260992 | 1916928 |
+| Windows | 9203712 | 10096640 | 9.70% | 9.80% | 1429504 | unavailable |
+
+Linux counts other executable mappings, macOS counts main text. Neither
+counter isolates a single crate. Windows private commit rose 126976 bytes.
+Executable residency persisted past module teardown even though generated
+mappings were released in the Windows ownership test. Shrinking the live
+heap alone cannot account for the observed Unix cost. See the
+[per-stage snapshots and process pairs](native-runtime-phase-12/engineering/50656294629-compiler.jsonl)
+and [artifact identities](native-runtime-phase-12/engineering/50656294629-archives.json).
