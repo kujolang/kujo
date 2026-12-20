@@ -12,7 +12,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 150
+    timeout-minutes: 210
     env:
       CARGO_INCREMENTAL: '0'
       KUJO_BENCH_PROFILE: 'cargo build --locked --release --features native-default --bin kujo (fat LTO, CGU 1, strip symbols)'
@@ -138,6 +138,44 @@ jobs:
           mkdir -p target/held
           target/control run --vm --scheduler-no-timeout "$p/held-out/run.kujo" target/control "$BASE" target/candidate "$GITHUB_SHA" target/held 11 3 phase5
           mv target/held/held-out.json target/results/
+      - name: Check out frozen Phase XI control
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: target/phase11-src
+          ref: 787211ca8ad0e79dfeb7ca82b74bb77a57538ad0
+      - name: Build Phase XI using the same toolchain
+        if: runner.os != 'Windows'
+        run: |
+          cargo clean --release -p kujolang
+          cargo build --locked --release --features native-default --bin kujo --manifest-path target/phase11-src/Cargo.toml --target-dir target
+          cp target/release/kujo target/previous
+      - name: Build Phase XI using native Windows Perl
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cargo clean --release -p kujolang
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --locked --release --features native-default --bin kujo --manifest-path target/phase11-src/Cargo.toml --target-dir target
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item target/release/kujo.exe target/previous.exe
+      - name: Measure paired recovery and independent application memory
+        shell: bash
+        run: |
+          set -euo pipefail
+          p=benchmarks/cross-language/native-runtime
+          ext=""
+          if [[ "$RUNNER_OS" == Windows ]]; then ext=".exe"; fi
+          control=target/control$ext
+          candidate=target/candidate$ext
+          previous=target/previous$ext
+          mkdir -p target/recovery
+          cp target/results/{results,dynamic}.json target/recovery/
+          "$control" run --vm --scheduler-no-timeout "$p/held-out/frozen.kujo" target/recovery
+          for shape in tree dynamic compact wide sparse; do
+            "$control" run --vm --scheduler-no-timeout "$p/phase12/recovery.kujo" target/p5-lab.exe "$control" "$previous" "$candidate" target/recovery "$shape" >"target/results/recovery-$shape.json"
+          done
+          "$control" run --vm --scheduler-no-timeout "$p/phase7/applications.kujo" target/p5-lab.exe "$previous" "$candidate" target/recovery >target/results/app-peaks.json
+          target/launch.exe "$previous" "$candidate" >target/results/previous-launch.json
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -145,6 +183,9 @@ jobs:
           path: |
             target/results/observations.json
             target/results/stages.json
+            target/results/recovery-*.json
+            target/results/app-peaks.json
+            target/results/previous-launch.json
             target/results/summary.json
             target/results/package.json
             target/results/frontend.json

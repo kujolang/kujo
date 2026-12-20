@@ -1,0 +1,65 @@
+# Pair all three releases within each block. Rotate and reverse every six
+# rounds. Timer and VM drivers are outside each child's measured region.
+let opts := args()
+assert_equal(len(opts),6)
+let timer := opts[0]
+let bins := slice(opts,1,4)
+let root := opts[4]
+let kind := opts[5]
+let suite := "benchmarks/cross-language/native-runtime/"
+let frozen := parse_json(read_file(root+"/held-out.json"))
+mut probe := suite+"held-out/probe.kujo"
+mut input := root+"/"+kind+".json"
+mut params := [input,"12"]
+mut expected := []
+mut keys_out := frozen.kernels
+mut count := 12
+let primary := kind=="tree" || kind=="dynamic"
+if primary {
+    probe=suite+"phase5/probe.kujo"
+    count=16
+    keys_out=[kind]
+    if kind=="tree" {
+        expected=[1294336]
+        input="none"
+        params=["tree","15","17","16",input]
+    } else {
+        expected=[139191394]
+        params=["scatter","16384","127","16",input]
+        assert_equal(sha256_file(input),parse_json(read_file(root+"/results.json")).metadata.sha256.dynamic)
+    }
+} else {
+    assert_equal(sha256_file(input),frozen.results[kind].sha256)
+    expected=frozen.results[kind].checksums
+}
+mut runs := []
+for round in range(0,36) {
+    for j in range(0,3) {
+        mut slot := (j+round/2)%3
+        if round%2==1 { slot=2-slot }
+        let result := spawn_process([timer,"--time",bins[slot],"run",probe,...params],{"timeout_ms":60000,"max_output_bytes":65536})
+        assert(result.success && !result.timed_out,result.stderr)
+        let lines := split(trim(result.stdout),"\n")
+        let pair := split(trim(lines[0])," ")
+        assert_equal(len(lines),1+len(expected)*count)
+        mut timings := {}
+        for k in range(0,len(expected)) {
+            mut samples := []
+            for i in range(0,count) {
+                let fields := split(trim(lines[1+i*len(expected)+k])," ")
+                mut tag := keys_out[k]
+                if primary { tag=str(i) }
+                assert_equal([fields[0],fields[1]],[tag,str(expected[k])])
+                let ns := to_int(fields[2])
+                assert(ns>0,"invalid duration")
+                samples=push(samples,ns)
+            }
+            timings[keys_out[k]]=samples
+        }
+        runs=push(runs,[round,slot,to_int(pair[0]),to_int(pair[1]),timings])
+    }
+}
+mut hashes := []
+for path in [...bins,timer,probe] { hashes=push(hashes,sha256_file(path)) }
+if input!="none" { hashes=push(hashes,sha256_file(input)) }
+print(to_json({"kind":kind,"hashes":hashes,"checksums":expected,"runs":runs}))

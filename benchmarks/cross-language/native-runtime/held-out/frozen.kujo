@@ -1,0 +1,13 @@
+# Generate identical inputs on platforms without the C JSON dependency.
+from corpus import dataset
+let out := args()[0]
+let record := parse_json(read_file("docs/audits/native-runtime-phase-8-11/production/applications/held-out.json"))
+mut cases := {}
+for spec in [["compact",1024,31,97],["wide",8192,257,271],["sparse",4093,2017,65537]] {
+    let path := out+"/"+spec[0]+".json"
+    write_file(path,to_json(dataset(spec[1],spec[2],spec[3])),true)
+    let item := record.results[spec[0]]
+    assert_equal(sha256_file(path),item.sha256)
+    cases[spec[0]]={"checksums":item.checksums,"sha256":item.sha256}
+}
+write_file(out+"/held-out.json",to_json({"kernels":record.kernels,"results":cases}),true)
