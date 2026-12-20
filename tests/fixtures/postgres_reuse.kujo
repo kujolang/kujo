@@ -17,6 +17,40 @@ for worker in [false,true] {
         assert(first["uses"]==1,"initial use")
         if reuse { assert(second["uses"]==2,"missing reuse") }
         else { assert(second["uses"]==1,"unexpected reuse") }
+        # Check eviction via the server's execution counter on the same backend.
+        db_query(db,"SELECT $1::bigint AS n",[42])
+        assert(db_query(db,inspect,[inspect])[0]["uses"]==1,"different SQL retained the plan")
+        db_query(db,"SELECT 1 AS n",[])
+        assert(db_query(db,inspect,[inspect])[0]["uses"]==1,"plain SQL retained the plan")
+        db_begin(db)
+        assert(db_query(db,inspect,[inspect])[0]["uses"]==1,"begin retained the plan")
+        db_commit(db)
+        assert(db_query(db,inspect,[inspect])[0]["uses"]==1,"commit retained the plan")
+        db_begin(db)
+        db_query(db,inspect,[inspect])
+        db_rollback(db)
+        assert(db_query(db,inspect,[inspect])[0]["uses"]==1,"rollback retained the plan")
+        let failure := "SELECT 10 / $2::bigint AS n,(SELECT generic_plans+custom_plans FROM pg_prepared_statements WHERE statement=$1 ORDER BY prepare_time DESC LIMIT 1) AS uses"
+        db_query(db,failure,[failure,2])
+        let zero := db_query(db,failure,[failure,0],"diagnostics")
+        assert(!zero["ok"] && zero["sqlstate"]=="22012","missing division error")
+        assert(db_query(db,failure,[failure,2])[0]["uses"]==1,"execution error retained the plan")
+        # Another backend changes the result type without evicting our entry.
+        let peers := db_pool_postgres_tls(reveal(url),ca,{"min_connections":1,"max_connections":1})
+        let peer := db_pool_acquire(peers)
+        db_execute(peer,"CREATE TABLE reuse_shape(n bigint PRIMARY KEY)",[])
+        db_execute(peer,"INSERT INTO reuse_shape VALUES (7)",[])
+        let shape := "SELECT * FROM reuse_shape WHERE n=$1"
+        assert(db_query(db,shape,[7])[0]["n"]==7,"initial shape")
+        db_execute(peer,"ALTER TABLE reuse_shape ADD COLUMN marker text DEFAULT 'fresh'",[])
+        if reuse {
+            let changed := db_query(db,shape,[7],"diagnostics")
+            assert(!changed["ok"] && changed["sqlstate"]=="0A000","stale plan was silently replayed")
+        }
+        assert(db_query(db,shape,[7])[0]["marker"]=="fresh","explicit retry retained stale shape")
+        db_execute(peer,"DROP TABLE reuse_shape",[])
+        db_pool_release(peers,peer)
+        db_pool_close(peers)
         db_execute(db,"CREATE TEMP TABLE lease_rows(n bigint PRIMARY KEY)",[])
         let write := "INSERT INTO lease_rows VALUES ($1)"
         db_begin(db)
