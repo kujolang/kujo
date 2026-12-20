@@ -1,0 +1,35 @@
+# Exact central sign-test intervals. Index k is maximal with
+# 2 * sum(C(n,i), i=0..k-1) / 2^n <= 0.05. One pair per process round.
+export func median_of(xs) {
+    let a := sort(xs)
+    let n := len(a)
+    assert(n>0,"empty sample")
+    return (to_float(a[(n-1)/2])+a[n/2])/2.0
+}
+func paired_spread(xs) {
+    let m := median_of(xs)
+    mut dev := []
+    for x in xs { dev=push(dev,abs(x-m)) }
+    return {"median":m,"mad":median_of(dev),"p95":sort(xs)[(95*len(xs)+99)/100-1]}
+}
+export func paired(a,b,n) {
+    let k := {"11":1,"12":2,"32":9,"36":11,"100":39}[str(n)]
+    assert_equal(len(a),n)
+    assert_equal(len(b),n)
+    mut ratios := []
+    for i in range(0,n) {
+        assert(a[i]>0 && b[i]>0,"missing or nonpositive pair")
+        ratios=push(ratios,to_float(b[i])/a[i])
+    }
+    let control := paired_spread(a)
+    let trial := paired_spread(b)
+    let ordered := sort(ratios)
+    return {"n":n,"control":control,"trial":trial,"ratio":(trial["median"])/(control["median"]),
+        "p95_ratio":to_float(trial["p95"])/(control["p95"]),"paired":median_of(ratios),
+        "lower":ordered[k],"upper":ordered[n-1-k]}
+}
+export func memory_gate(a,b,n) {
+    let s := paired(a,b,n)
+    let point := (s["trial"]["median"])*100 < (s["control"]["median"])*115
+    return {"point":point,"pass":(point && s["upper"]<1.15),"stats":s}
+}

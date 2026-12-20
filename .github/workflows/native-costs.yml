@@ -176,6 +176,8 @@ jobs:
           done
           "$control" run --vm --scheduler-no-timeout "$p/phase7/applications.kujo" target/p5-lab.exe "$previous" "$candidate" target/recovery >target/results/app-peaks.json
           target/launch.exe "$previous" "$candidate" >target/results/previous-launch.json
+          "$control" run --vm "$p/phase12/test.kujo"
+          "$control" run --vm "$p/phase12/peaks.kujo" target/results target/results/app-peaks.json >target/results/peaks.json
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -186,6 +188,7 @@ jobs:
             target/results/recovery-*.json
             target/results/app-peaks.json
             target/results/previous-launch.json
+            target/results/peaks.json
             target/results/summary.json
             target/results/package.json
             target/results/frontend.json

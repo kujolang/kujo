@@ -34,3 +34,22 @@ Finalization alone cannot establish execution.
 
 Use the historical Git checkout for historical reconstruction because
 the trusted verifier checks Cargo.lock against the measured source.
+
+## Reconstruct the paired memory intervals
+
+After validating a host archive with the release and coverage checks, run
+the following from the repository root. Omit the final argument for
+historical hosts without an application archive.
+
+```sh
+p=benchmarks/cross-language/native-runtime/phase12
+"$driver" run --vm "$p/test.kujo"
+"$driver" run --vm "$p/peaks.kujo" "$host" "$host/app-peaks.json"
+```
+
+The point estimate divides the two median peaks. The interval uses
+ordered within-round ratios and the exact two-sided sign test. Its
+zero-based endpoints for 11, 12, 32, 36 and 100 pairs are respectively
+(1,9), (2,9), (9,22), (11,24) and (39,60). A ratio equal to 1.15
+fails either check. The report is conditional on the supplied binaries
+and host. It cannot establish execution coverage by itself.

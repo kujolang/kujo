@@ -1,0 +1,18 @@
+from paired import memory_gate, paired
+for n in [11,12,32,36,100] {
+    mut vm := []
+    mut automatic := []
+    for i in range(0,n) {
+        vm=push(vm,100)
+        automatic=push(automatic,114)
+    }
+    assert(memory_gate(vm,automatic,n)["pass"],"below threshold")
+    for i in range(0,n/2) { automatic[i]=116 }
+    assert(!memory_gate(vm,automatic,n)["pass"],"upper bound")
+    for i in range(0,n) { automatic[i]=115 }
+    assert(!memory_gate(vm,automatic,n)["point"],"strict budget")
+    let x := paired(vm,automatic,n)
+    assert_equal(x["trial"]["mad"],0.0)
+    assert_equal(x["trial"]["p95"],115)
+}
+print("paired gate checks passed")

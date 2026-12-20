@@ -1,0 +1,55 @@
+# Run after the Phase VII and qualification validators have checked
+# source, checksums, identities and coverage. This is a statistical
+# supplement only. It cannot certify a release on its own.
+from paired import memory_gate
+func compare_rows(rows,shape,n) {
+    mut vm := {}
+    mut auto := {}
+    for row in rows {
+        if shape!="" && row.shape!=shape { continue }
+        let key := str(row.round)
+        if row.mode=="final_vm" {
+            assert(has_key(vm,key)==0,"duplicate VM round")
+            vm[key]=row.peak_bytes
+        }
+        if row.mode=="final_default" {
+            assert(has_key(auto,key)==0,"duplicate trial round")
+            auto[key]=row.peak_bytes
+        }
+    }
+    assert_equal([len(vm),len(auto)],[n,n])
+    mut a := []
+    mut b := []
+    for i in range(0,n) {
+        a=push(a,vm[str(i)])
+        b=push(b,auto[str(i)])
+    }
+    return memory_gate(a,b,n)
+}
+let root := args()[0]
+let primary := parse_json(read_file(root+"/samples.json"))
+let extra := parse_json(read_file(root+"/observations.json"))
+mut report := {}
+for key in ["arithmetic","calls","short","fib","lucas","tree","fixed8","strided7","dynamic","invoice"] {
+    report[key]=compare_rows(primary.samples[key],"",11)
+}
+for key in ["generated","weighted"] {
+    mut vm := []
+    mut auto := []
+    for row in extra.probes[key].samples {
+        vm=push(vm,row[2][1])
+        auto=push(auto,row[3][1])
+    }
+    report[key]=memory_gate(vm,auto,12)
+}
+if len(args())==2 {
+    let apps := parse_json(read_file(args()[1]))
+    mut rows := []
+    for row in apps.runs {
+        rows=push(rows,{"shape":row.shape,"round":row.round,"mode":row.system,"peak_bytes":row.peak_bytes})
+    }
+    for key in ["compact","wide","sparse"] {
+        report[key]=compare_rows(rows,key,32)
+    }
+}
+print(to_json(report))
