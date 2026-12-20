@@ -599,3 +599,20 @@ temporary int64_t address. Both copies expire at callback return. The
 observer's integer return is ignored. Like a notice, it resumes without
 a status unless the entry declares dispatch_status. The meter example in
 counter.kujo exercises all three payload forms.
+
+### Static initializers
+
+A record's `fn:` fields can refer to public ABI symbols as well as private
+entries. For a variadic export the address is the actual generated C
+entry point. The `initializer:TABLE` input interns a caller-supplied
+`int (*)(void *,char **,const void *)` callback with a declared immutable
+record. `initializer_key:TABLE` only looks up a previously supplied pair.
+Null and unknown lookups return zero. Tokens are interned for the module
+lifetime. Use only static callbacks that remain loaded for that lifetime.
+
+A dispatch event `[token,context,[]]` invokes the initializer outside the
+VM lock and resumes with context, integer status and nullable UTF-8 message.
+The message must be null or a NUL-terminated allocation from this module's
+owned pool. The bridge consumes the allocation even on success. The colors
+fixture exercises reentry via public function pointers, identity and message
+ownership. The application controls registration order and cancellation.

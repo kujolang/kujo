@@ -120,6 +120,15 @@ macro_rules! export_state {
         for (i, ty) in fields.enumerate() {
             let arg = format!("a{i}");
             let native = match ty {
+                token if token.starts_with("initializer:") || token.starts_with("initializer_key:") => {
+                    let (mode, record) = token.split_once(':').unwrap();
+                    assert!(records.contains(record) && i == 0);
+                    let register = mode == "initializer";
+                    inputs.push(format!(
+                        "Value::Int(initializer_token({arg},std::ptr::addr_of!(RECORD_{record}) as usize,{register})?)"
+                    ));
+                    "Option<Initializer>"
+                }
                 "destination" => {
                     assert!(kind == "write" && i == 1);
                     "*mut std::ffi::c_void"

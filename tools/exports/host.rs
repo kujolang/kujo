@@ -507,6 +507,7 @@ fn workspace(owner: i64, bytes: i64) -> i64 {
 }
 type Poll = unsafe extern "C" fn(*mut std::ffi::c_void) -> i32;
 type Progress = unsafe extern "C" fn(*mut std::ffi::c_void, i32) -> i32;
+type Initializer = unsafe extern "C" fn(*mut std::ffi::c_void, *mut *mut i8, *const std::ffi::c_void) -> i32;
 type TaggedEvent =
     unsafe extern "C" fn(u32, *mut std::ffi::c_void, *mut std::ffi::c_void, *mut std::ffi::c_void) -> i32;
 type TaggedNotice =
@@ -524,6 +525,7 @@ type Filter4 = unsafe extern "C" fn(
 enum Registered {
     Visitor(Visitor),
     Notice(Notice),
+    Initializer(Initializer, usize),
     TaggedEvent(TaggedEvent),
     TaggedNotice(TaggedNotice),
     PairBytes(PairBytes),
@@ -537,6 +539,7 @@ impl Registered {
     fn same(self, other: Self) -> bool {
         match (self, other) {
             (Self::Visitor(a), Self::Visitor(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::Initializer(a, x), Self::Initializer(b, y)) => x == y && std::ptr::fn_addr_eq(a, b),
             (Self::TaggedEvent(a), Self::TaggedEvent(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::TaggedNotice(a), Self::TaggedNotice(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Notice(a), Self::Notice(b)) => std::ptr::fn_addr_eq(a, b),
@@ -570,6 +573,36 @@ fn visitor_token(owner: i64, callback: Option<Registered>) -> Option<i64> {
         Some(id)
     })
 }
+// Intern each static initializer once. Applications control the active
+// list in Kujo. Lookup-only arguments never publish an unknown callback.
+fn initializer_token(entry: Option<Initializer>, table: usize, register: bool) -> Option<i64> {
+    let Some(entry) = entry else { return Some(0) };
+    let callback = Registered::Initializer(entry, table);
+    VISITORS.with(|cell| {
+        let mut slots = cell.borrow_mut();
+        for (&id, &(_, other)) in slots.iter() {
+            if callback.same(other) { return Some(id); }
+        }
+        if !register { return Some(0); }
+        let id = NEXT_VISITOR.with(|counter| {
+            let next = counter.get().checked_add(1)?;
+            counter.set(next);
+            Some(next)
+        })?;
+        slots.insert(id, (0, callback));
+        Some(id)
+    })
+}
+
+// Copy and consume only messages returned from this module's owned pool.
+// No string scan crosses the allocation, even for an invalid result.
+fn take_message(pointer: *mut i8) -> Option<Value> {
+    if pointer.is_null() { return Some(Value::Null); }
+    let block = OWNED.lock().ok()?.remove(&(pointer as usize))?;
+    let bytes = unsafe { std::slice::from_raw_parts(block.as_ptr().cast::<u8>(), block.len() * 8) };
+    let end = bytes.iter().position(|byte| *byte == 0)?;
+    Some(Value::Str(String::from_utf8_lossy(&bytes[..end]).into_owned().into()))
+}
 fn invoke_visitors(
     name: &str,
     args: Vec<Value>,
@@ -586,6 +619,16 @@ fn invoke_visitors(
         let Some((id, Value::Int(ctx), Value::Array(items))) = event else {
             return if event.is_none() { Some(result) } else { None };
         };
+        if let (Value::Int(token), []) = (&id, items.as_slice()) {
+            let cb = VISITORS.with(|map| map.borrow().get(token).copied());
+            if let Some((_, Registered::Initializer(start, table))) = cb {
+                let mut message = std::ptr::null_mut();
+                let rc = unsafe { start(ctx as usize as *mut _, &mut message, table as *const _) };
+                entry = &continuation;
+                inputs = vec![Value::Int(ctx), Value::Int(i64::from(rc)), take_message(message)?];
+                continue;
+            }
+        }
         let answer = call_visitor(&id, ctx, items.as_slice())?;
         entry = &continuation;
         inputs = vec![Value::Int(ctx)];
@@ -655,6 +698,7 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
                 check(*user as usize as *mut _, i32::try_from(*count).ok()?)
             })));
         }
+        Registered::Initializer(_, _) => return None,
         Registered::TaggedEvent(send) => {
             let [Value::Int(tag), Value::Int(user), Value::Int(object), payload] = items else {
                 return None;

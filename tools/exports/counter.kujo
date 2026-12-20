@@ -368,3 +368,18 @@ export func meter_read(previous, key, tag) {
     return [previous,[previous[0],key,[tag,previous[1],key,payload]]]
 }
 export func meter_read_resume(previous,key) { return [previous,0] }
+
+// @record COLORS fn:paint_copy fn:paint_total
+// @abi select_colors -1 initializer:COLORS
+export func select_colors(state,hook) { return [hook,0] }
+// @abi matches_colors -1 initializer_key:COLORS
+export func matches_colors(state,hook) {
+    if hook != 0 && state == hook { return [state,1] }
+    return [state,0]
+}
+// @abi load_colors -1 dispatch handle
+export func load_colors(state,key) { return [state,[state,key,[]]] }
+export func load_colors_resume(state,key,status,message) {
+    if message != "blue" { return [state,-1] }
+    return [state,status]
+}
