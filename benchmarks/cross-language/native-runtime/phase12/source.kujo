@@ -1,0 +1,11 @@
+# Inputs are all parsed data. Use only the reviewed checkout for hashes.
+let opts := args()
+let identity := parse_json(read_file(opts[0]))
+let host := opts[1]
+for key in ["source","observer"] {
+    mut path := "benchmarks/cross-language/native-runtime/phase12/soak.kujo"
+    if key=="observer" { path="benchmarks/cross-language/native-runtime/phase12/soak.rs" }
+    let text := replace(read_file(path),"\r\n","\n")
+    let digest := identity[key]
+    assert(digest==sha256(text) || (host=="windows-x86_64" && digest==sha256(replace(text,"\n","\r\n"))),"soak source drift")
+}

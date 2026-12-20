@@ -77,3 +77,22 @@ one complete backend lifetime per diagnostic launch. It separately
 measures 12 alternating pairs of explicit VM and trial processes per
 input. A negative checksum is intentional. The original single-loop
 probe remains mandatory.
+
+## Host reconstruction
+
+Use a fresh directory containing the extracted, digest-verified
+qualification and stability files for a single platform. Rebuild against
+the matching reviewed source with an independent driver. Keep the input
+and output directories distinct.
+
+```sh
+bash benchmarks/cross-language/native-runtime/phase12/rebuild-host.sh \
+  "$driver" "$archive" linux-x86_64 "$revision" "$fresh_output"
+```
+
+This checks the historical primary counters and file digests, reconstructs
+process statistics, cross-checks binary hashes across probes, checks the
+generated-code event sequence and validates the duration and samples of
+the soak. A successful reconstruction does not imply that performance
+budgets passed. The previous executable identity comes from the paired
+launch artifact and must also be checked against the build provenance.
