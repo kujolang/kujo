@@ -240,7 +240,9 @@ impl Module<'_> {
                 if !matches!(a.0, Vector | Rows) || i.0 != Int {
                     return Err("unsupported index".into());
                 }
-                let x = f.call("ka_get", &[&a.1, &i.1]);
+                let getter =
+                    if self.level >= 7 && a.0 == Vector { "ka_scalar_get" } else { "ka_get" };
+                let x = f.call(getter, &[&a.1, &i.1]);
                 if !borrowed {
                     f.release(&a);
                 }
@@ -557,6 +559,7 @@ fn compile(src: &str, level: u8) -> R<String> {
         ("cells", 1),
         ("push", 2),
         ("get", 2),
+        ("scalar_get", 2),
         ("set", 3),
         ("reverse", 1),
         ("time", 0),

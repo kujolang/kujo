@@ -208,3 +208,10 @@ I ka_cells(I x) {
 }
 
 I ka_overflow(void) { fail("Integer overflow"); }
+
+// Only selected for statically proven Vector receivers. No dynamic element
+// retain is needed. The generic negative-index and bounds contract remains.
+INDEX I ka_scalar_get(I x, I i) {
+  Array *a = (Array *)x;
+  return a->data[resolve(a, i)].v;
+}
