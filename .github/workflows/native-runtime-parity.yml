@@ -1,6 +1,8 @@
 name: native-runtime-parity
 on:
   workflow_dispatch:
+  push:
+    branches: [codex/native-performance-main-integration]
   pull_request:
     paths:
       - 'tests/phase4_*.rs'

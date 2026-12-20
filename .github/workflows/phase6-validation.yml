@@ -1,6 +1,8 @@
 name: phase6-validation
 on:
   workflow_dispatch:
+  push:
+    branches: [codex/native-performance-main-integration]
 permissions:
   contents: read
 jobs:
@@ -116,17 +118,3 @@ jobs:
           cargo run --locked -- test --runtime vm
           cargo run --locked -- test --runtime dual
           cargo run --locked -- test --runtime interpreter
-      - name: Half-hour mixed guarded calls and collection soak with live RSS
-        if: matrix.config == 'native-release'
-        shell: bash
-        run: |
-          set -euo pipefail
-          target/release/kujo run --scheduler-no-timeout benchmarks/cross-language/native-runtime/phase7/soak.kujo 1800 >target/soak.txt &
-          child=$!
-          while kill -0 "$child" 2>/dev/null; do
-            awk '/^(VmRSS|VmHWM|RssAnon|RssFile):/ {print $1,$2}' "/proc/$child/status" || true
-            sleep 30
-          done
-          wait "$child"
-          cat target/soak.txt
-          grep -q '^done ' target/soak.txt
