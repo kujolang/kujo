@@ -416,3 +416,17 @@ __pycache__/
 /publishing-house-*/.runs/
 /agency-runner/.tmp/
 /webops-dashboard/ui/node_modules/
+
+# Archived Native Find test and ELF reports from the integration history.
+!/docs/find/evidence/ordinary-runtime/compact/globset.log
+!/docs/find/evidence/ordinary-runtime/compact/init.log
+!/docs/find/evidence/ordinary-runtime/compact/peers.log
+!/docs/find/evidence/ordinary-runtime/compact/tail.log
+!/docs/find/evidence/ordinary-runtime/frontier2/globset.log
+!/docs/find/evidence/ordinary-runtime/frontier2/leading-globset.log
+!/docs/find/evidence/ordinary-runtime/pages/entry-narrow.log
+!/docs/find/evidence/ordinary-runtime/pages/tests-final.log
+!/docs/find/evidence/ordinary-runtime/pages/workers-final.log
+!/docs/find/evidence/ordinary-runtime/streaming/args.log
+!/docs/find/evidence/ordinary-runtime/streaming/late.log
+!/docs/find/evidence/ordinary-runtime/streaming/offsets-differential.log
