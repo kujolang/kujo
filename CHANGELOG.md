@@ -5,6 +5,7 @@ This file records user-visible changes to Kujo, following
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Avoid copying VM globals for strict `decode_charset` calls, including invalid input and output-limit errors.
 - Avoid copying VM globals when calling `type_of`, matching the existing `type` path. Both names use the same argument checks and return values.
 - Add `io_open_temporary()` for anonymous read/write scratch files on macOS and Linux, with the same capability checks as `io_open_update`.
 

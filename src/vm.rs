@@ -8365,6 +8365,7 @@ impl VM {
                     | "bytes"
                     | "utf8_encode"
                     | "utf8_decode"
+                    | "decode_charset"
                     | "byte_length"
                     | "substring"
                     | "substr"
@@ -10728,6 +10729,40 @@ mod tests {
             caller_storage
         );
         assert_eq!(vm.chunk.instructions.as_ptr(), callee_storage);
+    }
+
+    #[test]
+    fn strict_charset_decoding_does_not_snapshot_unrelated_globals() {
+        let mut vm = VM::new();
+        let unrelated = Arc::new(vec![0_u8; 1024]);
+        vm.globals.lock().unwrap().define("payload".into(), Value::Bytes(unrelated.clone()));
+        let owners = Arc::strong_count(&unrelated);
+        let mut decode = |raw: &[u8], label: &str, limit| {
+            let args = vec![
+                Value::Bytes(Arc::new(raw.to_vec())),
+                Value::Str(Arc::new(label.to_string())),
+                Value::Int(limit),
+            ];
+            let result =
+                vm.call_native_function_vm(Value::NativeFunction("decode_charset".into()), args);
+            assert_eq!(Arc::strong_count(&unrelated), owners);
+            result
+        };
+        for (raw, label) in [
+            (&[0xc3, 0xa9][..], "utf-8"),
+            (&[0xe9, 0x00][..], "utf-16le"),
+            (&[0x00, 0xe9][..], "utf-16be"),
+        ] {
+            assert!(matches!(decode(raw, label, 2), Ok(Value::Str(s)) if s.as_str() == "é"));
+        }
+        assert_eq!(
+            decode(&[0xff], "utf-8", 2).unwrap_err(),
+            "decode_charset input is invalid for the selected charset"
+        );
+        assert_eq!(
+            decode(&[0xe9], "latin1", 1).unwrap_err(),
+            "decode_charset output exceeds configured limit"
+        );
     }
 
     #[test]
