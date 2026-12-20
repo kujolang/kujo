@@ -9,6 +9,14 @@ if test "${1:-}" = --dynamic-only; then
     # rebuilding a static archive or duplicating the full dependency tree.
     rlib=${2:?supply an absolute path to the lean libkujo.rlib}
     test -s "$rlib"
+    # Build the standalone template separately. It must link without
+    # generated module dispatch code or any native library table.
+    awk '/^RUST$/{exit} emit{print} /main.rs.*<<.*RUST/{emit=1}' build >"$d/main.rs"
+    cp host.rs "$d/"
+    printf 'print("palette standalone")\n' >"$d/program.kujo"
+    rustc --edition=2021 "$d/main.rs" --extern "kujo=$rlib" -L "dependency=$(dirname "$rlib")/deps" -C link-arg=-Wl,-S -o "$d/standalone"
+    test "$("$d/standalone")" = "palette standalone"
+    cp counter.kujo "$d/program.kujo"
     rustc --edition=2021 generate.rs -o "$d/generate"
     if test "$(uname -s)" = Darwin; then cat variadic.kujo >>"$d/program.kujo"; fi
     "$d/generate" "$d/program.kujo" >"$d/lib.rs"

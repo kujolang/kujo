@@ -28,6 +28,10 @@ if test "$#" -eq 3; then
 const SOURCE: &str = include_str!("program.kujo");
 use std::thread_local as export_state;
 include!("host.rs");
+// Standalone programs have no native module dispatch authority.
+fn visitor_value(a: &Value, c: i64, i: &[Value]) -> Option<Option<Value>> {
+    Some(call_visitor(a, c, i)?.map(Value::Int))
+}
 fn main() {
     if Instance::new().is_none() {
         eprintln!("Embedded Kujo program failed");
