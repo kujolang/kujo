@@ -1,0 +1,61 @@
+from paired import paired
+# Reduce independently rebuilt host directories. Never consume downloaded
+# summaries as substitutes for running rebuild-host.sh.
+let input := args()
+func load(root,key) { return parse_json(read_file(root+"/"+key+".json")) }
+func launch(doc) {
+    mut accepted := true
+    for group in ["production","identical_control","identical_candidate"] {
+        for key in ["startup","check"] {
+            if !doc[group][key].within_limits { accepted=false }
+        }
+    }
+    return {"pass":accepted,"startup":doc.production.startup.stats,"check":doc.production.check.stats}
+}
+func cold_cost(samples,name) {
+    mut base := []
+    mut candidate := []
+    for row in samples.runs {
+        if row[1]==0 { base=push(base,row[4][name][0]) }
+        if row[1]==2 { candidate=push(candidate,row[4][name][0]) }
+    }
+    return paired(base,candidate,36)
+}
+let root := input[0]
+let raw := input[1]
+let host := input[2]
+let rev := input[3]
+let report := load(root,"summary")
+let config := load(root,"results").config
+assert_equal([config.os+"-"+config.arch,report.revision],[host,rev])
+assert_equal(report.target,load(raw,"package").target)
+let primary := load(root,"primary")
+let peaks := load(root,"peaks")
+let lifecycle := load(root,"lifecycle")
+let status := load(root,"stability")
+mut original := 0
+mut extended := 0
+mut regressions := []
+for key in ["arithmetic","calls","short","fib","lucas","tree","fixed8","strided7","dynamic","invoice"] {
+    if peaks[key]["pass"] { original+=1 }
+    if report.warm[key][0]=="regression" { regressions=push(regressions,key) }
+}
+mut recovery := {}
+for key in ["tree","dynamic","compact","wide","sparse"] {
+    mut name := key
+    if key!="tree" && key!="dynamic" {
+        name="dynamic_logs"
+        if peaks[key]["pass"] { extended+=1 }
+    }
+    let measure := load(root,key)[name]
+    let first := cold_cost(load(raw,"recovery-"+key),name)
+    recovery[key]={"warm":measure,"first":first}
+}
+let memory := original==10 && extended==3 && peaks.generated["pass"] && peaks.weighted["pass"] && lifecycle.chain_peaks[0]["pass"] && lifecycle.chain_peaks[1]["pass"]
+let identity := load(raw,"identity")
+assert_equal(identity.revision,rev)
+print(to_json({"revision":rev,"host":host,"binary":identity.binary,"primary":primary.costs,"composed_ns":primary.composed_ns,
+    "main":launch(load(root,"main")),"previous":launch(load(root,"previous")),
+    "first_output":report.first,"compile":report.compile,"recovery":recovery,"regressions":regressions,
+    "primary_passes":original,"application_passes":extended,"generated":peaks.generated,"memory_pass":memory,
+    "lifecycle":lifecycle,"stability":status,"iterations":load(raw,"soak").iterations}))

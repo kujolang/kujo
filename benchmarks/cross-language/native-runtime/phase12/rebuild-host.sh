@@ -50,3 +50,4 @@ equal_json "$dir/lifecycle.json" "$out/lifecycle.json"
 jq -e --arg rev "$revision" --arg bin "$candidate" '.revision==$rev and .binary==$bin' "$dir/identity.json" >/dev/null
 run "$p/phase12/source.kujo" "$dir/identity.json" "$host"
 run "$p/phase12/stability.kujo" "$dir/soak.json" "$host" >"$out/stability.json"
+run "$p/phase12/campaign.kujo" "$out" "$dir" "$host" "$revision" >"$out/campaign.json"

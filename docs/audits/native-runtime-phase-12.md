@@ -278,3 +278,13 @@ These are engineering observations. The separate matched production
 campaigns used stock release settings. The profile reduced absolute VM
 and automatic peak, with a larger reduction in automatic execution.
 No release workflow consumes this profile.
+
+The hash-checked V/VI engineering executables gave
+[direct launch](native-runtime-phase-12/engineering/intel-old-direct.json)
+medians of 32.157 and 32.576 ms. Paired interval 0.974–1.056, p95
+ratio 1.002. The [40-round wrapper](native-runtime-phase-12/engineering/intel-old-wrapper.json)
+gave 43.943 and 45.476 ms. Using the same wrapper on
+[release XI and XII](native-runtime-phase-12/engineering/intel-trial-wrapper.json)
+gave 32.377 and 31.847 ms, with check at 32.248 and 31.670 ms. The
+profiles differ between these two pairs. Neither the engineering pair
+nor a favorable wrapper result supersedes the original production hold.
