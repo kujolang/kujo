@@ -96,3 +96,16 @@ generated-code event sequence and validates the duration and samples of
 the soak. A successful reconstruction does not imply that performance
 budgets passed. The previous executable identity comes from the paired
 launch artifact and must also be checked against the build provenance.
+
+## Rollout decision
+
+Run `"$driver" run --vm benchmarks/cross-language/native-runtime/phase12/approval.kujo "$reviewed" "$revision"`.
+The reviewed directory is a trusted input from source control, never a
+workflow download. Its receipts.json indexes individual host/gate JSON
+files by SHA-256. Reconstruct observations first and review the receipts
+against those observations. Hashes detect drift, they cannot authenticate
+an untrusted reviewer. Output includes the prior status and all 200
+current cells. Exit 1 means hold. Invalid evidence is a runtime error.
+Only the four non-Windows instances of the Windows gate are inapplicable.
+Run `bash benchmarks/cross-language/native-runtime/phase12/test-approval.sh "$driver"`
+with jq and shasum for missing, stale, contradictory and altered inputs.

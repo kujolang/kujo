@@ -1,0 +1,54 @@
+# Consume only reviewed, versioned receipts. Historical rows supply labels
+# and prior status, never a successful result for a new binary.
+let opts := args()
+let root := opts[0]
+let revision := opts[1]
+let prior := parse_json(read_file("docs/audits/native-runtime-phase-8-11/rollout.json"))
+let hosts := ["linux-x86_64","linux-aarch64","macos-x86_64","macos-aarch64","windows-x86_64"]
+let receipts := parse_json(read_file(root+"/receipts.json"))
+assert_equal(receipts.revision,revision)
+assert_equal(len(revision),40)
+assert_equal(len(keys(receipts.platforms)),5)
+mut platforms := {}
+mut holds := 0
+for host in hosts {
+    let records := receipts.platforms[host]
+    mut seen := {}
+    for record in records {
+        assert(record.id>=1 && record.id<=40 && has_key(seen,to_string(record.id))==0,"duplicate or unexpected gate")
+        assert_equal([record.platform,record.revision],[host,revision])
+        assert(contains(["PASS","PARTIAL","FAIL","BLOCKED"],record.status),"unknown status")
+        let path := root+"/"+host+"/"+to_string(record.id)+".json"
+        assert_equal(sha256_file(path),record.sha256)
+        let evidence := parse_json(read_file(path))
+        assert_equal([evidence.platform,evidence.revision,evidence.id],[host,revision,record.id])
+        assert_equal(evidence.status,record.status)
+        assert(len(evidence["test"])>0 && len(evidence.observed)>0 && len(evidence.threshold)>0 && len(evidence.source)>0,"incomplete receipt")
+        if record.status=="PASS" {
+            assert_equal(evidence["test"],prior.platforms[host][record.id-1]["test"])
+            assert_equal(evidence.remediation,"")
+        } else { assert(len(evidence.remediation)>0,"missing remediation") }
+        seen[to_string(record.id)]=evidence
+    }
+    mut rows := []
+    assert_equal(len(prior.platforms[host]),40)
+    for old in prior.platforms[host] {
+        let key := to_string(old.id)
+        mut row := {"id":old.id,"revision":revision,"platform":host,"test":old["test"],"threshold":old.threshold,
+            "status":"BLOCKED","observed":"No current receipt","source":"","risk":"Unverified","remediation":"Collect and review current host evidence"}
+        if old.id==36 && host!="windows-x86_64" {
+            assert(has_key(seen,key)==0,"unexpected Windows receipt")
+            row.status="NOT APPLICABLE"
+            row.observed="Windows only"
+            row.remediation=""
+        } else if has_key(seen,key)==1 { row=seen[key] }
+        row.name=old.name
+        row.previous=old.status
+        if row.status!="PASS" && row.status!="NOT APPLICABLE" { holds+=1 }
+        rows=push(rows,row)
+    }
+    platforms[host]=rows
+}
+let approved := holds==0
+print(to_json({"revision":revision,"platforms":platforms,"holds":holds,"approved":approved}))
+if !approved { exit(1) }
