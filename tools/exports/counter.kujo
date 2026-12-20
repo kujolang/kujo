@@ -357,3 +357,14 @@ export func palette_owner(previous, key) {
     if key == null || key[1] != 0 { return [previous,0] }
     return [previous,key[0]]
 }
+
+// @abi set_meter -1 handle tagged_event handle
+export func set_meter(previous, key, cb, user) { return [[cb,user],0] }
+// @abi meter_read -1 dispatch handle i32
+export func meter_read(previous, key, tag) {
+    mut payload := null
+    if tag == 12 { payload = "litres" }
+    if tag == 13 { payload = 9007199254740993 }
+    return [previous,[previous[0],key,[tag,previous[1],key,payload]]]
+}
+export func meter_read_resume(previous,key) { return [previous,0] }

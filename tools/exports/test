@@ -74,6 +74,16 @@ static void *thread_paint(void *key) { assert(paint(key)==31); return NULL; }
 extern void *set_printer(void*,void(*)(void*,const char*),void*);
 extern int print_color(void*);
 extern int set_palette(void*,void*,void(*)(void*,void*,int,const char*));
+extern int set_meter(void*,int(*)(unsigned,void*,void*,void*),void*);
+extern int meter_read(void*,int);
+static int meter_event(unsigned tag,void *user,void *object,void *payload) {
+    assert(user && user==object);
+    if (tag==12) assert(!strcmp(payload,"litres"));
+    else if (tag==13) assert(*(int64_t*)payload==9007199254740993LL);
+    else assert(tag==14 && !payload);
+    (*(int*)user)++;
+    return 7;
+}
 extern int request_swatch(void*,long long,const char*);
 static int requests;
 static void on_palette(void *user,void *object,int tag,const char *name) {
@@ -336,6 +346,10 @@ int main(void) {
     assert(!set_printer(owner,notice,(void*)55) && print_color(owner)==1);
     assert(set_printer(owner,notice,(void*)56)==(void*)55);
     assert(set_printer(owner,NULL,NULL)==(void*)56 && !print_color(owner));
+    int meter=0;
+    assert(!set_meter(&meter,meter_event,&meter));
+    for(int tag=12;tag<=14;tag++) assert(!meter_read(&meter,tag));
+    assert(meter==3);
     assert(!set_palette(owner,&requests,on_palette));
     assert(request_swatch(owner,2147483648LL,"outside")==-1 && requests==0);
     assert(request_swatch(owner,-9,"jade π")==1 && requests==1);

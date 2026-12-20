@@ -590,3 +590,12 @@ foreign and non-retained addresses produce null. Lookup compares exact
 addresses on the calling thread without dereferencing foreign memory.
 It is linear in pinned slots. Callers must obey the original lifetime.
 After disposal or replacement an address can be reused.
+
+A `tagged_event` callback has signature
+`int (*)(unsigned, void *, void *, void *)`. Dispatch items are
+`[tag,user,object,payload]`. A null payload passes NULL, a string passes
+a temporary NUL-terminated UTF-8 copy and an integer passes an aligned
+temporary int64_t address. Both copies expire at callback return. The
+observer's integer return is ignored. Like a notice, it resumes without
+a status unless the entry declares dispatch_status. The meter example in
+counter.kujo exercises all three payload forms.

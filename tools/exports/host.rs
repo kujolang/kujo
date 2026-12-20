@@ -507,6 +507,8 @@ fn workspace(owner: i64, bytes: i64) -> i64 {
 }
 type Poll = unsafe extern "C" fn(*mut std::ffi::c_void) -> i32;
 type Progress = unsafe extern "C" fn(*mut std::ffi::c_void, i32) -> i32;
+type TaggedEvent =
+    unsafe extern "C" fn(u32, *mut std::ffi::c_void, *mut std::ffi::c_void, *mut std::ffi::c_void) -> i32;
 type TaggedNotice =
     unsafe extern "C" fn(*mut std::ffi::c_void, *mut std::ffi::c_void, i32, *const i8);
 type Notice = unsafe extern "C" fn(*mut std::ffi::c_void, *const i8);
@@ -522,6 +524,7 @@ type Filter4 = unsafe extern "C" fn(
 enum Registered {
     Visitor(Visitor),
     Notice(Notice),
+    TaggedEvent(TaggedEvent),
     TaggedNotice(TaggedNotice),
     PairBytes(PairBytes),
     Poll(Poll),
@@ -534,6 +537,7 @@ impl Registered {
     fn same(self, other: Self) -> bool {
         match (self, other) {
             (Self::Visitor(a), Self::Visitor(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::TaggedEvent(a), Self::TaggedEvent(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::TaggedNotice(a), Self::TaggedNotice(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Notice(a), Self::Notice(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::PairBytes(a), Self::PairBytes(b)) => std::ptr::fn_addr_eq(a, b),
@@ -650,6 +654,28 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
             return Some(Some(i64::from(unsafe {
                 check(*user as usize as *mut _, i32::try_from(*count).ok()?)
             })));
+        }
+        Registered::TaggedEvent(send) => {
+            let [Value::Int(tag), Value::Int(user), Value::Int(object), payload] = items else {
+                return None;
+            };
+            let mut text;
+            let mut number;
+            let data = match payload {
+                Value::Null => std::ptr::null_mut(),
+                Value::Str(s) => {
+                    text = std::ffi::CString::new(s.as_bytes()).ok()?.into_bytes_with_nul();
+                    text.as_mut_ptr().cast()
+                }
+                Value::Int(n) => {
+                    number = *n;
+                    std::ptr::addr_of_mut!(number).cast()
+                }
+                _ => return None,
+            };
+            let tag = u32::try_from(*tag).ok()?;
+            unsafe { send(tag, *user as usize as *mut _, *object as usize as *mut _, data) };
+            return Some(None);
         }
         Registered::TaggedNotice(send) => {
             let [Value::Int(user), Value::Int(object), Value::Int(tag), Value::Str(text)] = items
