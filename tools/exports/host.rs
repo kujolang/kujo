@@ -308,6 +308,18 @@ fn clear_leases(owner: i64) {
     });
     drop(old);
 }
+// Recover slot identity without reading memory through a caller pointer.
+fn retained_key(pointer: *const u8) -> Value {
+    BUFFERS.with(|cell| {
+        for (&(owner, index, retained), data) in cell.borrow().iter() {
+            if retained && data.as_ptr() == pointer {
+                return Value::Array(vec![Value::Int(owner), Value::Int(index)].into());
+            }
+        }
+        Value::Null
+    })
+}
+
 fn clear_buffers(owner: i64, all: bool) {
     BUFFERS.with(|cell| cell.borrow_mut().retain(|k, _| k.0 != owner || (!all && k.2)));
 }

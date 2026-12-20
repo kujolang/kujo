@@ -583,3 +583,10 @@ full result tuple before allocating. Malformed tuples return the declared
 fallback. The paint_caption and paint_report probes in `tools/exports/test`
 cover optional destinations, callback cancellation, simultaneous outputs,
 mutation, release, allocation accounting and invalid results.
+
+A `retained_key` input accepts a const byte pointer and passes the
+`[owner,index]` pair of a live retained slot to Kujo. Null, interior,
+foreign and non-retained addresses produce null. Lookup compares exact
+addresses on the calling thread without dereferencing foreign memory.
+It is linear in pinned slots. Callers must obey the original lifetime.
+After disposal or replacement an address can be reused.

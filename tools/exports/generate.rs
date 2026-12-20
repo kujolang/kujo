@@ -347,6 +347,10 @@ macro_rules! export_state {
                     inputs.push(format!("unsafe {{ zbytes({arg}, {limit})? }}"));
                     "*const u8"
                 }
+                "retained_key" => {
+                    inputs.push(format!("retained_key({arg})"));
+                    "*const u8"
+                }
                 "utf8" => {
                     inputs.push(format!("unsafe {{ text({arg}, -1)? }}"));
                     "*const i8"

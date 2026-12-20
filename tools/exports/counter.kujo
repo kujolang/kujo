@@ -351,3 +351,9 @@ export func paint_report(state,enabled,cursor,status) {
     if cursor == 1 { return [state,[["green","blue"],["G","B"],2]] }
     return [state,0,"painted"]
 }
+
+// @abi palette_owner 0 ->handle retained_key
+export func palette_owner(previous, key) {
+    if key == null || key[1] != 0 { return [previous,0] }
+    return [previous,key[0]]
+}

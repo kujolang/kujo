@@ -50,6 +50,7 @@ static int disposed;
 static void release(void *p) { assert(p); ++disposed; }
 #include <string.h>
 extern const char *palette(void*);
+extern void *palette_owner(const char *);
 extern void *palette_refresh(void*);
 extern int show_labels(int(*)(void*,int,char**,char**),void*);
 static int visit(void *ctx,int n,char **values,char **keys) {
@@ -405,10 +406,13 @@ int main(void) {
     }
     const char *title=palette(key); assert(palette_refresh(key)==key);
     assert(title==palette(key) && !strcmp(title,"RGB"));
+    assert(palette_owner(title)==key);
+    assert(!palette_owner("RGB") && !palette_owner(NULL) && !palette_owner(title+1));
     assert(label_set(key,2,v,3,release)==0);
     const unsigned char *p=label_get(key,2);
     assert(p && !p[0] && p[1]==255 && p[2]==17 && !p[3]);
     assert(label_get(key,2)==p && label_get(key,3)!=p && p[1]==255);
+    assert(!palette_owner((const char *)p));
     assert(label_set(key,-1,v,3,release)==1 && disposed==1);
     assert(label_set(key,2,v,3,release)==0 && disposed==2);
     assert(label_drop(key)==0 && disposed==3 && !label_get(key,2));
