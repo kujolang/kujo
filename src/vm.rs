@@ -1310,10 +1310,9 @@ impl VM {
         match index {
             Value::Int(i) => match object {
                 Value::Array(arr) => {
-                    let arr_mut = Arc::make_mut(arr);
-                    let idx = if i < 0 { (arr_mut.len() as i64 + i) as usize } else { i as usize };
-                    if idx < arr_mut.len() {
-                        arr_mut[idx] = value;
+                    let idx = if i < 0 { (arr.len() as i64 + i) as usize } else { i as usize };
+                    if idx < arr.len() {
+                        local_ops::write_element(arr, idx, value);
                     } else {
                         return Err(format!("Index out of bounds: {}", i));
                     }
@@ -2779,7 +2778,7 @@ impl VM {
                 }
                 // Keep the RHS alive across detachment, including a[i] = a.
                 let Some(value) = self.stack.pop() else { return false };
-                Arc::make_mut(items)[index] = value;
+                local_ops::write_element(items, index, value);
                 self.ip += 2;
             }
             _ => return false,

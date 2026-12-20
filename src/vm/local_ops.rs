@@ -268,7 +268,10 @@ impl VM {
                     }
                     // No guard follows the detach. Cloning is required if an alias
                     // or iterator snapshot is still live at this instruction.
-                    Arc::make_mut(items)[index] = Value::Int(value);
+                    let Value::Int(dest) = &mut Arc::make_mut(items)[index] else {
+                        unreachable!("checked integer element")
+                    };
+                    *dest = value;
                     pc + 4
                 }
                 Test(a, i, rhs, no) => {
@@ -301,7 +304,10 @@ impl VM {
                     let initialized = frame.local_slot_initialized.get_mut(to)?;
                     measurement::add(Metric::Calls, 1);
                     self.interpreter.env.flush_indexed_publication();
-                    frame.local_slots[to] = Value::Array(row);
+                    match &mut frame.local_slots[to] {
+                        Value::Array(previous) => *previous = row,
+                        slot => *slot = Value::Array(row),
+                    }
                     *initialized = true;
                     pc + 6
                 }
@@ -333,4 +339,50 @@ fn editing_a_chunk_invalidates_only_its_own_plan() {
     chunk.instructions[3] = LoadLocal(2);
     assert!(matches!(chunk.local_ops().unwrap()[0], LocalOp::Stop));
     assert!(matches!(original.local_ops().unwrap()[0], LocalOp::Read(0, 1, 2, true)));
+}
+
+// The caller has already validated the index. For a shared vector, construct
+// scalar elements directly in the new buffer. Cloning other variants retains
+// the ordinary nested sharing, including references held by the RHS.
+#[inline]
+pub(super) fn write_element(items: &mut Arc<Vec<Value>>, index: usize, value: Value) {
+    if Arc::strong_count(items) > 1 && matches!(items.first(), Some(Value::Int(_))) {
+        *items = Arc::new(copy_values(items));
+    }
+    let dest = &mut Arc::make_mut(items)[index];
+    if let (Value::Int(old), Value::Int(new)) = (&mut *dest, &value) {
+        *old = *new;
+    } else {
+        *dest = value;
+    }
+}
+
+#[cold]
+fn copy_values(items: &[Value]) -> Vec<Value> {
+    let mut copy = Vec::with_capacity(items.len());
+    for item in items {
+        if let Value::Int(n) = item {
+            copy.push(Value::Int(*n));
+        } else {
+            copy.push(item.clone());
+        }
+    }
+    copy
+}
+
+#[test]
+fn scalar_detach_keeps_mixed_values_and_nested_aliases() {
+    let child = Value::array(vec![Value::Int(7)]);
+    let mut a = Arc::new(vec![Value::Int(1), child, Value::Bool(true)]);
+    let snapshot = a.clone();
+    write_element(&mut a, 0, Value::Int(9));
+    assert!(matches!(snapshot[0], Value::Int(1)));
+    assert!(matches!(a[0], Value::Int(9)));
+    assert!(matches!(a[2], Value::Bool(true)));
+    let (Value::Array(x), Value::Array(y)) = (&a[1], &snapshot[1]) else { panic!() };
+    assert!(Arc::ptr_eq(x, y));
+    let ptr = Arc::as_ptr(&a);
+    write_element(&mut a, 1, Value::Null);
+    assert_eq!(ptr, Arc::as_ptr(&a));
+    assert!(matches!(snapshot[1], Value::Array(_)));
 }
