@@ -2,6 +2,10 @@ name: native-costs
 on:
   workflow_dispatch:
     inputs:
+      profile_windows_only:
+        description: Restrict the profile experiment to Windows
+        type: boolean
+        default: false
       profile_lab:
         description: "Run only the isolated compiler locality experiment"
         type: boolean
@@ -294,7 +298,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-latest]
+        os: ${{ fromJSON(inputs.profile_windows_only && '["windows-latest"]' || '["ubuntu-latest","ubuntu-24.04-arm","macos-15","macos-15-intel","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 330
     env:
@@ -346,7 +350,9 @@ jobs:
           {
             git rev-parse HEAD
             rustc -vV
-            shasum -a 256 "$a" "$b" Cargo.lock "$p/phase12/training.kujo" "$p"/qualification/{weighted,generated}.kujo
+            hash=(shasum -a 256)
+            if [[ "$RUNNER_OS" == Windows ]]; then hash=(sha256sum); fi
+            "${hash[@]}" "$a" "$b" Cargo.lock "$p/phase12/training.kujo" "$p"/qualification/{weighted,generated}.kujo
             wc -c "$a" "$b"
           } >target/profile/identity.txt
           rustc --edition=2021 -O "$p/phase5/run.rs" -o target/timer.exe
