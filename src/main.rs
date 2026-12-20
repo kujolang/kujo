@@ -167,7 +167,7 @@ enum TestRuntimeMode {
     Dual,
 }
 
-#[derive(Args)]
+#[derive(Args, Default, Debug)]
 struct RunCommandArgs {
     /// Path to the .kujo file
     file: PathBuf,
@@ -1691,9 +1691,37 @@ fn run_cli(cli: Cli) {
     runtime.block_on(async_main(cli));
 }
 
+// These complete, flag-free invocations need no Clap command tree. Every
+// option, separator, script argument and ambiguous path stays with Clap.
+fn simple_file_command(args: &[std::ffi::OsString]) -> Option<Cli> {
+    let (command, file, quiet) = match args {
+        [command, file] => (command, file, false),
+        [command, flag, file] if command == "check" && flag == "--quiet" => (command, file, true),
+        _ => return None,
+    };
+    if file.is_empty() || file.as_encoded_bytes().first() == Some(&b'-') {
+        return None;
+    }
+    let file = PathBuf::from(file);
+    let command = match command.to_str()? {
+        "run" => Commands::Run(RunCommandArgs { file, ..Default::default() }),
+        "check" => Commands::Check { file, quiet, verbose: false, json: false },
+        _ => return None,
+    };
+    Some(Cli { command: Some(command) })
+}
+
 fn parse_fast_run_cli() -> Option<Cli> {
     let mut raw_args = std::env::args_os();
     let executable = raw_args.next()?;
+    if (2..=3).contains(&raw_args.len()) {
+        let args = raw_args.collect::<Vec<_>>();
+        if let Some(cli) = simple_file_command(&args) {
+            return Some(cli);
+        }
+        raw_args = std::env::args_os();
+        raw_args.next();
+    }
     if raw_args.next().as_deref() != Some(std::ffi::OsStr::new("run")) {
         return None;
     }
@@ -3395,6 +3423,41 @@ fn finish_runtime_measurements(output: &mut Option<fs::File>, outcome: &str) {
                 format!("Cannot write measurements: {error}"),
                 CliExitCode::IoError,
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod simple_cli_tests {
+    use super::*;
+
+    #[test]
+    fn plain_paths_match_clap_and_flags_always_use_the_full_parser() {
+        let parse = |args: &[&str]| {
+            simple_file_command(&args.iter().map(std::ffi::OsString::from).collect::<Vec<_>>())
+        };
+        for path in ["hello.kujo", "dir/ü space", "./-flag"] {
+            let fast = parse(&["run", path]).unwrap();
+            let Some(Commands::Run(args)) = fast.command else { panic!() };
+            let clap = FastRunCli::try_parse_from(["kujo", path]).unwrap();
+            assert_eq!(format!("{args:?}"), format!("{:?}", clap.args));
+            for quiet in [false, true] {
+                let args = if quiet { vec!["check", "--quiet", path] } else { vec!["check", path] };
+                assert!(
+                    matches!(parse(&args).unwrap().command,Some(Commands::Check{file,quiet:q,verbose:false,json:false}) if q==quiet && file==PathBuf::from(path))
+                );
+            }
+        }
+        for args in [
+            &["run", "--untrusted"][..],
+            &["run", "--", "path"],
+            &["run", "x", "--allow-all"],
+            &["check", "--quiet", "--json"],
+            &["run", ""],
+            &["run", "--help"],
+            &["check", "-"],
+        ] {
+            assert!(parse(args).is_none());
         }
     }
 }
