@@ -237,7 +237,7 @@ def campaign(args):
     previous = (
         initial
         if baseline
-        else [r for _, r in history() if r["status"] in ("accepted", "baseline")][-1]
+        else [r for _, r in history() if r["status"] in ("accepted", "baseline", "qualified")][-1]
     )
     m = entries["vm-fixed"]["median_ns"]
     info["comparison"] = dict(
