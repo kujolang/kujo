@@ -9,7 +9,7 @@ for host in ["linux-x86_64","linux-aarch64","macos-x86_64","macos-aarch64","wind
     }
 }
 for path in sort(keys(entries)) {
-    assert(!starts_with(path,"/") && !contains(path,"..") && !contains(path,"\\"),"Invalid manifest path")
+    assert(!starts_with(path,"/") && contains(path,"..")==0 && contains(path,"\\")==0,"Invalid manifest path")
     assert_equal(sha256_file(root+"/"+path),entries[path])
 }
 print("Verified "+str(len(keys(entries)))+" raw files")

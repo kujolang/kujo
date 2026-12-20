@@ -61,8 +61,8 @@ for host in hosts {
             }
             observed=""
             for probe in probes {
-                let med := probe.candidate_ns.median/probe.control_ns.median
-                let tail := probe.candidate_ns.p95/probe.control_ns.p95
+                let med := to_float(probe.candidate_ns.median)/probe.control_ns.median
+                let tail := to_float(probe.candidate_ns.p95)/probe.control_ns.p95
                 observed+=str([med,tail,probe.paired_median_ci95])+" "
                 if med>=1.03 || tail>=1.05 { status="FAIL" }
                 if status=="PASS" && probe.paired_median_ci95[1]>=1.03 { status="PARTIAL" }

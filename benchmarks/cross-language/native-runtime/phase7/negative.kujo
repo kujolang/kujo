@@ -1,0 +1,60 @@
+# This command writes only beneath a new scratch prefix supplied by the caller.
+let opts := args()
+assert_equal(len(opts),3)
+let driver := opts[0]
+let root := opts[1]
+let scratch := opts[2]
+let suite := "benchmarks/cross-language/native-runtime/phase7/"
+let host := "linux-x86_64"
+let source := root+"/"+host+"/"
+let files := ["results.json","launch.json","records.json","growth.json","differential.json","paired.json",
+    "coverage.json","residency.json","composed-512.txt","composed-80000.txt","composed-1000000.txt"]
+let dest := scratch+"/"+host+"/"
+for file in files {
+    assert(!file_exists(dest+file),"Use an empty scratch host directory")
+    write_file(dest+file,read_file(source+file),true)
+}
+let revision := parse_json(read_file(source+"results.json")).metadata.candidate_revision
+func trial(path,raw,expected) {
+    let file := dest+path
+    let original := read_file(file)
+    write_file(file,raw,true)
+    let p := spawn_process([driver,"run","--vm","--scheduler-no-timeout",suite+"readiness.kujo",scratch,revision,"one"],{"timeout_ms":30000,"max_output_bytes":65536})
+    write_file(file,original,true)
+    assert(!p.timed_out,"Timed out")
+    assert_equal(p.success,expected)
+}
+trial("results.json",read_file(source+"results.json"),true)
+let base := parse_json(read_file(source+"results.json"))
+mut bad := base
+bad["metadata"]["candidate_revision"]="wrong"
+trial("results.json",to_json(bad),false)
+bad=base
+bad["metadata"]["sha256"]["candidate"]=base.metadata.sha256.base
+trial("results.json",to_json(bad),false)
+bad=base
+bad["metadata"]["sha256"]["probe.c"]=base.metadata.sha256.base
+trial("results.json",to_json(bad),false)
+bad=base
+bad["config"]["arch"]="aarch64"
+trial("results.json",to_json(bad),false)
+bad=base
+bad["config"]["processes"]=10
+trial("results.json",to_json(bad),false)
+bad=base
+bad["config"]["build"]="unmatched"
+trial("results.json",to_json(bad),false)
+let paths := parse_json(read_file(source+"coverage.json"))
+mut missing := paths
+missing["cases"]["calls"]["executions"]=0
+trial("coverage.json",to_json(missing),false)
+missing=paths
+missing["cases"]["tree"]["checksum"]=0
+trial("coverage.json",to_json(missing),false)
+let paired := parse_json(read_file(source+"paired.json"))
+mut edited := paired
+edited["comparisons"]["production"]["startup"]["control_ns"]["p95"]=0
+trial("paired.json",to_json(edited),false)
+let incomplete := spawn_process([driver,"run","--vm","--scheduler-no-timeout",suite+"readiness.kujo",scratch,revision],{"timeout_ms":30000,"max_output_bytes":65536})
+assert(!incomplete.timed_out && !incomplete.success,"Accepted a missing platform")
+print("Positive control and ten negative checks passed")

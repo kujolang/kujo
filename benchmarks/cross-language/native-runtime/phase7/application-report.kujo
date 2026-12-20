@@ -1,0 +1,131 @@
+let root := args()[0]
+func load(path) { return parse_json(read_file(root+"/"+path+".json")) }
+func median(xs) {
+    let a := sort(xs)
+    let n := len(a)
+    return (to_float(a[(n-1)/2])+to_float(a[n/2]))/2.0
+}
+func warm(values) { return median(slice(values,1,len(values))) }
+func f(x) { return str(round(x*1000.0)/1000.0) }
+func line(cells) { print("| "+join(cells," | ")+" |") }
+func pair(values,unit) { return f(median(values[0])/unit)+" → "+f(median(values[1])/unit) }
+let app := load("applications/applications")
+let ref := load("applications/held-out")
+let hashes := ref.metadata.sha256
+assert_equal(app.hashes,[hashes["target/control"],hashes["target/candidate"],hashes["benchmarks/cross-language/native-runtime/held-out/probe.kujo"]])
+assert_equal(len(app.runs),384)
+let original := load("linux-x86_64/held-out")
+print("# Linux x64 application recheck\n")
+print("The first run used 11 processes and three warm passes. The independent recheck rotated four modes over 32 rounds, with a first pass and 11 warm passes per child. Each child ran all six kernels on the same dataset. C did not run in the recheck. Ratios use earlier divided by later elapsed time. The paired range uses order statistics 10 and 23 of 32. A range spanning one leaves direction uncertain.\n")
+for shape in ["compact","wide","sparse"] {
+    assert_equal(original.results[shape].sha256,ref.results[shape].sha256)
+    print("## "+shape+"\n")
+    let modes := ["base_default","final_default","base_vm","final_vm"]
+    mut peaks := [[],[],[],[]]
+    mut wall := [[],[],[],[]]
+    mut selected := []
+    for row in app.runs {
+        if row.shape==shape {
+            let r := len(selected)/4
+            let j := len(selected)%4
+            mut slot := (j+r/2)%4
+            if r%2==1 { slot=3-slot }
+            assert_equal([row.round,row.system],[r,modes[slot]])
+            peaks[slot]=push(peaks[slot],row.peak_bytes)
+            wall[slot]=push(wall[slot],row.wall_ns)
+            selected=push(selected,row)
+        }
+    }
+    assert_equal(len(selected),128)
+    print("Automatic wall ms "+pair(wall,1000000.0)+". Automatic peak MiB "+pair(peaks,1048576.0)+". Candidate VM peak "+f(median(peaks[3])/1048576.0)+" MiB. Automatic overhead "+f((median(peaks[1])/median(peaks[3])-1.0)*100.0)+"%.\n")
+    line(["Kernel","Initial gain","VI → VII automatic µs","Recheck gain","Paired range","VI → VII VM µs"])
+    print("|---|---:|---:|---:|---:|---:|")
+    for name in ref.kernels {
+        mut times := [[],[],[],[]]
+        for row in selected {
+            assert_equal(len(row.ns[name]),12)
+            for slot in range(0,4) {
+                if modes[slot]==row.system { times[slot]=push(times[slot],warm(row.ns[name])) }
+            }
+        }
+        mut ratios := []
+        for i in range(0,32) { ratios=push(ratios,times[0][i]/times[1][i]) }
+        let s := sort(ratios)
+        line([name,f(original.results[shape].summary[name].default_speedup),pair(times,1000.0),
+            f(median(times[0])/median(times[1])),f(s[9])+"–"+f(s[22]),pair([times[2],times[3]],1000.0)])
+    }
+    print("")
+}
+print("## Separate paired controls\n")
+let replay := load("linux-x86_64/replay")
+assert_equal(replay.verified,true)
+mut latency := [[],[]]
+for row in replay.samples {
+    if row.mode=="default" && row.round>0 { latency[row.binary]=push(latency[row.binary],row.elapsed_ns) }
+}
+assert_equal([len(latency[0]),len(latency[1])],[15,15])
+print("Strict AI replay, 15 measured launches per executable, end-to-end ms "+pair(latency,1000000.0)+".\n")
+mut invoices := [[],[]]
+for row in load("linux-x86_64/recheck").samples {
+    assert_equal(len(row.invoice_ns),32)
+    assert_equal(len(invoices[row.slot]),row.round)
+    invoices[row.slot]=push(invoices[row.slot],warm(row.invoice_ns))
+}
+assert_equal([len(invoices[0]),len(invoices[1])],[42,42])
+print("Invoice VM recheck, 42 pairs, warm µs "+pair(invoices,1000.0)+".\n")
+mut builds := [[],[]]
+mut reads := [[],[]]
+for r in range(0,11) {
+    for slot in [0,1] {
+        let path := root+"/controls/linux-x86_64/ssg-"+str(r)+"-"+["control","candidate"][slot]+".txt"
+        let lines := split(trim(read_file(path)),"\n")
+        assert_equal(lines[0],"KUJO_SSG_FILES=10000")
+        assert_equal(lines[3],"KUJO_SSG_CHECKSUM=946670")
+        builds[slot]=push(builds[slot],to_float(split(lines[1],"=")[1]))
+        reads[slot]=push(reads[slot],to_float(split(lines[4],"=")[1]))
+    }
+}
+print("10,000-file static-site build, 11 launches per executable, pipeline ms "+pair(builds,1.0)+". Reported async read stage ms "+pair(reads,1.0)+". Overlapping stages are not additive.\n")
+for host in ["linux-x86_64","macos-x86_64"] {
+    let dir := "controls/"+host+"/"
+    let sweep := load(dir+"sweep")
+    let front := load(dir+"frontend")
+    let launch := load(dir+"paired")
+    assert_equal(launch.sha256,[front.sha256[0],front.sha256[1]])
+    assert_equal(launch.sha256,[sweep.hashes[0],sweep.hashes[1]])
+    assert_equal(len(sweep.samples),561)
+    assert_equal(len(front.samples),62)
+    print("## "+host+" call sweep\n")
+    mut base := "VI"
+    if host=="macos-x86_64" { base="V" }
+    print("Control is Phase "+base+". Instrumented frontend medians in µs from 31 launches per executable.\n")
+    for name in ["parse_ns","compile_ns","setup_ns"] {
+        mut data := [[],[]]
+        for row in front.samples { data[row.slot]=push(data[row.slot],row[name]) }
+        print("- "+name+" "+pair(data,1000.0))
+    }
+    print("\nWarm ns per invocation of the whole function, 11 independent processes, 15 warm samples each. Timer quantization affects tiny C values. The composed algorithm executes a different number of host operations.\n")
+    line(["Steps",base+" → VII ns","VII ns / guest step","Serial C ns"])
+    print("|---:|---:|---:|---:|")
+    for n in [1,2,4,8,16,32,64,128,256,512,1024,2048,4096,8192,16384,32768,80000] {
+        mut times := [[],[],[]]
+        mut checksum := 17
+        mut i := 0
+        while i<n { checksum=(checksum*13+i)%65521 i+=1 }
+        for row in sweep.samples {
+            if row.steps==n {
+                assert_equal(row.checksum,checksum)
+                assert_equal(len(row.ns),16)
+                for slot in [0,1,2] {
+                    if row.mode==["control","candidate","clang"][slot] {
+                        assert_equal(row.round,len(times[slot]))
+                        times[slot]=push(times[slot],warm(row.ns))
+                    }
+                }
+            }
+        }
+        assert_equal([len(times[0]),len(times[1]),len(times[2])],[11,11,11])
+        line([str(n),pair(times,1.0),f(median(times[1])/n),f(median(times[2]))])
+    }
+    print("")
+}

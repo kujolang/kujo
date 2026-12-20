@@ -17,9 +17,9 @@ func pair(name,doc) {
         let aa := doc.comparisons.identical_control[command]
         let bb := doc.comparisons.identical_candidate[command]
         let bound := r.paired_median_ci95
-        line([name,command,ms(c.median),ms(k.median),fmt(k.median/c.median),fmt(r.paired_ratio.median),
-            fmt(bound[0])+"–"+fmt(bound[1]),fmt(k.p95/c.p95),fmt(aa.candidate_ns.p95/aa.control_ns.p95),
-            fmt(bb.candidate_ns.p95/bb.control_ns.p95)])
+        line([name,command,ms(c.median),ms(k.median),fmt(to_float(k.median)/c.median),fmt(r.paired_ratio.median),
+            fmt(bound[0])+"–"+fmt(bound[1]),fmt(to_float(k.p95)/c.p95),fmt(to_float(aa.candidate_ns.p95)/aa.control_ns.p95),
+            fmt(to_float(bb.candidate_ns.p95)/bb.control_ns.p95)])
     }
 }
 print("# Process controls and live memory\n")
