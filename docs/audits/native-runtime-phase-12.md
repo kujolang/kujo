@@ -1,8 +1,10 @@
 # Native runtime XII qualification ledger
 
-**Decision pending.** Keep the shipping VM default. The development trial
+**Decision: hold automatic rollout.** Keep the shipping VM default. The development trial
 uses `--features native-default`. Explicit `run --vm` and
 `DISABLE_JIT=1` are rollback controls. No release or merge is authorized.
+
+[Offline interactive comparison](native-runtime-phase-12/comparison.html) · [Integration and engineering handoff](native-runtime-phase-12/next-agent.md)
 
 ## Provenance and preregistration
 
