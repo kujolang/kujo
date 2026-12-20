@@ -44,7 +44,11 @@ def render(folder, report, preview=False, comparison=None):
     maze = (F / "maze.txt").read_text().splitlines()
     entries = [
         report["implementations"].get(k)
-        for k in ("vm-fixed", "rust-fixed", "rattle-fixed")
+        for k in (
+            "llvm-fixed" if "llvm-fixed" in report["implementations"] else "vm-fixed",
+            "rust-fixed",
+            "rattle-fixed",
+        )
     ]
     names = ["Kujo", "Rust", "Rattle"]
     caption = f"ROUND {report['round']:03}    /    {report['name'].upper()}    •    {report['count']:,} SOLVES    /    MEDIAN OF {report['samples']}"
