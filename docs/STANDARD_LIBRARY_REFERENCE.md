@@ -426,12 +426,14 @@ flags (`--allow-fs-read`, `--allow-fs-write`, and/or `--allow-fs-delete`).
 | `io_read_at` | preview | `chunk := io_read_at("in.bin", 0, 16)` |
 | `io_write_at` | preview | `io_write_at("out.bin", 0, blob)` |
 | `io_write_at_synced` | preview | `io_write_at_synced("out.bin", blob, 0)` |
+| `io_open_new` | preview | `io_open_new(path)` |
 | `io_open_read` | preview | `io_open_read(path)` |
 | `io_open_temporary` | preview | `io_open_temporary()` |
 | `io_open_update` | preview | `io_open_update(path)` |
 | `io_handle_close` | preview | `io_handle_close(handle)` |
 | `io_handle_sync` | preview | `io_handle_sync(handle)` |
 | `io_handle_truncate` | preview | `io_handle_truncate(handle, 32)` |
+| `io_handle_size` | preview | `io_handle_size(handle)` |
 | `io_handle_matches` | preview | `io_handle_matches(handle, path)` |
 | `io_range_lock` | preview | `io_range_lock(handle, start, count, mode)` |
 | `io_handle_read_at` | preview | `io_handle_read_at(handle, offset, count)` |

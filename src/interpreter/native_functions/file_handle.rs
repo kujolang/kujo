@@ -3,13 +3,15 @@ use crate::interpreter::Value;
 
 pub fn handle(name: &str, args: &[Value]) -> Option<Value> {
     match name {
-        "io_open_read"
+        "io_open_new"
+        | "io_open_read"
         | "io_open_temporary"
         | "io_open_update"
         | "io_handle_read_at"
         | "io_handle_write_at"
         | "io_handle_truncate"
         | "io_handle_sync"
+        | "io_handle_size"
         | "io_handle_matches"
         | "io_range_lock"
         | "io_handle_store_u16"
@@ -174,13 +176,19 @@ mod unix {
             }
             return Ok(Value::FileHandle(Arc::new(Mutex::new(Some(file)))));
         }
-        if matches!(name, "io_open_read" | "io_open_update") {
+        if matches!(name, "io_open_new" | "io_open_read" | "io_open_update") {
             let [Value::Str(path)] = args else { return Err(invalid()) };
-            let file = OpenOptions::new()
+            let mut options = OpenOptions::new();
+            options
                 .read(true)
-                .write(name == "io_open_update")
-                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC)
-                .open(path.as_str())?;
+                .write(name != "io_open_read")
+                .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC);
+            if name == "io_open_new" {
+                // Keep the descriptor returned by the exclusive create. Reopening
+                // by name could select a replacement after a concurrent rename.
+                options.create_new(true).mode(0o600);
+            }
+            let file = options.open(path.as_str())?;
             if !file.metadata()?.is_file() {
                 return Err(io::Error::other("expected regular file"));
             }
@@ -223,6 +231,11 @@ mod unix {
             ("io_handle_sync", []) => {
                 file.sync_all()?;
                 Ok(Value::Bool(true))
+            }
+            ("io_handle_size", []) => {
+                let size = i64::try_from(file.metadata()?.len())
+                    .map_err(|_| io::Error::other("file length out of range"))?;
+                Ok(Value::Int(size))
             }
             ("io_handle_matches", [Value::Str(path)]) => {
                 let actual = file.metadata()?;

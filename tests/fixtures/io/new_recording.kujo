@@ -1,0 +1,11 @@
+// Fill the audio payload before writing its length prefix.
+let path := "take.raw"
+let track := io_open_new(path)
+assert_equal(io_handle_size(track), 0)
+assert_equal(io_handle_write_at(track, bytes([255,0,17]), 1), true)
+assert_equal(io_handle_write_at(track, bytes([io_handle_size(track)-1]), 0), true)
+assert_equal(io_handle_sync(track), true)
+let recording := io_handle_read_at(track, 0, 4)
+assert_equal(recording, bytes([3,255,0,17]))
+assert_equal(io_handle_close(track), true)
+print("recorded")

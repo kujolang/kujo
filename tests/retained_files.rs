@@ -266,3 +266,79 @@ fn process_exit_without_drop_leaves_no_scratch_path() {
     assert_eq!(child.status.code(), Some(42), "{child:?}");
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
 }
+
+#[test]
+fn new_recording_works_in_vm_and_interpreter() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_kujo-run"))
+        .current_dir(dir.path())
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/io/new_recording.kujo"))
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"recorded\n");
+    let original = dir.path().join("take.raw");
+    assert_eq!(std::fs::metadata(&original).unwrap().permissions().mode() & 0o777, 0o600);
+    let copy = dir.path().join("copy.raw");
+    let source = include_str!("fixtures/io/new_recording.kujo")
+        .replace("\"take.raw\"", &serde_json::to_string(&copy).unwrap());
+    let mut parser = kujo::parser::Parser::new(kujo::lexer::tokenize(&source).unwrap());
+    let parsed = parser.parse_with_diagnostics();
+    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+    let mut interpreter = Interpreter::new();
+    interpreter.eval_stmts(&parsed.stmts);
+    assert!(interpreter.return_value.is_none(), "{:?}", interpreter.return_value);
+    for path in [original, copy] {
+        assert_eq!(std::fs::read(path).unwrap(), [3, 255, 0, 17]);
+    }
+}
+
+#[test]
+fn exclusive_creation_and_size_follow_the_original_descriptor() {
+    use kujo::interpreter::RuntimeCapabilityPolicy;
+    let dir = tempfile::tempdir().unwrap();
+    let original = dir.path().join("sample");
+    let moved = dir.path().join("moved");
+    let name = [Value::Str(original.to_str().unwrap().to_owned().into())];
+    let mut host = Interpreter::new();
+    for (read, write, denied) in
+        [(true, false, "filesystem-write"), (false, true, "filesystem-read")]
+    {
+        let mut policy = RuntimeCapabilityPolicy::restricted();
+        policy.filesystem_read = read;
+        policy.filesystem_write = write;
+        host.set_capability_policy(policy);
+        assert!(
+            matches!(host.call_native_function_impl("io_open_new", &name), Value::Error(e) if e.contains(denied))
+        );
+        assert!(!original.exists());
+    }
+    let mut policy = RuntimeCapabilityPolicy::restricted();
+    policy.filesystem_read = true;
+    policy.filesystem_write = true;
+    host.set_capability_policy(policy.clone());
+    let file = [host.call_native_function_impl("io_open_new", &name)];
+    assert!(matches!(file[0], Value::FileHandle(_)));
+    std::fs::write(&original, b"sample").unwrap();
+    assert!(matches!(host.call_native_function_impl("io_open_new", &name), Value::Error(_)));
+    std::fs::rename(&original, &moved).unwrap();
+    std::os::unix::fs::symlink("missing", &original).unwrap();
+    assert!(matches!(host.call_native_function_impl("io_open_new", &name), Value::Error(_)));
+    assert!(!dir.path().join("missing").exists());
+    std::fs::remove_file(&original).unwrap();
+    std::fs::write(&original, b"x").unwrap();
+    assert!(matches!(host.call_native_function_impl("io_handle_size", &file), Value::Int(6)));
+    assert_eq!(std::fs::read(moved).unwrap(), b"sample");
+    policy.filesystem_read = false;
+    host.set_capability_policy(policy.clone());
+    assert!(
+        matches!(host.call_native_function_impl("io_handle_size", &file), Value::Error(e) if e.contains("filesystem-read"))
+    );
+    policy.filesystem_read = true;
+    policy.filesystem_write = false;
+    host.set_capability_policy(policy);
+    assert!(matches!(host.call_native_function_impl("io_handle_size", &file), Value::Int(6)));
+    assert!(matches!(host.call_native_function_impl("io_handle_close", &file), Value::Bool(true)));
+    assert!(matches!(host.call_native_function_impl("io_handle_size", &file), Value::Error(_)));
+}

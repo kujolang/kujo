@@ -2912,6 +2912,13 @@ impl TypeChecker {
             FunctionSignature { param_types: vec![], return_type: None },
         );
         self.functions.insert(
+            "io_open_new".to_string(),
+            FunctionSignature {
+                param_types: vec![Some(TypeAnnotation::String)],
+                return_type: None,
+            },
+        );
+        self.functions.insert(
             "io_open_read".to_string(),
             FunctionSignature {
                 param_types: vec![Some(TypeAnnotation::String)],
@@ -2952,6 +2959,10 @@ impl TypeChecker {
         self.functions.insert(
             "io_handle_fence".to_string(),
             FunctionSignature { param_types: vec![None], return_type: Some(TypeAnnotation::Bool) },
+        );
+        self.functions.insert(
+            "io_handle_size".to_string(),
+            FunctionSignature { param_types: vec![None], return_type: Some(TypeAnnotation::Int) },
         );
         self.functions.insert(
             "io_handle_matches".to_string(),

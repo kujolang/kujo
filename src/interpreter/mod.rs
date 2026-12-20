@@ -882,6 +882,7 @@ impl Interpreter {
             "io_append_bytes",
             "io_read_at",
             "io_write_at",
+            "io_open_new",
             "io_open_read",
             "io_open_temporary",
             "io_open_update",
@@ -891,6 +892,7 @@ impl Interpreter {
             "io_handle_store_u32",
             "io_handle_fence",
             "io_handle_truncate",
+            "io_handle_size",
             "io_handle_matches",
             "io_range_lock",
             "io_handle_read_at",
@@ -1571,6 +1573,7 @@ impl Interpreter {
             Value::NativeFunction("io_append_bytes".to_string()),
         );
         for name in [
+            "io_open_new",
             "io_open_read",
             "io_open_temporary",
             "io_open_update",
@@ -1580,6 +1583,7 @@ impl Interpreter {
             "io_handle_store_u32",
             "io_handle_fence",
             "io_handle_truncate",
+            "io_handle_size",
             "io_handle_matches",
             "io_range_lock",
             "io_handle_read_at",
@@ -5062,6 +5066,7 @@ impl Interpreter {
                 "io_set_permissions",
                 vec!["path".to_string(), "mode".to_string()],
             ),
+            "io_open_new" => CallableArity::exact(name, vec!["path".to_string()]),
             "io_open_read" => CallableArity::exact(name, vec!["path".to_string()]),
             "io_open_temporary" => CallableArity::exact(name, vec![]),
             "io_open_update" => CallableArity::exact(name, vec!["path".to_string()]),
@@ -5076,6 +5081,7 @@ impl Interpreter {
             "io_handle_truncate" => {
                 CallableArity::exact(name, vec!["handle".to_string(), "size".to_string()])
             }
+            "io_handle_size" => CallableArity::exact(name, vec!["handle".to_string()]),
             "io_handle_matches" => {
                 CallableArity::exact(name, vec!["handle".to_string(), "path".to_string()])
             }

@@ -320,12 +320,14 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `io_read_at` | `io_read_at(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-read` | `result := io_read_at(...)` |
 | `io_write_at` | `io_write_at(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-write` | `result := io_write_at(...)` |
 | `io_write_at_synced` | `io_write_at_synced(path, bytes, offset)` | exact 3 | bool | Writes to an existing file at a nonnegative offset and calls sync_all on that handle. Failure may follow partial or complete writes. Does not sync the directory. | `filesystem-write` | `io_write_at_synced("frames.raw", bytes([1,2]), 8)` |
+| `io_open_new` | `io_open_new(path)` | exact 1 | filehandle | Fails if the path already exists. See retained files below. | `filesystem-write`, `filesystem-read` | `let output := io_open_new(path)` |
 | `io_open_read` | `io_open_read(path)` | exact 1 | filehandle | See retained files below. | `filesystem-read` | `io_open_read(path)` |
 | `io_open_temporary` | `io_open_temporary()` | exact 0 | filehandle | Opens anonymous read/write scratch space. See retained files below. | `filesystem-write`, `filesystem-read` | `let scratch := io_open_temporary()` |
 | `io_open_update` | `io_open_update(path)` | exact 1 | filehandle | See retained files below. | `filesystem-write`, `filesystem-read` | `io_open_update(path)` |
 | `io_handle_close` | `io_handle_close(handle)` | exact 1 | bool | See retained files below. | `filesystem-read` | `io_handle_close(handle)` |
 | `io_handle_sync` | `io_handle_sync(handle)` | exact 1 | bool | See retained files below. | `filesystem-write` | `io_handle_sync(handle)` |
 | `io_handle_truncate` | `io_handle_truncate(handle, size)` | exact 2 | bool | Sets the retained file length in bytes to a nonnegative integer. Requires a writable handle. Sync separately. | `filesystem-write` | `io_handle_truncate(handle, 32)` |
+| `io_handle_size` | `io_handle_size(handle)` | exact 1 | int | Returns the current length of the open file in bytes. Errors on a closed handle or an out-of-range length. | `filesystem-read` | `io_handle_size(handle)` |
 | `io_handle_matches` | `io_handle_matches(handle, path)` | exact 2 | bool | See retained files below. | `filesystem-read` | `io_handle_matches(handle, path)` |
 | `io_range_lock` | `io_range_lock(handle, start, count, mode)` | exact 4 | bool | See retained files below. | `filesystem-write` | `io_range_lock(handle, start, count, mode)` |
 | `io_handle_read_at` | `io_handle_read_at(handle, offset, count)` | exact 3 | bytes | See retained files below. | `filesystem-read` | `io_handle_read_at(handle, offset, count)` |
@@ -939,6 +941,17 @@ existing regular file without following a final symlink. Clones share a handle.
 `io_handle_close(handle)` invalidates every alias and returns false on repeat.
 Final release also closes the file. `io_handle_matches(handle, path)` checks
 device and inode at that instant. It cannot prevent a later rename.
+`io_handle_size(handle)` reads the open descriptor directly, so renaming or
+replacing the original path leaves the reported file identity unchanged.
+
+`io_open_new(path)` atomically creates an empty regular file on macOS and
+Linux and retains the original read/write descriptor. It requests mode
+`0600` subject to the process umask. Any existing final component, including
+a dangling symlink, causes an error. Use a trusted parent directory. This
+requires both filesystem-read and filesystem-write. Closing the handle leaves
+the file in place. Use this when publishing a file and reopening it by name
+would risk editing a replacement. Creation does not sync the file or parent
+directory.
 
 `io_open_temporary()` opens an empty read/write file in the system temporary
 directory on macOS and Linux. It requires both filesystem-read and
