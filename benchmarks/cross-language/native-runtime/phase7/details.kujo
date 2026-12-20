@@ -62,5 +62,5 @@ for host in hosts {
         line([name,mib(m.base_vm.peak_bytes.median),mib(old),mib(vm),mib(auto),str(old-auto),str(auto-vm),
             fmt((auto-vm)*100.0/vm),verdict])
     }
-    print("")
+    if host!="windows-x86_64" { print("") }
 }

@@ -127,5 +127,5 @@ for host in ["linux-x86_64","macos-x86_64"] {
         assert_equal([len(times[0]),len(times[1]),len(times[2])],[11,11,11])
         line([str(n),pair(times,1.0),f(median(times[1])/n),f(median(times[2]))])
     }
-    print("")
+    if host!="macos-x86_64" { print("") }
 }

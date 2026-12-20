@@ -1,0 +1,14 @@
+[
+  {
+    "id": 17338974003,
+    "name": "controls-macos-15-intel",
+    "digest": "sha256:4c8546983e78b1935559150033f3375df4aafe8c1b67948a6f41d72a0e39d7bd",
+    "expires_at": "2027-03-20T00:14:00Z"
+  },
+  {
+    "id": 17340195024,
+    "name": "controls-ubuntu-latest",
+    "digest": "sha256:b392b3c2c60c83a15225847d69d73123c61d2bb9e8caad946f02a303634e48f1",
+    "expires_at": "2027-03-20T00:14:00Z"
+  }
+]

@@ -1,0 +1,32 @@
+[
+  {
+    "id": 17339346574,
+    "name": "phase7-macos-15",
+    "digest": "sha256:7b04748406e88e013889097f2fe260fdaf968e1d4883a0690259302f1bd512b1",
+    "expires_at": "2027-03-20T00:12:25Z"
+  },
+  {
+    "id": 17340155324,
+    "name": "phase7-macos-15-intel",
+    "digest": "sha256:c78b993b9273eb9182fc593e5487d5cbc1531e3a1fba287d663626d4ca8d0df6",
+    "expires_at": "2027-03-20T00:12:25Z"
+  },
+  {
+    "id": 17339215041,
+    "name": "phase7-ubuntu-24.04-arm",
+    "digest": "sha256:e5c2d4d53dd3cf687410a8c5a6c255ff99a01bbf7a438cd1f5c50fdc2fe43330",
+    "expires_at": "2027-03-20T00:12:25Z"
+  },
+  {
+    "id": 17338277649,
+    "name": "phase7-ubuntu-latest",
+    "digest": "sha256:b716b30ee9ab496d92ab6c85e6bc6712a5ad3cb2d4eabdb8b8f4a0561bff7024",
+    "expires_at": "2027-03-20T00:12:25Z"
+  },
+  {
+    "id": 17339305287,
+    "name": "phase7-windows-latest",
+    "digest": "sha256:7a674fe2726b9a3b682cec4229560404aebeaafc8de74dcc1552e28d63d279d0",
+    "expires_at": "2027-03-20T00:12:25Z"
+  }
+]
