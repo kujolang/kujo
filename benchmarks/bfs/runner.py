@@ -63,6 +63,10 @@ def build(args):
             check=True,
         )
         args.binary = Path("../../target/release/kujo").resolve()
+    # A failed post-link strip can leave a truncated artifact even when
+    # Cargo returns zero. Fail before admitting or timing any samples.
+    if not output(args.binary, "--version").startswith("kujo "):
+        raise SystemExit("Invalid Kujo runtime")
     if not args.native:
         args.native = ROOT / "bfs"
         subprocess.run(
@@ -162,7 +166,14 @@ def campaign(args):
         info["timestamp"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
         save(metadata, info)
         (folder / "patch.diff").write_text(
-            output("git", "diff", "HEAD", "--", "../..") + "\n"
+            output(
+                "git",
+                "diff",
+                "HEAD" if baseline else lookup(0)[1]["commit"],
+                "--",
+                "../..",
+            )
+            + "\n"
         )
     records = {}
     for i in range(args.samples):
@@ -275,6 +286,7 @@ def main():
             "benchmark",
             "verify",
             "render",
+            "replay",
             "compare",
             "dashboard",
             "all",
@@ -306,7 +318,14 @@ def main():
         or (args.rattle and not args.rattle_version)
     ):
         parser.error("Require assertions, valid counts and a version for Rattle")
-    if args.action == "render":
+    if args.action == "replay":
+        _, old = lookup(vars(args)["from"])
+        _, new = lookup(args.to)
+        compare(old, new)
+        folder = ROOT / f"comparison-{old['round']:03}-{new['round']:03}"
+        folder.mkdir(exist_ok=True)
+        render(folder, new, comparison=old)
+    elif args.action == "render":
         folder, info = lookup(args.round)
         report(folder, [r for _, r in history() if r["round"] <= args.round])
         render(folder, info)

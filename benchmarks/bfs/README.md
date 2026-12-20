@@ -68,3 +68,24 @@ The comparison flags runtime increases over 3 percent for investigation.
 A faster median never grants acceptance. Review paired results, existing
 gates and regressions before changing review status to accepted or rejected
 in benchmark.json and regenerating the dashboard. Keep raw receipts intact.
+
+## Investigating a change
+
+Run these commands from benchmarks/bfs with preserved binaries. The first
+command alternates nine process pairs and takes each process's median
+across 31 repetitions of the short compound controls. The second runs
+three seeded rounds of 500 solves after 100 warm-ups per configuration.
+These diagnostics are deliberately separate from the full race.
+
+```sh
+python3 -B paired.py /path/to/control /path/to/candidate 31
+python3 -B variants.py /path/to/control /path/to/candidate
+./run.sh replay --from 000 --to 003
+```
+
+The comparison replay uses one clock for both VM medians and the newer
+round's Rust median. The dashboard can link it through a relative
+`replay_pair` field on the accepted round. Diagnostic RSS is whole-process
+peak RSS from a separate instrumented run. The compile field measures
+bytecode compilation alone. Neither includes a claim about allocator
+retention or native build throughput.

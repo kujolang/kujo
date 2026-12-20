@@ -39,13 +39,22 @@ def clock(times, seconds):
     return splits[i] + rate * (pos - i * segment), rate if seconds >= 0.5 else 0
 
 
-def render(folder, report, preview=False):
+def render(folder, report, preview=False, comparison=None):
     trace, path = reference(canonical(), 5, 93)
     maze = (F / "maze.txt").read_text().splitlines()
     entries = [
         report["implementations"].get(k)
         for k in ("vm-fixed", "rust-fixed", "rattle-fixed")
     ]
+    names = ["Kujo", "Rust", "Rattle"]
+    caption = f"ROUND {report['round']:03}    /    {report['name'].upper()}    •    {report['count']:,} SOLVES    /    MEDIAN OF {report['samples']}"
+    if comparison:
+        names = ["Kujo baseline", "Kujo revised", "Rust"]
+        entries = [comparison["implementations"]["vm-fixed"], *entries[:2]]
+        caption = (
+            f"{report['count']:,} SOLVES    /    ROUND {comparison['round']:03} MEDIAN OF {comparison['samples']}"
+            f"    •    ROUND {report['round']:03} MEDIANS OF {report['samples']}"
+        )
     times = [e["median_ns"] / 1e9 if e else None for e in entries]
     base = Image.new("RGB", (1920, 1080), "white")
     draw = ImageDraw.Draw(base)
@@ -69,14 +78,14 @@ def render(folder, report, preview=False):
     label(
         960,
         135,
-        f"ROUND {report['round']:03}    /    {report['name'].upper()}    •    {report['count']:,} SOLVES    /    MEDIAN OF {report['samples']}",
+        caption,
         25,
         GRAY,
     )
     centers = (340, 960, 1580)
     for x in (650, 1270):
         draw.line((x, 190, x, 885), "#E7E7E7", 2)
-    for x, name, e in zip(centers, ["Kujo", "Rust", "Rattle"], entries):
+    for x, name, e in zip(centers, names, entries):
         label(x, 213, name, 48, bold=True)
         label(x, 263, e["label"] if e else "Unavailable on this host", 23, GRAY)
         for j, row in enumerate(maze):
@@ -160,6 +169,8 @@ def render(folder, report, preview=False):
     if preview:
         return
     video = folder / f"round-{report['round']:03}-{report['name']}.mp4"
+    if comparison:
+        video = folder / "baseline-vs-current.mp4"
     tmp = video.with_suffix(".partial.mp4")
     cmd = [
         "ffmpeg",

@@ -6,8 +6,8 @@
 </style>
 <header><small>Kujo &nbsp; / &nbsp; Runtime measurements</small><h1>BFS maze lab<span style="color:#ff5915">.</span></h1></header>
 <div id="stats"></div><main></main>
-<h2>History</h2><select id="engine"></select><label><input type="checkbox" id="log">Log scale</label>
-<div id="chart"></div><section><table><thead><tr><th>Round</th><th>Commit</th><th>Median</th><th>Speedup</th><th>Rust gap</th><th>Rattle gap</th><th>RSS</th><th>Checks</th><th>Decision</th><th>Evidence</th></tr></thead><tbody></tbody></table></section>
+<div id="race"></div><h2>History</h2><p>RSS and bytecode compilation are from separate 101-solve diagnostic processes. Allocation counts include reallocations. A dash means no measurement.</p><select id="engine"></select><label><input type="checkbox" id="log">Log scale</label>
+<div id="chart"></div><section><table><thead><tr><th>Round</th><th>Commit</th><th>Median</th><th>Speedup</th><th>Rust gap</th><th>Rattle gap</th><th>RSS</th><th>Allocations / solve</th><th>Compile</th><th>Checks</th><th>Decision</th><th>Evidence</th></tr></thead><tbody></tbody></table></section>
 <script>
 const rounds=/*DATA*/, $=s=>document.querySelector(s), median=(r,k='vm-fixed')=>r.implementations[k]?.median_ns,
 ms=t=>t?(t/1e6).toLocaleString('en-US',{maximumFractionDigits:4})+' ms':'—',ratio=(a,b)=>a&&b?(a/b).toFixed(3)+'×':'—';
@@ -15,6 +15,7 @@ if(rounds.length){
 const latest=rounds.at(-1),base=rounds[0],eligible=rounds.filter(r=>['baseline','accepted'].includes(r.status)),
 current=eligible.at(-1),best=Math.min(...eligible.flatMap(r=>['vm-fixed','interpreter-fixed'].map(k=>median(r,k)).filter(Boolean)));
 $('#stats').innerHTML=Object.entries({'Default VM':ms(median(current)),'Fastest supported':ms(best),Baseline:ms(median(base)),Speedup:ratio(median(base),median(current)),Rust:ms(median(current,'rust-fixed')),Rattle:ms(median(current,'rattle-fixed')),Accepted:eligible.length-1,Rejected:rounds.filter(r=>r.status==='rejected').length}).map(([k,v])=>'<div><small>'+k+'</small><strong>'+v+'</strong></div>').join('');
+if(current.replay_pair){const link=document.createElement('a');link.href=current.replay_pair;link.textContent='Watch baseline vs current on one clock ↗';$('#race').append(link)}
 for(const r of [latest,base]){
  const box=document.createElement('article');$('main').append(box);
  box.innerHTML='<select></select><button>Replay</button><select><option>1</option><option>0.5</option><option>2</option></select> ×<video controls playsinline></video><a download>MP4</a> · <a>Finish</a> · <a>JSON</a> · <a>CSV</a> · <a>Patch</a>';
@@ -30,7 +31,7 @@ function update(){
  $('#chart').innerHTML='';$('tbody').innerHTML='';
  for(const r of rounds){
  const t=median(r,k);if(t)$('#chart').innerHTML+=r.folder+' · '+ms(t)+'<div style="width:'+100*scale(t)/max+'%"></div>';
- const values=[r.folder,r.commit.slice(0,8),ms(t),ratio(median(base,k),t),ratio(t,median(r,'rust-fixed')),ratio(t,median(r,'rattle-fixed')),r.implementations[k]?.peak_rss_bytes??'—',r.verification.regression,r.status,'<a href="'+r.folder+'/raw/">Raw</a>'];
+ const values=[r.folder,r.commit.slice(0,8),ms(t),ratio(median(base,k),t),ratio(t,median(r,'rust-fixed')),ratio(t,median(r,'rattle-fixed')),r.implementations[k]?.diagnostic_rss_bytes?(r.implementations[k].diagnostic_rss_bytes/1048576).toFixed(2)+' MiB':'—',r.implementations[k]?.allocations_per_solve??'—',ms(r.implementations[k]?.diagnostic_compile_ns),r.verification.regression,r.status,'<a href="'+r.folder+'/raw/">Raw</a>'];
  $('tbody').innerHTML+='<tr>'+values.map(x=>'<td>'+x+'</td>').join('')+'</tr>';
  }}
 $('#engine').onchange=$('#log').onchange=update;update();
