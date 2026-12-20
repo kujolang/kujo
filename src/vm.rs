@@ -3656,21 +3656,97 @@ impl VM {
                     self.execute_path_update()?;
                     continue;
                 }
-                _ => {}
-            }
-            let instruction = self.chunk.instructions[self.ip].clone();
-            self.ip += 1;
-
-            match instruction {
-                OpCode::LoadConst(index) => {
+                &OpCode::LoadConst(index) => {
+                    self.ip += 1;
                     let constant = &self.chunk.constants[index];
                     let value = match constant {
                         Constant::String(_) => Value::Str(self.chunk.string_literal(index)),
                         _ => self.constant_to_value(constant)?,
                     };
                     self.stack.push(value);
+                    continue;
                 }
+                op @ (&OpCode::DefineLocal(slot) | &OpCode::StoreLocal(slot)) => {
+                    self.ip += 1;
+                    let defining = matches!(op, OpCode::DefineLocal(_));
+                    if self.stack.is_empty() {
+                        return Err("Stack underflow".into());
+                    }
+                    let frame = self.call_frames.last_mut().ok_or(if defining {
+                        "DefineLocal requires call frame"
+                    } else {
+                        "StoreLocal requires call frame"
+                    })?;
+                    let target = frame
+                        .local_slots
+                        .get_mut(slot)
+                        .ok_or_else(|| format!("Invalid local slot: {}", slot))?;
+                    if !defining && frame.local_slot_initialized.get(slot).copied().unwrap_or(false)
+                    {
+                        let kind = frame
+                            .local_slot_binding_kinds
+                            .get(slot)
+                            .copied()
+                            .unwrap_or(BytecodeBindingKind::Mutable);
+                        if !matches!(kind, BytecodeBindingKind::Mutable) {
+                            let name = self
+                                .chunk
+                                .local_names
+                                .get(slot)
+                                .cloned()
+                                .unwrap_or_else(|| format!("<local:{}>", slot));
+                            self.throw_runtime_value(Value::Error(
+                                Self::local_reassignment_error(kind, &name),
+                            ))?;
+                            continue;
+                        }
+                    }
+                    // Statement stores discard the expression immediately. Move the
+                    // operand only after checks, leaving error and catch stacks intact.
+                    *target = if self.interpreter.task_cancellation.is_none()
+                        && matches!(self.chunk.instructions.get(self.ip), Some(OpCode::Pop))
+                    {
+                        self.ip += 1;
+                        self.stack.pop().expect("checked stack")
+                    } else {
+                        self.stack.last().expect("checked stack").clone()
+                    };
+                    if let Some(initialized) = frame.local_slot_initialized.get_mut(slot) {
+                        *initialized = true;
+                    }
+                    continue;
+                }
+                OpCode::Pop => {
+                    self.ip += 1;
+                    self.stack.pop().ok_or("Stack underflow")?;
+                    continue;
+                }
+                &OpCode::Jump(target) | &OpCode::JumpBack(target) => {
+                    self.ip = target;
+                    continue;
+                }
+                op @ (&OpCode::JumpIfFalse(target) | &OpCode::JumpIfTrue(target)) => {
+                    self.ip += 1;
+                    let condition = self.stack.last().ok_or("Stack underflow")?;
+                    if self.is_truthy(condition) == matches!(op, OpCode::JumpIfTrue(_)) {
+                        self.ip = target;
+                    }
+                    continue;
+                }
+                _ => {}
+            }
+            let instruction = self.chunk.instructions[self.ip].clone();
+            self.ip += 1;
 
+            match instruction {
+                OpCode::LoadConst(_)
+                | OpCode::StoreLocal(_)
+                | OpCode::DefineLocal(_)
+                | OpCode::Pop
+                | OpCode::Jump(_)
+                | OpCode::JumpBack(_)
+                | OpCode::JumpIfTrue(_)
+                | OpCode::JumpIfFalse(_) => unreachable!("handled before opcode cloning"),
                 OpCode::LoadCapture(index) => self.load_capture(index)?,
                 OpCode::StoreCapture(index) => {
                     if let Err(error) = self.store_capture(index) {
@@ -3778,55 +3854,6 @@ impl VM {
                     }
                 }
 
-                OpCode::DefineLocal(slot) | OpCode::StoreLocal(slot) => {
-                    let defining = matches!(instruction, OpCode::DefineLocal(_));
-                    if self.stack.is_empty() {
-                        return Err("Stack underflow".into());
-                    }
-                    let frame = self.call_frames.last_mut().ok_or(if defining {
-                        "DefineLocal requires call frame"
-                    } else {
-                        "StoreLocal requires call frame"
-                    })?;
-                    let target = frame
-                        .local_slots
-                        .get_mut(slot)
-                        .ok_or_else(|| format!("Invalid local slot: {}", slot))?;
-                    if !defining && frame.local_slot_initialized.get(slot).copied().unwrap_or(false)
-                    {
-                        let kind = frame
-                            .local_slot_binding_kinds
-                            .get(slot)
-                            .copied()
-                            .unwrap_or(BytecodeBindingKind::Mutable);
-                        if !matches!(kind, BytecodeBindingKind::Mutable) {
-                            let name = self
-                                .chunk
-                                .local_names
-                                .get(slot)
-                                .cloned()
-                                .unwrap_or_else(|| format!("<local:{}>", slot));
-                            self.throw_runtime_value(Value::Error(
-                                Self::local_reassignment_error(kind, &name),
-                            ))?;
-                            continue;
-                        }
-                    }
-                    // Statement stores discard the expression immediately. Move the
-                    // operand only after checks, leaving error and catch stacks intact.
-                    *target = if self.interpreter.task_cancellation.is_none()
-                        && matches!(self.chunk.instructions.get(self.ip), Some(OpCode::Pop))
-                    {
-                        self.ip += 1;
-                        self.stack.pop().expect("checked stack")
-                    } else {
-                        self.stack.last().expect("checked stack").clone()
-                    };
-                    if let Some(initialized) = frame.local_slot_initialized.get_mut(slot) {
-                        *initialized = true;
-                    }
-                }
-
                 OpCode::StoreGlobal(name) => {
                     let value = self.stack.last().ok_or("Stack underflow")?.clone();
                     self.globals.lock().unwrap().assign_checked(name, value)?;
@@ -3847,10 +3874,6 @@ impl VM {
                     if let Err(error) = result {
                         self.throw_runtime_value(Value::Error(error))?;
                     }
-                }
-
-                OpCode::Pop => {
-                    self.stack.pop().ok_or("Stack underflow")?;
                 }
 
                 OpCode::Swap => {
@@ -4501,29 +4524,6 @@ impl VM {
                     let left = self.stack.pop().ok_or("Stack underflow")?;
                     let result = Value::Bool(self.is_truthy(&left) || self.is_truthy(&right));
                     self.stack.push(result);
-                }
-
-                // Control flow
-                OpCode::Jump(target) => {
-                    self.ip = target;
-                }
-
-                OpCode::JumpIfFalse(target) => {
-                    let condition = self.stack.last().ok_or("Stack underflow")?;
-                    if !self.is_truthy(condition) {
-                        self.ip = target;
-                    }
-                }
-
-                OpCode::JumpIfTrue(target) => {
-                    let condition = self.stack.last().ok_or("Stack underflow")?;
-                    if self.is_truthy(condition) {
-                        self.ip = target;
-                    }
-                }
-
-                OpCode::JumpBack(target) => {
-                    self.ip = target;
                 }
 
                 // Function operations
@@ -12745,6 +12745,26 @@ mod tests {
             Ok(other) => panic!("Expected JSON string, got: {:?}", other),
             Err(e) => panic!("VM error: {}", e),
         }
+    }
+
+    #[test]
+    fn borrowed_dispatch_preserves_short_circuit_values_and_nested_stores() {
+        let code = r#"
+            func walk(rows) {
+                mut sum := 0
+                for row in rows {
+                    for item in row {
+                        if !item || item == 4 { continue }
+                        if item && item == 9 { break }
+                        let value := item
+                        sum += value
+                    }
+                }
+                return sum
+            }
+            return walk([[0, 1, 4, 2], [], [3, 9, 8]])
+        "#;
+        assert!(matches!(run_vm_code(code), Ok(Value::Int(6))));
     }
 
     #[test]
