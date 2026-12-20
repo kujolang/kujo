@@ -170,11 +170,48 @@ impl Plan {
     }
 }
 
-// Four levels per physical frame kept the dynamic steps and leaf values
-// out of most call prologues in the Intel measurements. Keep the expansion
-// bounded. Each child still has its own terminal test and seed.
+// Expand a bounded suffix of balanced trees. Equal decrements guarantee
+// that both children always reach the same terminal height. The caller
+// proved the full logical depth and every seed and sum before entry.
+macro_rules! branch {
+    ($name:ident, $next:ident) => {
+        #[inline(always)]
+        fn $name(seed: i64, left: i64, right: i64) -> i64 {
+            $next(seed + left, left, right) + $next(seed + right, left, right)
+        }
+    };
+}
+#[inline(always)]
+fn terminal(seed: i64, _: i64, _: i64) -> i64 {
+    seed
+}
+branch!(one, terminal);
+branch!(two, one);
+branch!(three, two);
+branch!(four, three);
+branch!(five, four);
+
+fn accumulate(edges: u64, seed: i64, left: i64, right: i64) -> i64 {
+    match edges {
+        0 => seed,
+        1 => one(seed, left, right),
+        2 => two(seed, left, right),
+        3 => three(seed, left, right),
+        4 => four(seed, left, right),
+        _ => upper(edges, seed, left, right),
+    }
+}
+
+fn upper(edges: u64, seed: i64, left: i64, right: i64) -> i64 {
+    if edges == 5 {
+        return five(seed, left, right);
+    }
+    upper(edges - 1, seed + left, left, right) + upper(edges - 1, seed + right, left, right)
+}
+
+// Unequal decrements still require a terminal test on each child.
 macro_rules! level {
-    ($sum:ident, $next_sum:ident, $tree:ident, $next_tree:ident, $(#[$attr:meta])*) => {
+    ($sum:ident, $next_sum:ident, $(#[$attr:meta])*) => {
         $(#[$attr])*
         fn $sum(n: i64, start: i64, left: i64, right: i64, leaf: impl Fn(i64) -> i64 + Copy) -> i64 {
             if n < start {
@@ -183,25 +220,34 @@ macro_rules! level {
             $next_sum(n - left, start, left, right, leaf)
                 + $next_sum(n - right, start, left, right, leaf)
         }
-
-        $(#[$attr])*
-        fn $tree(edges: u64, seed: i64, left: i64, right: i64) -> i64 {
-            if edges == 0 {
-                return seed;
-            }
-            $next_tree(edges - 1, seed + left, left, right)
-                + $next_tree(edges - 1, seed + right, left, right)
-        }
     };
 }
-
-level!(reduce, sum1, accumulate, tree1,);
-level!(sum1, sum2, tree1, tree2, #[inline(always)]);
-level!(sum2, sum3, tree2, tree3, #[inline(always)]);
-level!(sum3, reduce, tree3, accumulate, #[inline(always)]);
+level!(reduce, sum1,);
+level!(sum1, sum2, #[inline(always)]);
+level!(sum2, sum3, #[inline(always)]);
+level!(sum3, reduce, #[inline(always)]);
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn balanced_suffix_respects_original_depth_and_signed_updates() {
+        fn serial(n: u64, seed: i64, x: i64, y: i64) -> i64 {
+            if n == 0 {
+                return seed;
+            }
+            serial(n - 1, seed + x, x, y) + serial(n - 1, seed + y, x, y)
+        }
+        for (x, y) in [(-7, 2), (3, 3), (0, -1), (4, -4)] {
+            let p = Plan { start: -2, left: 3, right: 3, leaf: Leaf::Accumulator(x, y) };
+            for n in 1..=12 {
+                let arg = -3 + 3 * n;
+                assert_eq!(p.evaluate(arg, -8, n as usize + 1), Some(serial(n as u64, -8, x, y)));
+                assert_eq!(p.evaluate(arg, -8, n as usize), None);
+                assert_eq!(p.evaluate(arg, i64::MAX, 100), None);
+            }
+        }
+    }
+
     use super::*;
 
     #[test]
