@@ -11,7 +11,7 @@ from micro import workloads
 from verify import digest
 
 
-def run(control, candidate):
+def run(control, candidate, repeat=1):
     directory = ROOT / "paired" / str(time.time_ns())
     directory.mkdir(parents=True)
     src = directory / "controls.kujo"
@@ -38,6 +38,14 @@ func local_access(count) {
 local_access(100000)
 """
     )
+    if repeat > 1:
+        names = [
+            line
+            for line in src.read_text().splitlines()
+            if line.startswith("check_") and line.endswith("()")
+        ]
+        with src.open("a") as script:
+            script.write("\n".join(names * (repeat - 1)) + "\n")
     results = {}
     for i in range(9):
         pair = {}
@@ -46,10 +54,10 @@ local_access(100000)
         ]:
             out = subprocess.check_output([binary, "run", src], text=True)
             (directory / f"{i}-{label}.txt").write_text(out)
-            pair[label] = {
-                name: int(ns) / int(n)
-                for name, n, ns in map(str.split, out.splitlines())
-            }
+            groups = {}
+            for name, n, ns in map(str.split, out.splitlines()):
+                groups.setdefault(name, []).append(int(ns) / int(n))
+            pair[label] = {name: median(values) for name, values in groups.items()}
         assert pair["control"].keys() == pair["candidate"].keys()
         for key, value in pair["control"].items():
             results.setdefault(key, []).append(value / pair["candidate"][key])
@@ -69,4 +77,4 @@ local_access(100000)
 
 
 if __name__ == "__main__":
-    run(*map(Path, sys.argv[1:]))
+    run(*map(Path, sys.argv[1:3]), repeat=int(sys.argv[3]) if len(sys.argv) > 3 else 1)
