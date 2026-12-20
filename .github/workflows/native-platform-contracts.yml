@@ -1,0 +1,59 @@
+name: native-platform-contracts
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/native-performance-phase-7]
+    paths: ['.github/workflows/native-platform-contracts.yml']
+permissions:
+  contents: read
+jobs:
+  contracts:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 100
+    env:
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+      - name: Minimal library
+        run: cargo test --locked --no-default-features --lib --no-fail-fast
+      - name: Library without runtime JIT
+        if: ${{ !cancelled() }}
+        run: cargo test --locked --no-default-features --features runtime-db,runtime-image,runtime-pdf,runtime-archive,runtime-network --lib --no-fail-fast
+      - name: Trial effects, generators, strict replay and override contracts
+        if: ${{ !cancelled() }}
+        run: >-
+          cargo test --locked --features native-default --no-fail-fast
+          --test runtime_security --test import_capability_policy --test native_api_security_boundaries
+          --test ai_replay_hermeticity_contract --test generator_continuation_contracts
+          --test automatic_tiering --test task_jit_policy --test cli_json_contracts
+          --test unsafe_inventory_contract --test vm_interpreter_parity_surfaces
+          --test readme_contracts --test security_posture_docs_contract
+      - name: Extract an unsigned trial archive and exercise rollback
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          exe=kujo
+          if [[ "$RUNNER_OS" == Windows ]]; then exe=kujo.exe; fi
+          mkdir target/unpacked
+          tar -cf target/unsigned.tar -C target/debug "$exe"
+          tar -xf target/unsigned.tar -C target/unpacked
+          cmp "target/debug/$exe" "target/unpacked/$exe"
+          export DEBUG_JIT=1
+          p=benchmarks/cross-language/native-runtime/phase5/probe.kujo
+          unset DISABLE_JIT
+          "target/unpacked/$exe" run "$p" calls 512 17 1 none >target/trial.out 2>target/trial.err
+          grep -q 'executed precompiled affine' target/trial.err
+          "target/unpacked/$exe" run --vm "$p" calls 512 17 1 none >target/vm.out 2>target/vm.err
+          DISABLE_JIT=1 "target/unpacked/$exe" run "$p" calls 512 17 1 none >target/off.out 2>target/off.err
+          for mode in vm off; do
+            if grep -E 'executed precompiled|Successfully compiled function' "target/$mode.err"; then exit 1; fi
+          done
+          for mode in trial vm off; do grep -q '^0 53299 ' "target/$mode.out"; done

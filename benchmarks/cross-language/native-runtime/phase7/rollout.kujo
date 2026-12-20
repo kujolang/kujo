@@ -1,0 +1,164 @@
+# Scope-aware evaluation of the reviewed campaign, separate from the peak gate.
+let root := args()[0]
+let doc := parse_json(read_file(root+"/readiness.json"))
+let ci := parse_json(read_file(root+"/validation.json"))
+assert_equal(ci.revision,doc.revision)
+let names := ["VM","Interpreter","Automatic","Explicit JIT","Trial default","No JIT","Minimal features",
+    "Compiler failure","Unsupported operations","Binding changes","Primitives","Integer errors","Depth",
+    "Cancellation","Exceptions","Ownership","Mutation","Closures","Modules","Capabilities","AI replay",
+    "Async and generators","CLI JSON","Startup","First output","Bytecode latency","First compilation",
+    "Warm throughput","Peak memory","Retained memory","Executable memory","Compiler teardown",
+    "Sustained load","Execution coverage","Platform CI","Windows","Reproducibility","Packaging","Overrides","Rollback"]
+let tests := ["library and bytecode","differential","automatic_tiering","jit_scalar_recursion",
+    "native-default selection","no-jit matrix","no-default-features","cold_auto_skips_initialization",
+    "phase4_tiering","phase7_affine","phase7_affine","jit_error_propagation","phase7_recursion",
+    "task_jit_policy","jit_error_propagation","native_collections","phase7_arrays","library and native captures",
+    "imported_global_owner_contracts","restricted and trusted effects","strict cassette replay","full fixture suite",
+    "cli_json_contracts","paired launches","streaming timestamp","frontend counters","backend activation",
+    "matched timings","same-executable peaks","growth and residency","generated page management","VM/module lifetime",
+    "30-minute mixed soak","coverage traces","native-runtime-parity","Windows regression selection","offline rebuild",
+    "package trial","explicit switches","explicit VM and disable override"]
+assert_equal(len(names),40)
+assert_equal(len(tests),40)
+let hosts := ["linux-x86_64","linux-aarch64","macos-x86_64","macos-aarch64","windows-x86_64"]
+mut matrix := {}
+mut approved := true
+for host in hosts {
+    let local := host=="linux-x86_64"
+    let intel := host=="macos-x86_64"
+    let row := doc.platforms[host]
+    let dir := "production/"+host+"/"
+    let paired := parse_json(read_file(root+"/"+dir+"paired.json"))
+    let paths := parse_json(read_file(root+"/"+dir+"coverage.json"))
+    let parity := ci.parity[host]
+    assert_equal(parity.success,true)
+    mut gates := []
+    for id in range(1,41) {
+        mut status := "PASS"
+        mut evidence := parity.url
+        mut threshold := "Selected regression tests pass"
+        mut observed := str(parity.passed)+" passes across both configurations"
+        mut risk := ""
+        mut remedy := ""
+        if contains([6,7,20,21,22],id) {
+            if local {
+                evidence=ci.full.url
+                assert_equal(ci.full.success,true)
+                observed="Linux full, minimal and no-JIT matrix passed"
+            } else {
+                status="PARTIAL"
+                risk="Platform selection omits the full configuration or effect matrix"
+                remedy="Run the full pinned Linux selection on this target"
+            }
+        }
+        if id==24 {
+            evidence=dir+"paired.json"
+            threshold="Median <1.03 and p95 <1.05 with convincing paired controls"
+            mut probes := [paired.comparisons.production.startup]
+            if intel {
+                probes=push(probes,parse_json(read_file(root+"/production/controls/macos-x86_64/paired.json")).comparisons.production.startup)
+                evidence+=" and production/controls/macos-x86_64/paired.json"
+            }
+            observed=""
+            for probe in probes {
+                let med := probe.candidate_ns.median/probe.control_ns.median
+                let tail := probe.candidate_ns.p95/probe.control_ns.p95
+                observed+=str([med,tail,probe.paired_median_ci95])+" "
+                if med>=1.03 || tail>=1.05 { status="FAIL" }
+                if status=="PASS" && probe.paired_median_ci95[1]>=1.03 { status="PARTIAL" }
+            }
+            if status!="PASS" {
+                risk="Regression threshold exceeded or uncertainty overlaps it"
+                remedy="Recheck paired launches and path controls on isolated hardware"
+            }
+        }
+        if id==25 {
+            status="BLOCKED"
+            threshold="Direct timestamp for first useful output"
+            observed="Process completion only"
+            evidence=dir+"paired.json"
+            risk="Startup and teardown are not isolated"
+            remedy="Instrument the first readable output separately"
+        }
+        if id==26 {
+            status="PARTIAL"
+            evidence="production/controls/"
+            threshold="Production compile latency isolated from parsing"
+            observed="Separate diagnostic controls only on Linux x64 and Intel Mac"
+            risk="Instrumentation changes runtime behavior"
+            remedy="Repeat on every production target"
+        }
+        if id==27 || id==34 {
+            evidence=dir+"coverage.json"
+            threshold="Eight precompiled cases, two VM reductions, no heavy compiler"
+            observed=str(paths.backend_activations)+" backend activations in 10 diagnostic children"
+            if !paths.verified || !paths.backend_free { status="FAIL" }
+            if id==27 { observed+=". First invocation includes admission. No compilation latency inferred." }
+        }
+        if id==28 {
+            evidence=dir+"results.json"
+            threshold="No unexplained material application slowdown"
+            observed="Primary measurements reconstructed. Application controls limited to Linux x64."
+            status="PARTIAL"
+            risk="Application coverage and noise vary by host"
+            remedy="Repeat application campaigns with isolated runners"
+        }
+        if id==29 {
+            evidence=dir+"results.json"
+            threshold="All ten automatic peaks strictly below 115% of VM"
+            observed=str(10-len(row.memory_misses))+"/10 pass"
+            if len(row.memory_misses)>0 { status="FAIL" }
+        }
+        if contains([30,31,32,33],id) {
+            status="PARTIAL"
+            evidence=dir+"growth.json and "+dir+"residency.json"
+            threshold="Bounded after saturation including teardown"
+            observed="Staged live samples through 1000 calls and growth through 1160"
+            risk="Post-teardown mappings and sustained growth are not fully isolated"
+            remedy="Measure repeated module destruction and extended soak on this host"
+            if local && id==33 && ci.soak.success {
+                status="PASS"
+                observed=ci.soak.result
+                threshold="Verified output over at least 1800 seconds and bounded sampled RSS"
+                evidence=ci.soak.url
+                risk="One Linux host and workload only"
+                remedy=""
+            }
+        }
+        if id==36 && host!="windows-x86_64" {
+            status="NOT APPLICABLE"
+            observed="Separate Windows runner"
+            threshold="Windows only"
+        }
+        if id==37 {
+            evidence="production/manifest.json and readiness.json"
+            threshold="Archive digests and offline summary reconstruction"
+            observed="Reviewed artifacts for "+host
+            assert_equal(ci.reconstructed,true)
+        }
+        if id==38 {
+            status="BLOCKED"
+            evidence="validation.md"
+            threshold="Exercise installed trial and rollback in packaged binaries"
+            observed="Engineering builds only"
+            risk="Installed paths and signing differ"
+            remedy="Build and verify local release archives without publishing"
+        }
+        if status!="PASS" && status!="NOT APPLICABLE" { approved=false }
+        gates=push(gates,{"id":id,"name":names[id-1],"platform":host,"revision":doc.revision,"test":tests[id-1],
+            "status":status,"threshold":threshold,"observed":observed,"evidence":evidence,"risk":risk,"remediation":remedy})
+    }
+    matrix[host]=gates
+}
+if len(args())==1 { print(to_json({"approved":approved,"platforms":matrix})) }
+else {
+    print("# Native-default rollout\n")
+    print("Approval is "+str(approved)+". See [gate evidence](rollout.json) for scope, observed results, risks and remediation. PASS for a selected test means that test passed on the target, without certifying every possible program.\n")
+    print("| Gate | Linux x64 | Linux ARM64 | Mac x64 | Mac ARM64 | Windows x64 |")
+    print("|---|---|---|---|---|---|")
+    for i in range(0,40) {
+        mut cells := [names[i]]
+        for host in hosts { cells=push(cells,matrix[host][i].status) }
+        print("| "+join(cells," | ")+" |")
+    }
+}
