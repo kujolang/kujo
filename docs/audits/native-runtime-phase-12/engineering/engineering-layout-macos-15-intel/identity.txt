@@ -1,0 +1,19 @@
+7a0337f9a067a36a52b074636ae875252294ec5a
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-apple-darwin
+release: 1.100.1
+LLVM version: 23.1.5
+Darwin 24.6.0 x86_64
+dad2b7a42ad1e593b70e7e9c8c87bc2c1edeabab9585e75d40d2fe304870217e  Cargo.toml
+2166c26b2b2fe44a0e78b8565960fd13ccdc04bfe71be29435c2911aeec3e2a4  Cargo.lock
+7890a1312084977d54d892de843ae41610bde9b566522af94e6c3761e0a791d3  benchmarks/cross-language/native-runtime/qualification/generated.kujo
+14b8ff073843b2c19cb3f3e6757c26529f4d6cc766eef763fdbadbe36cd5cf40  benchmarks/cross-language/native-runtime/qualification/weighted.kujo
+e65d5ee5db2345f30d4b87effbfdc1c012765c790d377e39090ca9c66b156408  target/compiler-s
+__TEXT	__DATA	__OBJC	others	dec	hex
+40288256	1454080	0	4295233536	4336975872	102810000
+b9c3a5c3a379902e3a085be4820e7a0b7f93023ccf674ee2bfa90b45a30a5eb8  target/compiler-z
+__TEXT	__DATA	__OBJC	others	dec	hex
+40083456	1458176	0	4295233536	4336775168	1027df000

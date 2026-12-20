@@ -237,3 +237,44 @@ The [Intel trial](native-runtime-phase-12/engineering/intel-apps.json)
 compared XI to a7d2dcaa and yielded 3.83×, 8.97× and 6.96× repeat speedups
 respectively. Compact automatic peak was 7327744 bytes versus 6010880
 in explicit VM, above budget. This was shared hardware.
+
+## Compiler build experiments
+
+The [size experiment](https://github.com/kujolang/kujo/actions/runs/50657732106)
+changed the Rust compilation of cranelift-codegen and regalloc2. Cranelift
+still optimized generated code for speed. Neither setting cleared 15%.
+The table uses the trial columns of the reverse (s) and forward (z)
+series, with twelve pairs each.
+
+| Platform | s excess | z excess |
+|---|---:|---:|
+| Linux x64 | 16.58% | 17.74% |
+| Linux ARM64 | 18.40% | 18.20% |
+| Intel Mac | 22.10% | 19.67% |
+| Apple Silicon | 22.92% | 18.25% |
+
+[Profile-guided build](https://github.com/kujolang/kujo/actions/runs/50662559244)
+at b8113eb9 on Linux x64 used rustc 1.100.1 and LLVM 23.1.5. Training
+exercised separate checked loops, CLI startup, VM execution and record
+handling. No validation fixture was used for training. Both binaries
+used the portable target, release settings and native-default trial.
+The forward and reverse observers each verified a generated return.
+Run the trusted VM on `phase12/layout.kujo` with a directory containing
+forward.json and reverse.json. Input [observations](native-runtime-phase-12/engineering/engineering-profile/)
+and [digests](native-runtime-phase-12/engineering/50662559244-archives.json)
+are retained.
+
+| Metric | Plain | Profile-guided |
+|---|---:|---:|
+| VM peak, bytes | 14489600 | 10168320 |
+| Automatic peak, bytes | 17039360 | 10924032 |
+| Overhead, median ratio | 17.60% | 7.43% |
+| Overhead, upper bound | 18.34% | 9.85% |
+| Instrumented compiler, µs | 309.72 | 211.40 |
+| Instrumented native call, µs | 22.45 | 21.89 |
+| Other executable RSS change, bytes | 2752512 | 1048576 |
+
+These are engineering observations. The separate matched production
+campaigns used stock release settings. The profile reduced absolute VM
+and automatic peak, with a larger reduction in automatic execution.
+No release workflow consumes this profile.

@@ -1,0 +1,26 @@
+[
+  {
+    "id": 17382214564,
+    "name": "engineering-layout-macos-15-intel",
+    "digest": "sha256:740d78a2df5d632c75d323afd5d54ef0ad0e15c04c648c81efb51addae28e5c6",
+    "revision": "7a0337f9a067a36a52b074636ae875252294ec5a"
+  },
+  {
+    "id": 17381077735,
+    "name": "engineering-layout-macos-15",
+    "digest": "sha256:10422b8a2c675056f0dc94809f9ab2ca89a69ea4d6c50d73acf2e1ab5c8f53e8",
+    "revision": "7a0337f9a067a36a52b074636ae875252294ec5a"
+  },
+  {
+    "id": 17379999434,
+    "name": "engineering-layout-ubuntu-24.04-arm",
+    "digest": "sha256:472e1c90711c01f54f48247166289e1bff7292457a055a8a9fdcbe05ab5873d7",
+    "revision": "7a0337f9a067a36a52b074636ae875252294ec5a"
+  },
+  {
+    "id": 17379824425,
+    "name": "engineering-layout-ubuntu-latest",
+    "digest": "sha256:268c53ce00887e6d162913df0b3a994a8248574a30ad5eeb9f79cdf10e56215b",
+    "revision": "7a0337f9a067a36a52b074636ae875252294ec5a"
+  }
+]

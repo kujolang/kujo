@@ -1,0 +1,17 @@
+b8113eb926f54ac1aaf3d605f1a6d4f6783eaeeb
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-unknown-linux-gnu
+release: 1.100.1
+LLVM version: 23.1.5
+1a7579da7c08c87162f4de744961ea572391b1366a07be00e147127ea04518ff  target/plain
+d16e4bd266e7ceefb2ef1db594c8d7a08d6dd6afc755dc7373467adeaa53aff4  target/optimized
+2166c26b2b2fe44a0e78b8565960fd13ccdc04bfe71be29435c2911aeec3e2a4  Cargo.lock
+795188e1d537173678bc0c98f562635dbe72d2f9e69d88bad01d3373920fd225  benchmarks/cross-language/native-runtime/phase12/training.kujo
+14b8ff073843b2c19cb3f3e6757c26529f4d6cc766eef763fdbadbe36cd5cf40  benchmarks/cross-language/native-runtime/qualification/weighted.kujo
+7890a1312084977d54d892de843ae41610bde9b566522af94e6c3761e0a791d3  benchmarks/cross-language/native-runtime/qualification/generated.kujo
+   text	   data	    bss	    dec	    hex	filename
+51648186	  80993	   3516	51732695	31560d7	target/plain
+46180738	  83121	   3948	46267807	2c1fd9f	target/optimized
