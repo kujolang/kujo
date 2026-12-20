@@ -505,6 +505,9 @@ macro_rules! export_state {
             let discard = layout.replace('a', "x");
             typed = format!(r#"if {arg}.is_null() {{"outputs:{discard}"}} else {{"outputs:{layout}"}}"#);
             typed.as_str()
+        } else if kind == "owned" && layout == "q" {
+            assert_eq!(invoke, "invoke_once", "owned length requires a direct call");
+            r#""owned_length""#
         } else if layout.contains(['i', 'b', 'o', 'q', 'n', 'd']) {
             assert_eq!(kind, "i32", "typed outputs require an i32 status");
             assert_eq!(invoke, "invoke_once", "typed outputs require a direct call");

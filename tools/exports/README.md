@@ -214,6 +214,11 @@ another thread. Run `tools/exports/test` with the cached lean dependencies.
 
 - `->owned` returns a fresh mutable pointer from `[state, string_or_bytes]`.
   One zero byte follows the data. A null value returns a null pointer.
+  With one `out64` on a direct export, use `[state, bytes_or_null, length]`.
+  A non-null packet requires its exact length, with no added terminator.
+  An empty packet returns null. Null can report a required length or signed
+  error sentinel. Invalid packets publish neither state nor allocation,
+  and leave the optional length output initialized to zero.
 - `->resize` returns a mutable pointer from `[state, address, byte_count]`.
   Address zero allocates. Size zero releases. A negative count or failed
   reservation returns null and leaves the previous allocation live.

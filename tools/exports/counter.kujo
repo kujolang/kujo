@@ -397,3 +397,12 @@ export func palette_import_resume(state,key,result) {
 // @abi palette_release -1 dispatch handle
 export func palette_release(state,key) { return [state,["module_close",key,[state]]] }
 export func palette_release_resume(state,key) { return [null,0] }
+
+// @abi paint_packet 0 ->owned i32 out64
+export func paint_packet(state,mode) {
+    if mode == 1 { return [state,null,4294967301] }
+    if mode == 2 { return [state,bytes([1]),"invalid"] }
+    if mode == 3 { return [state,bytes([1]),2] }
+    if mode == 4 { return [state,bytes([]),0] }
+    return [state,bytes([9,0,255]),3]
+}

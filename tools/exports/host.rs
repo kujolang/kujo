@@ -127,8 +127,9 @@ fn owned_resize(address: usize, length: i64, initial: Option<&[u8]>) -> Option<i
     }
     data.resize(words, 0u64);
     if let Some(src) = initial {
-        // Only called with a fresh zero-filled block of src.len()+1 bytes.
-        assert!(src.len() < bytes);
+        // Fresh binary packets use the full extent. Strings reserve a trailing NUL.
+        assert_eq!(address, 0);
+        assert!(src.len() <= bytes);
         unsafe {
             std::ptr::copy_nonoverlapping(src.as_ptr(), data.as_mut_ptr().cast::<u8>(), src.len());
         }
@@ -176,6 +177,23 @@ fn invoke_once(
                 host.state = state.clone();
                 return Some((0, Vec::new()));
             }
+        }
+        if kind == "owned_length" {
+            let [state, payload, Value::Int(length)] = result.as_slice() else {
+                return None;
+            };
+            if outputs != 1 {
+                return None;
+            }
+            let ptr = match payload {
+                Value::Null => 0,
+                Value::Bytes(src) if usize::try_from(*length).ok()? == src.len() => {
+                    owned_resize(0, *length, Some(src))?
+                }
+                _ => return None,
+            };
+            host.state = state.clone();
+            return Some((ptr, vec![*length]));
         }
         if kind == "owned" || kind == "resize" {
             if outputs != 0 {
