@@ -1,0 +1,7 @@
+# A hot loop that requires general code generation in automatic mode.
+func count_steps(n) {
+    mut i := 0
+    while i < n { i += 1 }
+    return i
+}
+print(count_steps(40042)-40000)

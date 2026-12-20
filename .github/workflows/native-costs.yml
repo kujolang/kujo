@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 150
     env:
@@ -99,6 +99,28 @@ jobs:
           target/control run --vm --scheduler-no-timeout "$p/phase5/compare.kujo" target/results/samples.json target/recomputed.json
           cmp target/results/results.json target/recomputed.json
           target/control run --vm --scheduler-no-timeout "$p/phase7/readiness.kujo" host target/results "$host" "$GITHUB_SHA" merged
+      - name: Measure first readable output and separate generated and precompiled workers
+        shell: bash
+        run: |
+          set -euo pipefail
+          p=benchmarks/cross-language/native-runtime
+          ext=""
+          if [[ "$RUNNER_OS" == Windows ]]; then ext=".exe"; fi
+          rustc --edition=2021 -O "$p/qualification/observe.rs" -o target/observe.exe
+          target/observe.exe "target/control$ext" "target/candidate$ext" target/p5-lab.exe >target/results/observations.json
+          mkdir -p target/front
+          target/control run --vm --scheduler-no-timeout "$p/phase6/frontend.kujo" "target/control$ext" "target/candidate$ext" target/front >target/results/frontend.json
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24.22.1'
+      - name: Exercise unpublished npm tarballs and runtime overrides offline
+        shell: bash
+        run: |
+          set -euo pipefail
+          ext=""
+          if [[ "$RUNNER_OS" == Windows ]]; then ext=".exe"; fi
+          bash benchmarks/cross-language/native-runtime/qualification/package.sh "target/candidate$ext" target/packages
+          cp target/packages/package.json target/results/package.json
       - name: Recheck invoices and offline applications on Linux
         if: runner.os == 'Linux' && runner.arch == 'X64'
         shell: bash
@@ -116,8 +138,11 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: phase7-${{ matrix.os }}
+          name: qualification-${{ matrix.os }}
           path: |
+            target/results/observations.json
+            target/results/package.json
+            target/results/frontend.json
             target/results/coverage.json
             target/results/residency.json
             target/results/composed-*.txt

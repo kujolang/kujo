@@ -1,0 +1,10 @@
+func reduce_stream(n, seed) {
+    mut acc := seed
+    mut j := 2
+    while j < n {
+        acc = (acc * 29 + j * 7) % 32749
+        j += 1
+    }
+    return acc
+}
+print(reduce_stream(80003, 17))
