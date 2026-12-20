@@ -557,6 +557,7 @@ mod tests {
             "io_read_at",
             "io_write_at",
             "io_open_read",
+            "io_open_temporary",
             "io_open_update",
             "io_handle_close",
             "io_handle_sync",

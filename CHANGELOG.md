@@ -5,6 +5,8 @@ This file records user-visible changes to Kujo, following
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Add `io_open_temporary()` for anonymous read/write scratch files on macOS and Linux, with the same capability checks as `io_open_update`.
+
 - Add random-capability-gated `secure_random_bytes` for raw binary data, independent of deterministic seeds.
 
 - Add `io_private_spool_try_finish` to distinguish file sync, verification and publication failures without parsing diagnostic text.

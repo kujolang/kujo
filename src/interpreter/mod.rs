@@ -883,6 +883,7 @@ impl Interpreter {
             "io_read_at",
             "io_write_at",
             "io_open_read",
+            "io_open_temporary",
             "io_open_update",
             "io_handle_close",
             "io_handle_sync",
@@ -1571,6 +1572,7 @@ impl Interpreter {
         );
         for name in [
             "io_open_read",
+            "io_open_temporary",
             "io_open_update",
             "io_handle_close",
             "io_handle_sync",
@@ -5061,6 +5063,7 @@ impl Interpreter {
                 vec!["path".to_string(), "mode".to_string()],
             ),
             "io_open_read" => CallableArity::exact(name, vec!["path".to_string()]),
+            "io_open_temporary" => CallableArity::exact(name, vec![]),
             "io_open_update" => CallableArity::exact(name, vec!["path".to_string()]),
             "io_handle_close" => CallableArity::exact(name, vec!["handle".to_string()]),
             "io_handle_store_u16" | "io_handle_store_u32" => CallableArity::exact(

@@ -426,6 +426,7 @@ flags (`--allow-fs-read`, `--allow-fs-write`, and/or `--allow-fs-delete`).
 | `io_write_at` | preview | `io_write_at("out.bin", 0, blob)` |
 | `io_write_at_synced` | preview | `io_write_at_synced("out.bin", blob, 0)` |
 | `io_open_read` | preview | `io_open_read(path)` |
+| `io_open_temporary` | preview | `io_open_temporary()` |
 | `io_open_update` | preview | `io_open_update(path)` |
 | `io_handle_close` | preview | `io_handle_close(handle)` |
 | `io_handle_sync` | preview | `io_handle_sync(handle)` |

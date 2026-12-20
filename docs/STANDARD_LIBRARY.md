@@ -321,6 +321,7 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `io_write_at` | `io_write_at(...)` | handler-defined | dynamic (Value) | Value::Error on invalid args/types/operation; capability-denied when gated. | `filesystem-write` | `result := io_write_at(...)` |
 | `io_write_at_synced` | `io_write_at_synced(path, bytes, offset)` | exact 3 | bool | Writes to an existing file at a nonnegative offset and calls sync_all on that handle. Failure may follow partial or complete writes. Does not sync the directory. | `filesystem-write` | `io_write_at_synced("frames.raw", bytes([1,2]), 8)` |
 | `io_open_read` | `io_open_read(path)` | exact 1 | filehandle | See retained files below. | `filesystem-read` | `io_open_read(path)` |
+| `io_open_temporary` | `io_open_temporary()` | exact 0 | filehandle | Opens anonymous read/write scratch space. See retained files below. | `filesystem-read + filesystem-write` | `let scratch := io_open_temporary()` |
 | `io_open_update` | `io_open_update(path)` | exact 1 | filehandle | See retained files below. | `filesystem-read + filesystem-write` | `io_open_update(path)` |
 | `io_handle_close` | `io_handle_close(handle)` | exact 1 | bool | See retained files below. | `filesystem-read` | `io_handle_close(handle)` |
 | `io_handle_sync` | `io_handle_sync(handle)` | exact 1 | bool | See retained files below. | `filesystem-write` | `io_handle_sync(handle)` |
@@ -938,6 +939,15 @@ existing regular file without following a final symlink. Clones share a handle.
 `io_handle_close(handle)` invalidates every alias and returns false on repeat.
 Final release also closes the file. `io_handle_matches(handle, path)` checks
 device and inode at that instant. It cannot prevent a later rename.
+
+`io_open_temporary()` opens an empty read/write file in the system temporary
+directory on macOS and Linux. It requires both filesystem-read and
+filesystem-write. The runtime checks that no directory entry remains before
+returning the handle. Creation can briefly use a private name on systems
+without anonymous creation. Use a trusted temporary directory. If creation
+or the anonymity check fails, the call raises an error. No path is returned.
+The same positional operations and shared close rules apply. The OS reclaims
+storage when the last descriptor closes, including on process exit.
 
 `io_handle_read_at(handle, offset, count)` returns up to count bytes, stopping
 at EOF. `io_handle_write_at(handle, bytes, offset)` writes the complete buffer

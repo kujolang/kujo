@@ -4,6 +4,7 @@ use crate::interpreter::Value;
 pub fn handle(name: &str, args: &[Value]) -> Option<Value> {
     match name {
         "io_open_read"
+        | "io_open_temporary"
         | "io_open_update"
         | "io_handle_read_at"
         | "io_handle_write_at"
@@ -160,6 +161,19 @@ mod unix {
 
     pub(super) fn dispatch(name: &str, args: &[Value]) -> io::Result<Value> {
         let invalid = || io::Error::other("invalid arguments or transfer range");
+        if name == "io_open_temporary" {
+            if !args.is_empty() {
+                return Err(invalid());
+            }
+            let file = tempfile::tempfile()?;
+            // The create-and-unlink fallback can ignore unlink failures. Never
+            // expose a linked file to callers expecting private scratch space.
+            let meta = file.metadata()?;
+            if !meta.is_file() || meta.nlink() != 0 {
+                return Err(io::Error::other("temporary file is not anonymous"));
+            }
+            return Ok(Value::FileHandle(Arc::new(Mutex::new(Some(file)))));
+        }
         if matches!(name, "io_open_read" | "io_open_update") {
             let [Value::Str(path)] = args else { return Err(invalid()) };
             let file = OpenOptions::new()

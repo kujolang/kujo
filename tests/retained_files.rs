@@ -178,3 +178,91 @@ fn mapped_word_rejects_invalid_extents_values_and_access() {
     }
     assert_eq!(std::fs::read(path).unwrap(), [0xaa; 7]);
 }
+
+#[test]
+fn anonymous_audio_scratch_works_in_both_engines() {
+    let dir = tempfile::tempdir().unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_kujo-run"))
+        .current_dir(dir.path())
+        .env("TMPDIR", dir.path())
+        .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/io/temporary.kujo"))
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(output.stdout, b"mixed\n");
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+
+    let source = include_str!("fixtures/io/temporary.kujo");
+    let mut parser = kujo::parser::Parser::new(kujo::lexer::tokenize(source).unwrap());
+    let parsed = parser.parse_with_diagnostics();
+    assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+    let mut interpreter = Interpreter::new();
+    interpreter.eval_stmts(&parsed.stmts);
+    assert!(interpreter.return_value.is_none(), "{:?}", interpreter.return_value);
+    assert!(
+        matches!(interpreter.env.get("clip").unwrap(), Value::Bytes(b) if b.as_slice() == [42, 0])
+    );
+}
+
+#[test]
+fn temporary_handles_require_both_capabilities_and_have_no_name() {
+    use kujo::interpreter::RuntimeCapabilityPolicy;
+    use std::os::unix::fs::MetadataExt;
+    let mut host = Interpreter::new();
+    let open = "io_open_temporary";
+    for (read, write, denied) in
+        [(true, false, "filesystem-write"), (false, true, "filesystem-read")]
+    {
+        let mut policy = RuntimeCapabilityPolicy::restricted();
+        policy.filesystem_read = read;
+        policy.filesystem_write = write;
+        host.set_capability_policy(policy);
+        assert!(
+            matches!(host.call_native_function_impl(open, &[]), Value::Error(e) if e.contains(denied))
+        );
+    }
+    let mut policy = RuntimeCapabilityPolicy::restricted();
+    policy.filesystem_read = true;
+    policy.filesystem_write = true;
+    host.set_capability_policy(policy);
+    assert!(matches!(host.call_native_function_impl(open, &[Value::Int(1)]), Value::Error(_)));
+    let scratch = host.call_native_function_impl(open, &[]);
+    let Value::FileHandle(handle) = &scratch else { panic!("{scratch:?}") };
+    let metadata = handle.lock().unwrap().as_ref().unwrap().metadata().unwrap();
+    assert!(metadata.is_file());
+    assert_eq!(metadata.nlink(), 0);
+    assert_eq!(metadata.len(), 0);
+    assert!(matches!(
+        host.call_native_function_impl("io_handle_close", &[scratch.clone()]),
+        Value::Bool(true)
+    ));
+    assert!(handle.lock().unwrap().is_none());
+}
+
+#[test]
+fn process_exit_without_drop_leaves_no_scratch_path() {
+    const CHILD: &str = "KUJO_TEST_ANONYMOUS_EXIT_CHILD";
+    if std::env::var_os(CHILD).is_some() {
+        let mut host = Interpreter::new();
+        let file = host.call_native_function_impl("io_open_temporary", &[]);
+        assert!(matches!(
+            host.call_native_function_impl(
+                "io_handle_write_at",
+                &[file.clone(), Value::bytes(vec![0, 127, 255]), Value::Int(0)]
+            ),
+            Value::Bool(true)
+        ));
+        // Bypass destructors with the descriptor still open.
+        std::process::exit(42);
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let child = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "process_exit_without_drop_leaves_no_scratch_path"])
+        .env(CHILD, "1")
+        .env("TMPDIR", dir.path())
+        .current_dir(dir.path())
+        .output()
+        .unwrap();
+    assert_eq!(child.status.code(), Some(42), "{child:?}");
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+}

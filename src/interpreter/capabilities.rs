@@ -226,6 +226,7 @@ pub fn capability_for_native_function(name: &str) -> Option<NativeCapability> {
         | "io_append_bytes"
         | "io_write_at"
         | "io_write_at_synced"
+        | "io_open_temporary"
         | "io_open_update"
         | "io_handle_write_at"
         | "io_handle_sync"
@@ -363,6 +364,7 @@ pub fn additional_capabilities_for_native_function(name: &str) -> &'static [Nati
         | "ssg_read_render_and_write_pages"
         | "jsonl_sort"
         | "jsonl_wrap_array"
+        | "io_open_temporary"
         | "io_open_update"
         | "io_private_spool_write_file_range" => &[NativeCapability::FilesystemRead],
         "http_get_file_response" | "http_download_file" => &[NativeCapability::FilesystemWrite],

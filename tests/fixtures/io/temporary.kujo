@@ -1,0 +1,16 @@
+// Splice two binary audio blocks out of order in private scratch space.
+let mix := io_open_temporary()
+let alias := mix
+let effects := io_open_temporary()
+assert_equal(io_handle_write_at(mix, bytes([0,255]), 2), true)
+assert_equal(io_handle_write_at(alias, bytes([17,42]), 0), true)
+assert_equal(io_handle_sync(mix), true)
+assert_equal(io_handle_read_at(alias, 0, 6), bytes([17,42,0,255]))
+assert_equal(io_handle_read_at(effects, 0, 6), bytes([]))
+assert_equal(io_handle_truncate(alias, 3), true)
+let clip := io_handle_read_at(mix, 1, 4)
+assert_equal(clip, bytes([42,0]))
+assert_equal(io_handle_close(alias), true)
+assert_equal(io_handle_close(mix), false)
+// Leave the second handle to final release.
+print("mixed")
