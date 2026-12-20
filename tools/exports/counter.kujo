@@ -403,6 +403,19 @@ export func emit_reading(previous,key,kind,n) {
 }
 export func emit_reading_resume(previous,key,status) { return [previous,status] }
 
+// @abi set_interval -1 handle handle range_notice
+export func set_interval(previous,key,user,callback) {
+    return [[user,callback],0]
+}
+// @abi report_interval -1 dispatch handle i64 i64 i64
+export func report_interval(previous,key,tag,start,end) {
+    if previous[1] == 0 { return [previous,2] }
+    mut unit := "µs"
+    if tag == 0 { unit += utf8_decode(bytes([0])) }
+    return [previous,[previous[1],key,[previous[0],key,tag,"clock",unit,start,end]]]
+}
+export func report_interval_resume(previous,key) { return [previous,0] }
+
 // @abi set_meter -1 handle tagged_event handle
 export func set_meter(previous, key, cb, user) { return [[cb,user],0] }
 // @abi meter_read -1 dispatch handle i32

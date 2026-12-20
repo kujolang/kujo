@@ -277,7 +277,7 @@ macro_rules! export_state {
                     "Option<PairCallback>"
                 }
                 "visitor" | "notice" | "tagged_event" | "tagged_notice" | "filter4" | "progress" | "pair_bytes"
-                | "measured_notice" | "paired_notice" | "named_status"
+                | "measured_notice" | "paired_notice" | "range_notice" | "named_status"
                 | "finalizer" | "destructor" | "eager_destructor" | "poll" => {
                     assert!(i > 0);
                     let (variant, native) = match ty {
@@ -287,6 +287,7 @@ macro_rules! export_state {
                         "tagged_notice" => ("TaggedNotice", "Option<TaggedNotice>"),
                         "measured_notice" => ("MeasuredNotice", "Option<MeasuredNotice>"),
                         "paired_notice" => ("PairedNotice", "Option<PairedNotice>"),
+                        "range_notice" => ("RangeNotice", "Option<RangeNotice>"),
                         "named_status" => ("NamedStatus", "Option<NamedStatus>"),
                         "notice" => ("Notice", "Option<Notice>"),
                         "pair_bytes" => ("PairBytes", "Option<PairBytes>"),

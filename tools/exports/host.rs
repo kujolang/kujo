@@ -709,6 +709,9 @@ type TaggedEvent =
 type TaggedNotice =
     unsafe extern "C" fn(*mut std::ffi::c_void, *mut std::ffi::c_void, i32, *const i8);
 type MeasuredNotice = unsafe extern "C" fn(NativeObject, *const i8, u64);
+type RangeNotice = unsafe extern "C" fn(
+    NativeObject, NativeObject, i32, *const i8, *const i8, i64, i64,
+);
 type PairedNotice = unsafe extern "C" fn(NativeObject, i32, *const i8, *const i8, i64);
 type NamedStatus = unsafe extern "C" fn(NativeObject, NativeObject, *const i8, i32) -> i32;
 type Notice = unsafe extern "C" fn(*mut std::ffi::c_void, *const i8);
@@ -724,6 +727,7 @@ type Filter4 = unsafe extern "C" fn(
 enum Registered {
     Visitor(Visitor),
     MeasuredNotice(MeasuredNotice),
+    RangeNotice(RangeNotice),
     PairedNotice(PairedNotice),
     NamedStatus(NamedStatus),
     Notice(Notice),
@@ -751,6 +755,7 @@ impl Registered {
             (Self::TaggedEvent(a), Self::TaggedEvent(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::TaggedNotice(a), Self::TaggedNotice(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::MeasuredNotice(a), Self::MeasuredNotice(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::RangeNotice(a), Self::RangeNotice(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::PairedNotice(a), Self::PairedNotice(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::NamedStatus(a), Self::NamedStatus(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Notice(a), Self::Notice(b)) => std::ptr::fn_addr_eq(a, b),
@@ -1143,6 +1148,19 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
             let message = std::ffi::CString::new(text.as_bytes()).ok()?;
             let amount = u64::try_from(*amount).ok()?;
             unsafe { send(*user as usize as *mut _, message.as_ptr(), amount) };
+            return Some(None);
+        }
+        Registered::RangeNotice(send) => {
+            let [Value::Int(user), Value::Int(owner), Value::Int(tag), Value::Str(a),
+                Value::Str(b), Value::Int(start), Value::Int(end)] = items
+            else { return None; };
+            let tag = i32::try_from(*tag).ok()?;
+            let first = std::ffi::CString::new(a.as_bytes()).ok()?;
+            let second = std::ffi::CString::new(b.as_bytes()).ok()?;
+            unsafe {
+                send(*user as usize as *mut _, *owner as usize as *mut _, tag,
+                    first.as_ptr(), second.as_ptr(), *start, *end)
+            };
             return Some(None);
         }
         Registered::PairedNotice(send) => {
