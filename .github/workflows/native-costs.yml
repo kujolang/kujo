@@ -291,8 +291,12 @@ jobs:
           if-no-files-found: error
   compiler-profile:
     if: inputs.profile_lab
-    runs-on: ubuntu-latest
-    timeout-minutes: 210
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 330
     env:
       CARGO_INCREMENTAL: '0'
     steps:
@@ -301,45 +305,69 @@ jobs:
         with:
           toolchain: stable
           components: llvm-tools-preview
-      - name: Compare identical source with and without training
+      - name: Build matched release controls with isolated training
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $PSNativeCommandUseErrorActionPreference = $true
+          $arch = (rustc -vV | Select-String '^host: ').Line.Substring(6)
+          $ext = if ($IsWindows) { ".exe" } else { "" }
+          $prof = "$(rustc --print sysroot)/lib/rustlib/$arch/bin/llvm-profdata$ext"
+          $raw = "$env:RUNNER_TEMP/raw"
+          $merged = "$env:RUNNER_TEMP/kujo.profdata"
+          New-Item -ItemType Directory -Path target/profile,$raw -Force
+          function Build-Variant($label, $flags) {
+            $env:RUSTFLAGS = $flags
+            cargo build --locked --release --target $arch --features native-default --bin kujo
+            Copy-Item "target/$arch/release/kujo$ext" "target/$label$ext"
+          }
+          Build-Variant plain ""
+          Build-Variant training "-Cprofile-generate=$raw"
+          $env:LLVM_PROFILE_FILE = "$raw/%m-%p.profraw"
+          $source = "benchmarks/cross-language/native-runtime/phase12/training.kujo"
+          foreach ($n in 48271,51723,62314) {
+            & "target/training$ext" run $source $n
+            & "target/training$ext" run --vm $source $n
+          }
+          & "target/training$ext" check $source
+          & "target/training$ext" --version
+          Remove-Item Env:LLVM_PROFILE_FILE
+          & $prof merge -o $merged $raw
+          Build-Variant optimized "-Cprofile-use=$merged"
+      - name: Compare held-out compiler, startup, chain and application costs
+        shell: bash
         run: |
           set -euo pipefail
           p=benchmarks/cross-language/native-runtime
-          arch=$(rustc -vV | awk '/^host:/ {print $2}')
-          prof="$(rustc --print sysroot)/lib/rustlib/$arch/bin/llvm-profdata"
-          mkdir -p target/profile "$RUNNER_TEMP/raw"
-          build() {
-            RUSTFLAGS="$2" cargo build --locked --release --target "$arch" --features native-default --bin kujo
-            cp "target/$arch/release/kujo" "target/$1"
-          }
-          build plain ""
-          build training "-Cprofile-generate=$RUNNER_TEMP/raw"
-          export LLVM_PROFILE_FILE="$RUNNER_TEMP/raw/%m-%p.profraw"
-          for n in 48271 51723 62314; do
-            target/training run "$p/phase12/training.kujo" "$n"
-            target/training run --vm "$p/phase12/training.kujo" "$n"
-          done
-          target/training check "$p/phase12/training.kujo"
-          target/training --version
-          unset LLVM_PROFILE_FILE
-          "$prof" merge -o "$RUNNER_TEMP/kujo.profdata" "$RUNNER_TEMP/raw"
-          build optimized "-Cprofile-use=$RUNNER_TEMP/kujo.profdata"
+          ext=""
+          if [[ "$RUNNER_OS" == Windows ]]; then ext=".exe"; fi
+          a="target/plain$ext"
+          b="target/optimized$ext"
           {
             git rev-parse HEAD
             rustc -vV
-            sha256sum target/{plain,optimized} Cargo.lock "$p/phase12/training.kujo" "$p"/qualification/{weighted,generated}.kujo
-            size target/{plain,optimized}
+            shasum -a 256 "$a" "$b" Cargo.lock "$p/phase12/training.kujo" "$p"/qualification/{weighted,generated}.kujo
+            wc -c "$a" "$b"
           } >target/profile/identity.txt
-          rustc --edition=2021 -O "$p/phase5/run.rs" -o target/timer
-          rustc --edition=2021 -O "$p/qualification/observe.rs" -o target/observe
-          rustc --edition=2021 -O "$p/phase12/stages.rs" -o target/stages
-          for variant in plain optimized; do
-            target/stages target/$variant >target/profile/stages-$variant.json
+          rustc --edition=2021 -O "$p/phase5/run.rs" -o target/timer.exe
+          rustc --edition=2021 -O "$p/qualification/observe.rs" -o target/observe.exe
+          rustc --edition=2021 -O "$p/phase7/launch.rs" -o target/launch.exe
+          for tool in stages chain; do
+            rustc --edition=2021 -O "$p/phase12/$tool.rs" -o "target/$tool.exe"
           done
-          target/observe target/plain target/optimized target/timer >target/profile/forward.json
-          target/observe target/optimized target/plain target/timer >target/profile/reverse.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+          for variant in plain optimized; do
+            target/stages.exe "target/$variant$ext" >target/profile/stages-$variant.json
+            target/chain.exe "target/$variant$ext" target/timer.exe >target/profile/chain-$variant.json
+          done
+          target/observe.exe "$a" "$b" target/timer.exe >target/profile/forward.json
+          target/observe.exe "$b" "$a" target/timer.exe >target/profile/reverse.json
+          target/launch.exe "$a" "$b" >target/profile/paired.json
+          mkdir target/frozen
+          "$a" run --vm --scheduler-no-timeout "$p/held-out/frozen.kujo" target/frozen
+          "$a" run --vm --scheduler-no-timeout "$p/phase7/applications.kujo" target/timer.exe "$a" "$b" target/frozen >target/profile/apps.json
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: engineering-profile
+          name: engineering-profile-${{ matrix.os }}
           path: target/profile
           if-no-files-found: error
