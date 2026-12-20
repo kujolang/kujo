@@ -1,0 +1,38 @@
+from paired import paired
+func evaluate(rows,n) {
+    assert_equal(len(rows),n)
+    mut counts := [0,0,0,0]
+    mut a := []
+    mut b := []
+    for row in rows {
+        assert_equal(len(row),4)
+        assert((row[0]==0 || row[0]==1) && (row[1]==0 || row[1]==1),"invalid order")
+        let k := row[0]*2+row[1]
+        counts[k]+=1
+        a=push(a,row[2])
+        b=push(b,row[3])
+    }
+    for count in counts { assert_equal(count,n/4) }
+    let s := paired(a,b,n)
+    let clear := s["ratio"]<1.03 && s["p95_ratio"]<1.05 && s["upper"]<1.03
+    return {"stats":s,"within_limits":clear}
+}
+let opts := args()
+let data := parse_json(read_file(opts[0]))
+assert_equal(data.sha256,[opts[1],opts[2]])
+assert_equal(data.os+"-"+data.arch,opts[3])
+mut result := {}
+for key in ["production","identical_control","identical_candidate"] {
+    let group := data.comparisons[key]
+    mut cases := {}
+    for name in ["startup","check"] {
+        cases[name]=evaluate(group[name].pairs,100)
+    }
+    if key=="production" {
+        for name in ["help","version","vm","auto","jit","interpreter","arithmetic","import","json"] {
+            cases[name]=evaluate(group[name].pairs,12)
+        }
+    }
+    result[key]=cases
+}
+print(to_json(result))

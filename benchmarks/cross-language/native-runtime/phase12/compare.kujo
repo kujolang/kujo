@@ -1,0 +1,61 @@
+from paired import paired, median_of
+func samples_for(rows,key,slot,n) {
+    mut series := []
+    for row in rows {
+        if row[1]==slot {
+            assert_equal(row[0],len(series))
+            let samples := row[4][key]
+            assert_equal(len(samples),n)
+            for t in samples { assert(t>0,"invalid elapsed time") }
+            series=push(series,median_of(slice(samples,1,n)))
+        }
+    }
+    return series
+}
+func compare_case(rows,key,n) {
+    let base := samples_for(rows,key,0,n)
+    let previous := samples_for(rows,key,1,n)
+    let candidate := samples_for(rows,key,2,n)
+    let original := paired(base,candidate,36)
+    let recent := paired(previous,candidate,36)
+    let clear := original["ratio"]<=1.0 && original["upper"]<=1.03 && original["p95_ratio"]<1.05 && recent["ratio"]<1.0 && recent["upper"]<1.0
+    return {"original":original,"previous":recent,"prior_regression":paired(base,previous,36),"within_limits":clear}
+}
+let opts := args()
+let data := parse_json(read_file(opts[0]))
+let shape := opts[1]
+assert_equal(data.kind,shape)
+let suite := "benchmarks/cross-language/native-runtime/"
+let frozen := parse_json(read_file("docs/audits/native-runtime-phase-8-11/production/applications/held-out.json"))
+mut hashes := slice(opts,2,6)
+mut kernels := [shape]
+mut n := 16
+if shape=="tree" || shape=="dynamic" {
+    hashes=push(hashes,sha256_file(suite+"phase5/probe.kujo"))
+    if shape=="tree" { assert_equal(data.checksums,[1294336]) }
+    else {
+        assert_equal(data.checksums,[139191394])
+        hashes=push(hashes,opts[6])
+    }
+} else {
+    let item := frozen.results[shape]
+    hashes=push(hashes,sha256_file(suite+"held-out/probe.kujo"))
+    hashes=push(hashes,item.sha256)
+    assert_equal(data.checksums,item.checksums)
+    kernels=frozen.kernels
+    n=12
+}
+assert_equal(data.hashes,hashes)
+assert_equal(len(data.runs),108)
+for i in range(0,108) {
+    let row := data.runs[i]
+    let r := i/3
+    mut slot := (i%3+r/2)%3
+    if r%2==1 { slot=2-slot }
+    assert_equal([row[0],row[1]],[r,slot])
+    assert(row[2]>0 && row[3]>0,"invalid process sample")
+    assert_equal(len(keys(row[4])),len(kernels))
+}
+mut result := {}
+for key in kernels { result[key]=compare_case(data.runs,key,n) }
+print(to_json(result))
