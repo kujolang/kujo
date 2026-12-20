@@ -185,6 +185,13 @@ export func glyph_bytes(previous,raw) {
     return [previous,len(raw)]
 }
 
+// @abi next_glyph -1 units16span tail
+export func next_glyph(previous,raw) {
+    if raw == null { return [previous,-2,0] }
+    if len(raw) == 0 { return [previous,-3,0] }
+    return [previous,raw[len(raw)-1],len(raw)]
+}
+
 // @abi label_wide -1 handle slot lease16z:-1
 export func label_wide(previous,owner,index,raw) { return [raw,0] }
 

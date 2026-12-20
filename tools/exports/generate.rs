@@ -496,6 +496,11 @@ macro_rules! export_state {
                     inputs.push(format!("unsafe {{ text({arg}, -1)? }}"));
                     "*const i8"
                 }
+                "units16span" => {
+                    span_index.get_or_insert(i);
+                    inputs.push(format!("unsafe {{ units16span({arg}.cast(), n{i})? }}"));
+                    "*const i8"
+                }
                 "span" | "bytespan" => {
                     span_index.get_or_insert(i);
                     if ty == "bytespan" {
@@ -614,7 +619,7 @@ macro_rules! export_state {
             if ty == "vectors" {
                 params.push(format!("ctx{i}:*mut std::ffi::c_void"));
             }
-            if matches!(ty, "span" | "bytespan") {
+            if matches!(ty, "span" | "bytespan" | "units16span") {
                 params.push(format!("n{i}:i32"));
             }
         }

@@ -197,6 +197,7 @@ extern int stop_progress(void*);
 extern int stop_labels(void*,int(*)(void*,int,char**,char**),void*);
 static int progress(void *p,int v){ assert(p==(void*)42 && v==73);return 4; }
 extern int glyph_bytes(const void*);
+extern int next_glyph(const void*,int,const void**);
 extern int label_wide(void*,int,const void*,int,void(*)(void*));
 extern char *paint_copy(const char *);
 struct colors { char *(*copy)(const char *); long long (*total)(void); };
@@ -228,6 +229,7 @@ extern int paint_sample(const void *,unsigned long long,void(*)(void *));
 #include <sched.h>
 #include <stdatomic.h>
 #include <unistd.h>
+#include <sys/mman.h>
 extern void *palette_lock(int,int);
 extern int palette_action(void*,int);
 extern void palette_unlock(void*);
@@ -718,6 +720,26 @@ int main(void) {
     assert(label_drop(key)==0 && disposed==3);
     unsigned char wide[]={0,0x41,0,0,0x42,0,0,0};
     assert(glyph_bytes(NULL)==0 && glyph_bytes(wide+1)==4);
+    const void *glyph_tail=NULL;
+    assert(next_glyph(wide+1,-2,&glyph_tail)==0x42 && glyph_tail==wide+5);
+    assert(next_glyph(wide+1,3,&glyph_tail)==0 && glyph_tail==wide+4);
+    assert(next_glyph(wide+1,0,&glyph_tail)==-3 && glyph_tail==wide+1);
+    assert(next_glyph(NULL,10,&glyph_tail)==-2 && !glyph_tail);
+    assert(next_glyph(NULL,-1,NULL)==-2);
+    // A guard page catches both a read past an odd bound and an attempt
+    // to copy the entire positive bound after a complete terminator.
+    long page_size=sysconf(_SC_PAGESIZE);
+    assert(page_size>0);
+    unsigned char *pages=mmap(NULL,2*page_size,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANON,-1,0);
+    assert(pages!=MAP_FAILED);
+    unsigned char *end=pages+page_size;
+    assert(!mprotect(end,page_size,PROT_NONE));
+    memcpy(end-4,"AB\0\0",4);
+    assert(next_glyph(end-4,100000,&glyph_tail)=='B' && glyph_tail==end-2);
+    assert(next_glyph(end-3,3,&glyph_tail)==0 && glyph_tail==end);
+    assert(next_glyph(end-2,2,&glyph_tail)==-3 && glyph_tail==end-2);
+    assert(next_glyph(end-1,1,NULL)==0);
+    assert(!munmap(pages,2*page_size));
     assert(!label_wide(key,1,wide+1,-1,release) && !memcmp(label_get(key,1),wide+1,4));
     assert(!label_wide(key,1,wide,6,release) && disposed==4 && !memcmp(label_get(key,1),wide,6));
     assert(!label_drop(key) && disposed==5);

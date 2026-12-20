@@ -185,7 +185,7 @@ at the bound or the first NUL, whichever comes first. Zero returns an
 empty buffer without reading the pointer. A null pointer always gives
 Kujo null. For binary data containing zeros, use `bytes:N` instead.
 
-A tail output uses the first preceding `span` or `bytespan` argument.
+A tail output uses the first preceding `span`, `bytespan` or `units16span` argument.
 Return a byte offset within the original input or at its end. The
 `next_ink` test passes invalid UTF-8 followed by a separate text span
 and verifies the tail still points inside the first input. The result type
@@ -198,6 +198,16 @@ of dispatch for operations which need a uniform two-argument resume
 signature after state. It supplies status zero after void calls and the
 returned integer for a progress or filter result. The percentage test
 passes an opaque owner and a progress count to C and checks the response.
+
+The `units16span` descriptor expands to a pointer and signed int byte
+bound. It passes one raw Kujo byte buffer, preserving byte order. A
+negative bound requires a complete 16-bit zero terminator. Otherwise
+the caller provides readable bytes up to the first complete zero unit
+or the byte bound, whichever comes first. The copy excludes the terminator
+and preserves an odd final byte without inspecting a byte beyond the bound.
+A null pointer gives Kujo null. An unaligned pointer is valid. A `tail`
+offset counts bytes, including any odd final byte. The `next_glyph` test
+places a short terminated input and an odd-length input against a guard page.
 
 The units16 argument copies bytes through, but excluding, a zero 16-bit
 unit. The caller supplies a valid pointer through that terminator or null.

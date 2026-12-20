@@ -1255,6 +1255,22 @@ unsafe fn units16(data: *const u8, n: i32) -> Option<Value> {
     Some(Value::Bytes(Arc::new(bytes.to_vec())))
 }
 
+// A bounded string may end before the supplied byte limit. Never read
+// the other half of an odd final byte. Exact-length leases still use
+// units16 directly, including any embedded zero units.
+unsafe fn units16span(data: *const u8, n: i32) -> Option<Value> {
+    if !data.is_null() && n > 0 {
+        let mut offset = 0usize;
+        while offset + 1 < n as usize {
+            if unsafe { data.add(offset).cast::<u16>().read_unaligned() } == 0 {
+                return unsafe { units16(data, offset as i32) };
+            }
+            offset += 2;
+        }
+    }
+    unsafe { units16(data, n) }
+}
+
 // For a caller-owned slice, validate the result and byte count before
 // changing either foreign storage or Kujo state. No address enters Kujo.
 unsafe fn invoke_fill(
