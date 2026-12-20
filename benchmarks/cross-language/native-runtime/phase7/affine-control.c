@@ -49,11 +49,11 @@ static U high(U x, U y) {
 
 struct Plan { U a, b, c, m, d, reciprocal; };
 
-static struct Plan plan(U n, U seed, U m, U d) {
+static struct Plan plan(U n, U seed, U m, U d, U width) {
     // Each coefficient and input is at most INT32_MAX. The two
     // products plus a bias still fit in an unsigned 64-bit word.
     U a = m, b = 1, c = 0;
-    for (U w = 1; w < WIDTH; w *= 2) {
+    for (U w = 1; w < width; w *= 2) {
         c = (a * c + b * w + c) % d;
         b = (a * b + b) % d;
         a = a * a % d;
@@ -67,10 +67,20 @@ static struct Plan plan(U n, U seed, U m, U d) {
 
 static U apply(const struct Plan *p, U n, U x) {
     U i = 0;
-    for (; n - i >= WIDTH; i += WIDTH) {
-        U y = p->a * x + p->b * i + p->c;
-        x = y - high(y, p->reciprocal) * p->d;
+#ifdef MULTILEVEL
+    const U widths[] = {16384, 256, 16};
+#else
+    const U widths[] = {WIDTH};
+#endif
+    for (size_t level = 0; level < sizeof widths / sizeof widths[0]; level++) {
+        const struct Plan *q = p + level;
+        U width = widths[level];
+        for (; n - i >= width; i += width) {
+            U y = q->a * x + q->b * i + q->c;
+            x = y - high(y, q->reciprocal) * q->d;
+        }
     }
+
     for (; i < n; ++i) {
         U y = p->m * x + i;
         x = y - high(y, p->reciprocal) * p->d;
@@ -83,7 +93,13 @@ int main(int argc, char **argv) {
     U n = number(argv[1], 1, 1000000), seed = number(argv[2], 0, INT32_MAX);
     U samples = number(argv[3], 1, 1000), m = number(argv[4], 0, INT32_MAX);
     U d = number(argv[5], 2, INT32_MAX);
-    struct Plan p = plan(n, seed, m, d);
+#ifdef MULTILEVEL
+    struct Plan p[] = {plan(n, seed, m, d, 16384), plan(n, seed, m, d, 256),
+                       plan(n, seed, m, d, 16)};
+#else
+    struct Plan p[] = {plan(n, seed, m, d, WIDTH)};
+#endif
+
     U expected = seed;
     for (U i = 0; i < n; ++i) expected = (expected * m + i) % d;
     volatile U count = n, initial = seed, observed = 0;
@@ -91,7 +107,7 @@ int main(int argc, char **argv) {
     for (U pass = 0; pass < samples; ++pass) {
         U start = now();
         for (U repeat = 0; repeat < batch; ++repeat)
-            observed = apply(&p, count, initial);
+            observed = apply(p, count, initial);
         U elapsed = now() - start;
         if (observed != expected || !elapsed) return 1;
         printf("%" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 "\n",

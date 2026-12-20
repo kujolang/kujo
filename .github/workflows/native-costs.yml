@@ -94,7 +94,7 @@ jobs:
             rustc --edition=2021 -O "$p/$tool.rs" -o "target/$tool.exe"
           done
           target/coverage.exe "target/candidate$ext" target/results >target/results/coverage.json
-          clang -DWIDTH=256 -std=c11 -O3 "$p/affine-control.c" -o target/affine.exe
+          clang -DMULTILEVEL -std=c11 -O3 "$p/affine-control.c" -o target/affine.exe
           for row in '512 17 15 13 65521' '80000 17 15 13 65521' '1000000 17 15 31 1000003'; do
             target/affine.exe $row >"target/results/composed-${row%% *}.txt"
           done
@@ -159,24 +159,24 @@ jobs:
           mkdir -p target/held
           target/control run --vm --scheduler-no-timeout "$p/held-out/run.kujo" target/control "$BASE" target/candidate "$GITHUB_SHA" target/held 11 3 phase5
           mv target/held/held-out.json target/results/
-      - name: Check out frozen Phase XI control
+      - name: Check out frozen Phase XII control
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          path: target/phase11-src
-          ref: 787211ca8ad0e79dfeb7ca82b74bb77a57538ad0
-      - name: Build Phase XI using the same toolchain
+          path: target/phase12-src
+          ref: b0f3ecc0df7f77f9702e85e988920523e9078d17
+      - name: Build Phase XII using the same toolchain
         if: runner.os != 'Windows'
         run: |
           cargo clean --release -p kujolang
-          cargo build --locked --release --features native-default --bin kujo --manifest-path target/phase11-src/Cargo.toml --target-dir target
+          cargo build --locked --release --features native-default --bin kujo --manifest-path target/phase12-src/Cargo.toml --target-dir target
           cp target/release/kujo target/previous
-      - name: Build Phase XI using native Windows Perl
+      - name: Build Phase XII using native Windows Perl
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           cargo clean --release -p kujolang
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo build --locked --release --features native-default --bin kujo --manifest-path target/phase11-src/Cargo.toml --target-dir target
+          cargo build --locked --release --features native-default --bin kujo --manifest-path target/phase12-src/Cargo.toml --target-dir target
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item target/release/kujo.exe target/previous.exe
       - name: Measure paired recovery and independent application memory
@@ -192,7 +192,7 @@ jobs:
           mkdir -p target/recovery
           cp target/results/{results,dynamic}.json target/recovery/
           "$control" run --vm --scheduler-no-timeout "$p/held-out/frozen.kujo" target/recovery
-          for shape in tree dynamic compact wide sparse; do
+          for shape in tree dynamic fixed8 compact wide sparse; do
             "$control" run --vm --scheduler-no-timeout "$p/phase12/recovery.kujo" target/p5-lab.exe "$control" "$previous" "$candidate" target/recovery "$shape" >"target/results/recovery-$shape.json"
           done
           "$control" run --vm --scheduler-no-timeout "$p/phase7/applications.kujo" target/p5-lab.exe "$previous" "$candidate" target/recovery >target/results/app-peaks.json
