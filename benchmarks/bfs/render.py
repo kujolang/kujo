@@ -116,7 +116,7 @@ def render(folder, report, preview=False):
                 label(x, 820, "No measurement", 32, GRAY)
                 continue
             done = elapsed >= t
-            count = min(len(trace), int(len(trace) * elapsed / t))
+            count = len(trace) if done else int(len(trace) * (elapsed / t))
             for v, p in trace[:count]:
                 line(point(x, p), point(x, v), "#FFD2BB" if done else ORANGE, 8)
             if count:
