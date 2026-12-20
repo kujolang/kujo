@@ -618,7 +618,7 @@ fn invoke_vectors(
         let Some((left, right, next)) = pair else { return Some(result) };
         if let (Value::Int(ctx), Value::Array(payload)) = (&right, &next) {
             let [Value::Array(handles), cursor] = payload.as_slice() else { return None };
-            status = visitor_value(&left, *ctx, handles.as_slice())?.unwrap_or(Value::Int(0));
+            status = visitor_answer(&left, *ctx, handles.as_slice())?.unwrap_or(Value::Int(0));
             resume = cursor.clone();
             continue;
         }
@@ -671,6 +671,10 @@ fn workspace(owner: i64, bytes: i64) -> i64 {
         pointer
     })
 }
+type Factory = unsafe extern "C" fn(
+    *mut std::ffi::c_void, *mut std::ffi::c_void, i32, *const *const i8,
+    *mut *mut std::ffi::c_void, *mut *mut i8,
+) -> i32;
 type Poll = unsafe extern "C" fn(*mut std::ffi::c_void) -> i32;
 type Progress = unsafe extern "C" fn(*mut std::ffi::c_void, i32) -> i32;
 type Initializer = unsafe extern "C" fn(*mut std::ffi::c_void, *mut *mut i8, *const std::ffi::c_void) -> i32;
@@ -695,6 +699,7 @@ enum Registered {
     TaggedEvent(TaggedEvent),
     TaggedNotice(TaggedNotice),
     PairBytes(PairBytes),
+    Factory(Factory),
     Poll(Poll),
     Progress(Progress),
     Finalizer(Finalizer),
@@ -712,6 +717,7 @@ impl Registered {
             (Self::PairBytes(a), Self::PairBytes(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Destructor(a), Self::Destructor(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Finalizer(a), Self::Finalizer(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::Factory(a), Self::Factory(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Poll(a), Self::Poll(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Progress(a), Self::Progress(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Filter4(a), Self::Filter4(b)) => std::ptr::fn_addr_eq(a, b),
@@ -796,6 +802,32 @@ fn take_message(pointer: *mut i8) -> Option<Value> {
     let end = bytes.iter().position(|byte| *byte == 0)?;
     Some(Value::Str(String::from_utf8_lossy(&bytes[..end]).into_owned().into()))
 }
+fn visitor_answer(id: &Value, ctx: i64, items: &[Value]) -> Option<Option<Value>> {
+    if let (Value::Int(token), [Value::Int(owner), Value::Int(user), Value::Array(argv)]) =
+        (id, items)
+    {
+        let cb = VISITORS.with(|map| map.borrow().get(token).copied());
+        if let Some((key, Registered::Factory(start))) = cb {
+            if key != *owner { return None; }
+            let count = i32::try_from(argv.len()).ok()?;
+            let words = argv.iter().map(|arg| {
+                let Value::Str(s) = arg else { return None };
+                std::ffi::CString::new(s.as_bytes()).ok()
+            }).collect::<Option<Vec<_>>>()?;
+            let mut pointers: Vec<*const i8> = words.iter().map(|s| s.as_ptr().cast()).collect();
+            pointers.push(std::ptr::null());
+            let mut object = std::ptr::null_mut();
+            let mut message = std::ptr::null_mut();
+            let rc = unsafe {
+                start(*owner as usize as *mut _, *user as usize as *mut _, count,
+                      pointers.as_ptr(), &mut object, &mut message)
+            };
+            return Some(Some(Value::Array(vec![Value::Int(i64::from(rc)),
+                Value::Int(object as usize as i64), take_message(message)?].into())));
+        }
+    }
+    visitor_value(id, ctx, items)
+}
 fn invoke_visitors(
     name: &str,
     args: Vec<Value>,
@@ -822,7 +854,7 @@ fn invoke_visitors(
                 continue;
             }
         }
-        let answer = visitor_value(&id, ctx, items.as_slice())?;
+        let answer = visitor_answer(&id, ctx, items.as_slice())?;
         entry = &continuation;
         inputs = vec![Value::Int(ctx)];
         if let Some(code) = answer.or(force_status.map(|_| Value::Int(0))) {
@@ -897,7 +929,7 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
                 check(*user as usize as *mut _, i32::try_from(*count).ok()?)
             })));
         }
-        Registered::Initializer(_, _) => return None,
+        Registered::Factory(_) | Registered::Initializer(_, _) => return None,
         Registered::TaggedEvent(send) => {
             let [Value::Int(tag), Value::Int(user), Value::Int(object), payload] = items else {
                 return None;

@@ -461,3 +461,25 @@ export func palette_size(state,names) {
     if names == ["cyan","","橙"] { return [state,30] }
     return [state,len(names)]
 }
+
+// @abi brush_install -1 handle callbacks:factory@1,poll@3
+export func brush_install(state,owner,slots) {
+    if slots[0] == 0 { return [state,1] }
+    if slots[1] == 0 || slots[2] == 0 { return [state,2] }
+    return [[state,slots[1],slots[2],0],0]
+}
+
+// @abi brush_open -1 dispatch handle handle
+export func brush_open(state,owner,user) {
+    return [state,[state[1],owner,[owner,user,["blue","雪",""]]]]
+}
+export func brush_open_resume(state,owner,result) {
+    if result[2] != null { return [state,-2] }
+    return [[state[0],state[1],state[2],result[1]],result[0]]
+}
+
+// @abi brush_close -1 dispatch_status handle
+export func brush_close(state,owner) {
+    return [state,[state[2],owner,[state[3]]]]
+}
+export func brush_close_resume(state,owner,code) { return [state[0],code] }

@@ -16,6 +16,7 @@ if test "${1:-}" = --dynamic-only; then
     printf 'print("palette standalone")\n' >"$d/program.kujo"
     rustc --edition=2021 "$d/main.rs" --extern "kujo=$rlib" -L "dependency=$(dirname "$rlib")/deps" -C link-arg=-Wl,-S -o "$d/standalone"
     test "$("$d/standalone")" = "palette standalone"
+    rm "$d/standalone"
     cp counter.kujo "$d/program.kujo"
     rustc --edition=2021 generate.rs -o "$d/generate"
     if test "$(uname -s)" = Darwin; then cat variadic.kujo >>"$d/program.kujo"; fi
@@ -256,7 +257,37 @@ static void check_locks(void) {
     assert(palette_action(next,FREE)==1);
     alarm(0);
 }
+struct brush_ops {
+    int version;
+    int (*make)(void *,void *,int,const char *const *,void **,char **);
+    void *unused;
+    int (*finish)(void *);
+};
+extern int brush_install(void *,const struct brush_ops *);
+extern int brush_open(void *,void *);
+extern int brush_close(void *);
+static int workshop, ink, brush_object;
+static int make_brush(void *owner,void *user,int n,const char *const *words,void **out,char **err){
+    assert(owner==&workshop && user==&ink && n==3 && !words[n]);
+    assert(!strcmp(words[0],"blue") && !strcmp(words[1],"雪") && !*words[2]);
+    assert(!*out && !*err && palette_size(words+2)==1);
+    *out=&brush_object;
+    return 0;
+}
+static int finish_brush(void *object){assert(object==&brush_object);return 73;}
+static void check_brush(void){
+    struct brush_ops ops={1,make_brush,NULL,NULL};
+    assert(brush_install(&workshop,NULL)==1);
+    assert(brush_install(&workshop,&ops)==2);
+    ops.finish=finish_brush;
+    assert(!brush_install(&workshop,&ops));
+    ops.make=NULL;
+    assert(brush_open(&ink,&ink)==-1);
+    assert(!brush_open(&workshop,&ink));
+    assert(brush_close(&workshop)==73);
+}
 int main(void) {
+    check_brush();
     check_locks();
     check_sources();
     {

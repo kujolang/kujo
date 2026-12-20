@@ -723,3 +723,28 @@ invalid native pointers violate the caller contract.
 
 Run `tools/exports/test --dynamic-only /absolute/path/to/libkujo.rlib`
 to exercise the independent palette client and existing callback tests.
+
+### Callback fields in native records
+
+A single callback parameter cannot describe plugins that supply a record
+of operations. An i32 export with a leading owner handle may now accept
+`callbacks:factory@1,poll@3`. Each decimal offset counts pointer-sized
+words from the start of the record. The caller guarantees alignment,
+readable fields and the exact function signatures. The generator reads
+only the specified fields. The VM receives the record address followed
+by the tokens in declaration order as one array. A null record produces
+all zeroes. Null fields have token zero. Successful registration copies
+the callbacks into the owner's existing visitor registry. Their code must
+remain loaded until the owner forgets them. The record itself may expire.
+
+The factory signature is
+`int(void *,void *,int,const char *const *,void **,char **)`.
+Dispatch `[token,continuation,[owner,user,strings]]` with the registered
+owner. The callback gets the two handles, count, a temporary UTF-8 vector
+with a trailing null pointer, and initially null object and error outputs.
+Strings cannot contain NUL. A non-null error must be a terminated string
+from the export library's owned allocator and transfers ownership to it.
+The resume function receives state, continuation and one array of status, the opaque
+object address and the copied error or null. Kujo decides when to invoke
+cleanup. The brush test in `tools/exports/test --dynamic-only` checks
+missing slots, owner mismatch, reentry, vector lifetime and object identity.

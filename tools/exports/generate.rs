@@ -217,6 +217,34 @@ macro_rules! export_state {
                     inputs.push(format!("Value::Float({arg})"));
                     "f64"
                 }
+                token if token.starts_with("callbacks:") => {
+                    assert!(i > 0 && arguments[0] == "handle" && kind == "i32");
+                    let mut packet = vec![format!("Value::Int({arg} as usize as i64)")];
+                    for (n, slot) in token[10..].split(',').enumerate() {
+                        let (signature, index) = slot.split_once('@').expect("signature@word");
+                        let index = index.parse::<u16>().expect("callback word offset");
+                        let variant = match signature {
+                            "factory" => "Factory",
+                            "poll" => "Poll",
+                            _ => panic!("unknown callback signature"),
+                        };
+                        let key = format!("slot{i}_{n}");
+                        prelude += &format!(
+                            "let {key}=if {arg}.is_null() {{None}} else {{
+                                unsafe {{ {arg}.add({index}).cast::<Option<{variant}>>().read() }}.map(Registered::{variant})
+                            }};
+                            let t{key}=visitor_token(a0 as usize as i64,{key})?;"
+                        );
+                        packet.push(format!("Value::Int(t{key})"));
+                        store += &format!(
+                            "if code==0 {{if let Some(cb)={key} {{
+                                VISITORS.with(|m|m.borrow_mut().insert(t{key},(a0 as usize as i64,cb)));
+                            }}}}"
+                        );
+                    }
+                    inputs.push(format!("Value::Array(vec![{}].into())", packet.join(",")));
+                    "*const usize"
+                }
                 "vectors" => {
                     assert_eq!(invoke, "invoke_once");
                     invoke = "invoke_vectors";
