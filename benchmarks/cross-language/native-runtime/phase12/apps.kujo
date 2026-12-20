@@ -1,0 +1,47 @@
+# Reconstruct process pairs in round order. The comparison binary in
+# column zero comes from the independent archive identity, never a label.
+from paired import paired, median_of, memory_gate
+let opts := args()
+let data := parse_json(read_file(opts[0]))
+assert_equal(data.hashes,slice(opts,1,4))
+assert_equal(len(data.runs),384)
+let systems := ["base_default","final_default","base_vm","final_vm"]
+let kernels := ["nested_calls","bucket_array","keyed_counts","utf8_scan","dynamic_logs","json_decode"]
+let shapes := ["compact","wide","sparse"]
+mut report := {}
+for i in range(0,3) {
+    let shape := shapes[i]
+    mut groups := [[],[],[],[]]
+    for r in range(0,32) {
+        for j in range(0,4) {
+            mut slot := (j+r/2)%4
+            if r%2==1 { slot=3-slot }
+            let row := data.runs[i*128+r*4+j]
+            assert_equal([row.shape,row.round,row.system],[shape,r,systems[slot]])
+            assert(row.peak_bytes>0 && row.wall_ns>0,"invalid process")
+            assert_equal(len(keys(row.ns)),6)
+            groups[slot]=push(groups[slot],row)
+        }
+    }
+    mut result := {}
+    for key in [...kernels,"wall_ns","peak_bytes"] {
+        mut samples := [[],[],[],[]]
+        for k in range(0,4) {
+            mut column := []
+            for row in groups[k] {
+                if key=="wall_ns" || key=="peak_bytes" { column=push(column,row[key]) }
+                else {
+                    let values := row.ns[key]
+                    assert_equal(len(values),12)
+                    for value in values { assert(value>0,"invalid timing") }
+                    column=push(column,median_of(slice(values,1,12)))
+                }
+            }
+            samples[k]=column
+        }
+        result[key]={"auto":paired(samples[0],samples[1],32),"vm":paired(samples[2],samples[3],32)}
+        if key=="peak_bytes" { result["budget"]=memory_gate(samples[3],samples[1],32) }
+    }
+    report[shape]=result
+}
+print(to_json(report))

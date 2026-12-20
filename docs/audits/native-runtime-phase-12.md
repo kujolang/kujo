@@ -74,3 +74,69 @@ short check count for rollout. Measurements were taken with other
 builds running. No dedicated-host startup conclusion follows.
 
 Local trial executable SHA-256 was `4b1b132e09cc8fa7118e2e26694f401beb2489bde9728ee41c6b4e89c5735f5f` at runtime source 7befd836, built with native-default, dev debug information disabled and incremental compilation off.
+
+## First production comparison
+
+The [Phase XI rebuild](https://github.com/kujolang/kujo/actions/runs/50654848759)
+and [first changes](https://github.com/kujolang/kujo/actions/runs/50655374922)
+each ran against a freshly built original control on all five hosts. We
+verified archive SHA-256 values and reconstructed results and qualification
+summaries for all ten host runs. Do not divide medians across different
+host runs. The table gives main → bc68c621 warm medians in nanoseconds.
+Each cell uses eleven processes, omitting the first invocation within
+each process. See [raw samples](native-runtime-phase-12/engineering/50655374922-early.json)
+and [Phase XI repeat](native-runtime-phase-12/engineering/50654848759-early.json).
+
+| Platform | Accumulator tree | Scatter |
+|---|---:|---:|
+| Linux x64 | 15,333 → 5,278 | 15,503 → 3,375 |
+| Linux ARM64 | 17,783 → 6,648 | 14,152 → 4,600 |
+| Intel Mac | 20,882 → 10,061 | 18,750 → 9,533 |
+| Apple Silicon | 13,333 → 4,792 | 9,917 → 3,250 |
+| Windows x64 | 20,600 → 8,200 | 15,200 → 6,400 |
+
+On a fresh Windows runner Phase XI tree took 18,100 versus 19,900 ns
+for main. This did not reproduce the two historical slowdowns. The Intel
+scatter slowdown repeated at 21,217 versus 18,585 ns. Neither observation
+replaces the registered three-way checks. The initial generated memory
+gate still missed on all four Unix targets.
+
+[Baseline](https://github.com/kujolang/kujo/actions/runs/50654852831)
+and [first log trial](https://github.com/kujolang/kujo/actions/runs/50655380631)
+used 32 balanced rounds per shape. Ratios below divide candidate time by
+the matched main time. The three-operand dispatch experiment was rejected.
+It increased the relative cost on every shape, including explicit VM.
+A separate Intel integer scan experiment also rejected a word-at-a-time
+split prefix because its median exceeded the scalar candidate in all four
+input distributions. Isolated Rust timings ran with competing builds and
+are unsuitable for release estimates.
+
+| Dynamic logs | Phase XI | First trial | First trial paired upper |
+|---|---:|---:|---:|
+| Compact | 1.044 | 1.077 | 1.130 |
+| Wide | 1.049 | 1.099 | 1.112 |
+| Sparse | 1.054 | 1.097 | 1.103 |
+
+## Correctness investigations
+
+The unpatched Windows control failed the post-drop mapping assertion.
+The patched run passed three library and 60 integration checks. The
+observer queried protection without executing the retired address.
+The control artifact digest was
+`f80f36e77b2a210c54ddb021dee4bd03cddb573a992854f18d9e0c549829e848`
+and the patched artifact digest was
+`8b07dd7b00fef57c439169fec163149f9d568eee9ea92bb8e6e4fb358f2f8c2f`.
+The source inventory omitted the additional test-only VirtualQuery site
+from its expected count. [Platform contracts](https://github.com/kujolang/kujo/actions/runs/50658991556)
+caught the mismatch. Revision 284184ff requires the reviewed query and
+preserves the 318 other executable sites. All three local inventory
+tests passed. The vendor patch is outside that inventory.
+
+Five concurrent PDF suite runs and the isolated four-render test passed
+on the Intel debug control. Inspection found that the worker could publish
+a completed result before dropping its slot. Revision b9718bab releases
+that slot before notification while retaining the permit throughout
+rendering even after a client timeout. All 19 PDF tests passed locally.
+Causation of the earlier intermittent failure remains unconfirmed. The
+unchanged closed-pipe assertion passed 20 sequential and 20 concurrent
+Intel debug trials, with four concurrent harnesses per batch.
