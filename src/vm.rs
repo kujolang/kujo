@@ -4994,7 +4994,7 @@ impl VM {
                         .len()
                         .checked_sub(arg_count)
                         .ok_or("Stack underflow in Call args")?;
-                    let args = self.stack.split_off(start);
+                    let mut args = self.stack.split_off(start);
 
                     // Check if this is a bytecode function or native function
                     match &function {
