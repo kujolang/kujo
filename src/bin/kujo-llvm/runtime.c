@@ -22,12 +22,37 @@ typedef struct {
 #endif
 typedef struct {
   I refs, n, cap, rows;
+#if LEVEL >= 10
+  Cell data[];
+#else
   Cell *data;
+#endif
 } Array;
 static _Noreturn void fail(const char *s) {
   fprintf(stderr, "%s\n", s);
   exit(4);
 }
+#if LEVEL >= 10
+// A vector owns its header and cells as a single allocation. The length
+// bounds all reads. Uninitialized spare capacity is never exposed or copied.
+static size_t storage_bytes(I cap) {
+  if (cap < 0 || (uint64_t)cap > (INT64_MAX - sizeof(Array)) / sizeof(Cell))
+    fail("Allocation too large");
+  return sizeof(Array) + (size_t)cap * sizeof(Cell);
+}
+I ka_new(I rows, I cap) {
+  if (cap == 0)
+    cap = 1;
+  Array *a = malloc(storage_bytes(cap));
+  if (!a)
+    fail("Allocation failed");
+  a->refs = 1;
+  a->n = 0;
+  a->cap = cap;
+  a->rows = rows;
+  return (I)a;
+}
+#else
 static void *allocate(I n, size_t size) {
   if (n < 0 || (uint64_t)n > INT64_MAX / size)
     fail("Allocation too large");
@@ -41,6 +66,7 @@ I ka_new(I rows, I cap) {
   *a = (Array){1, 0, cap, rows, allocate(cap, sizeof(Cell))};
   return (I)a;
 }
+#endif
 I ka_keep(I x) {
   Array *a = (Array *)x;
   if (a->refs == INT64_MAX)
@@ -54,7 +80,9 @@ I ka_drop(I x) {
     if (a->rows)
       for (I i = 0; i < a->n; i++)
         ka_drop(a->data[i].v);
+#if LEVEL < 10
     free(a->data);
+#endif
     free(a);
   }
   return 0;
@@ -99,10 +127,19 @@ I ka_push(I x, I v) {
     if (a->cap > INT64_MAX / 2 / sizeof(Cell))
       fail("Allocation too large");
     a->cap = a->cap ? a->cap * 2 : 4;
+#if LEVEL >= 10
+    // unique() detached any aliases first. An iterator owns a snapshot
+    // and thus cannot have an outstanding view into this allocation.
+    Array *next = realloc(a, storage_bytes(a->cap));
+    if (!next)
+      fail("Allocation failed");
+    a = next;
+#else
     Cell *next = realloc(a->data, a->cap * sizeof(Cell));
     if (!next)
       fail("Allocation failed");
     a->data = next;
+#endif
   }
   a->data[a->n++] = cell(v, a->rows);
   return (I)a;
