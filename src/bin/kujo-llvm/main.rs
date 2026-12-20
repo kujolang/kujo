@@ -87,9 +87,10 @@ impl Frame {
         }
     }
     fn cleanup(&mut self, start: usize) {
-        for s in self.slots[start..].to_vec() {
+        for i in start..self.slots.len() {
+            let s = &self.slots[i];
             if s.kind.owned() {
-                let x = self.load(&s);
+                let x = self.emit(format!("load i64, ptr {}", s.ptr));
                 self.call("ka_drop", &[&x]);
             }
         }
