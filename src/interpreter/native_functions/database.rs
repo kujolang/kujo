@@ -140,7 +140,9 @@ fn to_mysql_value(value: &Value) -> mysql_async::Value {
 // A PostgreSQL statement has one result schema. Share its keys across every
 // row and skip failed type probes for the common scalar types.
 fn postgres_rows(rows: Vec<postgres::Row>) -> Value {
-    let Some(first) = rows.first() else { return Value::Array(Arc::new(Vec::new())) };
+    let Some(first) = rows.first() else {
+        return Value::Array(Arc::new(Vec::new()));
+    };
     let keys: Vec<Arc<str>> = first.columns().iter().map(|c| Arc::from(c.name())).collect();
     let mut results = Vec::with_capacity(rows.len());
     for row in rows {
@@ -434,23 +436,17 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
                                 Vec::new()
                             };
                             let execute_result =
-                                AsyncRuntime::run_runtime_safe_blocking(move || {
-                                    let mut client = client.lock().map_err(|error| {
-                                        PgFailure::Handle(
-                                            error.message("PostgreSQL client lock poisoned"),
-                                        )
-                                    })?;
-                                    let params_refs: Vec<&(dyn postgres::types::ToSql + Sync)> =
-                                        postgres_params
-                                            .iter()
-                                            .map(|value| {
-                                                value as &(dyn postgres::types::ToSql + Sync)
-                                            })
-                                            .collect();
-                                    client
-                                        .execute(sql.as_ref(), params_refs.as_slice())
-                                        .map_err(PgFailure::Driver)
-                                });
+                                RuntimeSafePostgresClient::dispatch(client, move |client| {
+                                    let refs: Vec<&(dyn ToSql + Sync)> = postgres_params
+                                        .iter()
+                                        .map(|value| value as &(dyn ToSql + Sync))
+                                        .collect();
+                                    client.run_sql(&sql, &refs, |driver, stmt, params| {
+                                        driver.execute(stmt, params)
+                                    })
+                                })
+                                .map_err(PgFailure::Handle)
+                                .and_then(|r| r.map_err(PgFailure::Driver));
 
                             pg_result(
                                 "execute",
@@ -606,21 +602,18 @@ pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
                             } else {
                                 Vec::new()
                             };
-                            let query_result = AsyncRuntime::run_runtime_safe_blocking(move || {
-                                let mut client = client.lock().map_err(|error| {
-                                    PgFailure::Handle(
-                                        error.message("PostgreSQL client lock poisoned"),
-                                    )
-                                })?;
-                                let params_refs: Vec<&(dyn postgres::types::ToSql + Sync)> =
-                                    postgres_params
+                            let query_result =
+                                RuntimeSafePostgresClient::dispatch(client, move |client| {
+                                    let refs: Vec<&(dyn ToSql + Sync)> = postgres_params
                                         .iter()
-                                        .map(|value| value as &(dyn postgres::types::ToSql + Sync))
+                                        .map(|value| value as &(dyn ToSql + Sync))
                                         .collect();
-                                client
-                                    .query(sql.as_ref(), params_refs.as_slice())
-                                    .map_err(PgFailure::Driver)
-                            });
+                                    client.run_sql(&sql, &refs, |driver, stmt, params| {
+                                        driver.query(stmt, params)
+                                    })
+                                })
+                                .map_err(PgFailure::Handle)
+                                .and_then(|r| r.map_err(PgFailure::Driver));
 
                             pg_result("query", diagnostic, query_result.map(postgres_rows))
                         }

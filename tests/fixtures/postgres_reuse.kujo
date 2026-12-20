@@ -1,0 +1,56 @@
+# Only the Postgres Lab disposable loopback fixture is supported.
+let id := env_required("LAB_ID")
+assert(regex_match(id,"^[0-9a-f]{32}$"),"invalid lab database")
+let password := secret(env_required("LAB_PASS"))
+assert(regex_match(reveal(password),"^[0-9a-f]{48}$"),"invalid lab credentials")
+let url := secret("postgresql://lab:"+reveal(password)+"@127.0.0.1:55483/lab_"+id+"?sslmode=require")
+let ca := read_file(env_required("LAB_CA"))
+# Observe the still-open statement from its own execution, without an intervening query.
+let inspect := "SELECT pg_backend_pid()::bigint AS pid, (SELECT generic_plans+custom_plans FROM pg_prepared_statements WHERE statement=$1 ORDER BY prepare_time DESC LIMIT 1) AS uses"
+for worker in [false,true] {
+    for reuse in [false,true] {
+        let pool := db_pool_postgres_tls(reveal(url),ca,{"min_connections":1,"max_connections":1,"persistent_worker":worker,"reuse_statements":reuse})
+        let db := db_pool_acquire(pool)
+        assert(db_query(db,"SELECT current_setting('cluster_name') AS name",[])[0]["name"]=="local_"+id,"wrong cluster")
+        let first := db_query(db,inspect,[inspect])[0]
+        let second := db_query(db,inspect,[inspect])[0]
+        assert(first["uses"]==1,"initial use")
+        if reuse { assert(second["uses"]==2,"missing reuse") }
+        else { assert(second["uses"]==1,"unexpected reuse") }
+        db_execute(db,"CREATE TEMP TABLE lease_rows(n bigint PRIMARY KEY)",[])
+        let write := "INSERT INTO lease_rows VALUES ($1)"
+        db_begin(db)
+        assert(db_execute(db,write,[1])==1 && db_execute(db,write,[2])==1,"insert")
+        let bad := db_execute(db,write,[2],"diagnostics")
+        assert(!bad["ok"] && bad["sqlstate"]=="23505","failed write")
+        db_rollback(db)
+        assert(db_query(db,"SELECT count(*) AS n FROM lease_rows",[])[0]["n"]==0,"rollback")
+        db_begin(db)
+        db_execute(db,write,[3])
+        db_commit(db)
+        let read := "SELECT * FROM lease_rows WHERE n=$1"
+        assert(db_query(db,read,[3])[0]["n"]==3,"commit")
+        db_execute(db,"ALTER TABLE lease_rows ADD COLUMN tag text DEFAULT 'ok'",[])
+        assert(db_query(db,read,[3])[0]["tag"]=="ok","stale schema")
+        db_execute(db,"CREATE ROLE reuse_reader NOLOGIN",[])
+        db_execute(db,"SET ROLE reuse_reader",[])
+        let denied := db_query(db,read,[3],"diagnostics")
+        assert(!denied["ok"] && denied["sqlstate"]=="42501","old permissions")
+        db_execute(db,"RESET ROLE",[])
+        db_execute(db,"DROP ROLE reuse_reader",[])
+        db_query(db,inspect,[inspect])
+        db_pool_release(pool,db)
+        let next := db_pool_acquire(pool)
+        let clean := db_query(next,inspect,[inspect])[0]
+        assert(clean["pid"]==first["pid"] && clean["uses"]==1,"statement crossed lease")
+        mut rejected := false
+        try { db_query(db,inspect,[inspect]) } except error { rejected=true }
+        assert(rejected,"stale alias")
+        assert(!db_query(next,read,[3],"diagnostics")["ok"],"temporary table survived reset")
+        db_pool_release(pool,next)
+        assert(db_pool_stats(pool)["reset_failures"]==0,"reset failed")
+        db_pool_close(pool)
+        assert(db_pool_stats(pool)["total"]==0,"worker connection leaked")
+    }
+}
+print("PostgreSQL reuse and lease boundaries passed")

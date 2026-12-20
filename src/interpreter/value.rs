@@ -234,7 +234,9 @@ impl FunctionBodyRef {
         let Stmt::Assign { target: Expr::IndexAccess { object, .. }, .. } = assignment else {
             return false;
         };
-        let Expr::Identifier(root) = object.as_ref() else { return false };
+        let Expr::Identifier(root) = object.as_ref() else {
+            return false;
+        };
         match result {
             None => true,
             Some(Expr::Identifier(name)) => name != root,
@@ -309,7 +311,9 @@ impl FunctionBodyRef {
     }
 
     pub(super) fn dictionary_insertion_bound(&self, params: &[String], args: &[Value]) -> u16 {
-        let Some(Some(proof)) = self.storage.capture_independence.get() else { return 0 };
+        let Some(Some(proof)) = self.storage.capture_independence.get() else {
+            return 0;
+        };
         match proof.insertion_bound {
             u8::MAX => {
                 super::dictionary_insertion_proof::runtime_bound(&self.storage.body, params, args)
@@ -491,6 +495,29 @@ mod tests {
             assert!(pool.state.lock().unwrap().waiters.is_empty());
             pool.release(pool.acquire().unwrap()).unwrap();
             assert_eq!(pool.stats()["available"], 1);
+        }
+    }
+
+    #[cfg(feature = "runtime-db")]
+    #[test]
+    fn database_postgres_reuse_is_explicit_and_tls_only() {
+        for key in ["reuse_statements", "persistent_worker"] {
+            let mut config = HashMap::from([("min_connections".into(), Value::Int(0))]);
+            let pool =
+                ConnectionPool::new_postgres_tls(String::new(), String::new(), config.clone())
+                    .unwrap();
+            assert!(!pool.reuse_statements && !pool.persistent_worker);
+            config.insert(key.into(), Value::Int(1));
+            assert!(ConnectionPool::new_postgres_tls(String::new(), String::new(), config.clone())
+                .is_err());
+            config.insert(key.into(), Value::Bool(true));
+            let pool =
+                ConnectionPool::new_postgres_tls(String::new(), String::new(), config.clone())
+                    .unwrap();
+            assert_eq!(pool.reuse_statements, key == "reuse_statements");
+            assert_eq!(pool.persistent_worker, key == "persistent_worker");
+            let legacy = ConnectionPool::new("postgres".into(), String::new(), config).unwrap();
+            assert!(!legacy.reuse_statements && !legacy.persistent_worker);
         }
     }
 
@@ -905,16 +932,26 @@ mod tests {
 /// Database connection types
 /// Infrastructure for database.rs stub module
 #[cfg(feature = "runtime-db")]
-pub struct RuntimeSafePostgresClient(Option<PostgresClient>);
+#[path = "pg_reuse.rs"]
+mod pg_reuse;
+
+#[cfg(feature = "runtime-db")]
+pub struct RuntimeSafePostgresClient {
+    client: Option<PostgresClient>,
+    worker: Option<Arc<pg_reuse::Worker>>,
+    reuse: bool,
+    statement: Option<(Arc<String>, postgres::Statement)>,
+}
 
 #[cfg(feature = "runtime-db")]
 impl RuntimeSafePostgresClient {
     pub fn new(client: PostgresClient) -> Self {
-        Self(Some(client))
+        Self { client: Some(client), worker: None, reuse: false, statement: None }
     }
 
     pub fn close(mut self) -> Result<(), postgres::Error> {
-        let client = self.0.take().expect("PostgreSQL client is available");
+        self.statement = None;
+        let client = self.client.take().expect("PostgreSQL client is available");
         AsyncRuntime::run_runtime_safe_blocking(move || client.close())
     }
 }
@@ -924,21 +961,24 @@ impl Deref for RuntimeSafePostgresClient {
     type Target = PostgresClient;
 
     fn deref(&self) -> &Self::Target {
-        self.0.as_ref().expect("PostgreSQL client is available")
+        self.client.as_ref().expect("PostgreSQL client is available")
     }
 }
 
 #[cfg(feature = "runtime-db")]
 impl DerefMut for RuntimeSafePostgresClient {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        self.0.as_mut().expect("PostgreSQL client is available")
+        // Raw mutable access includes transaction boundaries and the pool reset.
+        self.statement = None;
+        self.client.as_mut().expect("PostgreSQL client is available")
     }
 }
 
 #[cfg(feature = "runtime-db")]
 impl Drop for RuntimeSafePostgresClient {
     fn drop(&mut self) {
-        if let Some(client) = self.0.take() {
+        self.statement = None;
+        if let Some(client) = self.client.take() {
             AsyncRuntime::run_runtime_safe_blocking(move || drop(client));
         }
     }
@@ -1027,6 +1067,8 @@ pub struct ConnectionPool {
     max_lifetime: std::time::Duration,
     statement_timeout_ms: u64,
     health_check: bool,
+    reuse_statements: bool,
+    persistent_worker: bool,
     timing: Option<Arc<pool_timing::Timings>>,
     transport: PoolTransport,
     state: Arc<Mutex<PoolState>>,
@@ -1097,6 +1139,8 @@ impl ConnectionPool {
             "health_check",
             "timing",
             "max_waiters",
+            "reuse_statements",
+            "persistent_worker",
         ];
         if strict {
             for key in config.keys() {
@@ -1138,6 +1182,16 @@ impl ConnectionPool {
             None | Some(Value::Bool(false)) => None,
             _ => return Err("pool option 'timing' must be a boolean".to_string()),
         };
+        let opt_in = |key: &str| -> Result<bool, String> {
+            if !strict {
+                return Ok(false);
+            }
+            match config.get(key) {
+                Some(Value::Bool(enabled)) => Ok(*enabled),
+                None => Ok(false),
+                _ => Err(format!("pool option '{key}' must be a boolean")),
+            }
+        };
         let health_check = match config.get("health_check") {
             None => true,
             Some(Value::Bool(value)) => *value,
@@ -1155,6 +1209,8 @@ impl ConnectionPool {
             max_lifetime: std::time::Duration::from_secs(max_lifetime_seconds),
             statement_timeout_ms,
             health_check,
+            reuse_statements: opt_in("reuse_statements")?,
+            persistent_worker: opt_in("persistent_worker")?,
             timing,
             transport,
             state: Arc::new(Mutex::new(PoolState::default())),
@@ -1424,9 +1480,12 @@ impl ConnectionPool {
                 self.connect_timeout,
                 self.statement_timeout_ms,
             )?;
-            return Ok(DatabaseConnection::Postgres(Arc::new(DatabaseHandle::new(
-                RuntimeSafePostgresClient::new(client),
-            ))));
+            let mut session = RuntimeSafePostgresClient::new(client);
+            session.reuse = self.reuse_statements;
+            if self.persistent_worker {
+                session.worker = Some(pg_reuse::Worker::start()?);
+            }
+            return Ok(DatabaseConnection::Postgres(Arc::new(DatabaseHandle::new(session))));
         }
         match self.db_type.as_str() {
             "sqlite" => SqliteConnection::open(&self.connection_string)

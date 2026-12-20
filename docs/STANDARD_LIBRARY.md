@@ -925,6 +925,8 @@ occasional cached linear reversal. `queue_to_array` remains linear. These costs
 exclude cloning an individual compound element when returning it. See
 [collection profiling](COLLECTION_PROFILING.md) for measured cases and limits.
 
+The verified TLS pool accepts experimental Boolean options `reuse_statements` and `persistent_worker`. Both default to false. See [lease and worker lifetimes](POSTGRES_TLS_POOL.md#experimental-reuse).
+
 PostgreSQL db_query and db_execute also accept an explicit params array followed by "diagnostics" for [structured statement outcomes](POSTGRES_TLS_POOL.md#structured-statement-outcomes). Check ok before consuming value.
 
 The [embedded std.find module](find/README.md#standard-library) exports these discovery operations as `open`, `next`, `close`, `visit` and `collect`.

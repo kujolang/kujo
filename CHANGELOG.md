@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add experimental, default-off statement and worker reuse for verified PostgreSQL TLS pools.
+
 - Share immutable PostgreSQL text binds and result column names and decode scalar columns by PostgreSQL type.
 
 - Offer opt-in redacted PostgreSQL query and execute results with nullable SQLSTATE.

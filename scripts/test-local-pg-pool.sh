@@ -34,7 +34,7 @@ cluster_name='local_$LAB_ID'
 EOF
 pg_ctl -D "$root/data" -l "$root/pg.log" -w start >/dev/null || { tail "$root/pg.log"; exit 1; }
 createdb -h "$root" -p 55483 -U lab "lab_$LAB_ID"
-for fixture in postgres_pool_budget postgres_diagnostics; do
+for fixture in postgres_pool_budget postgres_diagnostics postgres_reuse; do
     for mode in vm interpreter; do
         flag=""
         if [ "$mode" = interpreter ]; then flag=--interpreter; fi

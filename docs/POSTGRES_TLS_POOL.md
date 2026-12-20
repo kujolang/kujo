@@ -32,6 +32,29 @@ verification, and hostname verification. It does not fall back to plaintext or
 system trust. Connection strings are bounded to 8 KiB. Failures are deliberately
 content-free so credentials and certificate material are not returned.
 
+## Experimental reuse
+
+Both switches are independent and default to false. They apply only to the
+verified TLS pool. Enable them on a test pool by adding
+`"reuse_statements":true` and/or `"persistent_worker":true` to its options.
+
+Statement reuse covers consecutive parameterized calls with identical SQL
+of at most 65,536 bytes. Only SQL text and a server statement handle are
+retained. Changing SQL, sending an unparameterized call, a driver error,
+a transaction boundary or returning the lease clears the entry. PostgreSQL
+may choose a generic plan or invalidate a cached plan after schema changes.
+Failures propagate to the caller. Kujo never retries a write automatically.
+This optimization does not authorize tenant changes. Continue using bound
+parameters, restricted roles and transaction-local tenant settings.
+
+A persistent worker lives as long as its connection, including idle time.
+Budget up to one additional thread per open connection. It accepts a single
+synchronous handoff with no buffered work queue. Operations recheck the
+original lease under its lock before touching the client. Reset, transaction
+control and connection setup keep their existing blocking paths. There is
+no new cancellation guarantee. Per-call statement and pool timeouts still
+apply at their existing boundaries.
+
 ## Options
 
 Unknown keys and invalid types fail closed.
@@ -46,6 +69,8 @@ Unknown keys and invalid types fail closed.
 | `max_lifetime_seconds` | 1800 | 1–86400 | Evict a connection after this total age. |
 | `statement_timeout_ms` | 30000 | 1–300000 | PostgreSQL server-side statement deadline, restored after reset. |
 | `health_check` | true | Boolean | Run `SELECT 1` before checkout. |
+| `reuse_statements` | false | Boolean | Experimental. Keep one parameterized statement during a lease. |
+| `persistent_worker` | false | Boolean | Experimental. Dispatch query and execute calls on one thread per physical session. |
 
 `connection_timeout` remains a deprecated seconds-based compatibility alias
 for the acquisition timeout when `acquisition_timeout_ms` is absent. New code
