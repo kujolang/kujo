@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           persist-credentials: false
-      - name: Exercise the weak index cache in isolation
+      - name: Exercise the weak index and text caches in isolation
         run: |
           rustup toolchain install nightly-2026-09-05 --profile minimal --component miri,rust-src
           mkdir -p target/view/src
@@ -20,11 +20,13 @@ jobs:
           #![allow(dead_code)]
           mod vm {
               #[derive(Clone)]
-              enum Value { Int(i64), Bool(bool) }
+              enum Value { Int(i64), Bool(bool), Str(std::sync::Arc<String>) }
+              enum Term { Part(usize), Len, Bytes, Int, Number(i64), Acc, Plus, Minus, Times, Remainder, Other }
+              mod text;
               mod indices;
           }
           RS
           mkdir target/view/src/vm
-          cp src/vm/borrowed_fold/indices.rs target/view/src/vm/
+          cp src/vm/borrowed_fold/{indices,text}.rs target/view/src/vm/
           cd target/view
           cargo +nightly-2026-09-05 miri test
