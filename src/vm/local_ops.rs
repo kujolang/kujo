@@ -10,16 +10,25 @@ use std::sync::Arc;
 #[derive(Clone, Copy)]
 pub(crate) enum LocalOp {
     Stop,
+    LengthLess(usize, usize, usize),
+    Push(usize, usize, usize),
     Jump(usize),
     Bool(usize, usize),
+    LessConst(usize, i64, usize),
     Compare(usize, usize, Compare, usize),
     Update(usize, i64, bool),
     SetInt(usize, i64),
     Read(usize, usize, usize, bool),
-    Write(usize, usize, usize),
+    Write(usize, Index, usize),
     Test(usize, usize, i64, usize),
     Iterate(usize, usize, usize),
     Next(usize, usize, usize, usize),
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Index {
+    Slot(usize),
+    Immediate(usize),
 }
 
 #[derive(Clone, Copy)]
@@ -41,9 +50,23 @@ pub(crate) fn decode(chunk: &BytecodeChunk) -> Option<Arc<[LocalOp]>> {
     let pops = |pc: usize| matches!(code.get(pc), Some(Pop));
     let decode_at = |pc: usize| -> Option<LocalOp> {
         Some(match &code[pc..] {
+            [LoadLocal(i), LoadLocal(a), LoadVar(name), Call(1), LessThan, JumpIfFalse(dest), Pop, ..]
+                if name == "len" && pops(*dest) =>
+            {
+                LocalOp::LengthLess(*i, *a, *dest + 1)
+            }
+            [LoadLocal(a), LoadLocal(v), LoadVar(name), TryAppendAssign(crate::bytecode::MutationBinding::Local(to), end), ..]
+                if name == "push" && a == to =>
+            {
+                LocalOp::Push(*a, *v, *end)
+            }
             [Jump(dest) | JumpBack(dest), ..] => LocalOp::Jump(*dest),
             [LoadLocal(slot), JumpIfFalse(dest), Pop, ..] if pops(*dest) => {
                 LocalOp::Bool(*slot, *dest + 1)
+            }
+            [LoadLocal(a), LoadConst(k), LessThan, JumpIfFalse(dest), Pop, ..] if pops(*dest) => {
+                let Constant::Int(rhs) = chunk.constants.get(*k)? else { return None };
+                LocalOp::LessConst(*a, *rhs, *dest + 1)
             }
             [LoadLocal(a), LoadLocal(b), op, JumpIfFalse(dest), Pop, ..] if pops(*dest) => {
                 let cmp = match op {
@@ -67,7 +90,13 @@ pub(crate) fn decode(chunk: &BytecodeChunk) -> Option<Arc<[LocalOp]>> {
             [LoadLocal(i), IndexGetInPlace(a), op @ (StoreLocal(dest) | DefineLocal(dest)), Pop, ..] => {
                 LocalOp::Read(*a, *i, *dest, matches!(op, DefineLocal(_)))
             }
-            [LoadLocal(v), LoadLocal(i), IndexSetInPlace(a), Pop, ..] => LocalOp::Write(*a, *i, *v),
+            [LoadLocal(v), LoadLocal(i), IndexSetInPlace(a), Pop, ..] => {
+                LocalOp::Write(*a, Index::Slot(*i), *v)
+            }
+            [LoadLocal(v), LoadConst(k), IndexSetInPlace(a), Pop, ..] => {
+                let Constant::Int(index) = chunk.constants.get(*k)? else { return None };
+                LocalOp::Write(*a, Index::Immediate(usize::try_from(*index).ok()?), *v)
+            }
             [LoadLocal(i), IndexGetInPlace(a), LoadConst(k), Equal, JumpIfFalse(dest), Pop, ..]
                 if pops(*dest) =>
             {
@@ -127,6 +156,19 @@ fn put(f: &mut CallFrame, dest: usize, n: i64, define: bool) -> Option<()> {
     Some(())
 }
 
+// Match LoadVar resolution. A user binding always takes the original path.
+fn unshadowed(
+    frame: &CallFrame,
+    globals: &Arc<std::sync::Mutex<super::Environment>>,
+    name: &str,
+) -> bool {
+    !frame.captured.contains_key(name)
+        && !frame.locals.contains_key(name)
+        && globals
+            .lock()
+            .is_ok_and(|env| env.module_native_is_unshadowed(name) || !env.contains_binding(name))
+}
+
 impl VM {
     // Enter only on a taken back edge, outside JIT, tracing and cancellable
     // execution. A bounded group gives control back to normal dispatch even
@@ -139,11 +181,45 @@ impl VM {
             let pc = self.ip;
             self.ip = match *plan.get(pc)? {
                 Stop => return None,
+                LengthLess(i, a, no) => {
+                    let left = int(frame, i)?;
+                    let len = Self::sequence_len(frame.local_slots.get(a)?)?;
+                    if !unshadowed(frame, &self.globals, "len") {
+                        return None;
+                    }
+                    self.interpreter.env.flush_indexed_publication();
+                    measurement::add(Metric::Calls, 1);
+                    if left < len {
+                        pc + 7
+                    } else {
+                        no
+                    }
+                }
+                Push(a, v, end) => {
+                    // Both arguments are plain local loads. Nothing can rebind
+                    // the destination between reading it and TryAppendAssign.
+                    let item = int(frame, v)?;
+                    if frame.local_slot_binding_kinds.get(a) != Some(&BytecodeBindingKind::Mutable)
+                        || !unshadowed(frame, &self.globals, "push")
+                    {
+                        return None;
+                    }
+                    let Value::Array(items) = frame.local_slots.get_mut(a)? else { return None };
+                    Arc::make_mut(items).push(Value::Int(item));
+                    end
+                }
                 Jump(target) => target,
                 Bool(slot, no) => {
                     let Value::Bool(b) = frame.local_slots.get(slot)? else { return None };
                     if *b {
                         pc + 3
+                    } else {
+                        no
+                    }
+                }
+                LessConst(a, rhs, no) => {
+                    if int(frame, a)? < rhs {
+                        pc + 5
                     } else {
                         no
                     }
@@ -181,7 +257,10 @@ impl VM {
                     {
                         return None;
                     }
-                    let index = usize::try_from(int(frame, i)?).ok()?;
+                    let index = match i {
+                        Index::Slot(slot) => usize::try_from(int(frame, slot)?).ok()?,
+                        Index::Immediate(n) => n,
+                    };
                     let value = int(frame, v)?;
                     let Value::Array(items) = frame.local_slots.get_mut(a)? else { return None };
                     if !matches!(items.get(index), Some(Value::Int(_))) {

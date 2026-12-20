@@ -12779,6 +12779,44 @@ mod tests {
     }
 
     #[test]
+    fn local_ops_push_retains_earlier_snapshots() {
+        let code = r#"
+            func extend(values, seed) {
+                mut i := 0
+                mut out := seed
+                while i < len(values) {
+                    let n := values[i]
+                    out = push(out, n)
+                    i += 1
+                }
+                return len(seed) + out[3]
+            }
+            return extend([2, 4, 6], [1])
+        "#;
+        assert!(matches!(run_vm_code_with_natives(code, &["push", "len"]), Ok(Value::Int(7))));
+    }
+
+    #[test]
+    fn local_ops_respect_shadowed_push_and_length() {
+        let code = r#"
+            func push(xs, n) { return [n + 10] }
+            func len(xs) { return 3 }
+            func extend(values) {
+                mut i := 0
+                mut out := [0]
+                while i < len(values) {
+                    let n := values[i]
+                    out = push(out, n)
+                    i += 1
+                }
+                return out[0]
+            }
+            return extend([2, 4, 6, 8])
+        "#;
+        assert!(matches!(run_vm_code(code), Ok(Value::Int(16))));
+    }
+
+    #[test]
     fn local_ops_keep_array_snapshots_and_resume_on_mixed_values() {
         let code = r#"
             func change(rows, source, count) {
