@@ -499,7 +499,7 @@ macro_rules! export_state {
         let typed;
         let invoke_kind = if let Some(arg) = owned_output {
             assert_eq!(kind, "i32", "outowned requires an i32 status");
-            assert!(matches!(invoke, "invoke_once" | "invoke_vectors"));
+            assert!(matches!(invoke, "invoke_once" | "invoke_vectors" | "invoke_visitors"));
             // Select a static layout per destination. A discarded string
             // still has its type checked, but never enters the owned pool.
             let discard = layout.replace('a', "x");

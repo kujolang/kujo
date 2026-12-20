@@ -640,3 +640,7 @@ and users of the image have retired using
 Neither initializer nor teardown holds the registry lock. A token omitted
 from release pins its library. Native code that retains callbacks beyond
 the owner lifetime must remain resident. Darwin tested, Linux unverified.
+
+An i32 export using dispatch may return one `outowned` string. Only
+the final return allocates caller storage. The module test covers a
+discarded error, transfer of a message through reentry and caller release.

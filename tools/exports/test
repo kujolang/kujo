@@ -470,14 +470,20 @@ int mix(void *object, char **error, const struct api *table) {
 C
 cc -x c - -L"$d" -lkujo_exports -o "$d/modules" <<'C'
 #include <assert.h>
-extern int palette_import(void*,const char*,const char*);
+#include <string.h>
+extern void paint_release(void*);
+extern int palette_import(void*,const char*,const char*,char**);
 extern int palette_release(void*);
 extern long long paint_total(void);
 int main(int argc,char **argv) {
     int key,other;
-    assert(argc==2 && palette_import(&key,"./missing.file","mix")==1);
-    assert(palette_import(&key,argv[1],"missing")==2);
-    assert(palette_import(&key,argv[1],"mix")==19 && !paint_total());
+    assert(argc==2 && palette_import(&key,"./missing.file","mix",NULL)==1);
+    assert(palette_import(&key,argv[1],"missing",NULL)==2);
+    char *message=NULL;
+    assert(palette_import(&key,argv[1],"mix",&message)==19);
+    assert(message && !strcmp(message,"violet"));
+    paint_release(message);
+    assert(!paint_total());
     assert(palette_release(&other)==-1);
     assert(palette_release(&key)==0);
     assert(palette_release(&key)==-1);

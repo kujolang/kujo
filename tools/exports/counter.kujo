@@ -385,14 +385,14 @@ export func load_colors_resume(state,key,status,message) {
 }
 
 // @modules COLORS
-// @abi palette_import -1 dispatch handle utf8 utf8
+// @abi palette_import -1 dispatch handle utf8 utf8 outowned
 export func palette_import(state,key,path,entry) {
     return [state,["module_load",key,[key,[path],[entry]]]]
 }
 export func palette_import_resume(state,key,result) {
-    if result[0] != 0 { return [state,result[0]] }
-    if result[3] != "violet" { return [result[1],-2] }
-    return [result[1],result[2]]
+    if result[0] != 0 { return [state,result[0],result[3]] }
+    if result[3] != "violet" { return [result[1],-2,null] }
+    return [result[1],result[2],result[3]]
 }
 // @abi palette_release -1 dispatch handle
 export func palette_release(state,key) { return [state,["module_close",key,[state]]] }
