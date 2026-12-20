@@ -14398,7 +14398,7 @@ mod code_owner_lifetime_tests {
         }
     }
 
-    #[cfg(all(feature = "runtime-jit", any(target_os = "macos", target_os = "linux")))]
+    #[cfg(all(feature = "runtime-jit", any(windows, target_os = "macos", target_os = "linux")))]
     #[test]
     fn vm_drop_revokes_its_executable_entry() {
         // Isolate mapping checks from parallel tests that could reuse freed pages.
@@ -14421,6 +14421,29 @@ mod code_owner_lifetime_tests {
                 String::from_utf8_lossy(&output.stderr)
             );
             return;
+        }
+        #[cfg(windows)]
+        fn executable(pointer: usize) -> bool {
+            use windows_sys::Win32::System::Memory::{
+                VirtualQuery, MEMORY_BASIC_INFORMATION, MEM_COMMIT, PAGE_EXECUTE,
+                PAGE_EXECUTE_READ, PAGE_EXECUTE_READWRITE, PAGE_EXECUTE_WRITECOPY,
+            };
+            let mut region = MEMORY_BASIC_INFORMATION::default();
+            let size = std::mem::size_of_val(&region);
+            // SAFETY: VirtualQuery only inspects the mapping containing this
+            // address, including after retirement. Its output buffer is valid
+            // for size bytes and exclusively borrowed for this synchronous call.
+            let written = unsafe { VirtualQuery(pointer as *const _, &mut region, size) };
+            assert_eq!(written, size, "VirtualQuery failed: {}", std::io::Error::last_os_error());
+            if region.State != MEM_COMMIT {
+                return false;
+            }
+            let access = region.Protect & 0xff;
+            assert!(
+                !matches!(access, PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY),
+                "a finalized code page must not permit writes"
+            );
+            matches!(access, PAGE_EXECUTE | PAGE_EXECUTE_READ)
         }
         #[cfg(target_os = "linux")]
         fn executable(pointer: usize) -> bool {

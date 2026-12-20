@@ -2,7 +2,12 @@ name: vm-code-lifetime
 
 on:
   workflow_dispatch:
+    # Input shared with the existing workflow_call matrix.
     inputs:
+      windows_only:
+        description: Verify Windows executable mapping revocation and retained callbacks
+        type: boolean
+        default: false
       sort_controls:
         description: Run identical-binary controls for the frozen local-store sorting comparison
         type: boolean
