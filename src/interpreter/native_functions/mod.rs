@@ -577,6 +577,7 @@ mod tests {
             "io_private_spool_write",
             "io_private_spool_write_file_range",
             "io_private_spool_finish",
+            "io_private_spool_try_finish",
             "io_private_spool_abort",
             "io_truncate",
             "io_copy_range",

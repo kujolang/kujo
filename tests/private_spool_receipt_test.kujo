@@ -1,0 +1,22 @@
+let directory := create_temp_dir(os_getcwd(),"kujo_mail_")
+let path := directory+"/message.eml"
+func message(path,text) {
+    let spool := io_private_spool_open(path,128,384)
+    io_private_spool_write(spool,text)
+    return spool
+}
+let first := message(path,"Subject: first")
+let second := message(path,"Subject: second")
+let receipt := io_private_spool_try_finish(first)
+assert(receipt["verified"] && receipt["published"],"first published")
+let conflict := io_private_spool_try_finish(second)
+assert(!conflict["verified"] && !conflict["published"],"conflict refused")
+assert(conflict["failure"] == "publish" && len(conflict["message"]) > 0,"publish conflict")
+assert(read_file(path) == "Subject: first","original kept")
+mut closed := false
+try { io_private_spool_try_finish(second) }
+except error { closed = true }
+assert(closed,"handle consumed")
+delete_file(path)
+os_rmdir(directory)
+print("private mail publication and conflict receipts passed")

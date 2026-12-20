@@ -1747,7 +1747,9 @@ impl TypeChecker {
             },
         );
 
-        for function_name in ["io_private_spool_finish", "io_private_spool_abort"] {
+        for function_name in
+            ["io_private_spool_finish", "io_private_spool_try_finish", "io_private_spool_abort"]
+        {
             self.functions.insert(
                 function_name.to_string(),
                 FunctionSignature { param_types: vec![None], return_type: None },

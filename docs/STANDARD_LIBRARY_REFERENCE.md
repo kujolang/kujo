@@ -445,6 +445,7 @@ flags (`--allow-fs-read`, `--allow-fs-write`, and/or `--allow-fs-delete`).
 | `io_private_spool_write` | preview | `io_private_spool_write(spool, chunk)` |
 | `io_private_spool_write_file_range` | preview | `io_private_spool_write_file_range(spool, "body.bin", 0, size, "base64-crlf")` |
 | `io_private_spool_finish` | preview | `receipt := io_private_spool_finish(spool)` |
+| `io_private_spool_try_finish` | preview | `receipt := io_private_spool_try_finish(spool)` |
 | `io_private_spool_abort` | preview | `io_private_spool_abort(spool)` |
 | `io_truncate` | preview | `io_truncate("out.bin", 1024)` |
 | `io_copy_range` | preview | `io_copy_range("in.bin", "out.bin", 0, 1024)` |

@@ -903,6 +903,7 @@ impl Interpreter {
             "io_private_spool_write",
             "io_private_spool_write_file_range",
             "io_private_spool_finish",
+            "io_private_spool_try_finish",
             "io_private_spool_abort",
             "io_truncate",
             "io_copy_range",
@@ -1619,6 +1620,10 @@ impl Interpreter {
         self.env.define(
             "io_private_spool_finish".to_string(),
             Value::NativeFunction("io_private_spool_finish".to_string()),
+        );
+        self.env.define(
+            "io_private_spool_try_finish".to_string(),
+            Value::NativeFunction("io_private_spool_try_finish".to_string()),
         );
         self.env.define(
             "io_private_spool_abort".to_string(),
@@ -5108,6 +5113,9 @@ impl Interpreter {
             ),
             "io_private_spool_finish" => {
                 CallableArity::exact("io_private_spool_finish", vec!["spool".to_string()])
+            }
+            "io_private_spool_try_finish" => {
+                CallableArity::exact("io_private_spool_try_finish", vec!["spool".to_string()])
             }
             "io_private_spool_abort" => {
                 CallableArity::exact("io_private_spool_abort", vec!["spool".to_string()])

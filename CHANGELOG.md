@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add `io_private_spool_try_finish` to distinguish file sync, verification and publication failures without parsing diagnostic text.
+
 - Allow editable byte snapshots and void variadic procedures in preview exports.
 - Add checked 32-bit integer and retained buffer output slots to the preview C export generator.
 - Add preview native-endian release stores and a memory fence for retained update handles on Linux and macOS.

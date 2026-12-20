@@ -1002,7 +1002,7 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
         ),
 
         #[cfg(unix)]
-        "io_private_spool_finish" => {
+        "io_private_spool_finish" | "io_private_spool_try_finish" => {
             if 1 != arg_values.len() {
                 Value::Error("io_private_spool_finish requires one spool argument".to_string())
             } else if let Some(Value::PrivateSpool { spool, .. }) = arg_values.first() {
@@ -1019,11 +1019,14 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
                         "io_private_spool_finish spool is closed".to_string(),
                     ));
                 };
+                let mut phase = "handle";
                 let operation = (|| -> Result<Value, String> {
                     let Some(file) = state.file.take() else {
                         return Err("private spool file is closed".to_string());
                     };
+                    phase = "file_sync";
                     file.sync_all().map_err(|error| error.to_string())?;
+                    phase = "verification";
                     let metadata = file.metadata().map_err(|error| error.to_string())?;
                     let actual_mode = metadata.permissions().mode() & 0o777;
                     if actual_mode != state.mode {
@@ -1054,7 +1057,9 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
                     // unable to tell whether the destination was published. Post-publish
                     // cleanup and durability are therefore explicit receipt facts.
                     let parent = private_spool_parent(&state.destination);
+                    phase = "parent_open";
                     let parent_file = File::open(parent).map_err(|error| error.to_string())?;
+                    phase = "publish";
                     fs::hard_link(&state.temp, &state.destination)
                         .map_err(|error| error.to_string())?;
                     let temporary_removed = fs::remove_file(&state.temp).is_ok();
@@ -1079,6 +1084,14 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
                 })();
                 match operation {
                     Ok(value) => value,
+                    Err(error) if name == "io_private_spool_try_finish" => {
+                        let mut receipt = DictMap::default();
+                        receipt.insert("published".into(), Value::Bool(false));
+                        receipt.insert("verified".into(), Value::Bool(false));
+                        receipt.insert("failure".into(), Value::Str(Arc::new(phase.to_string())));
+                        receipt.insert("message".into(), Value::Str(Arc::new(error)));
+                        Value::Dict(Arc::new(receipt))
+                    }
                     Err(error) => Value::Error(format!(
                         "Cannot publish private spool '{}': {}",
                         state.destination.display(),
@@ -1090,7 +1103,7 @@ pub fn handle(interp: &mut Interpreter, name: &str, arg_values: &[Value]) -> Opt
             }
         }
         #[cfg(not(unix))]
-        "io_private_spool_finish" => Value::Error(
+        "io_private_spool_finish" | "io_private_spool_try_finish" => Value::Error(
             "io_private_spool_finish is unavailable on this platform; use a managed private storage provider"
                 .to_string(),
         ),
