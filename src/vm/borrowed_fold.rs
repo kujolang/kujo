@@ -7,8 +7,8 @@ pub(super) use indices::IndexView;
 mod json;
 mod numeric;
 mod text;
-pub(super) use text::Columns;
 use super::*;
+pub(super) use text::Columns;
 use OpCode::*;
 
 #[derive(Clone, Copy)]
