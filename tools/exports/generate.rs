@@ -408,6 +408,10 @@ macro_rules! export_state {
                     inputs.push(format!("retained_key({arg})"));
                     "*const u8"
                 }
+                "utf8v" => {
+                    inputs.push(format!("unsafe {{ text_vector({arg})? }}"));
+                    "*const *const i8"
+                }
                 "utf8" => {
                     inputs.push(format!("unsafe {{ text({arg}, -1)? }}"));
                     "*const i8"

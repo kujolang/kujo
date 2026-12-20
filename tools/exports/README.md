@@ -707,3 +707,19 @@ caller-supplied links. The program decides membership and ordering.
 Callers must provide valid aligned writable records and terminated names,
 serialize all access to link fields and keep each node alive until omitted.
 Removing a node leaves its own link unspecified. See the ink-list test.
+
+### Terminated string vectors
+
+A single `utf8` argument can describe one string. Use `utf8v` for
+`const char *const *` inputs such as a list of color names. A null base
+maps to Kujo null. A pointer to a null first element maps to an empty
+array. Empty strings remain elements. The first null pointer ends the
+array. Each preceding element must point to readable NUL-terminated
+UTF-8. Invalid UTF-8 selects the export fallback before invoking Kujo.
+The caller must keep the aligned pointer array and all strings readable
+through conversion. Kujo owns the copied strings and retains no caller
+addresses. This is a trusted native interface. Missing terminators or
+invalid native pointers violate the caller contract.
+
+Run `tools/exports/test --dynamic-only /absolute/path/to/libkujo.rlib`
+to exercise the independent palette client and existing callback tests.

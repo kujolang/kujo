@@ -48,6 +48,7 @@ cc -pthread -x c - -L"$d" -lkujo_exports -o "$d/check" <<'C'
 #include <assert.h>
 #include <pthread.h>
 extern int accumulate(int);
+extern int palette_size(const char *const *);
 extern long long distance(int);
 extern long long echo_offset(long long);
 extern int label_set(void*,int,const void*,int,void(*)(void*));
@@ -457,6 +458,13 @@ int main(void) {
     assert(!release_brush(owner));
 
     assert(accumulate(17)==17);
+    const char *colors[]={"cyan","","橙",NULL};
+    const char *invalid[]={"valid","\xff",NULL};
+    assert(palette_size(NULL)==-2);
+    assert(palette_size(colors+3)==0);
+    assert(palette_size(colors)==30);
+    assert(palette_size(invalid)==-1);
+    assert(palette_size(colors+1)==2);
     assert(distance(1)==9007199254740993LL);
     assert(echo_offset(9007199254740993LL)==9007199254740993LL);
     assert(echo_offset(-9223372036854775807LL-1)==-9223372036854775807LL-1);

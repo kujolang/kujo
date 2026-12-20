@@ -454,3 +454,10 @@ export func link_ink(state,item,label,base,mode) {
     if label != "cyan" { return [state,1,[base]] }
     return [item,0,[base,item]]
 }
+
+// @abi palette_size -1 utf8v
+export func palette_size(state,names) {
+    if names == null { return [state,-2] }
+    if names == ["cyan","","橙"] { return [state,30] }
+    return [state,len(names)]
+}

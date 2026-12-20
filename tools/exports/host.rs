@@ -36,6 +36,24 @@ unsafe fn text(p: *const i8, n: i32) -> Option<Value> {
     };
     Some(Value::Str(std::str::from_utf8(bytes).ok()?.to_owned().into()))
 }
+
+// The caller supplies an aligned, null-terminated array of readable
+// C strings. Copy before entering the VM so re-entry may free the array.
+unsafe fn text_vector(p: *const *const i8) -> Option<Value> {
+    if p.is_null() {
+        return Some(Value::Null);
+    }
+    let mut entries = Vec::new();
+    loop {
+        let item = unsafe { p.add(entries.len()).read() };
+        if item.is_null() {
+            return Some(Value::Array(entries.into()));
+        }
+        entries.try_reserve(1).ok()?;
+        entries.push(unsafe { text(item, -1)? });
+    }
+}
+
 // Only a generated foreign entry may introduce a retained native address.
 // Kujo sees a snapshot and a non-reused token. Publication and borrowing
 // validate the owner, live token and range before touching native storage.
