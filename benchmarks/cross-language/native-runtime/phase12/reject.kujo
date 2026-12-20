@@ -1,0 +1,24 @@
+# Negative controls use a temporary directory supplied by the test runner.
+let opts := args()
+let suite := "benchmarks/cross-language/native-runtime/phase12/"
+let engineering := "docs/audits/native-runtime-phase-12/engineering/"
+let stage := engineering+"intel-debug-stages.json"
+let chain := engineering+"intel-debug-chain.json"
+let temp := opts[1]+"/mutation.json"
+func verify(a,b,success) {
+    let p := spawn_process([opts[0],"run","--vm",suite+"lifecycle.kujo",a,b],{"timeout_ms":30000,"max_output_bytes":16384})
+    assert(!p.timed_out && p.success==success,p.stderr)
+    if !success { assert_equal(p.exitcode,4) }
+}
+verify(stage,chain,true)
+for phase in ["finalized","guard_passed","native_return","module_freed"] {
+    let changed := replace(read_file(stage),phase,"missing")
+    write_file(temp,changed,true)
+    verify(temp,chain,false)
+}
+for tag in ["native_return","retired","-2799245","code_bytes"] {
+    let changed := replace(read_file(chain),tag,"0")
+    write_file(temp,changed,true)
+    verify(stage,temp,false)
+}
+print("lifecycle rejection checks passed")

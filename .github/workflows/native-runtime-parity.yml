@@ -5,6 +5,8 @@ on:
     - cron: '17 4 * * 1-6'
   pull_request:
     paths:
+      - "benchmarks/cross-language/native-runtime/phase12/**"
+      - "vendor/cranelift-jit-0.113.1/**"
       - 'tests/phase4_*.rs'
       - 'tests/phase6_*.rs'
       - 'tests/phase7_*.rs'
@@ -85,6 +87,11 @@ jobs:
           "$cli" run --vm "$suite/phase6/readiness.kujo" test
           "$cli" run --vm "$suite/phase7/readiness.kujo" test
           "$cli" run --vm "$suite/qualification/check.kujo" test
+          "$cli" run --vm "$suite/phase12/test.kujo"
+          "$cli" run --vm "$suite/phase12/reject.kujo" "$cli" "$out"
+          for tool in chain stages soak; do
+            rustc --edition=2021 -Dwarnings "$suite/phase12/$tool.rs" -o "target/$tool"
+          done
           rustc --edition=2021 -Dwarnings "$suite/qualification/observe.rs" -o target/observe
           clang -std=c11 -O3 -Wall -Werror "$suite/qualification/steps.c" -o target/steps
           target/steps 80003 17 >target/weighted-output

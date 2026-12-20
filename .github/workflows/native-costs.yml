@@ -117,6 +117,7 @@ jobs:
           target/stages.exe "target/candidate$ext" >target/results/stages.json
           rustc --edition=2021 -O "$p/phase12/chain.rs" -o target/chain.exe
           target/chain.exe "target/candidate$ext" target/p5-lab.exe >target/results/chain.json
+          target/control run --vm "$p/phase12/lifecycle.kujo" target/results/stages.json target/results/chain.json >target/results/lifecycle.json
           mkdir -p target/front
           target/control run --vm --scheduler-no-timeout "$p/phase6/frontend.kujo" "target/control$ext" "target/candidate$ext" target/front >target/results/frontend.json
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
@@ -194,6 +195,7 @@ jobs:
             target/results/observations.json
             target/results/stages.json
             target/results/chain.json
+            target/results/lifecycle.json
             target/results/recovery-*.json
             target/results/app-peaks.json
             target/results/previous-launch.json
