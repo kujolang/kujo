@@ -747,21 +747,37 @@ fn private_spool_round_trip_has_vm_interpreter_parity() {
         args.extend(runtime_args);
         args.push(script_path.to_str().expect("private spool script path should be utf-8"));
         let output = run_kujo(&args, &project_root);
-        assert!(
-            output.status.success(),
-            "private spool runtime failed: stdout={} stderr={}",
-            stdout_text(&output),
-            stderr_text(&output)
-        );
-        let stdout = stdout_text(&output);
-        assert!(stdout.contains("\"verified\":true"));
-        assert!(stdout.contains("\"published\":true"));
-        assert!(stdout.contains("\"temporary_removed\":true"));
-        assert!(stdout.contains("\"directory_synced\":true"));
-        assert!(stdout.contains("\"bytes_written\":16"));
-        assert_eq!(fs::read(&output_path).unwrap(), b"Subject: x\r\n\r\nhi");
+        // A Unix private spool requires permission and directory-sync guarantees.
+        // Other platforms must fail closed before publishing any bytes.
+        #[cfg(not(unix))]
+        {
+            assert_eq!(output.status.code(), Some(4));
+            assert!(
+                stderr_text(&output)
+                    .contains("io_private_spool_open is unavailable on this platform"),
+                "{}",
+                stderr_text(&output)
+            );
+            assert!(stdout_text(&output).trim().is_empty());
+            assert!(!output_path.exists());
+        }
         #[cfg(unix)]
-        assert_eq!(fs::metadata(&output_path).unwrap().permissions().mode() & 0o777, 0o600);
+        {
+            assert!(
+                output.status.success(),
+                "private spool runtime failed: stdout={} stderr={}",
+                stdout_text(&output),
+                stderr_text(&output)
+            );
+            let stdout = stdout_text(&output);
+            assert!(stdout.contains("\"verified\":true"));
+            assert!(stdout.contains("\"published\":true"));
+            assert!(stdout.contains("\"temporary_removed\":true"));
+            assert!(stdout.contains("\"directory_synced\":true"));
+            assert!(stdout.contains("\"bytes_written\":16"));
+            assert_eq!(fs::read(&output_path).unwrap(), b"Subject: x\r\n\r\nhi");
+            assert_eq!(fs::metadata(&output_path).unwrap().permissions().mode() & 0o777, 0o600);
+        }
     }
 
     let _ = fs::remove_dir_all(project_root);
@@ -1743,8 +1759,8 @@ except error {{ upload_denied = contains(to_string(error),"deny_private") }}
 assert(download_denied && upload_denied,"strict file HTTP destination policy")
 print("FILE_HTTP_STRICT_OK")
 "#,
-        output_path.display(),
-        input_path.display()
+        escape_kujo_string(output_path.to_str().expect("UTF-8 output path")),
+        escape_kujo_string(input_path.to_str().expect("UTF-8 input path"))
     );
     fs::write(&script_path, source).expect("failed to write strict file HTTP script");
 

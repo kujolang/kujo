@@ -13,6 +13,24 @@ fn unique_temp_dir(prefix: &str) -> PathBuf {
     path
 }
 
+fn inventory_shell() -> Command {
+    // On Windows, System32/bash.exe is a WSL launcher, even on hosts
+    // with no distributions. Git Bash accepts the native output paths.
+    #[cfg(windows)]
+    if let Some(root) = std::env::var_os("ProgramFiles") {
+        let git = PathBuf::from(root).join("Git");
+        let shell = git.join("bin/bash.exe");
+        if shell.is_file() {
+            let mut cmd = Command::new(shell);
+            let path = std::env::var_os("PATH").unwrap_or_default();
+            let tools = std::iter::once(git.join("usr/bin")).chain(std::env::split_paths(&path));
+            cmd.env("PATH", std::env::join_paths(tools).expect("Git tools PATH"));
+            return cmd;
+        }
+    }
+    Command::new("bash")
+}
+
 fn script_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("scripts").join("generate_unsafe_inventory.sh")
 }
@@ -23,7 +41,7 @@ fn unsafe_inventory_script_generates_expected_artifacts() {
     let output_md = dir.join("unsafe_inventory.md");
     let output_csv = dir.join("unsafe_inventory.csv");
 
-    let output = Command::new("bash")
+    let output = inventory_shell()
         .arg(script_path())
         .arg("--output-md")
         .arg(&output_md)
@@ -63,7 +81,7 @@ fn unsafe_inventory_script_is_deterministic_for_repo_scan() {
     let output_csv_b = dir.join("unsafe_inventory_b.csv");
 
     let run_once = |output_md: &PathBuf, output_csv: &PathBuf| {
-        let output = Command::new("bash")
+        let output = inventory_shell()
             .arg(script_path())
             .arg("--output-md")
             .arg(output_md)
@@ -100,7 +118,7 @@ fn unsafe_inventory_enforces_current_executable_budget() {
     let output_md = dir.join("unsafe_inventory_budget.md");
     let output_csv = dir.join("unsafe_inventory_budget.csv");
 
-    let output = Command::new("bash")
+    let output = inventory_shell()
         .arg(script_path())
         .arg("--output-md")
         .arg(&output_md)
