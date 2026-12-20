@@ -9,7 +9,7 @@ s=benchmarks/cross-language/native-runtime
 p=$s/phase12
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-tr -d '\r' <"$d/identity.txt" >"$tmp/id"
+tr -d '\r' <"$d/identity.txt" | sed 's/ [*]/  /' >"$tmp/id"
 test "$(head -1 "$tmp/id")" = "$rev"
 digest() { shasum -a256 | cut -d' ' -f1; }
 check() {

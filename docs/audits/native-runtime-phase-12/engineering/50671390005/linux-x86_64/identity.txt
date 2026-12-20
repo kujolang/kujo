@@ -1,0 +1,17 @@
+fb47498e6f42441c732050056e74a9ffd983d729
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-unknown-linux-gnu
+release: 1.100.1
+LLVM version: 23.1.5
+e4f0624600c24a46b0b1a0a7be2eae3f69663e24a8d6e5c1ceb5ea5e11738e7b  target/plain
+788c74d7386e2e22ed8063cffd0e3645af597e602b8cdb80ba3e875bb8fc3a63  target/optimized
+2166c26b2b2fe44a0e78b8565960fd13ccdc04bfe71be29435c2911aeec3e2a4  Cargo.lock
+795188e1d537173678bc0c98f562635dbe72d2f9e69d88bad01d3373920fd225  benchmarks/cross-language/native-runtime/phase12/training.kujo
+14b8ff073843b2c19cb3f3e6757c26529f4d6cc766eef763fdbadbe36cd5cf40  benchmarks/cross-language/native-runtime/qualification/weighted.kujo
+7890a1312084977d54d892de843ae41610bde9b566522af94e6c3761e0a791d3  benchmarks/cross-language/native-runtime/qualification/generated.kujo
+51735208 target/plain
+46270712 target/optimized
+98005920 total
