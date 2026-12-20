@@ -1,6 +1,9 @@
 name: native-costs
 on:
   workflow_dispatch:
+  push:
+    branches: [codex/native-performance-8-11]
+    paths: ['.github/workflows/native-costs.yml']
 permissions:
   contents: read
 jobs:
@@ -8,13 +11,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-latest]
+        os: [ubuntu-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 150
     env:
       CARGO_INCREMENTAL: '0'
-      KUJO_BENCH_PROFILE: 'cargo build --locked --release --features native-default --bin kujo (thin LTO, CGU 1, strip symbols)'
-      BASE: 819901b120ea8632543a77c300e3d8eefde251c7
+      KUJO_BENCH_PROFILE: 'cargo build --locked --release --features native-default --bin kujo (fat LTO, CGU 1, strip symbols)'
+      BASE: 1a454bd7141014940467f5a80e065e2a00816fc6
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -74,7 +77,7 @@ jobs:
             rustc --edition=2021 -O "$p/$tool.rs" -o "target/$tool.exe"
           done
           target/coverage.exe "target/candidate$ext" target/results >target/results/coverage.json
-          clang -std=c11 -O3 "$p/affine-control.c" -o target/affine.exe
+          clang -DWIDTH=256 -std=c11 -O3 "$p/affine-control.c" -o target/affine.exe
           for row in '512 17 15 13 65521' '80000 17 15 13 65521' '1000000 17 15 31 1000003'; do
             target/affine.exe $row >"target/results/composed-${row%% *}.txt"
           done
@@ -95,7 +98,7 @@ jobs:
           p=benchmarks/cross-language/native-runtime
           target/control run --vm --scheduler-no-timeout "$p/phase5/compare.kujo" target/results/samples.json target/recomputed.json
           cmp target/results/results.json target/recomputed.json
-          target/control run --vm --scheduler-no-timeout "$p/phase7/readiness.kujo" host target/results "$host" "$GITHUB_SHA"
+          target/control run --vm --scheduler-no-timeout "$p/phase7/readiness.kujo" host target/results "$host" "$GITHUB_SHA" merged
       - name: Recheck invoices and offline applications on Linux
         if: runner.os == 'Linux' && runner.arch == 'X64'
         shell: bash

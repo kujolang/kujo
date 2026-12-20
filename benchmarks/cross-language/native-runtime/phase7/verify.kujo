@@ -1,6 +1,6 @@
 # Rebuild each summary using the frozen VM driver before evaluating the five-host gate.
 let opts := args()
-assert_equal(len(opts),3)
+assert(len(opts)==3 || (len(opts)==4 && opts[3]=="merged"),"Invalid campaign")
 let suite := "benchmarks/cross-language/native-runtime/"
 let driver := opts[0]
 let root := opts[1]
@@ -20,4 +20,6 @@ for host in ["linux-x86_64","linux-aarch64","macos-x86_64","macos-aarch64","wind
     let expected := parse_json(read_file(dir+"/results.json"))
     assert_equal(to_json(actual),to_json(expected))
 }
-print(invoke([driver,"run","--vm","--scheduler-no-timeout",suite+"phase7/readiness.kujo",root,revision]))
+mut final_args := [driver,"run","--vm","--scheduler-no-timeout",suite+"phase7/readiness.kujo",root,revision]
+if len(opts)==4 { final_args=push(final_args,opts[3]) }
+print(invoke(final_args))

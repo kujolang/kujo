@@ -12,7 +12,9 @@
 #include <stdlib.h>
 
 typedef uint64_t U;
-enum { WIDTH = 64 };
+#ifndef WIDTH
+#define WIDTH 64
+#endif
 
 static U now(void) {
 #ifdef _WIN32
