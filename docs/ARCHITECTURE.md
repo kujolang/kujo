@@ -370,3 +370,14 @@ attempt disables that entry and resumes the untouched VM call. Effectful
 bodies, captures, instrumentation and cancellable execution remain outside
 this path. The VM also specializes repeated grouped reductions independently
 of the JIT.
+
+### Phase XII execution paths
+
+The [engineering report](audits/native-runtime-phase-12.md) separates
+checked precompiled recursion, repeated scatter, VM reductions and
+Cranelift-generated loops. The VM may retain one weakly keyed view of
+three signed 32-bit input columns for eligible repeated split reductions
+on 512–8192 rows. It retains no strings or fold results. A new source,
+separator or field projection replaces the view. Checked arithmetic runs
+again on every call. Unsupported or invalid inputs use ordinary evaluation.
+The shipping runtime selection is unchanged.

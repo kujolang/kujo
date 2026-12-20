@@ -59,3 +59,9 @@ explicit `UNBLOCK_V1_RELEASE` directive defined in `docs/RELEASE_PROCESS.md`.
 ## Phase VII engineering trial
 
 Before promoting the automatic execution trial, verify the [five-host decision](audits/native-runtime-phase-7.md) against the exact packaged runtime. Exercise explicit VM rollback, the JIT disable override and feature-minimal builds. A successful trial is not a release authorization.
+
+### Automatic native execution trial
+
+- [ ] Rebuild [Phase XII evidence](audits/native-runtime-phase-12.md) for the exact candidate and verify the [approval command](../benchmarks/cross-language/native-runtime/phase12/README.md) exits zero.
+- [ ] Check the Windows executable mapping lifetime test after any backend update.
+- [ ] Verify packaged trusted and restricted execution, explicit `--vm`, `--interpreter` and `DISABLE_JIT=1`. Keep the VM default while any required gate is open.

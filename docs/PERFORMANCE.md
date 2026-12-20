@@ -34,6 +34,8 @@ startup and file I/O when comparing end-to-end CLI performance.
 
 ## Runtime Posture
 
+[Phase XII](audits/native-runtime-phase-12.md) separates first and repeated log traversals, generated-code memory, and precompiled workers. Reproduce the [qualification checks](../benchmarks/cross-language/native-runtime/phase12/README.md) before making rollout claims. Profile-guided experiments use a separate build.
+
 [Phases VIII–XI](audits/native-runtime-phase-8-11.md) compare the trial with
 merged main. The [rollout matrix](audits/native-runtime-phase-8-11/rollout.md)
 keeps automatic execution opt-in. Use the generated-code probe alongside

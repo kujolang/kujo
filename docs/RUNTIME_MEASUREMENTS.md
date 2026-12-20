@@ -155,3 +155,12 @@ Use a separate unmeasured timing process. For coverage, set
 `DEBUG_JIT=1` and look for `private recursion` or `packed grouped indices`.
 The latter describes a VM reduction. `DEBUG_JIT_IR=asm` records code size
 for emitted functions. It does not measure executable-page residency.
+
+### Isolated native diagnostics
+
+The Phase XII harness sets `KUJO_JIT_DIAGNOSTICS=record` for lifecycle
+intervals on stderr or `snapshot` for synchronized child observations.
+Snapshot mode reads one byte per checkpoint from the observer on stdin.
+Use it only with the dedicated driver and fixed input. Unset this variable
+for ordinary use and throughput measurements. The diagnostic stream is
+outside the public JSON contract. See the [harness guide](../benchmarks/cross-language/native-runtime/phase12/README.md).

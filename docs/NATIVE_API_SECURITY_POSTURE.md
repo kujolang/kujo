@@ -543,3 +543,10 @@ no access to builtins and does not replace name resolution. See the
 ## Phase VII engineering trial
 
 Automatic workers implement closed primitive operations only. Captures, callbacks with unknown effects and cancellable tasks stay on existing execution paths. A plan carries no capability grants. The runtime trust model is unchanged.
+
+### Windows native allocation lifetime
+
+The development branch carries a [scoped Cranelift patch](../vendor/cranelift-jit-0.113.1/README.kujo.md)
+for explicit teardown. Retire every entry before freeing its allocation.
+The Windows test queries page protection after teardown without calling a
+retired address. This changes neither capabilities nor isolation guarantees.
