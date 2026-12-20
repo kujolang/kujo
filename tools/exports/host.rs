@@ -671,6 +671,11 @@ fn workspace(owner: i64, bytes: i64) -> i64 {
         pointer
     })
 }
+type NativeObject = *mut std::ffi::c_void;
+type Child = unsafe extern "C" fn(NativeObject, *mut NativeObject) -> i32;
+type Number = unsafe extern "C" fn(NativeObject, *mut i64) -> i32;
+type Field = unsafe extern "C" fn(NativeObject, NativeObject, i32) -> i32;
+type Batch = unsafe extern "C" fn(NativeObject, i32, *const i8, i32, *mut NativeObject) -> i32;
 type Frame = unsafe extern "C" fn(*mut std::ffi::c_void, *mut std::ffi::c_void) -> i32;
 type Factory = unsafe extern "C" fn(
     *mut std::ffi::c_void, *mut std::ffi::c_void, i32, *const *const i8,
@@ -700,6 +705,10 @@ enum Registered {
     TaggedEvent(TaggedEvent),
     TaggedNotice(TaggedNotice),
     PairBytes(PairBytes),
+    Child(Child),
+    Number(Number),
+    Field(Field),
+    Batch(Batch),
     Frame(Frame),
     Factory(Factory),
     Poll(Poll),
@@ -719,6 +728,10 @@ impl Registered {
             (Self::PairBytes(a), Self::PairBytes(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Destructor(a), Self::Destructor(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Finalizer(a), Self::Finalizer(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::Child(a), Self::Child(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::Number(a), Self::Number(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::Field(a), Self::Field(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::Batch(a), Self::Batch(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Frame(a), Self::Frame(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Factory(a), Self::Factory(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Poll(a), Self::Poll(b)) => std::ptr::fn_addr_eq(a, b),
@@ -869,7 +882,61 @@ fn dispatch_frame(callback: Frame, owner: i64, ctx: i64, items: &[Value]) -> Opt
     }
     Some(Value::Array(vec![Value::Int(i64::from(code)),Value::Bytes(result.into())].into()))
 }
+// Object methods are invoked without retaining a borrow of the registry.
+// The native plugin owns each object and all of its backing storage.
+fn object_method(callback: Registered, items: &[Value]) -> Option<Value> {
+    let [Value::Int(address), args @ ..] = items else { return None };
+    let object = *address as usize as NativeObject;
+    let (rc, value) = match (callback, args) {
+        (Registered::Child(open), []) => {
+            let mut child = std::ptr::null_mut();
+            let status = unsafe { open(object, &mut child) };
+            if status == 0 && !child.is_null() {
+                // The child convention reserves its first word for its parent.
+                unsafe { child.cast::<NativeObject>().write(object) };
+            }
+            (status, child as usize as i64)
+        }
+        (Registered::Number(read), []) => {
+            let mut number = 0;
+            let status = unsafe { read(object, &mut number) };
+            (status, number)
+        }
+        (Registered::Field(get), [Value::Int(target), Value::Int(index)]) => {
+            let status = unsafe {
+                get(object, *target as usize as NativeObject, i32::try_from(*index).ok()?)
+            };
+            return Some(Value::Int(i64::from(status)));
+        }
+        (Registered::Batch(send), [Value::Int(tag), label, Value::Array(handles)]) => {
+            let text = match label {
+                Value::Null => None,
+                Value::Str(s) => Some(std::ffi::CString::new(s.as_bytes()).ok()?),
+                _ => return None,
+            };
+            let name = text.as_ref().map_or(std::ptr::null(), |s| s.as_ptr().cast());
+            let mut pointers = handles.iter().map(|item| match item {
+                Value::Int(h) => Some(*h as usize as NativeObject),
+                _ => None,
+            }).collect::<Option<Vec<_>>>()?;
+            let n = i32::try_from(pointers.len()).ok()?;
+            let ptr = if n == 0 { std::ptr::null_mut() } else { pointers.as_mut_ptr() };
+            let status = unsafe { send(object, i32::try_from(*tag).ok()?, name, n, ptr) };
+            return Some(Value::Int(i64::from(status)));
+        }
+        _ => return None,
+    };
+    Some(Value::Array(vec![Value::Int(i64::from(rc)), Value::Int(value)].into()))
+}
 fn visitor_answer(id: &Value, ctx: i64, items: &[Value]) -> Option<Option<Value>> {
+    if let (Value::Int(token), [Value::Int(owner), args @ ..]) = (id,items) {
+        let cb = VISITORS.with(|map| map.borrow().get(token).copied());
+        if let Some((key, method @ (Registered::Child(_) | Registered::Number(_)
+            | Registered::Field(_) | Registered::Batch(_)))) = cb {
+            if key != *owner { return None; }
+            return Some(Some(object_method(method,args)?));
+        }
+    }
     if let Value::Int(token) = id {
         if items.len() == 5 {
             let cb = VISITORS.with(|map| map.borrow().get(token).copied());
@@ -1004,6 +1071,7 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
                 check(*user as usize as *mut _, i32::try_from(*count).ok()?)
             })));
         }
+        Registered::Child(_) | Registered::Number(_) | Registered::Field(_) | Registered::Batch(_) => return None,
         Registered::Frame(_) | Registered::Factory(_) | Registered::Initializer(_, _) => return None,
         Registered::TaggedEvent(send) => {
             let [Value::Int(tag), Value::Int(user), Value::Int(object), payload] = items else {

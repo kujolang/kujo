@@ -512,3 +512,28 @@ export func swatch_render_resume(state,key,result) {
     if result[1] != bytes([0,0,0,0,0,0,0,0,0,23,0,0,0,0,0,0,0,65]) { return [state,-4] }
     return [state[0],0]
 }
+
+// @abi palette_tools -1 handle callbacks:child@0,batch@1,field@2,number@3
+export func palette_tools(state,owner,ops) { return [[state,ops,0],0] }
+
+// @abi palette_apply -1 dispatch_status handle handle
+export func palette_apply(state,owner,parent) {
+    return [state,[state[1][1],owner,[owner,parent]]]
+}
+export func palette_apply_resume(state,owner,value) {
+    let ops := state[1]
+    if state[2] == 0 {
+        if value[0] != 0 { return [state,value[0]] }
+        let child := value[1]
+        return [[state[0],ops,1,child],[ops[2],owner,[owner,child,42,"雪",[owner,child]]]]
+    }
+    let child := state[3]
+    if state[2] == 1 && value == 5 {
+        return [[state[0],ops,2,child],[ops[3],owner,[owner,child,owner,-3]]]
+    }
+    if state[2] == 2 && value == 7 {
+        return [[state[0],ops,3,child],[ops[4],owner,[owner,child]]]
+    }
+    if state[2] == 3 && value == [8,-9007199254740993] { return [state[0],0] }
+    return [state,-2]
+}

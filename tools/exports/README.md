@@ -782,3 +782,26 @@ resize nor replace the slot. Returning the unchanged snapshot in the
 same slot preserves its address. Serialized access and the other
 `editbuf` rules still apply. The tile example calls a length getter,
 checks the live address, edits another pixel and then grows the tile.
+
+### Object callback slots
+
+Some native plugin records return objects with methods. The existing
+factory takes a fixed argument vector and cannot express these methods.
+A callbacks declaration also accepts the following signatures. Each event
+uses `[token,continuation,[owner,object,...]]`. The owner must match the
+original registration. The object and callback code must remain valid
+throughout dispatch. Kujo determines when to invoke cleanup.
+
+* `child` calls `int(void *,void **)`. Success with a non-null child
+  requires an aligned writable first pointer in the child, reserved for
+  the parent. The host fills it before returning [status, child] to Kujo.
+* `number` calls `int(void *,int64_t *)` and returns [status, number].
+* `field` calls `int(void *,void *,int)` with an extra opaque target
+  and signed index. It returns the callback status.
+* `batch` calls `int(void *,int,const char *,int,void **)` with a tag,
+  nullable UTF-8 name, count and temporary handle array. The event supplies
+  tag, name and handle array. The name and array expire on callback return.
+  An empty array yields count zero and a null pointer.
+
+The palette example in `tools/exports/test` exercises owner mismatch,
+failed creation, linkage, reentry, integer range and signed output.

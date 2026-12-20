@@ -224,6 +224,10 @@ macro_rules! export_state {
                         let (signature, index) = slot.split_once('@').expect("signature@word");
                         let index = index.parse::<u16>().expect("callback word offset");
                         let variant = match signature {
+                            "child" => "Child",
+                            "number" => "Number",
+                            "field" => "Field",
+                            "batch" => "Batch",
                             "frame" => "Frame",
                             "factory" => "Factory",
                             "poll" => "Poll",

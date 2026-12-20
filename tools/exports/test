@@ -309,9 +309,48 @@ static void check_swatch(void){
     assert(!last_swatch && !swatch_render(&workshop,0));
     assert(last_swatch && !swatch_tag((const void*)last_swatch));
 }
+struct palette_methods {
+    int (*child)(void *,void **);
+    int (*batch)(void *,int,const char *,int,void **);
+    int (*field)(void *,void *,int);
+    int (*number)(void *,int64_t *);
+};
+extern int palette_tools(void *,const struct palette_methods *);
+extern int palette_apply(void *,void *);
+static struct {void *parent; int marker;} sample;
+static int begin_sample(void *p,void **out){
+    assert(!*out);
+    if(!p) return 17;
+    *out=&sample;
+    sample.marker=9;
+    return 0;
+}
+static int sample_batch(void *p,int code,const char *s,int n,void **v){
+    assert(p==&sample && sample.parent==&ink && sample.marker==9);
+    assert(code==42 && !strcmp(s,"雪") && n==2 && v[0]==&workshop && v[1]==p);
+    assert(palette_size(NULL)==-2);
+    return 5;
+}
+static int sample_field(void *p,void *target,int i){
+    assert(p==&sample && target==&workshop && i==-3);
+    return 7;
+}
+static int sample_number(void *p,int64_t *out){
+    assert(p==&sample && !*out);
+    *out=-9007199254740993LL;
+    return 8;
+}
+static void check_methods(void){
+    struct palette_methods methods={begin_sample,sample_batch,sample_field,sample_number};
+    assert(!palette_tools(&workshop,&methods));
+    assert(palette_apply(&ink,&ink)==-1);
+    assert(palette_apply(&workshop,NULL)==17);
+    assert(!palette_apply(&workshop,&ink));
+}
 int main(void) {
     check_brush();
     check_swatch();
+    check_methods();
     check_locks();
     check_sources();
     {
