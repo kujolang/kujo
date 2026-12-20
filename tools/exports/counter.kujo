@@ -440,3 +440,17 @@ export func try_label(previous,key,data,release,accept) {
     return [current,[release,key,[data]]]
 }
 export func try_label_resume(current,key) { return [current,-3] }
+
+// @record INK i32:4 link str:black
+// @abi first_ink 0 ->handle record:INK
+export func first_ink(state,base) { return [state,base] }
+
+// @abi link_ink -71 node:INK:2 i32
+export func link_ink(state,item,label,base,mode) {
+    if mode == 0 { return [state,0,[base]] }
+    if mode == 2 { return [state,0,[base,item,item]] }
+    if mode == 3 { return [state,0,[base,999]] }
+    if mode == 4 { return [state,0,[base,state]] }
+    if label != "cyan" { return [state,1,[base]] }
+    return [item,0,[base,item]]
+}

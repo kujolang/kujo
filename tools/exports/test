@@ -430,6 +430,17 @@ int main(void) {
     assert(!drop_label(&ended) && ended==1 && drop_label(&ended)==-2);
     assert(paint_memory(owner,0)==buf && !release_brush(&ended));
     assert(!brush_end(owner,end_canvas) && !finish_canvas(owner) && ended==2);
+    struct ink { int code; struct ink *next; const char *label; };
+    extern struct ink *first_ink(void);
+    extern int link_ink(struct ink *,int);
+    struct ink *black=first_ink(), cyan={7,black,"cyan"};
+    assert(black && !black->next && !strcmp(black->label,"black"));
+    assert(!link_ink(&cyan,1) && black->next==&cyan && !cyan.next);
+    assert(link_ink(&cyan,2)==-71 && black->next==&cyan && !cyan.next);
+    assert(link_ink(NULL,3)==-71 && black->next==&cyan && !cyan.next);
+    assert(!link_ink(NULL,4) && black->next==&cyan && !cyan.next);
+    assert(!link_ink(NULL,0) && !black->next);
+    assert(link_ink(NULL,4)==-71 && !black->next);
     assert(!paint_memory(owner,0) && !release_brush(owner));
     int checks=0;
     on_paint_cancel(owner,cancel_paint,&checks);

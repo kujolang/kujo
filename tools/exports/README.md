@@ -690,3 +690,20 @@ discards the provisional grant and leaves earlier registrations intact.
 Kujo explicitly decides when to dispatch a cleanup and what data it owns.
 The palette example checks rejection, callback reentry, stale token
 refusal, acceptance and preservation after a repeated rejection.
+
+### Linked public records
+
+A shared library can declare one pointer-sized `link` in a record.
+A direct i32 export whose first descriptor is `node:INK:2` takes a
+pointer to a writable INK layout and passes its opaque address, the
+UTF-8 string at field 2 and the static record address to Kujo. Null
+provides address zero and a null name. Additional arguments are integer
+scalars. The function returns `[state, code, ordered_addresses]`.
+
+Only the static record, incoming node and nodes retained in the last
+successful order can be linked. Duplicate, stale and invented addresses
+fail before any state or pointer is published. The host never follows
+caller-supplied links. The program decides membership and ordering.
+Callers must provide valid aligned writable records and terminated names,
+serialize all access to link fields and keep each node alive until omitted.
+Removing a node leaves its own link unspecified. See the ink-list test.

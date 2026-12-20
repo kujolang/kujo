@@ -1,0 +1,63 @@
+// A record contributes exactly one writable link field. All other
+// fields remain caller-owned. Never chase a foreign link to find nodes.
+struct LinkLayout {
+    known: &'static Mutex<std::collections::BTreeSet<usize>>,
+    base: usize,
+    incoming: usize,
+    offset: usize,
+}
+
+fn invoke_links(
+    name: &str,
+    mut args: Vec<Value>,
+    _: usize,
+    _: &str,
+    layout: LinkLayout,
+) -> Option<(i64, Vec<i64>)> {
+    INSTANCE.with(|cell| {
+        let mut slot = cell.try_borrow_mut().ok()?;
+        if slot.is_none() {
+            *slot = Instance::new();
+        }
+        let host = slot.as_mut()?;
+        let function = host.globals.lock().ok()?.get(name)?;
+        args.insert(0, host.state.clone());
+        let Value::Array(result) =
+            host.vm.call_bytecode_function_from_interpreter(function, args).ok()?
+        else {
+            return None;
+        };
+        let [state, Value::Int(code), Value::Array(order)] = result.as_slice() else {
+            return None;
+        };
+        i32::try_from(*code).ok()?;
+        let mut known = layout.known.lock().ok()?;
+        let mut seen = std::collections::BTreeSet::new();
+        let mut keys = Vec::new();
+        for item in order.iter() {
+            let Value::Int(key) = item else { return None };
+            let address = *key as usize;
+            if address == 0
+                || !(address == layout.incoming
+                    || address == layout.base
+                    || known.contains(&address))
+                || !seen.insert(address)
+            {
+                return None;
+            }
+            keys.push(address);
+        }
+        // The complete order has been validated. Under the instance lock
+        // publish only caller-supplied, retained or static addresses.
+        for (i, &address) in keys.iter().enumerate() {
+            let next = keys.get(i + 1).copied().unwrap_or(0);
+            unsafe {
+                let field = (address as *mut u8).add(layout.offset).cast::<*const u8>();
+                field.write(next as *const u8);
+            }
+        }
+        *known = seen;
+        host.state = state.clone();
+        Some((*code, Vec::new()))
+    })
+}

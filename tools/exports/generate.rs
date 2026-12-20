@@ -34,6 +34,7 @@ macro_rules! export_state {
     print!("{}", include_str!("host.rs"));
 
     let mut locks = false;
+    let mut links = false;
     let mut count = 0;
     let records = records::emit(&source);
     let mut modules = source.lines().filter_map(|s| s.strip_prefix("// @modules "));
@@ -129,6 +130,27 @@ macro_rules! export_state {
         for (i, ty) in fields.enumerate() {
             let arg = format!("a{i}");
             let native = match ty {
+                token if token.starts_with("node:") => {
+                    assert!(shared && i == 0 && invoke == "invoke_once" && kind == "i32");
+                    assert!(arguments[1..].iter().all(|t| matches!(*t,"i32"|"i64")));
+                    let (id, label) = token[5..].split_once(':').expect("node:record:label");
+                    assert!(records.contains(id));
+                    let label = label.parse::<usize>().expect("label index");
+                    let declaration = source.lines().filter_map(|s| s.strip_prefix("// @record "))
+                        .find(|s| s.split_whitespace().next()==Some(id)).unwrap();
+                    assert!(declaration.split_whitespace().nth(label+1).unwrap().starts_with("str:"));
+                    assert!(declaration.split_whitespace().any(|s|s=="link"));
+                    if !links {
+                        print!("{}", include_str!("links.rs"));
+                        links = true;
+                    }
+                    invoke = "invoke_links";
+                    inputs.push("Value::Int(a0 as usize as i64)".into());
+                    inputs.push(format!("if a0.is_null() {{Value::Null}} else {{unsafe {{text(std::ptr::addr_of!((*a0.cast::<Record{id}>()).a{label}).read().cast(),-1)?}}}}"));
+                    inputs.push(format!("Value::Int(std::ptr::addr_of!(RECORD_{id}) as usize as i64)"));
+                    extra = format!("LinkLayout{{known:&LINKS_{id},base:std::ptr::addr_of!(RECORD_{id}) as usize,incoming:a0 as usize,offset:LINK_{id}}}");
+                    "*mut std::ffi::c_void"
+                }
                 token if token.starts_with("region:") => {
                     let (used, capacity) = token[7..].split_once(':').expect("region:used:capacity");
                     let used = used.parse::<usize>().expect("used index");

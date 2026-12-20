@@ -33,10 +33,14 @@ pub fn emit(source: &str) -> BTreeSet<&str> {
         assert!(identifier(name) && records.insert(name), "invalid record");
         let mut fields = String::new();
         let mut values = String::new();
+        let mut link = None;
         for (index, token) in words.enumerate() {
             let pointer = "*const std::ffi::c_void";
             let (kind, value) = if let Some(n) = token.strip_prefix("i32:") {
                 ("i32", n.parse::<i32>().expect("invalid record i32").to_string())
+            } else if token == "link" {
+                assert!(link.replace(index).is_none(), "one link per record");
+                ("std::cell::UnsafeCell<*const std::ffi::c_void>", "std::cell::UnsafeCell::new(std::ptr::null())".into())
             } else if let Some(s) = token.strip_prefix("str:") {
                 assert!(!s.contains('\0'));
                 let terminated = format!("{s}\0");
@@ -52,9 +56,13 @@ pub fn emit(source: &str) -> BTreeSet<&str> {
             values.push_str(&format!("a{index}:{value},"));
         }
         assert!(!fields.is_empty(), "empty record");
-        // Pointer fields have static lifetime and are immutable. There are
-        // no data pointers into an instance or the owned allocation pool.
+        // Aside from an optional caller-synchronized link, pointer fields
+        // are immutable and refer only to static data or entry points.
         println!("#[repr(C)] struct Record{name} {{ {fields} }}");
+        if let Some(index) = link {
+            println!("static LINKS_{name}:Mutex<std::collections::BTreeSet<usize>>=Mutex::new(std::collections::BTreeSet::new());");
+            println!("const LINK_{name}:usize=std::mem::offset_of!(Record{name},a{index});");
+        }
         println!("unsafe impl Sync for Record{name} {{}}");
         println!("static RECORD_{name}:Record{name}=Record{name}{{{values}}};");
     }
