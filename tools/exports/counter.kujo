@@ -432,3 +432,11 @@ export func paint_finish_resume(state,owner,status) {
     if status != 0 { return [state,status] }
     return [state[0],status]
 }
+
+// @abi try_label -71 dispatch handle handle eager_destructor i32
+export func try_label(previous,key,data,release,accept) {
+    let current := [key,data,release]
+    if accept != 0 || release == 0 { return [current,0] }
+    return [current,[release,key,[data]]]
+}
+export func try_label_resume(current,key) { return [current,-3] }

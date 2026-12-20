@@ -137,7 +137,7 @@ macro_rules! export_state {
                     assert_eq!(arguments.get(capacity), Some(&"i64"));
                     assert_eq!(invoke, "invoke_visitors");
                     assert!(arguments.iter().filter(|t| t.starts_with("region:")).count() == 1);
-                    prelude = format!("let region = unsafe {{ incoming_region({arg},a{used},a{capacity})? }};");
+                    prelude += &format!("let region = unsafe {{ incoming_region({arg},a{used},a{capacity})? }};");
                     inputs.push("region.1.clone()".into());
                     "*mut u8"
                 }
@@ -202,10 +202,10 @@ macro_rules! export_state {
                     "Option<PairCallback>"
                 }
                 "visitor" | "notice" | "tagged_event" | "tagged_notice" | "filter4" | "progress" | "pair_bytes"
-                | "finalizer" | "destructor" | "poll" => {
+                | "finalizer" | "destructor" | "eager_destructor" | "poll" => {
                     assert!(i > 0);
                     let (variant, native) = match ty {
-                        "destructor" => ("Destructor", "Option<Finalizer>"),
+                        "destructor" | "eager_destructor" => ("Destructor", "Option<Finalizer>"),
                         "finalizer" => ("Finalizer", "Option<Finalizer>"),
                         "tagged_event" => ("TaggedEvent", "Option<TaggedEvent>"),
                         "tagged_notice" => ("TaggedNotice", "Option<TaggedNotice>"),
@@ -216,6 +216,10 @@ macro_rules! export_state {
                         "filter4" => ("Filter4", "Option<Filter4>"),
                         _ => ("Visitor", "Option<Visitor>"),
                     };
+                    if ty == "eager_destructor" {
+                        assert!(invoke == "invoke_visitors" && kind == "i32");
+                        prelude += &format!("let _pending{i}=PendingDrop::enter(token{i}?,cb{i})?;");
+                    }
                     let success = if kind == "handle" { "true" } else { "code==0" };
                     init+=&format!("let cb{i}={arg}.map(Registered::{variant});let token{i}=visitor_token(a0 as usize as i64,cb{i});");
                     inputs.push(format!("Value::Int(token{i}?)"));

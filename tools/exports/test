@@ -114,6 +114,8 @@ static int match(void *owner,int n,const void *a,int m,const void *b) {
     assert(!memcmp(a,"red\0π",6));
     return -17;
 }
+extern int try_label(void*,void*,void(*)(void*),int);
+static void reject_label(void *count) { assert(scale(2.5)==5); ++*(int*)count; }
 extern int canvas_label(void*,void*,void(*)(void*));
 extern int drop_label(void*);
 extern int brush_end(void*,void(*)(void*));
@@ -413,6 +415,12 @@ int main(void) {
     assert(!set_filter(owner,filter) && filter_color(owner)==-7 && !release_brush(owner));
     assert(!set_matcher(owner,match) && match_swatches(owner)==-17);
     assert(!set_matcher(owner,NULL) && match_swatches(owner)==-2 && !release_brush(owner));
+    int labels=0;
+    assert(try_label(owner,&labels,reject_label,0)==-3 && labels==1);
+    assert(drop_label(owner)==-1 && labels==1);
+    assert(!try_label(owner,&labels,reject_label,1));
+    assert(try_label(owner,&labels,reject_label,0)==-3 && labels==2);
+    assert(!drop_label(owner) && labels==3);
     assert(!canvas_label(&ended,owner,NULL) && drop_label(&ended)==-2);
     assert(!paint_memory(owner,0) && !paint_memory(owner,8388609));
     unsigned char *buf=paint_memory(owner,17);

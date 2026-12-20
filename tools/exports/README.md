@@ -679,3 +679,14 @@ These declarations grant native memory authority to trusted programs.
 
 The palette fixture exercises readonly and short regions, sentinel bytes,
 owner mismatch, zero-length start, growth, borrowing and release accounting.
+
+### Cleanup on rejected registration
+
+An i32 dispatch entry can use `eager_destructor` in place of `destructor`
+to invoke a just-supplied callback before returning. The provisional
+token is valid only during this synchronous call on the registering
+thread. A zero return retains it under the owner as usual. An error
+discards the provisional grant and leaves earlier registrations intact.
+Kujo explicitly decides when to dispatch a cleanup and what data it owns.
+The palette example checks rejection, callback reentry, stale token
+refusal, acceptance and preservation after a repeated rejection.

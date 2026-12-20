@@ -706,6 +706,33 @@ export_state! {
     static VISITORS: RefCell<std::collections::BTreeMap<i64,(i64,Registered)>> = const {RefCell::new(std::collections::BTreeMap::new())};
     static NEXT_VISITOR: std::cell::Cell<i64> = const {std::cell::Cell::new(0)};
 }
+// During a synchronous registration, a caller may need to reclaim a
+// rejected payload. Never expose provisional callbacks to other threads
+// or overwrite a prior registration on a nested or failed call.
+std::thread_local! {
+    static PENDING_DROPS: RefCell<Vec<(i64, Registered)>> = const { RefCell::new(Vec::new()) };
+}
+struct PendingDrop(i64);
+impl PendingDrop {
+    fn enter(token: i64, callback: Option<Registered>) -> Option<Self> {
+        if let Some(cb @ Registered::Destructor(_)) = callback {
+            PENDING_DROPS.with(|stack| stack.borrow_mut().push((token, cb)));
+        } else if token != 0 {
+            return None;
+        }
+        Some(Self(token))
+    }
+}
+impl Drop for PendingDrop {
+    fn drop(&mut self) {
+        if self.0 != 0 {
+            PENDING_DROPS.with(|stack| {
+                let entry = stack.borrow_mut().pop();
+                debug_assert_eq!(entry.map(|e| e.0), Some(self.0));
+            });
+        }
+    }
+}
 fn visitor_token(owner: i64, callback: Option<Registered>) -> Option<i64> {
     let Some(callback) = callback else { return Some(0) };
     if let Some(id) = VISITORS.with(|map| {
@@ -806,7 +833,10 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
         return Some(None);
     }
     let Value::Int(id) = action else { return None };
-    let callback = VISITORS.with(|map| map.borrow().get(id).copied())?.1;
+    let callback = VISITORS.with(|map| map.borrow().get(id).map(|entry| entry.1))
+        .or_else(|| PENDING_DROPS.with(|stack| {
+            stack.borrow().iter().rev().find(|e| e.0 == *id).map(|e| e.1)
+        }))?;
     let callback = match callback {
         Registered::PairBytes(compare) => {
             let [Value::Int(user), Value::Str(a), Value::Str(b)] = items else { return None };
