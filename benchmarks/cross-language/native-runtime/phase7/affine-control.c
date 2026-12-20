@@ -104,6 +104,10 @@ int main(int argc, char **argv) {
     for (U i = 0; i < n; ++i) expected = (expected * m + i) % d;
     volatile U count = n, initial = seed, observed = 0;
     U batch = 2000000 / n;
+#ifdef MULTILEVEL
+    // Sub-microsecond kernels can disappear into a coarse process clock.
+    if (batch < 2048) batch = 2048;
+#endif
     for (U pass = 0; pass < samples; ++pass) {
         U start = now();
         for (U repeat = 0; repeat < batch; ++repeat)

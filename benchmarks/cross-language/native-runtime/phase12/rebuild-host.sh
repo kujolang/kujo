@@ -23,7 +23,7 @@ equal_json() {
 }
 run "$p/phase5/compare.kujo" "$dir/samples.json" "$out/results.json" >"$out/compare.txt"
 equal_json "$dir/results.json" "$out/results.json"
-run "$p/phase7/readiness.kujo" host "$dir" "$host" "$revision" merged >"$out/primary.json"
+run "$p/phase7/readiness.kujo" host "$dir" "$host" "$revision" "${6:-merged}" >"$out/primary.json"
 run "$p/qualification/check.kujo" "$dir" "$revision" >"$out/summary.json"
 equal_json "$dir/summary.json" "$out/summary.json"
 jq -e '.schema==2' "$dir/observations.json" >/dev/null
