@@ -196,7 +196,7 @@ pub(in crate::jit) fn run(
     let mut sum = p.sum;
     if !p.mirror && p.stride == 1 && p.scale == 1 && width.is_power_of_two() {
         // Run complete aligned cycles without masking every index.
-        // Narrow rings have short dependency chains and prefer the mask loop.
+        // Narrow aligned rings have a statically bounded inner cycle.
         let mut i = p.start;
         if width >= 32 && (i as usize) & (width - 1) == 0 {
             while end - i >= width as i64 {
@@ -205,6 +205,14 @@ pub(in crate::jit) fn run(
                     sum += *cell;
                     i += 1;
                 }
+            }
+        }
+        if i & (width as i64 - 1) == 0 {
+            match width {
+                4 => narrow::<4>(p, &mut cells, &mut i, end, &mut sum),
+                8 => narrow::<8>(p, &mut cells, &mut i, end, &mut sum),
+                16 => narrow::<16>(p, &mut cells, &mut i, end, &mut sum),
+                _ => {}
             }
         }
         for i in i..end {
@@ -244,6 +252,16 @@ pub(in crate::jit) fn run(
     Some(sum)
 }
 
+#[inline(always)]
+fn narrow<const N: usize>(p: &Plan, cells: &mut [i64; 128], i: &mut i64, end: i64, sum: &mut i64) {
+    while end - *i >= N as i64 {
+        for c in &mut cells[..N] {
+            *c = p.remainder(*c + *i);
+            *sum += *c;
+            *i += 1;
+        }
+    }
+}
 impl Plan {
     #[inline]
     fn remainder(&self, x: i64) -> i64 {
@@ -259,7 +277,7 @@ mod tests {
     #[test]
     fn aligned_cycles_and_partial_tails_match_serial_updates() {
         for w in [1, 2, 4, 8, 16, 32, 64, 128] {
-            for start in [0, 1, w] {
+            for start in [0, 1, w, w + 1, 2 * w] {
                 let p = Plan {
                     arity: 1,
                     initial: (0..w).map(Seed::Literal).collect(),
@@ -272,7 +290,9 @@ mod tests {
                     multiplier: u64::MAX / 101 + 1,
                     mirror: false,
                 };
-                for n in [start, start + 1, start + w - 1, start + w, start + 3 * w + 1] {
+                for n in
+                    [start, start + 1, start + w - 1, start + w, start + 3 * w + 1, start + 257]
+                {
                     let mut a: Vec<_> = (0..w).collect();
                     let mut expected = 0;
                     for i in start..n {
