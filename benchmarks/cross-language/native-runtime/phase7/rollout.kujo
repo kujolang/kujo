@@ -40,7 +40,14 @@ for host in hosts {
         mut observed := str(parity.passed)+" passes across both configurations"
         mut risk := ""
         mut remedy := ""
-        if contains([6,7,20,21,22],id) {
+        if contains([6,7,20,21,39,40],id) {
+            let contract := ci.contracts[host]
+            assert_equal(contract.success,true)
+            evidence=contract.url
+            observed=str(contract.passed)+" passes across minimal, no-JIT and effects suites. Unsigned archive rollback verified."
+            risk="Limited to the exercised capability, replay and override cases"
+        }
+        if id==22 {
             if local {
                 evidence=ci.full.url
                 assert_equal(ci.full.success,true)
@@ -67,8 +74,12 @@ for host in hosts {
                 if med>=1.03 || tail>=1.05 { status="FAIL" }
                 if status=="PASS" && probe.paired_median_ci95[1]>=1.03 { status="PARTIAL" }
             }
+            if intel && status=="PASS" {
+                status="PARTIAL"
+                observed+=" Direct pairs pass but independent wrapper results disagree."
+            }
             if status!="PASS" {
-                risk="Regression threshold exceeded or uncertainty overlaps it"
+                risk="A regression remains possible under alternate launch conditions"
                 remedy="Recheck paired launches and path controls on isolated hardware"
             }
         }
@@ -138,9 +149,9 @@ for host in hosts {
         }
         if id==38 {
             status="BLOCKED"
-            evidence="validation.md"
+            evidence=ci.contracts[host].url
             threshold="Exercise installed trial and rollback in packaged binaries"
-            observed="Engineering builds only"
+            observed="Unsigned debug archive smoke only"
             risk="Installed paths and signing differ"
             remedy="Build and verify local release archives without publishing"
         }

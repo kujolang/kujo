@@ -52,3 +52,26 @@ reviewed Git revision. It is not an independent signature. Preserve original
 bytes, including Windows line endings. The summary's memory_pass field
 covers only the strict peak gate. Consult the separate rollout matrix for
 the default decision.
+
+After reconstruction, run the evidence rejection tests and render the
+additional reports. The reviewer-provided validation.json links test
+results to each platform. Check those links and runtime source equivalence
+separately before using a new candidate.
+
+```sh
+mkdir -p "$tmp/rejections/linux-x86_64"
+"$driver" run --vm --scheduler-no-timeout "$p/negative.kujo" "$driver" "$tmp/raw" "$tmp/rejections"
+"$driver" run --vm --scheduler-no-timeout "$p/details.kujo" "$tmp/raw" >"$tmp/details.md"
+"$driver" run --vm --scheduler-no-timeout "$p/application-report.kujo" "$tmp/raw" >"$tmp/applications.md"
+"$driver" run --vm --scheduler-no-timeout "$p/rollout.kujo" "$audit" >"$tmp/rollout.json"
+"$driver" run --vm --scheduler-no-timeout "$p/rollout.kujo" "$audit" human >"$tmp/rollout.md"
+for file in details.md applications.md rollout.json rollout.md; do
+  cmp "$audit/$file" "$tmp/$file"
+done
+```
+
+The [application workflow](../../../../.github/workflows/native-applications.yml)
+runs the independent Linux recheck. The [platform contracts](../../../../.github/workflows/native-platform-contracts.yml)
+exercise minimal builds, no-JIT builds, host effects, replay and an
+unsigned test archive. The [pinned suites](../../../../.github/workflows/phase6-validation.yml)
+include a half-hour Linux soak. These checks do not publish a package.
