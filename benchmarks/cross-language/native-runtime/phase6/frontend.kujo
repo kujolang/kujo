@@ -1,0 +1,23 @@
+# Diagnostic runs only. The collector changes execution costs.
+let opts := args()
+assert_equal(len(opts),3)
+let probe := "benchmarks/cross-language/native-runtime/phase5/probe.kujo"
+let hashes := [sha256_file(opts[0]),sha256_file(opts[1]),sha256_file(probe)]
+mut rows := []
+for r in range(0,31) {
+    for slot in [r%2,1-r%2] {
+        let path := opts[2]+"/"+str(r)+"-"+str(slot)+".json"
+        assert(!file_exists(path),"Use an empty output directory")
+        let child := spawn_process([opts[slot],"run","--vm","--measurements",path,probe,"calls","512","17","1","none"],{"timeout_ms":30000,"max_output_bytes":65536})
+        assert(child.success && !child.timed_out,child.stderr)
+        let result := split(trim(child.stdout)," ")
+        assert_equal([len(result),result[0],result[1]],[3,"0","53299"])
+        let c := parse_json(read_file(path)).counters
+        assert_equal(c.jit_compile_entries,0)
+        assert(c.source_parse_wall_ns>0 && c.bytecode_compile_wall_ns>0 && c.vm_setup_wall_ns>0,"Missing phase")
+        rows=push(rows,{"round":r,"slot":slot,"parse_ns":c.source_parse_wall_ns,
+            "compile_ns":c.bytecode_compile_wall_ns,"setup_ns":c.vm_setup_wall_ns})
+    }
+}
+assert_equal(hashes,[sha256_file(opts[0]),sha256_file(opts[1]),sha256_file(probe)])
+print(to_json({"sha256":hashes,"samples":rows}))

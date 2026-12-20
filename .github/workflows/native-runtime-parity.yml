@@ -1,0 +1,82 @@
+name: native-runtime-parity
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tests/phase4_*.rs'
+      - 'tests/phase6_*.rs'
+      - 'tests/phase7_*.rs'
+      - "tests/phase5_*.rs"
+      - 'src/jit.rs'
+      - 'src/jit/**'
+      - 'tests/jit_inline_leaf.rs'
+      - 'tests/native_collections.rs'
+      - "tests/automatic_tiering.rs"
+      - "Cargo.toml"
+      - 'src/interpreter/native_functions/mod.rs'
+      - 'src/vm.rs'
+      - 'src/vm/**'
+      - 'src/bytecode.rs'
+      - 'src/builtins/json_decode.rs'
+      - 'src/interpreter/native_functions/strings.rs'
+      - 'src/compiler.rs'
+      - 'src/optimizer.rs'
+      - 'src/main.rs'
+      - 'src/runtime_cli.rs'
+      - 'benchmarks/cross-language/native-runtime/**'
+      - '.github/workflows/native-runtime-parity.yml'
+permissions:
+  contents: read
+jobs:
+  parity:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      CARGO_PROFILE_TEST_DEBUG: '0'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+      - name: Numeric, recursion, argument and tiering contracts
+        run: >-
+          cargo test --locked --no-fail-fast --lib
+          --test jit_inline_leaf --test native_collections
+          --test phase4_arrays --test phase4_text --test phase4_tiering
+          --test phase5_recursion --test phase5_arrays --test phase6_arrays --test phase6_calls
+          --test phase7_affine --test phase7_recursion --test phase7_arrays
+          --test automatic_tiering --test jit_integer_loops --test jit_scalar_recursion
+          --test jit_immediate_arguments --test recursive_local_restoration
+          --test imported_global_owner_contracts --test bytecode_call_profile
+          --test jit_argument_guards --test jit_callback_depth
+          --test task_jit_policy --test jit_error_propagation
+      - name: Native default rollout, weighted reductions and recursive guards
+        if: ${{ !cancelled() }}
+        run: >-
+          cargo test --locked --features native-default --no-fail-fast
+          --test phase4_arrays --test phase4_text --test phase4_tiering
+          --test phase5_recursion --test phase5_arrays --test phase6_arrays --test phase6_calls
+          --test phase7_affine --test phase7_recursion --test phase7_arrays
+          --test automatic_tiering --test native_collections --test jit_inline_leaf
+          --test jit_error_propagation --test task_jit_policy --test cli_json_contracts
+      - name: Checked benchmark smoke without timing assertions
+        if: runner.os == 'Linux' && runner.arch == 'X64'
+        shell: bash
+        run: |
+          set -eu
+          suite=benchmarks/cross-language/native-runtime
+          out=$(mktemp -d target/native-check.XXXXXX)
+          cli=target/debug/kujo
+          "$cli" run "$suite/run.kujo" --scheduler-no-timeout "$cli" "$GITHUB_SHA" "$cli" "$GITHUB_SHA" "$out" quick 1 1 phase4
+          "$cli" run "$suite/compare.kujo" "$out/samples.json" test
+          "$cli" run "$suite/features.kujo" --scheduler-no-timeout "$cli" "$out" phase3
+          "$cli" run "$suite/coverage.kujo" "$out/features.json"
+          "$cli" run --vm "$suite/phase6/readiness.kujo" test
+          "$cli" run --vm "$suite/phase7/readiness.kujo" test
+          for tool in launch coverage; do
+            rustc --edition=2021 --test "$suite/phase7/$tool.rs" -o "target/$tool-tests"
+            "target/$tool-tests"
+          done

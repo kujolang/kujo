@@ -3,6 +3,31 @@
 // JIT Compilation module for Kujo bytecode using Cranelift.
 // Provides just-in-time compilation of hot bytecode functions to native machine code.
 
+mod admission;
+mod affine;
+mod constant_division;
+mod integer_analysis;
+mod leaf_loop;
+mod local_collections;
+pub(crate) mod precompiled;
+
+mod scalar_recursion;
+
+/// Cranelift post-register-allocation listing. Never read executable memory.
+fn print_machine_code(ctx: &cranelift::codegen::Context, name: &str) {
+    if let Some(code) = ctx.compiled_code() {
+        if std::env::var_os("DEBUG_JIT").is_some() {
+            eprintln!("JIT: emitted {} machine-code bytes for {name}", code.code_buffer().len());
+        }
+        if let Some(listing) = &code.vcode {
+            eprintln!(
+                "JIT machine code for {name} ({} bytes):\n{listing}",
+                code.code_buffer().len()
+            );
+        }
+    }
+}
+
 use crate::benchmarks::profiler::runtime::{self as measurement, Metric};
 use crate::bytecode::{BytecodeBindingKind, BytecodeChunk, Constant, OpCode};
 use crate::interpreter::{
@@ -28,7 +53,6 @@ use std::hash::{Hash, Hasher};
 
 /// JIT compilation threshold - number of executions before compiling
 const JIT_THRESHOLD: usize = 100;
-const DENSE_INT_DICT_MIN_CAPACITY: usize = 131072;
 
 /// Guard failure threshold - recompile if guard failures exceed this percentage
 #[allow(dead_code)] // Used in Phase 4D guard validation logic
@@ -39,15 +63,11 @@ const GUARD_FAILURE_THRESHOLD: f64 = 0.10; // 10%
 const MIN_TYPE_SAMPLES: usize = 50;
 
 fn dense_int_dict_int_with_len(len: usize) -> Vec<Option<i64>> {
-    let mut values = Vec::with_capacity(len.max(DENSE_INT_DICT_MIN_CAPACITY));
-    values.resize(len, None);
-    values
+    vec![None; len]
 }
 
 fn dense_int_dict_int_full_with_len(len: usize) -> Vec<i64> {
-    let mut values = Vec::with_capacity(len.max(DENSE_INT_DICT_MIN_CAPACITY));
-    values.resize(len, 0);
-    values
+    vec![0; len]
 }
 
 #[inline]
@@ -133,6 +153,10 @@ pub struct VMContext {
     pub call_name_ptr: *const u8,
     pub call_name_len: usize,
     pub native_call_depth: usize,
+    /// Zero selects generic frames. A negative value reports exhausted logical depth.
+    pub(crate) scalar_budget: i64,
+    /// Private recursive entry input, independent of return-slot initialization.
+    pub(crate) scalar_second: i64,
     pub(crate) native_stack_bases: NativeStackBases,
     pub(crate) field_receiver_pending: bool,
     pub(crate) owned_roots: crate::native_owned::NativeCallRoots,
@@ -309,6 +333,8 @@ impl VMContext {
             call_name_ptr: std::ptr::null(),
             call_name_len: 0,
             native_call_depth: 0,
+            scalar_budget: 0,
+            scalar_second: 0,
             native_stack_bases: Default::default(),
             field_receiver_pending: false,
             owned_roots: Default::default(),
@@ -351,6 +377,8 @@ impl VMContext {
             call_name_ptr: std::ptr::null(),
             call_name_len: 0,
             native_call_depth: 0,
+            scalar_budget: 0,
+            scalar_second: 0,
             native_stack_bases: Default::default(),
             field_receiver_pending: false,
             owned_roots: Default::default(),
@@ -407,6 +435,8 @@ impl VMContext {
             call_name_ptr: std::ptr::null(),
             call_name_len: 0,
             native_call_depth: 0,
+            scalar_budget: 0,
+            scalar_second: 0,
             native_stack_bases: Default::default(),
             field_receiver_pending: false,
             owned_roots: Default::default(),
@@ -2697,12 +2727,7 @@ pub unsafe extern "C" fn jit_append_local(
     let value = jit_append_target(ctx, location, target, kind);
     let left = match value {
         Ok(Value::Str(value)) => {
-            let value = Arc::make_mut(value);
-            let needed = text.len();
-            if value.capacity() - value.len() < needed {
-                value.reserve(needed.saturating_mul(1000).max(value.capacity()));
-            }
-            value.push_str(text);
+            VM::append_text(value, text);
             return 0;
         }
         Ok(value @ Value::Struct { .. }) => {
@@ -3121,14 +3146,7 @@ pub unsafe extern "C" fn jit_append_const_string_in_place(
 
     match target {
         Value::Str(left) => {
-            let left_str = Arc::make_mut(left);
-            let needed = append_str.len();
-            let available = left_str.capacity() - left_str.len();
-            if available < needed {
-                let reserve_amount = (needed * 1000).max(left_str.capacity());
-                left_str.reserve(reserve_amount);
-            }
-            left_str.push_str(append_str);
+            VM::append_text(left, append_str);
             1
         }
         _ => 0,
@@ -3181,14 +3199,7 @@ pub unsafe extern "C" fn jit_append_const_char_in_place(
 
     match target {
         Value::Str(left) => {
-            let left_str = Arc::make_mut(left);
-            let needed = chr.len_utf8();
-            let available = left_str.capacity() - left_str.len();
-            if available < needed {
-                let reserve_amount = (needed * 1000).max(left_str.capacity());
-                left_str.reserve(reserve_amount);
-            }
-            left_str.push(chr);
+            Arc::make_mut(left).push(chr);
             1
         }
         _ => 0,
@@ -3911,11 +3922,9 @@ pub unsafe extern "C" fn jit_int_dict_unique_ptr(ctx: *mut VMContext, slot_index
             }
         }
         Value::DenseIntDict(values) => {
-            if Arc::strong_count(values) == 1 {
-                (Arc::as_ptr(values) as i64) | 1
-            } else {
-                0
-            }
+            // Weak identity caches must be invalidated by Arc::make_mut.
+            // Require exclusive access before exposing a writable view.
+            Arc::get_mut(values).map_or(0, |table| (table as *mut _ as i64) | 1)
         }
         Value::DenseIntDictInt(values) => {
             if Arc::strong_count(values) == 1 {
@@ -5515,9 +5524,6 @@ pub struct JitCompiler {
     /// Cranelift JIT module
     module: JITModule,
 
-    /// Code generation context
-    ctx: codegen::Context,
-
     /// Execution counter for hot path detection
     execution_counts: HashMap<usize, usize>,
     loop_execution_counts: HashMap<(u64, usize, usize), LoopAdmission>,
@@ -5540,6 +5546,11 @@ pub struct JitCompiler {
     /// Stores CompiledFnInfo which includes both standard and direct-arg variants
     /// This enables direct JIT recursion for eligible functions
     compiled_fn_info: HashMap<String, CompiledFnInfo>,
+    // At most one guarded variant per immutable chunk, owned by this module.
+    integer_loops: HashMap<u64, CompiledFn>,
+    guarded_loops: HashMap<u64, leaf_loop::GuardedLoop>,
+    recursive_entries: HashMap<u64, CompiledFnWithArg>,
+    admission: admission::Admission,
     // Key-vector allocations embedded in native instructions must outlive code.
     dictionary_keys: HashMap<usize, Arc<Vec<Arc<str>>>>,
     struct_shapes: HashMap<NativeStructShape, Arc<NativeStructShape>>,
@@ -5558,6 +5569,8 @@ struct BytecodeTranslator {
     /// Whole-function stores whose peeked operand is immediately discarded.
     /// The operand can transfer its root to SSA without creating a second owner.
     discarded_local_store_pcs: HashSet<usize>,
+    integer_sites: Vec<bool>,
+    speculative_leaf: bool,
     scalar_return_func: Option<FuncRef>,
     scalar_kind_func: Option<FuncRef>,
     owned_truth_func: Option<FuncRef>,
@@ -5761,6 +5774,8 @@ impl BytecodeTranslator {
             value_stack: Vec::new(),
             scalar_kinds: HashMap::new(),
             discarded_local_store_pcs: HashSet::new(),
+            integer_sites: Vec::new(),
+            speculative_leaf: false,
             scalar_return_func: None,
             scalar_kind_func: None,
             owned_truth_func: None,
@@ -7134,6 +7149,7 @@ impl BytecodeTranslator {
         if self.guard_loop_callback(builder, pc, instruction)? {
             return Ok(true);
         }
+        let integer = self.integer_sites.get(pc).copied().unwrap_or(false);
         // Returns Ok(true) if this instruction terminates the block
 
         match instruction {
@@ -7148,9 +7164,15 @@ impl BytecodeTranslator {
                     OpCode::Div => 3,
                     _ => 4,
                 };
-                let owned_merge = self.begin_owned_operation(builder, operation, left, right);
-                let merge = self.begin_float_operation(builder, operation, left, right)?;
-                self.guard_scalar_types(builder, operation, left, right)?;
+                // Both paths share the checked integer instructions and error exits.
+                let merges = if integer {
+                    None
+                } else {
+                    let owned = self.begin_owned_operation(builder, operation, left, right);
+                    let float = self.begin_float_operation(builder, operation, left, right)?;
+                    self.guard_scalar_types(builder, operation, left, right)?;
+                    Some((owned, float))
+                };
                 let result = match instruction {
                     OpCode::Add | OpCode::Sub | OpCode::Mul => {
                         let (result, overflow, operation) = match instruction {
@@ -7171,30 +7193,47 @@ impl BytecodeTranslator {
                         result
                     }
                     _ => {
-                        let zero = builder.ins().icmp_imm(IntCC::Equal, right, 0);
-                        let min = builder.ins().icmp_imm(IntCC::Equal, left, i64::MIN);
-                        let minus_one = builder.ins().icmp_imm(IntCC::Equal, right, -1);
-                        let overflow = builder.ins().band(min, minus_one);
-                        let failed = builder.ins().bor(zero, overflow);
-                        let operation = if matches!(instruction, OpCode::Div) { 3 } else { 4 };
-                        // Guard before division: native traps cannot unwind VM handlers.
-                        self.guard_arithmetic(builder, failed, operation, left, right)?;
-                        if matches!(instruction, OpCode::Div) {
-                            builder.ins().sdiv(left, right)
-                        } else {
-                            match self.last_int_constant {
-                                Some((constant, divisor)) if constant == right => self
-                                    .translate_mersenne_remainder(builder, left, divisor)
-                                    .unwrap_or_else(|| builder.ins().srem(left, right)),
-                                _ => builder.ins().srem(left, right),
+                        let literal = self
+                            .last_int_constant
+                            .filter(|&(value, _)| value == right)
+                            .map(|(_, d)| d);
+                        // Exactly zero and MIN / -1 (also MIN % -1) can trap.
+                        // Keep both checks for a dynamic divisor.
+                        if matches!(literal, None | Some(0 | -1)) {
+                            let zero = builder.ins().icmp_imm(IntCC::Equal, right, 0);
+                            let min = builder.ins().icmp_imm(IntCC::Equal, left, i64::MIN);
+                            let minus_one = builder.ins().icmp_imm(IntCC::Equal, right, -1);
+                            let overflow = builder.ins().band(min, minus_one);
+                            let failed = builder.ins().bor(zero, overflow);
+                            let operation = if matches!(instruction, OpCode::Div) { 3 } else { 4 };
+                            // Guard before division: native traps cannot unwind VM handlers.
+                            self.guard_arithmetic(builder, failed, operation, left, right)?;
+                        }
+                        let remainder = matches!(instruction, OpCode::Mod);
+                        match literal {
+                            Some(d) if d != 0 => {
+                                let folded = if remainder {
+                                    self.translate_mersenne_remainder(builder, left, d)
+                                } else {
+                                    None
+                                };
+                                folded.unwrap_or_else(|| {
+                                    constant_division::lower(builder, left, d, remainder)
+                                })
                             }
+                            _ if remainder => builder.ins().srem(left, right),
+                            _ => builder.ins().sdiv(left, right),
                         }
                     }
                 };
-                self.finish_float_operation(builder, merge, result, 0);
-                self.finish_owned_operation(builder, owned_merge)?;
-                self.release_operand(builder, left);
-                self.release_operand(builder, right);
+                if let Some((owned, float)) = merges {
+                    self.finish_float_operation(builder, float, result, 0);
+                    self.finish_owned_operation(builder, owned)?;
+                    self.release_operand(builder, left);
+                    self.release_operand(builder, right);
+                } else {
+                    self.push_value(result);
+                }
             }
             OpCode::Negate => {
                 let value = self.pop_value()?;
@@ -7211,6 +7250,30 @@ impl BytecodeTranslator {
             }
 
             // Comparison operations
+            OpCode::Equal
+            | OpCode::NotEqual
+            | OpCode::LessThan
+            | OpCode::GreaterThan
+            | OpCode::LessEqual
+            | OpCode::GreaterEqual
+                if integer =>
+            {
+                let right = self.pop_value()?;
+                let left = self.pop_value()?;
+                let relation = match instruction {
+                    OpCode::Equal => IntCC::Equal,
+                    OpCode::NotEqual => IntCC::NotEqual,
+                    OpCode::LessThan => IntCC::SignedLessThan,
+                    OpCode::GreaterThan => IntCC::SignedGreaterThan,
+                    OpCode::LessEqual => IntCC::SignedLessThanOrEqual,
+                    _ => IntCC::SignedGreaterThanOrEqual,
+                };
+                let bit = builder.ins().icmp(relation, left, right);
+                let result = builder.ins().uextend(types::I64, bit);
+                let kind = builder.ins().iconst(types::I64, crate::native_scalar::BOOLEAN);
+                self.scalar_kinds.insert(result, kind);
+                self.push_value(result);
+            }
             OpCode::Equal => {
                 let b = self.pop_value()?;
                 let a = self.pop_value()?;
@@ -7357,7 +7420,9 @@ impl BytecodeTranslator {
             // Stack operations
             OpCode::Pop => {
                 let value = self.pop_value()?;
-                self.release_operand(builder, value);
+                if !integer {
+                    self.release_operand(builder, value);
+                }
             }
 
             OpCode::Swap => {
@@ -7873,6 +7938,13 @@ impl BytecodeTranslator {
             OpCode::TryStringAppendAssign(binding, end) | OpCode::TryAppendAssign(binding, end) => {
                 use crate::bytecode::MutationBinding;
                 let collection = matches!(instruction, OpCode::TryAppendAssign(_, _));
+                if !collection && integer {
+                    // Two proven integers cannot take the string append edge.
+                    let args = self.stack_edge_args(builder, pc + 1)?;
+                    let fallback = *self.blocks.get(&(pc + 1)).ok_or("Missing append fallback")?;
+                    builder.ins().jump(fallback, &args);
+                    return Ok(true);
+                }
                 let count = if collection { 3 } else { 2 };
                 let depth = self.value_stack.len();
                 if depth < count {
@@ -8826,14 +8898,19 @@ impl BytecodeTranslator {
                     .get(*slot)
                     .ok_or_else(|| "Invalid dead-local slot".to_string())?
                     .clone();
-                let ctx = self.ctx_param.ok_or("Dead local requires context")?;
-                let helper = self.dead_local_func.ok_or("Dead local requires helper")?;
-                let index = builder.ins().iconst(types::I64, *slot as i64);
-                let hash = builder.ins().iconst(types::I64, self.hash_binding_name(&name) as i64);
-                let clear =
-                    builder.ins().iconst(types::I64, i64::from(!self.tracks_function_depth));
-                let call = builder.ins().call(helper, &[ctx, index, hash, clear]);
-                self.exit_on_assignment_error(builder, builder.inst_results(call)[0]);
+                // An inlined worker reads immediate integer inputs and must
+                // leave named copies intact for a possible generic retry.
+                if !self.speculative_leaf {
+                    let ctx = self.ctx_param.ok_or("Dead local requires context")?;
+                    let helper = self.dead_local_func.ok_or("Dead local requires helper")?;
+                    let index = builder.ins().iconst(types::I64, *slot as i64);
+                    let hash =
+                        builder.ins().iconst(types::I64, self.hash_binding_name(&name) as i64);
+                    let clear =
+                        builder.ins().iconst(types::I64, i64::from(!self.tracks_function_depth));
+                    let call = builder.ins().call(helper, &[ctx, index, hash, clear]);
+                    self.exit_on_assignment_error(builder, builder.inst_results(call)[0]);
+                }
                 if let Some(&variable) = self.local_variables.get(&name) {
                     let null = builder.ins().iconst(types::I64, 0);
                     let kind = builder.ins().iconst(types::I64, crate::native_scalar::NULL);
@@ -8865,6 +8942,13 @@ impl BytecodeTranslator {
                     if self.use_local_slots {
                         if let Some(&variable) = self.local_variables.get(name) {
                             let value = builder.use_var(variable);
+                            if integer {
+                                // Give this use its own SSA identity. A kind associated
+                                // with another use need not dominate this block.
+                                let payload = builder.ins().iadd_imm(value, 0);
+                                self.push_value(payload);
+                                return Ok(false);
+                            }
                             let kind = builder.use_var(Variable::new(variable.index() + 1));
                             self.scalar_kinds.insert(value, kind);
                             let value = self.duplicate_operand(builder, value);
@@ -8994,7 +9078,14 @@ impl BytecodeTranslator {
                     if self.use_local_slots {
                         if let Some(&variable) = self.local_variables.get(name) {
                             self.dirty_local_names.insert(name.clone());
-                            if self.tracks_function_depth
+                            if integer {
+                                // Neither old nor new value owns a root. Keep the
+                                // original operand in place for assignment expressions.
+                                let kind =
+                                    builder.ins().iconst(types::I64, crate::native_scalar::INTEGER);
+                                builder.def_var(variable, value);
+                                builder.def_var(Variable::new(variable.index() + 1), kind);
+                            } else if self.tracks_function_depth
                                 && self.discarded_local_store_pcs.contains(&pc)
                             {
                                 // Load/Dup already gave this operand its own root.
@@ -10115,6 +10206,7 @@ impl BytecodeTranslator {
         builder.seal_block(failure);
         builder.seal_block(success);
         builder.switch_to_block(failure);
+        builder.set_cold_block(failure);
         self.persist_local_slots(builder, true);
         let operation = builder.ins().iconst(types::I64, operation);
         let call =
@@ -10142,6 +10234,15 @@ impl BytecodeTranslator {
         builder.seal_block(failure);
         builder.seal_block(success);
         builder.switch_to_block(failure);
+        if self.speculative_leaf {
+            // No effects have occurred and named argument storage is intact.
+            // Re-enter generic code to preserve the original callee stack.
+            builder.set_cold_block(failure);
+            let retry = builder.ins().iconst(types::I64, -1);
+            self.emit_return(builder, retry);
+            builder.switch_to_block(success);
+            return Ok(());
+        }
         self.persist_local_slots(builder, true);
         let operation = builder.ins().iconst(types::I64, operation);
         let call = builder.ins().call(error_func, &[ctx, operation, left, right]);
@@ -10334,6 +10435,7 @@ impl JitCompiler {
     // - Postconditions: All generated code/data pointers, including loop and
     //   direct-argument entries, are invalid.
     pub(crate) unsafe fn free_vm_owned_memory(self) {
+        self.report_admission();
         // SAFETY:
         // - Preconditions: The private VM owner has retired all native entries.
         // - Postconditions: The module is consumed and its entries cannot be used.
@@ -10597,105 +10699,103 @@ impl JitCompiler {
 
         let mut builder = JITBuilder::with_isa(isa, cranelift_module::default_libcall_names());
 
-        // Register runtime helper symbols so JIT can find them
-        builder.symbol("jit_load_variable", jit_load_variable as *const u8);
-        builder.symbol("jit_load_operand", jit_load_operand as *const u8);
-        builder.symbol("jit_try_sequence_len", jit_try_sequence_len as *const u8);
-        builder.symbol("jit_indexed_read", jit_indexed_read as *const u8);
-        builder.symbol("jit_indexed_read_cached", jit_indexed_read_cached as *const u8);
-        builder.symbol("jit_for_next", jit_for_next as *const u8);
-        builder.symbol("jit_indexed_write", jit_indexed_write as *const u8);
-        builder.symbol("jit_update_binding_path", jit_update_binding_path as *const u8);
-        builder.symbol("jit_append_binding_path", jit_append_binding_path as *const u8);
-        builder.symbol("jit_guard_append_path", jit_guard_append_path as *const u8);
-        builder.symbol("jit_try_pop_rebind", jit_try_pop_rebind as *const u8);
-        builder.symbol("jit_loop_resume_guard", jit_loop_resume_guard as *const u8);
-        builder.symbol("jit_loop_resume_prepare", jit_loop_resume_prepare as *const u8);
-        builder.symbol("jit_loop_dense_view", jit_loop_dense_view as *const u8);
-        builder.symbol("jit_loop_indexed_read", jit_loop_indexed_read as *const u8);
-        builder.symbol("jit_duplicate_operand", jit_duplicate_operand as *const u8);
-        builder.symbol("jit_release_operand", jit_release_operand as *const u8);
-        builder.symbol("jit_release_dead_local", jit_release_dead_local as *const u8);
-        builder.symbol("jit_append_local", jit_append_local as *const u8);
-        builder.symbol("jit_append_result", jit_append_result as *const u8);
-        builder.symbol("jit_try_string_append", jit_try_string_append as *const u8);
-        builder.symbol("jit_try_append", jit_try_append as *const u8);
-        builder.symbol("jit_release_rebind", jit_release_rebind as *const u8);
-        builder.symbol("jit_store_variable", jit_store_variable as *const u8);
-        builder.symbol("jit_assign_variable", jit_assign_variable as *const u8);
-        builder.symbol("jit_runtime_failed", jit_runtime_failed as *const u8);
-        builder.symbol("jit_arithmetic_error", jit_arithmetic_error as *const u8);
-        builder.symbol("jit_scalar_type_error", jit_scalar_type_error as *const u8);
-        builder.symbol("jit_local_initialization", jit_local_initialization as *const u8);
-        builder.symbol("jit_load_local_slot", jit_load_local_slot as *const u8);
-        builder.symbol("jit_store_local_slot", jit_store_local_slot as *const u8);
-        builder.symbol("jit_store_variable_from_stack", jit_store_variable_from_stack as *const u8);
-        builder.symbol("jit_stack_push", jit_stack_push as *const u8);
-        builder.symbol("jit_stack_pop", jit_stack_pop as *const u8);
-        builder.symbol("jit_obj_push_string", jit_obj_push_string as *const u8);
-        builder.symbol("jit_obj_to_vm_stack", jit_obj_to_vm_stack as *const u8);
-        builder.symbol("jit_load_variable_float", jit_load_variable_float as *const u8);
-        builder.symbol("jit_store_variable_float", jit_store_variable_float as *const u8);
-        builder.symbol("jit_check_type_int", jit_check_type_int as *const u8);
-        builder.symbol("jit_check_type_float", jit_check_type_float as *const u8);
-        builder.symbol("jit_call_function", jit_call_function as *const u8);
-        builder.symbol("jit_push_int", jit_push_int as *const u8);
-        builder.symbol("jit_float_remainder", jit_float_remainder as *const u8);
-        builder.symbol("jit_set_return_int", jit_set_return_int as *const u8);
-        builder.symbol("jit_set_return_scalar", jit_set_return_scalar as *const u8);
-        builder.symbol("jit_return_scalar_kind", jit_return_scalar_kind as *const u8);
-        builder.symbol("jit_owned_truth", jit_owned_truth as *const u8);
-        builder.symbol("jit_load_literal", jit_load_literal as *const u8);
-        builder.symbol("jit_take_parameter", jit_take_parameter as *const u8);
-        builder.symbol("jit_owned_equal", jit_owned_equal as *const u8);
-        builder.symbol("jit_owned_operator", jit_owned_operator as *const u8);
-        builder.symbol("jit_stack_push_scalar", jit_stack_push_scalar as *const u8);
-        builder.symbol("jit_stack_take_scalar", jit_stack_take_scalar as *const u8);
-        builder.symbol("jit_get_return_int", jit_get_return_int as *const u8);
-        builder.symbol("jit_get_arg", jit_get_arg as *const u8);
-        builder.symbol("jit_enter_function", jit_enter_function as *const u8);
-        builder.symbol("jit_leave_function", jit_leave_function as *const u8);
-        builder.symbol("jit_dict_get", jit_dict_get as *const u8);
-        builder.symbol("jit_dict_set", jit_dict_set as *const u8);
-        builder.symbol("jit_local_slot_dict_get", jit_local_slot_dict_get as *const u8);
-        builder.symbol("jit_local_slot_dict_set", jit_local_slot_dict_set as *const u8);
-        builder.symbol("jit_local_slot_int_dict_get", jit_local_slot_int_dict_get as *const u8);
-        builder.symbol("jit_local_slot_int_dict_set", jit_local_slot_int_dict_set as *const u8);
-        builder.symbol("jit_int_dict_unique_ptr", jit_int_dict_unique_ptr as *const u8);
-        builder.symbol("jit_int_dict_get_ptr", jit_int_dict_get_ptr as *const u8);
-        builder.symbol("jit_int_dict_set_ptr", jit_int_dict_set_ptr as *const u8);
-        builder
-            .symbol("jit_dense_int_dict_int_get_ptr", jit_dense_int_dict_int_get_ptr as *const u8);
-        builder
-            .symbol("jit_dense_int_dict_int_set_ptr", jit_dense_int_dict_int_set_ptr as *const u8);
-        builder.symbol(
-            "jit_dense_int_dict_int_full_get_ptr",
-            jit_dense_int_dict_int_full_get_ptr as *const u8,
-        );
-        builder.symbol(
-            "jit_dense_int_dict_int_full_set_ptr",
-            jit_dense_int_dict_int_full_set_ptr as *const u8,
-        );
-        builder.symbol("jit_prepare_field_call", jit_prepare_field_call as *const u8);
-        builder.symbol("jit_field_read", jit_field_read as *const u8);
-        builder.symbol("jit_field_write", jit_field_write as *const u8);
-        builder.symbol("jit_index_set_result", jit_index_set_result as *const u8);
-        builder.symbol("jit_make_struct", jit_make_struct as *const u8);
-        builder.symbol("jit_make_array", jit_make_array as *const u8);
-        builder.symbol("jit_make_dict", jit_make_dict as *const u8);
-        builder.symbol("jit_make_dict_with_keys", jit_make_dict_with_keys as *const u8);
-        builder.symbol(
-            "jit_append_const_string_in_place",
-            jit_append_const_string_in_place as *const u8,
-        );
-        builder
-            .symbol("jit_append_const_char_in_place", jit_append_const_char_in_place as *const u8);
+        // Resolve runtime symbols only when referenced by finalized code.
+        // Closed workers need few or none of the generic VM callbacks.
+        builder.symbol_lookup_fn(Box::new(|name| {
+            Some(match name {
+                "jit_load_variable" => jit_load_variable as *const u8,
+                "jit_load_operand" => jit_load_operand as *const u8,
+                "jit_try_sequence_len" => jit_try_sequence_len as *const u8,
+                "jit_indexed_read" => jit_indexed_read as *const u8,
+                "jit_indexed_read_cached" => jit_indexed_read_cached as *const u8,
+                "jit_for_next" => jit_for_next as *const u8,
+                "jit_indexed_write" => jit_indexed_write as *const u8,
+                "jit_update_binding_path" => jit_update_binding_path as *const u8,
+                "jit_append_binding_path" => jit_append_binding_path as *const u8,
+                "jit_guard_append_path" => jit_guard_append_path as *const u8,
+                "jit_try_pop_rebind" => jit_try_pop_rebind as *const u8,
+                "jit_loop_resume_guard" => jit_loop_resume_guard as *const u8,
+                "jit_loop_resume_prepare" => jit_loop_resume_prepare as *const u8,
+                "jit_loop_dense_view" => jit_loop_dense_view as *const u8,
+                "jit_loop_indexed_read" => jit_loop_indexed_read as *const u8,
+                "jit_duplicate_operand" => jit_duplicate_operand as *const u8,
+                "jit_release_operand" => jit_release_operand as *const u8,
+                "jit_release_dead_local" => jit_release_dead_local as *const u8,
+                "jit_append_local" => jit_append_local as *const u8,
+                "jit_append_result" => jit_append_result as *const u8,
+                "jit_try_string_append" => jit_try_string_append as *const u8,
+                "jit_try_append" => jit_try_append as *const u8,
+                "jit_release_rebind" => jit_release_rebind as *const u8,
+                "jit_store_variable" => jit_store_variable as *const u8,
+                "jit_assign_variable" => jit_assign_variable as *const u8,
+                "jit_runtime_failed" => jit_runtime_failed as *const u8,
+                "jit_arithmetic_error" => jit_arithmetic_error as *const u8,
+                "jit_scalar_type_error" => jit_scalar_type_error as *const u8,
+                "jit_local_initialization" => jit_local_initialization as *const u8,
+                "jit_load_local_slot" => jit_load_local_slot as *const u8,
+                "jit_store_local_slot" => jit_store_local_slot as *const u8,
+                "jit_store_variable_from_stack" => jit_store_variable_from_stack as *const u8,
+                "jit_stack_push" => jit_stack_push as *const u8,
+                "jit_stack_pop" => jit_stack_pop as *const u8,
+                "jit_obj_push_string" => jit_obj_push_string as *const u8,
+                "jit_obj_to_vm_stack" => jit_obj_to_vm_stack as *const u8,
+                "jit_load_variable_float" => jit_load_variable_float as *const u8,
+                "jit_store_variable_float" => jit_store_variable_float as *const u8,
+                "jit_check_type_int" => jit_check_type_int as *const u8,
+                "jit_check_type_float" => jit_check_type_float as *const u8,
+                "jit_call_function" => jit_call_function as *const u8,
+                "jit_push_int" => jit_push_int as *const u8,
+                "jit_float_remainder" => jit_float_remainder as *const u8,
+                "jit_set_return_int" => jit_set_return_int as *const u8,
+                "kujo_decimal_width" => local_collections::decimal_width as *const u8,
+                "jit_set_return_scalar" => jit_set_return_scalar as *const u8,
+                "jit_return_scalar_kind" => jit_return_scalar_kind as *const u8,
+                "jit_owned_truth" => jit_owned_truth as *const u8,
+                "jit_load_literal" => jit_load_literal as *const u8,
+                "jit_take_parameter" => jit_take_parameter as *const u8,
+                "jit_owned_equal" => jit_owned_equal as *const u8,
+                "jit_owned_operator" => jit_owned_operator as *const u8,
+                "jit_stack_push_scalar" => jit_stack_push_scalar as *const u8,
+                "jit_stack_take_scalar" => jit_stack_take_scalar as *const u8,
+                "jit_get_return_int" => jit_get_return_int as *const u8,
+                "jit_get_arg" => jit_get_arg as *const u8,
+                "jit_enter_function" => jit_enter_function as *const u8,
+                "jit_leave_function" => jit_leave_function as *const u8,
+                "jit_dict_get" => jit_dict_get as *const u8,
+                "jit_dict_set" => jit_dict_set as *const u8,
+                "jit_local_slot_dict_get" => jit_local_slot_dict_get as *const u8,
+                "jit_local_slot_dict_set" => jit_local_slot_dict_set as *const u8,
+                "jit_local_slot_int_dict_get" => jit_local_slot_int_dict_get as *const u8,
+                "jit_local_slot_int_dict_set" => jit_local_slot_int_dict_set as *const u8,
+                "jit_int_dict_unique_ptr" => jit_int_dict_unique_ptr as *const u8,
+                "jit_int_dict_get_ptr" => jit_int_dict_get_ptr as *const u8,
+                "jit_int_dict_set_ptr" => jit_int_dict_set_ptr as *const u8,
+                "jit_dense_int_dict_int_get_ptr" => jit_dense_int_dict_int_get_ptr as *const u8,
+                "jit_dense_int_dict_int_set_ptr" => jit_dense_int_dict_int_set_ptr as *const u8,
+                "jit_dense_int_dict_int_full_get_ptr" => {
+                    jit_dense_int_dict_int_full_get_ptr as *const u8
+                }
+                "jit_dense_int_dict_int_full_set_ptr" => {
+                    jit_dense_int_dict_int_full_set_ptr as *const u8
+                }
+                "jit_prepare_field_call" => jit_prepare_field_call as *const u8,
+                "jit_field_read" => jit_field_read as *const u8,
+                "jit_field_write" => jit_field_write as *const u8,
+                "jit_index_set_result" => jit_index_set_result as *const u8,
+                "jit_make_struct" => jit_make_struct as *const u8,
+                "jit_make_array" => jit_make_array as *const u8,
+                "jit_make_dict" => jit_make_dict as *const u8,
+                "jit_make_dict_with_keys" => jit_make_dict_with_keys as *const u8,
+                "jit_append_const_string_in_place" => jit_append_const_string_in_place as *const u8,
+                "jit_append_const_char_in_place" => jit_append_const_char_in_place as *const u8,
+                _ => return None,
+            })
+        }));
 
         let module = JITModule::new(builder);
 
         Ok(JitCompiler {
             module,
-            ctx: codegen::Context::new(),
             execution_counts: HashMap::new(),
             loop_execution_counts: HashMap::new(),
             blocked_loop_sites: HashSet::new(),
@@ -10706,6 +10806,10 @@ impl JitCompiler {
             loop_jit_blacklist: HashSet::new(),
             type_profiles: HashMap::new(),
             compiled_fn_info: HashMap::new(),
+            integer_loops: HashMap::new(),
+            guarded_loops: HashMap::new(),
+            recursive_entries: HashMap::new(),
+            admission: admission::Admission::default(),
             dictionary_keys: HashMap::new(),
             struct_shapes: HashMap::new(),
             field_names: HashMap::new(),
@@ -10732,6 +10836,11 @@ impl JitCompiler {
         end: usize,
     ) -> bool {
         if !self.enabled {
+            return false;
+        }
+        if !self.admission.site_available(self.loop_execution_counts.len())
+            && !self.loop_execution_counts.contains_key(&(code, start, end))
+        {
             return false;
         }
         let state = self.loop_execution_counts.entry((code, start, end)).or_default();
@@ -10790,7 +10899,7 @@ impl JitCompiler {
                 {
                     return false;
                 }
-                if !self.is_supported_opcode(instruction, &chunk.constants) {
+                if !Self::is_supported_opcode(instruction, &chunk.constants) {
                     if std::env::var("DEBUG_JIT").is_ok() {
                         eprintln!("JIT: Unsupported opcode at {}: {:?}", pc, instruction);
                     }
@@ -10807,6 +10916,12 @@ impl JitCompiler {
         start: usize,
         end: usize,
     ) -> bool {
+        Self::supports_loop(chunk, start, end)
+    }
+
+    // This is the broadest opcode set available for loop lowering. Rejection
+    // is final for this code identity, even before the first compiler exists.
+    pub(crate) fn supports_loop(chunk: &BytecodeChunk, start: usize, end: usize) -> bool {
         for pc in start..=end {
             if let Some(instruction) = chunk.instructions.get(pc) {
                 // Named captured roots require frame cells, not the locked global environment.
@@ -10818,7 +10933,7 @@ impl JitCompiler {
                 if matches!(instruction, OpCode::IndexGetInPlace(_) | OpCode::IndexSetInPlace(_)) {
                     continue;
                 }
-                if !self.is_supported_opcode(instruction, &chunk.constants) {
+                if !Self::is_supported_opcode(instruction, &chunk.constants) {
                     if std::env::var("DEBUG_JIT").is_ok() {
                         eprintln!("JIT: Unsupported opcode at {}: {:?}", pc, instruction);
                     }
@@ -10831,7 +10946,7 @@ impl JitCompiler {
     }
 
     /// Check if a specific opcode is supported by JIT compiler
-    fn is_supported_opcode(&self, opcode: &OpCode, constants: &[Constant]) -> bool {
+    fn is_supported_opcode(opcode: &OpCode, constants: &[Constant]) -> bool {
         match opcode {
             // Only constants with a typed lowering and retained lifetime may enter native code.
             OpCode::LoadConst(idx) => {
@@ -10947,6 +11062,9 @@ impl JitCompiler {
             measurement::add(Metric::JitCacheHits, 1);
             return Ok(*compiled);
         }
+        if !self.admission.reserve(loop_end.saturating_sub(offset).saturating_add(1)) {
+            return Err("Automatic loop compilation budget exhausted".into());
+        }
         measurement::add(Metric::JitCacheMisses, 1);
         let compiled =
             self.compile_with_options(chunk, offset, Some(int_dict_slots), Some(loop_end))?;
@@ -10969,7 +11087,7 @@ impl JitCompiler {
         measurement::add(Metric::JitCompileEntries, 1);
         let _measurement = measurement::Span::new(Metric::JitCompileWallNs);
         // Clear previous context
-        self.ctx.clear();
+        let mut codegen_context = self.module.make_context();
 
         // Create function signature: fn(*mut Value) -> i64
         let mut sig = self.module.make_signature();
@@ -10984,7 +11102,7 @@ impl JitCompiler {
         }
         .map_err(|e| format!("Failed to declare function: {}", e))?;
 
-        self.ctx.func.signature = sig;
+        codegen_context.func.signature = sig;
 
         // Declare external runtime helper functions
         // jit_load_variable: fn(*mut VMContext, *const u8, usize) -> i64
@@ -11289,7 +11407,7 @@ impl JitCompiler {
         // Build the function with a fresh builder context
         {
             let mut builder_ctx = FunctionBuilderContext::new();
-            let mut builder = FunctionBuilder::new(&mut self.ctx.func, &mut builder_ctx);
+            let mut builder = FunctionBuilder::new(&mut codegen_context.func, &mut builder_ctx);
 
             // Import the external functions into this function's scope
             let load_var_func_ref =
@@ -11682,14 +11800,14 @@ impl JitCompiler {
         }
 
         // Compile the function
-        self.module.define_function(func_id, &mut self.ctx).map_err(|e| {
+        self.module.define_function(func_id, &mut codegen_context).map_err(|e| {
             if std::env::var("DEBUG_JIT").is_ok() {
                 eprintln!("JIT define_function error: {:#?}", e);
             }
             format!("Failed to define function: {}", e)
         })?;
 
-        self.module.clear_context(&mut self.ctx);
+        drop(codegen_context);
         self.module.finalize_definitions().map_err(|e| format!("Failed to finalize: {}", e))?;
 
         // Get the compiled function pointer
@@ -11712,7 +11830,7 @@ impl JitCompiler {
         chunk: &BytecodeChunk,
         name: &str,
     ) -> Result<CompiledFn, String> {
-        self.compile_function_metadata(chunk, name, true).map(|result| result.0)
+        self.compile_function_metadata(chunk, name, true, None, false).map(|result| result.0)
     }
 
     fn compile_function_metadata(
@@ -11720,6 +11838,8 @@ impl JitCompiler {
         chunk: &BytecodeChunk,
         name: &str,
         persist_return_locals: bool,
+        integer_variant: Option<Vec<bool>>,
+        speculative_leaf: bool,
     ) -> Result<(CompiledFn, bool), String> {
         self.retain_dictionary_keys(chunk);
         let literal_values = self.retain_literal_values(chunk);
@@ -11734,7 +11854,7 @@ impl JitCompiler {
         }
 
         // 2. Clear previous context
-        self.ctx.clear();
+        let mut codegen_context = self.module.make_context();
 
         // 3. Create Cranelift function signature
         //    Takes VMContext pointer, returns status code (i64)
@@ -11742,20 +11862,24 @@ impl JitCompiler {
         sig.params.push(AbiParam::new(types::I64)); // VMContext pointer
         sig.returns.push(AbiParam::new(types::I64)); // Status code
 
-        // 4. Declare function in module
+        let suffix = if integer_variant.is_some() { "_ints" } else { "" };
         let func_id = self
             .module
-            .declare_function(&format!("kujo_fn_{}", chunk.code_identity()), Linkage::Export, &sig)
+            .declare_function(
+                &format!("kujo_fn_{}{suffix}", chunk.code_identity()),
+                Linkage::Export,
+                &sig,
+            )
             .map_err(|e| format!("Failed to declare function: {}", e))?;
 
         // 5. Set function signature
-        self.ctx.func.signature = sig;
+        codegen_context.func.signature = sig;
 
         let supports_positional_arguments;
         // 6. Build function body
         {
             let mut builder_ctx = FunctionBuilderContext::new();
-            let mut builder = FunctionBuilder::new(&mut self.ctx.func, &mut builder_ctx);
+            let mut builder = FunctionBuilder::new(&mut codegen_context.func, &mut builder_ctx);
 
             let entry_block = builder.create_block();
             builder.append_block_params_for_function_params(entry_block);
@@ -12140,6 +12264,7 @@ impl JitCompiler {
             let mut translator = BytecodeTranslator::new();
             translator.cancellation_checks = self.cancellation_checks;
             translator.persist_successful_return_locals = persist_return_locals;
+            translator.speculative_leaf = speculative_leaf;
             translator.literal_values = literal_values;
             translator.field_call_sites = chunk
                 .instructions
@@ -12217,12 +12342,22 @@ impl JitCompiler {
             translator.initialize_indexed_read_caches(&mut builder, &chunk.instructions);
 
             let has_loop = chunk.call_metadata().has_loop;
+            if has_loop {
+                translator.integer_sites = integer_variant
+                    .or_else(|| integer_analysis::analyze(chunk))
+                    .unwrap_or_default();
+                if std::env::var_os("DEBUG_JIT").is_some() {
+                    let count = translator.integer_sites.iter().filter(|&&site| site).count();
+                    eprintln!("JIT: '{name}' proven integer sites: {count}");
+                }
+            }
             // Initialize parameter slots with values from the func_locals HashMap
             // This copies parameter values from the HashMap into fast stack slots
             // at function entry, enabling fast access during function execution
             // OPTIMIZATION: Pass get_arg_ref for fast arg loading via VMContext.argN
             // NOTE: Disable fast args for loops to avoid incorrect parameter values.
-            let get_arg_ref_opt = if has_loop { None } else { Some(get_arg_ref) };
+            let get_arg_ref_opt =
+                if has_loop && !speculative_leaf { None } else { Some(get_arg_ref) };
             translator.initialize_parameter_slots(
                 &mut builder,
                 &chunk.params,
@@ -12377,17 +12512,19 @@ impl JitCompiler {
 
         // 7. Compile the function
         // Debug: Print IR before compilation if DEBUG_JIT is set
-        if std::env::var("DEBUG_JIT_IR").is_ok() {
-            eprintln!("JIT IR for '{}':\n{}", name, self.ctx.func.display());
+        if let Ok(level) = std::env::var("DEBUG_JIT_IR") {
+            codegen_context.set_disasm(level == "asm");
+            eprintln!("JIT IR for '{}':\n{}", name, codegen_context.func.display());
         }
 
-        self.module.define_function(func_id, &mut self.ctx).map_err(|e| {
+        self.module.define_function(func_id, &mut codegen_context).map_err(|e| {
             // Get more details about the error
             let err_msg = format!("{:?}", e);
             format!("Failed to define function: {}", err_msg)
         })?;
 
-        self.module.clear_context(&mut self.ctx);
+        print_machine_code(&codegen_context, name);
+        drop(codegen_context);
         self.module.finalize_definitions().map_err(|e| format!("Failed to finalize: {}", e))?;
 
         // 8. Get function pointer
@@ -12433,7 +12570,7 @@ impl JitCompiler {
         }
 
         // 2. Clear previous context
-        self.ctx.clear();
+        let mut codegen_context = self.module.make_context();
 
         // 3. Create Cranelift function signature with direct argument
         //    Takes VMContext pointer + arg0, returns computed result (i64)
@@ -12449,13 +12586,12 @@ impl JitCompiler {
             .declare_function(&direct_name, Linkage::Export, &sig)
             .map_err(|e| format!("Failed to declare direct-arg function: {}", e))?;
 
-        // 5. Set function signature
-        self.ctx.func.signature = sig;
-
-        // 6. Build function body
+        // Only closed integer routines receive a second, frame-free inner ABI.
+        let worker = scalar_recursion::Worker::compile(&mut self.module, chunk, name)?;
+        codegen_context.func.signature = sig;
         {
             let mut builder_ctx = FunctionBuilderContext::new();
-            let mut builder = FunctionBuilder::new(&mut self.ctx.func, &mut builder_ctx);
+            let mut builder = FunctionBuilder::new(&mut codegen_context.func, &mut builder_ctx);
 
             let entry_block = builder.create_block();
             builder.append_block_params_for_function_params(entry_block);
@@ -12495,6 +12631,18 @@ impl JitCompiler {
                 .set_local_names(chunk.local_names.clone(), chunk.local_binding_kinds.clone());
             translator.set_context_param(vm_context_param);
             let entry_block = translator.begin_function(&mut builder, entry_block)?;
+            let entry_block = if let Some(worker) = worker {
+                worker.dispatch(
+                    &mut self.module,
+                    &mut builder,
+                    &translator,
+                    entry_block,
+                    vm_context_param,
+                    direct_arg_param,
+                )
+            } else {
+                entry_block
+            };
             translator.set_direct_arg_mode(direct_arg_param, 1);
             let mut error_sig = self.module.make_signature();
             error_sig.params.push(AbiParam::new(types::I64));
@@ -12641,15 +12789,17 @@ impl JitCompiler {
         }
 
         // 7. Compile the function
-        if std::env::var("DEBUG_JIT_IR").is_ok() {
-            eprintln!("JIT IR for '{}' (direct-arg):\n{}", name, self.ctx.func.display());
+        if let Ok(level) = std::env::var("DEBUG_JIT_IR") {
+            codegen_context.set_disasm(level == "asm");
+            eprintln!("JIT IR for '{}' (direct-arg):\n{}", name, codegen_context.func.display());
         }
 
         self.module
-            .define_function(func_id, &mut self.ctx)
+            .define_function(func_id, &mut codegen_context)
             .map_err(|e| format!("Failed to define direct-arg function: {:?}", e))?;
 
-        self.module.clear_context(&mut self.ctx);
+        print_machine_code(&codegen_context, name);
+        drop(codegen_context);
         self.module
             .finalize_definitions()
             .map_err(|e| format!("Failed to finalize direct-arg: {}", e))?;
@@ -12680,7 +12830,36 @@ impl JitCompiler {
         chunk: &BytecodeChunk,
         name: &str,
     ) -> Result<CompiledFnInfo, String> {
+        if !self.admission.reserve(chunk.instructions.len()) {
+            return Err("Automatic function compilation budget exhausted".into());
+        }
         self.compile_function_info(chunk, name, false)
+    }
+
+    /// Never cache the selected variant at a polymorphic call site. The
+    /// generic pointer remains the default for callbacks and subsequent calls.
+    pub(crate) fn select_loop(
+        &self,
+        chunk: &BytecodeChunk,
+        args: &[Value],
+        generic: CompiledFn,
+        globals: &std::sync::Mutex<crate::interpreter::Environment>,
+        remaining: usize,
+        ctx: &mut VMContext,
+    ) -> (CompiledFn, Option<CompiledFn>) {
+        if chunk.call_metadata().has_loop
+            && !args.is_empty()
+            && args.len() == chunk.params.len()
+            && args.iter().all(|v| matches!(v, Value::Int(_)))
+        {
+            if let Some(entry) = self.guarded_target(chunk, args, globals, remaining, ctx) {
+                return (entry, Some(generic));
+            }
+            if let Some(entry) = self.integer_loops.get(&chunk.code_identity()) {
+                return (*entry, None);
+            }
+        }
+        (generic, None)
     }
 
     fn compile_function_info(
@@ -12691,7 +12870,34 @@ impl JitCompiler {
     ) -> Result<CompiledFnInfo, String> {
         // First, compile the standard function
         let (standard_fn, supports_positional_arguments) =
-            self.compile_function_metadata(chunk, name, persist_return_locals)?;
+            self.compile_function_metadata(chunk, name, persist_return_locals, None, false)?;
+
+        if !persist_return_locals && self.integer_loops.len() < 64 {
+            if let Some(proof) = integer_analysis::for_integer_arguments(chunk) {
+                match self.compile_function_metadata(chunk, name, false, Some(proof), false) {
+                    Ok((entry, _)) => {
+                        self.integer_loops.insert(chunk.code_identity(), entry);
+                        if std::env::var_os("DEBUG_JIT").is_some() {
+                            eprintln!("JIT: guarded integer loop for {name}");
+                        }
+                    }
+                    Err(reason) => {
+                        if std::env::var_os("DEBUG_JIT").is_some() {
+                            eprintln!("JIT: integer specialization skipped for {name}: {reason}");
+                        }
+                    }
+                }
+            }
+        }
+
+        if !persist_return_locals && self.guarded_loops.len() < 64 {
+            if let Some((entry, builtins)) = local_collections::compile(&mut self.module, chunk) {
+                self.register_guarded_loop(chunk, entry, &builtins);
+                if std::env::var_os("DEBUG_JIT").is_some() {
+                    eprintln!("JIT: guarded local collections for {name}");
+                }
+            }
+        }
 
         // Check if eligible for direct-arg optimization
         // Criteria: exactly 1 parameter, function contains self-recursion
@@ -12783,13 +12989,13 @@ impl JitCompiler {
         let _measurement = measurement::Span::new(Metric::JitCompileWallNs);
         // Check if script is compilable (all opcodes supported)
         for instr in &chunk.instructions {
-            if !self.is_supported_opcode(instr, &chunk.constants) {
+            if !Self::is_supported_opcode(instr, &chunk.constants) {
                 return Err(format!("Script '{}' contains unsupported opcode: {:?}", name, instr));
             }
         }
 
         // Clear previous context
-        self.ctx.clear();
+        let mut codegen_context = self.module.make_context();
 
         // Create function signature (same as compile_function)
         let mut sig = self.module.make_signature();
@@ -12802,12 +13008,12 @@ impl JitCompiler {
             .declare_function(name, Linkage::Export, &sig)
             .map_err(|e| format!("Failed to declare script: {}", e))?;
 
-        self.ctx.func.signature = sig;
+        codegen_context.func.signature = sig;
 
         // Build function body
         {
             let mut builder_ctx = FunctionBuilderContext::new();
-            let mut builder = FunctionBuilder::new(&mut self.ctx.func, &mut builder_ctx);
+            let mut builder = FunctionBuilder::new(&mut codegen_context.func, &mut builder_ctx);
 
             let entry_block = builder.create_block();
             builder.append_block_params_for_function_params(entry_block);
@@ -13264,15 +13470,17 @@ impl JitCompiler {
         }
 
         // Compile the function
-        if std::env::var("DEBUG_JIT_IR").is_ok() {
-            eprintln!("JIT IR for script '{}':\n{}", name, self.ctx.func.display());
+        if let Ok(level) = std::env::var("DEBUG_JIT_IR") {
+            codegen_context.set_disasm(level == "asm");
+            eprintln!("JIT IR for script '{}':\n{}", name, codegen_context.func.display());
         }
 
         self.module
-            .define_function(func_id, &mut self.ctx)
+            .define_function(func_id, &mut codegen_context)
             .map_err(|e| format!("Failed to define script: {:?}", e))?;
 
-        self.module.clear_context(&mut self.ctx);
+        print_machine_code(&codegen_context, name);
+        drop(codegen_context);
         self.module.finalize_definitions().map_err(|e| format!("Failed to finalize: {}", e))?;
 
         // Get function pointer
@@ -13303,7 +13511,7 @@ impl JitCompiler {
     /// Returns true if all opcodes in the function are supported
     pub fn can_compile_function(&self, chunk: &BytecodeChunk) -> bool {
         for instr in &chunk.instructions {
-            if !self.is_supported_opcode(instr, &chunk.constants) {
+            if !Self::is_supported_opcode(instr, &chunk.constants) {
                 return false;
             }
 
@@ -13331,7 +13539,7 @@ impl JitCompiler {
         chunk_name: &str,
     ) -> Option<UnsupportedJitSurface> {
         for (pc, instr) in chunk.instructions.iter().enumerate() {
-            if !self.is_supported_opcode(instr, &chunk.constants) {
+            if !Self::is_supported_opcode(instr, &chunk.constants) {
                 return Some(UnsupportedJitSurface {
                     chunk_name: chunk_name.to_string(),
                     instruction_offset: pc,
@@ -17655,5 +17863,16 @@ mod tests {
 
         println!("\n🎉 All Phase 4A-4D infrastructure validated!");
         println!("Phase 4E: Ready for performance validation and advanced optimizations");
+    }
+}
+
+#[cfg(test)]
+mod capacity_tests {
+    use super::*;
+    #[test]
+    fn dense_dictionary_reservations_follow_payload_size() {
+        assert!(dense_int_dict_int_with_len(1).capacity() <= 8);
+        assert!(dense_int_dict_int_full_with_len(0).capacity() <= 8);
+        assert_eq!(dense_int_dict_int_with_len(4096), vec![None; 4096]);
     }
 }

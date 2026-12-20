@@ -325,3 +325,48 @@ The runtime retains the executable path and process arguments when it is
 loaded. Loading and copying the shared image are part of the cost of
 commands that enter the language CLI. The Find qualification records
 those costs in separate VM and interpreter workloads.
+
+## Experimental automatic tiering (unreleased)
+
+VM local fusion uses existing bytecode. Cranelift consumes bounded integer data-flow facts and guards a second entry for eligible loops. Closed integer recursion uses a private worker and the shared logical depth limit.
+See the [engineering record](audits/native-runtime-performance-2026-12-18.md).
+
+[Phase II](audits/native-runtime-phase-2.md) adds private integer call and
+collection variants. The VM can also evaluate proven array reductions using
+borrowed rows before selecting a JIT tier. Both paths retain generic retry.
+
+[Phase III](audits/native-runtime-phase-3.md) adds checked typed reductions,
+streaming scalar records and literal propagation across inlined arguments.
+The VM can predict a large counted loop from its bound at call entry.
+This hint changes compilation timing only.
+
+[Phase IV](audits/native-runtime-phase-4.md) allows the automatic tier to
+emit only a closed worker. It rechecks argument types, dependencies and
+logical depth on entry. Only a successful scalar result becomes visible.
+The VM retains the original arguments on a miss. Admission limits bound
+new compilation work without invalidating code still referenced by callers.
+
+[Phase VII](audits/native-runtime-phase-7.md) checks an automatic call
+against a per-VM table of at most 64 recognized or rejected bytecode
+identities. Eligible integer recurrences, private array updates and
+additive trees may run a precompiled Rust worker without constructing
+Cranelift. The VM consumes arguments only after success. Unsupported
+or changing inputs use the existing dispatch path. No guest code,
+executable memory or cached permission crosses VM lifetimes.
+
+[Phase VI](audits/native-runtime-phase-6.md) dispatches synchronous run
+commands on the 64 MiB CLI runner outside an async executor. This lets
+the VM use that stack directly. The interpreter keeps its separate thread.
+Compiler checks use the same parser and diagnostic path without creating
+a Tokio pool. Automatic selection uses a bytecode hint for small single-loop
+functions calling dynamic split or JSON decode. Explicit JIT ignores
+the hint. Shadowed names go through ordinary VM resolution.
+
+[Phase V](audits/native-runtime-phase-5.md) adds a private recursive
+worker for verified integer expressions with one or two parameters.
+The wrapper rechecks the original binding, supplies the remaining logical
+depth and transfers only a scalar result on success. A failed speculative
+attempt disables that entry and resumes the untouched VM call. Effectful
+bodies, captures, instrumentation and cancellable execution remain outside
+this path. The VM also specializes repeated grouped reductions independently
+of the JIT.

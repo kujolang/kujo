@@ -1,0 +1,129 @@
+# One process, one workload. Timed calls receive runtime arguments.
+func fib(n) {
+    if n < 2 { return n }
+    return fib(n-1) + fib(n-2)
+}
+func lucas(n) {
+    if n == 0 { return 2 }
+    if n == 1 { return 1 }
+    return lucas(n-2) + lucas(n-1)
+}
+func tree(n, seed) {
+    if n < 1 { return seed }
+    return tree(n-1, seed+1) + tree(n-1, seed+2)
+}
+func eight(n, seed) {
+    mut items := [seed,1,2,3,4,5,6,7]
+    mut sum := 0
+    mut i := 0
+    while i < n {
+        let slot := i % 8
+        items[slot] = (items[slot] + i) % 65521
+        sum += items[slot]
+        i += 1
+    }
+    return sum
+}
+func seven(n, seed) {
+    mut items := [seed,3,5,7,9,11,13]
+    mut sum := 0
+    mut i := 0
+    while i < n {
+        let slot := (i * 5) % 7
+        items[slot] = (items[slot] * 3 + i) % 65521
+        sum += items[slot] + items[6-slot]
+        i += 1
+    }
+    return sum
+}
+func scatter(keys, width) {
+    mut counts := []
+    mut i := 0
+    while i < width {
+        counts = push(counts, 3)
+        i += 1
+    }
+    mut sum := 0
+    i = 0
+    while i < len(keys) {
+        let key := keys[i]
+        counts[key] += 2
+        sum += counts[key] * (key + 1)
+        i += 1
+    }
+    return sum
+}
+func step(x, i) { return (x * 13 + i) % 65521 }
+func calls(n, seed) {
+    mut x := seed
+    mut i := 0
+    while i < n {
+        x = step(x, i)
+        i += 1
+    }
+    return x
+}
+func arithmetic(n, seed) {
+    mut x := seed
+    mut i := 0
+    while i < n {
+        x = (x * 31 + i) % 1000003
+        i += 1
+    }
+    return x
+}
+func invoice(rows) {
+    mut sum := 0
+    for row in rows {
+        let fields := split(row, ",")
+        sum += to_int(fields[1]) * to_int(fields[2])
+    }
+    return sum
+}
+let opts := args()
+let kind := opts[0]
+let n := to_int(opts[1])
+let seed := to_int(opts[2])
+let count := to_int(opts[3])
+mut data := []
+if kind == "scatter" || kind == "invoice" {
+    data = parse_json(read_file(opts[4]))
+    assert_equal(len(data),n)
+}
+mut pass := 0
+while pass < count {
+    mut start := 0
+    mut total := 0
+    if kind == "fib" {
+        start = time_ns()
+        total = fib(n)
+    } else if kind == "lucas" {
+        start = time_ns()
+        total = lucas(n)
+    } else if kind == "tree" {
+        start = time_ns()
+        total = tree(n,seed)
+    } else if kind == "eight" {
+        start = time_ns()
+        total = eight(n,seed)
+    } else if kind == "seven" {
+        start = time_ns()
+        total = seven(n,seed)
+    } else if kind == "scatter" {
+        start = time_ns()
+        total = scatter(data,seed)
+    } else if kind == "calls" {
+        start = time_ns()
+        total = calls(n,seed)
+    } else if kind == "arithmetic" {
+        start = time_ns()
+        total = arithmetic(n,seed)
+    } else {
+        assert_equal(kind,"invoice")
+        start = time_ns()
+        total = invoice(data)
+    }
+    let elapsed := time_ns() - start
+    print(str(pass) + " " + str(total) + " " + str(elapsed))
+    pass += 1
+}

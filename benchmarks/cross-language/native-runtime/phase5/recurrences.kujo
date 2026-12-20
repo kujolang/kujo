@@ -1,0 +1,110 @@
+# Pure integer recurrences and observable effects outside timed samples.
+func reverse(n) {
+    if n < 2 { return n }
+    return reverse(n-2) + reverse(n-1)
+}
+func fac(n) {
+    if n <= 1 { return 1 }
+    return n * fac(n-1)
+}
+func total(n) {
+    if n <= 0 { return n }
+    return n + total(n-1)
+}
+func accumulate(n, sum) {
+    if n == 0 { return sum }
+    return accumulate(n-1,sum+n)
+}
+func gcd(a,b) {
+    if b == 0 { return a }
+    return gcd(b,a%b)
+}
+func power(x,n) {
+    if n == 0 { return 1 }
+    let half := power(x,n/2)
+    if n%2 == 0 { return half*half }
+    return half*half*x
+}
+func branch(n,x,y) {
+    if n < 1 { return x-y }
+    return branch(n-1,x+1,y) + branch(n-1,x,y+2)
+}
+func reduce(items,lo,hi) {
+    if hi-lo == 1 { return items[lo] }
+    let middle := (lo+hi)/2
+    return reduce(items,lo,middle) + reduce(items,middle,hi)
+}
+func even_step(n) {
+    if n == 0 { return 1 }
+    return odd_step(n-1)
+}
+func odd_step(n) {
+    if n == 0 { return 0 }
+    return even_step(n-1)
+}
+func divide(n,limit) {
+    if n == limit { throw("stop") }
+    if n == 0 { return 1 }
+    return n+divide(n-1,limit)
+}
+func captured(seed) {
+    func step(n) {
+        if n == 0 { return seed }
+        return step(n-1) + 1
+    }
+    return step
+}
+mut visits := 0
+func visit(n) {
+    visits += 1
+    if n <= 0 { return 0 }
+    return n+visit(n-1)
+}
+let captured_step := captured(11)
+mut i := 0
+while i < 25 {
+    print(reverse(i%11))
+    print(fac(i%17))
+    print(total(i))
+    print(accumulate(i,17))
+    print(gcd(i+150,81))
+    print(power(3,i%16))
+    print(branch(i%7,7,10))
+    print(reduce([7,2,-3,13,5],0,5))
+    print(even_step(i))
+    try { print(divide(7,i)) } except e { print("caught") }
+    print(captured_step(i))
+    print(visit(i))
+    i += 1
+}
+print(visits)
+print(reverse(-5))
+print(total(3.25))
+print(total(19))
+
+# Element-kind transitions must invalidate typed views before the next read.
+func weighted(items) {
+    mut k := 0
+    mut score := 0
+    while k < len(items) {
+        score += items[k] * (k+1)
+        k += 1
+    }
+    return score
+}
+mut ledger := [3,5,7,11,13]
+let previous := ledger
+mut pass := 0
+while pass < 100 {
+    print(weighted(ledger))
+    let pos := pass%5
+    ledger[pos] = ledger[pos]+pass
+    pass += 1
+}
+ledger[2] = 0.25
+print(weighted(ledger))
+ledger[3] = "pending"
+print(ledger[3])
+ledger[3] = -17
+print(weighted(ledger))
+print(weighted(previous))

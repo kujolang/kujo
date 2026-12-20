@@ -34,6 +34,29 @@ startup and file I/O when comparing end-to-end CLI performance.
 
 ## Runtime Posture
 
+[Phase VII](audits/native-runtime-phase-7.md) measures precompiled integer
+workers against both the original sequential Clang program and a second
+control with equivalent block composition. Use the [verification guide](../benchmarks/cross-language/native-runtime/phase7/README.md)
+to reconstruct results. A VM reduction does not count as a JIT entry.
+
+The [Phase VI report](audits/native-runtime-phase-6.md) includes the
+[paired launch and memory procedure](../benchmarks/cross-language/native-runtime/phase6/README.md).
+The gate compares process peaks including compilation, independently for
+every host and workload. Retained heap and reserved stack are separate
+diagnostics.
+
+[Phase V](audits/native-runtime-phase-5.md) reports checked recursion,
+fixed and data-dependent arrays, startup, retained memory and paired C
+comparisons. The [reproduction guide](../benchmarks/cross-language/native-runtime/phase5/README.md)
+separates local engineering builds from platform release-profile trials.
+
+[Phase IV](audits/native-runtime-phase-4.md) compares matched trial builds
+with explicit VM, JIT and Clang, including cumulative first-use cost,
+peak RSS, per-workload regressions and platform status.
+
+For development builds, see [Phase III](audits/native-runtime-phase-3.md)
+for the automatic tiering trial, explicit VM control and paired comparisons.
+
 Kujo is VM-first for normal execution:
 
 ```bash
@@ -251,3 +274,12 @@ cargo test lsp_server::tests::non_object_json_message_does_not_panic_or_emit_res
 ```
 
 Last updated: 2026-06-20 for v1.0 benchmark publication posture.
+
+## Experimental automatic tiering (unreleased)
+
+The [paired runtime lab](../benchmarks/cross-language/native-runtime/README.md) separates process latency, first use, warm execution and output checks. Report per-workload timings and disclose missing tiers.
+See the [engineering record](audits/native-runtime-performance-2026-12-18.md).
+
+The [Phase II study](audits/native-runtime-phase-2.md) separates fixed local
+aggregates from runtime-supplied records and JSON decoding. Check which
+operations materialize output before comparing rates.

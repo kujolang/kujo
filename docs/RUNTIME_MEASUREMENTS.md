@@ -114,3 +114,44 @@ binary hashes and component probes. Synced export is a material fixed cost for
 short CLI runs on the measured host. Long-run production and other platform/JIT
 characterization remain open; no runtime optimization or durability weakening
 was made for these numbers.
+
+## Experimental automatic tiering (unreleased)
+
+Measurement mode keeps generic recursive frames so native entry and ownership counters retain their meaning. Time uninstrumented runs separately. Fused VM operations can consume several bytecodes per dispatch.
+See the [engineering record](audits/native-runtime-performance-2026-12-18.md).
+
+For trusted developer runs, `DEBUG_JIT_IR=asm` adds the Cranelift machine
+instruction listing and emitted size to the IR on stderr for whole functions,
+recursive workers and scripts. Avoid timing with diagnostics enabled. Listings
+can reveal literal values and are outside the machine-readable JSON contract.
+
+Measurement mode retains ordinary frames for speculative integer calls,
+local aggregate workers and borrowed reductions. Use a separate unmeasured
+run for timing and a diagnostic run with `DEBUG_JIT=1` for selection evidence.
+See the [Phase II record](audits/native-runtime-phase-2.md).
+
+Unflagged measurement runs retain VM counters in the native-default trial.
+Request `--auto-jit` explicitly for tier counters. Use separate uninstrumented
+timings and DEBUG_JIT traces for private reductions and guarded entries.
+
+In the [Phase IV trial](audits/native-runtime-phase-4.md), instrumented
+execution keeps the generic path. To inspect uninstrumented selection,
+run separately with `DEBUG_JIT=1` and look for closed worker compilation,
+emitted bytes and automatic admission counts on stderr. Bytecode charges
+and generated instruction bytes do not measure heap usage or peak RSS.
+
+The [Phase VII coverage check](../benchmarks/cross-language/native-runtime/phase7/coverage.md)
+counts completed precompiled worker calls with `DEBUG_JIT=1`. Selection
+alone is insufficient. IR and assembly requests retain code generation.
+Runtime counters and VM debugging retain the instrumentable path.
+Keep those runs separate from wall-clock measurements.
+
+Phase VI probes paired launches outside the child process and record costs
+inside it. See the [campaign guide](../benchmarks/cross-language/native-runtime/phase6/README.md).
+Do not infer compilation memory from emitted bytes or retained heap size.
+
+Phase V also excludes private recursion from instrumented execution.
+Use a separate unmeasured timing process. For coverage, set
+`DEBUG_JIT=1` and look for `private recursion` or `packed grouped indices`.
+The latter describes a VM reduction. `DEBUG_JIT_IR=asm` records code size
+for emitted functions. It does not measure executable-page residency.

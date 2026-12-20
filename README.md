@@ -13,6 +13,29 @@ compatibility and debugging.
 Native filesystem discovery is available in development builds through [`kujo find` and `std.find`](docs/find/README.md). See the
 [workspace discovery example](examples/native_find_workspace.kujo).
 
+Development builds offer experimental `kujo run --auto-jit` for hot loops and
+functions. See the [runtime engineering record](docs/audits/native-runtime-performance-2026-12-18.md)
+for eligibility, verification and benchmark limits.
+
+The [Phase III trial](docs/audits/native-runtime-phase-3.md) enables automatic
+tiering for ordinary trusted runs in builds made with `--features native-default`.
+Use `kujo run --vm` to disable Cranelift in these development builds.
+[Phase IV](docs/audits/native-runtime-phase-4.md) measures first-use costs,
+peak memory and the remaining platform gates.
+
+[Phase V](docs/audits/native-runtime-phase-5.md) compares recursive calls,
+fixed arrays and dynamic reductions with Phase IV and optimized C.
+Automatic native execution remains a development trial.
+
+[Phase VII](docs/audits/native-runtime-phase-7.md) tests precompiled workers
+for closed integer loops, private arrays and additive recursion. Use
+`kujo run --auto-jit` to opt in on a JIT-enabled development build.
+The normal build still starts in the VM.
+
+[Phase VI](docs/audits/native-runtime-phase-6.md) compares startup, peak
+memory and application costs on five targets. Use `kujo run --auto-jit`
+to try automatic selection and `kujo run --vm` for explicit VM execution.
+
 ## Install
 
 On macOS or Linux, the Kujo installer sets up the current runtime and the core

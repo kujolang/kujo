@@ -310,16 +310,41 @@ mod tests {
         assert!(!is_trusted_first_party_pack_id("official"));
     }
 
+    fn installer_catalog(source: &str) -> Option<Vec<&str>> {
+        let mut lines = source.lines();
+        lines.find(|line| line.trim_start() == "done <<'EOF'")?;
+        let mut names = Vec::new();
+        for line in lines {
+            if line == "EOF" {
+                return (!names.is_empty()).then_some(names);
+            }
+            let mut fields = line.split('|');
+            let category = fields.next()?;
+            let name = fields.next()?;
+            if category.is_empty() || name.is_empty() || fields.count() != 4 {
+                return None;
+            }
+            names.push(name);
+        }
+        None
+    }
+
+    #[test]
+    fn installer_catalog_requires_complete_rows_and_a_terminator() {
+        let example = "\tdone <<'EOF'\ncore|kujo|none|||\nEOF\n";
+        for input in [example.to_owned(), example.replace('\n', "\r\n")] {
+            assert_eq!(installer_catalog(&input), Some(vec!["kujo"]));
+        }
+        assert_eq!(installer_catalog(example.trim_end_matches("EOF\n")), None);
+        assert_eq!(installer_catalog(&example.replace("core|kujo|none|||", "broken")), None);
+        assert_eq!(installer_catalog(&example.replace("kujo", "")), None);
+    }
+
     #[test]
     fn ecosystem_installer_catalog_names_are_reserved_everywhere_external_names_route() {
-        let installer = include_str!("../install.sh");
-        let catalog = installer
-            .split_once("done <<'EOF'\n")
-            .and_then(|(_, tail)| tail.split_once("\nEOF"))
-            .map(|(catalog, _)| catalog)
+        let catalog = installer_catalog(include_str!("../install.sh"))
             .expect("install.sh should keep a parseable ecosystem catalog heredoc");
-
-        for name in catalog.lines().filter_map(|line| line.split('|').nth(1)) {
+        for name in catalog {
             if name == "kujo" {
                 continue;
             }

@@ -1048,8 +1048,17 @@ pub fn handle(name: &str, args: &[Value]) -> Option<Value> {
         "split" => {
             if let (Some(Value::Str(s)), Some(Value::Str(delimiter))) = (args.first(), args.get(1))
             {
-                let values: Vec<Value> = s
-                    .split(delimiter.as_str())
+                let mut parts = s.split(delimiter.as_str());
+                // A missing separator is common when probing optional log fields.
+                // Keep a single exact-sized slot and share the unchanged source.
+                // The empty pattern always yields boundary fields, even for "".
+                let first = parts.next();
+                if !delimiter.is_empty() && first.is_some_and(|field| field.len() == s.len()) {
+                    return Some(Value::Array(Arc::new(vec![Value::Str(Arc::clone(s))])));
+                }
+                let values: Vec<Value> = first
+                    .into_iter()
+                    .chain(parts)
                     .map(|part| Value::Str(Arc::new(part.to_owned())))
                     .collect();
                 Value::Array(Arc::new(values))
@@ -1789,6 +1798,27 @@ mod tests {
         ] {
             let actual = handle(name, &arguments).unwrap();
             assert!(matches!(actual, Value::Str(s) if Arc::ptr_eq(&s, &source)), "{name}");
+        }
+    }
+
+    #[test]
+    fn split_without_separator_reuses_source_and_keeps_empty_boundaries() {
+        for source in ["", "ログ🦀", "a:b"] {
+            let original = Arc::new(source.to_owned());
+            let args = [Value::Str(original.clone()), str_value("::")];
+            let Some(Value::Array(parts)) = handle("split", &args) else { panic!() };
+            assert!(matches!(parts.as_slice(), [Value::Str(s)] if Arc::ptr_eq(s, &original)));
+            assert_eq!(parts.capacity(), 1);
+        }
+
+        for (source, separator) in [("", ""), (":a::", ":"), ("猫猫あ猫", "猫"), ("é", "")] {
+            let args = [str_value(source), str_value(separator)];
+            let Some(Value::Array(parts)) = handle("split", &args) else { panic!() };
+            let expected: Vec<_> = source.split(separator).collect();
+            assert_eq!(parts.len(), expected.len());
+            for (part, field) in parts.iter().zip(expected) {
+                assert!(matches!(part, Value::Str(s) if s.as_str() == field));
+            }
         }
     }
 

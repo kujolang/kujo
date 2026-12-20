@@ -131,6 +131,14 @@ struct RunCommandArgs {
     #[arg(long, default_value_t = false)]
     jit: bool,
 
+    /// Force bytecode execution without Cranelift, including in native-default builds.
+    #[arg(long, conflicts_with_all = ["interpreter", "jit", "auto_jit"])]
+    vm: bool,
+
+    /// Experimental automatic tiering. Start on the VM and promote hot loops and functions.
+    #[arg(long, conflicts_with_all = ["interpreter", "jit"])]
+    auto_jit: bool,
+
     /// Write bounded VM measurements to a new JSON file (never overwrites)
     #[arg(long, conflicts_with = "interpreter")]
     measurements: Option<PathBuf>,
@@ -1289,7 +1297,20 @@ fn reserved_external_alias_error(name: &str) -> Option<String> {
     None
 }
 
-fn run_cli(cli: Option<Cli>) {
+fn needs_async_runtime(cli: &Cli) -> bool {
+    !matches!(cli.command, Some(Commands::Check { .. } | Commands::Run(_)))
+}
+
+fn run_cli(cli: Cli) {
+    if let Some(Commands::Run(args)) = cli.command {
+        return run_script(args);
+    }
+    // Parse first so help/version/usage exits never start a worker pool.
+    // check performs synchronous frontend work on the existing large stack.
+    if !needs_async_runtime(&cli) {
+        return futures::executor::block_on(async_main(cli));
+    }
+
     let runtime = Builder::new_multi_thread()
         .thread_stack_size(8 * 1024 * 1024)
         .enable_all()
@@ -1300,6 +1321,26 @@ fn run_cli(cli: Option<Cli>) {
         });
 
     runtime.block_on(async_main(cli));
+}
+
+// These complete, flag-free invocations need no Clap command tree. Every
+// option, separator, script argument and ambiguous path stays with Clap.
+fn simple_file_command(args: &[std::ffi::OsString]) -> Option<Cli> {
+    let (command, file, quiet) = match args {
+        [command, file] => (command, file, false),
+        [command, flag, file] if command == "check" && flag == "--quiet" => (command, file, true),
+        _ => return None,
+    };
+    if file.is_empty() || file.as_encoded_bytes().first() == Some(&b'-') {
+        return None;
+    }
+    let file = PathBuf::from(file);
+    let command = match command.to_str()? {
+        "run" => Commands::Run(RunCommandArgs { file, ..Default::default() }),
+        "check" => Commands::Check { file, quiet, verbose: false, json: false },
+        _ => return None,
+    };
+    Some(Cli { command: Some(command) })
 }
 
 // Only a bare path, optionally followed by an explicit argument separator,
@@ -1351,7 +1392,10 @@ pub fn run() {
         .stack_size(VM_EXECUTION_STACK_SIZE)
         .spawn(move || match fast_run_cli {
             Some(args) => run_script(args),
-            None => run_cli(None),
+            None => run_cli(
+                simple_file_command(&std::env::args_os().skip(1).take(4).collect::<Vec<_>>())
+                    .unwrap_or_else(Cli::parse),
+            ),
         })
         .unwrap_or_else(|error| {
             eprintln!("Error: failed to initialize CLI runner: {}", error);
@@ -1370,6 +1414,8 @@ fn run_script(args: RunCommandArgs) {
         kill_children_on_exit,
         interpreter,
         jit,
+        vm: vm_only,
+        auto_jit,
         scheduler_timeout_ms,
         measurements,
         scheduler_no_timeout,
@@ -1407,6 +1453,14 @@ fn run_script(args: RunCommandArgs) {
     let source_parse_started = std::time::Instant::now();
     let (code, filename, stmts) = parse_kujo_program(&file);
     let source_parse_wall_ns = source_parse_started.elapsed().as_nanos();
+    // The rollout build never silently changes restricted or diagnostic runs.
+    let automatic_default = cfg!(feature = "native-default")
+        && !vm_only
+        && !jit
+        && !interpreter
+        && measurements.is_none()
+        && capability_policy == RuntimeCapabilityPolicy::trusted()
+        && std::env::var_os("DEBUG_VM").is_none();
     let mut measurement_output = measurements.map(|path| {
         let mut options = fs::OpenOptions::new();
         options.write(true).create_new(true);
@@ -1458,7 +1512,15 @@ fn run_script(args: RunCommandArgs) {
                         vm.add_module_search_path(search_path);
                     }
                     let jit_requested = jit && std::env::var("DISABLE_JIT").is_err();
-                    vm.set_jit_enabled(jit_requested);
+                    if (auto_jit || automatic_default)
+                        && cfg!(feature = "runtime-jit")
+                        && std::env::var_os("DISABLE_JIT").is_none()
+                    {
+                        vm.enable_auto_jit();
+                    } else {
+                        vm.set_jit_enabled(jit_requested);
+                    }
+
                     if jit_requested {
                         if let Err(reason) = vm.validate_jit_supported_surfaces(&chunk) {
                             eprintln!(
@@ -1639,9 +1701,7 @@ fn run_script(args: RunCommandArgs) {
     }
 }
 
-async fn async_main(cli: Option<Cli>) {
-    let cli = cli.unwrap_or_else(Cli::parse);
-
+async fn async_main(cli: Cli) {
     // Handle workflow pack commands via external subcommand routing.
     // When the user runs `kujo acme doctor`, clap sees "acme" as an unknown
     // subcommand and leaves `command` as None (allow_external_subcommands = true).
@@ -1727,19 +1787,7 @@ async fn async_main(cli: Option<Cli>) {
                 }
             }
         }
-        // Alternate spellings parsed by the full CLI may have entered Tokio.
-        Commands::Run(args) => {
-            let runner = std::thread::Builder::new()
-                .name("kujo-script-runner".to_string())
-                .stack_size(VM_EXECUTION_STACK_SIZE)
-                .spawn(move || run_script(args))
-                .unwrap_or_else(|error| {
-                    report_cli_error_and_exit(error.to_string(), CliExitCode::InternalError)
-                });
-            if let Err(payload) = runner.join() {
-                std::panic::resume_unwind(payload);
-            }
-        }
+        Commands::Run(_) => unreachable!("run is dispatched before entering an executor"),
         Commands::Check { file, quiet, verbose, json } => {
             let (_code, filename, stmts) = parse_kujo_program(&file);
             let mut compiler = compiler::Compiler::new();
@@ -3352,6 +3400,41 @@ fn finish_runtime_measurements(output: &mut Option<fs::File>, outcome: &str) {
                 format!("Cannot write measurements: {error}"),
                 CliExitCode::IoError,
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod simple_cli_tests {
+    use super::*;
+
+    #[test]
+    fn plain_paths_match_clap_and_flags_always_use_the_full_parser() {
+        let parse = |args: &[&str]| {
+            simple_file_command(&args.iter().map(std::ffi::OsString::from).collect::<Vec<_>>())
+        };
+        for path in ["hello.kujo", "dir/ü space", "./-flag"] {
+            let fast = parse(&["run", path]).unwrap();
+            let Some(Commands::Run(args)) = fast.command else { panic!() };
+            let clap = FastRunCli::try_parse_from(["kujo", path]).unwrap();
+            assert_eq!(format!("{args:?}"), format!("{:?}", clap.args));
+            for quiet in [false, true] {
+                let args = if quiet { vec!["check", "--quiet", path] } else { vec!["check", path] };
+                assert!(
+                    matches!(parse(&args).unwrap().command,Some(Commands::Check{file,quiet:q,verbose:false,json:false}) if q==quiet && file==PathBuf::from(path))
+                );
+            }
+        }
+        for args in [
+            &["run", "--untrusted"][..],
+            &["run", "--", "path"],
+            &["run", "x", "--allow-all"],
+            &["check", "--quiet", "--json"],
+            &["run", ""],
+            &["run", "--help"],
+            &["check", "-"],
+        ] {
+            assert!(parse(args).is_none());
         }
     }
 }

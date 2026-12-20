@@ -1,5 +1,25 @@
 # Experimental native owned-value lifetime mechanism
 
+Automatic precompiled workers borrow an immutable argument window only
+for a synchronous call. Their plans own scalar descriptors and optional
+guard names, never array data from a guest, an environment or a machine
+code pointer. A successful worker returns an integer. The VM then
+replaces the argument window. A miss preserves that window intact.
+
+Phase VI stores each guarded loop entry with its binding guard and closed
+worker flag. Replacing one entry replaces all three. The owning module
+keeps the code alive through VM teardown. Only private integer operations
+use the unsigned remainder path. A signed slow path preserves negative and
+wide inputs and checks overflow before publishing a result.
+
+The [Phase V workers](audits/native-runtime-phase-5.md) hold only integers
+across private recursive calls. Their code remains owned by the JIT module
+even when a failed entry is removed from selection. A VM may retain one
+weak array identity and up to 64 KiB of decoded keys. It retains no pointer
+into element storage. Writes must detach through copy-on-write. Acquiring
+a raw writable dense dictionary view requires exclusive access through
+`Arc::get_mut`. Table width and arithmetic safety are rechecked per call.
+
 Status: **typed owned arguments connected; broader native coverage and acceptance incomplete**.
 Native functions transfer arguments into frame-local roots after frame entry.
 The compiled callback bridge can move its incoming argument vector directly when
@@ -394,3 +414,8 @@ append operations while leaving handles live for generated cleanup. It shares
 the VM-lifetime validation cache with UpdateBindingPath. Dynamic indexes execute
 after the guard, preserving RHS effects and destination replacement. Captured
 named loop destinations remain VM-only until frame-cell mutation is supported.
+
+## Experimental automatic tiering (unreleased)
+
+The integer recursion worker accepts no owned operands. Its enclosing direct call owns the context until return. Failed descendants propagate status to that boundary. Measured or cancellable calls retain ordinary native frames.
+See the [engineering record](audits/native-runtime-performance-2026-12-18.md).

@@ -222,3 +222,39 @@ Byte values support `for` iteration in both runtimes, including generator bodies
 Each element is an integer in 0–255. Iteration retains the original byte snapshot;
 mutating another binding detaches its storage. Empty inputs, break/continue,
 return, body errors and generator suspension follow ordinary loop semantics.
+
+## Experimental automatic tiering (unreleased)
+
+Experimental `run --auto-jit` starts in the VM. It shares the explicit JIT fallback rules and does not select the interpreter. The feature probes compare checked output across runtime choices.
+See the [engineering record](audits/native-runtime-performance-2026-12-18.md).
+
+`native_collections` checks borrowed reductions, integer arguments, UTF-8,
+shape changes, bounds and late conversion errors. `jit_inline_leaf` covers
+nested calls, rebinding and generic diagnostic retry. See the
+[Phase II study](audits/native-runtime-phase-2.md).
+
+The [Phase III trial](audits/native-runtime-phase-3.md) checks explicit
+`--vm`, automatic entry, opt-out, restricted mode and interpreter agreement
+for typed updates, split projections and streaming JSON fallback.
+
+[Phase IV](audits/native-runtime-phase-4.md) adds guarded integer worker
+retry and checked reductions. See `tests/phase4_tiering.rs` for VM error
+parity, `tests/phase4_arrays.rs` for private counter state and
+`tests/phase4_text.rs` for shadowed predicates, escaped values and split
+semantics. Successful rollout tests alone do not certify a platform release.
+
+Phase VII automatic workers are checked by `tests/phase7_affine.rs`,
+`tests/phase7_arrays.rs` and `tests/phase7_recursion.rs`. A declined
+worker keeps the original arguments for ordinary execution, including
+type failures, checked arithmetic errors and recursion limits.
+
+Phase VI coverage in `tests/phase6_arrays.rs` and `tests/phase6_calls.rs`
+checks signed and wide array cells, overflow retry, recursive base cases,
+depth errors and dynamic record loop selection. The VM unit suite injects
+a compiler initialization error and checks that VM execution completes.
+
+Phase V regression cases in `tests/phase5_recursion.rs` and
+`tests/phase5_arrays.rs` compare typed and generic calls, overflow,
+depth errors, reordered labels, changed widths, aliases and COW writes.
+The [generated corpus](../benchmarks/cross-language/native-runtime/phase5/differential.kujo)
+compares six modes. No new language divergence is accepted.

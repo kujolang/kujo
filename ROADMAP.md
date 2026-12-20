@@ -17,6 +17,25 @@ post-release validation.
 
 ## Where Kujo stands
 
+The [Phase III trial](docs/audits/native-runtime-phase-3.md) keeps automatic
+native execution gated on platform parity and first-use cost evidence.
+[Phase IV](docs/audits/native-runtime-phase-4.md) keeps that gate in place
+while Windows library checks and per-platform cost validation remain open.
+Published artifacts remain unchanged.
+
+[Phase V](docs/audits/native-runtime-phase-5.md) resolves the eight Windows
+control failures. The next decision depends on per-platform cold latency,
+memory and correctness evidence. A standalone native executable still
+requires relocatable code, runtime linkage and compatible fallback.
+
+The [Phase VII decision](docs/audits/native-runtime-phase-7.md) separates
+native worker coverage from compiler activity. Require reproducible launch
+controls, strict per-workload peaks and tested overrides before rollout.
+
+The [Phase VI rollout review](docs/audits/native-runtime-phase-6.md) requires
+each platform and workload to clear the peak-memory threshold. Automatic
+selection remains a trial while any mandatory gate is open.
+
 - `kujo run` uses the bytecode VM by default. The interpreter remains a fallback
   and debugging path.
 - The language, CLI, LSP, capability model, AI runtime primitives, and supported
@@ -490,3 +509,9 @@ static local control model through installed setup, inspection, review, budget
 exhaustion and retained recovery. Once its operator and canonical gates pass,
 freeze further local Wave F architecture expansion and return to product/release
 work. This does not promote experimental graph/control contracts to stable APIs.
+
+## Native execution evaluation
+
+The [development branch](docs/audits/native-runtime-performance-2026-12-18.md) adds opt-in automatic tiering.
+Default promotion awaits cross-platform correctness and application latency evidence.
+Native executable generation remains under evaluation.

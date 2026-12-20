@@ -1,0 +1,37 @@
+# Deliberately includes an input type change and per-iteration private storage.
+func advance(n, seed) {
+    mut x := seed
+    mut i := 0
+    while i < n {
+        x = (x * 13 + i) % 65521
+        i += 1
+    }
+    return x
+}
+func score(n) {
+    if n < 2 { return n }
+    return score(n-1) + score(n-2)
+}
+let seconds := to_int(args()[0])
+assert(seconds >= 1 && seconds <= 3600, "invalid soak limit")
+let start := time_ns()
+mut count := 0
+mut next := 1
+mut stamp := start
+while stamp - start < seconds * 1000000000 {
+    mut row := [17, 23]
+    let copy := row
+    row[0] = advance(512,row[0])
+    assert_equal(copy[0],17)
+    assert_equal(row[0],53299)
+    assert_equal(score(15),610)
+    if count % 100 == 0 { assert_equal(advance(0, "other"), "other") }
+    count += 1
+    if count == next {
+        print(str(count)+" "+str(time_ns()-start))
+        if count < 100000 { next *= 10 }
+        else { next += 1000000 }
+    }
+    stamp = time_ns()
+}
+print("done "+str(count)+" "+str(stamp-start))

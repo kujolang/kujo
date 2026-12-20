@@ -1,5 +1,14 @@
 # v1.0.0 Release Artifact Checklist
 
+Before promoting automatic execution, review the
+[Phase VI measurements](audits/native-runtime-phase-6.md) and independently
+verify the unflagged packaged executables, restricted mode and VM rollback.
+
+Development-only rollout evidence lives in the
+[Phase V readiness matrix](audits/native-runtime-phase-5/readiness.md).
+Do not infer a change in release features from a trial build. Verify the
+selected Cargo features and explicit rollback on each artifact platform.
+
 ## Artifact Requirements
 
 - [x] Tagged-release workflow publishes prebuilt binaries for Linux, macOS, and Windows (`.github/workflows/release-binaries.yml`)
@@ -46,3 +55,7 @@ explicit `UNBLOCK_V1_RELEASE` directive defined in `docs/RELEASE_PROCESS.md`.
 
 - Artifact publication and post-publish smoke validation are automated for release tags.
 - Final release evidence (artifact URLs + checksums + command logs) is recorded in `notes/2026-08-08_05-25_v1-0-0-launch-evidence.md`.
+
+## Phase VII engineering trial
+
+Before promoting the automatic execution trial, verify the [five-host decision](audits/native-runtime-phase-7.md) against the exact packaged runtime. Exercise explicit VM rollback, the JIT disable override and feature-minimal builds. A successful trial is not a release authorization.

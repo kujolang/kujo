@@ -51,6 +51,7 @@ mod file_stream;
 pub mod filesystem;
 #[cfg(feature = "runtime-network")]
 pub mod http;
+pub(crate) mod snapshot;
 #[cfg(not(feature = "runtime-network"))]
 pub mod http {
     use super::{Interpreter, Value};
@@ -141,7 +142,20 @@ mod network_disabled {
             || name.starts_with("udp_")
             || matches!(
                 name,
-                "url_parse"
+                "parallel_http"
+                    | "jwt_encode"
+                    | "jwt_decode"
+                    | "jwt_verify"
+                    | "oauth2_auth_url"
+                    | "oauth2_get_token"
+                    | "set_header"
+                    | "set_headers"
+                    | "json_response"
+                    | "html_response"
+                    | "redirect_response"
+                    | "ip_cidr_contains"
+                    | "ip_classify"
+                    | "url_parse"
                     | "url_join"
                     | "html_events"
                     | "xml_projection"
@@ -274,12 +288,15 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
             _ => None,
         },
         ("trim", 1) | ("split" | "join", 2) => strings::handle(canonical_name, arg_values),
-        ("len", 1) => strings::handle(canonical_name, arg_values)
+        ("len", 1) | ("contains", 2) => strings::handle(canonical_name, arg_values)
             .or_else(|| collections::handle(interp, canonical_name, arg_values)),
-        ("has_key" | "push" | "append", 2) | ("slice", 3) => {
+        ("to_json" | "parse_json", 1) => json::handle(canonical_name, arg_values),
+        ("byte_length", 1) | ("has_key" | "push" | "append", 2) | ("slice", 3) => {
             collections::handle(interp, canonical_name, arg_values)
         }
-        ("type", 1) => type_ops::handle(canonical_name, arg_values),
+        ("type" | "to_int" | "to_float" | "to_string", 1) => {
+            type_ops::handle(canonical_name, arg_values)
+        }
         _ => None,
     };
     if let Some(value) = direct {
@@ -429,6 +446,7 @@ mod tests {
         LOCK.get_or_init(|| Mutex::new(()))
     }
 
+    #[cfg(feature = "runtime-network")]
     fn available_tcp_port() -> Option<i64> {
         match std::net::TcpListener::bind("127.0.0.1:0") {
             Ok(listener) => Some(
@@ -440,6 +458,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "runtime-network")]
     fn available_udp_port() -> Option<i64> {
         match std::net::UdpSocket::bind("127.0.0.1:0") {
             Ok(socket) => Some(
@@ -1009,7 +1028,42 @@ mod tests {
         );
     }
 
+    // A lean runtime still registers these names. At valid arity, disabled
+    // calls must fail synchronously, before dispatching any file or socket I/O.
     #[test]
+    #[cfg(not(feature = "runtime-network"))]
+    fn featureless_network_dispatch_fails_closed() {
+        let mut interpreter = Interpreter::new();
+        for (name, arity) in [
+            ("async_http_get", 1),
+            ("async_http_post", 2),
+            ("http_download_file", 3),
+            ("http_upload_file", 3),
+            ("http_get_file_response", 3),
+            ("tcp_listen", 2),
+            ("udp_bind", 2),
+            ("tcp_send_file_range", 4),
+            ("parallel_http", 1),
+            ("json_response", 2),
+            ("jwt_encode", 2),
+            ("oauth2_auth_url", 4),
+            ("ip_classify", 1),
+        ] {
+            let result = call_native_function(&mut interpreter, name, &vec![Value::Null; arity]);
+            assert!(
+                matches!(&result, Value::Error(message) if message.contains("disabled in this build") && message.contains("runtime-network")),
+                "{name} returned {result:?}"
+            );
+        }
+        // The shared arity check must still run ahead of the disabled handler.
+        assert!(matches!(
+            call_native_function(&mut interpreter, "http_download_file", &[]),
+            Value::Error(message) if message.contains("expects 3 arguments")
+        ));
+    }
+
+    #[test]
+    #[cfg(feature = "runtime-network")]
     fn test_release_hardening_async_http_argument_contracts() {
         let mut interpreter = Interpreter::new();
 
@@ -4344,6 +4398,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "runtime-network")]
     fn test_release_hardening_http_module_dispatch_argument_contracts() {
         let mut interpreter = Interpreter::new();
 
@@ -4625,6 +4680,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "runtime-network")]
     fn test_release_hardening_http_advanced_api_behavior_contracts() {
         let mut interpreter = Interpreter::new();
 
@@ -5749,6 +5805,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "runtime-network")]
     fn test_release_hardening_network_module_dispatch_argument_contracts() {
         let mut interpreter = Interpreter::new();
 
@@ -5826,6 +5883,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "runtime-network")]
     fn test_release_hardening_network_module_strict_arity_contracts() {
         let mut interpreter = Interpreter::new();
 
@@ -5957,6 +6015,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "runtime-network")]
     fn test_release_hardening_network_module_size_limit_contracts() {
         let max_body_bytes = crate::network_policy::MAX_NETWORK_BODY_BYTES as i64;
 
@@ -6047,6 +6106,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "runtime-network")]
     fn test_release_hardening_network_module_round_trip_behaviors() {
         let Some(tcp_port) = available_tcp_port() else {
             eprintln!("Skipping network round-trip test: sandbox denied TCP bind permissions");
@@ -6239,6 +6299,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "runtime-network")]
     fn test_tcp_send_file_range_streams_exact_bytes() {
         use std::io::Read;
 

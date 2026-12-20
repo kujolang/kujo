@@ -1,0 +1,48 @@
+name: native-applications
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  controls:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            base: 819901b120ea8632543a77c300e3d8eefde251c7
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 145
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          path: target/control-src
+          ref: ${{ matrix.base }}
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+      - name: Recheck application latency, peak memory and warm throughput
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/evidence target/front
+          cargo build --locked --release --features native-default --bin kujo --manifest-path target/control-src/Cargo.toml --target-dir target
+          cp target/release/kujo target/control
+          cargo clean --release -p kujolang
+          cargo build --locked --release --features native-default --bin kujo
+          cp target/release/kujo target/candidate
+          p=benchmarks/cross-language/native-runtime
+          sudo apt-get -qq update
+          sudo apt-get -y install libjansson-dev
+          export KUJO_BENCH_PROFILE='cargo build --locked --release --features native-default --bin kujo (thin LTO, CGU 1, strip symbols)'
+          mkdir target/held
+          target/control run --vm --scheduler-no-timeout "$p/held-out/run.kujo" target/control "${{ matrix.base }}" target/candidate "$GITHUB_SHA" target/held 1 1 phase5
+          rustc --edition=2021 -O "$p/phase5/run.rs" -o target/lab
+          target/control run --vm --scheduler-no-timeout "$p/phase7/applications.kujo" target/lab target/control target/candidate target/held >target/evidence/applications.json
+          cp target/held/held-out.json target/evidence/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: applications-linux-x64
+          path: target/evidence/
+          if-no-files-found: error

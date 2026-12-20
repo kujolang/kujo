@@ -1,0 +1,103 @@
+# Render only after verify.kujo has accepted the raw data.
+func cell(x) { return str(round(x*100.0)/100.0) }
+func millis(x) { return str(round(x/1000.0)/1000.0) }
+func mib(x) { return cell(x/1048576.0) }
+func line(items) { print("| "+join(items," | ")+" |") }
+let opts := args()
+assert_equal(len(opts),2)
+let doc := parse_json(read_file(opts[1]))
+let hosts := ["linux-x86_64","linux-aarch64","macos-x86_64","macos-aarch64","windows-x86_64"]
+print("# Phase VII production measurements\n")
+print("Baseline 819901b1 and candidate "+doc.revision+" use the same native-default release profile. [Raw data](production/) and [reproduction steps](../../../benchmarks/cross-language/native-runtime/phase7/README.md).\n")
+print("## Startup and size\n")
+print("Times in ms. The first two pairs use the OS peak wrapper from Phase V across 11 launches. The final two pairs use 40 independent launch rounds through spawn_process. Compare only within each pair.\n")
+line(["Platform","Startup VI → VII","Check VI → VII","Launch VI → VII","Check VI → VII","VM launch VII","Binary MiB VI → VII"])
+print("|---|---:|---:|---:|---:|---:|---:|")
+for host in hosts {
+    let data := parse_json(read_file(opts[0]+"/"+host+"/results.json"))
+    assert_equal(data.metadata.candidate_revision,doc.revision)
+    let launch := doc.platforms[host].launch
+    let a := data.latency.startup_ns
+    let b := data.latency.check_ns
+    line([host,millis(a.base.median)+" → "+millis(a.candidate.median),millis(b.base.median)+" → "+millis(b.candidate.median),
+        millis(launch["default"].baseline_ns)+" → "+millis(launch["default"].candidate_ns),
+        millis(launch.check.baseline_ns)+" → "+millis(launch.check.candidate_ns),millis(launch.vm.candidate_ns),
+        mib(data.metadata.base_bytes)+" → "+mib(data.metadata.candidate_bytes)])
+}
+print("\nPaired launch ratios VII/VI with median intervals using order statistics 14 and 27 of 40. Smaller is faster. Counts give pairs where VII took over 5% longer.\n")
+line(["Platform","Version","Check","VM","Automatic"])
+print("|---|---:|---:|---:|---:|")
+for host in hosts {
+    mut items := [host]
+    for name in ["version","check","vm","default"] {
+        let m := doc.platforms[host].launch[name]
+        items=push(items,cell(m.paired_ratio)+" ["+cell(m.interval[0])+", "+cell(m.interval[1])+"] · "+str(m.slower_over_five_percent)+"/40")
+    }
+    line(items)
+}
+print("\n## Automatic execution and peak memory\n")
+print("Times are µs per invocation. First includes initial promotion where applicable. Warm uses the median of 11 process medians after excluding the first invocation. VI/VII above one is faster. VII/C below one beats the reference. Signal compares VI with VII. Peak MiB covers the entire process, including compilation. Exactly 15% fails.\n")
+for host in hosts {
+    let row := doc.platforms[host]
+    let data := parse_json(read_file(opts[0]+"/"+host+"/results.json"))
+    print("### "+host+"\n")
+    line(["Workload","First VII","Warm VI","Warm VII","C","VI/VII","VII/C","Signal","VII VM MiB","VII auto MiB","Extra %"])
+    print("|---|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|")
+    for name in sort(keys(row.costs)) {
+        let m := row.costs[name]
+        let first := data.results[name].metrics.final_default.cumulative_ns["1"].median
+        line([name,cell(first/1000.0),cell(m.base_ns/1000.0),cell(m.candidate_ns/1000.0),cell(m.clang_ns/1000.0),cell(m.base_ns/m.candidate_ns),cell(m.over_c),m.signal,mib(m.vm_bytes),mib(m.auto_bytes),cell(m.peak_percent)])
+    }
+    if len(row.memory_misses)==0 { print("\nAll ten peak comparisons passed.\n") }
+    else { print("\nAbove or at the limit — "+join(row.memory_misses,", ")+".\n") }
+    let rss := row.growth.final_default
+    print("Median live MiB at baseline, first site, 160 sites and after 1,000 more calls — "+join([mib(rss[0]),mib(rss[1]),mib(rss[7]),mib(rss[8])],", ")+".\n")
+}
+print("## Record processing\n")
+print("Warm ms for 12,000 operations, followed by VI/VII and the paired median interval using order statistics 2 and 10 of 11. No C reference for these specific bridge-cost probes.\n")
+line(["Platform","JSON VI → VII","Gain","Split miss VI → VII","Gain","Split hit VI → VII","Gain"])
+print("|---|---:|---:|---:|---:|---:|---:|")
+for host in hosts {
+    mut items := [host]
+    for key in ["parse_ns","absent_ns","present_ns"] {
+        let r := doc.platforms[host].records[key]
+        items=push(items,millis(r.base_ns)+" → "+millis(r.candidate_ns))
+        items=push(items,cell(r.base_ns/r.candidate_ns)+"× ["+cell(r.interval[0])+", "+cell(r.interval[1])+"]")
+    }
+    line(items)
+}
+
+print("\n## First use and crossover\n")
+print("Each cell shows VI → VII. Crossover is the first invocation from which cumulative median automatic time stays at or below explicit VM time through the measured window. A dash means no sustained crossover. Near ties can produce unstable counts even for VM-only paths. All times here are µs.\n")
+func count_label(value) {
+    if value==null { return "–" }
+    return str(value)
+}
+for host in hosts {
+    let data := parse_json(read_file(opts[0]+"/"+host+"/results.json"))
+    print("### "+host+" first use\n")
+    line(["Workload","First VM","First automatic","Crossover","Warm VM","Warm eager JIT"])
+    print("|---|---:|---:|---:|---:|---:|")
+    for key in sort(keys(data.results)) {
+        let result := data.results[key]
+        let m := result.metrics
+        line([key,cell(m.base_vm.first_ns.median/1000.0)+" → "+cell(m.final_vm.first_ns.median/1000.0),
+            cell(m.base_default.first_ns.median/1000.0)+" → "+cell(m.final_default.first_ns.median/1000.0),
+            count_label(result.base_break_even)+" → "+count_label(result.candidate_break_even),
+            cell(m.base_vm.warm_ns.median/1000.0)+" → "+cell(m.final_vm.warm_ns.median/1000.0),
+            cell(m.base_jit.warm_ns.median/1000.0)+" → "+cell(m.final_jit.warm_ns.median/1000.0)])
+    }
+    if host!=hosts[len(hosts)-1] { print("") }
+}
+print("\n## Composed C control\n")
+print("These three loops can combine 64 pure steps. The original C rows above retain the serial loop. Here Clang receives equivalent block composition with precomputed descriptors. Kujo includes guest dispatch. C batches small invocations in one process. Ratios below one favor Kujo.\n")
+line(["Platform","Workload","Kujo µs","Composed C µs","Kujo / composed C"])
+print("|---|---|---:|---:|---:|")
+for host in hosts {
+    let row := doc.platforms[host]
+    for key in ["short","calls","arithmetic"] {
+        let c := row.composed_ns[key]
+        let k := row.costs[key].candidate_ns
+        line([host,key,cell(k/1000.0),cell(c/1000.0),cell(k/c)])
+    }
+}

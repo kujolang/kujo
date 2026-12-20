@@ -4,6 +4,8 @@ use crate::benchmarks::profiler::runtime::{self as measurement, Metric};
 // Virtual Machine for executing Kujo bytecode.
 // Stack-based VM with support for function calls, closures, and all Kujo features.
 
+mod borrowed_fold;
+mod integer_leaf;
 mod integer_sort;
 mod string_map;
 use crate::ast::Pattern;
@@ -27,7 +29,7 @@ use std::sync::{Arc, Mutex};
 /// JIT compilation threshold for functions
 /// A function will be JIT-compiled after being called this many times
 const JIT_FUNCTION_THRESHOLD: usize = 100;
-const DENSE_INT_DICT_MIN_CAPACITY: usize = 131072;
+mod tiering;
 static HTTP_HANDLER_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
 /// Stable identifier for a suspendable VM execution context.
@@ -99,10 +101,12 @@ pub struct VM {
     exception_handlers: Vec<ExceptionHandlerFrame>,
 
     /// JIT compiler for hot code paths
-    jit_compiler: Option<JitCompiler>,
+    jit_compiler: Option<Box<JitCompiler>>,
 
     /// JIT enabled flag (can be disabled for debugging)
     jit_enabled: bool,
+    warmup: Option<Box<tiering::Warmup>>,
+    grouped_indices: Mutex<borrowed_fold::IndexView>,
     // Weak identities cache only successful nested-write depth validation. Every
     // Arc::make_mut dissociates weak identities, so other mutation paths invalidate it.
     path_depth_valid: crate::interpreter::assignment::DepthCache,
@@ -381,6 +385,44 @@ struct FrameSlotStorage {
     initialized: Vec<bool>,
 }
 
+enum FrameArguments {
+    Prepared(Vec<Value>),
+    /// Suffix of the caller stack after removing the function.
+    StackWindow(usize),
+}
+
+/// Temporary accumulator for a straight-line sequence of primitive operations.
+/// Never stored in a frame or shared with a native call.
+#[derive(Clone, Copy)]
+enum LocalNumber {
+    Int(i64),
+    Float(f64),
+}
+
+impl LocalNumber {
+    fn read(value: &Value) -> Option<Self> {
+        match value {
+            Value::Int(i) => Some(Self::Int(*i)),
+            Value::Float(f) => Some(Self::Float(*f)),
+            _ => None,
+        }
+    }
+
+    fn as_float(self) -> f64 {
+        match self {
+            Self::Int(i) => i as f64,
+            Self::Float(f) => f,
+        }
+    }
+
+    fn value(self) -> Value {
+        match self {
+            Self::Int(i) => Value::Int(i),
+            Self::Float(f) => Value::Float(f),
+        }
+    }
+}
+
 /// Call frame for function calls
 #[derive(Debug, Clone)]
 pub(crate) struct CallFrame {
@@ -416,6 +458,12 @@ pub(crate) struct CallFrame {
 
     /// Previous chunk (for returning)
     prev_chunk: Option<BytecodeChunk>,
+}
+
+#[cfg(test)]
+thread_local! {
+    // One-shot, per-test-thread failure at the fallible backend boundary.
+    static REJECT_NEXT_COMPILER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 #[cfg(feature = "runtime-jit")]
@@ -676,6 +724,8 @@ impl VM {
             exception_handlers: Vec::new(),
             jit_compiler: None,
             jit_enabled: false,
+            warmup: None,
+            grouped_indices: Default::default(),
             path_depth_valid: Default::default(),
             function_call_stack: Vec::new(),
             function_call_counts: HashMap::new(),
@@ -904,10 +954,37 @@ impl VM {
 
     /// Enable or disable JIT compilation
     pub fn set_jit_enabled(&mut self, enabled: bool) {
+        self.warmup = None;
         self.jit_enabled = enabled;
         self.interpreter.vm_jit_requested = enabled;
         if let Some(compiler) = self.jit_compiler.as_mut() {
             compiler.set_enabled(enabled);
+            #[cfg(feature = "runtime-jit")]
+            compiler.set_admission_limits(false);
+        }
+    }
+
+    /// Keep the VM in charge of cold scripts, loops and functions.
+    pub fn enable_auto_jit(&mut self) {
+        self.set_jit_enabled(true);
+        self.warmup = Some(Box::default());
+        #[cfg(feature = "runtime-jit")]
+        if let Some(compiler) = self.jit_compiler.as_mut() {
+            compiler.set_admission_limits(true);
+        }
+    }
+
+    fn track_native_site(&self, code: u64) -> bool {
+        self.warmup.is_none()
+            || self.function_call_counts.len() < 512
+            || self.function_call_counts.contains_key(&code)
+    }
+
+    fn promote_function(&self, calls: usize, chunk: &BytecodeChunk) -> bool {
+        if self.warmup.is_some() {
+            tiering::Warmup::promote(calls, chunk.instructions.len())
+        } else {
+            calls == JIT_FUNCTION_THRESHOLD || (calls == 1 && chunk.call_metadata().has_loop)
         }
     }
 
@@ -923,9 +1000,22 @@ impl VM {
         if self.jit_compiler.is_some() {
             return true;
         }
-        match JitCompiler::new_with_cancellation(self.interpreter.task_cancellation.is_some()) {
+        let create =
+            || JitCompiler::new_with_cancellation(self.interpreter.task_cancellation.is_some());
+        #[cfg(test)]
+        let create = || {
+            if REJECT_NEXT_COMPILER.with(|flag| flag.replace(false)) {
+                return Err("injected backend initialization failure".to_owned());
+            }
+            create()
+        };
+        match create() {
             Ok(compiler) => {
-                self.jit_compiler = Some(compiler);
+                self.jit_compiler = Some(Box::new(compiler));
+                #[cfg(feature = "runtime-jit")]
+                if self.warmup.is_some() {
+                    self.jit_compiler.as_mut().unwrap().set_admission_limits(true);
+                }
                 true
             }
             Err(error) => {
@@ -944,7 +1034,7 @@ impl VM {
 
     /// Get JIT compilation statistics
     pub fn jit_stats(&self) -> crate::jit::JitStats {
-        self.jit_compiler.as_ref().map_or(
+        self.jit_compiler.as_deref().map_or(
             crate::jit::JitStats {
                 total_functions: 0,
                 compiled_functions: 0,
@@ -2411,9 +2501,9 @@ impl VM {
     }
 
     fn dense_int_dict_int_with_len(len: usize) -> Vec<Option<i64>> {
-        let mut values = Vec::with_capacity(len.max(DENSE_INT_DICT_MIN_CAPACITY));
-        values.resize(len, None);
-        values
+        // The first null value does not predict a large dense dictionary.
+        // Subsequent contiguous writes use amortized Vec growth.
+        vec![None; len]
     }
 
     /// Execute bytecode cooperatively until completion or Await suspension.
@@ -2627,61 +2717,134 @@ impl VM {
         Self::get_field_value(object, field, |name| self.globals.lock().unwrap().get(name))
     }
 
-    // Fuse only argument-only calls. Resolve on every invocation so that
-    // shadowing in a frame, closure or global scope remains observable.
-    fn try_named_native_call(&mut self) -> Result<bool, String> {
-        let [load, OpCode::Call(argc), ..] = &self.chunk.instructions[self.ip..] else {
-            return Ok(false);
-        };
-        let name = match load {
-            OpCode::LoadVar(n)
-                if !self.call_frames.last().is_some_and(|frame| {
-                    frame.captured.contains_key(n) || frame.locals.contains_key(n)
-                }) =>
-            {
-                n
-            }
-            OpCode::LoadGlobal(n) => n,
-            _ => return Ok(false),
-        };
-        if !matches!(
-            name.as_str(),
+    // These builtins inspect their arguments without calling back into the
+    // VM or borrowing a receiver. They still use the shared native dispatcher.
+    fn borrows_native_arguments(name: &str) -> bool {
+        matches!(
+            name,
             "trim"
                 | "split"
                 | "join"
                 | "len"
+                | "byte_length"
+                | "to_int"
+                | "to_float"
+                | "to_string"
+                | "str"
                 | "slice"
                 | "type"
                 | "has_key"
+                | "contains"
+                | "parse_json"
+                | "to_json"
                 | "push"
                 | "append"
-                | "__vm_for_iterable"
-        ) {
-            return Ok(false);
+        )
+    }
+
+    // Resolve on every invocation so that shadowing in a frame, closure
+    // or global scope remains observable.
+    fn borrowed_native_name<'a>(&self, load: &'a OpCode) -> Option<&'a str> {
+        let name = match load {
+            OpCode::LoadVar(n) | OpCode::LoadGlobal(n) => n,
+            _ => return None,
+        };
+        if !Self::borrows_native_arguments(name) && name != "__vm_for_iterable" {
+            return None;
         }
+        if matches!(load, OpCode::LoadVar(_))
+            && self.call_frames.last().is_some_and(|frame| {
+                frame.captured.contains_key(name) || frame.locals.contains_key(name)
+            })
         {
-            let env = self.globals.lock().unwrap();
-            if !env.module_native_is_unshadowed(name)
-                && (env.contains_binding(name) || !Interpreter::is_builtin_name(name))
-            {
-                return Ok(false);
-            }
+            return None;
         }
-        let Some(start) = self.stack.len().checked_sub(*argc) else { return Ok(false) };
+        let env = self.globals.lock().unwrap();
+        if !env.module_native_is_unshadowed(name)
+            && (env.contains_binding(name) || !Interpreter::is_builtin_name(name))
+        {
+            return None;
+        }
+        Some(name)
+    }
+
+    // A single local argument can be borrowed directly without cloning
+    // its contents onto the VM stack.
+    fn try_named_native_call(&mut self, local: Option<usize>) -> Result<bool, String> {
+        let load_ip = self.ip + usize::from(local.is_some());
+        let [load, OpCode::Call(argc), ..] = &self.chunk.instructions[load_ip..] else {
+            return Ok(false);
+        };
+        let Some(name) = self.borrowed_native_name(load) else { return Ok(false) };
+        let (start, args) = match local {
+            Some(slot) if *argc == 1 => {
+                let Some(value) = self.call_frames.last().and_then(|f| f.local_slots.get(slot))
+                else {
+                    return Ok(false);
+                };
+                (self.stack.len(), std::slice::from_ref(value))
+            }
+            Some(_) => return Ok(false),
+            None => {
+                let Some(start) = self.stack.len().checked_sub(*argc) else { return Ok(false) };
+                (start, &self.stack[start..])
+            }
+        };
         // The regular bridge handles bytecode generators specially.
-        if name == "__vm_for_iterable" && !matches!(&self.stack[start..], [Value::Array(_)]) {
+        if name == "__vm_for_iterable" && !matches!(args, [Value::Array(_)]) {
             return Ok(false);
         }
-        self.ip += 2;
+        self.ip = load_ip + 2;
         measurement::add(Metric::Calls, 1);
-        let value = self.interpreter.call_native_function_impl(name, &self.stack[start..]);
+        let value = self.interpreter.call_native_function_impl(name, args);
         self.stack.truncate(start);
+        self.push_borrowed_native_result(value)?;
+        Ok(true)
+    }
+
+    fn push_borrowed_native_result(&mut self, value: Value) -> Result<(), String> {
         match value {
             Value::Error(message) | Value::ErrorObject { message, .. } => {
                 self.throw_runtime_value(Value::Error(message))?
             }
             other => self.stack.push(other),
         }
+        Ok(())
+    }
+
+    // Literal array positions and record fields need no temporary index
+    // Value. Misses, conversions and negative indices retain normal dispatch
+    // so the failed access is reported before any following call.
+    fn try_literal_index(&mut self, constant: usize, slot: usize) -> Result<bool, String> {
+        let Some(object) = self.call_frames.last().and_then(|f| f.local_slots.get(slot)) else {
+            return Ok(false);
+        };
+        let item = match (object, self.chunk.constants.get(constant)) {
+            (Value::Array(items), Some(Constant::Int(i))) => {
+                usize::try_from(*i).ok().and_then(|index| items.get(index))
+            }
+            (Value::Dict(map), Some(Constant::String(key))) => map.get(key.as_str()),
+            (Value::FixedDict { keys, values }, Some(Constant::String(key))) => keys
+                .iter()
+                .position(|k| k.as_ref() == key.as_str())
+                .and_then(|index| values.get(index)),
+            _ => None,
+        };
+        let Some(item) = item else { return Ok(false) };
+        self.ip += 2;
+        if let [load, OpCode::Call(1), ..] = &self.chunk.instructions[self.ip..] {
+            if let Some(name) =
+                self.borrowed_native_name(load).filter(|name| *name != "__vm_for_iterable")
+            {
+                self.ip += 2;
+                measurement::add(Metric::Calls, 1);
+                let result =
+                    self.interpreter.call_native_function_impl(name, std::slice::from_ref(item));
+                self.push_borrowed_native_result(result)?;
+                return Ok(true);
+            }
+        }
+        self.stack.push(item.clone());
         Ok(true)
     }
 
@@ -2766,6 +2929,147 @@ impl VM {
         let env = unsafe { &mut *std::ptr::addr_of_mut!((*vm).interpreter.env) };
         env.flush_indexed_publication();
         Some(len)
+    }
+
+    /// The compiler emits this sequence for a statement such as a[i] = x.
+    /// Take a snapshot of the index before mutating the receiver, including
+    /// when the two slots alias. Leave immutable or malformed cases to the
+    /// original instruction for its exact diagnostic.
+    fn try_local_index_store(&mut self, index_slot: usize) -> Result<bool, String> {
+        let [OpCode::IndexSetInPlace(dest), OpCode::Pop, ..] =
+            &self.chunk.instructions[self.ip + 1..]
+        else {
+            return Ok(false);
+        };
+        let Some(frame) = self.call_frames.last_mut() else { return Ok(false) };
+        if frame.local_slot_binding_kinds.get(*dest) != Some(&BytecodeBindingKind::Mutable) {
+            return Ok(false);
+        }
+        let Some(index) = frame.local_slots.get(index_slot).cloned() else { return Ok(false) };
+        let Some(object) = frame.local_slots.get_mut(*dest) else { return Ok(false) };
+        let Some(value) = self.stack.pop() else { return Ok(false) };
+        self.ip += 2;
+        match Self::set_indexed_value(object, index, value) {
+            Ok(()) => self.ip += 1,
+            Err(error) => self.throw_runtime_value(Value::Error(error))?,
+        }
+        Ok(true)
+    }
+
+    /// Evaluate a prefix of `load local; (load operand; binary op)+` in a
+    /// scalar accumulator. Each pair is pure and has zero net stack effect.
+    /// On unsupported types or arithmetic failure leave the pair untouched
+    /// for ordinary dispatch, including its precise error/handler state.
+    fn try_local_numeric(&mut self, slot: usize) -> bool {
+        let Some(frame) = self.call_frames.last_mut() else { return false };
+        let Some(mut left) = frame.local_slots.get(slot).and_then(LocalNumber::read) else {
+            return false;
+        };
+        let code = &self.chunk.instructions;
+        let mut next = self.ip + 1;
+        while let [load, op, ..] = &code[next..] {
+            let right = match load {
+                OpCode::LoadLocal(slot) => frame.local_slots.get(*slot).and_then(LocalNumber::read),
+                OpCode::LoadConst(index) => match self.chunk.constants.get(*index) {
+                    Some(Constant::Int(i)) => Some(LocalNumber::Int(*i)),
+                    Some(Constant::Float(f)) => Some(LocalNumber::Float(*f)),
+                    _ => None,
+                },
+                _ => None,
+            };
+            let Some(right) = right else { break };
+            let operator = match op {
+                OpCode::Add => "+",
+                OpCode::Sub => "-",
+                OpCode::Mul => "*",
+                OpCode::Div => "/",
+                OpCode::Mod => "%",
+                OpCode::LessThan
+                | OpCode::GreaterThan
+                | OpCode::LessEqual
+                | OpCode::GreaterEqual => {
+                    let symbol = match op {
+                        OpCode::LessThan => "<",
+                        OpCode::GreaterThan => ">",
+                        OpCode::LessEqual => "<=",
+                        _ => ">=",
+                    };
+                    let condition = match (left, right) {
+                        (LocalNumber::Int(a), LocalNumber::Int(b)) => match op {
+                            OpCode::LessThan => a < b,
+                            OpCode::GreaterThan => a > b,
+                            OpCode::LessEqual => a <= b,
+                            _ => a >= b,
+                        },
+                        _ => {
+                            let Ok(condition) =
+                                Value::compare_order(&left.value(), symbol, &right.value())
+                            else {
+                                break;
+                            };
+                            condition
+                        }
+                    };
+                    self.ip = next + 2;
+                    // On fallthrough the compiler discards the condition. A
+                    // taken branch retains it, including short-circuit uses.
+                    if condition
+                        && matches!(&code[self.ip..], [OpCode::JumpIfFalse(_), OpCode::Pop, ..])
+                    {
+                        self.ip += 2;
+                    } else {
+                        self.stack.push(Value::Bool(condition));
+                    }
+                    return true;
+                }
+                _ => break,
+            };
+            left = match (left, right) {
+                (LocalNumber::Int(a), LocalNumber::Int(b)) => {
+                    // A failed check falls through to ordinary dispatch for
+                    // the source diagnostic, without formatting a discarded error.
+                    let result = match op {
+                        OpCode::Add => a.checked_add(b),
+                        OpCode::Sub => a.checked_sub(b),
+                        OpCode::Mul => a.checked_mul(b),
+                        OpCode::Div => a.checked_div(b),
+                        OpCode::Mod => a.checked_rem(b),
+                        _ => None,
+                    };
+                    let Some(result) = result else { break };
+                    LocalNumber::Int(result)
+                }
+                _ => {
+                    let Ok(result) = Value::checked_float_arithmetic(
+                        left.as_float(),
+                        operator,
+                        right.as_float(),
+                    ) else {
+                        break;
+                    };
+                    LocalNumber::Float(result)
+                }
+            };
+            next += 2;
+        }
+        if next == self.ip + 1 {
+            return false;
+        }
+        self.ip = next;
+        // Only bypass the general store for an initialized, mutable slot.
+        if let [OpCode::StoreLocal(dest), OpCode::Pop, ..] = &code[next..] {
+            if frame.local_slot_initialized.get(*dest) == Some(&true)
+                && frame.local_slot_binding_kinds.get(*dest) == Some(&BytecodeBindingKind::Mutable)
+            {
+                if let Some(target) = frame.local_slots.get_mut(*dest) {
+                    *target = left.value();
+                    self.ip += 2;
+                    return true;
+                }
+            }
+        }
+        self.stack.push(left.value());
+        true
     }
 
     fn execute_named_load(&mut self, debug_vm: bool) -> Result<(), String> {
@@ -2908,8 +3212,10 @@ impl VM {
         }
 
         // Try to JIT-compile the entire script for maximum performance
-        let allow_script_jit =
-            standalone_script && self.jit_enabled && std::env::var("DISABLE_SCRIPT_JIT").is_err();
+        let allow_script_jit = standalone_script
+            && self.jit_enabled
+            && self.warmup.is_none()
+            && std::env::var("DISABLE_SCRIPT_JIT").is_err();
         if allow_script_jit {
             let mut script_jit_safe = true;
 
@@ -3064,7 +3370,9 @@ impl VM {
 
         let debug_vm = std::env::var("DEBUG_VM").is_ok();
         // Interpreter fallback or JIT disabled
-        let contains_map_fusion_op = self.jit_enabled && self.chunk.call_metadata().has_map_fusion;
+        let keep_loop_in_vm = self.jit_enabled
+            && (self.chunk.call_metadata().has_map_fusion
+                || (self.warmup.is_some() && self.chunk.call_metadata().has_record_loop));
 
         loop {
             if self.interpreter.task_is_cancelled() {
@@ -3076,13 +3384,53 @@ impl VM {
             }
 
             // Check if we should JIT compile this hot path
-            if self.jit_enabled && !contains_map_fusion_op {
+            if self.jit_enabled && !keep_loop_in_vm {
                 // For loops (backward jumps), check if we should compile
                 let jump_target = match self.chunk.instructions.get(self.ip) {
                     Some(OpCode::JumpBack(target)) => Some(*target),
                     _ => None,
                 };
-                if let Some(jump_target) = jump_target {
+                if let Some(jump_target) = jump_target.filter(|&start| {
+                    self.warmup.as_mut().is_none_or(|heat| {
+                        let code = self.chunk.code_identity();
+                        let hot = heat.hot_loop(code, self.ip, start, || {
+                            // A hot backedge pays for whole-function lowering on
+                            // the next call. Never reset a past or failed attempt.
+                            if let Some(score) = self.function_call_counts.get_mut(&code) {
+                                let limit =
+                                    tiering::Warmup::threshold(self.chunk.instructions.len());
+                                let pending = *score < limit;
+                                *score = (*score).max(limit - 1);
+                                return pending
+                                    && !measurement::is_enabled()
+                                    && self.chunk.instructions.get(start..self.ip).is_some_and(
+                                        |body| {
+                                            body.len() <= 128
+                                                && body
+                                                    .iter()
+                                                    .any(|op| matches!(op, OpCode::Call(_)))
+                                        },
+                                    );
+                            }
+                            false
+                        });
+                        #[cfg(feature = "runtime-jit")]
+                        if hot
+                            && self.jit_compiler.is_none()
+                            && !debug_vm
+                            && !measurement::is_enabled()
+                        {
+                            return heat.supports(code, self.ip, || {
+                                // Filter call-bearing outer loops. Preserve the normal
+                                // hot-entry and failure policy for standalone loops.
+                                !self.chunk.instructions.get(start..self.ip).is_some_and(|body| {
+                                    body.iter().any(|op| matches!(op, OpCode::Call(_)))
+                                }) || JitCompiler::supports_loop(&self.chunk, start, self.ip)
+                            });
+                        }
+                        hot
+                    })
+                }) {
                     if !self.ensure_jit_compiler() {
                         continue;
                     }
@@ -3480,14 +3828,51 @@ impl VM {
             // These operations only borrow opcode metadata while resolving values.
             match &self.chunk.instructions[self.ip] {
                 &OpCode::LoadLocal(slot) => {
-                    if self.interpreter.task_cancellation.is_none()
-                        && matches!(
-                            self.chunk.instructions.get(self.ip + 2),
-                            Some(OpCode::ForNext(_))
-                        )
-                        && self.try_array_step()
-                    {
-                        continue;
+                    if self.interpreter.task_cancellation.is_none() {
+                        // The normal IndexGetInPlace consumes its index before
+                        // raising an error. Borrow both operands, so neither the
+                        // success path nor the handler needs a temporary operand.
+                        if let Some(OpCode::IndexGetInPlace(container)) =
+                            self.chunk.instructions.get(self.ip + 1)
+                        {
+                            if let Some(frame) = self.call_frames.last() {
+                                if let (Some(object), Some(index)) =
+                                    (frame.local_slots.get(*container), frame.local_slots.get(slot))
+                                {
+                                    let result = Self::get_indexed_value(object, index);
+                                    self.ip += 2;
+                                    self.push_arithmetic_result(result)?;
+                                    continue;
+                                }
+                            }
+                        }
+                        let handled = match self.chunk.instructions.get(self.ip + 2) {
+                            Some(OpCode::ForNext(_)) => self.try_array_step(),
+                            Some(OpCode::Pop) => self.try_local_index_store(slot)?,
+                            Some(OpCode::Call(1))
+                                if !debug_vm
+                                    && !matches!(self.chunk.instructions.get(self.ip + 1), Some(OpCode::LoadVar(name)) if name == "len") =>
+                            {
+                                self.try_named_native_call(Some(slot))?
+                            }
+                            Some(
+                                OpCode::Add
+                                | OpCode::Sub
+                                | OpCode::Mul
+                                | OpCode::Div
+                                | OpCode::Mod
+                                | OpCode::LessThan
+                                | OpCode::GreaterThan
+                                | OpCode::LessEqual
+                                | OpCode::GreaterEqual,
+                            ) if !matches!(&self.chunk.instructions[self.ip+1..], [OpCode::LoadConst(_), OpCode::Add | OpCode::Sub, OpCode::StoreLocal(dest), OpCode::Pop, ..] if *dest == slot) => {
+                                self.try_local_numeric(slot)
+                            }
+                            _ => false,
+                        };
+                        if handled {
+                            continue;
+                        }
                     }
                     let frame = self.call_frames.last().ok_or("LoadLocal requires call frame")?;
                     let value = frame
@@ -3566,10 +3951,21 @@ impl VM {
                     }
                     continue;
                 }
+                OpCode::LoadConst(index)
+                    if !debug_vm && self.interpreter.task_cancellation.is_none() =>
+                {
+                    if let Some(OpCode::IndexGetInPlace(slot)) =
+                        self.chunk.instructions.get(self.ip + 1)
+                    {
+                        if self.try_literal_index(*index, *slot)? {
+                            continue;
+                        }
+                    }
+                }
                 OpCode::LoadVar(_) | OpCode::LoadGlobal(_) => {
                     if !debug_vm
                         && self.interpreter.task_cancellation.is_none()
-                        && self.try_named_native_call()?
+                        && self.try_named_native_call(None)?
                     {
                         continue;
                     }
@@ -3797,26 +4193,7 @@ impl VM {
                     let left = self.stack.pop().ok_or("Stack underflow")?;
                     let result = match (left, right) {
                         (Value::Str(mut left_str), Value::Str(right_str)) => {
-                            // ALWAYS use make_mut to get mutable access (clones if shared)
-                            // This handles shadowing where old Arc is about to be dropped anyway
-                            let result_str = Arc::make_mut(&mut left_str);
-                            let needed = right_str.len();
-                            let current_len = result_str.len();
-                            let available = result_str.capacity() - current_len;
-
-                            if available < needed {
-                                // Aggressive growth for loop patterns: assume many more concatenations
-                                // Python's string concat is fast because it opportunistically reuses buffers
-                                let new_capacity = if current_len < 1000 {
-                                    // Small strings: grow exponentially
-                                    (result_str.capacity() * 2).max(current_len + needed * 50)
-                                } else {
-                                    // Large strings: grow by at least 50% or needed * 10
-                                    result_str.capacity() + result_str.capacity() / 2 + needed * 10
-                                };
-                                result_str.reserve(new_capacity - result_str.capacity());
-                            }
-                            result_str.push_str(right_str.as_ref());
+                            Self::append_text(&mut left_str, &right_str);
                             Ok(Value::Str(left_str))
                         }
                         (left_val, right_val) => self.binary_op(&left_val, "+", &right_val),
@@ -3837,16 +4214,7 @@ impl VM {
                                 Ok(())
                             }
                             (Value::Str(left), Value::Str(right)) => {
-                                let left_str = Arc::make_mut(left);
-                                let needed = right.len();
-                                let available = left_str.capacity() - left_str.len();
-
-                                if available < needed {
-                                    // Aggressive pre-allocation for repeated concatenation
-                                    let reserve_amount = (needed * 1000).max(left_str.capacity());
-                                    left_str.reserve(reserve_amount);
-                                }
-                                left_str.push_str(right.as_ref());
+                                Self::append_text(left, right);
                                 Ok(())
                             }
                             _ => Err("Type mismatch in AddInPlace".to_string()),
@@ -4453,10 +4821,6 @@ impl VM {
                 // Function operations
                 OpCode::Call(arg_count) => {
                     measurement::add(Metric::Calls, 1);
-                    // Create call site ID for inline cache lookup
-                    // This identifies where in the bytecode this call occurs
-                    let call_site_id = CallSiteId::new(self.chunk.code_identity(), self.ip);
-
                     // Function is on top of stack, then arguments below it
                     // Stack layout: [... arg1, arg2, ..., argN, function]
                     let function = self.stack.pop().ok_or("Stack underflow in Call")?;
@@ -4476,22 +4840,135 @@ impl VM {
                         }
                     }
 
+                    if !debug_vm && (1..=2).contains(&arg_count) && arg_count <= self.stack.len() {
+                        if let Value::BytecodeFunction { chunk, captured, .. } = &function {
+                            let start = self.stack.len() - arg_count;
+                            if matches!(self.stack[start], Value::Array(_) | Value::Str(_))
+                                && captured.is_empty()
+                                && chunk.call_metadata().has_loop
+                            {
+                                if let Some(acc) =
+                                    borrowed_fold::run(self, chunk, &self.stack[start..])
+                                {
+                                    self.stack.truncate(start);
+                                    self.stack.push(Value::Int(acc));
+                                    continue;
+                                }
+                            }
+                        }
+                    }
+
+                    // A closed worker borrows the original argument window. A
+                    // missed guard leaves it untouched for ordinary dispatch.
+                    #[cfg(feature = "runtime-jit")]
+                    if self.warmup.is_some()
+                        && self.jit_enabled
+                        && !debug_vm
+                        && (1..=4).contains(&arg_count)
+                        && arg_count <= self.stack.len()
+                        && !self.task_async_entry
+                        && self.interpreter.task_cancellation.is_none()
+                        && !measurement::is_enabled()
+                    {
+                        let depth = self.remaining_native_depth();
+                        if let (Some(heat), Value::BytecodeFunction { chunk, captured, .. }) =
+                            (self.warmup.as_mut(), &function)
+                        {
+                            let start = self.stack.len() - arg_count;
+                            if captured.is_empty() {
+                                if let Some(n) = heat.1.execute(
+                                    chunk,
+                                    &self.stack[start..],
+                                    &self.globals,
+                                    depth,
+                                ) {
+                                    self.stack.truncate(start);
+                                    self.stack.push(Value::Int(n));
+                                    continue;
+                                }
+                            }
+                        }
+                        if let (Some(compiler), Value::BytecodeFunction { chunk, captured, .. }) =
+                            (self.jit_compiler.as_mut(), &function)
+                        {
+                            let start = self.stack.len() - arg_count;
+                            if captured.is_empty() {
+                                let value = if chunk.call_metadata().has_loop {
+                                    compiler.run_closed_loop(
+                                        chunk,
+                                        &self.stack[start..],
+                                        &self.globals,
+                                        depth,
+                                    )
+                                } else {
+                                    compiler.run_private_recursion(
+                                        chunk,
+                                        &self.stack[start..],
+                                        &self.globals,
+                                        depth,
+                                    )
+                                };
+                                if let Some(n) = value {
+                                    self.stack.truncate(start);
+                                    self.stack.push(Value::Int(n));
+                                    continue;
+                                }
+                            }
+                        }
+                    }
+
+                    // Ordinary exact-arity calls already have their arguments in
+                    // parameter order. Move them straight into the callee frame.
+                    // Receiver adaptation, tasks and JIT retries still need an owned buffer.
+                    let warming_loop = self.warmup.is_some()
+                        && self.chunk.call_metadata().has_loop
+                        && !measurement::is_enabled();
+                    if (!self.jit_enabled || warming_loop)
+                        && arg_count <= self.stack.len()
+                        && matches!(&function, Value::BytecodeFunction { chunk, .. }
+                            if !chunk.is_async && !chunk.is_generator
+                                && chunk.params.len() == arg_count
+                                && !chunk.name.as_deref().is_some_and(|name| name.contains('.')))
+                    {
+                        let start = self.stack.len() - arg_count;
+                        if !debug_vm
+                            && !measurement::is_enabled()
+                            && !self.task_async_entry
+                            && self.interpreter.task_cancellation.is_none()
+                            && self.remaining_native_depth() > 0
+                        {
+                            if let Value::BytecodeFunction { chunk, captured, .. } = &function {
+                                if captured.is_empty() {
+                                    if let Some(n) =
+                                        integer_leaf::evaluate(chunk, &self.stack[start..])
+                                    {
+                                        self.stack.truncate(start);
+                                        self.stack.push(Value::Int(n));
+                                        continue;
+                                    }
+                                }
+                            }
+                        }
+                        // During automatic warmup only a successful pure leaf
+                        // may skip dispatch. Keep normal heat and frame handling
+                        // for every other callee, including nested hot loops.
+                        if !self.jit_enabled {
+                            if let Err(error) = self.enter_bytecode_frame(
+                                function,
+                                Vec::new(),
+                                FrameArguments::StackWindow(start),
+                            ) {
+                                self.throw_runtime_value(Value::Error(error))?;
+                            }
+                            continue;
+                        }
+                    }
+
                     // Only resolved, argument-only natives can borrow the VM stack.
                     // Keep the normal dispatcher for capability checks and diagnostics.
                     // Callback and receiver operations must own their argument buffers.
                     if let Value::NativeFunction(name) = &function {
-                        if matches!(
-                            name.as_str(),
-                            "trim"
-                                | "split"
-                                | "join"
-                                | "len"
-                                | "slice"
-                                | "type"
-                                | "has_key"
-                                | "push"
-                                | "append"
-                        ) {
+                        if Self::borrows_native_arguments(name) {
                             let start = self
                                 .stack
                                 .len()
@@ -4511,12 +4988,13 @@ impl VM {
                         }
                     }
 
-                    // Reserve once: growing a Value vector repeatedly is costly at hot call sites.
-                    let mut args = Vec::with_capacity(arg_count.min(self.stack.len()));
-                    for _ in 0..arg_count {
-                        args.push(self.stack.pop().ok_or("Stack underflow in Call args")?);
-                    }
-                    args.reverse(); // Arguments were pushed in order
+                    let call_site_id = CallSiteId::new(self.chunk.code_identity(), self.ip);
+                    let start = self
+                        .stack
+                        .len()
+                        .checked_sub(arg_count)
+                        .ok_or("Stack underflow in Call args")?;
+                    let args = self.stack.split_off(start);
 
                     // Check if this is a bytecode function or native function
                     match &function {
@@ -4543,6 +5021,7 @@ impl VM {
                                 && !chunk.is_generator
                                 && !chunk.is_async
                                 && raw_arg_count == args.len()
+                                && self.track_native_site(chunk.code_identity())
                                 && !Self::requires_closure_vm(chunk)
                                 // Scalar arguments use the immediate ABI; other parameters move
                                 // from named callee bindings into frame-local owned roots.
@@ -4643,6 +5122,10 @@ impl VM {
                                                 call_name_len: func_name.len(),
                                                 native_call_depth: 0,
                                                 #[cfg(feature = "runtime-jit")]
+                                                scalar_budget: 0,
+                                                #[cfg(feature = "runtime-jit")]
+                                                scalar_second: 0,
+                                                #[cfg(feature = "runtime-jit")]
                                                 native_stack_bases: Default::default(),
                                                 #[cfg(feature = "runtime-jit")]
                                                 field_receiver_pending: false,
@@ -4694,10 +5177,16 @@ impl VM {
                                                 },
                                             };
 
+                                            let target = self.select_loop_target(
+                                                chunk,
+                                                &args,
+                                                compiled_fn,
+                                                &mut vm_context,
+                                            );
                                             drop(args);
                                             drop(raw_args);
                                             let result_code =
-                                                invoke_compiled_fn(compiled_fn, &mut vm_context);
+                                                Self::invoke_loop_target(target, &mut vm_context);
                                             if let Some(error) = vm_context.runtime_error.take() {
                                                 self.throw_runtime_value(Value::Error(error))?;
                                                 continue;
@@ -4793,6 +5282,10 @@ impl VM {
                                                     call_name_len: func_name.len(),
                                                     native_call_depth: 0,
                                                     #[cfg(feature = "runtime-jit")]
+                                                    scalar_budget: 0,
+                                                    #[cfg(feature = "runtime-jit")]
+                                                    scalar_second: 0,
+                                                    #[cfg(feature = "runtime-jit")]
                                                     native_stack_bases: Default::default(),
                                                     #[cfg(feature = "runtime-jit")]
                                                     field_receiver_pending: false,
@@ -4821,10 +5314,12 @@ impl VM {
                                                 };
 
                                                 // Execute direct-arg function - result is returned directly!
-                                                let result = invoke_compiled_fn_with_arg(
+                                                let result = Self::invoke_direct(
+                                                    self.remaining_native_depth(),
                                                     direct_fn,
                                                     &mut vm_context,
                                                     arg_val,
+                                                    func_name,
                                                 );
                                                 if let Some(error) = vm_context.runtime_error.take()
                                                 {
@@ -4979,6 +5474,10 @@ impl VM {
                                         call_name_len: func_name.len(),
                                         native_call_depth: 0,
                                         #[cfg(feature = "runtime-jit")]
+                                        scalar_budget: 0,
+                                        #[cfg(feature = "runtime-jit")]
+                                        scalar_second: 0,
+                                        #[cfg(feature = "runtime-jit")]
                                         native_stack_bases: Default::default(),
                                         #[cfg(feature = "runtime-jit")]
                                         field_receiver_pending: false,
@@ -5032,10 +5531,16 @@ impl VM {
 
                                     // Execute the compiled function!
                                     // Lock is NOT held during execution to allow recursive calls
+                                    let target = self.select_loop_target(
+                                        chunk,
+                                        &args,
+                                        *compiled_fn,
+                                        &mut vm_context,
+                                    );
                                     drop(args);
                                     drop(raw_args);
                                     let result_code =
-                                        invoke_compiled_fn(*compiled_fn, &mut vm_context);
+                                        Self::invoke_loop_target(target, &mut vm_context);
                                     if let Some(error) = vm_context.runtime_error.take() {
                                         self.throw_runtime_value(Value::Error(error))?;
                                         continue;
@@ -5072,22 +5577,37 @@ impl VM {
                                     .function_call_counts
                                     .entry(chunk.code_identity())
                                     .or_insert(0);
-                                *count += 1;
+                                *count = count.saturating_add(1);
                                 let call_count = *count;
 
-                                // Check if we should JIT-compile this function
-                                let has_loop = chunk.call_metadata().has_loop;
+                                // A large counted loop can amortize compilation on its first
+                                // invocation. Saturate its heat even on failure, so it is
+                                // never retried at the ordinary promotion threshold.
+                                // Branching self-calls repeatedly pay for full VM frames.
+                                // Count actual recursion before paying for code generation.
+                                let predicted = self.warmup.is_some() && ((call_count == 1
+                                    && tiering::large_loop(chunk, &args)) ||
+                                    (call_count == 512 && tiering::Warmup::threshold(chunk.instructions.len()) > call_count
+                                    && self.chunk.code_identity() == chunk.code_identity()
+                                    && !measurement::is_enabled() && !self.task_async_entry
+                                    && self.interpreter.task_cancellation.is_none()
+                                    && chunk.instructions.windows(2).filter(|pair| matches!(pair,
+                                      [OpCode::LoadVar(name), OpCode::Call(_)] if Some(name)==chunk.name.as_ref())).take(2).count()==2));
+                                if predicted {
+                                    *count = tiering::Warmup::threshold(chunk.instructions.len());
+                                }
 
-                                if (call_count == JIT_FUNCTION_THRESHOLD
-                                    || (has_loop && call_count == 1))
+                                if (self.promote_function(call_count, chunk) || predicted)
                                     && std::env::var("DISABLE_FUNCTION_JIT").is_err()
                                     && !chunk.call_metadata().has_map_fusion
+                                    && (self.warmup.is_none()
+                                        || !chunk.call_metadata().has_record_loop)
                                     && self.ensure_jit_compiler()
                                 {
                                     if std::env::var("DEBUG_JIT").is_ok() {
                                         eprintln!(
                                             "JIT: Function '{}' hit threshold ({} calls), attempting compilation...",
-                                            func_name, JIT_FUNCTION_THRESHOLD
+                                            func_name, call_count
                                         );
                                         // Dump bytecode for debugging
                                         eprintln!("JIT: Bytecode for '{}':", func_name);
@@ -5101,7 +5621,57 @@ impl VM {
                                         }
                                     }
 
+                                    // Emit just the closed worker when all observable state
+                                    // can be reconstructed from the original arguments.
+                                    #[cfg(feature = "runtime-jit")]
+                                    if self.warmup.is_some()
+                                        && !measurement::is_enabled()
+                                        && !debug_vm
+                                        && !self.task_async_entry
+                                        && self.interpreter.task_cancellation.is_none()
+                                        && raw_args.is_none()
+                                        && matches!(&function, Value::BytecodeFunction {captured,..} if captured.is_empty())
+                                        && args.iter().all(|v| matches!(v, Value::Int(_)))
+                                        && self.remaining_native_depth() >= 2
+                                    {
+                                        let depth = self.remaining_native_depth();
+                                        let compiler = self.jit_compiler.as_mut().unwrap();
+                                        let result =
+                                            if compiler.compile_closed_loop(chunk, &self.globals) {
+                                                Some(compiler.run_closed_loop(
+                                                    chunk,
+                                                    &args,
+                                                    &self.globals,
+                                                    depth,
+                                                ))
+                                            } else if compiler
+                                                .compile_private_recursion(chunk, &self.globals)
+                                            {
+                                                Some(compiler.run_private_recursion(
+                                                    chunk,
+                                                    &args,
+                                                    &self.globals,
+                                                    depth,
+                                                ))
+                                            } else {
+                                                None
+                                            };
+                                        if let Some(value) = result {
+                                            if let Some(n) = value {
+                                                self.stack.push(Value::Int(n));
+                                            } else if let Err(error) = self.call_bytecode_function(
+                                                function,
+                                                Vec::new(),
+                                                args,
+                                            ) {
+                                                self.throw_runtime_value(Value::Error(error))?;
+                                            }
+                                            continue;
+                                        }
+                                    }
+
                                     // Attempt to compile the function with enhanced info
+
                                     // This creates both standard and direct-arg variants for recursion
                                     match self
                                         .jit_compiler
@@ -5110,6 +5680,18 @@ impl VM {
                                         .compile_function_for_vm(chunk, func_name)
                                     {
                                         Ok(info) => {
+                                            #[cfg(feature = "runtime-jit")]
+                                            self.jit_compiler
+                                                .as_mut()
+                                                .expect(
+                                                    "JIT compiler initialized when JIT is enabled",
+                                                )
+                                                .try_inline_leaf_loop(
+                                                    chunk,
+                                                    func_name,
+                                                    &self.globals,
+                                                );
+
                                             if std::env::var("DEBUG_JIT").is_ok() {
                                                 eprintln!(
                                                     "JIT: Successfully compiled function '{}'",
@@ -5463,53 +6045,33 @@ impl VM {
                 }
 
                 // Collection operations
-                OpCode::MakeArray(count) => {
-                    // Collect elements from stack
-                    // If the bottom-most element is ArrayMarker, collect until marker
-                    // Otherwise, collect exactly 'count' elements
-                    let mut elements = Vec::with_capacity(count);
-                    let mut found_marker = false;
-
-                    for _ in 0..count {
-                        let value = self.stack.pop().ok_or("Stack underflow in MakeArray")?;
-                        if matches!(value, Value::ArrayMarker) {
-                            found_marker = true;
-                            break;
+                OpCode::MakeArray(_) | OpCode::MakeArrayFromMarker => {
+                    // The stack suffix is already in source order. Move it
+                    // once, respecting the closest marker even in legacy
+                    // counted chunks and nested spreads.
+                    let count = match instruction {
+                        OpCode::MakeArray(n) => Some(n),
+                        _ => None,
+                    };
+                    let len = self.stack.len();
+                    let start = len.saturating_sub(count.unwrap_or(len));
+                    let marker =
+                        self.stack[start..].iter().rposition(|v| matches!(v, Value::ArrayMarker));
+                    let elements = if let Some(offset) = marker {
+                        let elements = self.stack.split_off(start + offset + 1);
+                        self.stack.pop();
+                        elements
+                    } else if count.is_some_and(|n| n <= len) {
+                        self.stack.split_off(start)
+                    } else {
+                        self.stack.clear();
+                        return Err(if count.is_some() {
+                            "Stack underflow in MakeArray"
+                        } else {
+                            "Missing array marker in MakeArrayFromMarker"
                         }
-                        elements.push(value);
-                    }
-
-                    // If we found a marker, that's it
-                    // Otherwise we need to check if there are more elements (from spreads)
-                    if found_marker {
-                        // Collect any remaining elements until we reach the marker
-                        // Actually, we already hit the marker, so we're done
-                    }
-
-                    elements.reverse();
-                    if !self.push_checked_value(
-                        Value::Array(Arc::new(elements)),
-                        "building array literal",
-                    )? {
-                        continue;
-                    }
-                }
-
-                OpCode::MakeArrayFromMarker => {
-                    let mut elements = Vec::new();
-
-                    loop {
-                        let value = self
-                            .stack
-                            .pop()
-                            .ok_or("Missing array marker in MakeArrayFromMarker")?;
-                        if matches!(value, Value::ArrayMarker) {
-                            break;
-                        }
-                        elements.push(value);
-                    }
-
-                    elements.reverse();
+                        .into());
+                    };
                     if !self.push_checked_value(
                         Value::Array(Arc::new(elements)),
                         "building array literal",
@@ -5784,8 +6346,13 @@ impl VM {
                         }
                     }
 
-                    // Push a null value to keep stack balanced (will be popped by following Pop instruction)
-                    self.stack.push(Value::Null);
+                    if self.interpreter.task_cancellation.is_none()
+                        && matches!(self.chunk.instructions.get(self.ip), Some(OpCode::Pop))
+                    {
+                        self.ip += 1;
+                    } else {
+                        self.stack.push(Value::Null);
+                    }
                 }
 
                 OpCode::FieldGetLocal(_, _) => unreachable!("handled before opcode cloning"),
@@ -6579,12 +7146,25 @@ impl VM {
                 // Native function calls
                 OpCode::CallNative(name, arg_count) => {
                     measurement::add(Metric::NativeCalls, 1);
-                    // Collect arguments from stack
-                    let mut args = Vec::new();
-                    for _ in 0..arg_count {
-                        args.push(self.stack.pop().ok_or("Stack underflow in CallNative")?);
+                    let start = self
+                        .stack
+                        .len()
+                        .checked_sub(arg_count)
+                        .ok_or("Stack underflow in CallNative")?;
+                    if Self::borrows_native_arguments(&name) {
+                        self.ensure_interpreter_environment();
+                        let result =
+                            self.interpreter.call_native_function_impl(&name, &self.stack[start..]);
+                        self.stack.truncate(start);
+                        match result {
+                            Value::Error(_) | Value::ErrorObject { .. } => {
+                                self.throw_runtime_value(result)?
+                            }
+                            value => self.stack.push(value),
+                        }
+                        continue;
                     }
-                    args.reverse();
+                    let args = self.stack.split_off(start);
 
                     let result: Result<Value, Value> = match name.as_str() {
                         "__vm_import_all" => self.vm_import_all(&args).map_err(Value::Error),
@@ -7167,7 +7747,24 @@ impl VM {
         raw_args: Vec<Value>,
         call_args: Vec<Value>,
     ) -> Result<(), String> {
+        self.enter_bytecode_frame(function, raw_args, FrameArguments::Prepared(call_args))
+    }
+
+    fn enter_bytecode_frame(
+        &mut self,
+        function: Value,
+        raw_args: Vec<Value>,
+        arguments: FrameArguments,
+    ) -> Result<(), String> {
         if let Value::BytecodeFunction { chunk, captured, captured_binding_kinds } = function {
+            let (call_args, start) = match arguments {
+                FrameArguments::Prepared(args) => (args, self.stack.len()),
+                FrameArguments::StackWindow(start) => {
+                    debug_assert!(!chunk.is_generator && !chunk.is_async);
+                    debug_assert_eq!(chunk.params.len(), self.stack.len() - start);
+                    (Vec::new(), start)
+                }
+            };
             let execute_async_body = std::mem::take(&mut self.task_async_entry);
             if chunk.is_async && !execute_async_body {
                 let environment = self
@@ -7189,13 +7786,9 @@ impl VM {
             }
 
             let max_depth = runtime_limits::DEFAULT_MAX_VM_CALL_DEPTH;
-            if self
-                .call_frames
-                .len()
-                .max(self.recursion_depth)
-                .saturating_add(self.native_call_depth)
-                >= max_depth
-            {
+            if self.remaining_native_depth() == 0 {
+                // Match popped arguments on the ordinary error path.
+                self.stack.truncate(start);
                 let callable = chunk.name.as_deref().unwrap_or("<anonymous>");
                 return Err(format!(
                     "Maximum VM call stack depth of {} exceeded while calling {}",
@@ -7270,9 +7863,10 @@ impl VM {
                 }
             }
 
-            // Bind each argument to its corresponding parameter name
+            // Both sources move their values. Only one iterator can be nonempty.
+            let args = call_args.into_iter().chain(self.stack.drain(start..));
             for ((param_name, arg_value), (slot, named)) in
-                param_names.iter().zip(call_args).zip(chunk.parameter_bindings())
+                param_names.iter().zip(args).zip(chunk.parameter_bindings())
             {
                 if let Some(slot) = *slot {
                     local_slots[slot] = arg_value;
@@ -8953,13 +9547,16 @@ impl VM {
         }
     }
 
-    /// Keep name storage stable when a native callback adds another cache entry.
-    /// Native helpers only read this table; the local Arc keeps it alive across calls.
+    /// Bytecode and native frames share a single logical recursion budget.
+    pub(crate) fn remaining_native_depth(&self) -> usize {
+        runtime_limits::DEFAULT_MAX_VM_CALL_DEPTH.saturating_sub(
+            self.call_frames.len().max(self.recursion_depth).saturating_add(self.native_call_depth),
+        )
+    }
+
     pub(crate) fn enter_native_function(&mut self, name: &str) -> Result<(), String> {
         let limit = runtime_limits::DEFAULT_MAX_VM_CALL_DEPTH;
-        if self.call_frames.len().max(self.recursion_depth).saturating_add(self.native_call_depth)
-            >= limit
-        {
+        if self.remaining_native_depth() == 0 {
             return Err(format!(
                 "Maximum VM call stack depth of {} exceeded while calling {}",
                 limit, name
@@ -8971,6 +9568,76 @@ impl VM {
 
     pub(crate) fn leave_native_function(&mut self) {
         self.native_call_depth = self.native_call_depth.saturating_sub(1);
+    }
+
+    fn invoke_direct(
+        remaining: usize,
+        function: crate::jit::CompiledFnWithArg,
+        context: &mut crate::jit::VMContext,
+        arg: i64,
+        name: &str,
+    ) -> i64 {
+        #[cfg(not(feature = "runtime-jit"))]
+        let _ = (remaining, name);
+        #[cfg(feature = "runtime-jit")]
+        if context.arg_kinds[0] == crate::native_scalar::INTEGER
+            && context.task_cancellation.is_null()
+            && !measurement::is_enabled()
+        {
+            context.scalar_budget = remaining as i64;
+        }
+        let result = invoke_compiled_fn_with_arg(function, context, arg);
+        #[cfg(feature = "runtime-jit")]
+        if context.scalar_budget < 0 {
+            context.runtime_error = Some(format!(
+                "Maximum VM call stack depth of {} exceeded while calling {}",
+                runtime_limits::DEFAULT_MAX_VM_CALL_DEPTH,
+                name
+            ));
+        }
+        result
+    }
+
+    // Select before dropping the arguments. Hold no compiler/environment
+    // borrow during a native invocation, which may re-enter the VM.
+    fn select_loop_target(
+        &self,
+        chunk: &BytecodeChunk,
+        args: &[Value],
+        generic: CompiledFn,
+        ctx: &mut crate::jit::VMContext,
+    ) -> (CompiledFn, Option<CompiledFn>) {
+        #[cfg(feature = "runtime-jit")]
+        if let Some(compiler) = self.jit_compiler.as_ref() {
+            return compiler.select_loop(
+                chunk,
+                args,
+                generic,
+                &self.globals,
+                self.remaining_native_depth(),
+                ctx,
+            );
+        }
+        #[cfg(not(feature = "runtime-jit"))]
+        let _ = (chunk, args, ctx);
+        (generic, None)
+    }
+
+    fn invoke_loop_target(
+        (entry, fallback): (CompiledFn, Option<CompiledFn>),
+        ctx: &mut crate::jit::VMContext,
+    ) -> i64 {
+        let result = invoke_compiled_fn(entry, ctx);
+        // Only closed speculative workers may decline. Their inputs still
+        // live in named parameter storage and no guest effects have run.
+        if result == -1 && ctx.runtime_error.is_none() {
+            if let Some(generic) = fallback {
+                ctx.arg_count = 0;
+                [ctx.arg0, ctx.arg1, ctx.arg2, ctx.arg3] = [0; 4];
+                return invoke_compiled_fn(generic, ctx);
+            }
+        }
+        result
     }
 
     fn record_jit_dispatch(&self, args: &[Value]) {
@@ -9203,13 +9870,14 @@ impl VM {
                 // helper reaches the threshold and strand that helper in fallback.
                 if self.jit_enabled && args.len() == chunk.params.len() {
                     let name = chunk.name.as_deref().unwrap_or("<anonymous>");
-                    if !self.compiled_functions.contains_key(&chunk.code_identity()) {
+                    if !self.compiled_functions.contains_key(&chunk.code_identity())
+                        && self.track_native_site(chunk.code_identity())
+                    {
                         let count =
                             self.function_call_counts.entry(chunk.code_identity()).or_insert(0);
                         *count = count.saturating_add(1);
                         let calls = *count;
-                        let has_loop = chunk.call_metadata().has_loop;
-                        if calls == JIT_FUNCTION_THRESHOLD || (has_loop && calls == 1) {
+                        if self.promote_function(calls, chunk) {
                             match self.jit_compile_bytecode_function(&function) {
                                 Ok(true) => {
                                     if std::env::var("DEBUG_JIT").is_ok() {
@@ -9299,6 +9967,10 @@ impl VM {
                                         call_name_len: func_name.len(),
                                         native_call_depth: 0,
                                         #[cfg(feature = "runtime-jit")]
+                                        scalar_budget: 0,
+                                        #[cfg(feature = "runtime-jit")]
+                                        scalar_second: 0,
+                                        #[cfg(feature = "runtime-jit")]
                                         native_stack_bases: Default::default(),
                                         #[cfg(feature = "runtime-jit")]
                                         field_receiver_pending: false,
@@ -9328,10 +10000,12 @@ impl VM {
 
                                     // Execute the direct-arg variant!
                                     // The function returns the actual result (not a status code)
-                                    let result = invoke_compiled_fn_with_arg(
+                                    let result = Self::invoke_direct(
+                                        self.remaining_native_depth(),
                                         direct_fn,
                                         &mut vm_context,
                                         arg_val,
+                                        func_name,
                                     );
                                     if let Some(error) = vm_context.runtime_error.take() {
                                         return Err(error);
@@ -9485,6 +10159,10 @@ impl VM {
                             call_name_ptr: func_name.as_ptr(),
                             call_name_len: func_name.len(),
                             native_call_depth: 0,
+                            #[cfg(feature = "runtime-jit")]
+                            scalar_budget: 0,
+                            #[cfg(feature = "runtime-jit")]
+                            scalar_second: 0,
                             #[cfg(feature = "runtime-jit")]
                             native_stack_bases: Default::default(),
                             #[cfg(feature = "runtime-jit")]
@@ -10149,9 +10827,8 @@ impl VM {
                             let object = frame
                                 .local_slots
                                 .get(slot)
-                                .cloned()
                                 .ok_or_else(|| format!("Invalid local slot: {}", slot))?;
-                            let result = Self::get_indexed_value(&object, &index)?;
+                            let result = Self::get_indexed_value(object, &index)?;
 
                             self.stack.push(result);
                         }
@@ -10331,6 +11008,19 @@ impl VM {
         Some(self.call_function_from_jit(method_value, vec![value.clone()]))
     }
 
+    /// A shared prefix needs a copy. Size that copy once for the actual
+    /// result. Unique strings use String's ordinary amortized growth.
+    pub(crate) fn append_text(prefix: &mut Arc<String>, suffix: &str) {
+        if let Some(text) = Arc::get_mut(prefix) {
+            text.push_str(suffix);
+        } else {
+            let mut text = String::with_capacity(prefix.len() + suffix.len());
+            text.push_str(prefix);
+            text.push_str(suffix);
+            *prefix = Arc::new(text);
+        }
+    }
+
     fn append_constant_local(
         &mut self,
         slot: usize,
@@ -10346,11 +11036,7 @@ impl VM {
             .ok_or_else(|| format!("Invalid local slot: {slot}"))?;
         let left = match target {
             Value::Str(text) => {
-                let text = Arc::make_mut(text);
-                if text.capacity() - text.len() < suffix.len() {
-                    text.reserve(suffix.len().saturating_mul(1000).max(text.capacity()));
-                }
-                text.push_str(suffix);
+                Self::append_text(text, suffix);
                 return Ok(());
             }
             value @ Value::Struct { .. } => value.clone(),
@@ -10408,8 +11094,7 @@ impl VM {
             },
             (Value::Str(a), Value::Str(b)) if op == "+" => {
                 let mut result = a.clone();
-                let result_str = Arc::make_mut(&mut result);
-                result_str.push_str(b.as_ref());
+                Self::append_text(&mut result, b);
                 Ok(Value::Str(result))
             }
             _ => Err(Self::invalid_binary_operation(op, left, right)),
@@ -11159,6 +11844,240 @@ mod tests {
     }
 
     #[test]
+    fn singleton_dictionary_and_shared_string_reserve_for_actual_payloads() {
+        let mut map = Value::Dict(Arc::new(DictMap::default()));
+        VM::set_indexed_value(&mut map, Value::Int(0), Value::Null).unwrap();
+        let Value::DenseIntDictInt(values) = &map else { panic!("expected dense storage") };
+        assert_eq!(values.as_slice(), &[None]);
+        assert!(values.capacity() <= 8);
+        let snapshot = map.clone();
+        for i in 1..1024 {
+            VM::set_indexed_value(&mut map, Value::Int(i), Value::Int(i)).unwrap();
+        }
+        assert!(matches!(VM::get_indexed_value(&map, &Value::Int(1023)), Ok(Value::Int(1023))));
+        assert!(VM::get_indexed_value(&snapshot, &Value::Int(1)).is_err());
+
+        let original = Arc::new("α".repeat(2048));
+        let mut text = original.clone();
+        VM::append_text(&mut text, &original);
+        assert_eq!(text.as_str(), "α".repeat(4096));
+        assert!(text.capacity() <= 2 * text.len());
+        let suffix = "β".repeat(8192);
+        VM::append_text(&mut text, &suffix);
+        assert!(text.ends_with(&suffix));
+        assert!(text.capacity() <= 2 * text.len());
+        assert_eq!(original.as_str(), "α".repeat(2048));
+    }
+
+    #[test]
+    fn local_numeric_runs_commit_only_successful_pairs() {
+        let mut vm = VM::new();
+        let mut chunk = BytecodeChunk::new();
+        chunk.local_count = 1;
+        chunk.local_names.push("x".into());
+        chunk.params.push("x".into());
+        chunk.constants = vec![Constant::Int(2), Constant::Int(0)];
+        chunk.instructions = vec![
+            OpCode::LoadLocal(0),
+            OpCode::LoadConst(0),
+            OpCode::Mul,
+            OpCode::LoadConst(1),
+            OpCode::Div,
+            OpCode::StoreLocal(0),
+            OpCode::Pop,
+        ];
+        let function = Value::BytecodeFunction {
+            chunk,
+            captured: HashMap::new(),
+            captured_binding_kinds: HashMap::new(),
+        };
+        vm.call_bytecode_function(function, vec![], vec![Value::Int(7)]).unwrap();
+        assert!(vm.try_local_numeric(0));
+        assert_eq!(vm.ip, 3);
+        assert!(matches!(vm.stack.as_slice(), [Value::Int(14)]));
+        assert!(matches!(vm.call_frames[0].local_slots[0], Value::Int(7)));
+        vm.chunk.constants[1] = Constant::Int(2);
+        vm.ip = 0;
+        vm.stack.clear();
+        assert!(vm.try_local_numeric(0));
+        assert_eq!(vm.ip, 7);
+        assert!(vm.stack.is_empty());
+        assert!(matches!(vm.call_frames[0].local_slots[0], Value::Int(7)));
+        vm.ip = 0;
+        vm.call_frames[0].local_slots[0] = Value::Int(i64::MAX);
+        assert!(!vm.try_local_numeric(0));
+        assert_eq!(vm.ip, 0);
+        assert!(vm.stack.is_empty());
+    }
+
+    #[test]
+    fn local_numeric_runs_keep_fallbacks_and_handler_state() {
+        let result = run_vm_code(
+            r#"
+            func chain(x, y) { return (x * 2 + y) % 5 }
+            func count() {
+                mut n := 0
+                mut v := 1
+                while n < 4 {
+                    try { v = (v + 1) / n } except err { v += 2 }
+                    n += 1
+                }
+                if v >= 1 { return v }
+                return 0
+            }
+            return [chain(-5, 2), chain(3, 1.5), count()]
+        "#,
+        )
+        .unwrap();
+        assert!(matches!(result, Value::Array(a) if matches!(a.as_slice(),
+            [Value::Int(-3), Value::Float(f), Value::Int(1)] if *f == 2.5)));
+        let error = run_vm_code("func add(x) { return x + 1 } return add(9223372036854775807)")
+            .unwrap_err();
+        assert!(error.contains("Integer overflow"), "{error}");
+    }
+
+    #[test]
+    fn stack_arguments_keep_caller_operands_order_and_aliases() {
+        let result = run_vm_code(
+            r#"
+            func zero() { return 4 }
+            func pair(x,y) { return x * 10 + y }
+            func select(a,i) { return a[i] }
+            func run_case(a) {
+                mut total := 100 + pair(select(a,-1), zero())
+                try { total += select(a,9) } except err { total += 1 }
+                try { total += pair(2) } except err { total += 1 }
+                return total + select({"x":5},"x") + select(a,0)
+            }
+            return run_case([1,2])
+        "#,
+        )
+        .unwrap();
+        assert!(matches!(result, Value::Int(132)), "{result:?}");
+    }
+
+    #[test]
+    fn stack_arguments_unwind_only_the_call_window_at_depth_limit() {
+        let mut vm = VM::new();
+        vm.native_call_depth = runtime_limits::DEFAULT_MAX_VM_CALL_DEPTH;
+        let mut chunk = BytecodeChunk::new();
+        chunk.params.push("x".into());
+        let function = Value::BytecodeFunction {
+            chunk,
+            captured: HashMap::new(),
+            captured_binding_kinds: HashMap::new(),
+        };
+        vm.stack.extend([Value::Int(7), Value::Int(42)]);
+        let error =
+            vm.enter_bytecode_frame(function, vec![], FrameArguments::StackWindow(1)).unwrap_err();
+        assert!(error.contains("Maximum VM call stack depth"));
+        assert!(matches!(vm.stack.as_slice(), [Value::Int(7)]));
+        assert!(vm.call_frames.is_empty());
+    }
+
+    #[test]
+    fn literal_index_calls_preserve_utf8_and_conversion_failure_order() {
+        let source = r#"
+            func read_record(fields, row) {
+                mut errors := 0
+                try { to_int(fields[8]) } except e { errors += 1 }
+                try { to_int(fields[1]) } except e { errors += 1 }
+                try { byte_length(row["other"]) } except e { errors += 1 }
+                try { byte_length(row["count"]) } except e { errors += 1 }
+                return [to_int(fields[0]), byte_length(fields[1]), len(fields[1]),
+                    to_float(row["id"]), row["count"], fields[-1], errors]
+            }
+            func override_reader(row) {
+                func to_int(value) { return 99 }
+                func byte_length(value) { return 41 }
+                return to_int(row["id"]) + byte_length(row["id"])
+            }
+            let vals := ["  -42 ", "café", "end"]
+            let obj := {"id":"1.5", "count":8}
+            return to_json([read_record(vals, obj), override_reader(obj)])
+        "#;
+        let result = run_vm_code_with_natives(
+            source,
+            &["to_int", "to_float", "byte_length", "len", "to_json"],
+        )
+        .unwrap();
+        assert!(
+            matches!(result, Value::Str(text) if text.as_str() == r#"[[-42,5,4,1.5,8,"end",4],140]"#)
+        );
+        let error = run_vm_code_with_natives(
+            "func missing(a) { return to_int(a[2]) } return missing([])",
+            &["to_int"],
+        )
+        .unwrap_err();
+        assert!(error.contains("Index out of bounds: 2"), "{error}");
+    }
+
+    #[test]
+    fn borrowed_builtin_windows_preserve_types_shadowing_and_errors() {
+        let code = r#"
+            func inspect(data, delim) {
+                let pieces := split(data, delim)
+                let encoded := to_json(pieces)
+                let decoded := parse_json(encoded)
+                let f := contains
+                return [len(data), contains(data, delim), contains(decoded,"β"), f(decoded,"x"), len(decoded)]
+            }
+            func custom() {
+                func len(x) { return 41 }
+                func contains(x,y) { return 7 }
+                func to_json(x) { return 6 }
+                let s := "ok"
+                return len(s)+contains(s,"o")+to_json(s)
+            }
+            func update(i,key) {
+                mut arr := [1,2]
+                mut mapping := {"k":10}
+                let old := arr
+                arr[i] = 9
+                mapping[key] = arr[i]
+                mut caught := 0
+                let fixed := [1]
+                try { arr[5] = 0 } except err { caught += 1 }
+                try { fixed[i] = 8 } except err { caught += 1 }
+                try { contains(arr) } except err { caught += 1 }
+                try { parse_json(key) } except err { caught += 1 }
+                return [arr[i], old[i], mapping[key], caught]
+            }
+            return to_json([inspect("a β"," "), custom(), update(-1,"k"), [1,...[2,3],...[4], []]])
+        "#;
+        let result =
+            run_vm_code_with_natives(code, &["len", "split", "contains", "to_json", "parse_json"])
+                .unwrap();
+        assert!(
+            matches!(result, Value::Str(text) if text.as_str() == "[[3,1,true,false,2],54,[9,2,9,4],[1,2,3,4,[]]]")
+        );
+    }
+
+    #[test]
+    fn counted_array_and_direct_native_windows_keep_outer_operands() {
+        let mut chunk = BytecodeChunk::new();
+        chunk.constants = vec![Constant::Int(41), Constant::Int(5)];
+        chunk.instructions = vec![
+            OpCode::LoadConst(0),
+            OpCode::PushArrayMarker,
+            OpCode::LoadConst(1),
+            OpCode::MakeArray(3),
+            OpCode::CallNative("len".into(), 1),
+            OpCode::Add,
+            OpCode::Return,
+        ];
+        assert!(matches!(VM::new().execute(chunk), Ok(Value::Int(42))));
+        for (op, diagnostic) in [
+            (OpCode::MakeArray(1), "Stack underflow in MakeArray"),
+            (OpCode::MakeArrayFromMarker, "Missing array marker in MakeArrayFromMarker"),
+        ] {
+            let mut chunk = BytecodeChunk::new();
+            chunk.emit(op);
+            assert_eq!(VM::new().execute(chunk).unwrap_err(), diagnostic);
+        }
+    }
+
+    #[test]
     fn map_bridge_fused_calls_follow_bindings_and_array_boundaries() {
         let code = r#"func trim(s) { return s + "!" }
             func transform(xs) {
@@ -11398,6 +12317,49 @@ mod tests {
         )
         .expect("assignment to a builtin name should retain its global semantics");
         assert!(matches!(result, Value::Int(7)));
+    }
+
+    #[cfg(feature = "runtime-jit")]
+    #[test]
+    fn automatic_private_workers_and_unsupported_outer_loop_leave_backend_cold() {
+        let mut vm = VM::new();
+        vm.enable_auto_jit();
+        let program = compile_chunk(
+            r#"
+            func next_value(n, seed) {
+                mut x := seed
+                mut i := 0
+                while i < n { x = (x * 7 + i) % 97 i += 1 }
+                return x
+            }
+            mut sum := 0
+            mut i := 0
+            while i < 3000 {
+                if i >= 0 { sum += next_value(512, 13) }
+                i += 1
+            }
+            return sum
+        "#,
+        );
+        let expected = (0..512).fold(13i64, |x, i| (x * 7 + i) % 97);
+        assert!(matches!(vm.execute(program), Ok(Value::Int(n)) if n==expected*3000));
+        assert!(vm.jit_compiler.is_none());
+    }
+
+    #[test]
+    fn cold_auto_skips_initialization_and_a_failed_hot_entry_stays_on_vm() {
+        let mut vm = VM::new();
+        vm.enable_auto_jit();
+        REJECT_NEXT_COMPILER.with(|flag| flag.set(true));
+        assert!(matches!(vm.execute(compile_chunk("return 42")), Ok(Value::Int(42))));
+        assert!(REJECT_NEXT_COMPILER.with(|flag| flag.get()));
+        assert!(vm.jit_compiler.is_none());
+        let hot = compile_chunk("mut i := 0 while i < 40000 { i += 1 } return i");
+        assert!(matches!(vm.execute(hot), Ok(Value::Int(40000))));
+        assert!(!REJECT_NEXT_COMPILER.with(|flag| flag.get()));
+        assert!(!vm.jit_enabled());
+        assert!(!vm.ensure_jit_compiler());
+        assert!(vm.jit_compiler.is_none());
     }
 
     #[test]
@@ -12719,7 +13681,14 @@ mod tests {
             return server
         "#;
 
-        match run_vm_code_with_natives(code, &["http_server", "http_response"]) {
+        let result = run_vm_code_with_natives(code, &["http_server", "http_response"]);
+        #[cfg(not(feature = "runtime-network"))]
+        assert_eq!(
+            result.unwrap_err(),
+            "Network native APIs are disabled in this build (enable the 'runtime-network' feature)"
+        );
+        #[cfg(feature = "runtime-network")]
+        match result {
             Ok(Value::HttpServer { host, port, routes, .. }) => {
                 assert_eq!(host, "0.0.0.0");
                 assert_eq!(port, 4123);
@@ -12775,7 +13744,14 @@ mod tests {
         req_fields.insert("params".into(), Value::Dict(Arc::new(DictMap::default())));
         req_fields.insert("headers".into(), Value::Dict(Arc::new(DictMap::default())));
 
-        match vm.call_http_handler_vm(handler, Value::Dict(Arc::new(req_fields))) {
+        let result = vm.call_http_handler_vm(handler, Value::Dict(Arc::new(req_fields)));
+        #[cfg(not(feature = "runtime-network"))]
+        assert_eq!(
+            result.unwrap_err(),
+            "Network native APIs are disabled in this build (enable the 'runtime-network' feature)"
+        );
+        #[cfg(feature = "runtime-network")]
+        match result {
             Ok(Value::HttpResponse { status, body, .. }) => {
                 assert_eq!(status, 200);
                 let body_text = String::from_utf8_lossy(&body);

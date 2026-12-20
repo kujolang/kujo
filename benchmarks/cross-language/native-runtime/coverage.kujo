@@ -1,0 +1,25 @@
+# Structural gates only. Timings and exact thresholds are host-dependent.
+let options := args()
+assert_equal(len(options), 1)
+let matrix := parse_json(read_file(options[0]))
+assert_equal(matrix.schema, "kujo-feature-matrix/v1")
+assert_equal(matrix.failures, 0)
+let required := ["integer", "float_branch", "divisor", "nested_calls", "recursion", "array_update", "dictionary", "utf8", "json", "callback"]
+mut verified := []
+for row in matrix.rows {
+    assert(row.ok, row.feature)
+    if row.runtime == "vm" {
+        assert_equal(row.measurements.counters.jit_native_boundary_entries, 0)
+    }
+    if row.runtime == "jit" && contains(required, row.feature) {
+        assert(!contains(verified, row.feature), "duplicate feature " + row.feature)
+        let counters := row.measurements.counters
+        assert(counters.jit_native_function_entries > 0, "lost native execution for " + row.feature)
+        if row.feature == "recursion" {
+            assert(counters.jit_native_function_entries > counters.jit_native_boundary_entries, "lost direct native recursion")
+        }
+        verified = push(verified, row.feature)
+    }
+}
+assert_equal(len(verified), len(required))
+print("Verified native coverage for " + str(len(verified)) + " fixtures")

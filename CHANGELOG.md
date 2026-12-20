@@ -89,6 +89,34 @@ This file records user-visible changes to Kujo, following
 
 - Add experimental native search via `kujo grep`, the embedded `std.search` module, and the opt-in `rg` build target.
 
+- Use bounded precompiled integer workers in automatic mode, with guarded
+  fallback to normal dispatch. Reduce overhead in packed scatter and checked
+  text reductions. Skip command-tree construction for plain run and check.
+
+- Avoid a second large-stack thread on VM runs and skip Tokio setup for
+  compiler checks. Release frontend storage before entering the VM.
+- Improve guarded array updates, recursive literal cases and record loops.
+  Test offline network behavior in minimal builds.
+
+- Specialize guarded integer recursion, counted indexing and repeated
+  grouped reductions. Keep automatic execution opt-in.
+- Publish complete docgen cache and AI cassette snapshots on Windows
+  with private staging and tested concurrent replacement.
+
+- Reduce automatic compilation work for closed integer loops, limit new
+  compilation attempts and specialize checked counter, text and JSON folds.
+  The experimental build feature remains opt-in.
+
+- Add an experimental `native-default` build feature and explicit `run --vm`.
+  Predict large counted loops at first entry, propagate literal arguments in
+  private JIT variants and specialize grouped, text and flat JSON reductions.
+
+- Optimize VM argument and collection access, guarded integer calls and local
+  aggregate loops. Add dynamic data comparisons and parity checks.
+- Add experimental `kujo run --auto-jit` and a checked cross-language runtime lab.
+  Reduce VM argument allocations, fuse local arithmetic, index large literal pools
+  and specialize eligible integer loops and recursion. Default execution stays on the VM.
+
 - Kujo Language Tools 0.1.2 adds light and dark K file icons in VS Code Explorer and editor tabs for compatible icon themes.
 
 - Validate JSON nesting without buffering sibling values and reuse decoded JSONL rows when assembling a chunk.

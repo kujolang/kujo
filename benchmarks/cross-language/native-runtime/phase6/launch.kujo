@@ -1,0 +1,33 @@
+# Compare independent child processes, alternating the first binary each round.
+let opts := args()
+assert_equal(len(opts),3)
+let dir := "benchmarks/cross-language/native-runtime/"
+let script := dir+"startup.kujo"
+let probe := dir+"phase5/probe.kujo"
+let cases := [["version","--version"],["check","check","--quiet",probe],["vm","run","--vm",script],["default","run",script]]
+let hashes := [sha256_file(opts[0]),sha256_file(opts[1])]
+mut rows := []
+mut version := ""
+mut r := 0
+while r < 40 {
+    for spec in cases {
+        for slot in [r%2,1-r%2] {
+            let argv := [opts[slot],...slice(spec,1,len(spec))]
+            let start := time_ns()
+            let p := spawn_process(argv,{"timeout_ms":30000,"max_output_bytes":65536})
+            let elapsed := time_ns()-start
+            assert(p.success && !p.timed_out && elapsed>0,p.stderr)
+            let output := trim(p.stdout)
+            if spec[0]=="version" {
+                if version=="" { version = output }
+                assert(len(version)>0 && output==version,"Version mismatch")
+            } else if spec[0]=="check" { assert_equal(output,"") }
+            else { assert_equal(output,"ready") }
+            rows = push(rows,{"round":r,"slot":slot,"case":spec[0],"ns":elapsed})
+        }
+    }
+    r += 1
+}
+assert_equal(hashes,[sha256_file(opts[0]),sha256_file(opts[1])])
+assert(!file_exists(opts[2]),"Use a fresh output path")
+write_file(opts[2],to_json({"sha256":hashes,"samples":rows}),true)

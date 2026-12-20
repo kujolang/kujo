@@ -1,0 +1,210 @@
+# Run with a fixed external Kujo binary so both candidates have the same driver.
+func execute(command) {
+    let start := time_ns()
+    let proc := spawn_process(command, {"timeout_ms":180000, "max_output_bytes":1048576})
+    let elapsed := time_ns() - start
+    assert(proc.success && !proc.timed_out, join(command," ") + "\n" + proc.stderr)
+    return {"stdout":trim(proc.stdout),"stderr":trim(proc.stderr),"wall_ns":elapsed}
+}
+
+func output(command) {
+    return execute(command).stdout
+}
+
+func peak_bytes(text, apple) {
+    # Keep stderr separate from stdout. Never store unrelated guest diagnostics.
+    for line in split(text,"\n") {
+        if apple && ends_with(trim(line), "maximum resident set size") {
+            return to_int(split(trim(line)," ")[0])
+        }
+        if !apple && starts_with(trim(line), "peak_kib=") {
+            return to_int(split(trim(line),"=")[1])*1024
+        }
+    }
+    throw("Missing peak RSS from /usr/bin/time")
+}
+
+func read_trace(text, count, expected) {
+    let lines := split(text,"\n")
+    assert_equal(len(lines),count)
+    mut samples := []
+    for line in lines {
+        let fields := split(trim(line)," ")
+        assert_equal(len(fields),3)
+        assert_equal(fields[0],str(len(samples)))
+        assert_equal(fields[1],str(expected))
+        let ns := to_int(fields[2])
+        assert(ns > 0 && str(ns) == fields[2],"Bad duration or clock resolution")
+        samples = push(samples,ns)
+    }
+    return samples
+}
+
+func stats(values) {
+    let ordered := sort(values)
+    let n := len(ordered)
+    assert(n > 0, "Empty distribution")
+    return {"min":ordered[0],"median":(ordered[(n-1)/2]+ordered[n/2])/2.0,
+            "p90":ordered[(n*9+9)/10-1],"max":ordered[n-1]}
+}
+
+func summarize(runs, systems, rounds, count) {
+    mut metrics := {}
+    for system in systems {
+        mut walls := []
+        mut peaks := []
+        mut curves := []
+        for run in runs {
+            if run.system == system {
+                walls = push(walls,run.wall_ns)
+                peaks = push(peaks,run.peak_bytes)
+                mut curve := []
+                mut sum := 0
+                for ns in run.ns {
+                    sum += ns
+                    curve = push(curve,sum)
+                }
+                curves = push(curves,curve)
+            }
+        }
+        assert_equal(len(curves),rounds)
+        mut medians := []
+        mut index := 0
+        while index < count {
+            mut samples := []
+            for curve in curves { samples = push(samples,curve[index]) }
+            medians = push(medians,stats(samples).median)
+            index += 1
+        }
+        mut totals := {}
+        for k in [1,2,3,5,10,20,50,100] {
+            if k <= count {
+                mut times := []
+                for curve in curves { times = push(times,curve[k-1]) }
+                totals[str(k)] = stats(times)
+            }
+        }
+        metrics[system] = {"prefix_median_ns":medians,"cumulative_ns":totals,"peak_bytes":stats(peaks),"wall_ns":stats(walls)}
+    }
+    return metrics
+}
+
+# Earliest observed prefix after which automatic median cost never exceeds
+# VM median cost through the end of this trace. No extrapolation.
+func crossover(auto, vm) {
+    let n := len(auto)
+    assert_equal(n,len(vm))
+    mut last_loss := 0
+    mut i := 0
+    while i < n {
+        if auto[i] > vm[i] { last_loss = i+1 }
+        i += 1
+    }
+    if last_loss == n { return null }
+    return last_loss+1
+}
+
+assert_equal(crossover([1,4,5,6],[2,3,5,7]),3)
+assert_equal(crossover([3,5],[2,4]),null)
+assert_equal(crossover([2],[2]),1)
+
+let opts := args()
+
+assert_equal(len(opts),6)
+let base := opts[0]
+let candidate := opts[2]
+let out := opts[4]
+let rounds := to_int(opts[5])
+assert(rounds >= 1 && rounds <= 20,"Expected 1..20 rounds")
+let root := "benchmarks/cross-language/native-runtime/phase4/"
+let script := root + "probe.kujo"
+let clang := out+"/curve-reference"
+let keys_file := out+"/curve-keys.json"
+let report := out+"/curves.json"
+for path in [clang,keys_file,report] { assert(!file_exists(path),"Use a fresh output directory") }
+let build := ["clang","-std=c11","-Wall","-Wextra","-Werror","-O3",root+"probe.c","-o",clang]
+execute(build)
+let os := output(["uname","-s"])
+let apple := os == "Darwin"
+assert(apple || os == "Linux","RSS wrapper supports macOS and Linux with GNU time")
+mut timer := ["/usr/bin/time","-f","peak_kib=%M"]
+mut cpu := ""
+if apple {
+    timer = ["/usr/bin/time","-l"]
+    cpu = output(["sysctl","-n","machdep.cpu.brand_string"])
+} else {
+    cpu = output(["lscpu"])
+}
+let systems := ["base_vm","base_default","candidate_vm","candidate_default","clang"]
+let commands := {
+    "base_vm":[base,"run","--scheduler-no-timeout","--vm",script],
+    "base_default":[base,"run","--scheduler-no-timeout",script],
+    "candidate_vm":[candidate,"run","--scheduler-no-timeout","--vm",script],
+    "candidate_default":[candidate,"run","--scheduler-no-timeout",script],
+    "clang":[clang]
+}
+
+# Freeze the independent inputs and checksums. Match against C, the Phase III
+# VM and the interpreter before tuning. One process is one entire trace.
+# label, kind, iterations, seed, width or divisor, invocations, checksum
+let scenarios := [
+    ["tiny","nested",64,43,19,10,984],
+    ["compact_once","nested",6144,97,31,1,41901],
+    ["compact_twice","nested",6144,97,31,2,41901],
+    ["compact","nested",6144,97,31,100,41901],
+    ["wide","nested",49152,271,257,5,39481],
+    ["signed_short","balance",3071,313,8191,10,-7172],
+    ["signed_long","balance",16513,947,52489,5,-26655],
+    ["inventory","inventory",8191,811,193,10,-1584019189]
+]
+let generate := [clang,"keys","8191","811","193","1"]
+write_file(keys_file,output(generate),true)
+mut hashes := {}
+for path in [root+"run.kujo",script,root+"probe.c",base,candidate,clang,keys_file] {
+    hashes[path] = sha256_file(path)
+}
+let meta := {"host":output(["uname","-srm"]),"cpu":cpu,"build":build,"generate":generate,
+    "compiler":output(["clang","--version"]),"profile":env("KUJO_BENCH_PROFILE"),
+    "base":[base,opts[1],output([base,"--version"])],
+    "candidate":[candidate,opts[3],output([candidate,"--version"])],
+    "harness":output(["git","rev-parse","HEAD"]),"sha256":hashes}
+mut results := {}
+for spec in scenarios {
+    let params := [spec[1],str(spec[2]),str(spec[3]),str(spec[4]),str(spec[5])]
+    mut runs := []
+    mut round := 0
+    while round < rounds {
+        mut i := 0
+        while i < len(systems) {
+            mut index := (i+round/2)%len(systems)
+            if round%2 == 1 { index = len(systems)-1-index }
+            let system := systems[index]
+            mut cmd := [...timer,...commands[system],...params]
+            if system != "clang" { cmd = push(cmd,keys_file) }
+            let result := execute(cmd)
+            let ns := read_trace(result.stdout,spec[5],spec[6])
+            let peak := peak_bytes(result.stderr,apple)
+            assert(peak > 0,"Peak RSS must be positive")
+            runs = push(runs,{"round":round,"system":system,"argv":cmd,
+                "wall_ns":result.wall_ns,"peak_bytes":peak,"ns":ns})
+            i += 1
+        }
+        round += 1
+    }
+    let summary := summarize(runs,systems,rounds,spec[5])
+    let break_even := {
+        "base":crossover(summary.base_default.prefix_median_ns,summary.base_vm.prefix_median_ns),
+        "candidate":crossover(summary.candidate_default.prefix_median_ns,summary.candidate_vm.prefix_median_ns)
+    }
+    results[spec[0]] = {"checksum":spec[6],"inputs":params,"runs":runs,
+        "summary":summary,"break_even_invocation":break_even}
+    let key := str(spec[5])
+    print(spec[0]+" "+key+" calls, cumulative median ns: "+
+        str(summary.base_default.cumulative_ns[key].median)+" -> "+
+        str(summary.candidate_default.cumulative_ns[key].median))
+}
+for path in keys(hashes) { assert_equal(sha256_file(path),hashes[path]) }
+let doc := {"schema":"kujo-promotion-curves/v1","processes":rounds,"warmups":0,
+            "systems":systems,"metadata":meta,"results":results}
+write_file(report,to_json(doc),true)
+print(report)

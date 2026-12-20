@@ -238,6 +238,12 @@ Operational guidance:
 - Set `KUJO_AI_ALLOWED_ENDPOINTS` for shared automation and agent runs that must call only approved provider endpoints.
 - Review committed cassettes because they can contain model output even when credentials are redacted.
 
+On Windows, docgen snapshots and cassettes publish a complete sibling
+through a pinned directory handle. The staging file uses a protected
+owner-rights ACL. Unsupported operations return an error without a
+delete-then-rename fallback. This protects publication visibility and
+does not encrypt cassette contents. See the [Windows verification record](audits/native-runtime-phase-5/windows.md).
+
 ### 4.4 Filesystem and Archive APIs
 
 Whole-file readers, including `read_file_async`, require a regular file and enforce the 8 MiB ceiling while reading the opened file. The confined file APIs also apply their caller-provided bounds.
@@ -357,6 +363,11 @@ For high-risk or shared environments, apply host/container controls in addition 
 - Isolate secrets from environment variables when possible.
 
 ## 8. VM/JIT Unsafe Boundary Policy
+
+The development native-default feature leaves restricted runs on the VM
+unless the caller explicitly selects a native mode. The private reductions
+accept no host effects and reject task cancellation contexts. They can only
+publish a checked integer after complete validation of the consumed input.
 
 Kujo's JIT/VM internals still require `unsafe` for FFI pointer boundaries and generated function-pointer execution. For v1 hardening work, the policy is:
 
@@ -514,3 +525,21 @@ admission uses stable Rust's suspended spawn then job assignment; forced runtime
 termination in that narrow admission interval can leave a suspended child, although
 no child application code has run. The existing `--kill-children-on-exit` outer
 job covers this admission interval too. Kujo is not a sandbox.
+
+## Experimental automatic tiering (unreleased)
+
+Automatic tiering retains VM capability policy and task restrictions. The private recursion worker accepts only closed integer expressions without host effects or callbacks. Cancellable invocations retain existing safepoints.
+See the [engineering record](audits/native-runtime-performance-2026-12-18.md).
+
+### Phase VI execution boundaries
+
+The large CLI runner executes the VM outside an async executor. It installs
+the same capability policy before running guest code. The automatic trial
+continues to exclude restricted and measured invocations from implicit
+promotion. A record-loop hint changes compilation decisions only. It grants
+no access to builtins and does not replace name resolution. See the
+[rollout review](audits/native-runtime-phase-6.md).
+
+## Phase VII engineering trial
+
+Automatic workers implement closed primitive operations only. Captures, callbacks with unknown effects and cancellable tasks stay on existing execution paths. A plan carries no capability grants. The runtime trust model is unchanged.

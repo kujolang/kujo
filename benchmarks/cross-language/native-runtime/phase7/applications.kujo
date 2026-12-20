@@ -1,0 +1,40 @@
+# Use the three independently frozen fixtures from held-out/run.kujo.
+let opts := args()
+assert_equal(len(opts),4)
+let probe := "benchmarks/cross-language/native-runtime/held-out/probe.kujo"
+let frozen := parse_json(read_file(opts[3]+"/held-out.json"))
+let systems := ["base_default","final_default","base_vm","final_vm"]
+mut results := []
+for label in ["compact","wide","sparse"] {
+    let case_data := frozen.results[label]
+    let input := opts[3]+"/"+label+".json"
+    assert_equal(sha256_file(input),case_data.sha256)
+    for r in range(0,32) {
+        for j in range(0,4) {
+            mut slot := (j+r/2)%4
+            if r%2==1 { slot=3-slot }
+            mut command := [opts[0],"--time",opts[1+slot%2],"run"]
+            if slot>=2 { command=push(command,"--vm") }
+            let p := spawn_process([...command,probe,input,"12"],{"timeout_ms":30000,"max_output_bytes":65536})
+            assert(p.success && !p.timed_out,p.stderr)
+            let lines := split(trim(p.stdout),"\n")
+            let times := split(trim(lines[0])," ")
+            assert_equal(len(lines),73)
+            let peak := to_int(times[1])
+            assert(peak>0,"Missing RSS")
+            mut samples := {}
+            for k in range(0,6) {
+                let name := frozen.kernels[k]
+                mut durations := []
+                for pass in range(0,12) {
+                    let row := split(trim(lines[1+pass*6+k])," ")
+                    assert_equal([row[0],row[1]],[name,str(case_data.checksums[k])])
+                    durations=push(durations,to_int(row[2]))
+                }
+                samples[name]=durations
+            }
+            results=push(results,{"shape":label,"round":r,"system":systems[slot],"wall_ns":to_int(times[0]),"peak_bytes":peak,"ns":samples})
+        }
+    }
+}
+print(to_json({"hashes":[sha256_file(opts[1]),sha256_file(opts[2]),sha256_file(probe)],"runs":results}))

@@ -1,0 +1,66 @@
+# Render only after raw data and compiler coverage have been checked.
+let root := args()[0]
+let hosts := ["linux-x86_64","linux-aarch64","macos-x86_64","macos-aarch64","windows-x86_64"]
+func line(fields) { print("| "+join(fields," | ")+" |") }
+func fmt(x) { return str(round(x*10000.0)/10000.0) }
+func ms(x) { return fmt(x/1000000.0) }
+func mib(x) { return fmt(x/1048576.0) }
+func delta(a,b,key) {
+    if has_key(b,key) && has_key(a,key) { return str(b[key]-a[key]) }
+    return "–"
+}
+func pair(name,doc) {
+    for command in ["startup","check"] {
+        let r := doc.comparisons.production[command]
+        let c := r.control_ns
+        let k := r.candidate_ns
+        let aa := doc.comparisons.identical_control[command]
+        let bb := doc.comparisons.identical_candidate[command]
+        let bound := r.paired_median_ci95
+        line([name,command,ms(c.median),ms(k.median),fmt(to_float(k.median)/c.median),fmt(r.paired_ratio.median),
+            fmt(bound[0])+"–"+fmt(bound[1]),fmt(to_float(k.p95)/c.p95),fmt(to_float(aa.candidate_ns.p95)/aa.control_ns.p95),
+            fmt(to_float(bb.candidate_ns.p95)/bb.control_ns.p95)])
+    }
+}
+print("# Process controls and live memory\n")
+print("Primary comparisons use 100 pairs with equal path and first-slot assignments, after staging. Startup runs a minimal script. Check uses the primary probe source. The interval is a deterministic paired bootstrap for the median ratio. Tail controls compare identical copies of the earlier and later binary respectively. These shared runners do not isolate cold filesystem state.\n")
+line(["Platform","Action","VI ms","VII ms","Median ratio","Paired median","95% interval","p95 ratio","A/A p95","B/B p95"])
+print("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|")
+for host in hosts { pair(host,parse_json(read_file(root+"/"+host+"/paired.json"))) }
+print("\nThe last Intel comparison below uses Phase V in the baseline column. It was built and run independently of the VI control.\n")
+line(["Platform","Action","V ms","VII ms","Median ratio","Paired median","95% interval","p95 ratio","A/A p95","B/B p95"])
+print("|---|---|---:|---:|---:|---:|---:|---:|---:|---:|")
+pair("macos-x86_64",parse_json(read_file(root+"/controls/macos-x86_64/paired.json")))
+print("\n## First touch and retention\n")
+print("One staged affine process per row. All deltas in bytes. First touch compares call 1 with the ready handshake. Retention compares call 1000 with call 1. A dash means the OS or inspector did not supply that measurement. Memory categories can overlap.\n")
+line(["Target","Binary","Mode","Ready RSS","First Δ RSS","First Δ text","First Δ heap","First Δ stack","First Δ private commit","First Δ faults","Later Δ RSS"])
+print("|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|")
+for host in hosts {
+    let rows := parse_json(read_file(root+"/"+host+"/residency.json")).rows
+    for i in [0,6,12,18] {
+        let a := rows[i]
+        let b := rows[i+1]
+        line([host,a.binary,a.mode,str(a.rss_bytes),delta(a,b,"rss_bytes"),delta(a,b,"main_text_rss_bytes"),
+            delta(a,b,"heap_bytes"),delta(a,b,"stack_rss_bytes"),delta(a,b,"private_commit_bytes"),
+            delta(a,b,"page_faults"),delta(b,rows[i+5],"rss_bytes")])
+    }
+}
+print("\n## Process peaks by matched workload\n")
+print("Median peak MiB across 11 fresh processes for each executable and mode. Savings subtract VII automatic from VI automatic. Gate uses exact VII medians before display rounding.\n")
+for host in hosts {
+    print("### "+host+"\n")
+    line(["Workload","VI VM","VI auto","VII VM","VII auto","Saved bytes","VII extra bytes","Overhead %","Verdict"])
+    print("|---|---:|---:|---:|---:|---:|---:|---:|---|")
+    let data := parse_json(read_file(root+"/"+host+"/results.json"))
+    for name in sort(keys(data.results)) {
+        let m := data.results[name].metrics
+        let old := m.base_default.peak_bytes.median
+        let vm := m.final_vm.peak_bytes.median
+        let auto := m.final_default.peak_bytes.median
+        mut verdict := "FAIL"
+        if auto*100 < vm*115 { verdict="PASS" }
+        line([name,mib(m.base_vm.peak_bytes.median),mib(old),mib(vm),mib(auto),str(old-auto),str(auto-vm),
+            fmt((auto-vm)*100.0/vm),verdict])
+    }
+    if host!="windows-x86_64" { print("") }
+}

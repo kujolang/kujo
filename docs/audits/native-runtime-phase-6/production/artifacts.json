@@ -1,0 +1,32 @@
+[
+  {
+    "id": 17323165977,
+    "name": "phase6-macos-15",
+    "digest": "sha256:d8c1fc0892a74985b76dbdd45bd7333bbda21ec2261a90e442b1773a9ee70b09",
+    "expires_at": "2027-03-19T17:35:57Z"
+  },
+  {
+    "id": 17323961877,
+    "name": "phase6-macos-15-intel",
+    "digest": "sha256:95eb9e000c69283da29e51d430c25649025ee8a088f062e537204f4ee443c37c",
+    "expires_at": "2027-03-19T17:35:57Z"
+  },
+  {
+    "id": 17321849638,
+    "name": "phase6-ubuntu-24.04-arm",
+    "digest": "sha256:319ddfa28f0bf7c89c50ce966a4d7f441d283a9a941dab611d2b9fcb051ac48a",
+    "expires_at": "2027-03-19T17:35:57Z"
+  },
+  {
+    "id": 17322641658,
+    "name": "phase6-ubuntu-latest",
+    "digest": "sha256:524ff386b6451f3c258512f1fe3827c5006a34801369d2cc6a006c6cc44c855c",
+    "expires_at": "2027-03-19T17:35:57Z"
+  },
+  {
+    "id": 17323186266,
+    "name": "phase6-windows-latest",
+    "digest": "sha256:f60bcbc2060249ceeb81dcd16bb9316abc7dd458b9b49f4841381d32549c85cf",
+    "expires_at": "2027-03-19T17:35:57Z"
+  }
+]

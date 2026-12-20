@@ -99,7 +99,7 @@ fn vm_runtime_mismatch_generator_strict_mode_succeeds_for_repo_scan() {
         .args([
             "scripts/generate_vm_runtime_mismatch_inventory.sh",
             "--runner",
-            "target/debug/kujo",
+            env!("CARGO_BIN_EXE_kujo"),
             "--max-fixtures",
             "6",
             "--output-md",

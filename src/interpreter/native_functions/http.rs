@@ -1638,15 +1638,12 @@ fn store_ai_cassette(
         },
     };
     let path = cassette_path(dir, key);
-    let mut temporary = tempfile::Builder::new()
-        .prefix(".kujo-ai-cassette-")
-        .tempfile_in(dir)
-        .map_err(|error| {
-            format!("{} failed: could not create AI cassette staging file: {}", surface, error)
-        })?;
+    let mut temporary = super::snapshot::Snapshot::new(dir, &path).map_err(|error| {
+        format!("{} failed: could not create AI cassette staging file: {}", surface, error)
+    })?;
     {
         let output =
-            runtime_limits::BoundedWriter::new(&mut temporary, MAX_AI_CASSETTE_BYTES as u64);
+            runtime_limits::BoundedWriter::new(temporary.file(), MAX_AI_CASSETTE_BYTES as u64);
         let mut writer = io::BufWriter::new(output);
         serde_json::to_writer_pretty(&mut writer, &cassette).map_err(|error| {
             format!("{} failed: cassette serialization error: {}", surface, error)
@@ -1660,7 +1657,7 @@ fn store_ai_cassette(
             )
         })?;
     }
-    temporary.persist(&path).map(|_| ()).map_err(|error| {
+    temporary.publish().map_err(|error| {
         format!(
             "{} failed: could not finalize AI cassette '{}': {}",
             surface,

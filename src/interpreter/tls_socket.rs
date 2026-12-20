@@ -90,19 +90,40 @@ mod tests {
         let (socket, _) = listener.accept().unwrap();
         socket.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
         let original = socket.read_timeout().unwrap();
-        let probe = socket.try_clone().unwrap();
+        // Query the exact socket used for I/O. Duplicates need not expose
+        // the same socket-option state across operating systems.
         let mut transport =
             TlsSocket::for_handshake(socket, Instant::now() + Duration::from_secs(4)).unwrap();
 
         peer.write_all(b"x").unwrap();
         transport.read_exact(&mut [0]).unwrap();
-        assert!(probe.read_timeout().unwrap().unwrap() < original.unwrap());
+        assert!(transport.socket.read_timeout().unwrap().unwrap() < original.unwrap());
         transport.write_all(b"x").unwrap();
-        assert!(probe.write_timeout().unwrap().is_some());
+        assert!(transport.socket.write_timeout().unwrap().is_some());
 
         transport.finish_handshake().unwrap();
-        assert_eq!(probe.read_timeout().unwrap(), original);
-        assert_eq!(probe.write_timeout().unwrap(), None);
+        assert_eq!(transport.socket.read_timeout().unwrap(), original);
+        assert_eq!(transport.socket.write_timeout().unwrap(), None);
+    }
+
+    #[test]
+    fn expired_handshake_stops_io_and_preserves_original_timeouts() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let mut peer = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (socket, _) = listener.accept().unwrap();
+        socket.set_write_timeout(Some(Duration::from_secs(2))).unwrap();
+        let write_timeout = socket.write_timeout().unwrap();
+        let mut transport = TlsSocket::for_handshake(socket, Instant::now()).unwrap();
+        peer.write_all(b"x").unwrap();
+        assert_eq!(transport.read(&mut [0]).unwrap_err().kind(), io::ErrorKind::TimedOut);
+        assert_eq!(transport.write(b"y").unwrap_err().kind(), io::ErrorKind::TimedOut);
+        transport.finish_handshake().unwrap();
+        transport.finish_handshake().unwrap();
+        assert_eq!(transport.socket.read_timeout().unwrap(), None);
+        assert_eq!(transport.socket.write_timeout().unwrap(), write_timeout);
+        let mut msg = [0];
+        transport.read_exact(&mut msg).unwrap();
+        assert_eq!(&msg, b"x");
     }
 
     #[test]

@@ -446,9 +446,10 @@ mod tests {
         );
     }
 
+    // route_upload requires an owner-only directory and descriptor-relative
+    // mode-0600 creation. Other platforms reject before accessing the body.
     #[test]
     fn routed_upload_streams_beyond_buffered_limit_and_hashes_exact_bytes() {
-        use sha2::{Digest, Sha256};
         let directory = tempfile::tempdir().unwrap();
         #[cfg(unix)]
         {
@@ -463,17 +464,24 @@ mod tests {
             Some(body.len()),
             directory.path().to_str().unwrap(),
             body.len() as u64,
-        )
-        .unwrap();
-        assert_eq!(result.bytes, body.len() as u64);
-        assert_eq!(result.sha256, format!("{:x}", Sha256::digest(&body)));
-        assert_eq!(std::fs::metadata(&result.path).unwrap().len(), body.len() as u64);
+        );
+        #[cfg(not(unix))]
+        {
+            assert_eq!(result, Err(HttpRequestBodyError::InvalidSpoolPolicy));
+            assert_eq!(reader.position(), 0);
+            assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 0);
+        }
         #[cfg(unix)]
         {
+            use sha2::{Digest, Sha256};
+            let result = result.unwrap();
+            assert_eq!(result.bytes, body.len() as u64);
+            assert_eq!(result.sha256, format!("{:x}", Sha256::digest(&body)));
+            assert_eq!(std::fs::metadata(&result.path).unwrap().len(), body.len() as u64);
             use std::os::unix::fs::MetadataExt;
             assert_eq!(std::fs::metadata(&result.path).unwrap().mode() & 0o777, 0o600);
+            std::fs::remove_file(result.path).unwrap();
         }
-        std::fs::remove_file(result.path).unwrap();
     }
 
     #[test]
@@ -486,15 +494,31 @@ mod tests {
                 .unwrap();
         }
         let mut reader = std::io::Cursor::new(vec![b'x'; 9]);
-        assert_eq!(
-            spool_bounded_http_request_body(
-                &mut reader,
-                None,
-                directory.path().to_str().unwrap(),
-                8,
-            ),
-            Err(HttpRequestBodyError::TooLarge)
+        let result = spool_bounded_http_request_body(
+            &mut reader,
+            None,
+            directory.path().to_str().unwrap(),
+            8,
         );
+        #[cfg(unix)]
+        assert_eq!(result, Err(HttpRequestBodyError::TooLarge));
+        #[cfg(not(unix))]
+        {
+            assert_eq!(result, Err(HttpRequestBodyError::InvalidSpoolPolicy));
+            assert_eq!(reader.position(), 0);
+            for declared in [Some(9), Some(0)] {
+                assert_eq!(
+                    spool_bounded_http_request_body(
+                        &mut reader,
+                        declared,
+                        directory.path().to_str().unwrap(),
+                        8
+                    ),
+                    Err(HttpRequestBodyError::InvalidSpoolPolicy)
+                );
+                assert_eq!(reader.position(), 0);
+            }
+        }
         assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 0);
 
         #[cfg(unix)]

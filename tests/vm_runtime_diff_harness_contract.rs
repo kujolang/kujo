@@ -55,7 +55,7 @@ fn runtime_diff_harness_generates_expected_columns_and_summary() {
         .arg("--output-csv")
         .arg(&output_csv)
         .arg("--runner")
-        .arg("target/debug/kujo")
+        .arg(env!("CARGO_BIN_EXE_kujo"))
         .arg("--max-fixtures")
         .arg("6")
         .current_dir(env!("CARGO_MANIFEST_DIR"))

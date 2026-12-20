@@ -1,0 +1,261 @@
+# Within-campaign comparisons only. Never join results across machines.
+from corpus import scenarios, systems, process_count
+
+func median(sorted) {
+    let n := len(sorted)
+    assert(n>0,"Empty distribution")
+    return (to_float(sorted[(n-1)/2])+to_float(sorted[n/2]))/2.0
+}
+
+func stats(values) {
+    let ordered := sort(values)
+    let n := len(ordered)
+    let mid := median(ordered)
+    mut sum := 0.0
+    mut deviations := []
+    for x in ordered {
+        assert(x>0,"Invalid observation")
+        sum += x
+        deviations = push(deviations,abs(x-mid))
+    }
+    let mean := sum/to_float(n)
+    mut squares := 0.0
+    for x in ordered {
+        let delta := x-mean
+        squares += delta*delta
+    }
+    return {"min":ordered[0],"median":mid,"p90":ordered[(9*n+9)/10-1],
+        "max":ordered[n-1],"variance":squares/to_float(n),"mad":median(sort(deviations))}
+}
+
+func compare(before,after) {
+    assert_equal(len(before),len(after))
+    let ratio := median(sort(before)) / median(sort(after))
+    mut ratios := []
+    mut faster := 0
+    mut slower := 0
+    mut i := 0
+    while i < len(before) {
+        ratios = push(ratios,to_float(before[i])/to_float(after[i]))
+        if after[i] < before[i]*0.95 { faster += 1 }
+        if after[i] > before[i]*1.05 { slower += 1 }
+        i += 1
+    }
+    mut signal := "smoke_only"
+    if len(before)>=7 {
+        signal = "noise_or_mixed"
+        if faster*5 >= len(before)*4 && ratio > 1.0/0.95 { signal = "improvement" }
+        if slower*5 >= len(before)*4 && ratio < 1.0/1.05 { signal = "regression" }
+    }
+    # Conservative two-sided sign intervals for the population median
+    # of paired ratios. They are distinct from the ratio of medians.
+    let ordered := sort(ratios)
+    mut interval := null
+    if len(ordered)==7 {
+        interval = {"low":ordered[0],"high":ordered[6],"coverage":0.984375}
+    }
+    if len(ordered)==11 {
+        interval = {"low":ordered[1],"high":ordered[9],"coverage":0.98828125}
+    }
+    return {"before_over_after":ratio,"signal":signal,"paired_median":median(ordered),"paired_interval":interval}
+}
+
+func validate(doc) {
+    assert_equal(doc.schema,"kujo-phase5/v1")
+    let cfg := doc.config
+    assert_equal(cfg.processes,process_count(cfg.profile))
+    assert_equal(cfg.modes,systems(cfg.profile))
+    assert_equal(cfg.scenarios,scenarios(cfg.profile))
+    assert_equal(cfg.warmups,0)
+    assert_equal(cfg.timer,"process peak bytes, monotonic kernel ns")
+    assert(len(cfg.build)>0,"Missing build profile")
+    assert_equal(cfg.mode_verified,true)
+    assert_equal(cfg.profiles_equal,true)
+    assert_equal(doc.metadata.compile_flags,["-O3","-std=c11","-Wall","-Wextra","-Werror"])
+    for name in ["base","candidate","timer","clang","lock","startup","probe.c","probe.kujo",
+                 "run.rs","memory.rs","run.kujo","compare.kujo","corpus.kujo","dynamic","invoice"] {
+        assert_equal(len(doc.metadata.sha256[name]),64)
+    }
+    assert_equal(len(doc.samples),len(cfg.scenarios))
+    assert_equal(len(doc.latency),cfg.processes*2)
+    for spec in cfg.scenarios {
+        let runs := doc.samples[spec[0]]
+        assert_equal(len(runs),cfg.processes*len(cfg.modes))
+        mut i := 0
+        for row in runs {
+            let round := i / len(cfg.modes)
+            mut index := (i + round/2) % len(cfg.modes)
+            if round%2 == 1 { index = len(cfg.modes)-1-index }
+            assert_equal(row.round,round)
+            assert_equal(row.mode,cfg.modes[index])
+            assert_equal(row.verified_checksum,spec[5])
+            assert_equal(len(row.ns),spec[4])
+            assert(row.wall_ns>0,"Invalid process duration")
+            if row.peak_bytes == null {
+                assert(cfg.os=="linux" && row.mode=="clang","Missing peak RSS")
+            } else {
+                assert(row.peak_bytes>0,"Invalid peak RSS")
+            }
+            for ns in row.ns { assert(ns>0,"Invalid kernel time") }
+            i += 1
+        }
+    }
+}
+
+func summarize(runs, mode, count) {
+    mut walls := []
+    mut peaks := []
+    mut first := []
+    mut second := []
+    mut warmed := []
+    mut curves := []
+    for row in runs {
+        if row.mode == mode {
+            walls = push(walls,row.wall_ns)
+            if row.peak_bytes != null { peaks = push(peaks,row.peak_bytes) }
+            first = push(first,row.ns[0])
+            second = push(second,row.ns[1])
+            mut curve := []
+            mut sum := 0
+            mut warm := []
+            for ns in row.ns {
+                if sum > 0 { warm = push(warm,ns) }
+                sum += ns
+                curve = push(curve,sum)
+            }
+            curves = push(curves,curve)
+            warmed = push(warmed,median(sort(warm)))
+        }
+    }
+    mut medians := []
+    mut cumulative := {}
+    mut i := 0
+    while i < count {
+        mut samples := []
+        for curve in curves { samples = push(samples,curve[i]) }
+        medians = push(medians,median(sort(samples)))
+        if contains([1,2,3,5,6,10,25,50,100,250,500,1000],i+1) {
+            cumulative[str(i+1)] = stats(samples)
+        }
+        i += 1
+    }
+    mut peak_stats := null
+    if len(peaks) == len(walls) { peak_stats = stats(peaks) }
+    let summary := {"cumulative_ns":cumulative,"warm_ns":stats(warmed),"peak_bytes":peak_stats,
+        "first_ns":stats(first),"second_ns":stats(second),"wall_ns":stats(walls)}
+    return {"summary":summary,"medians":medians,"warmed":warmed,"peaks":peaks,"walls":walls}
+}
+
+func crossover(auto,vm) {
+    assert_equal(len(auto),len(vm))
+    mut last := 0
+    mut i := 0
+    while i < len(auto) {
+        if auto[i]>vm[i] { last = i+1 }
+        i += 1
+    }
+    if last==len(auto) { return null }
+    return last+1
+}
+
+func report(doc) {
+    validate(doc)
+    mut results := {}
+    for spec in doc.config.scenarios {
+        mut data := {}
+        mut metrics := {}
+        for mode in doc.config.modes {
+            let analysis := summarize(doc.samples[spec[0]],mode,spec[4])
+            metrics[mode] = analysis.summary
+            data[mode] = analysis
+        }
+        mut comparisons := {}
+        for mode in ["vm","jit","default"] {
+            let before := data["base_"+mode]
+            let after := data["final_"+mode]
+            comparisons[mode] = {"warm":compare(before.warmed,after.warmed),"peak":compare(before.peaks,after.peaks),
+                "wall":compare(before.walls,after.walls),
+                "warm_over_clang":after.summary.warm_ns.median/metrics.clang.warm_ns.median,
+                "warm_vs_clang":compare(after.warmed,data.clang.warmed)}
+        }
+        results[spec[0]] = {"metrics":metrics,"comparisons":comparisons,
+            "base_break_even":crossover(data.base_default.medians,data.base_vm.medians),
+            "candidate_break_even":crossover(data.final_default.medians,data.final_vm.medians)}
+        print(spec[0]+" default warm IV/V "+str(comparisons["default"].warm.before_over_after)+"x, V/C "+str(comparisons["default"].warm_over_clang)+"x")
+    }
+    mut latency := {}
+    for metric in ["startup_ns","check_ns","startup_bytes","check_bytes"] {
+        mut pairs := []
+        for slot in [0,1] {
+            mut series := []
+            for row in doc.latency {
+                if row.slot == slot {
+                    assert_equal(row.round,len(series))
+                    series = push(series,row[metric])
+                }
+            }
+            assert_equal(len(series),doc.config.processes)
+            pairs = push(pairs,series)
+        }
+        latency[metric] = {"base":stats(pairs[0]),"candidate":stats(pairs[1]),"change":compare(pairs[0],pairs[1])}
+    }
+    return {"schema":"kujo-phase5-summary/v1","metadata":doc.metadata,"config":doc.config,
+        "results":results,"latency":latency}
+}
+
+func rejected(doc) {
+    try { validate(doc) } except err { return true }
+    return false
+}
+
+func checks(doc) {
+    validate(doc)
+    assert_equal(crossover([2,8,9,10],[3,6,9,11]),3)
+    assert_equal(crossover([2,8],[3,6]),null)
+    assert_equal(stats([1,2,3,4]).variance,1.25)
+    assert_equal(stats([10,11,12,28]).mad,1.0)
+    let ref := [100,100,100,100,100,100,100]
+    assert_equal(compare(ref,ref).paired_interval.low,1.0)
+    assert_equal(compare(ref,[110,110,110,110,110,110,90]).signal,"regression")
+    assert_equal(compare(ref,[90,90,90,90,90,90,110]).signal,"improvement")
+    assert_equal(compare(ref,[95,99,102,111,96,97,96]).signal,"noise_or_mixed")
+    mut bad := doc
+    bad["samples"]["fib"][0]["verified_checksum"] = -1
+    assert(rejected(bad),"Accepted invalid checksum")
+    bad = doc
+    bad["samples"]["tree"][0]["ns"] = []
+    assert(rejected(bad),"Accepted missing timing")
+    bad = doc
+    bad["config"]["scenarios"][0][2] = 2
+    assert(rejected(bad),"Accepted modified input")
+    bad = doc
+    bad["samples"]["dynamic"][0]["mode"] = "clang"
+    assert(rejected(bad),"Accepted different mode")
+    bad = doc
+    bad["samples"]["invoice"][0]["peak_bytes"] = 0
+    assert(rejected(bad),"Accepted missing RSS")
+    bad = doc
+    bad["metadata"]["compile_flags"] = ["-O0"]
+    assert(rejected(bad),"Accepted different C flags")
+    bad = doc
+    bad["config"]["profiles_equal"] = false
+    assert(rejected(bad),"Accepted mismatched profiles")
+    bad = doc
+    bad["samples"]["fib"][0]["peak_bytes"] = null
+    assert(rejected(bad),"Accepted unavailable Kujo memory")
+    bad = doc
+    bad["config"]["timer"] = "peak KiB"
+    assert(rejected(bad),"Accepted different memory units")
+    validate(doc)
+    print("Phase V comparator checks passed")
+}
+
+let options := args()
+assert_equal(len(options),2)
+let doc := parse_json(read_file(options[0]))
+if options[1] == "test" {
+    checks(doc)
+} else {
+    assert(!file_exists(options[1]),"Provide a fresh summary path")
+    write_file(options[1],to_json(report(doc)),true)
+}

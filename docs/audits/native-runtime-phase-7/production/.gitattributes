@@ -1,0 +1,4 @@
+# Preserve exact reviewed archive member bytes when checking out on Windows.
+*.json -text
+*.txt -text
+windows-x86_64/composed-*.txt whitespace=cr-at-eol

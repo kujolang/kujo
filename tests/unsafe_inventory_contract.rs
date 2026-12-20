@@ -13,6 +13,24 @@ fn unique_temp_dir(prefix: &str) -> PathBuf {
     path
 }
 
+fn inventory_shell() -> Command {
+    // On Windows, System32/bash.exe is a WSL launcher, even on hosts
+    // with no distributions. Git Bash accepts the native output paths.
+    #[cfg(windows)]
+    if let Some(root) = std::env::var_os("ProgramFiles") {
+        let git = PathBuf::from(root).join("Git");
+        let shell = git.join("bin/bash.exe");
+        if shell.is_file() {
+            let mut cmd = Command::new(shell);
+            let path = std::env::var_os("PATH").unwrap_or_default();
+            let tools = std::iter::once(git.join("usr/bin")).chain(std::env::split_paths(&path));
+            cmd.env("PATH", std::env::join_paths(tools).expect("Git tools PATH"));
+            return cmd;
+        }
+    }
+    Command::new("bash")
+}
+
 fn script_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("scripts").join("generate_unsafe_inventory.sh")
 }
@@ -23,7 +41,7 @@ fn unsafe_inventory_script_generates_expected_artifacts() {
     let output_md = dir.join("unsafe_inventory.md");
     let output_csv = dir.join("unsafe_inventory.csv");
 
-    let output = Command::new("bash")
+    let output = inventory_shell()
         .arg(script_path())
         .arg("--output-md")
         .arg(&output_md)
@@ -63,7 +81,7 @@ fn unsafe_inventory_script_is_deterministic_for_repo_scan() {
     let output_csv_b = dir.join("unsafe_inventory_b.csv");
 
     let run_once = |output_md: &PathBuf, output_csv: &PathBuf| {
-        let output = Command::new("bash")
+        let output = inventory_shell()
             .arg(script_path())
             .arg("--output-md")
             .arg(output_md)
@@ -100,7 +118,7 @@ fn unsafe_inventory_enforces_current_executable_budget() {
     let output_md = dir.join("unsafe_inventory_budget.md");
     let output_csv = dir.join("unsafe_inventory_budget.csv");
 
-    let output = Command::new("bash")
+    let output = inventory_shell()
         .arg(script_path())
         .arg("--output-md")
         .arg(&output_md)
@@ -173,10 +191,13 @@ fn unsafe_inventory_enforces_current_executable_budget() {
     // immediately after SIMD validation of the entire unchanged buffer.
     // Guarded sequence length adds a JIT entry and two VM sites for exclusive
     // environment access. The arithmetic test invokes one live compiled function.
+    // Four snapshot ACL sites cover LocalFree of the owned descriptor,
+    // conversion of the NUL-terminated owner-rights policy, querying the
+    // retained staging handle, and validating its descriptor-owned ACL.
     // Preserve exact total and module counts so new FFI requires explicit review.
     assert_eq!(
-        executable_count, 314,
-        "executable unsafe budget changed: expected 314, got {executable_count}"
+        executable_count, 318,
+        "executable unsafe budget changed: expected 318, got {executable_count}"
     );
 
     let csv = fs::read_to_string(&output_csv).expect("unsafe inventory csv should exist");
@@ -210,7 +231,7 @@ fn unsafe_inventory_enforces_current_executable_budget() {
                 && line.contains("\"executable\"")
         })
         .count();
-    assert_eq!(confined_write_count, 6, "review any new confined-write FFI site");
+    assert_eq!(confined_write_count, 10, "review any new confined-write FFI site");
     for (path, expected) in [
         // Embedded Linux runtime entry, page handling and dynamic loader diagnostics.
         ("src/runtime_image.rs", 7),

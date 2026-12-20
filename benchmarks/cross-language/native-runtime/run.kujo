@@ -1,0 +1,164 @@
+# Run from the repository root. See README.md for arguments and measurement boundaries.
+func launch(command) {
+    let start := time_ns()
+    let result := spawn_process(command, {"timeout_ms":600000,"max_output_bytes":1048576})
+    let elapsed := time_ns() - start
+    assert(result.success && !result.timed_out, join(command, " ") + "\n" + result.stderr)
+    return {"argv":command, "wall_ns":elapsed, "stdout":trim(result.stdout), "stderr":trim(result.stderr)}
+}
+
+func output(command) {
+    return launch(command).stdout
+}
+
+func binary(path, revision) {
+    return {"path":path, "revision":revision, "sha256":sha256_file(path), "bytes":file_size(path), "version":output([path,"--version"])}
+}
+
+func checked_rows(text, passes, names, expected) {
+    let lines := split(text, "\n")
+    assert_equal(len(lines), passes * len(names))
+    mut rows := []
+    mut i := 0
+    for line in lines {
+        let parts := split(trim(line), " ")
+        assert_equal(len(parts), 3)
+        let index := i % len(names)
+        assert_equal(parts[0], names[index])
+        assert_equal(parts[1], str(expected[index]))
+        let ns := to_int(parts[2])
+        assert(ns > 0 && str(ns) == parts[2], "Invalid duration or clock resolution, use a larger profile")
+        rows = push(rows, [parts[0], expected[index], ns])
+        i += 1
+    }
+    return rows
+}
+
+func runtime_argv(path, mode, script) {
+    mut command := [path, "run", script, "--scheduler-no-timeout"]
+    if mode != "vm" { command = push(command, "--" + mode) }
+    return command
+}
+
+let options := args()
+assert(len(options) == 8 || len(options) == 9, "Expected BASE BASE_REV FINAL FINAL_REV OUT quick|full PROCESSES WARM_SAMPLES [auto|phase3|phase4|phase5]")
+let auto := len(options) == 9
+let phase5 := auto && options[8] == "phase5"
+let phase4 := phase5 || auto && options[8] == "phase4"
+let phase3 := phase4 || auto && options[8] == "phase3"
+if auto && !phase3 { assert_equal(options[8],"auto") }
+let out := options[4]
+let profile := options[5]
+let rounds := to_int(options[6])
+let samples := to_int(options[7])
+assert(profile == "quick" || profile == "full", "Unknown profile")
+assert(rounds >= 1 && rounds <= 20 && samples >= 1 && samples <= 20, "Use 1..20 processes and samples")
+let dir := "benchmarks/cross-language/native-runtime/"
+let script := dir + "kernels.kujo"
+let report := out + "/samples.json"
+assert(!file_exists(report), "Use a fresh output directory")
+let names := ["arithmetic", "recursion", "calls", "arrays", "dictionaries", "strings", "json", "log_report"]
+mut input := ["40000","19","17","4000"]
+mut expected := [854479,4181,25518,116856480,120726537,59017,58020,110119]
+if profile == "full" {
+    input = ["1000000","25","17","40000"]
+    expected = [8082,75025,40015,1297659750,1302739001,590017,661221,1100119]
+}
+let builds := [
+    ["clang","-O3","-std=c11",dir+"kernels.c","-o",out+"/clang"],
+    ["rustc","--edition=2021","-O",dir+"kernels.rs","-o",out+"/rust"],
+    ["go","build","-o",out+"/go",dir+"kernels.go"],
+    ["rustc","--edition=2021","-O",dir+"latency.rs","-o",out+"/latency"]
+]
+mut systems := ["base_vm","final_vm","clang","rust","go","base_jit","final_jit","final_interpreter"]
+if auto { systems = push(systems,"final_auto") }
+if phase3 { systems = push(systems,"final_default") }
+let passes := samples + 1
+let params := [str(passes), ...input]
+mut commands := {
+    "base_vm":runtime_argv(options[0],"vm",script),
+    "final_vm":runtime_argv(options[2],"vm",script),
+    "base_jit":runtime_argv(options[0],"jit",script),
+    "final_jit":runtime_argv(options[2],"jit",script),
+    "final_interpreter":runtime_argv(options[2],"interpreter",script),
+    "final_auto":runtime_argv(options[2],"auto-jit",script),
+    "clang":[out+"/clang"], "rust":[out+"/rust"], "go":[out+"/go"]
+}
+if phase3 {
+    commands["final_default"] = commands["final_vm"]
+    commands["final_vm"] = push(commands["final_vm"],"--vm")
+}
+if phase4 {
+    systems = push(systems,"base_default")
+    commands["base_default"] = commands["base_vm"]
+    commands["base_vm"] = push(commands["base_vm"],"--vm")
+}
+mut sources := {}
+for file in ["kernels.kujo","kernels.c","kernels.go","kernels.rs","startup.kujo","latency.rs","run.kujo","compare.kujo"] {
+    sources[file] = sha256_file(dir + file)
+}
+mut cpu := ""
+if output(["uname","-s"]) == "Darwin" {
+    cpu = output(["sysctl","-n","machdep.cpu.brand_string"])
+} else {
+    cpu = output(["lscpu"])
+}
+let host := {"cpu":cpu,"os":output(["uname","-srm"]),"clang":output(["clang","--version"]),"rust":output(["rustc","-Vv"]),"go":output(["go","version"])}
+let base := binary(options[0],options[1])
+let final_binary := binary(options[2],options[3])
+mut compilation := []
+for command in builds {
+    let build := launch(command)
+    let target := command[index_of(command,"-o")+1]
+    compilation = push(compilation, {"argv":command, "wall_ns":build.wall_ns, "sha256":sha256_file(target)})
+}
+mut config := {"profile":profile,"processes":rounds,"samples":samples,"warmups":1,"input":input,"names":names,"expected":expected,"systems":systems}
+if phase5 { config["baseline_phase"] = 4 }
+let flags := {"lto":env("CARGO_PROFILE_RELEASE_LTO"),"codegen_units":env("CARGO_PROFILE_RELEASE_CODEGEN_UNITS"),"strip":env("CARGO_PROFILE_RELEASE_STRIP"),"profile_note":env("KUJO_BENCH_PROFILE")}
+let metadata := {"build_environment":flags,"host":host, "base":base, "final":final_binary, "sources":sources, "harness_revision":output(["git","rev-parse","HEAD"]), "builds":compilation}
+mut runs := []
+mut latency := []
+mut round := 0
+while round < rounds {
+    mut i := 0
+    while i < len(systems) {
+        mut index := (i + round / 2) % len(systems)
+        if round % 2 == 1 { index = len(systems) - 1 - index }
+        let name := systems[index]
+        let result := launch([...commands[name], ...params])
+        let rows := checked_rows(result.stdout, passes, names, expected)
+        runs = push(runs, {"round":round, "system":name, "argv":result.argv, "wall_ns":result.wall_ns, "rows":rows, "stderr":result.stderr})
+        i += 1
+    }
+    for index in [round % 2, 1 - (round % 2)] {
+        let executable := options[index * 2]
+        let startup := launch([out+"/latency",executable, "run", dir+"startup.kujo"])
+        let check := launch([out+"/latency",executable,"check","--quiet",script])
+        latency = push(latency, {"round":round,"binary":index,"startup_argv":startup.argv,"check_argv":check.argv,"startup_ns":to_int(startup.stdout),"check_ns":to_int(check.stdout)})
+    }
+    round += 1
+    print("Checked process round " + str(round) + "/" + str(rounds))
+}
+
+# Run with counters separately, outside the timed campaign.
+mut diagnostics := {}
+mut instrumented := ["base_vm","final_vm","base_jit","final_jit"]
+if auto { instrumented = push(instrumented,"final_auto") }
+for name in instrumented {
+    let file := out + "/" + name + ".json"
+    let result := launch([...commands[name], "--measurements", file, "1", ...input])
+    checked_rows(result.stdout, 1, names, expected)
+    let data := parse_json(read_file(file))
+    assert_equal(data.outcome, "success")
+    if ends_with(name, "_jit") {
+        assert(data.counters.jit_native_function_entries > 0, "JIT did not enter native functions")
+    }
+    diagnostics[name] = data
+}
+for build in compilation { assert_equal(build.sha256, sha256_file(build.argv[index_of(build.argv,"-o")+1])) }
+for file in keys(sources) { assert_equal(sources[file],sha256_file(dir + file)) }
+assert_equal(base.sha256, sha256_file(options[0]))
+assert_equal(final_binary.sha256, sha256_file(options[2]))
+let document := {"schema":"kujo-native-lab/v1","metadata":metadata,"config":config,"runs":runs,"latency":latency,"diagnostics":diagnostics}
+write_file(report, to_json(document), true)
+print(report)

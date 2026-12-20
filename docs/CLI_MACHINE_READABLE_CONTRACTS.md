@@ -419,3 +419,25 @@ as JSON Lines on stderr. Consumers must check the exit code and inspect
 stderr for recoverable traversal faults. See the
 [Native Find wire contract](find/README.md#compatibility-with-fd-1052) for
 field shapes, raw-path encodings and exit statuses.
+
+## Experimental automatic tiering (unreleased)
+
+The experimental boolean `run --auto-jit` conflicts with `--jit` and `--interpreter` (usage exit 2). With DISABLE_JIT set or without runtime-jit it stays on the VM. Existing diagnostic JSON, measurement schema and exit codes are unchanged.
+
+The development flag `run --vm` conflicts with `--auto-jit`, `--jit` and
+`--interpreter` (usage exit 2). A `native-default` build selects automatic
+tiering for unflagged trusted runs without measurements or DEBUG_VM.
+DISABLE_JIT disables automatic compilation. No output fields change.
+See the [engineering record](audits/native-runtime-performance-2026-12-18.md).
+
+Phase VI changes when the CLI creates a worker pool. The check payload,
+diagnostics, exit codes and execution flags remain unchanged. The native
+cost reports are engineering artifacts outside the CLI JSON schema.
+
+Phase V preserves the selection rules and JSON schemas. Worker diagnostics
+are developer traces on stderr. A guard miss is internal and does not
+create a new exit code or success payload.
+
+## Phase VII engineering trial
+
+Plain run and check file arguments can bypass command-tree construction. Options that select structured output still use their existing parsers. Exit codes, diagnostic destinations and JSON schemas are unchanged.

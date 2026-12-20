@@ -67,8 +67,15 @@ struct Document {
 type Field = (Arc<str>, Value);
 
 impl Document {
-    fn small_record(&mut self, fields: impl AsRef<[Field]> + IntoIterator<Item = Field>) -> Value {
-        let slot = self.slot(fields.as_ref());
+    fn small_record(
+        &mut self,
+        depth: usize,
+        fields: impl AsRef<[Field]> + IntoIterator<Item = Field>,
+    ) -> Value {
+        // The root is the last object built. It cannot share an allocation
+        // with a proper descendant and no subsequent row can reuse it.
+        // In particular, single JSON log records need no 256-slot table.
+        let slot = if depth == 0 { None } else { self.slot(fields.as_ref()) };
         if let Some((index, hash)) = slot {
             // Avoid upgrading and inspecting an unrelated dictionary on a slot collision.
             let (tag, weak) = &self.records[index];
@@ -202,7 +209,7 @@ impl<'de> Visitor<'de> for Node<'_> {
         };
         let value = entries.next_value_seed(Node(self.0 + 1, &mut *self.1))?;
         let Some(second) = entries.next_key_seed(Key(&mut self.1.keys))? else {
-            return Ok(self.1.small_record([(first, value)]));
+            return Ok(self.1.small_record(self.0, [(first, value)]));
         };
         let mut pair =
             [(first, value), (second, entries.next_value_seed(Node(self.0 + 1, &mut *self.1))?)];
@@ -210,7 +217,7 @@ impl<'de> Visitor<'de> for Node<'_> {
             if pair[0].0 > pair[1].0 {
                 pair.swap(0, 1);
             }
-            return Ok(self.1.small_record(pair));
+            return Ok(self.1.small_record(self.0, pair));
         };
         let mut fields = self.1.scratch.pop().unwrap_or_else(|| Vec::with_capacity(8));
         fields.extend(pair);
@@ -239,7 +246,7 @@ impl<'de> Visitor<'de> for Node<'_> {
         if !fields.windows(2).all(|pair| pair[0].0 <= pair[1].0) {
             fields.sort_by(|a, b| a.0.cmp(&b.0));
         }
-        let result = self.1.small_record(fields.drain(..));
+        let result = self.1.small_record(self.0, fields.drain(..));
         self.1.scratch.push(fields);
         Ok(result)
     }
@@ -248,6 +255,26 @@ impl<'de> Visitor<'de> for Node<'_> {
 #[cfg(test)]
 mod tests {
     use super::super::{json_to_kujo_value, parse_json, to_json, validate_json_nesting_depth};
+
+    #[test]
+    fn flat_root_objects_need_no_record_cache() {
+        use super::{Document, Node};
+        use serde::de::DeserializeSeed;
+        for text in [
+            r#"{"k":"v"}"#,
+            r#"{"b":2,"a":1}"#,
+            r#"{"user":"猫","level":"debug","id":42}"#,
+            r#"{"a":1,"b":2,"\u0061":3}"#,
+        ] {
+            let mut document = Document::default();
+            let mut input = serde_json::Deserializer::from_str(text);
+            let value = Node(0, &mut document).deserialize(&mut input).unwrap();
+            input.end().unwrap();
+            assert_eq!(document.records.capacity(), 0);
+            let expected = json_to_kujo_value(serde_json::from_str(text).unwrap());
+            assert_eq!(to_json(&value), to_json(&expected));
+        }
+    }
 
     #[test]
     fn direct_decode_shared_records_detach_and_preserve_types() {

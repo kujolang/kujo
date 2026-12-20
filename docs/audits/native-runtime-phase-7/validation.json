@@ -1,0 +1,135 @@
+{
+  "revision": "6f8204e56942f81ce77ce30afdbc5af8c4975f2f",
+  "contracts_revision": "6d80f7726722b475603b25f3651ad5f0cfddf174",
+  "correction_revision": "fde5d1fdb0f58a15271a51e69e94c33966cad3bd",
+  "parity": {
+    "windows-x86_64": {
+      "url": "https://github.com/kujolang/kujo/actions/runs/50557975008/job/156001655465",
+      "success": true,
+      "passed": 1611,
+      "ignored": 11,
+      "targets": 40
+    },
+    "linux-x86_64": {
+      "url": "https://github.com/kujolang/kujo/actions/runs/50557975008/job/156001655599",
+      "success": true,
+      "passed": 1645,
+      "ignored": 11,
+      "targets": 40
+    },
+    "macos-aarch64": {
+      "url": "https://github.com/kujolang/kujo/actions/runs/50557975008/job/156001655642",
+      "success": true,
+      "passed": 1644,
+      "ignored": 11,
+      "targets": 40
+    },
+    "linux-aarch64": {
+      "url": "https://github.com/kujolang/kujo/actions/runs/50557975008/job/156001655662",
+      "success": true,
+      "passed": 1645,
+      "ignored": 11,
+      "targets": 40
+    },
+    "macos-x86_64": {
+      "url": "https://github.com/kujolang/kujo/actions/runs/50557975008/job/156001655760",
+      "success": true,
+      "passed": 1644,
+      "ignored": 11,
+      "targets": 40
+    }
+  },
+  "full": {
+    "success": true,
+    "url": "https://github.com/kujolang/kujo/actions/runs/50557974983",
+    "suites": {
+      "native-release": {
+        "url": "https://github.com/kujolang/kujo/actions/runs/50557974983/job/156001654862",
+        "success": true,
+        "passed": 4763,
+        "ignored": 30,
+        "targets": 293
+      },
+      "debug": {
+        "url": "https://github.com/kujolang/kujo/actions/runs/50557974983/job/156001655217",
+        "success": true,
+        "passed": 4763,
+        "ignored": 30,
+        "targets": 293
+      },
+      "release": {
+        "url": "https://github.com/kujolang/kujo/actions/runs/50557974983/job/156001655320",
+        "success": true,
+        "passed": 4763,
+        "ignored": 30,
+        "targets": 293
+      },
+      "native-default": {
+        "url": "https://github.com/kujolang/kujo/actions/runs/50557974983/job/156001655325",
+        "success": true,
+        "passed": 4763,
+        "ignored": 30,
+        "targets": 293
+      },
+      "no-jit": {
+        "url": "https://github.com/kujolang/kujo/actions/runs/50557974983/job/156001655353",
+        "success": true,
+        "passed": 2723,
+        "ignored": 3,
+        "targets": 6
+      }
+    }
+  },
+  "soak": {
+    "success": true,
+    "url": "https://github.com/kujolang/kujo/actions/runs/50557974983/job/156001654862",
+    "result": "171201556 iterations in 1800 s. Last 38 samples 32140 KiB. Peak 43620 KiB."
+  },
+  "contracts": {
+    "linux-aarch64": {
+      "url": "https://github.com/kujolang/kujo/actions/runs/50561884789/job/156014104143",
+      "success": true,
+      "passed": 2875,
+      "ignored": 3,
+      "targets": 14
+    },
+    "macos-x86_64": {
+      "url": "https://github.com/kujolang/kujo/actions/runs/50561884789/job/156014104370",
+      "success": true,
+      "passed": 2873,
+      "ignored": 3,
+      "targets": 14
+    },
+    "linux-x86_64": {
+      "url": "https://github.com/kujolang/kujo/actions/runs/50563135704/job/156017998376",
+      "success": true,
+      "passed": 2875,
+      "ignored": 3,
+      "targets": 14
+    },
+    "macos-aarch64": {
+      "url": "https://github.com/kujolang/kujo/actions/runs/50561884789/job/156014104431",
+      "success": true,
+      "passed": 2873,
+      "ignored": 3,
+      "targets": 14
+    },
+    "windows-x86_64": {
+      "url": "https://github.com/kujolang/kujo/actions/runs/50563135704/job/156017998668",
+      "success": true,
+      "passed": 2806,
+      "ignored": 3,
+      "targets": 14
+    }
+  },
+  "miri": {
+    "view": {
+      "url": "https://github.com/kujolang/kujo/actions/runs/50557974992/job/156001655273",
+      "success": true,
+      "passed": 2,
+      "ignored": 0,
+      "targets": 2
+    }
+  },
+  "reconstructed": true
+}
