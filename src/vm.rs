@@ -2711,6 +2711,81 @@ impl VM {
         true
     }
 
+    // Keep the common checked counter update first. Only borrow a second
+    // operand when it is a plain slot or constant, with no intervening effects.
+    fn try_local_int_consumer(&mut self, left: i64) -> bool {
+        let rest = &self.chunk.instructions[self.ip..];
+        match rest {
+            [OpCode::IndexGetInPlace(_) | OpCode::IndexSetInPlace(_), ..] => {
+                self.try_local_array_index(left)
+            }
+            [rhs, op @ (OpCode::LessThan | OpCode::Equal), OpCode::JumpIfFalse(target), ..] => {
+                let right = match rhs {
+                    OpCode::LoadLocal(slot) => {
+                        let frame = self.call_frames.last().expect("validated LoadLocal frame");
+                        let Some(Value::Int(n)) = frame.local_slots.get(*slot) else {
+                            return false;
+                        };
+                        *n
+                    }
+                    OpCode::LoadConst(index) => {
+                        let Some(Constant::Int(n)) = self.chunk.constants.get(*index) else {
+                            return false;
+                        };
+                        *n
+                    }
+                    _ => return false,
+                };
+                let condition =
+                    if matches!(op, OpCode::LessThan) { left < right } else { left == right };
+                // A short-circuit expression can retain the result on one edge.
+                let next = if condition { self.ip + 3 } else { *target };
+                if !matches!(self.chunk.instructions.get(next), Some(OpCode::Pop)) {
+                    return false;
+                }
+                self.ip = next + 1;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    // LoadLocal has already validated the integer index and advanced ip.
+    // Leave the stack and locals untouched on a miss so the ordinary opcode
+    // owns negative indexing, coercion, binding errors and catch locations.
+    fn try_local_array_index(&mut self, index: i64) -> bool {
+        let Ok(index) = usize::try_from(index) else { return false };
+        let frame = self.call_frames.last_mut().expect("validated LoadLocal frame");
+        match &self.chunk.instructions[self.ip..] {
+            [OpCode::IndexGetInPlace(slot), ..] => {
+                let Some(Value::Array(items)) = frame.local_slots.get(*slot) else {
+                    return false;
+                };
+                let Some(value) = items.get(index) else { return false };
+                self.stack.push(value.clone());
+                self.ip += 1;
+            }
+            [OpCode::IndexSetInPlace(slot), OpCode::Pop, ..] => {
+                if frame.local_slot_binding_kinds.get(*slot) != Some(&BytecodeBindingKind::Mutable)
+                {
+                    return false;
+                }
+                let Some(Value::Array(items)) = frame.local_slots.get_mut(*slot) else {
+                    return false;
+                };
+                if index >= items.len() {
+                    return false;
+                }
+                // Keep the RHS alive across detachment, including a[i] = a.
+                let Some(value) = self.stack.pop() else { return false };
+                Arc::make_mut(items)[index] = value;
+                self.ip += 2;
+            }
+            _ => return false,
+        }
+        true
+    }
+
     // Complete a discarded local integer update without moving its operands
     // through the stack. Failures must reach the ordinary arithmetic/store
     // instructions so catches see the original value and source location.
@@ -3521,7 +3596,8 @@ impl VM {
                     if let Value::Int(left) = value {
                         let left = *left;
                         if self.interpreter.task_cancellation.is_none()
-                            && self.try_local_int_update(slot, left)
+                            && (self.try_local_int_update(slot, left)
+                                || (!debug_vm && self.try_local_int_consumer(left)))
                         {
                             continue;
                         }
@@ -12669,6 +12745,46 @@ mod tests {
             Ok(other) => panic!("Expected JSON string, got: {:?}", other),
             Err(e) => panic!("VM error: {}", e),
         }
+    }
+
+    #[test]
+    fn local_integer_consumers_preserve_branch_edges_and_type_changes() {
+        let code = r#"
+            func count(limit) {
+                mut i := 0
+                mut n := 0
+                mut bound := limit
+                while i < bound {
+                    i += 1
+                    if i == 1 { continue }
+                    if i == 3 { bound = 5.0 }
+                    if i < 4 && i == 3 { n += 10 }
+                    if i == 5 { break }
+                    n += 1
+                }
+                return n
+            }
+            return count(8)
+        "#;
+        assert!(matches!(run_vm_code(code), Ok(Value::Int(13))));
+    }
+
+    #[test]
+    fn local_array_indices_preserve_rhs_aliases_and_catch_bounds_errors() {
+        let code = r#"
+            func update(a, initial) {
+                mut index := initial
+                mut copy := a
+                copy[index] = copy
+                mut result := copy[index][index]
+                index = 2
+                try { copy[index] = 0 } except e { result += 10 }
+                try { result = copy[index] } except e { result += 20 }
+                return result + a[0]
+            }
+            return update([4, 7], 1)
+        "#;
+        assert!(matches!(run_vm_code(code), Ok(Value::Int(41))));
     }
 
     #[test]
