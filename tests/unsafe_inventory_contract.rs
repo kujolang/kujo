@@ -195,12 +195,25 @@ fn unsafe_inventory_enforces_current_executable_budget() {
     // conversion of the NUL-terminated owner-rights policy, querying the
     // retained staging handle, and validating its descriptor-owned ACL.
     // Preserve exact total and module counts so new FFI requires explicit review.
+    // Phase XII adds one test-only VirtualQuery in src/vm.rs. It reads a
+    // mapping into an exclusive, sized output region without dereferencing
+    // a retired entry. Keep all 318 prior sites independently accounted for.
     assert_eq!(
-        executable_count, 318,
-        "executable unsafe budget changed: expected 318, got {executable_count}"
+        executable_count, 319,
+        "executable unsafe budget changed: expected 319, got {executable_count}"
     );
 
     let csv = fs::read_to_string(&output_csv).expect("unsafe inventory csv should exist");
+    let queries = csv
+        .lines()
+        .filter(|line| {
+            line.contains("\"src/vm.rs\"")
+                && line.contains("\"executable\"")
+                && line.contains("VirtualQuery(")
+        })
+        .count();
+    assert_eq!(queries, 1, "review Windows mapping inspection changes");
+    assert_eq!(executable_count - queries, 318);
     let platform_executable_count = csv
         .lines()
         .skip(1)
@@ -247,7 +260,7 @@ fn unsafe_inventory_enforces_current_executable_budget() {
         ("src/process_lifetime.rs", 4),
         ("src/interpreter/native_functions/process_job_windows.rs", 12),
         ("tests/process_lifetime_contracts.rs", 4),
-        ("src/vm.rs", 21),
+        ("src/vm.rs", 22),
         ("tests/bytecode_call_profile.rs", 8),
         ("tests/jit_boolean_returns.rs", 1),
         ("tests/jit_checked_arithmetic.rs", 4),
