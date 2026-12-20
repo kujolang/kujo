@@ -1,0 +1,21 @@
+# Fixed training corpus. Do not use this program to evaluate the profile.
+func adjust(limit, seed) {
+    mut cursor := 0
+    mut total := seed
+    while cursor < limit { total += 11 cursor += 1 }
+    return total
+}
+func increase(n) {
+    mut i := 0
+    while i < n { i += 2 }
+    return i
+}
+let count := to_int(args()[0])
+assert_equal(adjust(count,-50),count*11-50)
+assert_equal(increase(count),count+count%2)
+mut rows := []
+for i in range(0,70) {
+    let record := parse_json("{\"cost\":91,\"label\":\"café:review\"}")
+    rows=push(rows,split(record.label,":")[1]+str(i+record.cost))
+}
+assert_equal(rows[69],"review160")

@@ -2,6 +2,10 @@ name: native-costs
 on:
   workflow_dispatch:
     inputs:
+      profile_lab:
+        description: "Run only the isolated compiler locality experiment"
+        type: boolean
+        default: false
       compiler_lab:
         description: "Run only the backend text-size engineering comparison"
         type: boolean
@@ -12,7 +16,7 @@ permissions:
   contents: read
 jobs:
   matched:
-    if: ${{ !inputs.compiler_lab }}
+    if: ${{ !inputs.compiler_lab && !inputs.profile_lab }}
     strategy:
       fail-fast: false
       matrix:
@@ -284,4 +288,58 @@ jobs:
         with:
           name: engineering-layout-${{ matrix.os }}
           path: target/layout
+          if-no-files-found: error
+  compiler-profile:
+    if: inputs.profile_lab
+    runs-on: ubuntu-latest
+    timeout-minutes: 210
+    env:
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: stable
+          components: llvm-tools-preview
+      - name: Compare identical source with and without training
+        run: |
+          set -euo pipefail
+          p=benchmarks/cross-language/native-runtime
+          arch=$(rustc -vV | awk '/^host:/ {print $2}')
+          prof="$(rustc --print sysroot)/lib/rustlib/$arch/bin/llvm-profdata"
+          mkdir -p target/profile "$RUNNER_TEMP/raw"
+          build() {
+            RUSTFLAGS="$2" cargo build --locked --release --target "$arch" --features native-default --bin kujo
+            cp "target/$arch/release/kujo" "target/$1"
+          }
+          build plain ""
+          build training "-Cprofile-generate=$RUNNER_TEMP/raw"
+          export LLVM_PROFILE_FILE="$RUNNER_TEMP/raw/%m-%p.profraw"
+          for n in 48271 51723 62314; do
+            target/training run "$p/phase12/training.kujo" "$n"
+            target/training run --vm "$p/phase12/training.kujo" "$n"
+          done
+          target/training check "$p/phase12/training.kujo"
+          target/training --version
+          unset LLVM_PROFILE_FILE
+          "$prof" merge -o "$RUNNER_TEMP/kujo.profdata" "$RUNNER_TEMP/raw"
+          build optimized "-Cprofile-use=$RUNNER_TEMP/kujo.profdata"
+          {
+            git rev-parse HEAD
+            rustc -vV
+            sha256sum target/{plain,optimized} Cargo.lock "$p/phase12/training.kujo" "$p"/qualification/{weighted,generated}.kujo
+            size target/{plain,optimized}
+          } >target/profile/identity.txt
+          rustc --edition=2021 -O "$p/phase5/run.rs" -o target/timer
+          rustc --edition=2021 -O "$p/qualification/observe.rs" -o target/observe
+          rustc --edition=2021 -O "$p/phase12/stages.rs" -o target/stages
+          for variant in plain optimized; do
+            target/stages target/$variant >target/profile/stages-$variant.json
+          done
+          target/observe target/plain target/optimized target/timer >target/profile/forward.json
+          target/observe target/optimized target/plain target/timer >target/profile/reverse.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: engineering-profile
+          path: target/profile
           if-no-files-found: error
