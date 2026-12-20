@@ -1,0 +1,576 @@
+{
+  "schema_version": 1,
+  "fixtures": {
+    "input.txt": "d5cbc269cef86d10e8552c54d0c651f52790ca41861a8737bb7f454aa9243bf0",
+    "expected-path.json": "b01b3640fa4d2274a122f544da847ef32a31f95c8a94712cf13bbc8490efd0b2",
+    "expected-trace.json": "a554037e637d21b9ded0dd4eaf83127a56e51ebfc9efa31886d8e3af0411ead3",
+    "maze.txt": "fcc33d15f1068fbb2ea99c47276bd0fc0c603ab5694235423430de8ae1636718"
+  },
+  "rounds": [
+    {
+      "round": 0,
+      "name": "baseline",
+      "timestamp": "2026-12-19T22:24:15.595859+00:00",
+      "status": "baseline",
+      "commit": "1de3d7783fa251d0c347cbc48b2b1e2c28d6d0dd",
+      "count": 250000,
+      "warm": 1000,
+      "samples": 3,
+      "binaries": {
+        "vm": "7764e23b4dd9c908d6ace54f7f98acace24b5233ded038957bf561788c96ccad",
+        "interpreter": "7764e23b4dd9c908d6ace54f7f98acace24b5233ded038957bf561788c96ccad",
+        "jit": "7764e23b4dd9c908d6ace54f7f98acace24b5233ded038957bf561788c96ccad",
+        "release-vm": "3cab11522ed34d22be09d33ac16d5c4af9887ec0e70f8c4ef93818864d514c14",
+        "release-interpreter": "3cab11522ed34d22be09d33ac16d5c4af9887ec0e70f8c4ef93818864d514c14",
+        "release-jit": "3cab11522ed34d22be09d33ac16d5c4af9887ec0e70f8c4ef93818864d514c14",
+        "rust": "a90c300c9a45f9667eb0fd6530aba444e3ed0a6354b54cf7ff6cdb890edb2dc5"
+      },
+      "comparison": {
+        "baseline_speedup": 1.0,
+        "previous_round_speedup": null,
+        "rust_time_ratio": 196.84539332032574,
+        "rattle_time_ratio": null
+      },
+      "verification": {
+        "trace": true,
+        "path": true,
+        "checksums": true,
+        "regression": "Parity passed"
+      },
+      "dynamic_revision": 1,
+      "samples_ns": {
+        "rattle-fixed": null,
+        "rattle-dynamic": null,
+        "vm-fixed": [
+          75220275502,
+          99332598940,
+          170027237820
+        ],
+        "interpreter-fixed": [
+          182880240024,
+          234178075443,
+          426232356729
+        ],
+        "jit-fixed": [
+          80507033687,
+          102866258382,
+          133698664046
+        ],
+        "release-vm-fixed": [
+          237001764000,
+          247174967391,
+          473135592378
+        ],
+        "release-interpreter-fixed": [
+          196546283657,
+          208967072919,
+          353815061531
+        ],
+        "release-jit-fixed": [
+          102130692845,
+          105523587208,
+          146328224297
+        ],
+        "rust-fixed": [
+          504622421,
+          495876102,
+          737889651
+        ],
+        "vm-dynamic": [
+          93124820732,
+          150732210100,
+          128156395474
+        ],
+        "interpreter-dynamic": [
+          244188924704,
+          315434171975,
+          394520935705
+        ],
+        "jit-dynamic": [
+          280891395820,
+          190600451161,
+          221898790173
+        ],
+        "release-vm-dynamic": [
+          530737795155,
+          378702110571,
+          435987370814
+        ],
+        "release-interpreter-dynamic": [
+          520368393094,
+          284078648118,
+          351926433215
+        ],
+        "release-jit-dynamic": [
+          229643948284,
+          234283105812,
+          204239282718
+        ],
+        "rust-dynamic": [
+          750516968,
+          863237242,
+          759493332
+        ]
+      }
+    },
+    {
+      "round": 1,
+      "name": "local-array-index",
+      "timestamp": "2026-12-20T01:54:42.547195+00:00",
+      "status": "rejected",
+      "commit": "78025922c5305b68c37dd227559fca3e88148c11",
+      "count": 250000,
+      "warm": 1000,
+      "samples": 5,
+      "binaries": {
+        "control": "7764e23b4dd9c908d6ace54f7f98acace24b5233ded038957bf561788c96ccad",
+        "vm": "6facc3c98103e615b473512afd59f687a513f3839444b84d143e0ed6f91c4237",
+        "rust": "a90c300c9a45f9667eb0fd6530aba444e3ed0a6354b54cf7ff6cdb890edb2dc5"
+      },
+      "comparison": {
+        "baseline_speedup": 1.402632103969031,
+        "previous_round_speedup": 1.402632103969031,
+        "rust_time_ratio": 132.51280892912172,
+        "rattle_time_ratio": null
+      },
+      "verification": {
+        "trace": true,
+        "path": true,
+        "checksums": true,
+        "regression": "Counter +9.2%"
+      },
+      "dynamic_revision": 1,
+      "samples_ns": {
+        "rattle-fixed": null,
+        "rattle-dynamic": null,
+        "control-fixed": [
+          111906632281,
+          127215925186,
+          85940370965,
+          110679566197,
+          123511115763
+        ],
+        "vm-fixed": [
+          70818711948,
+          87491021625,
+          62215213878,
+          66429272197,
+          124115664866
+        ],
+        "rust-fixed": [
+          510439648,
+          859627769,
+          534429181,
+          515826677,
+          932524729
+        ],
+        "control-dynamic": [
+          102225003137,
+          111775519738,
+          99314890627,
+          115315767694,
+          226062285377
+        ],
+        "vm-dynamic": [
+          105909789524,
+          105462129329,
+          92885152306,
+          90283504927,
+          206547138406
+        ],
+        "rust-dynamic": [
+          1226731550,
+          972626049,
+          830615386,
+          771614275,
+          1930993405
+        ]
+      },
+      "control_over_vm": {
+        "fixed": [
+          1.580184519074134,
+          1.454045487447467,
+          1.3813401193721442,
+          1.6661264309621382,
+          0.9951291474476434
+        ],
+        "dynamic": [
+          0.9652082550294844,
+          1.0598640521405056,
+          1.0692224554880196,
+          1.2772628597797593,
+          1.0944827758041362
+        ]
+      }
+    },
+    {
+      "round": 2,
+      "name": "integer-consumers",
+      "timestamp": "2026-12-20T04:02:27.131103+00:00",
+      "status": "accepted",
+      "commit": "f1bfd21b9ff7a78dacd7f0ca3f0325e6b02737c4",
+      "count": 250000,
+      "warm": 1000,
+      "samples": 5,
+      "binaries": {
+        "control": "7764e23b4dd9c908d6ace54f7f98acace24b5233ded038957bf561788c96ccad",
+        "vm": "62454fee33fcc6356265f83675731cc2854479c79fb179c70cd454dc2e76ab6f",
+        "rust": "a90c300c9a45f9667eb0fd6530aba444e3ed0a6354b54cf7ff6cdb890edb2dc5"
+      },
+      "comparison": {
+        "baseline_speedup": 1.2730163021141092,
+        "previous_round_speedup": 1.2730163021141092,
+        "rust_time_ratio": 128.7271406859102,
+        "rattle_time_ratio": null,
+        "runtime_reduction_percent": 21.446410518129944
+      },
+      "verification": {
+        "trace": true,
+        "path": true,
+        "checksums": true,
+        "regression": "Library + fixtures passed"
+      },
+      "dynamic_revision": 1,
+      "samples_ns": {
+        "rattle-fixed": null,
+        "rattle-dynamic": null,
+        "control-fixed": [
+          108405356295,
+          126826995505,
+          108333722326,
+          143470950022,
+          131448358219
+        ],
+        "vm-fixed": [
+          63821556205,
+          64864950923,
+          82093240023,
+          78029321993,
+          79251475182
+        ],
+        "rust-fixed": [
+          530585012,
+          496477787,
+          741493540,
+          607548403,
+          606160609
+        ],
+        "control-dynamic": [
+          102313547164,
+          101873650756,
+          135783068551,
+          147089307184,
+          128155572643
+        ],
+        "vm-dynamic": [
+          86126482118,
+          93976139901,
+          105705173594,
+          158799445170,
+          106876222915
+        ],
+        "rust-dynamic": [
+          775139474,
+          1124688541,
+          934562671,
+          937526332,
+          834820502
+        ]
+      },
+      "control_over_vm": {
+        "fixed": [
+          1.6985696172433218,
+          1.9552469199514853,
+          1.3196424248287462,
+          1.8386799520681567,
+          1.6586234882963444
+        ],
+        "dynamic": [
+          1.1879452712793082,
+          1.08403740421047,
+          1.284545154549628,
+          0.9262583192689123,
+          1.1991027484656127
+        ]
+      }
+    },
+    {
+      "round": 3,
+      "name": "borrowed-dispatch",
+      "timestamp": "2026-12-20T05:41:53.388493+00:00",
+      "status": "accepted",
+      "commit": "7f8a7f1d9775e09677ef67ec41a9a5bef0ff12db",
+      "count": 250000,
+      "warm": 1000,
+      "samples": 5,
+      "binaries": {
+        "control": "62454fee33fcc6356265f83675731cc2854479c79fb179c70cd454dc2e76ab6f",
+        "vm": "420f4d40f7fe8550df580e67ec4b12a6e4ae72404428cbbb78421bea97095ca6",
+        "rust": "a90c300c9a45f9667eb0fd6530aba444e3ed0a6354b54cf7ff6cdb890edb2dc5"
+      },
+      "comparison": {
+        "baseline_speedup": 1.9824065567916174,
+        "previous_round_speedup": 1.5572515084837621,
+        "rust_time_ratio": 104.4940343699986,
+        "rattle_time_ratio": null,
+        "runtime_reduction_percent": 49.55626046665079
+      },
+      "verification": {
+        "trace": true,
+        "path": true,
+        "checksums": true,
+        "regression": "Library + fixtures passed"
+      },
+      "dynamic_revision": 1,
+      "samples_ns": {
+        "rattle-fixed": null,
+        "rattle-dynamic": null,
+        "control-fixed": [
+          71080790316,
+          57646127188,
+          61187244788,
+          61510296039,
+          59532296285
+        ],
+        "vm-fixed": [
+          50107077481,
+          46791557730,
+          50258071756,
+          49598971552,
+          52561080874
+        ],
+        "rust-fixed": [
+          447930692,
+          479520939,
+          497384325,
+          483427648,
+          469933035
+        ],
+        "control-dynamic": [
+          72961408326,
+          79374201266,
+          78898312805,
+          75322464230,
+          80940761137
+        ],
+        "vm-dynamic": [
+          60153854726,
+          68695399892,
+          64607201488,
+          62795230481,
+          70436419253
+        ],
+        "rust-dynamic": [
+          717511520,
+          820772254,
+          715026406,
+          752810800,
+          877857219
+        ]
+      },
+      "control_over_vm": {
+        "fixed": [
+          1.4185778514612628,
+          1.2319770912657753,
+          1.2174610495416636,
+          1.2401526506353475,
+          1.1326307468393102
+        ],
+        "dynamic": [
+          1.2129132647997078,
+          1.1554514769662707,
+          1.2211999744278415,
+          1.199493395486308,
+          1.1491322528232097
+        ]
+      }
+    },
+    {
+      "round": 4,
+      "name": "queue-audit",
+      "timestamp": "2026-12-20T06:29:13.855766+00:00",
+      "status": "qualified",
+      "commit": "8b589358ac5e5314fda541376662b39e7e547a70",
+      "count": 250000,
+      "warm": 1000,
+      "samples": 5,
+      "binaries": {
+        "control": "7764e23b4dd9c908d6ace54f7f98acace24b5233ded038957bf561788c96ccad",
+        "vm": "420f4d40f7fe8550df580e67ec4b12a6e4ae72404428cbbb78421bea97095ca6",
+        "interpreter": "420f4d40f7fe8550df580e67ec4b12a6e4ae72404428cbbb78421bea97095ca6",
+        "jit": "420f4d40f7fe8550df580e67ec4b12a6e4ae72404428cbbb78421bea97095ca6",
+        "data": "a7ad7d4542eea037540b061d518efbd2128be5b11ac6aca5f73b8fc54737a021",
+        "rust": "a90c300c9a45f9667eb0fd6530aba444e3ed0a6354b54cf7ff6cdb890edb2dc5"
+      },
+      "comparison": {
+        "baseline_speedup": 2.0943471276483066,
+        "previous_round_speedup": 1.0564670099950924,
+        "rust_time_ratio": 90.8411234670416,
+        "rattle_time_ratio": null
+      },
+      "verification": {
+        "trace": true,
+        "path": true,
+        "checksums": true,
+        "regression": "Same VM, 1,001 graphs per track"
+      },
+      "dynamic_revision": 2,
+      "samples_ns": {
+        "rattle-fixed": null,
+        "rattle-dynamic": null,
+        "control-fixed": [
+          81433514721,
+          89734245414,
+          89006719519,
+          97203286281,
+          86336305805
+        ],
+        "vm-fixed": [
+          46126916202,
+          47133113767,
+          50447149070,
+          50907913973,
+          47428908813
+        ],
+        "interpreter-fixed": [
+          211832776831,
+          206278258807,
+          212369318683,
+          257706487125,
+          232934141754
+        ],
+        "jit-fixed": [
+          96512488351,
+          102038166698,
+          103168807339,
+          141313502038,
+          140281472274
+        ],
+        "data-fixed": [
+          58595019110,
+          58929469257,
+          60936168251,
+          70357130935,
+          86745081897
+        ],
+        "rust-fixed": [
+          476127970,
+          522108347,
+          523210672,
+          492540058,
+          640920337
+        ],
+        "control-dynamic": [
+          93270019000,
+          91880079980,
+          95788518992,
+          94646012955,
+          117235965924
+        ],
+        "vm-dynamic": [
+          64939259746,
+          66546272811,
+          64323723340,
+          62187920050,
+          71237543363
+        ],
+        "interpreter-dynamic": [
+          233797441546,
+          234782132889,
+          241653663146,
+          234816832204,
+          275625209196
+        ],
+        "jit-dynamic": [
+          184657166292,
+          182745287059,
+          220699264039,
+          191282079604,
+          213122513966
+        ],
+        "data-dynamic": [
+          72005908773,
+          74294701928,
+          77009011389,
+          83111114550,
+          95349810739
+        ],
+        "rust-dynamic": [
+          732808458,
+          743892479,
+          744138038,
+          989281457,
+          1014615406
+        ]
+      },
+      "control_over_vm": {
+        "fixed": [
+          1.765422911958488,
+          1.9038471732972362,
+          1.764355789372658,
+          1.9093944083537513,
+          1.8203308481205391
+        ],
+        "dynamic": [
+          1.4362655097211061,
+          1.380694606908358,
+          1.4891631581350557,
+          1.5219356569395346,
+          1.6457047841558652
+        ]
+      }
+    }
+  ],
+  "experimental_jit": {
+    "engine": "experimental JIT",
+    "count": 250000,
+    "warm": 1000,
+    "results": {
+      "fixed": {
+        "samples_ns": [
+          116501093550,
+          125946155474,
+          103905020427
+        ],
+        "median_ns": 116501093550,
+        "minimum_ns": 103905020427,
+        "maximum_ns": 125946155474,
+        "mad_ns": 9445061924,
+        "ns_per_solve": 466004.3742,
+        "solves_per_second": 2145.9026038472753,
+        "correct": true,
+        "binary_sha256": "420f4d40f7fe8550df580e67ec4b12a6e4ae72404428cbbb78421bea97095ca6"
+      },
+      "offsets": {
+        "samples_ns": [
+          40348173886,
+          39197144866,
+          33197479525
+        ],
+        "median_ns": 39197144866,
+        "minimum_ns": 33197479525,
+        "maximum_ns": 40348173886,
+        "mad_ns": 1151029020,
+        "ns_per_solve": 156788.579464,
+        "solves_per_second": 6378.01556349714,
+        "correct": true,
+        "binary_sha256": "420f4d40f7fe8550df580e67ec4b12a6e4ae72404428cbbb78421bea97095ca6"
+      },
+      "padded": {
+        "samples_ns": [
+          39880565391,
+          46162370092,
+          38886535493
+        ],
+        "median_ns": 39880565391,
+        "minimum_ns": 38886535493,
+        "maximum_ns": 46162370092,
+        "mad_ns": 994029898,
+        "ns_per_solve": 159522.261564,
+        "solves_per_second": 6268.717545725128,
+        "correct": true,
+        "binary_sha256": "420f4d40f7fe8550df580e67ec4b12a6e4ae72404428cbbb78421bea97095ca6"
+      }
+    }
+  }
+}
