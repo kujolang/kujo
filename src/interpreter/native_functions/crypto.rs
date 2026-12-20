@@ -1176,6 +1176,27 @@ fn decrypt_file_stream(input_path: &str, output_path: &str, key: &str) -> Result
 
 pub fn handle(name: &str, arg_values: &[Value]) -> Option<Value> {
     let result = match name {
+        "secure_random_bytes" => {
+            let [Value::Int(n)] = arg_values else {
+                return Some(Value::Error(
+                    "secure_random_bytes requires one integer length".into(),
+                ));
+            };
+            let max = crate::runtime_limits::MAX_FILE_IO_BYTES;
+            if *n < 0 || *n > max as i64 {
+                return Some(Value::Error(format!("secure_random_bytes length must be 0..={max}")));
+            }
+            let mut out = Vec::new();
+            if out.try_reserve_exact(*n as usize).is_err() {
+                return Some(Value::Error("secure_random_bytes allocation failed".into()));
+            }
+            out.resize(*n as usize, 0);
+            if !out.is_empty() && rand_bytes(&mut out).is_err() {
+                return Some(Value::Error("secure_random_bytes entropy unavailable".into()));
+            }
+            Value::bytes(out)
+        }
+
         "secure_random_token" => {
             const MIN_BYTES: i64 = 16;
             const MAX_BYTES: i64 = 128;

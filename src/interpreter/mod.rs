@@ -961,6 +961,7 @@ impl Interpreter {
             "random_choice",
             "uuid_v4",
             "random_id",
+            "secure_random_bytes",
             "secure_random_token",
             "set_random_seed",
             "clear_random_seed",
@@ -1714,6 +1715,10 @@ impl Interpreter {
         );
         self.env.define("uuid_v4".to_string(), Value::NativeFunction("uuid_v4".to_string()));
         self.env.define("random_id".to_string(), Value::NativeFunction("random_id".to_string()));
+        self.env.define(
+            "secure_random_bytes".to_string(),
+            Value::NativeFunction("secure_random_bytes".to_string()),
+        );
         self.env.define(
             "secure_random_token".to_string(),
             Value::NativeFunction("secure_random_token".to_string()),
@@ -4737,6 +4742,9 @@ impl Interpreter {
                 "db_pool_postgres_tls",
                 vec!["connection_string".to_string(), "ca_pem".to_string(), "options".to_string()],
             ),
+            "secure_random_bytes" => {
+                CallableArity::exact("secure_random_bytes", vec!["byte_length".to_string()])
+            }
             "secure_random_token" => {
                 CallableArity::exact("secure_random_token", vec!["byte_length".to_string()])
             }
