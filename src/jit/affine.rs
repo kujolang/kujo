@@ -18,7 +18,8 @@ impl Block {
     // If B(x,i) = ax + bi + c, then B(B(x,i),i+w) has coefficients
     // (a², ab+b, ac+bw+c). They fit i128 for i64 inputs and w <= 256.
     // Reduction commutes with composition for nonnegative guest values.
-    const WIDTH: i64 = 64;
+    // One composed block per existing cancellation interval.
+    const WIDTH: i64 = 256;
 
     fn compose(m: i64, d: i64) -> Self {
         let (mut a, mut b, mut c) = (i128::from(m), 1, 0);
@@ -254,6 +255,13 @@ mod tests {
         let globals = Mutex::new(Environment::new());
         let mut code=compile("func walk(n,x) { mut v := x mut i := 3 while i < n { v = (v*19+i)%67 i += 1 } return v }");
         let p = plan(&code, &globals).unwrap();
+        for n in [258, 259, 260, 514, 515, 516] {
+            let expected = (3..n).fold(11, |v, i| (v * 19 + i) % 67);
+            assert_eq!(
+                run(&p, &[Value::Int(n), Value::Int(11)], 2, None, &globals),
+                Some(expected)
+            );
+        }
         let args = [Value::Int(2000), Value::Int(11)];
         assert_eq!(run(&p, &args, 1, None, &globals), None);
         assert_eq!(run(&p, &args, 2, Some(&AtomicBool::new(true)), &globals), None);
