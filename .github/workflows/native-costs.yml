@@ -107,6 +107,8 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then ext=".exe"; fi
           rustc --edition=2021 -O "$p/qualification/observe.rs" -o target/observe.exe
           target/observe.exe "target/control$ext" "target/candidate$ext" target/p5-lab.exe >target/results/observations.json
+          rustc --edition=2021 -O "$p/phase12/stages.rs" -o target/stages.exe
+          target/stages.exe "target/candidate$ext" >target/results/stages.json
           mkdir -p target/front
           target/control run --vm --scheduler-no-timeout "$p/phase6/frontend.kujo" "target/control$ext" "target/candidate$ext" target/front >target/results/frontend.json
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
@@ -142,6 +144,7 @@ jobs:
           name: qualification-${{ matrix.os }}
           path: |
             target/results/observations.json
+            target/results/stages.json
             target/results/summary.json
             target/results/package.json
             target/results/frontend.json

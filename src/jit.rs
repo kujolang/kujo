@@ -6,6 +6,7 @@
 mod admission;
 mod affine;
 mod constant_division;
+mod diagnostics;
 mod integer_analysis;
 mod leaf_loop;
 mod local_collections;
@@ -5519,6 +5520,7 @@ pub extern "C" fn jit_make_dict_with_keys(
 
 /// JIT compiler for Kujo bytecode
 pub struct JitCompiler {
+    diagnostics: diagnostics::Mode,
     // Immutable per compiler: cached code must never cross cancellation policies.
     cancellation_checks: bool,
     /// Cranelift JIT module
@@ -10436,10 +10438,12 @@ impl JitCompiler {
     //   direct-argument entries, are invalid.
     pub(crate) unsafe fn free_vm_owned_memory(self) {
         self.report_admission();
+        let stamp = self.diagnostics.mark("retired", self.diagnostics.start());
         // SAFETY:
         // - Preconditions: The private VM owner has retired all native entries.
         // - Postconditions: The module is consumed and its entries cannot be used.
         unsafe { self.module.free_memory() };
+        self.diagnostics.mark("module_freed", stamp);
     }
 
     fn retain_literal_values(&mut self, chunk: &BytecodeChunk) -> HashMap<usize, Arc<Value>> {
@@ -10687,6 +10691,8 @@ impl JitCompiler {
     }
 
     pub(crate) fn new_with_cancellation(cancellation_checks: bool) -> Result<Self, String> {
+        let diagnostics = diagnostics::Mode::from_env();
+        let stamp = diagnostics.mark("backend_start", diagnostics.start());
         let mut flag_builder = settings::builder();
         flag_builder.set("opt_level", "speed").map_err(|e| e.to_string())?;
         flag_builder.set("is_pic", "false").map_err(|e| e.to_string())?;
@@ -10697,6 +10703,7 @@ impl JitCompiler {
             .finish(settings::Flags::new(flag_builder))
             .map_err(|e| format!("Failed to create ISA: {}", e))?;
 
+        let stamp = diagnostics.mark("isa_ready", stamp);
         let mut builder = JITBuilder::with_isa(isa, cranelift_module::default_libcall_names());
 
         // Resolve runtime symbols only when referenced by finalized code.
@@ -10792,9 +10799,12 @@ impl JitCompiler {
             })
         }));
 
+        let stamp = diagnostics.mark("symbols_ready", stamp);
         let module = JITModule::new(builder);
+        diagnostics.mark("module_ready", stamp);
 
         Ok(JitCompiler {
+            diagnostics,
             module,
             execution_counts: HashMap::new(),
             loop_execution_counts: HashMap::new(),

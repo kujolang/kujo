@@ -155,14 +155,17 @@ impl JitCompiler {
         let mut global_values = std::collections::HashMap::new();
         let mut ctx = VMContext::new(&mut stack, &mut locals, &mut global_values);
         let entry = worker.select(chunk, args, globals, remaining, &mut ctx)?;
+        let stamp = self.diagnostics.mark("guard_passed", self.diagnostics.start());
         let status = super::invoke_compiled_fn(entry, &mut ctx);
         if status == 0
             && ctx.has_return_value
             && ctx.runtime_error.is_none()
             && ctx.return_value_kind == crate::native_scalar::INTEGER
         {
+            self.diagnostics.mark("native_return", stamp);
             Some(ctx.return_value)
         } else {
+            self.diagnostics.mark("native_decline", stamp);
             if std::env::var_os("DEBUG_JIT").is_some() {
                 eprintln!("JIT: closed worker declined, retrying in VM");
             }

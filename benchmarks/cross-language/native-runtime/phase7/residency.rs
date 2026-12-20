@@ -8,7 +8,7 @@ const SOURCE: &str = "benchmarks/cross-language/native-runtime/phase7/stages.kuj
 type Counters = BTreeMap<&'static str, u64>;
 
 #[cfg(target_os = "linux")]
-fn counters(child: &Child) -> Counters {
+pub(crate) fn counters(child: &Child) -> Counters {
     use std::fs;
     let dir = format!("/proc/{}", child.id());
     let mut out = Counters::new();
@@ -88,7 +88,7 @@ fn counters(child: &Child) -> Counters {
 }
 
 #[cfg(target_os = "macos")]
-fn counters(child: &Child) -> Counters {
+pub(crate) fn counters(child: &Child) -> Counters {
     let mut out = Counters::new();
     let pid = child.id().to_string();
     let tool = |path: &str, args: &[&str]| {
@@ -170,7 +170,7 @@ fn counters(child: &Child) -> Counters {
 }
 
 #[cfg(windows)]
-fn counters(child: &Child) -> Counters {
+pub(crate) fn counters(child: &Child) -> Counters {
     use std::os::windows::io::AsRawHandle;
     // PROCESS_MEMORY_COUNTERS_EX, in the field order from psapi.h.
     #[repr(C)]

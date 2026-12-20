@@ -661,6 +661,8 @@ pub(super) fn compile_worker(
     {
         return None;
     }
+    let diagnostics = diagnostics::Mode::from_env();
+    let stamp = diagnostics.mark("worker_start", diagnostics.start());
     let mut sig = module.make_signature();
     sig.params.push(AbiParam::new(types::I64));
     sig.returns.push(AbiParam::new(types::I64));
@@ -670,6 +672,7 @@ pub(super) fn compile_worker(
     let ret = module.declare_function("jit_set_return_scalar", Linkage::Import, &ret_sig).ok()?;
     let mut context = module.make_context();
     context.func.signature = sig;
+    let stamp = diagnostics.mark("context_ready", stamp);
     let mut fc = FunctionBuilderContext::new();
     let mut b = FunctionBuilder::new(&mut context.func, &mut fc);
     let width = module.declare_func_in_func(width, b.func);
@@ -683,9 +686,12 @@ pub(super) fn compile_worker(
         context.set_disasm(level == "asm");
         eprintln!("JIT IR {name}:\n{}", context.func.display());
     }
+    let stamp = diagnostics.mark("ir_ready", stamp);
     module.define_function(id, &mut context).ok()?;
+    let stamp = diagnostics.mark("code_ready", stamp);
     print_machine_code(&context, &name);
     module.finalize_definitions().ok()?;
+    diagnostics.mark("finalized", stamp);
     Some((compiled_fn_from_code_ptr(module.get_finalized_function(id)), guards))
 }
 

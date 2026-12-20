@@ -40,20 +40,39 @@ fn main() {
     let mut probes = vec![];
     for (name, expected) in [("generated", 42), ("weighted", weighted)] {
         let file = format!("{PROBES}/{name}.kujo");
-        let out =
-            Command::new(&bins[1]).args(["run", &file]).env("DEBUG_JIT", "1").output().unwrap();
+        let out = Command::new(&bins[1])
+            .args(["run", &file])
+            .env("DEBUG_JIT", "1")
+            .env("KUJO_JIT_DIAGNOSTICS", "record")
+            .output()
+            .unwrap();
         let trace = String::from_utf8_lossy(&out.stderr);
         assert!(out.status.success(), "{trace}");
         assert_eq!(String::from_utf8_lossy(&out.stdout).trim(), expected.to_string());
         let entries = trace.matches("JIT: executed precompiled affine").count();
         let activations = trace.matches("JIT: automatic attempts=").count();
         let emitted = trace.matches("JIT: emitted ").count();
+        let marks = |phase: &str| {
+            trace
+                .lines()
+                .filter(|l| {
+                    l.strip_prefix("KUJO_JIT_PHASE ").and_then(|v| v.split_whitespace().next())
+                        == Some(phase)
+                })
+                .count()
+        };
+        let returned = marks("native_return");
+        let finalized = marks("finalized");
+        let declined = marks("native_decline");
+        assert_eq!(declined, 0, "{trace}");
         if name == "weighted" {
+            assert_eq!((returned, finalized, emitted), (0, 0, 0), "{trace}");
+
             assert_eq!((entries, activations), (1, 0), "{trace}");
         } else {
-            assert!(
-                activations > 0
-                    && (emitted > 0 || trace.contains("JIT: Execution completed successfully!")),
+            assert_eq!(
+                (activations, emitted, finalized, marks("guard_passed"), returned),
+                (1, 1, 1, 1, 1),
                 "{trace}"
             );
         }
@@ -81,7 +100,7 @@ fn main() {
             }
             samples.push(row);
         }
-        probes.push(format!(r#""{name}":{{"checksum":{expected},"workers":{entries},"compiler":{activations},"emissions":{emitted},"samples":{samples:?}}}"#));
+        probes.push(format!(r#""{name}":{{"checksum":{expected},"workers":{entries},"compiler":{activations},"emissions":{emitted},"finalized":{finalized},"returns":{returned},"declined":{declined},"samples":{samples:?}}}"#));
     }
-    println!(r#"{{"schema":1,"launch_ns":{launches:?},"probes":{{{}}}}}"#, probes.join(","));
+    println!(r#"{{"schema":2,"launch_ns":{launches:?},"probes":{{{}}}}}"#, probes.join(","));
 }
