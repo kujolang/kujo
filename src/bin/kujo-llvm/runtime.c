@@ -60,9 +60,15 @@ I ka_drop(I x) {
   return 0;
 }
 I ka_len(I x) { return ((Array *)x)->n; }
+#if LEVEL >= 9
+// Keep allocation and cleanup off the common indexed store path. A live
+// iterator or assignment alias still takes the full detach path.
+__attribute__((noinline)) static Array *detach(Array *a) {
+#else
 static Array *unique(Array *a) {
   if (a->refs == 1)
     return a;
+#endif
   Array *b = (Array *)ka_new(a->rows, a->n);
   b->n = a->n;
   memcpy(b->data, a->data, a->n * sizeof(Cell));
@@ -72,6 +78,11 @@ static Array *unique(Array *a) {
   ka_drop((I)a);
   return b;
 }
+#if LEVEL >= 9
+__attribute__((always_inline)) static inline Array *unique(Array *a) {
+  return a->refs == 1 ? a : detach(a);
+}
+#endif
 static Cell cell(I x, I kind) {
   Cell c = {.v = x};
 #if LEVEL < 2

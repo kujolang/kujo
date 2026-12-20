@@ -7,6 +7,7 @@ from measure import ROOT
 
 def history():
     items = []
+    binaries = {}
     for p in sorted((ROOT / "llvm").glob("round-*/benchmark.json")):
         row = json.loads(p.read_text())
         folder = p.parent
@@ -28,25 +29,23 @@ def history():
                 wins=sum(x > 1 for x in row["paired"]["fixed"]),
             )
         )
+        binaries[rows["llvm-fixed"]["binary_sha256"]] = items[-1]
     for summary in sorted(
         (ROOT / "llvm").glob("controls-*/confirmation/benchmark.json"), reverse=True
     ):
         video = summary.with_name("baseline-vs-current.mp4")
-        if items and items[-1]["level"] == 8 and video.is_file():
+        if items and video.is_file():
             data = json.loads(summary.read_text())
-            if (
-                data["implementations"]["llvm-fixed"]["binary_sha256"]
-                != row["implementations"]["llvm-fixed"]["binary_sha256"]
-            ):
+            item = binaries.get(data["implementations"]["llvm-fixed"]["binary_sha256"])
+            if item is None or "confirmation" in item:
                 continue
-            items[-1]["confirmation"] = dict(
+            item["confirmation"] = dict(
                 video=str(video.relative_to(ROOT)),
                 times=[
                     data["implementations"][key]["median_ns"]
                     for key in ["vm-fixed", "llvm-fixed", "rust-fixed"]
                 ],
             )
-            break
     return items
 
 
@@ -59,7 +58,7 @@ def charts():
     for i, r in enumerate(rows):
         folder = ROOT / r["folder"]
         chart = [
-            '<svg xmlns="http://www.w3.org/2000/svg" width="950" height="460" font-family="sans-serif"><rect width="100%" height="100%" fill="white"/><text x="30" y="36" font-size="21">Kujo LLVM · fixed queue · median seconds</text>'
+            '<svg xmlns="http://www.w3.org/2000/svg" width="950" height="620" font-family="sans-serif"><rect width="100%" height="100%" fill="white"/><text x="30" y="36" font-size="21">Kujo LLVM · fixed queue · median seconds</text>'
         ]
         for j, q in enumerate(rows[: i + 1]):
             y = 75 + j * 45

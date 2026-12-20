@@ -15,7 +15,7 @@ const nativeRows=/*NATIVE*/;
 if(nativeRows.length){
  const node=$('#native');
  node.innerHTML='<h2>Experimental LLVM compiler</h2><p>Five alternating pairs per step · 250,000 solves · Independent of the default VM below. Paired speedup uses the median of the five ratios. Values below 1× mean slower.</p><section><table><thead><tr><th>Priority</th><th>Before</th><th>After</th><th>Fixed paired</th><th>Wins</th><th>Dynamic paired</th><th>Rust fixed</th><th>Evidence</th></tr></thead><tbody id="nativebody"></tbody></table></section><h2>Default VM</h2>';
- const confirmation=nativeRows.at(-1).confirmation;
+ const confirmation=nativeRows.filter(r=>r.confirmation).at(-1)?.confirmation;
  if(confirmation){
   const a=document.createElement('a');a.href=confirmation.video;
   const [vm,native,rust]=confirmation.times;

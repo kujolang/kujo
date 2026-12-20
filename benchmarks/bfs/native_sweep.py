@@ -23,6 +23,8 @@ NAMES = [
     "calls",
     "typed",
     "aot",
+    "detach",
+    "storage",
 ]
 LLVM = Path(os.environ["LLVM_BIN"])
 EXPERIMENT = ROOT / "llvm"
@@ -65,7 +67,7 @@ def build(folder, level, track, text):
     assert json.loads((dst / "build.json").read_text())["identity"] == identity
     return (
         [str(dst / "program")]
-        if level == 8
+        if level >= 8
         else [str(LLVM / "lli"), str(dst / "program.bc")]
     )
 
@@ -132,7 +134,7 @@ def run(level, control):
         v["label"] = (
             "1.96.0  /  opt-level 3"
             if name.startswith("rust")
-            else "1.10.0  /  LLVM " + ("AOT" if n == 8 else "JIT") + f"  /  L{n}"
+            else "1.10.0  /  LLVM " + ("AOT" if n >= 8 else "JIT") + f"  /  L{n}"
         )
     paired = {
         t: [a["ns"] / b["ns"] for a, b in zip(rows["control-" + t], rows["llvm-" + t])]
@@ -187,7 +189,7 @@ def run(level, control):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("level", type=int, choices=range(1, 9))
+    parser.add_argument("level", type=int, choices=range(1, len(NAMES)))
     parser.add_argument("control", type=int)
     args = parser.parse_args()
     assert 0 <= args.control < args.level
