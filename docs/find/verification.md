@@ -3350,3 +3350,8 @@ measurement. Run both standard library modules, Find parity, ripgrep
 differentials, the complete Find matrix and three rotating grep passes.
 Keep correctness and performance results separate. The control for both
 suites is the Find parent rebuilt with identical features.
+
+The [joint Linux scorecard](evidence/joint-linux-20261219/README.md) records
+all four commands, paired controls, platform checks and corrected regression
+results. Find won 289/336 against bfd. Grep won 156/156 against bgrep across
+three passes. The strict Find performance target remains open.
