@@ -346,7 +346,11 @@ fn expand(
     Some((variant, Binding::Leaves(leaves), proof))
 }
 
-fn callee(caller: &BytecodeChunk, call: usize, arity: usize) -> Option<(usize, &String)> {
+pub(super) fn callee(
+    caller: &BytecodeChunk,
+    call: usize,
+    arity: usize,
+) -> Option<(usize, &String)> {
     use OpCode::*;
     if !(1..=4).contains(&arity) {
         return None;
