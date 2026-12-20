@@ -197,3 +197,12 @@ I ka_print(I x, I type) {
   putchar('\n');
   return 0;
 }
+
+// The compiler holds an owning snapshot for the complete loop. Any visible
+// mutation therefore detaches. This pointer is never part of the public ABI.
+I ka_cells(I x) {
+  Array *a = (Array *)x;
+  if (a->rows || sizeof(Cell) != sizeof(I))
+    fail("Invalid integer view");
+  return (I)a->data;
+}

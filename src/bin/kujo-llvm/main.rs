@@ -390,12 +390,31 @@ impl Module<'_> {
                     let base = f.slots.len();
                     f.bind(&format!(":{test}"), a.clone(), false)?;
                     let counter = f.bind(&format!(":{yes}"), Val(Int, "0".into()), true)?;
+                    // The hidden owner keeps this view stable even for writes in the body.
+                    let view = if self.level >= 3 {
+                        let addr = f.call("ka_cells", &[&a.1]);
+                        Some((
+                            f.emit(format!("inttoptr i64 {addr} to ptr")),
+                            f.call("ka_len", &[&a.1]),
+                        ))
+                    } else {
+                        None
+                    };
                     f.line(format!("br label %{test}\n{test}:"));
                     let i = f.load(&counter);
-                    let len = f.call("ka_len", &[&a.1]);
+                    let len = view
+                        .as_ref()
+                        .map(|v| v.1.clone())
+                        .unwrap_or_else(|| f.call("ka_len", &[&a.1]));
                     let bit = f.emit(format!("icmp ult i64 {i}, {len}"));
                     f.line(format!("br i1 {bit}, label %{yes}, label %{out}\n{yes}:"));
-                    let v = f.call("ka_get", &[&a.1, &i]);
+                    let v = if let Some((data, _)) = view {
+                        // Dominated by the unsigned index < snapshot length branch.
+                        let addr = f.emit(format!("getelementptr i64, ptr {data}, i64 {i}"));
+                        f.emit(format!("load i64, ptr {addr}, align 8"))
+                    } else {
+                        f.call("ka_get", &[&a.1, &i])
+                    };
                     f.bind(var, Val(Int, v), false)?;
                     if !self.block(f, body)? {
                         let next = f.emit(format!("add i64 {i}, 1"));
@@ -456,6 +475,7 @@ fn compile(src: &str, level: u8) -> R<String> {
         ("keep", 1),
         ("drop", 1),
         ("len", 1),
+        ("cells", 1),
         ("push", 2),
         ("get", 2),
         ("set", 3),
