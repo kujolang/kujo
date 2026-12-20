@@ -777,9 +777,12 @@ fn render(
     let (sender, receiver) = mpsc::sync_channel(1);
     let wait = options.timeout;
     std::thread::spawn(move || {
-        let _permit = permit;
         let result = std::panic::catch_unwind(|| render_document(html, options, images, fonts))
             .unwrap_or_else(|_| Err("pdf renderer failed safely".to_string()));
+        // The receiver can start another render as soon as send publishes.
+        // Release this completed job first. A timed-out job still owns its
+        // permit until render_document actually returns or unwinds.
+        drop(permit);
         let _ = sender.send(result);
     });
     receive_before_deadline(receiver, wait)?
@@ -1092,6 +1095,19 @@ mod tests {
         let (width, height) = page_size_points(&document, pages[&1]);
         assert!((width - 792.0).abs() < 1.0);
         assert!((height - 612.0).abs() < 1.0);
+    }
+
+    #[test]
+    fn completed_render_returns_its_slot_before_the_next_request() {
+        let _guard = test_guard();
+        let held: Vec<_> = (1..MAX_CONCURRENT_RENDERS)
+            .map(|_| RenderPermit::acquire().expect("reserve sibling slot"))
+            .collect();
+        render_html("<p>Final available slot</p>").expect("render succeeds");
+        let replacement = RenderPermit::acquire().expect("completed slot is available");
+        assert!(RenderPermit::acquire().is_err());
+        drop(replacement);
+        drop(held);
     }
 
     #[test]
