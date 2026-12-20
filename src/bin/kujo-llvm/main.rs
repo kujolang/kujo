@@ -110,6 +110,26 @@ struct Module<'a> {
     level: u8,
 }
 impl Module<'_> {
+    // Typed operands stay in LLVM SSA. Share the failure path with the
+    // runtime instead of assuming overflow is impossible.
+    fn arithmetic(&self, f: &mut Frame, code: &str, x: &str, y: &str) -> String {
+        if self.level < 4 {
+            return f.call("ka_arith", &[code, x, y]);
+        }
+        let op = match code {
+            "0" => "sadd",
+            "1" => "ssub",
+            _ => "smul",
+        };
+        let pair =
+            f.emit(format!("call {{i64, i1}} @llvm.{op}.with.overflow.i64(i64 {x}, i64 {y})"));
+        let bit = f.emit(format!("extractvalue {{i64, i1}} {pair}, 1"));
+        let (error, ok) = (f.id(), f.id());
+        f.line(format!("br i1 {bit}, label %{error}, label %{ok}\n{error}:"));
+        f.call("ka_overflow", &[]);
+        f.line(format!("unreachable\n{ok}:"));
+        f.emit(format!("extractvalue {{i64, i1}} {pair}, 0"))
+    }
     fn invoke(&mut self, f: &mut Frame, name: &str, values: &[Val]) -> R<Val> {
         let types = values.iter().map(|v| v.0).collect::<Vec<_>>();
         if types.contains(&Unit) {
@@ -210,7 +230,7 @@ impl Module<'_> {
                 if v.0 != Int {
                     return Err("expected integer".into());
                 }
-                Ok(Val(Int, f.call("ka_arith", &["1", "0", &v.1])))
+                Ok(Val(Int, self.arithmetic(f, "1", "0", &v.1)))
             }
             Expr::BinaryOp { left, op, right } => {
                 let a = self.expr(f, left)?;
@@ -226,7 +246,7 @@ impl Module<'_> {
                             "-" => "1",
                             _ => "2",
                         };
-                        Ok(Val(Int, f.call("ka_arith", &[code, &a.1, &b.1])))
+                        Ok(Val(Int, self.arithmetic(f, code, &a.1, &b.1)))
                     }
                     (Int, _, Int) | (Bool, "==" | "!=", Bool) => {
                         let pred = match op.as_str() {
@@ -470,7 +490,11 @@ fn compile(src: &str, level: u8) -> R<String> {
     if m.defs.len() != m.functions.len() {
         return Err("unresolved function signature".into());
     }
+    for op in ["sadd", "ssub", "smul"] {
+        m.ir += &format!("declare {{i64, i1}} @llvm.{op}.with.overflow.i64(i64, i64)\n");
+    }
     for (n, argc) in [
+        ("overflow", 0),
         ("new", 2),
         ("keep", 1),
         ("drop", 1),

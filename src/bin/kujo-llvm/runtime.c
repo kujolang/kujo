@@ -206,3 +206,5 @@ I ka_cells(I x) {
     fail("Invalid integer view");
   return (I)a->data;
 }
+
+I ka_overflow(void) { fail("Integer overflow"); }
