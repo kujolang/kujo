@@ -12754,8 +12754,8 @@ mod tests {
                 mut sum := 0
                 for row in rows {
                     for item in row {
-                        if !item || item == 4 { continue }
-                        if item && item == 9 { break }
+                        if item == 0 || item == 4 { continue }
+                        if item > 0 && item == 9 { break }
                         let value := item
                         sum += value
                     }
