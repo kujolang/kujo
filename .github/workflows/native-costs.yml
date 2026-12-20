@@ -342,6 +342,7 @@ jobs:
           foreach ($n in 48271,51723,62314) {
             & "target/training$ext" run $source $n
             & "target/training$ext" run --vm $source $n
+            & "target/training$ext" run "benchmarks/cross-language/native-runtime/phase14/training.kujo" $n
           }
           & "target/training$ext" check $source
           & "target/training$ext" --version
@@ -362,7 +363,7 @@ jobs:
             rustc -vV
             hash=(shasum -a 256)
             if [[ "$RUNNER_OS" == Windows ]]; then hash=(sha256sum); fi
-            "${hash[@]}" "$a" "$b" Cargo.lock "$p/phase12/training.kujo" "$p"/qualification/{weighted,generated}.kujo
+            "${hash[@]}" "$a" "$b" Cargo.lock "$p/phase12/training.kujo" "$p/phase14/training.kujo" "$p"/qualification/{weighted,generated}.kujo
             wc -c "$a" "$b"
           } >target/profile/identity.txt
           rustc --edition=2021 -O "$p/phase5/run.rs" -o target/timer.exe

@@ -19,6 +19,9 @@ check() {
 for file in Cargo.lock "$p/training.kujo" "$s/qualification/weighted.kujo" "$s/qualification/generated.kujo"; do
   check "$file" "$(awk -v f="$file" '$2==f {print $1}' "$tmp/id")"
 done
+if grep -q "phase14/training.kujo" "$tmp/id"; then
+  check "$s/phase14/training.kujo" "$(awk -v f="$s/phase14/training.kujo" '$2==f {print $1}' "$tmp/id")"
+fi
 probe=$(jq -er '.hashes[2]' "$d/apps.json")
 check "$s/held-out/probe.kujo" "$probe"
 a=$(awk '$2~/^target\/plain(\.exe)?$/ && length($1)==64{print $1}' "$tmp/id")
