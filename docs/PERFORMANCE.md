@@ -6,6 +6,11 @@ repeatable commands in this repository.
 
 ## Runtime Posture
 
+[Phase VII](audits/native-runtime-phase-7.md) measures precompiled integer
+workers against both the original sequential Clang program and a second
+control with equivalent block composition. Use the [verification guide](../benchmarks/cross-language/native-runtime/phase7/README.md)
+to reconstruct results. A VM reduction does not count as a JIT entry.
+
 The [Phase VI report](audits/native-runtime-phase-6.md) includes the
 [paired launch and memory procedure](../benchmarks/cross-language/native-runtime/phase6/README.md).
 The gate compares process peaks including compilation, independently for

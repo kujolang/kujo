@@ -140,6 +140,12 @@ run separately with `DEBUG_JIT=1` and look for closed worker compilation,
 emitted bytes and automatic admission counts on stderr. Bytecode charges
 and generated instruction bytes do not measure heap usage or peak RSS.
 
+The [Phase VII coverage check](../benchmarks/cross-language/native-runtime/phase7/coverage.md)
+counts completed precompiled worker calls with `DEBUG_JIT=1`. Selection
+alone is insufficient. IR and assembly requests retain code generation.
+Runtime counters and VM debugging retain the instrumentable path.
+Keep those runs separate from wall-clock measurements.
+
 Phase VI probes paired launches outside the child process and record costs
 inside it. See the [campaign guide](../benchmarks/cross-language/native-runtime/phase6/README.md).
 Do not infer compilation memory from emitted bytes or retained heap size.

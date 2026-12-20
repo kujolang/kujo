@@ -28,6 +28,10 @@ control failures. The next decision depends on per-platform cold latency,
 memory and correctness evidence. A standalone native executable still
 requires relocatable code, runtime linkage and compatible fallback.
 
+The [Phase VII decision](docs/audits/native-runtime-phase-7.md) separates
+native worker coverage from compiler activity. Require reproducible launch
+controls, strict per-workload peaks and tested overrides before rollout.
+
 The [Phase VI rollout review](docs/audits/native-runtime-phase-6.md) requires
 each platform and workload to clear the peak-memory threshold. Automatic
 selection remains a trial while any mandatory gate is open.

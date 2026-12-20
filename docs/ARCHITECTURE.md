@@ -287,6 +287,14 @@ logical depth on entry. Only a successful scalar result becomes visible.
 The VM retains the original arguments on a miss. Admission limits bound
 new compilation work without invalidating code still referenced by callers.
 
+[Phase VII](audits/native-runtime-phase-7.md) checks an automatic call
+against a per-VM table of at most 64 recognized or rejected bytecode
+identities. Eligible integer recurrences, private array updates and
+additive trees may run a precompiled Rust worker without constructing
+Cranelift. The VM consumes arguments only after success. Unsupported
+or changing inputs use the existing dispatch path. No guest code,
+executable memory or cached permission crosses VM lifetimes.
+
 [Phase VI](audits/native-runtime-phase-6.md) dispatches synchronous run
 commands on the 64 MiB CLI runner outside an async executor. This lets
 the VM use that stack directly. The interpreter keeps its separate thread.

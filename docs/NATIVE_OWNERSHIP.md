@@ -1,5 +1,11 @@
 # Experimental native owned-value lifetime mechanism
 
+Automatic precompiled workers borrow an immutable argument window only
+for a synchronous call. Their plans own scalar descriptors and optional
+guard names, never array data from a guest, an environment or a machine
+code pointer. A successful worker returns an integer. The VM then
+replaces the argument window. A miss preserves that window intact.
+
 Phase VI stores each guarded loop entry with its binding guard and closed
 worker flag. Replacing one entry replaces all three. The owning module
 keeps the code alive through VM teardown. Only private integer operations

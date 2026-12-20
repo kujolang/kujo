@@ -55,3 +55,7 @@ explicit `UNBLOCK_V1_RELEASE` directive defined in `docs/RELEASE_PROCESS.md`.
 
 - Artifact publication and post-publish smoke validation are automated for release tags.
 - Final release evidence (artifact URLs + checksums + command logs) is recorded in `notes/2026-08-08_05-25_v1-0-0-launch-evidence.md`.
+
+## Phase VII engineering trial
+
+Before promoting the automatic execution trial, verify the [five-host decision](audits/native-runtime-phase-7.md) against the exact packaged runtime. Exercise explicit VM rollback, the JIT disable override and feature-minimal builds. A successful trial is not a release authorization.

@@ -23,6 +23,11 @@ peak memory and the remaining platform gates.
 fixed arrays and dynamic reductions with Phase IV and optimized C.
 Automatic native execution remains a development trial.
 
+[Phase VII](docs/audits/native-runtime-phase-7.md) tests precompiled workers
+for closed integer loops, private arrays and additive recursion. Use
+`kujo run --auto-jit` to opt in on a JIT-enabled development build.
+The normal build still starts in the VM.
+
 [Phase VI](docs/audits/native-runtime-phase-6.md) compares startup, peak
 memory and application costs on five targets. Use `kujo run --auto-jit`
 to try automatic selection and `kujo run --vm` for explicit VM execution.

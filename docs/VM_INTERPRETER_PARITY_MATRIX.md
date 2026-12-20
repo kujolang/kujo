@@ -243,6 +243,11 @@ parity, `tests/phase4_arrays.rs` for private counter state and
 `tests/phase4_text.rs` for shadowed predicates, escaped values and split
 semantics. Successful rollout tests alone do not certify a platform release.
 
+Phase VII automatic workers are checked by `tests/phase7_affine.rs`,
+`tests/phase7_arrays.rs` and `tests/phase7_recursion.rs`. A declined
+worker keeps the original arguments for ordinary execution, including
+type failures, checked arithmetic errors and recursion limits.
+
 Phase VI coverage in `tests/phase6_arrays.rs` and `tests/phase6_calls.rs`
 checks signed and wide array cells, overflow retry, recursive base cases,
 depth errors and dynamic record loop selection. The VM unit suite injects

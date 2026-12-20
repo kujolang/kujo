@@ -539,3 +539,7 @@ continues to exclude restricted and measured invocations from implicit
 promotion. A record-loop hint changes compilation decisions only. It grants
 no access to builtins and does not replace name resolution. See the
 [rollout review](audits/native-runtime-phase-6.md).
+
+## Phase VII engineering trial
+
+Automatic workers implement closed primitive operations only. Captures, callbacks with unknown effects and cancellable tasks stay on existing execution paths. A plan carries no capability grants. The runtime trust model is unchanged.

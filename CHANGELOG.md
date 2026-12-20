@@ -6,6 +6,10 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Use bounded precompiled integer workers in automatic mode, with guarded
+  fallback to normal dispatch. Reduce overhead in packed scatter and checked
+  text reductions. Skip command-tree construction for plain run and check.
+
 - Avoid a second large-stack thread on VM runs and skip Tokio setup for
   compiler checks. Release frontend storage before entering the VM.
 - Improve guarded array updates, recursive literal cases and record loops.

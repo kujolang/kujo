@@ -422,3 +422,7 @@ cost reports are engineering artifacts outside the CLI JSON schema.
 Phase V preserves the selection rules and JSON schemas. Worker diagnostics
 are developer traces on stderr. A guard miss is internal and does not
 create a new exit code or success payload.
+
+## Phase VII engineering trial
+
+Plain run and check file arguments can bypass command-tree construction. Options that select structured output still use their existing parsers. Exit codes, diagnostic destinations and JSON schemas are unchanged.
