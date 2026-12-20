@@ -156,17 +156,62 @@ fn put(f: &mut CallFrame, dest: usize, n: i64, define: bool) -> Option<()> {
     Some(())
 }
 
-// Match LoadVar resolution. A user binding always takes the original path.
-fn unshadowed(
-    frame: &CallFrame,
-    globals: &Arc<std::sync::Mutex<super::Environment>>,
-    name: &str,
-) -> bool {
-    !frame.captured.contains_key(name)
-        && !frame.locals.contains_key(name)
-        && globals
-            .lock()
-            .is_ok_and(|env| env.module_native_is_unshadowed(name) || !env.contains_binding(name))
+type Globals = Arc<std::sync::Mutex<super::Environment>>;
+
+// Only these operations call builtins. A local plan cannot change named
+// bindings, invoke user code or switch frames. No proof survives its exit.
+#[derive(Default)]
+struct Builtins {
+    private: Option<bool>,
+    length: bool,
+    push: bool,
+    iterable: bool,
+}
+
+impl Builtins {
+    fn resolve(
+        &mut self,
+        frame: &CallFrame,
+        globals: &mut Globals,
+        interpreter_globals: &mut Option<Globals>,
+        name: &str,
+    ) -> bool {
+        // LoadGlobal skips the frame; LoadVar also searches captures and locals.
+        if name != "__vm_for_iterable"
+            && (frame.captured.contains_key(name) || frame.locals.contains_key(name))
+        {
+            return false;
+        }
+        let private = *self.private.get_or_insert_with(|| {
+            // Temporarily release the VM's own duplicate handle. get_mut
+            // rejects external strong AND weak owners atomically. Restore
+            // the interpreter handle before any lookup or fallible operation.
+            let duplicate = interpreter_globals.as_ref().is_some_and(|g| Arc::ptr_eq(g, globals));
+            if duplicate {
+                drop(interpreter_globals.take());
+            }
+            let unique = Arc::get_mut(globals).is_some();
+            if duplicate {
+                *interpreter_globals = Some(Arc::clone(globals));
+            }
+            unique
+        });
+        let Ok(env) = globals.lock() else { return false };
+        if !env.module_native_is_unshadowed(name)
+            && (env.contains_binding(name) || !Interpreter::is_builtin_name(name))
+        {
+            return false;
+        }
+        if private && !env.has_live_capture() {
+            match name {
+                "len" => self.length = true,
+                "push" => self.push = true,
+                "__vm_for_iterable" => self.iterable = true,
+                _ => unreachable!(),
+            }
+        }
+        true
+    }
 }
 
 impl VM {
@@ -177,6 +222,7 @@ impl VM {
         use LocalOp::*;
         let frame = self.call_frames.last_mut()?;
         let plan = self.chunk.local_ops()?;
+        let mut builtins = Builtins::default();
         for _ in 0..1024 {
             let pc = self.ip;
             self.ip = match *plan.get(pc)? {
@@ -184,7 +230,14 @@ impl VM {
                 LengthLess(i, a, no) => {
                     let left = int(frame, i)?;
                     let len = Self::sequence_len(frame.local_slots.get(a)?)?;
-                    if !unshadowed(frame, &self.globals, "len") {
+                    if !builtins.length
+                        && !builtins.resolve(
+                            frame,
+                            &mut self.globals,
+                            &mut self.interpreter.vm_globals,
+                            "len",
+                        )
+                    {
                         return None;
                     }
                     self.interpreter.env.flush_indexed_publication();
@@ -200,7 +253,13 @@ impl VM {
                     // the destination between reading it and TryAppendAssign.
                     let item = int(frame, v)?;
                     if frame.local_slot_binding_kinds.get(a) != Some(&BytecodeBindingKind::Mutable)
-                        || !unshadowed(frame, &self.globals, "push")
+                        || (!builtins.push
+                            && !builtins.resolve(
+                                frame,
+                                &mut self.globals,
+                                &mut self.interpreter.vm_globals,
+                                "push",
+                            ))
                     {
                         return None;
                     }
@@ -289,16 +348,15 @@ impl VM {
                         return None;
                     }
                     let Value::Array(row) = indexed(frame, a, i)? else { return None };
-                    // LoadGlobal followed by Call(1). Recheck the binding at
-                    // every call, including when a module default is shadowed.
-                    const NAME: &str = "__vm_for_iterable";
+                    if !builtins.iterable
+                        && !builtins.resolve(
+                            frame,
+                            &mut self.globals,
+                            &mut self.interpreter.vm_globals,
+                            "__vm_for_iterable",
+                        )
                     {
-                        let env = self.globals.lock().ok()?;
-                        if !env.module_native_is_unshadowed(NAME)
-                            && (env.contains_binding(NAME) || !Interpreter::is_builtin_name(NAME))
-                        {
-                            return None;
-                        }
+                        return None;
                     }
                     let row = Arc::clone(row);
                     let initialized = frame.local_slot_initialized.get_mut(to)?;
@@ -385,4 +443,40 @@ fn scalar_detach_keeps_mixed_values_and_nested_aliases() {
     write_element(&mut a, 1, Value::Null);
     assert_eq!(ptr, Arc::as_ptr(&a));
     assert!(matches!(snapshot[1], Value::Array(_)));
+}
+
+#[test]
+fn builtin_proofs_are_private_and_do_not_escape_dispatch() {
+    let frame = CallFrame {
+        return_ip: 0,
+        stack_offset: 0,
+        locals: Default::default(),
+        locals_binding_kinds: Default::default(),
+        local_slots: vec![],
+        local_slot_binding_kinds: vec![],
+        local_slot_initialized: vec![],
+        captured: Default::default(),
+        captured_binding_kinds: Default::default(),
+        captured_slots: vec![],
+        prev_chunk: None,
+    };
+    let mut globals = Arc::new(std::sync::Mutex::new(super::Environment::new()));
+    let mut duplicate = Some(globals.clone());
+    let weak = Arc::downgrade(&globals);
+    let mut shared = Builtins::default();
+    assert!(shared.resolve(&frame, &mut globals, &mut duplicate, "len"));
+    assert!(!shared.length);
+    assert!(Arc::ptr_eq(&globals, duplicate.as_ref().unwrap()));
+    drop(weak);
+    let external = globals.clone();
+    let mut shared = Builtins::default();
+    assert!(shared.resolve(&frame, &mut globals, &mut duplicate, "push"));
+    assert!(!shared.push);
+    drop(external);
+    let mut private = Builtins::default();
+    assert!(private.resolve(&frame, &mut globals, &mut duplicate, "len"));
+    assert!(private.length);
+    assert!(Arc::ptr_eq(&globals, duplicate.as_ref().unwrap()));
+    globals.lock().unwrap().define("len".to_owned(), Value::Int(1));
+    assert!(!Builtins::default().resolve(&frame, &mut globals, &mut duplicate, "len"));
 }
