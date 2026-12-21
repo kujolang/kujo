@@ -115,7 +115,7 @@ jobs:
           p=benchmarks/cross-language/native-runtime
           target/control run --vm --scheduler-no-timeout "$p/phase5/compare.kujo" target/results/samples.json target/recomputed.json
           cmp target/results/results.json target/recomputed.json
-          target/control run --vm --scheduler-no-timeout "$p/phase7/readiness.kujo" host target/results "$host" "$GITHUB_SHA" merged
+          target/control run --vm --scheduler-no-timeout "$p/phase7/readiness.kujo" host target/results "$host" "$GITHUB_SHA" multilevel
       - name: Measure first readable output and separate generated and precompiled workers
         shell: bash
         run: |
