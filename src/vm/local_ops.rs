@@ -38,12 +38,7 @@ pub(crate) enum Compare {
     Different,
 }
 
-pub(crate) struct LocalPlan {
-    ops: Vec<LocalOp>,
-    write_slot: Option<usize>,
-}
-
-pub(crate) fn decode(chunk: &BytecodeChunk) -> Option<Arc<LocalPlan>> {
+pub(crate) fn decode(chunk: &BytecodeChunk) -> Option<Arc<[LocalOp]>> {
     use OpCode::*;
     let code = &chunk.instructions;
     // Bound metadata on generated straight-line programs and very large chunks.
@@ -120,11 +115,7 @@ pub(crate) fn decode(chunk: &BytecodeChunk) -> Option<Arc<LocalPlan>> {
         })
     };
     let ops: Vec<_> = (0..code.len()).map(|pc| decode_at(pc).unwrap_or(LocalOp::Stop)).collect();
-    let write_slot = ops.iter().find_map(|op| match op {
-        LocalOp::Write(slot, ..) => Some(*slot),
-        _ => None,
-    });
-    Some(Arc::new(LocalPlan { ops, write_slot }))
+    Some(ops.into())
 }
 
 #[inline]
@@ -136,55 +127,9 @@ fn int(frame: &CallFrame, slot: usize) -> Option<i64> {
     }
 }
 
-// Move one local array handle into a guard for the duration of a bounded
-// dispatch. ArrayMarker cannot satisfy any local operation's type guard.
-// Only the explicitly redirected reads/writes can use this slot. Any other
-// use resumes ordinary dispatch after Drop restores the original handle.
-struct WriteWindow<'a> {
-    frame: &'a mut CallFrame,
-    owner: Option<(usize, Arc<Vec<Value>>)>,
-}
-
-impl<'a> WriteWindow<'a> {
-    fn new(frame: &'a mut CallFrame, slot: Option<usize>) -> Self {
-        let owner = slot.and_then(|slot| {
-            let value = frame.local_slots.get_mut(slot)?;
-            let Value::Array(items) = value else { return None };
-            // Skip shared arrays. Only get_mut below establishes exclusivity.
-            if Arc::strong_count(items) != 1 || Arc::weak_count(items) != 0 {
-                return None;
-            }
-            let Value::Array(items) = std::mem::replace(value, Value::ArrayMarker) else {
-                unreachable!()
-            };
-            Some((slot, items))
-        });
-        Self { frame, owner }
-    }
-}
-
-impl Drop for WriteWindow<'_> {
-    fn drop(&mut self) {
-        if let Some((slot, items)) = self.owner.take() {
-            debug_assert!(matches!(self.frame.local_slots[slot], Value::ArrayMarker));
-            self.frame.local_slots[slot] = Value::Array(items);
-        }
-    }
-}
-
 #[inline]
-fn indexed<'a>(
-    frame: &'a CallFrame,
-    window: &'a Option<(usize, &mut Vec<Value>)>,
-    array: usize,
-    index: usize,
-) -> Option<&'a Value> {
+fn indexed(frame: &CallFrame, array: usize, index: usize) -> Option<&Value> {
     let i = usize::try_from(int(frame, index)?).ok()?;
-    if let Some((slot, items)) = window {
-        if *slot == array {
-            return items.get(i);
-        }
-    }
     let Value::Array(v) = frame.local_slots.get(array)? else { return None };
     v.get(i)
 }
@@ -277,16 +222,10 @@ impl VM {
         use LocalOp::*;
         let frame = self.call_frames.last_mut()?;
         let plan = self.chunk.local_ops()?;
-        let mut guard = WriteWindow::new(frame, plan.write_slot);
-        let frame = &mut *guard.frame;
-        let mut window = match &mut guard.owner {
-            Some((slot, owner)) => Some((*slot, Arc::get_mut(owner)?)),
-            None => None,
-        };
         let mut builtins = Builtins::default();
         for _ in 0..1024 {
             let pc = self.ip;
-            self.ip = match *plan.ops.get(pc)? {
+            self.ip = match *plan.get(pc)? {
                 Stop => return None,
                 LengthLess(i, a, no) => {
                     let left = int(frame, i)?;
@@ -368,7 +307,7 @@ impl VM {
                     pc + 3
                 }
                 Read(a, i, to, define) => {
-                    let Value::Int(x) = indexed(frame, &window, a, i)? else { return None };
+                    let Value::Int(x) = indexed(frame, a, i)? else { return None };
                     put(frame, to, *x, define)?;
                     pc + 4
                 }
@@ -382,24 +321,20 @@ impl VM {
                         Index::Immediate(n) => n,
                     };
                     let value = int(frame, v)?;
-                    let dest = match &mut window {
-                        Some((slot, items)) if *slot == a => items.get_mut(index)?,
-                        _ => {
-                            let Value::Array(items) = frame.local_slots.get_mut(a)? else {
-                                return None;
-                            };
-                            if !matches!(items.get(index), Some(Value::Int(_))) {
-                                return None;
-                            }
-                            &mut Arc::make_mut(items)[index]
-                        }
+                    let Value::Array(items) = frame.local_slots.get_mut(a)? else { return None };
+                    if !matches!(items.get(index), Some(Value::Int(_))) {
+                        return None;
+                    }
+                    // No guard follows the detach. Cloning is required if an alias
+                    // or iterator snapshot is still live at this instruction.
+                    let Value::Int(dest) = &mut Arc::make_mut(items)[index] else {
+                        unreachable!("checked integer element")
                     };
-                    let Value::Int(dest) = dest else { return None };
                     *dest = value;
                     pc + 4
                 }
                 Test(a, i, rhs, no) => {
-                    let Value::Int(x) = indexed(frame, &window, a, i)? else { return None };
+                    let Value::Int(x) = indexed(frame, a, i)? else { return None };
                     if *x == rhs {
                         pc + 6
                     } else {
@@ -412,7 +347,7 @@ impl VM {
                     {
                         return None;
                     }
-                    let Value::Array(row) = indexed(frame, &window, a, i)? else { return None };
+                    let Value::Array(row) = indexed(frame, a, i)? else { return None };
                     if !builtins.iterable
                         && !builtins.resolve(
                             frame,
@@ -458,10 +393,10 @@ fn editing_a_chunk_invalidates_only_its_own_plan() {
     let mut chunk = BytecodeChunk::new();
     chunk.instructions = vec![LoadLocal(1), IndexGetInPlace(0), DefineLocal(2), Pop];
     let original = chunk.clone();
-    assert!(matches!(chunk.local_ops().unwrap().ops[0], LocalOp::Read(0, 1, 2, true)));
+    assert!(matches!(chunk.local_ops().unwrap()[0], LocalOp::Read(0, 1, 2, true)));
     chunk.instructions[3] = LoadLocal(2);
-    assert!(matches!(chunk.local_ops().unwrap().ops[0], LocalOp::Stop));
-    assert!(matches!(original.local_ops().unwrap().ops[0], LocalOp::Read(0, 1, 2, true)));
+    assert!(matches!(chunk.local_ops().unwrap()[0], LocalOp::Stop));
+    assert!(matches!(original.local_ops().unwrap()[0], LocalOp::Read(0, 1, 2, true)));
 }
 
 // The caller has already validated the index. For a shared vector, construct
@@ -544,42 +479,4 @@ fn builtin_proofs_are_private_and_do_not_escape_dispatch() {
     assert!(Arc::ptr_eq(&globals, duplicate.as_ref().unwrap()));
     globals.lock().unwrap().define("len".to_owned(), Value::Int(1));
     assert!(!Builtins::default().resolve(&frame, &mut globals, &mut duplicate, "len"));
-}
-
-#[test]
-fn write_window_restores_identity_on_early_exit_and_skips_aliases() {
-    let mut frame = CallFrame {
-        return_ip: 0,
-        stack_offset: 0,
-        locals: Default::default(),
-        locals_binding_kinds: Default::default(),
-        local_slots: vec![Value::array(vec![Value::Int(2)]), Value::Int(0)],
-        local_slot_binding_kinds: vec![BytecodeBindingKind::Mutable; 2],
-        local_slot_initialized: vec![true; 2],
-        captured: Default::default(),
-        captured_binding_kinds: Default::default(),
-        captured_slots: vec![],
-        prev_chunk: None,
-    };
-    let alias = frame.local_slots[0].clone();
-    assert!(WriteWindow::new(&mut frame, Some(0)).owner.is_none());
-    drop(alias);
-    let Value::Array(a) = &frame.local_slots[0] else { panic!() };
-    let ptr = Arc::as_ptr(a);
-    let weak = Arc::downgrade(a);
-    assert!(WriteWindow::new(&mut frame, Some(0)).owner.is_none());
-    drop(weak);
-    fn fail(frame: &mut CallFrame) -> Option<()> {
-        let mut window = WriteWindow::new(frame, Some(0));
-        let (_, a) = window.owner.as_mut()?;
-        let items = Arc::get_mut(a)?;
-        items[0] = Value::Int(42);
-        assert!(put(window.frame, 0, 1, true).is_none());
-        items.get(2)?;
-        Some(())
-    }
-    assert!(fail(&mut frame).is_none());
-    let Value::Array(a) = &frame.local_slots[0] else { panic!() };
-    assert_eq!(Arc::as_ptr(a), ptr);
-    assert!(matches!(a[0], Value::Int(42)));
 }
