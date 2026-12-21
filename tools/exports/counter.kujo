@@ -692,7 +692,9 @@ export func tint_label_resume(state,n,code,text) {
 export func tint_keep(state,flags) {
     mut args := [state[0],"rose",16,flags,0]
     if flags == 9 { args = [state[0],"rose",16,flags,state[4],state[4]] }
-    if flags == 10 { args = [state[0],"rose",16,flags,state[4],state[5]] }
+    if flags == 10 { args = [state[0],"rose",16,flags,state[4],state[5],state[2]] }
+    if flags == 13 { args = [state[0],"rose",16,flags,state[4],state[5]] }
+    if flags == 14 { args = [state[0],"rose",16,flags,0,0,state[5]] }
     return [state,[state[3],1,args]]
 }
 export func tint_keep_resume(state,n,code,answer) {
@@ -702,6 +704,25 @@ export func tint_keep_resume(state,n,code,answer) {
 // @abi tint_end -71 dispatch i32
 export func tint_end(state,n) { return [state,["retained",n,[state[6],"release"]]] }
 export func tint_end_resume(state,n,result) { return [state,result[0]] }
+
+// @abi tint_shade -71 dispatch i32
+export func tint_shade(state,n) {
+    let parent := state[6]
+    if n == 5 { return [state,["retained",n,[state[7],"expand","pink",16]]] }
+    let actions := [[parent,"expand","pink",16],[parent,"expand","full",3],
+                    [parent,"expand","bad",2],[parent,"expand","pink",0],
+                    [parent,"expand","pink",8388609]]
+    if n == 6 { return [state,["retained",n,[parent,"child_info","blue",16,12]]] }
+    return [state,["retained",n,actions[n]]]
+}
+export func tint_shade_resume(state,n,result) {
+    if n == 6 && result[0] == 0 && result[1][0] != 0 && result[1][1] == 9 {
+        return [push(state,result[1][0]),9]
+    }
+    if (n == 0 || n == 5) && result == [39,"rose"] { return [state,39] }
+    if (n == 1 || n == 2) && result == [40,null] { return [state,40] }
+    return [state,-2]
+}
 
 // @abi tint_edit -71 dispatch i32
 export func tint_edit(state,n) {

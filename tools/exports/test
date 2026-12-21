@@ -453,12 +453,12 @@ struct tint_ops {
     int (*sync)(void*,int);
 };
 struct tint_item { const struct tint_ops *ops; const char *label; };
-extern int tint_keep(int), tint_end(int), tint_edit(int);
+extern int tint_keep(int), tint_end(int), tint_edit(int), tint_shade(int);
 static int tint_releases, tint_writes, tint_removals;
 static int tint_release(void *item) {
     ++tint_releases;
     const char *label=((struct tint_item *)item)->label;
-    assert(!strcmp(label,tint_releases==3 ? "failed" : tint_releases==5 ? "blue" : "rose"));
+    assert(!strcmp(label,tint_releases==3 ? "failed" : (tint_releases==5 || tint_releases==6) ? "blue" : "rose"));
     return 12;
 }
 static int tint_write(void *item,const void *data,int count,int64_t offset) {
@@ -490,15 +490,18 @@ static int tint_remove(void *key,const char *name,int flags) {
 static int tint_make(void *key,const char *label,void *item,int flags,int *actual) {
     static const struct tint_ops ops={1,tint_release,NULL,tint_write,tint_truncate,tint_sync};
     struct tint_item *obj=item;
-    assert(key && !obj->ops && flags>=7 && flags<=12 && flags!=9 && actual && !*actual);
+    assert(key && !obj->ops && flags>=7 && flags<=13 && flags!=9 && actual && !*actual);
     obj->ops=&ops; obj->label=label; *actual=9;
     return flags==7 ? 39 : flags==11 ? 38 : 0;
 }
 extern int tint_link(struct tint *);
 extern int tint_label(int);
 static int tint_expand(void *key,const char *name,int n,char *out){
-    assert(key && !strcmp(name,"pink") && n==16 && !out[0]);
+    assert(key && !out[0]);
     assert(((struct tint *)key)->expand==tint_expand);
+    if(!strcmp(name,"full")) { assert(n==3); memset(out,'x',n); return 40; }
+    if(!strcmp(name,"bad")) { assert(n==2); out[0]=(char)0xff; return 40; }
+    assert(!strcmp(name,"pink") && n==16);
     strcpy(out,"rose");
     return 39;
 }
@@ -873,15 +876,22 @@ int main(void) {
     assert(tint_end(2)==12 && tint_releases==2);
     assert(tint_end(2)==-71 && tint_releases==2);
     assert(!tint_link(&tint) && tint_keep(9)==-71); /* probe cannot act as remove */
+    assert(tint_keep(14)==-71); /* remove cannot act as expand */
     assert(!tint_keep(10) && !tint_link(NULL) && tint_keep(10)==-71);
+    assert(tint_shade(3)==-71 && tint_shade(4)==-71);
+    assert(tint_shade(0)==39 && tint_shade(1)==40 && tint_shade(2)==40);
     for(int n=5;n<=8;n++) assert(tint_edit(n)==-71);
     assert(tint_edit(0)==41 && tint_writes==1);
     assert(tint_edit(1)==42 && tint_edit(2)==43);
     assert(tint_edit(3)==38 && tint_releases==3);
     assert(!tint_edit(4) && tint_releases==3);
     assert(tint_end(2)==12 && tint_releases==4);
+    assert(tint_shade(5)==39);
     assert(tint_edit(10)==61 && tint_edit(11)==44 && tint_removals==1);
     assert(tint_edit(12)==12 && tint_edit(12)==-71 && tint_releases==5);
+    assert(!tint_link(&tint) && !tint_keep(13) && !tint_link(NULL));
+    assert(tint_shade(0)==-71 && tint_shade(6)==9);
+    assert(tint_edit(12)==12 && tint_end(2)==12 && tint_releases==7);
 }
 C
 DYLD_LIBRARY_PATH="$d" LD_LIBRARY_PATH="$d" "$d/check"

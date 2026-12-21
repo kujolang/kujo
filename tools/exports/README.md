@@ -964,7 +964,8 @@ For owner-level removal, append a sixth argument to the constructor event,
 `[address,input,byteSize,flags,probeToken,removeToken]`. Use zero to omit
 either token. The `remove@N` field has signature
 `int (*)(void *,const char *,int)` and must belong to the registered owner.
-The original four- and five-argument forms are unchanged.
+An optional seventh argument supplies an `expand@N` token from the same
+owner. Pass zero for no expansion. The shorter forms are unchanged.
 
 Retained objects also accept these actions. Each returns `[status,value]`.
 
@@ -973,7 +974,9 @@ Retained objects also accept these actions. Each returns `[status,value]`.
 | `"write",bytes,offset` | Null. The immutable byte buffer is valid for this call, with an 8 MiB limit. The nonnegative offset and exclusive end must fit signed 64-bit integers. |
 | `"truncate",length` | Null. Length is a nonnegative signed 64-bit integer. |
 | `"sync",flags` | Null. Flags must fit a signed 32-bit integer. |
-| `"child",name,byteSize,flags` | A new independent object id, or zero on constructor error. Uses the retained constructor, owner, probe and remove callbacks. Storage must be at least the parent size and at most 8 MiB. |
+| `"child",name,byteSize,flags` | A new independent object id, or zero on constructor error. Uses the retained constructor, owner, probe, remove and expand callbacks. Storage must be at least the parent size and at most 8 MiB. |
+| `"child_info",name,byteSize,flags` | The same construction with value `[childId,actualFlags]`. The second element is the signed 32-bit output written by the constructor, initially zero. Inspect the returned flags before using a requested capability. |
+| `"expand",input,capacity` | UTF-8 text or null. Uses the same zeroed output buffer and 1 through 8388608 byte limit as direct expansion. Invalid UTF-8 and missing terminators produce null while preserving callback status. |
 | `"remove",name,flags` | Null. Calls the retained owner callback with a temporary NUL-terminated UTF-8 name and signed 32-bit flags. |
 
 An installed release method runs on failed child construction. Each successful

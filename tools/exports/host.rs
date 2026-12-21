@@ -1052,17 +1052,25 @@ fn invoke_visitors(
                     if origin != key { return None; }
                     Some(fun)
                 };
-                let remove = match extra {
-                    [] | [Value::Int(0)] => None,
-                    [Value::Int(token)] => {
-                        let (origin, Registered::Remove(fun)) =
-                            VISITORS.with(|map| map.borrow().get(token).copied())? else { return None };
-                        if origin != key { return None; }
-                        Some(fun)
-                    }
+                let (remove_id, expand_id) = match extra {
+                    [] => (0, 0),
+                    [Value::Int(remove)] => (*remove, 0),
+                    [Value::Int(remove), Value::Int(expand)] => (*remove, *expand),
                     _ => return None,
                 };
-                let Value::Array(packet) = retained_create(create,key,input,*size,*flags,inspect,remove)? else { return None };
+                let remove = if remove_id == 0 { None } else {
+                    let (origin, Registered::Remove(fun)) =
+                        VISITORS.with(|map| map.borrow().get(&remove_id).copied())? else { return None };
+                    if origin != key { return None; }
+                    Some(fun)
+                };
+                let expand = if expand_id == 0 { None } else {
+                    let (origin, Registered::Expand(fun)) =
+                        VISITORS.with(|map| map.borrow().get(&expand_id).copied())? else { return None };
+                    if origin != key { return None; }
+                    Some(fun)
+                };
+                let Value::Array(packet) = retained_create(create,key,input,*size,*flags,inspect,remove,expand)? else { return None };
                 let [rc,actual,id] = packet.as_slice() else { return None };
                 entry = &continuation;
                 inputs = vec![Value::Int(ctx), rc.clone(), Value::Array(vec![actual.clone(),id.clone()].into())];
@@ -1100,16 +1108,8 @@ fn invoke_visitors(
         {
             let slot = VISITORS.with(|map| map.borrow().get(token).copied());
             if let Some((key, Registered::Expand(expand))) = slot {
-                if *owner != key || !(1..=8_388_608).contains(size) { return None; }
-                let input = std::ffi::CString::new(input.as_bytes()).ok()?;
-                let mut buf = vec![0u8; *size as usize];
-                let rc = unsafe {
-                    expand(key as usize as *mut _, input.as_ptr().cast(), *size as i32,
-                           buf.as_mut_ptr().cast())
-                };
-                let output = buf.iter().position(|&b| b == 0)
-                    .and_then(|end| std::str::from_utf8(&buf[..end]).ok())
-                    .map_or(Value::Null, |s| Value::Str(s.to_owned().into()));
+                if *owner != key { return None; }
+                let (rc, output) = expand_text(expand, key, input, *size)?;
                 entry = &continuation;
                 inputs = vec![Value::Int(ctx), Value::Int(i64::from(rc)), output];
                 continue;
@@ -1423,6 +1423,7 @@ struct RetainedObject {
     size: i64,
     probe: Option<Probe>,
     remove: Option<Remove>,
+    expand: Option<Expand>,
 }
 
 export_state! {
@@ -1441,6 +1442,22 @@ fn retained_label(input: &str) -> Option<Vec<u8>> {
     Some(label)
 }
 
+// Both direct and retained calls use temporary buffers. The registered
+// callback must respect the capacity and cannot retain either address.
+fn expand_text(expand: Expand, key: i64, input: &str, size: i64) -> Option<(i32, Value)> {
+    if !(1..=8_388_608).contains(&size) { return None; }
+    let input = std::ffi::CString::new(input.as_bytes()).ok()?;
+    let mut buf = vec![0u8; size as usize];
+    let rc = unsafe {
+        expand(key as usize as NativeObject, input.as_ptr().cast(), size as i32,
+               buf.as_mut_ptr().cast())
+    };
+    let output = buf.iter().position(|&b| b == 0)
+        .and_then(|end| std::str::from_utf8(&buf[..end]).ok())
+        .map_or(Value::Null, |s| Value::Str(s.to_owned().into()));
+    Some((rc, output))
+}
+
 fn retained_create(
     create: Scoped,
     key: i64,
@@ -1449,6 +1466,7 @@ fn retained_create(
     flags: i64,
     probe: Option<Probe>,
     remove: Option<Remove>,
+    expand: Option<Expand>,
 ) -> Option<Value> {
     use std::sync::atomic::{AtomicI64, Ordering::Relaxed};
     static NEXT: AtomicI64 = AtomicI64::new(1);
@@ -1482,7 +1500,7 @@ fn retained_create(
                 return None;
             }
         } else {
-            let instance = RetainedObject { storage, _label: label, key, create, size, probe, remove };
+            let instance = RetainedObject { storage, _label: label, key, create, size, probe, remove, expand };
             RETAINED_OBJECTS.with(|cell| cell.borrow_mut().insert(token, instance));
             id = token;
         }
@@ -1562,14 +1580,22 @@ fn retained_invoke(entry: &mut RetainedObject, action: &str, args: &[Value]) -> 
             let sync = unsafe { (*table).sync }?;
             (unsafe { sync(object, i32::try_from(*flags).ok()?) }, Value::Null)
         }
-        ("child", [Value::Str(name), Value::Int(size), Value::Int(flags)]) if *size >= entry.size => {
+        ("child" | "child_info", [Value::Str(name), Value::Int(size), Value::Int(flags)]) if *size >= entry.size => {
             // Reuse only the verified callbacks retained by this parent.
             // No live registration or new foreign address is required.
             let Value::Array(packet) = retained_create(
-                entry.create, entry.key, name, *size, *flags, entry.probe, entry.remove,
+                entry.create, entry.key, name, *size, *flags, entry.probe, entry.remove, entry.expand,
             )? else { return None };
-            let [status, _, child] = packet.as_slice() else { return None };
-            return Some(Value::Array(vec![status.clone(), child.clone()].into()));
+            let [status, actual, child] = packet.as_slice() else { return None };
+            let value = if action == "child_info" {
+                Value::Array(vec![child.clone(), actual.clone()].into())
+            } else {
+                child.clone()
+            };
+            return Some(Value::Array(vec![status.clone(), value].into()));
+        }
+        ("expand", [Value::Str(input), Value::Int(size)]) => {
+            expand_text(entry.expand?, entry.key, input, *size)?
         }
         ("remove", [Value::Str(name), Value::Int(flags)]) => {
             let remove = entry.remove?;
