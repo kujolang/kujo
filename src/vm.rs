@@ -12778,6 +12778,48 @@ mod tests {
     }
 
     #[test]
+    fn counted_stores_keep_snapshot_and_stop_at_noninteger_element() {
+        let code = r#"
+            func fill(a, end) {
+                mut copy := a
+                mut i := 0
+                while i < end {
+                    copy[i] = i
+                    i = i + 1
+                }
+                return copy[1] + copy[2] + copy[3] + a[1]
+            }
+            return fill([10, 20, "three", 40], 4)
+        "#;
+        assert!(matches!(run_vm_code(code), Ok(Value::Int(26))));
+    }
+
+    #[test]
+    fn counted_stores_resume_after_budget_and_preserve_overflow_order() {
+        let code = r#"
+            func fill() {
+                mut a := [0]
+                mut i := 0
+                while i < 2051 {
+                    a[0] = i
+                    i += 2
+                }
+                let saved := a[0]
+                i = 9223372036854775802
+                try {
+                    while i < 9223372036854775807 {
+                        a[0] = i
+                        i += 2
+                    }
+                } except e { return saved + (a[0] - 9223372036854775800) }
+                return -1
+            }
+            return fill()
+        "#;
+        assert!(matches!(run_vm_code(code), Ok(Value::Int(2056))));
+    }
+
+    #[test]
     fn local_ops_push_retains_earlier_snapshots() {
         let code = r#"
             func extend(values, seed) {

@@ -222,6 +222,9 @@ impl VM {
         use LocalOp::*;
         let frame = self.call_frames.last_mut()?;
         let plan = self.chunk.local_ops()?;
+        if counted_stores(plan, self.ip, frame).is_some() {
+            return Some(());
+        }
         let mut builtins = Builtins::default();
         for _ in 0..1024 {
             let pc = self.ip;
@@ -479,4 +482,61 @@ fn builtin_proofs_are_private_and_do_not_escape_dispatch() {
     assert!(Arc::ptr_eq(&globals, duplicate.as_ref().unwrap()));
     globals.lock().unwrap().define("len".to_owned(), Value::Int(1));
     assert!(!Builtins::default().resolve(&frame, &mut globals, &mut duplicate, "len"));
+}
+
+// Execute a bounded run of counted stores. Only a comparison, one plain
+// indexed store, a checked counter update and the back edge are permitted.
+// No call, rebind, capture or alias creation can intervene. A miss leaves
+// the PC at the loop test, with exactly the finished iterations committed.
+#[inline(never)]
+fn counted_stores(plan: &[LocalOp], pc: usize, frame: &mut CallFrame) -> Option<()> {
+    use LocalOp::*;
+    let ops = plan.get(pc..)?;
+    let Write(array, index, source) = *ops.get(5)? else { return None };
+    let Update(counter, step, subtract) = *ops.get(9)? else { return None };
+    if !matches!(ops.get(14), Some(Jump(target)) if *target == pc)
+        || frame.local_slot_binding_kinds.get(array) != Some(&BytecodeBindingKind::Mutable)
+        || frame.local_slot_binding_kinds.get(counter) != Some(&BytecodeBindingKind::Mutable)
+        || frame.local_slot_initialized.get(counter) != Some(&true)
+    {
+        return None;
+    }
+    let limit = match ops[0] {
+        LessConst(slot, n, _) if slot == counter => n,
+        Compare(slot, other, self::Compare::Less, _) if slot == counter && other != counter => {
+            int(frame, other)?
+        }
+        _ => return None,
+    };
+    let start = int(frame, counter)?;
+    if start >= limit || step == 0 {
+        return None;
+    }
+    let fixed_index = match index {
+        Index::Immediate(i) => Some(i),
+        Index::Slot(i) if i != counter => Some(usize::try_from(int(frame, i)?).ok()?),
+        _ => None,
+    };
+    let value = int(frame, source)?;
+    let Value::Array(items) = frame.local_slots.get_mut(array)? else { return None };
+    let items = Arc::get_mut(items)?;
+    let mut current = start;
+    for _ in 0..256 {
+        if current >= limit {
+            break;
+        }
+        let next = if subtract { current.checked_sub(step) } else { current.checked_add(step) };
+        let Some(next) = next else { break };
+        let Some(i) = fixed_index.or_else(|| usize::try_from(current).ok()) else { break };
+        let Some(Value::Int(dest)) = items.get_mut(i) else { break };
+        *dest = if source == counter { current } else { value };
+        current = next;
+    }
+    if current == start {
+        return None;
+    }
+    // Counter and array are distinct by their checked types above.
+    let Value::Int(n) = &mut frame.local_slots[counter] else { unreachable!() };
+    *n = current;
+    Some(())
 }
