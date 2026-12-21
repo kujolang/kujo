@@ -701,6 +701,7 @@ type Factory = unsafe extern "C" fn(
     *mut std::ffi::c_void, *mut std::ffi::c_void, i32, *const *const i8,
     *mut *mut std::ffi::c_void, *mut *mut i8,
 ) -> i32;
+type Probe = unsafe extern "C" fn(*mut std::ffi::c_void, *const i8, i32, *mut i32) -> i32;
 type Scoped = unsafe extern "C" fn(*mut std::ffi::c_void, *const i8, *mut std::ffi::c_void, i32, *mut i32) -> i32;
 #[repr(C)]
 struct ScopedOps {
@@ -748,6 +749,7 @@ enum Registered {
     Batch(Batch),
     Frame(Frame),
     Factory(Factory),
+    Probe(Probe),
     Scoped(Scoped),
     Expand(Expand),
     Poll(Poll),
@@ -777,6 +779,7 @@ impl Registered {
             (Self::Batch(a), Self::Batch(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Frame(a), Self::Frame(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Factory(a), Self::Factory(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::Probe(a), Self::Probe(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Scoped(a), Self::Scoped(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Expand(a), Self::Expand(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Poll(a), Self::Poll(b)) => std::ptr::fn_addr_eq(a, b),
@@ -974,6 +977,9 @@ fn object_method(callback: Registered, items: &[Value]) -> Option<Value> {
     Some(Value::Array(vec![Value::Int(i64::from(rc)), Value::Int(value)].into()))
 }
 fn visitor_answer(id: &Value, ctx: i64, items: &[Value]) -> Option<Option<Value>> {
+    if matches!(id,Value::Str(action) if action.as_ref()=="retained") {
+        return Some(Some(retained_action(ctx,items)?));
+    }
     if let (Value::Int(token), [Value::Int(owner), args @ ..]) = (id,items) {
         let cb = VISITORS.with(|map| map.borrow().get(token).copied());
         if let Some((key, method @ (Registered::Child(_) | Registered::Number(_)
@@ -1031,6 +1037,25 @@ fn invoke_visitors(
         let Some((id, Value::Int(ctx), Value::Array(items))) = event else {
             return if event.is_none() { Some(result) } else { None };
         };
+        if let (Value::Int(token), [Value::Int(owner), Value::Str(input), Value::Int(size), Value::Int(flags), Value::Int(probe)]) =
+            (&id, items.as_slice())
+        {
+            let slot = VISITORS.with(|map| map.borrow().get(token).copied());
+            if let Some((key, Registered::Scoped(create))) = slot {
+                if *owner != key { return None; }
+                let inspect = if *probe == 0 { None } else {
+                    let (origin, Registered::Probe(fun)) =
+                        VISITORS.with(|map| map.borrow().get(probe).copied())? else { return None };
+                    if origin != key { return None; }
+                    Some(fun)
+                };
+                let Value::Array(packet) = retained_create(create,key,input,*size,*flags,inspect)? else { return None };
+                let [rc,actual,id] = packet.as_slice() else { return None };
+                entry = &continuation;
+                inputs = vec![Value::Int(ctx), rc.clone(), Value::Array(vec![actual.clone(),id.clone()].into())];
+                continue;
+            }
+        }
         if let (Value::Int(token), [Value::Int(owner), Value::Str(input), Value::Int(size), Value::Int(flags)]) =
             (&id, items.as_slice())
         {
@@ -1163,7 +1188,7 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
             })));
         }
         Registered::Child(_) | Registered::Number(_) | Registered::Field(_) | Registered::Batch(_) => return None,
-        Registered::Scoped(_) | Registered::Expand(_) | Registered::Frame(_) | Registered::Factory(_) | Registered::Initializer(_, _) => return None,
+        Registered::Probe(_) | Registered::Scoped(_) | Registered::Expand(_) | Registered::Frame(_) | Registered::Factory(_) | Registered::Initializer(_, _) => return None,
         Registered::TaggedEvent(send) => {
             let [Value::Int(tag), Value::Int(user), Value::Int(object), payload] = items else {
                 return None;
@@ -1359,4 +1384,160 @@ unsafe fn invoke_fill(
         host.state = state.clone();
         Some((*code, Vec::new()))
     })
+}
+// Generated host support for a trusted constructor with a caller-owned
+// instance and a method table. Only the constructor supplies native pointers.
+// A retained object and its immutable label stay at stable addresses until
+// explicit release. The plugin must keep the method table and code live.
+#[repr(C)]
+struct RetainedOps {
+    version: i32,
+    release: Option<Poll>,
+    read: Option<unsafe extern "C" fn(NativeObject, NativeObject, i32, i64) -> i32>,
+    write: Option<unsafe extern "C" fn(NativeObject, *const std::ffi::c_void, i32, i64) -> i32>,
+    truncate: Option<unsafe extern "C" fn(NativeObject, i64) -> i32>,
+    sync: Option<Progress>,
+    size: Option<Number>,
+    lock: Option<Progress>,
+    unlock: Option<Progress>,
+}
+
+struct RetainedObject {
+    storage: Vec<u128>,
+    _label: Vec<u8>,
+    key: i64,
+    probe: Option<Probe>,
+}
+
+export_state! {
+    static RETAINED_OBJECTS: RefCell<std::collections::BTreeMap<i64, RetainedObject>> =
+        const { RefCell::new(std::collections::BTreeMap::new()) };
+}
+
+fn retained_label(input: &str) -> Option<Vec<u8>> {
+    if input.len() > 8_388_608 || input.as_bytes().contains(&0) {
+        return None;
+    }
+    let mut label = Vec::new();
+    label.try_reserve_exact(input.len() + 4).ok()?;
+    label.extend_from_slice(input.as_bytes());
+    label.extend_from_slice(&[0; 4]);
+    Some(label)
+}
+
+fn retained_create(
+    create: Scoped,
+    key: i64,
+    input: &str,
+    size: i64,
+    flags: i64,
+    probe: Option<Probe>,
+) -> Option<Value> {
+    use std::sync::atomic::{AtomicI64, Ordering::Relaxed};
+    static NEXT: AtomicI64 = AtomicI64::new(1);
+    if key == 0 || !(8..=8_388_608).contains(&size) {
+        return None;
+    }
+    let flags = i32::try_from(flags).ok()?;
+    let label = retained_label(input)?;
+    let words = (size as usize).div_ceil(16);
+    let mut storage = Vec::new();
+    storage.try_reserve_exact(words).ok()?;
+    storage.resize(words, 0u128);
+    let object = storage.as_mut_ptr().cast::<std::ffi::c_void>();
+    // Reserve the identity before foreign code can reenter or allocate a
+    // child. Exhaustion cannot strand a successfully constructed object.
+    let token = NEXT.fetch_update(Relaxed, Relaxed, |n| n.checked_add(1)).ok()?;
+    let mut actual = 0;
+    // SAFETY: the registered owner, signature and object extent come from
+    // the trusted native declaration. The first word starts out null.
+    let rc = unsafe {
+        create(key as usize as NativeObject, label.as_ptr().cast(), object, flags, &mut actual)
+    };
+    let table = unsafe { object.cast::<*const RetainedOps>().read() };
+    let mut id = 0;
+    if !table.is_null() {
+        // A failed constructor may install only the common release prefix.
+        let release = unsafe { (*table).release }?;
+        if rc != 0 || unsafe { (*table).version } < 1 {
+            unsafe { release(object) };
+            if rc == 0 {
+                return None;
+            }
+        } else {
+            let instance = RetainedObject { storage, _label: label, key, probe };
+            RETAINED_OBJECTS.with(|cell| cell.borrow_mut().insert(token, instance));
+            id = token;
+        }
+    } else if rc == 0 {
+        return None;
+    }
+    Some(Value::Array(
+        vec![Value::Int(i64::from(rc)), Value::Int(i64::from(actual)), Value::Int(id)].into(),
+    ))
+}
+
+fn retained_action(_ctx: i64, items: &[Value]) -> Option<Value> {
+    let [Value::Int(id), Value::Str(action), args @ ..] = items else { return None };
+    // Remove the slot across the call. Neither a nested release nor a
+    // concurrent operation can borrow its storage. Unrelated calls can run.
+    let mut entry = RETAINED_OBJECTS.with(|cell| cell.borrow_mut().remove(id))?;
+    let result = retained_invoke(&mut entry, action.as_ref(), args);
+    if action.as_ref() != "release" || !args.is_empty() {
+        RETAINED_OBJECTS.with(|cell| cell.borrow_mut().insert(*id, entry));
+    }
+    result
+}
+
+fn retained_invoke(entry: &mut RetainedObject, action: &str, args: &[Value]) -> Option<Value> {
+    let object = entry.storage.as_mut_ptr().cast::<std::ffi::c_void>();
+    // SAFETY: the successful constructor installed a live method table.
+    // The plugin owns the table and guarantees each non-null signature.
+    let table = unsafe { object.cast::<*const RetainedOps>().read() };
+    if table.is_null() {
+        return None;
+    }
+    let (rc, result) = match (action, args) {
+        ("release", []) => {
+            let end = unsafe { (*table).release }?;
+            (unsafe { end(object) }, Value::Null)
+        }
+        ("size", []) => {
+            let size = unsafe { (*table).size }?;
+            let mut length = 0;
+            (unsafe { size(object, &mut length) }, Value::Int(length))
+        }
+        ("lock" | "unlock", [Value::Int(level)]) => {
+            let change = if action == "lock" {
+                unsafe { (*table).lock }
+            } else {
+                unsafe { (*table).unlock }
+            }?;
+            (unsafe { change(object, i32::try_from(*level).ok()?) }, Value::Null)
+        }
+        ("read", [Value::Int(count), Value::Int(offset)]) => {
+            if !(0..=8_388_608).contains(count) || *offset < 0 {
+                return None;
+            }
+            offset.checked_add(*count)?;
+            let read = unsafe { (*table).read }?;
+            let mut data = Vec::<u8>::new();
+            data.try_reserve_exact(*count as usize).ok()?;
+            data.resize(*count as usize, 0);
+            let rc = unsafe { read(object, data.as_mut_ptr().cast(), *count as i32, *offset) };
+            (rc, Value::bytes(data))
+        }
+        ("probe", [Value::Str(name), Value::Int(flags)]) => {
+            let probe = entry.probe?;
+            let label = retained_label(name)?;
+            let flags = i32::try_from(*flags).ok()?;
+            let mut output = 0;
+            let rc = unsafe {
+                probe(entry.key as usize as NativeObject, label.as_ptr().cast(), flags, &mut output)
+            };
+            (rc, Value::Int(i64::from(output)))
+        }
+        _ => return None,
+    };
+    Some(Value::Array(vec![Value::Int(i64::from(rc)), result].into()))
 }

@@ -444,17 +444,20 @@ struct tint { int size; struct tint *next; const char *label;
     int (*make)(void*,const char*,void*,int,int*); };
 struct tint_ops { int version; int (*release)(void*); };
 struct tint_item { const struct tint_ops *ops; const char *label; };
+static int tint_releases;
 static int tint_release(void *item) {
+    ++tint_releases;
     assert(!strcmp(((struct tint_item *)item)->label,"rose"));
     return 12;
 }
 static int tint_make(void *key,const char *label,void *item,int flags,int *actual) {
     static const struct tint_ops ops={1,tint_release};
     struct tint_item *obj=item;
-    assert(key && !obj->ops && flags==7 && actual && !*actual);
+    assert(key && !obj->ops && (flags==7 || flags==8) && actual && !*actual);
     obj->ops=&ops; obj->label=label; *actual=9;
-    return 39;
+    return flags==8 ? 0 : 39;
 }
+extern int tint_keep(int), tint_end(int);
 extern int tint_link(struct tint *);
 extern int tint_label(int);
 static int tint_expand(void *key,const char *name,int n,char *out){
@@ -828,7 +831,10 @@ int main(void) {
     assert(!label_drop(key) && disposed==8);
     struct tint tint={16,NULL,"red",tint_expand,tint_make};
     assert(!tint_link(&tint) && tint_label(3)==39);
+    assert(!tint_keep(8) && tint_releases==1);
     assert(!tint_link(NULL) && tint_label(3)==-71);
+    assert(tint_end(2)==12 && tint_releases==2);
+    assert(tint_end(2)==-71 && tint_releases==2);
 }
 C
 DYLD_LIBRARY_PATH="$d" LD_LIBRARY_PATH="$d" "$d/check"

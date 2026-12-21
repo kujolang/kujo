@@ -61,7 +61,7 @@ fn invoke_links(
             let mut map = cell.borrow_mut();
             map.retain(|_, (owner, cb)| {
                 let address = *owner as usize;
-                !matches!(cb, Registered::Expand(_) | Registered::Scoped(_)) || !known.contains(&address)
+                !matches!(cb, Registered::Expand(_) | Registered::Scoped(_) | Registered::Probe(_)) || !known.contains(&address)
                     || (seen.contains(&address) && address != layout.incoming)
             });
             if seen.contains(&layout.incoming) {

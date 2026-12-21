@@ -683,3 +683,13 @@ export func tint_label_resume(state,n,code,text) {
     if n == 4 && text == [9,12] { return [state,code] }
     return [state,-2]
 }
+
+// @abi tint_keep -71 dispatch i32
+export func tint_keep(state,flags) { return [state,[state[3],1,[state[0],"rose",16,flags,0]]] }
+export func tint_keep_resume(state,n,code,answer) {
+    if code != 0 || answer[0] != 9 || answer[1] == 0 { return [state,-1] }
+    return [push(state,answer[1]),0]
+}
+// @abi tint_end -71 dispatch i32
+export func tint_end(state,n) { return [state,["retained",n,[state[4],"release"]]] }
+export func tint_end_resume(state,n,result) { return [state,result[0]] }

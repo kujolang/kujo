@@ -937,3 +937,25 @@ stay null or identify a live C record starting with an int and an
 while the object and input remain live. The continuation receives context,
 constructor status and [outputInteger,releaseStatusOrNull]. These callbacks
 are trusted native code. Do not retain either temporary pointer.
+
+### Retained callback objects
+
+A fifth event argument on a scoped constructor opts into retention.
+Use [address,input,byteSize,flags,probeToken]. Supply zero for no probe
+or a token from a linked record field declared with `probe@N` and type
+`int (*)(void *,const char *,int,int *)` on the same owner. The resume
+arguments are context, status and [outputInteger,objectId]. An installed
+release method runs immediately on constructor error. On success, the
+caller must eventually dispatch `["retained",context,[objectId,"release"]]`.
+Removing a registration prevents new construction through its tokens.
+Keep the native owner, code, and method table live through final release.
+
+The first word of the zeroed object must point to a C table with the
+RetainedOps prefix defined in host.rs. Only call methods the provider
+implements. Supported actions after the id include release, size,
+lock and unlock with an i32, read with byte count and i64 offset,
+and probe with a UTF-8 name and i32. Each resumes with context and
+[status,value]. Read buffers are initialized and limited to 8 MiB.
+A token is unavailable during an active call and retired on release.
+The constructor label and object storage remain stable across callbacks.
+See tint_keep and tint_end for a color sample retained after unlinking.
