@@ -8,7 +8,7 @@ remains the default. [Publication records](../release/) identify shipped version
 Run these commands from a Kujo checkout.
 
 ```sh
-kujo find --extension kujo examples
+kujo find --extension kujo . examples
 kujo grep 'func ' examples
 ```
 
