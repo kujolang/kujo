@@ -11,6 +11,7 @@ pub fn handle(name: &str, args: &[Value]) -> Option<Value> {
         | "io_handle_write_at"
         | "io_handle_truncate"
         | "io_handle_sync"
+        | "io_handle_sync_mode"
         | "io_handle_size"
         | "io_handle_matches"
         | "io_range_lock"
@@ -226,6 +227,26 @@ mod unix {
             }
             ("io_handle_truncate", [Value::Int(size)]) if *size >= 0 => {
                 file.set_len(*size as u64)?;
+                Ok(Value::Bool(true))
+            }
+            ("io_handle_sync_mode", [Value::Str(mode)]) => {
+                let fd = file.as_raw_fd();
+                match mode.as_str() {
+                    "normal" => {}
+                    "full" => {
+                        // SAFETY: the file lock keeps fd alive through the call.
+                        // Some filesystems do not implement the stronger request.
+                        #[cfg(target_os = "macos")]
+                        if unsafe { libc::fcntl(fd, libc::F_FULLFSYNC, 0) } == 0 {
+                            return Ok(Value::Bool(true));
+                        }
+                    }
+                    _ => return Err(io::Error::other("expected normal or full sync mode")),
+                }
+                // SAFETY: dispatch still holds the descriptor's close guard.
+                if unsafe { libc::fsync(fd) } != 0 {
+                    return Err(io::Error::last_os_error());
+                }
                 Ok(Value::Bool(true))
             }
             ("io_handle_sync", []) => {

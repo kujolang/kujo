@@ -5,6 +5,7 @@ This file records user-visible changes to Kujo, following
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Add `io_handle_sync_mode(handle, mode)` for normal and full file barriers on retained macOS and Linux handles.
 - Retain optional expansion callbacks across unlinking and expose constructor output flags through `child_info` in native exports.
 - Support writes, truncation, sync, independent child objects and optional owner removal callbacks in retained native exports.
 - Add `io_open_new(path)` for exclusive creation of named read/write files with retained handles on macOS and Linux.

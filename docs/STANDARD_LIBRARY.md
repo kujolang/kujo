@@ -325,6 +325,7 @@ Secret redaction contract (`secret` / `reveal` / `is_secret`):
 | `io_open_temporary` | `io_open_temporary()` | exact 0 | filehandle | Opens anonymous read/write scratch space. See retained files below. | `filesystem-write`, `filesystem-read` | `let scratch := io_open_temporary()` |
 | `io_open_update` | `io_open_update(path)` | exact 1 | filehandle | See retained files below. | `filesystem-write`, `filesystem-read` | `io_open_update(path)` |
 | `io_handle_close` | `io_handle_close(handle)` | exact 1 | bool | See retained files below. | `filesystem-read` | `io_handle_close(handle)` |
+| `io_handle_sync_mode` | `io_handle_sync_mode(handle, mode)` | exact 2 | bool | Request a normal or full file barrier. | `filesystem-write` | `io_handle_sync_mode(handle, "normal")` |
 | `io_handle_sync` | `io_handle_sync(handle)` | exact 1 | bool | See retained files below. | `filesystem-write` | `io_handle_sync(handle)` |
 | `io_handle_truncate` | `io_handle_truncate(handle, size)` | exact 2 | bool | Sets the retained file length in bytes to a nonnegative integer. Requires a writable handle. Sync separately. | `filesystem-write` | `io_handle_truncate(handle, 32)` |
 | `io_handle_size` | `io_handle_size(handle)` | exact 1 | int | Returns the current length of the open file in bytes. Errors on a closed handle or an out-of-range length. | `filesystem-read` | `io_handle_size(handle)` |
@@ -966,6 +967,14 @@ storage when the last descriptor closes, including on process exit.
 at EOF. `io_handle_write_at(handle, bytes, offset)` writes the complete buffer
 or reports an error, possibly after partial writes. Both cap transfers at 8 MiB.
 `io_handle_sync(handle)` calls sync_all. Directory sync remains separate.
+
+`io_handle_sync_mode(handle, mode)` accepts `"normal"` for fsync and
+`"full"` for a stronger flush where available. On macOS full first
+requests F_FULLFSYNC and falls back to fsync on failure. On Linux both
+modes request fsync. A true result includes successful fallback and
+does not identify the physical persistence guarantees of the device.
+A failed final sync, unknown mode or closed handle raises an error.
+Both modes require filesystem-write and leave the file open.
 
 `io_range_lock(handle, start, count, mode)` takes nonnegative absolute offsets,
 positive byte counts and "shared", "exclusive" or "unlock". Locks belong to

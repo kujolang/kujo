@@ -2965,6 +2965,13 @@ impl TypeChecker {
             FunctionSignature { param_types: vec![None], return_type: Some(TypeAnnotation::Int) },
         );
         self.functions.insert(
+            "io_handle_sync_mode".to_string(),
+            FunctionSignature {
+                param_types: vec![None, Some(TypeAnnotation::String)],
+                return_type: Some(TypeAnnotation::Bool),
+            },
+        );
+        self.functions.insert(
             "io_handle_matches".to_string(),
             FunctionSignature {
                 param_types: vec![None, Some(TypeAnnotation::String)],

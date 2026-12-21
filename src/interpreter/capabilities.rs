@@ -232,6 +232,7 @@ pub fn capability_for_native_function(name: &str) -> Option<NativeCapability> {
         | "io_open_update"
         | "io_handle_write_at"
         | "io_handle_sync"
+        | "io_handle_sync_mode"
         | "io_handle_store_u16"
         | "io_handle_store_u32"
         | "io_handle_fence"
