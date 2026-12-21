@@ -81,7 +81,11 @@ if [[ "${mode}" == "full" ]]; then
   run_cmd cargo run -- test --runtime interpreter
 
   if [[ "${KUJO_RELEASE_GATE_RUN_BENCH:-0}" == "1" ]]; then
-    run_cmd cargo run -- bench examples/benchmarks
+    # Keep legacy diagnostics and benchmark drivers out of the smoke inputs.
+    run_cmd cargo run -- bench tests/fixtures/release_bench
+    for workload in fib_recursive fibonacci sorting_algorithms string_processing; do
+      run_cmd cargo run -- bench "examples/benchmarks/${workload}.kujo" --iterations 1 --warmup 0
+    done
   else
     echo ""
     echo "- Skipping benchmark smoke (set KUJO_RELEASE_GATE_RUN_BENCH=1 to enable)"

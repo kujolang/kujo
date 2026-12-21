@@ -1,0 +1,8 @@
+mut values := []
+for i in [1, 2, 3, 4, 5] {
+    values = push(values, i * i)
+}
+let record := {"squares": values}
+if len(record["squares"]) != 5 || record["squares"][4] != 25 {
+    throw "unexpected collection result"
+}

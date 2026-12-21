@@ -142,7 +142,12 @@ shipped crate versions. Update the source links in `THIRD_PARTY_NOTICES.md`
 when those crates change. The GitHub release attaches the notice alongside its
 single-executable native archives. The npm platform packages include the notice.
 
-Optional benchmark smoke in full mode:
+The release workflow benchmarks checked loop and collection fixtures in
+`tests/fixtures/release_bench` plus recursion, Fibonacci, sorting and text
+examples. The parent examples directory also contains legacy diagnostics
+and drivers that fail under current language rules. Interpreter and VM
+errors fail the gate. Unsupported JIT workloads are reported separately.
+Run the same smoke checks locally with the following command.
 
 ```bash
 KUJO_RELEASE_GATE_RUN_BENCH=1 bash scripts/release_gate.sh --full
