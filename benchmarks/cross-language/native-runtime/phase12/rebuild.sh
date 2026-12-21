@@ -10,6 +10,10 @@ mode=merged
 runs=(50661646857 50663180523)
 case "${3:-phase12}" in
   phase12) ;;
+  phase18)
+    root=docs/audits/native-runtime-phase-18/production
+    mode=multilevel
+    runs=(50859850115 50859856671);;
   phase16)
     root=docs/audits/native-runtime-13-17/production
     mode=multilevel
@@ -18,6 +22,7 @@ case "${3:-phase12}" in
 esac
 for run in "${runs[@]}"; do
   case "$run" in
+    50859850115|50859856671) rev=96e5afd9f81b15fdc8e60f35195d4ece9a2b93de;;
     50710768762|50710772695) rev=274dfea631937a316de27a9f10a7959b78a70c39;;
     50661646857) rev=7ac03ff57784d0293897469f78dcceda9fa032c4;;
     50663180523) rev=b8113eb926f54ac1aaf3d605f1a6d4f6783eaeeb;;

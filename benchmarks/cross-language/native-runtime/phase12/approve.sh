@@ -12,6 +12,13 @@ first_rev=7ac03ff57784d0293897469f78dcceda9fa032c4
 second_rev=b8113eb926f54ac1aaf3d605f1a6d4f6783eaeeb
 case "${3:-phase12}" in
   phase12) ;;
+  phase18)
+    root=docs/audits/native-runtime-phase-18
+    trial=96e5afd9f81b15fdc8e60f35195d4ece9a2b93de
+    first_rev=$trial
+    second_rev=$trial
+    one=50859850115
+    two=50859856671;;
   phase16)
     root=docs/audits/native-runtime-13-17
     trial=274dfea631937a316de27a9f10a7959b78a70c39

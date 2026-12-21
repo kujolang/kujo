@@ -1,0 +1,4 @@
+from trial import qualify
+let params := args()
+assert_equal(len(params),3)
+print(to_json(qualify(params[0],params[1],params[2])))

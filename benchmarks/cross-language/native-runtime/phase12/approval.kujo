@@ -5,6 +5,7 @@ let root := opts[0]
 let revision := opts[1]
 mut history := "docs/audits/native-runtime-phase-8-11/rollout.json"
 if revision=="274dfea631937a316de27a9f10a7959b78a70c39" { history="docs/audits/native-runtime-phase-12/readiness.json" }
+if revision=="96e5afd9f81b15fdc8e60f35195d4ece9a2b93de" { history="docs/audits/native-runtime-13-17/readiness.json" }
 let prior := parse_json(read_file(history))
 let hosts := ["linux-x86_64","linux-aarch64","macos-x86_64","macos-aarch64","windows-x86_64"]
 let receipts := parse_json(read_file(root+"/receipts.json"))

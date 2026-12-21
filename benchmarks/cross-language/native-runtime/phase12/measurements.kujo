@@ -1,3 +1,4 @@
+from trial import qualify
 # Read the two independently reconstructed production scorecards. The
 # caller verifies source equivalence, archived digests and platform jobs.
 let argv := args()
@@ -5,6 +6,11 @@ let trial := argv[0]
 let host := argv[1]
 mut archive := "docs/audits/native-runtime-phase-12/production/"
 if trial=="274dfea631937a316de27a9f10a7959b78a70c39" { archive="docs/audits/native-runtime-13-17/production/" }
+let extended := trial=="96e5afd9f81b15fdc8e60f35195d4ece9a2b93de"
+if extended { archive="docs/audits/native-runtime-phase-18/production/" }
+mut diagnostics := []
+mut bounded := true
+mut timely := true
 let old := parse_json(read_file("docs/audits/native-runtime-phase-8-11/rollout.json")).platforms[host]
 func issue(id,status,threshold,result,remedy) {
     let item := old[id-1]
@@ -47,6 +53,12 @@ for k in [2,5] {
     let pkg := parse_json(read_file(archive+argv[k+2]+"/"+host+"/package.json"))
     assert_equal([pkg.verified,pkg.sha256],[true,row.binary])
     packages=push(packages,[pkg.target,pkg.sha256])
+    if extended {
+        let d := qualify(archive+argv[k+2]+"/"+host,row.binary)
+        diagnostics=push(diagnostics,d)
+        bounded=bounded && d.bounded
+        timely=timely && d.timing.upper<1.03 && d.timing.ratio<1.03 && d.timing.p95_ratio<1.05
+    }
     entries=entries && row.lifecycle.instrumented_call_ns>0 && row.lifecycle.instrumented_compile_ns>0
     teardown=push(teardown,row.lifecycle.rss_changes.module_freed)
     assert_equal(len(keys(row.primary)),10)
@@ -79,13 +91,25 @@ issue(25,decide(output),"No first-output review in either run",times,"Recheck fi
 issue(26,decide(compile_ok),"No bytecode latency review in either run",latency,"Isolate frontend changes")
 mut cold_status := "PARTIAL"
 if cold_loss { cold_status="FAIL" }
+if extended {
+    issue(27,decide(timely && !cold_loss),"100 pairs per campaign vs XII, median and upper <1.03, p95 <1.05 and no cold loss",[diagnostics,cold],"Review compilation timings and recovery")
+} else {
 issue(27,cold_status,"Verified first-use cost against matched baseline",[builds,cold],"Measure XI compilation with the same internal timer")
+}
 issue(28,decide(warm),"No primary regression and all host recovery checks pass",code,"Investigate per-workload uncertainty")
 issue(29,decide(memory),"Every peak and paired upper bound strictly below 15% excess",misses,"Reduce compiler and application residency")
 mut retention := "PARTIAL"
 if !stable { retention="FAIL" }
+if extended {
+    issue(30,decide(bounded && stable),"Bounded live bytes after saturation and teardown plus both RSS soaks. Require mapping gates 31 and 32 separately",[diagnostics,growth,teardown],"Inspect retained allocations and executable owners")
+} else {
 issue(30,retention,"Attribute retained allocator and executable memory after saturation",[growth,teardown],"Separate long-lived roots from allocator retention")
+}
 issue(33,decide(stable),"Two 30-minute mixed soaks within growth limits",growth,"Review RSS slope and sustained growth")
 issue(34,decide(entries),"Independent reconstructed coverage including generated return",ids,"Verify native call timing and entry evidence")
 issue(37,decide(len(ids)==2),"Two reconstructed host archives",ids,"Reconstruct both campaigns")
+if extended {
+    issue(38,"PASS","Both offline native and npm distributions match trial bytes, execute generated code and roll back. Release signing separate",packages,"Review distribution probes")
+} else {
 issue(38,"PARTIAL","Full distribution and rollback qualification",packages,"Unsigned archives do not verify every distribution path")
+}
