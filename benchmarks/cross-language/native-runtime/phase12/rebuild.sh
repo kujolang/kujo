@@ -27,14 +27,22 @@ for run in "${runs[@]}"; do
     50661646857) rev=7ac03ff57784d0293897469f78dcceda9fa032c4;;
     50663180523) rev=b8113eb926f54ac1aaf3d605f1a6d4f6783eaeeb;;
   esac
-  jq -e --arg rev "$rev" 'length==10 and (map(.name)|unique|length)==10 and (map(.id)|unique|length)==10 and all(.[];.revision==$rev and (.digest|test("^sha256:[a-f0-9]{64}$")))' "$root/$run/archives.json" >/dev/null
+  expected=10
+  if [[ ${3:-phase12} == phase18 ]]; then
+    expected=$((5+$(find "$root/$run" -name soak.json | wc -l)))
+  fi
+  jq -e --argjson expected "$expected" --arg rev "$rev" 'length==$expected and (map(.name)|unique|length)==$expected and (map(.id)|unique|length)==$expected and all(.[];.revision==$rev and (.digest|test("^sha256:[a-f0-9]{64}$")))' "$root/$run/archives.json" >/dev/null
   for pair in linux-x86_64:ubuntu-latest linux-aarch64:ubuntu-24.04-arm macos-x86_64:macos-15-intel macos-aarch64:macos-15 windows-x86_64:windows-latest; do
     host=${pair%:*}
     runner=${pair#*:}
     dir="$root/$run/$host"
-    jq -e --arg os "$runner" '[.[]|select(.name=="qualification-"+$os or .name=="stability-"+$os)]|length==2' "$root/$run/archives.json" >/dev/null
+    stage=full
+    if [[ ${3:-phase12} == phase18 && ! -e "$dir/soak.json" ]]; then stage=qualification-only; fi
+    jq -e --arg os "$runner" --arg stage "$stage" '
+      ([.[]|select(.name=="qualification-"+$os)]|length)==1 and
+      ([.[]|select(.name=="stability-"+$os)]|length)==(if $stage=="full" then 1 else 0 end)' "$root/$run/archives.json" >/dev/null
     (cd "$dir"; shasum -a 256 -c SHA256SUMS >/dev/null)
-    bash "$p/rebuild-host.sh" "$driver" "$dir" "$host" "$rev" "$dest/$run-$host" "$mode"
+    bash "$p/rebuild-host.sh" "$driver" "$dir" "$host" "$rev" "$dest/$run-$host" "$mode" "$stage"
     cmp "$dir/campaign.json" "$dest/$run-$host/campaign.json"
     echo "$host $run reconstructed" >&2
   done

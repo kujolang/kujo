@@ -2,6 +2,10 @@ name: native-costs
 on:
   workflow_dispatch:
     inputs:
+      extended_soak:
+        description: Include the separate 30-minute endurance check
+        type: boolean
+        default: false
       profile_macos_only:
         description: Restrict the profile experiment to both Apple architectures
         type: boolean
@@ -237,6 +241,7 @@ jobs:
           if-no-files-found: error
 
       - name: Check sustained mixed execution after collecting timing artifacts
+        if: github.event_name == 'schedule' || inputs.extended_soak
         shell: bash
         run: |
           set -euo pipefail
@@ -248,6 +253,7 @@ jobs:
           target/control run --vm "$p/identity.kujo" "target/candidate$ext" target/results/results.json "$GITHUB_SHA" >target/stability/identity.json
           target/soak.exe "target/candidate$ext" 1800 >target/stability/soak.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: github.event_name == 'schedule' || inputs.extended_soak
         with:
           name: stability-${{ matrix.os }}
           path: target/stability

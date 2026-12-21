@@ -53,6 +53,11 @@ run "$p/phase12/peaks.kujo" "$dir" "$dir/app-peaks.json" >"$out/peaks.json"
 equal_json "$dir/peaks.json" "$out/peaks.json"
 run "$p/phase12/lifecycle.kujo" "$dir/stages.json" "$dir/chain.json" >"$out/lifecycle.json"
 equal_json "$dir/lifecycle.json" "$out/lifecycle.json"
+if [[ ${7:-full} == qualification-only ]]; then
+  [[ "$revision" == 96e5afd9f81b15fdc8e60f35195d4ece9a2b93de && ! -e "$dir/soak.json" && ! -e "$dir/identity.json" ]]
+  run "$p/phase12/campaign.kujo" "$out" "$dir" "$host" "$revision" "$candidate" >"$out/campaign.json"
+  exit 0
+fi
 jq -e --arg rev "$revision" --arg bin "$candidate" '.revision==$rev and .binary==$bin' "$dir/identity.json" >/dev/null
 run "$p/phase12/source.kujo" "$dir/identity.json" "$host"
 run "$p/phase12/stability.kujo" "$dir/soak.json" "$host" >"$out/stability.json"

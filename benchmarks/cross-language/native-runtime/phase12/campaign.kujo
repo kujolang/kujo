@@ -32,7 +32,19 @@ assert_equal(report.target,load(raw,"package").target)
 let primary := load(root,"primary")
 let peaks := load(root,"peaks")
 let lifecycle := load(root,"lifecycle")
-let status := load(root,"stability")
+mut status := {"available":false}
+mut count := 0
+mut binary := ""
+if len(input)==5 {
+    binary=input[4]
+    assert_equal(binary,load(raw,"package").sha256)
+} else {
+    let identity := load(raw,"identity")
+    assert_equal(identity.revision,rev)
+    binary=identity.binary
+    status=load(root,"stability")
+    count=load(raw,"soak").iterations
+}
 mut original := 0
 mut extended := 0
 mut regressions := []
@@ -54,10 +66,8 @@ for key in shapes {
     recovery[key]={"warm":measure,"first":first}
 }
 let memory := original==10 && extended==3 && peaks.generated["pass"] && peaks.weighted["pass"] && lifecycle.chain_peaks[0]["pass"] && lifecycle.chain_peaks[1]["pass"]
-let identity := load(raw,"identity")
-assert_equal(identity.revision,rev)
-print(to_json({"revision":rev,"host":host,"binary":identity.binary,"primary":primary.costs,"composed_ns":primary.composed_ns,
+print(to_json({"revision":rev,"host":host,"binary":binary,"primary":primary.costs,"composed_ns":primary.composed_ns,
     "main":launch(load(root,"main")),"previous":launch(load(root,"previous")),
     "first_output":report.first,"compile":report.compile,"recovery":recovery,"regressions":regressions,
     "primary_passes":original,"application_passes":extended,"generated":peaks.generated,"memory_pass":memory,
-    "lifecycle":lifecycle,"stability":status,"iterations":load(raw,"soak").iterations}))
+    "lifecycle":lifecycle,"stability":status,"iterations":count}))

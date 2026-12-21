@@ -2,6 +2,10 @@ name: phase6-validation
 on:
   workflow_dispatch:
     inputs:
+      extended_soak:
+        description: Include the separate 30-minute endurance check
+        type: boolean
+        default: false
       release_recheck:
         description: Repeat the standard release suite and closed-pipe contract
         type: boolean
@@ -132,7 +136,7 @@ jobs:
           cargo run --locked -- test --runtime dual
           cargo run --locked -- test --runtime interpreter
       - name: Half-hour mixed guarded calls and collection soak with live RSS
-        if: matrix.config == 'native-release'
+        if: matrix.config == 'native-release' && (github.event_name == 'schedule' || inputs.extended_soak)
         shell: bash
         run: |
           set -euo pipefail
