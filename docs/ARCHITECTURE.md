@@ -257,3 +257,18 @@ from Dispatch durable control, Workcell preservation, Eval producers, RunLedger
 aggregation and experimental interoperability. Local Wave C beta assurance and
 Wave D alpha correlation/participant SDK adoption are completed companion evidence,
 not stable runtime APIs; remote trust and broader context/graph work remain deferred.
+
+### Native calls inside VM callbacks
+
+A callback VM shares the global scope and defers copying it into the
+interpreter until a call needs name lookup. Native operations with only
+explicit arguments, including text case conversion, regex matching, numeric
+parsing and retained file reads, can leave that snapshot pending. They
+still enter the normal native dispatcher for capability and arity checks.
+Higher-order functions and unclassified native calls retain the refresh.
+
+To reproduce the cost, generate 1,500 top-level functions and invoke a loop
+that reads and parses fixed-width records. Previously each such native call
+copied all unrelated global bindings. The VM test
+`text_and_file_primitives_leave_callback_globals_lazy` checks that a payload
+in the shared environment gains no extra owner until a snapshot is requested.

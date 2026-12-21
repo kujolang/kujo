@@ -8306,7 +8306,7 @@ impl VM {
             // Argument-only builtins do not consult the interpreter environment.
             // Refreshing it here clones every global bytecode function for each
             // arithmetic/string/collection operation. Keep the conservative
-            // refresh for callbacks, host APIs, and unknown future builtins.
+            // refresh for callbacks, environment readers and unknown builtins.
             if !matches!(
                 name.as_str(),
                 "wrapping_add"
@@ -8392,6 +8392,26 @@ impl VM {
                     | "to_json"
                     | "regex_count"
                     | "parse_csv_rows"
+                    | "lower"
+                    | "upper"
+                    | "replace"
+                    | "parse_int"
+                    | "parse_float"
+                    | "regex_match"
+                    | "regex_find_all"
+                    | "regex_replace"
+                    // File primitives still pass through the native dispatcher's
+                    // capability and arity checks. None resolve user bindings.
+                    | "file_exists"
+                    | "io_file_metadata"
+                    | "io_open_read"
+                    | "io_open_update"
+                    | "io_handle_size"
+                    | "io_handle_matches"
+                    | "io_handle_read_at"
+                    | "io_range_lock"
+                    | "io_handle_fence"
+                    | "io_handle_close"
                     | "__vm_for_iterable"
             ) {
                 self.interpreter.set_env(Arc::clone(&self.globals));
@@ -10739,6 +10759,37 @@ mod tests {
             caller_storage
         );
         assert_eq!(vm.chunk.instructions.as_ptr(), callee_storage);
+    }
+
+    #[test]
+    fn text_and_file_primitives_leave_callback_globals_lazy() {
+        let mut vm = VM::new();
+        let globals = Arc::clone(&vm.globals);
+        let payload = Arc::new(vec![0_u8; 128]);
+        globals.lock().unwrap().define("payload".into(), Value::Bytes(payload.clone()));
+        vm.set_callback_globals(globals);
+        let owners = Arc::strong_count(&payload);
+        let text = |s: &str| Value::Str(Arc::new(s.to_owned()));
+        let call = |vm: &mut VM, name: &str, args| {
+            let result = vm.call_native_function_vm(Value::NativeFunction(name.into()), args);
+            assert!(vm.interpreter_env_pending, "{name}");
+            assert_eq!(Arc::strong_count(&payload), owners, "{name}");
+            result
+        };
+        assert!(matches!(
+            call(&mut vm, "regex_match", vec![text("abc"), text("^a")]),
+            Ok(Value::Bool(true))
+        ));
+        assert!(matches!(call(&mut vm, "parse_int", vec![text("123")]), Ok(Value::Int(123))));
+        assert!(call(&mut vm, "lower", vec![]).is_err());
+        vm.set_capability_policy(RuntimeCapabilityPolicy::restricted());
+        for name in ["file_exists", "io_open_read", "io_open_update", "io_file_metadata"] {
+            let err = call(&mut vm, name, vec![text("Cargo.toml")]).unwrap_err();
+            assert!(err.contains("capability") || err.contains("Capability"), "{err}");
+        }
+        vm.ensure_interpreter_environment();
+        assert!(!vm.interpreter_env_pending);
+        assert_eq!(Arc::strong_count(&payload), owners + 1);
     }
 
     #[test]
