@@ -1,0 +1,32 @@
+[
+  {
+    "id": 17404799717,
+    "name": "vm-code-lifetime-macos-15-intel",
+    "digest": "sha256:a9b4547b8d7156672f5853875c7f6aa47cfdb47b4a99d75cc6f22d2829e804b4",
+    "revision": "274dfea631937a316de27a9f10a7959b78a70c39"
+  },
+  {
+    "id": 17402667530,
+    "name": "vm-code-lifetime-windows-latest",
+    "digest": "sha256:6dc7d2e3d23d82daa8ab92bb4858062046c13bb980389eab15f11d89582d832a",
+    "revision": "274dfea631937a316de27a9f10a7959b78a70c39"
+  },
+  {
+    "id": 17402502694,
+    "name": "vm-code-lifetime-ubuntu-24.04-arm",
+    "digest": "sha256:dff8e73c1106314379ba11e43e2f8b5cef270cd35d714f5d1cdbbe13703f3781",
+    "revision": "274dfea631937a316de27a9f10a7959b78a70c39"
+  },
+  {
+    "id": 17402445855,
+    "name": "vm-code-lifetime-ubuntu-22.04",
+    "digest": "sha256:5b6fbffd3d1735e23f877d05c2ec59f1a74c24094a4b07d9deccb11c1dc044e0",
+    "revision": "274dfea631937a316de27a9f10a7959b78a70c39"
+  },
+  {
+    "id": 17402023928,
+    "name": "vm-code-lifetime-macos-15",
+    "digest": "sha256:3c0140107d87d1e91c074038e5ed33323aaf0b964e6b5e77c8492f7dff1359cd",
+    "revision": "274dfea631937a316de27a9f10a7959b78a70c39"
+  }
+]

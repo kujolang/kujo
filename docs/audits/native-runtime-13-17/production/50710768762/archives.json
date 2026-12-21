@@ -1,0 +1,62 @@
+[
+  {
+    "digest": "sha256:d13a2ce38b6dabc57b2f4f02b9f8a07db8e897e935cb500cf2ff5e9955ea9b60",
+    "id": 17402738567,
+    "name": "qualification-macos-15",
+    "revision": "274dfea631937a316de27a9f10a7959b78a70c39"
+  },
+  {
+    "digest": "sha256:9e15a9ff81f55acb7a3c852ee84d22d7b180b20f0c9c2aa578414ea7527001b8",
+    "id": 17403850631,
+    "name": "qualification-macos-15-intel",
+    "revision": "274dfea631937a316de27a9f10a7959b78a70c39"
+  },
+  {
+    "digest": "sha256:05f09fb3f14ab3f4734c973ea91f87cde56de4968d51dc918c6b9fdaef39eb97",
+    "id": 17402058343,
+    "name": "qualification-ubuntu-24.04-arm",
+    "revision": "274dfea631937a316de27a9f10a7959b78a70c39"
+  },
+  {
+    "digest": "sha256:c0685f3b3618a081a06a25ec29d817d5ba028095e50a77ec9a0a2d5d7f6c8b77",
+    "id": 17402573865,
+    "name": "qualification-ubuntu-latest",
+    "revision": "274dfea631937a316de27a9f10a7959b78a70c39"
+  },
+  {
+    "digest": "sha256:91f3f813c27bd0b0f213685b7ac9d72453dc28c79487556b16c6c7eb5c7f0742",
+    "id": 17403550499,
+    "name": "qualification-windows-latest",
+    "revision": "274dfea631937a316de27a9f10a7959b78a70c39"
+  },
+  {
+    "digest": "sha256:5787a5f984199a4ee5ab8f26a9dfba37157fb7ce21da7f7907706635d2526ceb",
+    "id": 17405111333,
+    "name": "stability-macos-15",
+    "revision": "274dfea631937a316de27a9f10a7959b78a70c39"
+  },
+  {
+    "digest": "sha256:0b760c2185cd5834e2b1f48faee5bd0ec616c35033cbfdca813f0b1f17942392",
+    "id": 17404219174,
+    "name": "stability-macos-15-intel",
+    "revision": "274dfea631937a316de27a9f10a7959b78a70c39"
+  },
+  {
+    "digest": "sha256:85a2fc74bb0da0b41b9214e491928986422eff17de24e94697084380b9da3e8a",
+    "id": 17403042521,
+    "name": "stability-ubuntu-24.04-arm",
+    "revision": "274dfea631937a316de27a9f10a7959b78a70c39"
+  },
+  {
+    "digest": "sha256:765dbafa160e30a2308862f92ab36b2be7c24e80c3876d7e23c3c17a1f640abe",
+    "id": 17404575117,
+    "name": "stability-ubuntu-latest",
+    "revision": "274dfea631937a316de27a9f10a7959b78a70c39"
+  },
+  {
+    "digest": "sha256:c0340b8a1ecf74ecd96f64f08c4cfd79ff4f4f96b1e6c34860e5801d3a8c7674",
+    "id": 17404491112,
+    "name": "stability-windows-latest",
+    "revision": "274dfea631937a316de27a9f10a7959b78a70c39"
+  }
+]
