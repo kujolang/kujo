@@ -1,0 +1,71 @@
+{
+  "schema_version": 1,
+  "commit": "68aaf65befccf48c3b89243c413ac02528c39509",
+  "control_commit": "53abd0252c8c9142c103e2a115583c8be288ff03",
+  "track": "fixed",
+  "warm": 1000,
+  "count": 250000,
+  "samples": 5,
+  "host": "Intel i7-9750H macOS x86-64",
+  "cpu_affinity": null,
+  "rattle": null,
+  "round12": {
+    "samples_ns": [
+      11880625218,
+      11317592007,
+      11545412184,
+      13495357337,
+      13832323762
+    ],
+    "median_ns": 11880625218,
+    "minimum_ns": 11317592007,
+    "maximum_ns": 13832323762,
+    "mad_ns": 563033211,
+    "ns_per_solve": 47522.500872,
+    "solves_per_second": 21042.66361514645,
+    "correct": true,
+    "binary_sha256": "fc64f3f565a6905dc4db9c403e0730f9a2e65b044293893d7c5267cf5309311e"
+  },
+  "merge": {
+    "samples_ns": [
+      10204204421,
+      10681589614,
+      11845233952,
+      11017158922,
+      11062289880
+    ],
+    "median_ns": 11017158922,
+    "minimum_ns": 10204204421,
+    "maximum_ns": 11845233952,
+    "mad_ns": 335569308,
+    "ns_per_solve": 44068.635688,
+    "solves_per_second": 22691.87562510138,
+    "correct": true,
+    "binary_sha256": "d30efe404a105978b764daf78908c02db1445582b92b8a65b806d8cec00c5678"
+  },
+  "rust": {
+    "samples_ns": [
+      471344305,
+      475972860,
+      464421412,
+      494390520,
+      458325526
+    ],
+    "median_ns": 471344305,
+    "minimum_ns": 458325526,
+    "maximum_ns": 494390520,
+    "mad_ns": 6922893,
+    "ns_per_solve": 1885.37722,
+    "solves_per_second": 530397.8373091832,
+    "correct": true,
+    "binary_sha256": "a90c300c9a45f9667eb0fd6530aba444e3ed0a6354b54cf7ff6cdb890edb2dc5"
+  },
+  "paired": [
+    1.164287261195,
+    1.0595419236259005,
+    0.9746884047022661,
+    1.2249398808300136,
+    1.2504032991404488
+  ],
+  "median_speedup": 1.164287261195
+}

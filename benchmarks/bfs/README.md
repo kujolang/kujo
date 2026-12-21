@@ -1,5 +1,7 @@
 # BFS runtime lab
 
+See the [integrated VM measurements and next campaign](NEXT.md).
+
 Run from the repository root with Python 3.10+, Pillow, FFmpeg, ffprobe,
 Rust and an installed Arial, Inter or DejaVu Sans font. Python drives
 cross-language verification, process measurements and video generation.
