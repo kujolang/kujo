@@ -1,0 +1,56 @@
+[
+  {
+    "digest": "sha256:6688096d452a32687eb5484221ac926c5990911ae89218614b91e1f55934d54e",
+    "id": 17467660598,
+    "name": "qualification-macos-15",
+    "revision": "96e5afd9f81b15fdc8e60f35195d4ece9a2b93de"
+  },
+  {
+    "digest": "sha256:bfe329d49a726137d80b8f64ba03da05cd87baf8a4d8f8ab4949381ef241f040",
+    "id": 17470624554,
+    "name": "qualification-macos-15-intel",
+    "revision": "96e5afd9f81b15fdc8e60f35195d4ece9a2b93de"
+  },
+  {
+    "digest": "sha256:ffdae686a022db28dd11e3fe65896a70d78e1ebf4c85eb7742893806ad2111f3",
+    "id": 17468815514,
+    "name": "qualification-ubuntu-24.04-arm",
+    "revision": "96e5afd9f81b15fdc8e60f35195d4ece9a2b93de"
+  },
+  {
+    "digest": "sha256:a51d1fa7ed54bd8b414345c245cfbe427ec30e0f7e1a2942c5ded9285a403a0a",
+    "id": 17469516108,
+    "name": "qualification-ubuntu-latest",
+    "revision": "96e5afd9f81b15fdc8e60f35195d4ece9a2b93de"
+  },
+  {
+    "digest": "sha256:00795e70f8cc5179eb352bf98e2155438bb0560480be02a1ff6c6646bca6ba28",
+    "id": 17467438838,
+    "name": "qualification-windows-latest",
+    "revision": "96e5afd9f81b15fdc8e60f35195d4ece9a2b93de"
+  },
+  {
+    "digest": "sha256:080404a2504728b9cbfb4ce94a3baf4e8e5bc7b21e8c986a5e58b2f7b632459c",
+    "id": 17469717848,
+    "name": "stability-macos-15",
+    "revision": "96e5afd9f81b15fdc8e60f35195d4ece9a2b93de"
+  },
+  {
+    "digest": "sha256:f178dd8612c28d3e1d7a08c4e4a9ba25275f9024360bb2a0189c88ebc92a0fb5",
+    "id": 17471120910,
+    "name": "stability-ubuntu-24.04-arm",
+    "revision": "96e5afd9f81b15fdc8e60f35195d4ece9a2b93de"
+  },
+  {
+    "digest": "sha256:6e9a59856d7707710e92a5c5ac988101405449086fa207c43b8e9962de00bd12",
+    "id": 17472685107,
+    "name": "stability-ubuntu-latest",
+    "revision": "96e5afd9f81b15fdc8e60f35195d4ece9a2b93de"
+  },
+  {
+    "digest": "sha256:856258de2bf7afece04d8efdf742e6eb4a9f3add6f84778ee2b36dab1a71df1b",
+    "id": 17472175277,
+    "name": "stability-windows-latest",
+    "revision": "96e5afd9f81b15fdc8e60f35195d4ece9a2b93de"
+  }
+]
