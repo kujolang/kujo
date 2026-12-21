@@ -71,10 +71,14 @@ for k in [2,5] {
     }
     memory=memory && row.memory_pass
     warm=warm && len(row.regressions)==0
+    mut recovery_misses := []
     for key in ["tree","dynamic","compact","wide","sparse"] {
         let check := row.recovery[key]
         if (key=="tree" && host=="windows-x86_64") || (key=="dynamic" && host=="macos-x86_64") || (host=="linux-x86_64" && contains(["compact","wide","sparse"],key)) {
-            if !check.warm.within_limits { warm=false }
+            if !check.warm.within_limits {
+                warm=false
+                recovery_misses=push(recovery_misses,key)
+            }
             if check.first.lower>1.03 { cold_loss=true }
             cold=push(cold,[key,check.first.ratio,check.first.lower])
         }
@@ -84,7 +88,9 @@ for k in [2,5] {
     latency=push(latency,row.compile)
     misses=push(misses,[row.primary_passes,row.application_passes,row.generated.stats.ratio,row.memory_pass])
     if row.iterations>0 { growth=push(growth,[row.iterations,row.stability.growth_bytes,row.stability.bytes_per_minute]) }
-    code=push(code,row.regressions)
+    if extended {
+        code=push(code,{"primary":row.regressions,"recovery":recovery_misses})
+    } else { code=push(code,row.regressions) }
     builds=push(builds,row.lifecycle.instrumented_compile_ns)
 }
 mut startup_status := decide(start)
@@ -114,7 +120,7 @@ issue(33,sustained,"Two 30-minute mixed soaks within growth limits",growth,"Revi
 issue(34,decide(entries),"Independent reconstructed coverage including generated return",ids,"Verify native call timing and entry evidence")
 issue(37,decide(len(ids)==2),"Two reconstructed host archives",ids,"Reconstruct both campaigns")
 if extended {
-    issue(38,"PASS","Both offline native and npm distributions match trial bytes, execute generated code and roll back. Release signing separate",packages,"Review distribution probes")
+    issue(38,decide(len(diagnostics)==2 && len(packages)==2),"Both offline native and npm distributions match trial bytes, execute generated code and roll back. Release signing separate",packages,"Review distribution probes")
 } else {
 issue(38,"PARTIAL","Full distribution and rollback qualification",packages,"Unsigned archives do not verify every distribution path")
 }
