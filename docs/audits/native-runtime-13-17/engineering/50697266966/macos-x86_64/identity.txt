@@ -1,0 +1,18 @@
+458a6134babab21b6f9e1c32379a130390fbe28b
+rustc 1.96.0 (ac68faa20 2026-05-25)
+binary: rustc
+commit-hash: ac68faa20c58cbccd01ee7208bf3b6e93a7d7f96
+commit-date: 2026-05-25
+host: x86_64-apple-darwin
+release: 1.96.0
+LLVM version: 22.1.2
+c0f185487b157d7b6588b63b2f14513dd6e72d524855c1d3e6d7518ee174b317  target/plain
+c6e99fa41878f2d433d1c27b48b9dbeed3394d21d5a07185fb9f2060408c3b3c  target/optimized
+2166c26b2b2fe44a0e78b8565960fd13ccdc04bfe71be29435c2911aeec3e2a4  Cargo.lock
+795188e1d537173678bc0c98f562635dbe72d2f9e69d88bad01d3373920fd225  benchmarks/cross-language/native-runtime/phase12/training.kujo
+bb243b7bfc8deaf123737fad76cae3857b686d88955d5d31d0b8f9b23e4e68c8  benchmarks/cross-language/native-runtime/phase14/training.kujo
+14b8ff073843b2c19cb3f3e6757c26529f4d6cc766eef763fdbadbe36cd5cf40  benchmarks/cross-language/native-runtime/qualification/weighted.kujo
+7890a1312084977d54d892de843ae41610bde9b566522af94e6c3761e0a791d3  benchmarks/cross-language/native-runtime/qualification/generated.kujo
+ 42371100 target/plain
+ 38446476 target/optimized
+ 80817576 total
