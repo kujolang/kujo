@@ -129,6 +129,16 @@ mod network_disabled {
         is_network_native(name).then(|| Value::Error(ERROR.to_string()))
     }
 
+    #[test]
+    fn non_prefixed_http_helpers_report_the_missing_feature() {
+        for name in
+            ["parallel_http", "jwt_verify", "oauth2_auth_url", "set_header", "json_response"]
+        {
+            assert!(is_network_native(name));
+        }
+        assert!(!is_network_native("json_stringify"));
+    }
+
     fn is_network_native(name: &str) -> bool {
         name.starts_with("http_")
             || name.starts_with("ai_")
@@ -138,7 +148,18 @@ mod network_disabled {
             || name.starts_with("udp_")
             || matches!(
                 name,
-                "url_parse"
+                "parallel_http"
+                    | "jwt_encode"
+                    | "jwt_decode"
+                    | "jwt_verify"
+                    | "oauth2_auth_url"
+                    | "oauth2_get_token"
+                    | "json_response"
+                    | "html_response"
+                    | "redirect_response"
+                    | "set_header"
+                    | "set_headers"
+                    | "url_parse"
                     | "url_join"
                     | "html_events"
                     | "xml_projection"
