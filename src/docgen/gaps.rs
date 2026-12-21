@@ -891,6 +891,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "runtime-network")]
     fn repeated_external_host_checks_reuse_single_http_client() {
         let _guard = lock_test_mutex(&LINK_VALIDATION_COUNTER_TEST_MUTEX);
         reset_link_validation_test_counters();

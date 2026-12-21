@@ -374,6 +374,7 @@ mod tests {
         LOCK.get_or_init(|| Mutex::new(()))
     }
 
+    #[cfg(feature = "runtime-network")]
     fn available_tcp_port() -> Option<i64> {
         match std::net::TcpListener::bind("127.0.0.1:0") {
             Ok(listener) => Some(
@@ -385,6 +386,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "runtime-network")]
     fn available_udp_port() -> Option<i64> {
         match std::net::UdpSocket::bind("127.0.0.1:0") {
             Ok(socket) => Some(
@@ -939,6 +941,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "runtime-network")]
     fn test_release_hardening_async_http_argument_contracts() {
         let mut interpreter = Interpreter::new();
 
@@ -4266,6 +4269,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "runtime-network")]
     fn test_release_hardening_http_module_dispatch_argument_contracts() {
         let mut interpreter = Interpreter::new();
 
@@ -4547,6 +4551,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "runtime-network")]
     fn test_release_hardening_http_advanced_api_behavior_contracts() {
         let mut interpreter = Interpreter::new();
 
@@ -5671,6 +5676,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "runtime-network")]
     fn test_release_hardening_network_module_dispatch_argument_contracts() {
         let mut interpreter = Interpreter::new();
 
@@ -5748,6 +5754,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "runtime-network")]
     fn test_release_hardening_network_module_strict_arity_contracts() {
         let mut interpreter = Interpreter::new();
 
@@ -5879,6 +5886,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "runtime-network")]
     fn test_release_hardening_network_module_size_limit_contracts() {
         let max_body_bytes = crate::network_policy::MAX_NETWORK_BODY_BYTES as i64;
 
@@ -5969,6 +5977,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "runtime-network")]
     fn test_release_hardening_network_module_round_trip_behaviors() {
         let Some(tcp_port) = available_tcp_port() else {
             eprintln!("Skipping network round-trip test: sandbox denied TCP bind permissions");
@@ -6161,6 +6170,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "runtime-network")]
     fn test_tcp_send_file_range_streams_exact_bytes() {
         use std::io::Read;
 

@@ -12249,6 +12249,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "runtime-network")]
     fn test_vm_http_server_route_method_returns_updated_server() {
         let code = r#"
             server := http_server(4123)
@@ -12272,6 +12273,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "runtime-network")]
     fn test_vm_http_handler_wrapper_executes_lambda_response_correctly() {
         let code = r#"
             func with_cors(response) {
