@@ -230,6 +230,11 @@ path = "examples/jit_microbenchmark.rs"
 name = "jit_simple_test"
 path = "examples/jit_simple_test.rs"
 
+[[example]]
+name = "phase18-retention"
+path = "benchmarks/cross-language/native-runtime/phase18/retention.rs"
+required-features = ["runtime-jit"]
+
 [[bench]]
 name = "v1_perf_benchmarks"
 harness = false

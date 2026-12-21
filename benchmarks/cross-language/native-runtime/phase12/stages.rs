@@ -64,6 +64,20 @@ fn run(bin: &str, snapshot: bool) -> String {
 }
 fn main() {
     let bin = std::env::args().nth(1).unwrap();
+    if let Some(other) = std::env::args().nth(2) {
+        // Pair fresh processes, reversing order after every round. All
+        // diagnostic phases are validated by run before writing any receipt.
+        let mut pairs = Vec::new();
+        for i in 0..100 {
+            let mut row = [String::new(), String::new()];
+            for slot in [i % 2, 1 - i % 2] {
+                row[slot] = run([&bin, &other][slot], false);
+            }
+            pairs.push(format!("[{},{},{}]", i % 2, row[0], row[1]));
+        }
+        println!("[{}]", pairs.join(","));
+        return;
+    }
     let samples = (0..12).map(|_| run(&bin, false)).collect::<Vec<_>>();
     let snapshot = run(&bin, true);
     println!(

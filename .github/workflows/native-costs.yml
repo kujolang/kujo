@@ -53,7 +53,7 @@ jobs:
           Copy-Item target/release/kujo.exe target/control.exe
           cargo clean --release -p kujolang
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo build --locked --release --features native-default --bin kujo
+          cargo build --locked --release --features native-default --bin kujo --example phase18-retention
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item target/release/kujo.exe target/candidate.exe
           git diff --exit-code
@@ -65,7 +65,7 @@ jobs:
           cargo build --locked --release --features native-default --bin kujo --manifest-path target/control-src/Cargo.toml --target-dir target
           cp target/release/kujo target/control
           cargo clean --release -p kujolang
-          cargo build --locked --release --features native-default --bin kujo
+          cargo build --locked --release --features native-default --bin kujo --example phase18-retention
           cp target/release/kujo target/candidate
           git diff --exit-code
       - name: Verify checksums, measure matched binaries and check memory growth
@@ -143,6 +143,8 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then ext=".exe"; fi
           bash benchmarks/cross-language/native-runtime/qualification/package.sh "target/candidate$ext" target/packages
           cp target/packages/package.json target/results/package.json
+          bash benchmarks/cross-language/native-runtime/phase18/distribution.sh "target/candidate$ext" target/dist-check
+          "target/release/examples/phase18-retention$ext" >target/results/retention.json
           target/control run --vm --scheduler-no-timeout benchmarks/cross-language/native-runtime/qualification/check.kujo target/results "$GITHUB_SHA" >target/results/summary.json
           node benchmarks/cross-language/native-runtime/qualification/annotate.js target/results/summary.json >>"$GITHUB_STEP_SUMMARY"
       - name: Recheck invoices and offline applications on Linux
@@ -190,6 +192,7 @@ jobs:
           candidate=target/candidate$ext
           previous=target/previous$ext
           mkdir -p target/recovery
+          target/stages.exe "$previous" "$candidate" >target/results/compile-pairs.json
           cp target/results/{results,dynamic}.json target/recovery/
           "$control" run --vm --scheduler-no-timeout "$p/held-out/frozen.kujo" target/recovery
           for shape in tree dynamic fixed8 compact wide sparse; do
@@ -214,6 +217,9 @@ jobs:
             target/results/peaks.json
             target/results/summary.json
             target/results/package.json
+            target/results/distribution.json
+            target/results/retention.json
+            target/results/compile-pairs.json
             target/results/frontend.json
             target/results/coverage.json
             target/results/residency.json
