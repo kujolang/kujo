@@ -1,0 +1,62 @@
+[
+  {
+    "name": "stability-macos-15-intel",
+    "digest": "sha256:47be4c5937b3529ca55c76d61d74e3710672fd3d7345400aadd95d2188819b9c",
+    "id": 17401744059,
+    "revision": "554f25fce6eeda50b2b9d22c81e4395071983d3a"
+  },
+  {
+    "name": "stability-macos-15",
+    "digest": "sha256:ea555685b83a89a43b7590872ab99cc5487df2ed742c03fcb40fe447d4615d47",
+    "id": 17400349709,
+    "revision": "554f25fce6eeda50b2b9d22c81e4395071983d3a"
+  },
+  {
+    "name": "qualification-macos-15",
+    "digest": "sha256:79b8bb3024b6ab4260f07323f647f411cce9437be207a7fc71843685837fde48",
+    "id": 17399881587,
+    "revision": "554f25fce6eeda50b2b9d22c81e4395071983d3a"
+  },
+  {
+    "name": "qualification-macos-15-intel",
+    "digest": "sha256:68a5a41dbb1ec73c31a09c47614c372558f0bcec814fa79857b5615f44320dbe",
+    "id": 17399844776,
+    "revision": "554f25fce6eeda50b2b9d22c81e4395071983d3a"
+  },
+  {
+    "name": "stability-ubuntu-24.04-arm",
+    "digest": "sha256:bd9b731a77160351a4b5d21842ad319e631dd6aeceda97db4bf048535fc15dee",
+    "id": 17399532129,
+    "revision": "554f25fce6eeda50b2b9d22c81e4395071983d3a"
+  },
+  {
+    "name": "stability-windows-latest",
+    "digest": "sha256:9279d2e98ca1b51e7068806c7f1a2b9c4d4a8a8c7bfb7b012f218828d18bfb09",
+    "id": 17399212842,
+    "revision": "554f25fce6eeda50b2b9d22c81e4395071983d3a"
+  },
+  {
+    "name": "stability-ubuntu-latest",
+    "digest": "sha256:d45a2ff067ab63e1661324c0fb59b0477951576b4abbd61fb27db0b18abc4d1e",
+    "id": 17398723291,
+    "revision": "554f25fce6eeda50b2b9d22c81e4395071983d3a"
+  },
+  {
+    "name": "qualification-ubuntu-24.04-arm",
+    "digest": "sha256:69fa96c87bf7f7bbc10f5c85cf8a09409e63b2f1a9174715ed6dc1554014e92f",
+    "id": 17398411973,
+    "revision": "554f25fce6eeda50b2b9d22c81e4395071983d3a"
+  },
+  {
+    "name": "qualification-windows-latest",
+    "digest": "sha256:963cfa6b231b3f81258e969b0237a35c17a5cf954082fa9582de4a970c559abd",
+    "id": 17398047172,
+    "revision": "554f25fce6eeda50b2b9d22c81e4395071983d3a"
+  },
+  {
+    "name": "qualification-ubuntu-latest",
+    "digest": "sha256:b7dbca27a30447cac296e39fe5199b0a55eb5eb833315570894ebcf3091460a9",
+    "id": 17397552969,
+    "revision": "554f25fce6eeda50b2b9d22c81e4395071983d3a"
+  }
+]

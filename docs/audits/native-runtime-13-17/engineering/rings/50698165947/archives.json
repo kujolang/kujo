@@ -1,0 +1,62 @@
+[
+  {
+    "name": "stability-macos-15",
+    "digest": "sha256:b27e096b5529f90f7c6c056299d154190c8528b311fcc205da9779684d6fbf99",
+    "id": 17400352895,
+    "revision": "554f25fce6eeda50b2b9d22c81e4395071983d3a"
+  },
+  {
+    "name": "stability-macos-15-intel",
+    "digest": "sha256:f720fa44489261d4f33bceb6ab8faf2293454d5600757c59eec5061f53684bf4",
+    "id": 17400207084,
+    "revision": "554f25fce6eeda50b2b9d22c81e4395071983d3a"
+  },
+  {
+    "name": "stability-windows-latest",
+    "digest": "sha256:186f8f00b7460aea8d01595853de8d0b892203b818a44b9ab4725632601c1607",
+    "id": 17399795050,
+    "revision": "554f25fce6eeda50b2b9d22c81e4395071983d3a"
+  },
+  {
+    "name": "stability-ubuntu-latest",
+    "digest": "sha256:8b0f827bacce11725bd046c9c587b25f8fa6f3d5731419818bde8fbb68a109f2",
+    "id": 17399686415,
+    "revision": "554f25fce6eeda50b2b9d22c81e4395071983d3a"
+  },
+  {
+    "name": "qualification-macos-15",
+    "digest": "sha256:14f7b4c0c774954f7fc542185b4e28418bb15ad32cf9886b905ed406b6d7d09c",
+    "id": 17399425690,
+    "revision": "554f25fce6eeda50b2b9d22c81e4395071983d3a"
+  },
+  {
+    "name": "qualification-macos-15-intel",
+    "digest": "sha256:7545a967a6bdf38d0d5269ce9e3eabb81d88c5f285eddf6a0cad41b14d6d17a7",
+    "id": 17399285190,
+    "revision": "554f25fce6eeda50b2b9d22c81e4395071983d3a"
+  },
+  {
+    "name": "stability-ubuntu-24.04-arm",
+    "digest": "sha256:d599c762f988b4d6630a406eacb6406d66605dcacba3355ea16297c4340a5076",
+    "id": 17399051455,
+    "revision": "554f25fce6eeda50b2b9d22c81e4395071983d3a"
+  },
+  {
+    "name": "qualification-windows-latest",
+    "digest": "sha256:0fd6b1631433243e4b32ee4c5a5a48fd5777ee72c732e01ca3c535a322dbdd21",
+    "id": 17398101852,
+    "revision": "554f25fce6eeda50b2b9d22c81e4395071983d3a"
+  },
+  {
+    "name": "qualification-ubuntu-latest",
+    "digest": "sha256:706041461d7506f08cf9d398f8428b9acca1800a54c3e3a2ccfdf72965a36d5a",
+    "id": 17397624571,
+    "revision": "554f25fce6eeda50b2b9d22c81e4395071983d3a"
+  },
+  {
+    "name": "qualification-ubuntu-24.04-arm",
+    "digest": "sha256:33df0abd1df20b9776e3cb83e03d6ed28c7a491722676191e2a38d3021286b92",
+    "id": 17397587125,
+    "revision": "554f25fce6eeda50b2b9d22c81e4395071983d3a"
+  }
+]
