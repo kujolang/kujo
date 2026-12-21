@@ -115,6 +115,7 @@ static void brush(void *p,int n,void **v) {
 static void *thread_paint(void *key) { assert(paint(key)==31); return NULL; }
 extern void *set_printer(void*,void(*)(void*,const char*),void*);
 extern int print_color(void*);
+extern int set_palette16(void*,void*,void(*)(void*,void*,int,const void*));
 extern int set_palette(void*,void*,void(*)(void*,void*,int,const char*));
 extern int set_readings(void*,void*,void(*)(void*,const char*,uint64_t),
     void(*)(void*,int,const char*,const char*,int64_t),int(*)(void*,void*,const char*,int));
@@ -158,6 +159,12 @@ static int meter_event(unsigned tag,void *user,void *object,void *payload) {
 }
 extern int request_swatch(void*,long long,const char*);
 static int requests;
+static void on_palette16(void *user,void *object,int tag,const void *name) {
+    const uint16_t expected[]={0x3c0,0xd83d,0xde80,0};
+    assert(user==&requests && object==(void*)42 && tag==-9);
+    assert(scale(2.0)==4.0 && !memcmp(name,expected,sizeof(expected)));
+    requests++;
+}
 static void on_palette(void *user,void *object,int tag,const char *name) {
     assert(user==&requests && object==(void*)42 && tag==-9);
     assert(scale(2.0)==4.0 && !strcmp(name,"jade π"));
@@ -753,6 +760,11 @@ int main(void) {
     assert(!set_meter(&meter,meter_event,&meter));
     for(int tag=12;tag<=14;tag++) assert(!meter_read(&meter,tag));
     assert(meter==3);
+    assert(!set_palette16(owner,&requests,on_palette16));
+    assert(request_swatch(owner,2147483648LL,"outside")==-1 && requests==0);
+    assert(request_swatch(owner,-9,"π🚀")==1 && requests==1);
+    assert(!set_palette16(owner,NULL,NULL) && !request_swatch(owner,-9,"ignored"));
+    requests=0;
     assert(!set_palette(owner,&requests,on_palette));
     assert(request_swatch(owner,2147483648LL,"outside")==-1 && requests==0);
     assert(request_swatch(owner,-9,"jade π")==1 && requests==1);

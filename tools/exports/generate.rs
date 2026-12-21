@@ -389,7 +389,7 @@ macro_rules! export_state {
                     extra = format!("{arg},ctx{i}");
                     "Option<PairCallback>"
                 }
-                "visitor" | "notice" | "tagged_event" | "tagged_notice" | "filter4" | "progress" | "pair_bytes"
+                "visitor" | "notice" | "tagged_event" | "tagged_notice" | "tagged_notice16" | "filter4" | "progress" | "pair_bytes"
                 | "measured_notice" | "paired_notice" | "range_notice" | "named_status"
                 | "finalizer" | "destructor" | "eager_destructor" | "poll" => {
                     assert!(i > 0);
@@ -398,6 +398,7 @@ macro_rules! export_state {
                         "finalizer" => ("Finalizer", "Option<Finalizer>"),
                         "tagged_event" => ("TaggedEvent", "Option<TaggedEvent>"),
                         "tagged_notice" => ("TaggedNotice", "Option<TaggedNotice>"),
+                        "tagged_notice16" => ("TaggedNotice16", "Option<TaggedNotice16>"),
                         "measured_notice" => ("MeasuredNotice", "Option<MeasuredNotice>"),
                         "paired_notice" => ("PairedNotice", "Option<PairedNotice>"),
                         "range_notice" => ("RangeNotice", "Option<RangeNotice>"),

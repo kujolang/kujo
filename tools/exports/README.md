@@ -159,6 +159,12 @@ tags outside signed 32-bit range fail before calling native code.
 Like other void callbacks this resumes with the continuation alone, or
 with a trailing zero status under `dispatch_status`. See `request_swatch`.
 
+The same event shape with `tagged_notice16` calls
+`void(void*, void*, int, const void*)` with a native-endian UTF-16
+string. The pointer is aligned for 16-bit units and includes a zero
+terminator. It remains valid until the callback returns. Interior NUL
+characters are rejected before dispatch. See set_palette16.
+
 The meter and interval examples in `counter.kujo` register nullable callbacks.
 Use the following payloads in the argument array of a visitor event.
 

@@ -740,6 +740,8 @@ type TaggedEvent =
     unsafe extern "C" fn(u32, *mut std::ffi::c_void, *mut std::ffi::c_void, *mut std::ffi::c_void) -> i32;
 type TaggedNotice =
     unsafe extern "C" fn(*mut std::ffi::c_void, *mut std::ffi::c_void, i32, *const i8);
+type TaggedNotice16 =
+    unsafe extern "C" fn(NativeObject, NativeObject, i32, *const std::ffi::c_void);
 type MeasuredNotice = unsafe extern "C" fn(NativeObject, *const i8, u64);
 type RangeNotice = unsafe extern "C" fn(
     NativeObject, NativeObject, i32, *const i8, *const i8, i64, i64,
@@ -766,6 +768,7 @@ enum Registered {
     Initializer(Initializer, usize),
     TaggedEvent(TaggedEvent),
     TaggedNotice(TaggedNotice),
+    TaggedNotice16(TaggedNotice16),
     PairBytes(PairBytes),
     Child(Child),
     Number(Number),
@@ -791,6 +794,7 @@ impl Registered {
             (Self::Visitor(a), Self::Visitor(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Initializer(a, x), Self::Initializer(b, y)) => x == y && std::ptr::fn_addr_eq(a, b),
             (Self::TaggedEvent(a), Self::TaggedEvent(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::TaggedNotice16(a), Self::TaggedNotice16(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::TaggedNotice(a), Self::TaggedNotice(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::MeasuredNotice(a), Self::MeasuredNotice(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::RangeNotice(a), Self::RangeNotice(b)) => std::ptr::fn_addr_eq(a, b),
@@ -1274,6 +1278,22 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
             let tag = i32::try_from(*tag).ok()?;
             unsafe {
                 send(*user as usize as *mut _, *object as usize as *mut _, tag, message.as_ptr())
+            };
+            return Some(None);
+        }
+        Registered::TaggedNotice16(send) => {
+            let [Value::Int(user), Value::Int(object), Value::Int(tag), Value::Str(text)] = items
+            else {
+                return None;
+            };
+            let tag = i32::try_from(*tag).ok()?;
+            if text.as_bytes().contains(&0) { return None; }
+            let mut units = Vec::new();
+            units.try_reserve_exact(text.len().checked_add(1)?).ok()?;
+            units.extend(text.encode_utf16());
+            units.push(0);
+            unsafe {
+                send(*user as usize as *mut _, *object as usize as *mut _, tag, units.as_ptr().cast())
             };
             return Some(None);
         }

@@ -123,6 +123,9 @@ export func print_color_resume(previous,key) { return [previous,1] }
 // @abi set_palette -1 handle handle tagged_notice
 export func set_palette(previous,key,user,cb) { return [[cb,user],0] }
 
+// @abi set_palette16 -1 handle handle tagged_notice16
+export func set_palette16(previous,key,user,cb) { return [[cb,user],0] }
+
 // @abi request_swatch -1 dispatch_status handle i64 utf8
 export func request_swatch(previous,key,tag,name) {
     if previous[0] == 0 { return [previous,0] }
