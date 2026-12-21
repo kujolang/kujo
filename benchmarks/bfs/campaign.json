@@ -969,6 +969,96 @@
           0.882495538966181
         ]
       }
+    },
+    {
+      "round": 10,
+      "name": "narrow-dispatch",
+      "timestamp": "2026-12-21T01:10:06.781682+00:00",
+      "status": "rejected",
+      "commit": "de5c943bd9aa21817d547727488feb09dc243023",
+      "count": 250000,
+      "warm": 1000,
+      "samples": 5,
+      "binaries": {
+        "control": "d717a67a9f1aad45c9306184d1b0b9fdaa2330b3c1facc94f7d679ae9a85588c",
+        "vm": "32228e4b0debdf81e0bfe86da17f7a2fc29bcbaf5d676c2ef8e01f333cdcc890",
+        "rust": "a90c300c9a45f9667eb0fd6530aba444e3ed0a6354b54cf7ff6cdb890edb2dc5"
+      },
+      "comparison": {
+        "baseline_speedup": 7.448305560735786,
+        "previous_round_speedup": 1.2186510969793292,
+        "rust_time_ratio": 21.55028566570944,
+        "rattle_time_ratio": null
+      },
+      "verification": {
+        "trace": true,
+        "path": true,
+        "checksums": true,
+        "regression": "1,585 passed. Fixed queue regressed"
+      },
+      "dynamic_revision": 2,
+      "samples_ns": {
+        "rattle-fixed": null,
+        "rattle-dynamic": null,
+        "control-fixed": [
+          11703348495,
+          14881168479,
+          15026005277,
+          12503287481,
+          11042991930
+        ],
+        "vm-fixed": [
+          12752721800,
+          13336267978,
+          16365031995,
+          14158499414,
+          10522398584
+        ],
+        "rust-fixed": [
+          630260724,
+          559742621,
+          664598525,
+          618844139,
+          486928665
+        ],
+        "control-dynamic": [
+          15302901281,
+          17345513638,
+          15476354014,
+          12463988461,
+          11380701516
+        ],
+        "vm-dynamic": [
+          15279642781,
+          15876835763,
+          16010361636,
+          12848374308,
+          11530942133
+        ],
+        "rust-dynamic": [
+          1143498511,
+          1037296731,
+          1058974612,
+          908397377,
+          798071279
+        ]
+      },
+      "control_over_vm": {
+        "fixed": [
+          0.9177137773835857,
+          1.11584204093293,
+          0.9181775679748678,
+          0.883094112970523,
+          1.0494747791431887
+        ],
+        "dynamic": [
+          1.0015221887274042,
+          1.0925044446464998,
+          0.9666461236703573,
+          0.9700829196141443,
+          0.9869706555399292
+        ]
+      }
     }
   ],
   "experimental_jit": {
