@@ -3,7 +3,9 @@
 let opts := args()
 let root := opts[0]
 let revision := opts[1]
-let prior := parse_json(read_file("docs/audits/native-runtime-phase-8-11/rollout.json"))
+mut history := "docs/audits/native-runtime-phase-8-11/rollout.json"
+if revision=="92be73aa07392eeb0e75a309d3d855e54794c9ed" { history="docs/audits/native-runtime-phase-12/readiness.json" }
+let prior := parse_json(read_file(history))
 let hosts := ["linux-x86_64","linux-aarch64","macos-x86_64","macos-aarch64","windows-x86_64"]
 let receipts := parse_json(read_file(root+"/receipts.json"))
 assert_equal(receipts.revision,revision)

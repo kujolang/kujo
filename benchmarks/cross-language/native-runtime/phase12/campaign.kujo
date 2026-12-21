@@ -41,9 +41,11 @@ for key in ["arithmetic","calls","short","fib","lucas","tree","fixed8","strided7
     if report.warm[key][0]=="regression" { regressions=push(regressions,key) }
 }
 mut recovery := {}
-for key in ["tree","dynamic","compact","wide","sparse"] {
+mut shapes := ["tree","dynamic","compact","wide","sparse"]
+if file_exists(root+"/fixed8.json") { shapes=push(shapes,"fixed8") }
+for key in shapes {
     mut name := key
-    if key!="tree" && key!="dynamic" {
+    if key!="tree" && key!="dynamic" && key!="fixed8" {
         name="dynamic_logs"
         if peaks[key]["pass"] { extended+=1 }
     }

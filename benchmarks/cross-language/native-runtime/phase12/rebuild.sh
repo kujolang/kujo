@@ -6,8 +6,19 @@ dest=${2:?fresh output directory}
 mkdir "$dest"
 p=benchmarks/cross-language/native-runtime/phase12
 root=docs/audits/native-runtime-phase-12/production
-for run in 50661646857 50663180523; do
+mode=merged
+runs=(50661646857 50663180523)
+case "${3:-phase12}" in
+  phase12) ;;
+  phase16)
+    root=docs/audits/native-runtime-13-17/production
+    mode=multilevel
+    runs=(50698165947 50698170645);;
+  *) exit 2;;
+esac
+for run in "${runs[@]}"; do
   case "$run" in
+    50698165947|50698170645) rev=554f25fce6eeda50b2b9d22c81e4395071983d3a;;
     50661646857) rev=7ac03ff57784d0293897469f78dcceda9fa032c4;;
     50663180523) rev=b8113eb926f54ac1aaf3d605f1a6d4f6783eaeeb;;
   esac
@@ -18,7 +29,7 @@ for run in 50661646857 50663180523; do
     dir="$root/$run/$host"
     jq -e --arg os "$runner" '[.[]|select(.name=="qualification-"+$os or .name=="stability-"+$os)]|length==2' "$root/$run/archives.json" >/dev/null
     (cd "$dir"; shasum -a 256 -c SHA256SUMS >/dev/null)
-    bash "$p/rebuild-host.sh" "$driver" "$dir" "$host" "$rev" "$dest/$run-$host"
+    bash "$p/rebuild-host.sh" "$driver" "$dir" "$host" "$rev" "$dest/$run-$host" "$mode"
     cmp "$dir/campaign.json" "$dest/$run-$host/campaign.json"
     echo "$host $run reconstructed" >&2
   done
