@@ -1,0 +1,9 @@
+#![forbid(unsafe_code)]
+#![allow(unused_parens,dead_code,unused_mut,unused_variables)]
+type R<T> = Result<T,&'static str>;
+fn arg(k:usize)->R<i64>{
+    std::env::args_os().nth(k+1).and_then(|v|v.to_str()?.trim().parse().ok()).ok_or("expected integer argument")
+}
+fn main(){
+    if let Err(message)=run(){eprintln!("{message}");std::process::exit(4)}
+}
