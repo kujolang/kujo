@@ -202,6 +202,7 @@ macro_rules! export_state {
                     assert!(shared && i == 0 && invoke == "invoke_once" && kind == "i32");
                     let (id, label) = token[5..].split_once(':').expect("node:record:label");
                     assert!(records.contains(id));
+                    let (label, members) = label.split_once(':').unwrap_or((label, ""));
                     let label = label.parse::<usize>().expect("label index");
                     let declaration = source.lines().filter_map(|s| s.strip_prefix("// @record "))
                         .find(|s| s.split_whitespace().next()==Some(id)).unwrap();
@@ -222,7 +223,29 @@ macro_rules! export_state {
                     inputs.push("Value::Int(a0 as usize as i64)".into());
                     inputs.push(format!("if a0.is_null() {{Value::Null}} else {{unsafe {{text(std::ptr::addr_of!((*a0.cast::<Record{id}>()).a{label}).read().cast(),-1)?}}}}"));
                     inputs.push(format!("Value::Int(std::ptr::addr_of!(RECORD_{id}) as usize as i64)"));
-                    extra = format!("LinkLayout{{known:&LINKS_{id},statics:&[{}],incoming:a0 as usize,offset:LINK_{id}}}",statics.join(","));
+                    prelude += "#[allow(unused_mut)] let mut methods:Vec<(i64,Registered)>=Vec::new();";
+                    for member in members.split(',').filter(|s| !s.is_empty()) {
+                        let (kind, field) = member.split_once('@').expect("kind@field");
+                        let index = field.parse::<usize>().expect("field index");
+                        let ty = declaration.split_whitespace().nth(index+1).expect("node field");
+                        let read = format!("std::ptr::addr_of!((*a0.cast::<Record{id}>()).a{index})");
+                        match kind {
+                            "scalar" if ty.starts_with("i32:") =>
+                                inputs.push(format!("Value::Int(if a0.is_null() {{0}} else {{i64::from(unsafe {{ {read}.read() }})}})")),
+                            "expand" | "scoped" if ty.starts_with("fn:") => {
+                                let variant = if kind == "expand" { "Expand" } else { "Scoped" };
+                                prelude += &format!("let method{index}=if a0.is_null() {{0}} else {{
+                                    let fun=unsafe {{ {read}.cast::<Option<{variant}>>().read() }}.map(Registered::{variant});
+                                    let token=visitor_token(a0 as usize as i64,fun)?;
+                                    if let Some(cb)=fun {{methods.push((token,cb));}}
+                                    token
+                                }};");
+                                inputs.push(format!("Value::Int(method{index})"));
+                            }
+                            _ => panic!("incompatible node field"),
+                        }
+                    }
+                    extra = format!("LinkLayout{{methods:&methods,known:&LINKS_{id},statics:&[{}],incoming:a0 as usize,offset:LINK_{id}}}",statics.join(","));
                     "*mut std::ffi::c_void"
                 }
                 token if token.starts_with("region:") => {

@@ -663,3 +663,23 @@ export func palette_watch_keys(state,items) { return [984] }
 // @abi palette_watched -1 synchronize handle
 export func palette_watched(state,token) { return [state,["held",token,false]] }
 export func palette_watched_resume(state,held) { return [state,held] }
+
+// @record TINT i32:16 link str:tint fn:tint_copy fn:tint_make
+// @entry tint_make -1 handle utf8 handle i32 optout32
+export func tint_make(state,key,label,object,flags) { return [state,-1,0] }
+// @entry tint_copy -1 handle utf8 i32 fill:2:1024
+export func tint_copy(state,key,name,size) { return [state,-1,null] }
+// @abi tint_link -71 node:TINT:2:scalar@0,expand@3,scoped@4
+export func tint_link(state,key,label,base,size,method,make) {
+    if key == 0 { return [state,0,[base]] }
+    return [[key,size,method,make],0,[key]]
+}
+// @abi tint_label -71 dispatch i32
+export func tint_label(state,n) {
+    return [state,[state[2],n,[state[0],"pink",state[1]]]]
+}
+export func tint_label_resume(state,n,code,text) {
+    if n == 3 && text == "rose" && code == 39 { return [state,[state[3],4,[state[0],text,16,7]]] }
+    if n == 4 && text == [9,12] { return [state,code] }
+    return [state,-2]
+}

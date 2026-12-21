@@ -916,3 +916,24 @@ an empty array at that path mean no guards apply. Other values fall back
 to the ordinary selector. Maintain this index atomically with registration
 and removal. Never use this shortcut for resources outside that index.
 The palette fixture exercises absent, empty and active registrations.
+
+A linked record may expose declared fields with
+`node:TINT:2:scalar@0,expand@3`. Field numbers count C structure members
+from zero, including padding-free consecutive integers individually.
+After the usual address, label and base arguments Kujo receives the i32
+field and a callback token (zero for null). The caller supplies a matching
+`int (*)(void *,const char *,int,char *)` function at the declared fn field.
+Dispatch `[token,context,[address,input,capacity]]` to resume with context,
+status and UTF-8 text. Invalid or unterminated output becomes null.
+The zeroed temporary output holds 1 through 8388608 bytes. Neither pointer
+argument for text survives the call. Removing the member retires the token.
+See the tint example in counter.kujo.
+
+A `scoped@4` field binds `int (*)(void *,const char *,void *,int,int *)`.
+Dispatch with [address,input,byteSize,flags]. Storage is zeroed, aligned
+for u128 and limited to 8 through 8388608 bytes. Its first pointer must
+stay null or identify a live C record starting with an int and an
+`int (*release)(void *)`. Release runs once even on constructor failure
+while the object and input remain live. The continuation receives context,
+constructor status and [outputInteger,releaseStatusOrNull]. These callbacks
+are trusted native code. Do not retain either temporary pointer.

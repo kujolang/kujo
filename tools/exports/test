@@ -439,6 +439,30 @@ static void check_methods(void){
     assert(palette_apply(&workshop,NULL)==17);
     assert(!palette_apply(&workshop,&ink));
 }
+struct tint { int size; struct tint *next; const char *label;
+    int (*expand)(void*,const char*,int,char*);
+    int (*make)(void*,const char*,void*,int,int*); };
+struct tint_ops { int version; int (*release)(void*); };
+struct tint_item { const struct tint_ops *ops; const char *label; };
+static int tint_release(void *item) {
+    assert(!strcmp(((struct tint_item *)item)->label,"rose"));
+    return 12;
+}
+static int tint_make(void *key,const char *label,void *item,int flags,int *actual) {
+    static const struct tint_ops ops={1,tint_release};
+    struct tint_item *obj=item;
+    assert(key && !obj->ops && flags==7 && actual && !*actual);
+    obj->ops=&ops; obj->label=label; *actual=9;
+    return 39;
+}
+extern int tint_link(struct tint *);
+extern int tint_label(int);
+static int tint_expand(void *key,const char *name,int n,char *out){
+    assert(key && !strcmp(name,"pink") && n==16 && !out[0]);
+    assert(((struct tint *)key)->expand==tint_expand);
+    strcpy(out,"rose");
+    return 39;
+}
 int main(void) {
     check_brush();
     check_swatch();
@@ -802,6 +826,9 @@ int main(void) {
     assert(paint_wide(key,1,v,~0ULL,release,255)==8 && disposed==7);
     assert(!paint_wide(key,1,v,3,release,255) && disposed==7);
     assert(!label_drop(key) && disposed==8);
+    struct tint tint={16,NULL,"red",tint_expand,tint_make};
+    assert(!tint_link(&tint) && tint_label(3)==39);
+    assert(!tint_link(NULL) && tint_label(3)==-71);
 }
 C
 DYLD_LIBRARY_PATH="$d" LD_LIBRARY_PATH="$d" "$d/check"

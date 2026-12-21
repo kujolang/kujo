@@ -701,6 +701,13 @@ type Factory = unsafe extern "C" fn(
     *mut std::ffi::c_void, *mut std::ffi::c_void, i32, *const *const i8,
     *mut *mut std::ffi::c_void, *mut *mut i8,
 ) -> i32;
+type Scoped = unsafe extern "C" fn(*mut std::ffi::c_void, *const i8, *mut std::ffi::c_void, i32, *mut i32) -> i32;
+#[repr(C)]
+struct ScopedOps {
+    version: i32,
+    release: Option<Poll>,
+}
+type Expand = unsafe extern "C" fn(*mut std::ffi::c_void, *const i8, i32, *mut i8) -> i32;
 type Poll = unsafe extern "C" fn(*mut std::ffi::c_void) -> i32;
 type Progress = unsafe extern "C" fn(*mut std::ffi::c_void, i32) -> i32;
 type Initializer = unsafe extern "C" fn(*mut std::ffi::c_void, *mut *mut i8, *const std::ffi::c_void) -> i32;
@@ -741,6 +748,8 @@ enum Registered {
     Batch(Batch),
     Frame(Frame),
     Factory(Factory),
+    Scoped(Scoped),
+    Expand(Expand),
     Poll(Poll),
     Progress(Progress),
     Finalizer(Finalizer),
@@ -768,6 +777,8 @@ impl Registered {
             (Self::Batch(a), Self::Batch(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Frame(a), Self::Frame(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Factory(a), Self::Factory(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::Scoped(a), Self::Scoped(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::Expand(a), Self::Expand(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Poll(a), Self::Poll(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Progress(a), Self::Progress(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Filter4(a), Self::Filter4(b)) => std::ptr::fn_addr_eq(a, b),
@@ -1020,6 +1031,52 @@ fn invoke_visitors(
         let Some((id, Value::Int(ctx), Value::Array(items))) = event else {
             return if event.is_none() { Some(result) } else { None };
         };
+        if let (Value::Int(token), [Value::Int(owner), Value::Str(input), Value::Int(size), Value::Int(flags)]) =
+            (&id, items.as_slice())
+        {
+            let slot = VISITORS.with(|map| map.borrow().get(token).copied());
+            if let Some((key, Registered::Scoped(create))) = slot {
+                if *owner != key || !(8..=8_388_608).contains(size) { return None; }
+                let mut label = std::ffi::CString::new(input.as_bytes()).ok()?.into_bytes_with_nul();
+                label.extend_from_slice(&[0; 3]);
+                let mut storage = vec![0u128; (*size as usize).div_ceil(16)];
+                let object = storage.as_mut_ptr().cast();
+                let mut actual = 0;
+                let rc = unsafe {
+                    create(key as usize as *mut _, label.as_ptr().cast(), object,
+                           i32::try_from(*flags).ok()?, &mut actual)
+                };
+                let ops = unsafe { object.cast::<*const ScopedOps>().read() };
+                let released = if ops.is_null() { Value::Null } else {
+                    let end = unsafe { (*ops).release }?;
+                    Value::Int(i64::from(unsafe { end(object) }))
+                };
+                entry = &continuation;
+                inputs = vec![Value::Int(ctx), Value::Int(i64::from(rc)),
+                    Value::Array(vec![Value::Int(i64::from(actual)),released].into())];
+                continue;
+            }
+        }
+        if let (Value::Int(token), [Value::Int(owner), Value::Str(input), Value::Int(size)]) =
+            (&id, items.as_slice())
+        {
+            let slot = VISITORS.with(|map| map.borrow().get(token).copied());
+            if let Some((key, Registered::Expand(expand))) = slot {
+                if *owner != key || !(1..=8_388_608).contains(size) { return None; }
+                let input = std::ffi::CString::new(input.as_bytes()).ok()?;
+                let mut buf = vec![0u8; *size as usize];
+                let rc = unsafe {
+                    expand(key as usize as *mut _, input.as_ptr().cast(), *size as i32,
+                           buf.as_mut_ptr().cast())
+                };
+                let output = buf.iter().position(|&b| b == 0)
+                    .and_then(|end| std::str::from_utf8(&buf[..end]).ok())
+                    .map_or(Value::Null, |s| Value::Str(s.to_owned().into()));
+                entry = &continuation;
+                inputs = vec![Value::Int(ctx), Value::Int(i64::from(rc)), output];
+                continue;
+            }
+        }
         if let (Value::Int(token), []) = (&id, items.as_slice()) {
             let cb = VISITORS.with(|map| map.borrow().get(token).copied());
             if let Some((_, Registered::Initializer(start, table))) = cb {
@@ -1106,7 +1163,7 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
             })));
         }
         Registered::Child(_) | Registered::Number(_) | Registered::Field(_) | Registered::Batch(_) => return None,
-        Registered::Frame(_) | Registered::Factory(_) | Registered::Initializer(_, _) => return None,
+        Registered::Scoped(_) | Registered::Expand(_) | Registered::Frame(_) | Registered::Factory(_) | Registered::Initializer(_, _) => return None,
         Registered::TaggedEvent(send) => {
             let [Value::Int(tag), Value::Int(user), Value::Int(object), payload] = items else {
                 return None;

@@ -1,6 +1,7 @@
 // A record contributes exactly one writable link field. All other
 // fields remain caller-owned. Never chase a foreign link to find nodes.
 struct LinkLayout<'a> {
+    methods: &'a [(i64, Registered)],
     known: &'static Mutex<std::collections::BTreeSet<usize>>,
     statics: &'a [usize],
     incoming: usize,
@@ -56,6 +57,19 @@ fn invoke_links(
                 field.write(next as *const u8);
             }
         }
+        VISITORS.with(|cell| {
+            let mut map = cell.borrow_mut();
+            map.retain(|_, (owner, cb)| {
+                let address = *owner as usize;
+                !matches!(cb, Registered::Expand(_) | Registered::Scoped(_)) || !known.contains(&address)
+                    || (seen.contains(&address) && address != layout.incoming)
+            });
+            if seen.contains(&layout.incoming) {
+                for &(token, method) in layout.methods {
+                    map.insert(token, (layout.incoming as i64, method));
+                }
+            }
+        });
         *known = seen;
         host.state = state.clone();
         Some((*code, Vec::new()))
