@@ -496,7 +496,7 @@ struct BytecodeStorage {
     named_bindings: OnceLock<HashSet<String>>,
     strings: OnceLock<Vec<OnceLock<Arc<String>>>>,
     call_metadata: OnceLock<CallMetadata>,
-    local_ops: OnceLock<Option<Arc<[crate::vm::local_ops::LocalOp]>>>,
+    local_ops: OnceLock<Option<Arc<crate::vm::local_ops::LocalPlan>>>,
     parameter_bindings: OnceLock<Vec<(Option<usize>, bool)>>,
 }
 
@@ -645,7 +645,7 @@ impl BytecodeChunk {
             .clone()
     }
 
-    pub(crate) fn local_ops(&self) -> Option<&[crate::vm::local_ops::LocalOp]> {
+    pub(crate) fn local_ops(&self) -> Option<&crate::vm::local_ops::LocalPlan> {
         self.0.local_ops.get_or_init(|| crate::vm::local_ops::decode(self)).as_deref()
     }
 
