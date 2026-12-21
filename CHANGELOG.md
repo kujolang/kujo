@@ -5,6 +5,7 @@ This file records user-visible changes to Kujo, following
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Support writes, truncation, sync, independent child objects and optional owner removal callbacks in retained native exports.
 - Add `io_open_new(path)` for exclusive creation of named read/write files with retained handles on macOS and Linux.
 - Add `io_handle_size(handle)` to query the current byte length of an open file after rename or replacement.
 - Add `copy16z` for native 16-bit inputs with exact byte counts or terminator scanning and release on return.

@@ -664,15 +664,19 @@ export func palette_watch_keys(state,items) { return [984] }
 export func palette_watched(state,token) { return [state,["held",token,false]] }
 export func palette_watched_resume(state,held) { return [state,held] }
 
-// @record TINT i32:16 link str:tint fn:tint_copy fn:tint_make
+// @record TINT i32:16 link str:tint fn:tint_copy fn:tint_make fn:tint_probe fn:tint_remove
+// @entry tint_probe -1 handle utf8 i32 optout32
+export func tint_probe(state,key,name,flags) { return [state,-1,0] }
+// @entry tint_remove -1 handle utf8 i32
+export func tint_remove(state,key,name,flags) { return [state,-1] }
 // @entry tint_make -1 handle utf8 handle i32 optout32
 export func tint_make(state,key,label,object,flags) { return [state,-1,0] }
 // @entry tint_copy -1 handle utf8 i32 fill:2:1024
 export func tint_copy(state,key,name,size) { return [state,-1,null] }
-// @abi tint_link -71 node:TINT:2:scalar@0,expand@3,scoped@4
-export func tint_link(state,key,label,base,size,method,make) {
+// @abi tint_link -71 node:TINT:2:scalar@0,expand@3,scoped@4,probe@5,remove@6
+export func tint_link(state,key,label,base,size,method,make,probe,remove) {
     if key == 0 { return [state,0,[base]] }
-    return [[key,size,method,make],0,[key]]
+    return [[key,size,method,make,probe,remove],0,[key]]
 }
 // @abi tint_label -71 dispatch i32
 export func tint_label(state,n) {
@@ -685,11 +689,42 @@ export func tint_label_resume(state,n,code,text) {
 }
 
 // @abi tint_keep -71 dispatch i32
-export func tint_keep(state,flags) { return [state,[state[3],1,[state[0],"rose",16,flags,0]]] }
+export func tint_keep(state,flags) {
+    mut args := [state[0],"rose",16,flags,0]
+    if flags == 9 { args = [state[0],"rose",16,flags,state[4],state[4]] }
+    if flags == 10 { args = [state[0],"rose",16,flags,state[4],state[5]] }
+    return [state,[state[3],1,args]]
+}
 export func tint_keep_resume(state,n,code,answer) {
     if code != 0 || answer[0] != 9 || answer[1] == 0 { return [state,-1] }
     return [push(state,answer[1]),0]
 }
 // @abi tint_end -71 dispatch i32
-export func tint_end(state,n) { return [state,["retained",n,[state[4],"release"]]] }
+export func tint_end(state,n) { return [state,["retained",n,[state[6],"release"]]] }
 export func tint_end_resume(state,n,result) { return [state,result[0]] }
+
+// @abi tint_edit -71 dispatch i32
+export func tint_edit(state,n) {
+    let parent := state[6]
+    mut actions := [[parent,"write",bytes([0,255,9]),4294967297],
+                    [parent,"truncate",4294967300],[parent,"sync",17],
+                    [parent,"child","failed",16,11],[parent,"child","blue",16,12],
+                    [parent,"write",bytes([1]),9223372036854775807],
+                    [parent,"truncate",-1],[parent,"sync",2147483648],
+                    [parent,"child","small",8,12],[parent,"remove","rose",1]]
+    if n >= 10 {
+        let child := state[7]
+        actions = concat(actions,[[child,"probe","blue",3],[child,"remove","blue",4],
+                                  [child,"release"]])
+    }
+    return [state,["retained",n,actions[n]]]
+}
+export func tint_edit_resume(state,n,result) {
+    if n == 3 && result == [38,0] { return [state,38] }
+    if n == 4 && result[0] == 0 && result[1] != 0 && result[1] != state[6] {
+        return [push(state,result[1]),0]
+    }
+    if n == 10 && result == [0,61] { return [state,61] }
+    if result[1] != null || n == 3 || n == 4 || n == 10 { return [state,-2] }
+    return [state,result[0]]
+}

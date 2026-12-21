@@ -232,8 +232,13 @@ macro_rules! export_state {
                         match kind {
                             "scalar" if ty.starts_with("i32:") =>
                                 inputs.push(format!("Value::Int(if a0.is_null() {{0}} else {{i64::from(unsafe {{ {read}.read() }})}})")),
-                            "probe" | "expand" | "scoped" if ty.starts_with("fn:") => {
-                                let variant = match kind { "expand" => "Expand", "probe" => "Probe", _ => "Scoped" };
+                            "probe" | "remove" | "expand" | "scoped" if ty.starts_with("fn:") => {
+                                let variant = match kind {
+                                    "expand" => "Expand",
+                                    "probe" => "Probe",
+                                    "remove" => "Remove",
+                                    _ => "Scoped",
+                                };
                                 prelude += &format!("let method{index}=if a0.is_null() {{0}} else {{
                                     let fun=unsafe {{ {read}.cast::<Option<{variant}>>().read() }}.map(Registered::{variant});
                                     let token=visitor_token(a0 as usize as i64,fun)?;

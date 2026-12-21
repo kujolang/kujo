@@ -959,3 +959,27 @@ and probe with a UTF-8 name and i32. Each resumes with context and
 A token is unavailable during an active call and retired on release.
 The constructor label and object storage remain stable across callbacks.
 See tint_keep and tint_end for a color sample retained after unlinking.
+
+For owner-level removal, append a sixth argument to the constructor event,
+`[address,input,byteSize,flags,probeToken,removeToken]`. Use zero to omit
+either token. The `remove@N` field has signature
+`int (*)(void *,const char *,int)` and must belong to the registered owner.
+The original four- and five-argument forms are unchanged.
+
+Retained objects also accept these actions. Each returns `[status,value]`.
+
+| Action following the object id | Value and constraints |
+| --- | --- |
+| `"write",bytes,offset` | Null. The immutable byte buffer is valid for this call, with an 8 MiB limit. The nonnegative offset and exclusive end must fit signed 64-bit integers. |
+| `"truncate",length` | Null. Length is a nonnegative signed 64-bit integer. |
+| `"sync",flags` | Null. Flags must fit a signed 32-bit integer. |
+| `"child",name,byteSize,flags` | A new independent object id, or zero on constructor error. Uses the retained constructor, owner, probe and remove callbacks. Storage must be at least the parent size and at most 8 MiB. |
+| `"remove",name,flags` | Null. Calls the retained owner callback with a temporary NUL-terminated UTF-8 name and signed 32-bit flags. |
+
+An installed release method runs on failed child construction. Each successful
+child needs its own release, even after the parent is released. Keep all native
+owners, method tables and code live until the last child is released. Unlinking
+the original record retires registration tokens while existing objects retain
+their callbacks. Missing methods, stale ids and invalid arguments select the
+export fallback. The tint fixture in `tools/exports/test` covers these lifetimes,
+binary data, large offsets, nested release and callback status propagation.

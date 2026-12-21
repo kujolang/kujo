@@ -702,6 +702,7 @@ type Factory = unsafe extern "C" fn(
     *mut *mut std::ffi::c_void, *mut *mut i8,
 ) -> i32;
 type Probe = unsafe extern "C" fn(*mut std::ffi::c_void, *const i8, i32, *mut i32) -> i32;
+type Remove = unsafe extern "C" fn(NativeObject, *const i8, i32) -> i32;
 type Scoped = unsafe extern "C" fn(*mut std::ffi::c_void, *const i8, *mut std::ffi::c_void, i32, *mut i32) -> i32;
 #[repr(C)]
 struct ScopedOps {
@@ -750,6 +751,7 @@ enum Registered {
     Frame(Frame),
     Factory(Factory),
     Probe(Probe),
+    Remove(Remove),
     Scoped(Scoped),
     Expand(Expand),
     Poll(Poll),
@@ -780,6 +782,7 @@ impl Registered {
             (Self::Frame(a), Self::Frame(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Factory(a), Self::Factory(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Probe(a), Self::Probe(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::Remove(a), Self::Remove(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Scoped(a), Self::Scoped(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Expand(a), Self::Expand(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Poll(a), Self::Poll(b)) => std::ptr::fn_addr_eq(a, b),
@@ -1037,7 +1040,7 @@ fn invoke_visitors(
         let Some((id, Value::Int(ctx), Value::Array(items))) = event else {
             return if event.is_none() { Some(result) } else { None };
         };
-        if let (Value::Int(token), [Value::Int(owner), Value::Str(input), Value::Int(size), Value::Int(flags), Value::Int(probe)]) =
+        if let (Value::Int(token), [Value::Int(owner), Value::Str(input), Value::Int(size), Value::Int(flags), Value::Int(probe), extra @ ..]) =
             (&id, items.as_slice())
         {
             let slot = VISITORS.with(|map| map.borrow().get(token).copied());
@@ -1049,7 +1052,17 @@ fn invoke_visitors(
                     if origin != key { return None; }
                     Some(fun)
                 };
-                let Value::Array(packet) = retained_create(create,key,input,*size,*flags,inspect)? else { return None };
+                let remove = match extra {
+                    [] | [Value::Int(0)] => None,
+                    [Value::Int(token)] => {
+                        let (origin, Registered::Remove(fun)) =
+                            VISITORS.with(|map| map.borrow().get(token).copied())? else { return None };
+                        if origin != key { return None; }
+                        Some(fun)
+                    }
+                    _ => return None,
+                };
+                let Value::Array(packet) = retained_create(create,key,input,*size,*flags,inspect,remove)? else { return None };
                 let [rc,actual,id] = packet.as_slice() else { return None };
                 entry = &continuation;
                 inputs = vec![Value::Int(ctx), rc.clone(), Value::Array(vec![actual.clone(),id.clone()].into())];
@@ -1188,7 +1201,7 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
             })));
         }
         Registered::Child(_) | Registered::Number(_) | Registered::Field(_) | Registered::Batch(_) => return None,
-        Registered::Probe(_) | Registered::Scoped(_) | Registered::Expand(_) | Registered::Frame(_) | Registered::Factory(_) | Registered::Initializer(_, _) => return None,
+        Registered::Remove(_) | Registered::Probe(_) | Registered::Scoped(_) | Registered::Expand(_) | Registered::Frame(_) | Registered::Factory(_) | Registered::Initializer(_, _) => return None,
         Registered::TaggedEvent(send) => {
             let [Value::Int(tag), Value::Int(user), Value::Int(object), payload] = items else {
                 return None;
@@ -1406,7 +1419,10 @@ struct RetainedObject {
     storage: Vec<u128>,
     _label: Vec<u8>,
     key: i64,
+    create: Scoped,
+    size: i64,
     probe: Option<Probe>,
+    remove: Option<Remove>,
 }
 
 export_state! {
@@ -1432,6 +1448,7 @@ fn retained_create(
     size: i64,
     flags: i64,
     probe: Option<Probe>,
+    remove: Option<Remove>,
 ) -> Option<Value> {
     use std::sync::atomic::{AtomicI64, Ordering::Relaxed};
     static NEXT: AtomicI64 = AtomicI64::new(1);
@@ -1465,7 +1482,7 @@ fn retained_create(
                 return None;
             }
         } else {
-            let instance = RetainedObject { storage, _label: label, key, probe };
+            let instance = RetainedObject { storage, _label: label, key, create, size, probe, remove };
             RETAINED_OBJECTS.with(|cell| cell.borrow_mut().insert(token, instance));
             id = token;
         }
@@ -1526,6 +1543,40 @@ fn retained_invoke(entry: &mut RetainedObject, action: &str, args: &[Value]) -> 
             data.resize(*count as usize, 0);
             let rc = unsafe { read(object, data.as_mut_ptr().cast(), *count as i32, *offset) };
             (rc, Value::bytes(data))
+        }
+        ("write", [Value::Bytes(data), Value::Int(offset)]) => {
+            if data.len() > 8_388_608 || *offset < 0 {
+                return None;
+            }
+            offset.checked_add(data.len() as i64)?;
+            let write = unsafe { (*table).write }?;
+            // The event owns the immutable input until the call returns.
+            let rc = unsafe { write(object, data.as_ptr().cast(), data.len() as i32, *offset) };
+            (rc, Value::Null)
+        }
+        ("truncate", [Value::Int(length)]) if *length >= 0 => {
+            let truncate = unsafe { (*table).truncate }?;
+            (unsafe { truncate(object, *length) }, Value::Null)
+        }
+        ("sync", [Value::Int(flags)]) => {
+            let sync = unsafe { (*table).sync }?;
+            (unsafe { sync(object, i32::try_from(*flags).ok()?) }, Value::Null)
+        }
+        ("child", [Value::Str(name), Value::Int(size), Value::Int(flags)]) if *size >= entry.size => {
+            // Reuse only the verified callbacks retained by this parent.
+            // No live registration or new foreign address is required.
+            let Value::Array(packet) = retained_create(
+                entry.create, entry.key, name, *size, *flags, entry.probe, entry.remove,
+            )? else { return None };
+            let [status, _, child] = packet.as_slice() else { return None };
+            return Some(Value::Array(vec![status.clone(), child.clone()].into()));
+        }
+        ("remove", [Value::Str(name), Value::Int(flags)]) => {
+            let remove = entry.remove?;
+            let label = retained_label(name)?;
+            let flags = i32::try_from(*flags).ok()?;
+            let rc = unsafe { remove(entry.key as usize as NativeObject, label.as_ptr().cast(), flags) };
+            (rc, Value::Null)
         }
         ("probe", [Value::Str(name), Value::Int(flags)]) => {
             let probe = entry.probe?;
