@@ -62,6 +62,14 @@ rejected and replaced inputs, disposal and a binary64 calculation.
   clear output storage, release all input leases or do both respectively
   after invocation, independent of its status. The caller must dispose
   owners before thread teardown and before unloading any callback code.
+- `handle takeleases` accepts two owner tokens and requires an integer
+  status with a nonzero fallback. On zero status, transfer all input
+  leases from the first owner to the second by slot. Displaced destination
+  leases, including slots absent at the source, are released in ascending
+  slot order after publishing the move. Release callbacks may re-enter.
+  Equal tokens consume all leases on that owner. Failure preserves both
+  sets. Output buffers remain separate. This operation transfers lifetime
+  obligations only. The Kujo function moves the corresponding values.
   Callbacks must not throw, unwind, jump or reenter. No cross-thread use in the default profile.
   The pointer-sized function representation is tested on Intel macOS only.
 

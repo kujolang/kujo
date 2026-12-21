@@ -180,7 +180,7 @@ macro_rules! export_state {
         if let Some((selector, slots, retire)) = guards.remove(name) {
             let mut handles = Vec::new();
             for index in slots {
-                assert!(matches!(arguments[index], "handle" | "dispose" | "forget" | "invalidate" | "unlease"));
+                assert!(matches!(arguments[index], "handle" | "dispose" | "forget" | "invalidate" | "unlease" | "takeleases"));
                 handles.push(format!("a{index} as usize as i64"));
             }
             let live = gate_paths.get(selector).map(Vec::as_slice).unwrap_or_default();
@@ -491,6 +491,14 @@ macro_rules! export_state {
                     slot = Some(arg.clone());
                     inputs.push(format!("Value::Int({arg} as i64)"));
                     "i32"
+                }
+                "takeleases" => {
+                    assert_eq!(arguments.as_slice(), &["handle", "takeleases"]);
+                    assert_eq!(kind, "i32");
+                    assert_ne!(fallback, "0");
+                    inputs.push(format!("Value::Int({arg} as usize as i64)"));
+                    store += "if code==0 {take_leases(a0 as usize as i64,a1 as usize as i64);}";
+                    "*mut std::ffi::c_void"
                 }
                 "invalidate" | "unlease" | "dispose" => {
                     assert_eq!(i, 0);

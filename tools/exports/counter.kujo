@@ -785,3 +785,9 @@ export func tint_edit_resume(state,n,result) {
     if result[1] != null || n == 3 || n == 4 || n == 10 { return [state,-2] }
     return [state,result[0]]
 }
+
+// @abi transfer_paints -1 handle takeleases
+export func transfer_paints(state,source,destination) {
+    if destination == 0 { return [state,7] }
+    return [state,0]
+}

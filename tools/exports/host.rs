@@ -487,6 +487,27 @@ fn clear_leases(owner: i64) {
     });
     drop(old);
 }
+// Publish the entire move before a displaced lease can call back into
+// this library. An owner taking its own slots consumes them.
+fn take_leases(source: i64, destination: i64) {
+    let retired = LEASES.with(|cell| {
+        let mut map = cell.borrow_mut();
+        let keys: Vec<_> = map.range((destination, i64::MIN)..=(destination, i64::MAX))
+            .map(|(key, _)| *key).collect();
+        let old: Vec<_> = keys.into_iter().filter_map(|key| map.remove(&key)).collect();
+        if source != destination {
+            let slots: Vec<_> = map.range((source, i64::MIN)..=(source, i64::MAX))
+                .map(|(key, _)| key.1).collect();
+            for slot in slots {
+                if let Some(lease) = map.remove(&(source, slot)) {
+                    map.insert((destination, slot), lease);
+                }
+            }
+        }
+        old
+    });
+    for lease in retired { drop(lease); }
+}
 // Recover slot identity without reading memory through a caller pointer.
 fn retained_key(pointer: *const u8) -> Value {
     BUFFERS.with(|cell| {

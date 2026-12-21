@@ -288,6 +288,7 @@ static void *color_worker(void *key) {
 extern int paint_source(void*,int,void*,const char*,void(*)(void*));
 extern void paint_scratch(void*,void*,void(*)(void*));
 extern int release_sources(void*,void*);
+extern int transfer_paints(void*,void*);
 static int drops;
 static void drop_source(void *p) {
     assert(p==(void*)17 || !p);
@@ -306,6 +307,16 @@ static void check_sources(void) {
     assert(!release_sources(&first,&second) && drops==6);
     assert(!paint_source(&first,1,(void*)17,"RGB",NULL));
     assert(!label_drop(&first) && drops==6);
+    // Failed transfer preserves the source. The successful transfer
+    // displaces both matching and unmatched slots before re-entry.
+    assert(!paint_source(&first,1,(void*)17,"RGB",drop_source));
+    assert(!paint_source(&second,1,NULL,"RGB",drop_source));
+    assert(!paint_source(&second,3,(void*)17,"RGB",drop_source));
+    assert(transfer_paints(&first,NULL)==7 && drops==6);
+    assert(!transfer_paints(&first,&second) && drops==8);
+    assert(!label_drop(&first) && drops==8);
+    assert(!transfer_paints(&second,&second) && drops==9);
+    assert(!label_drop(&second) && drops==9);
 }
 static void check_locks(void) {
     alarm(60);
