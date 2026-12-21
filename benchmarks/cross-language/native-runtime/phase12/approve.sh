@@ -8,6 +8,19 @@ root=docs/audits/native-runtime-phase-12
 trial=a7d2dcaaa803bbf1cb369cd164e44759eb677873
 one=50661646857
 two=50663180523
+first_rev=7ac03ff57784d0293897469f78dcceda9fa032c4
+second_rev=b8113eb926f54ac1aaf3d605f1a6d4f6783eaeeb
+case "${3:-phase12}" in
+  phase12) ;;
+  phase16)
+    root=docs/audits/native-runtime-13-17
+    trial=274dfea631937a316de27a9f10a7959b78a70c39
+    first_rev=274dfea631937a316de27a9f10a7959b78a70c39
+    second_rev=$first_rev
+    one=50710768762
+    two=50710772695;;
+  *) exit 2;;
+esac
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 jq -ce '.[]' "$root/reviewed.json" >"$tmp/all" || exit 2
@@ -17,8 +30,8 @@ for host in linux-x86_64 linux-aarch64 macos-x86_64 macos-aarch64 windows-x86_64
     cmp "$root/production/$id/$host/campaign.json" "$rebuilt/$id-$host/campaign.json" || exit 2
   done
   "$driver" run --vm --scheduler-no-timeout "$p/measurements.kujo" "$trial" "$host" \
-    "$rebuilt/$one-$host/campaign.json" 7ac03ff57784d0293897469f78dcceda9fa032c4 "$one" \
-    "$rebuilt/$two-$host/campaign.json" b8113eb926f54ac1aaf3d605f1a6d4f6783eaeeb "$two" shared >>"$tmp/all" || exit 2
+    "$rebuilt/$one-$host/campaign.json" "$first_rev" "$one" \
+    "$rebuilt/$two-$host/campaign.json" "$second_rev" "$two" shared >>"$tmp/all" || exit 2
 done
 jq -se 'if length==196 then . else error("missing evidence") end' "$tmp/all" >"$tmp/input" || exit 2
 "$driver" run --vm --scheduler-no-timeout "$p/index-receipts.kujo" "$tmp" "$trial" "$tmp/input" || exit 2

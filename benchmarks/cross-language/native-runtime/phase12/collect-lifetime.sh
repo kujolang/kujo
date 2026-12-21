@@ -6,6 +6,14 @@ run=50667380684
 old=docs/audits/native-runtime-phase-8-11/rollout.json
 rev=a7d2dcaaa803bbf1cb369cd164e44759eb677873
 formatted=9a555461a2fd884423c7f6f2cc7a17aa0ca3c70a
+case "${2:-phase12}" in
+  phase12) ;;
+  phase16)
+    run=50710782085
+    rev=274dfea631937a316de27a9f10a7959b78a70c39
+    formatted=$rev;;
+  *) exit 2;;
+esac
 for pair in linux-x86_64:ubuntu-22.04 linux-aarch64:ubuntu-24.04-arm macos-x86_64:macos-15-intel macos-aarch64:macos-15 windows-x86_64:windows-latest; do
   host=${pair%:*}
   runner=${pair#*:}
@@ -18,8 +26,8 @@ for pair in linux-x86_64:ubuntu-22.04 linux-aarch64:ubuntu-24.04-arm macos-x86_6
     grep -Fq "test vm::code_owner_lifetime_tests::$check ... ok" "$d/lifetime-library.log"
   done
   awk '/test result:/{if ($3!="ok." || $6!=0) exit 1; n+=$4} END{if(n!=60)exit 1}' "$d/lifetime-integration.log"
-  jq -c --arg host "$host" --arg rev "$rev" --arg source "https://github.com/kujolang/kujo/actions/runs/$run/job/$job" '
+  jq -c --arg source_rev "$formatted" --arg host "$host" --arg rev "$rev" --arg source "https://github.com/kujolang/kujo/actions/runs/$run/job/$job" '
     .platforms[$host][]|select(.id==31 or .id==32)|{id,platform,test,revision:$rev,source:$source,status:"PASS",
-    observed:"VM drop revocation, retained values and disabled JIT passed alongside 60 integration tests at 9a555461",
+    observed:("VM drop revocation, retained values and disabled JIT passed alongside 60 integration tests at "+$source_rev[0:8]),
     threshold,risk:"Scoped to tested code owners and platform APIs",remediation:""}' "$old"
 done

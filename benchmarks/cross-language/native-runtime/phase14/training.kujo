@@ -1,0 +1,35 @@
+# Extend the training corpus with distinct generated workers. Keep all
+# validation fixtures, their data and their programs out of the profile.
+func descend_by(limit, step) {
+    mut cursor := limit
+    mut sum := 0
+    while cursor > 0 {
+        sum += cursor
+        cursor -= step
+    }
+    return sum
+}
+func bucket_sum(limit, divisor) {
+    mut cursor := 1
+    mut value := 0
+    while cursor <= limit {
+        if cursor % divisor == 0 { value += divisor }
+        cursor += 1
+    }
+    return value
+}
+func bounded(limit) {
+    mut cursor := 0
+    mut value := 0
+    while cursor < limit {
+        if value < 27 { value += 4 } else { value -= 7 }
+        cursor += 1
+    }
+    return value
+}
+let size := to_int(args()[0])
+let count := size - size % 3
+assert_equal(descend_by(count,3),to_int((count/3)*(count+3)/2))
+assert_equal(bucket_sum(count,3),count)
+let last := bounded(count)
+assert(last>=0 && last<=30,"bounded recurrence")

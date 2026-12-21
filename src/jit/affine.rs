@@ -16,17 +16,20 @@ struct Block {
 impl Block {
     // Combine a block with itself at successively doubled offsets.
     // If B(x,i) = ax + bi + c, then B(B(x,i),i+w) has coefficients
-    // (a², ab+b, ac+bw+c). They fit i128 for i64 inputs and w <= 256.
+    // (a², ab+b, ac+bw+c). They fit i128 for i64 inputs and w <= 16384.
     // Reduction commutes with composition for nonnegative guest values.
     // One composed block per existing cancellation interval.
     const WIDTH: i64 = 256;
 
-    fn compose(self, d: i64) -> Self {
+    const LARGE: i64 = 16384;
+    const TAIL: i64 = 16;
+
+    fn compose(self, d: i64, start: i64, end: i64) -> Self {
         let (mut a, mut b, mut c) =
             (i128::from(self.factor), i128::from(self.slope), i128::from(self.bias));
         let d = i128::from(d);
-        let mut w = 1;
-        while w < i128::from(Self::WIDTH) {
+        let mut w = i128::from(start);
+        while w < i128::from(end) {
             (a, b, c) = ((a * a) % d, (a * b + b) % d, (a * c + b * w + c) % d);
             w *= 2;
         }
@@ -44,6 +47,8 @@ impl Block {
 
 pub(super) struct Plan {
     block: Block,
+    large: Block,
+    tail: Block,
     seed: usize,
     start: i64,
     step: Block,
@@ -170,8 +175,12 @@ pub(super) fn plan(chunk: &BytecodeChunk, globals: &Mutex<Environment>) -> Optio
     if modulus <= 1 {
         return None;
     }
+    let tail = step.compose(modulus, 1, Block::TAIL);
+    let block = tail.compose(modulus, Block::TAIL, Block::WIDTH);
     Some(Plan {
-        block: step.compose(modulus),
+        block,
+        tail,
+        large: block.compose(modulus, Block::WIDTH, Block::LARGE),
         seed,
         start: integer(chunk, initial)?,
         step,
@@ -215,17 +224,40 @@ pub(super) fn run(
         let q = ((u128::from(y as u64) * u128::from(plan.reciprocal)) >> 64) as i64;
         y - q * plan.modulus
     };
+    // An interruptible worker must poll every 256 steps. Only an execution
+    // with no cancellation source may combine several of those intervals.
+    // Both the serial proof and the larger intermediate bound are required.
+    if fold
+        && cancel.is_none()
+        && n - i >= Block::LARGE
+        && plan.large.fits(x.max(plan.modulus - 1), n - 1, plan.modulus)
+    {
+        let f = plan.large;
+        while n - i >= Block::LARGE {
+            x = reduce(f.factor * x + f.slope * i + f.bias);
+            i += Block::LARGE;
+        }
+    }
     while i < n {
         if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
             return None;
         }
-        let stop = n.min(i.saturating_add(256));
+        let stop = if cancel.is_none() && fold { n } else { n.min(i.saturating_add(Block::WIDTH)) };
         if small {
             if fold {
                 let f = plan.block;
                 while stop - i >= Block::WIDTH {
                     x = reduce(f.factor * x + f.slope * i + f.bias);
                     i += Block::WIDTH;
+                }
+                if stop - i >= Block::TAIL
+                    && plan.tail.fits(x.max(plan.modulus - 1), stop - 1, plan.modulus)
+                {
+                    let f = plan.tail;
+                    while stop - i >= Block::TAIL {
+                        x = reduce(f.factor * x + f.slope * i + f.bias);
+                        i += Block::TAIL;
+                    }
                 }
             }
             while i < stop {
@@ -274,7 +306,7 @@ mod tests {
             let p =
                 plan(&code, &globals).unwrap_or_else(|| panic!("{expr}: {:?}", code.instructions));
             for seed in [-231, 0, 19, i64::MAX] {
-                for n in [0, 4, 258, 259, 260, 2001] {
+                for n in [0, 4, 258, 259, 260, 2001, 16386, 16387, 16388, 33123] {
                     let expected = (3..n).try_fold(seed, |v, i| {
                         Some(v.checked_mul(m)?.checked_add(i * b + c)? % 113)
                     });
@@ -288,6 +320,25 @@ mod tests {
         for expr in ["v*v+i", "v*3+i*i", "v*3-i", "v*3+i+1", "v*3+i*0.5"] {
             let code=compile(&format!("func walk(n,x) {{ mut v := x mut i := 3 while i < n {{ v = ({expr})%113 i += 1 }} return v }}"));
             assert!(plan(&code, &globals).is_none(), "{expr}");
+        }
+    }
+
+    #[test]
+    fn larger_blocks_preserve_cancellation_and_signed_fallback() {
+        let globals = Mutex::new(Environment::new());
+        let code=compile("func walk(n,x) { mut v := x mut i := 3 while i < n { v = (v*17+i*7)%65521 i += 1 } return v }");
+        let p = plan(&code, &globals).unwrap();
+        for n in [16386, 16387, 16388, 32771, 80000, 1000000] {
+            for x in [-7, 0, 137] {
+                let expected = (3..n).fold(x, |v, i| (v * 17 + i * 7) % 65521);
+                let args = [Value::Int(n), Value::Int(x)];
+                assert_eq!(run(&p, &args, 2, None, &globals), Some(expected));
+                assert_eq!(
+                    run(&p, &args, 2, Some(&AtomicBool::new(false)), &globals),
+                    Some(expected)
+                );
+                assert_eq!(run(&p, &args, 2, Some(&AtomicBool::new(true)), &globals), None);
+            }
         }
     }
 
@@ -346,7 +397,9 @@ mod tests {
                         bias: 0,
                     };
                     let p = Plan {
-                        block: step.compose(d),
+                        block: step.compose(d, 1, Block::WIDTH),
+                        tail: step.compose(d, 1, Block::TAIL),
+                        large: step.compose(d, 1, Block::LARGE),
                         seed: 0,
                         start,
                         step,

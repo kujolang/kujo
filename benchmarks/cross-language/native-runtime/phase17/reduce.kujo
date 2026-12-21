@@ -1,0 +1,10 @@
+func mix(n, seed) {
+    mut value := seed
+    mut i := 0
+    while i < n {
+        value = (value * 37 + i * 5) % 999983
+        i += 1
+    }
+    return value
+}
+print(mix(to_int(args()[0]), to_int(args()[1])))

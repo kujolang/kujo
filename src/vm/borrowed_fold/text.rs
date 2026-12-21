@@ -161,6 +161,16 @@ impl Plan {
                 acc.checked_sub(term)
             };
         }
+        // A left-associated projection has no intermediate stack. Only
+        // consume a proven postfix shape. Nested accumulator reads stay generic.
+        if let [Op::Acc, a, b, ab @ (Op::Add | Op::Sub | Op::Mul | Op::Rem), c, abc @ (Op::Add | Op::Sub | Op::Mul | Op::Rem), combine] =
+            self.0.as_slice()
+        {
+            if !matches!(a, Op::Acc) && !matches!(b, Op::Acc) && !matches!(c, Op::Acc) {
+                let pair = ab.apply(a.project(parts)?, b.project(parts)?)?;
+                return combine.apply(acc, abc.apply(pair, c.project(parts)?)?);
+            }
+        }
         self.run_stack(parts, acc)
     }
 
@@ -226,6 +236,18 @@ pub(super) fn project<'a>(mut line: &'a str, delimiter: &str, buf: &mut [&'a str
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn overflow_during_population_does_not_poison_projections() {
+        let cache = Mutex::new(Columns::default());
+        let plan =
+            Plan(vec![Op::Acc, Op::Int(0), Op::Int(1), Op::Mul, Op::Int(2), Op::Add, Op::Add]);
+        let rows = Arc::new(vec![Value::Str(Arc::new("2|3|4".into())); 512]);
+        let run = |seed| plan.repeated(&cache, &rows, "|", 3, seed);
+        assert_eq!(run(0), None);
+        assert_eq!(run(i64::MAX), None);
+        assert_eq!(run(0), Some(5120));
+    }
+
     #[test]
     fn repeated_columns_depend_on_source_separator_and_projection_only() {
         let cache = Mutex::new(Columns::default());
@@ -317,6 +339,9 @@ mod tests {
         ]);
         assert_eq!(p.run(&["日é", "4"], 10), Some(8));
         assert_eq!(p.run(&["日é", "0"], 10), None);
+        let regrouped =
+            Plan(vec![Op::Acc, Op::Int(0), Op::Int(1), Op::Mul, Op::Add, Op::Int(2), Op::Sub]);
+        assert_eq!(regrouped.run(&["2", "3", "4"], 10), Some(12));
         let nested =
             Plan(vec![Op::Acc, Op::Int(0), Op::Acc, Op::Add, Op::Int(1), Op::Mul, Op::Sub]);
         assert_eq!(nested.run(&["2", "3"], 5), Some(-16));

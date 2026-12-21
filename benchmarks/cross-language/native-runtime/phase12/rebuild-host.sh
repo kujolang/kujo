@@ -23,7 +23,7 @@ equal_json() {
 }
 run "$p/phase5/compare.kujo" "$dir/samples.json" "$out/results.json" >"$out/compare.txt"
 equal_json "$dir/results.json" "$out/results.json"
-run "$p/phase7/readiness.kujo" host "$dir" "$host" "$revision" merged >"$out/primary.json"
+run "$p/phase7/readiness.kujo" host "$dir" "$host" "$revision" "${6:-merged}" >"$out/primary.json"
 run "$p/qualification/check.kujo" "$dir" "$revision" >"$out/summary.json"
 equal_json "$dir/summary.json" "$out/summary.json"
 jq -e '.schema==2' "$dir/observations.json" >/dev/null
@@ -36,7 +36,13 @@ previous=$(jq -er '.sha256[0]|select(test("^[a-f0-9]{64}$"))' "$dir/previous-lau
 [[ "$base" != "$previous" && "$candidate" != "$previous" && "$candidate" != "$base" ]]
 run "$p/phase12/launch.kujo" "$dir/paired.json" "$base" "$candidate" "$host" >"$out/main.json"
 run "$p/phase12/launch.kujo" "$dir/previous-launch.json" "$previous" "$candidate" "$host" >"$out/previous.json"
-for shape in tree dynamic compact wide sparse;do
+shapes=(tree dynamic compact wide sparse)
+case "${6:-merged}" in
+  multilevel) shapes+=(fixed8);;
+  merged) ;;
+  *) exit 2;;
+esac
+for shape in "${shapes[@]}"; do
   run "$p/phase12/compare.kujo" "$dir/recovery-$shape.json" "$shape" "$base" "$previous" "$candidate" "$timer" "$dynamic" "$host" >"$out/$shape.json"
 done
 jq -e --arg prev "$previous" --arg trial "$candidate" --slurpfile ref "$dir/recovery-compact.json" \

@@ -3,6 +3,8 @@
 let argv := args()
 let trial := argv[0]
 let host := argv[1]
+mut archive := "docs/audits/native-runtime-phase-12/production/"
+if trial=="274dfea631937a316de27a9f10a7959b78a70c39" { archive="docs/audits/native-runtime-13-17/production/" }
 let old := parse_json(read_file("docs/audits/native-runtime-phase-8-11/rollout.json")).platforms[host]
 func issue(id,status,threshold,result,remedy) {
     let item := old[id-1]
@@ -42,7 +44,7 @@ for k in [2,5] {
     assert_equal([row.host,row.revision],[host,argv[k+1]])
     assert_equal(len(row.binary),64)
     ids=push(ids,row.binary)
-    let pkg := parse_json(read_file("docs/audits/native-runtime-phase-12/production/"+argv[k+2]+"/"+host+"/package.json"))
+    let pkg := parse_json(read_file(archive+argv[k+2]+"/"+host+"/package.json"))
     assert_equal([pkg.verified,pkg.sha256],[true,row.binary])
     packages=push(packages,[pkg.target,pkg.sha256])
     entries=entries && row.lifecycle.instrumented_call_ns>0 && row.lifecycle.instrumented_compile_ns>0
