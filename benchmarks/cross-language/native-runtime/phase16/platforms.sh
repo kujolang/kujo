@@ -32,5 +32,5 @@ echo
 echo '| Host | XII ms | Trial ms | Paired interval | p95 ratio | Frontend ratio | First output ratio | Instrumented compiler µs | Native call µs |'
 echo '|---|---:|---:|---|---:|---:|---:|---:|---:|'
 jq -r 'def f: .*1000|round/1000;.previous.startup as $x|[.host,($x.control.median/1e6|f),($x.trial.median/1e6|f),"\($x.lower|f)–\($x.upper|f)",($x.p95_ratio|f),(.compile.median_ratio|f),(.first_output.median_ratio|f),(.lifecycle.instrumented_compile_ns/1000|f),(.lifecycle.instrumented_call_ns/1000|f)]|"| "+join(" | ")+" |"' "$d"/*/campaign.json
-echo
+if [ "$id" != 50710772695 ]; then echo; fi
 done

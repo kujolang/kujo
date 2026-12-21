@@ -46,3 +46,65 @@ mask loop. A four-way unroll lost 11% in an isolated test. Although
 constant widths appeared faster on an isolated Intel test, two hosted
 production runs found x64 losses. Revision 274dfea6 restores the mask
 loop for x64. Keep the comparisons separate across architectures.
+
+See [rejected ring measurements](engineering/rings/README.md) and the
+[corrected call sweep](local/corrected/README.md). At 80,000 steps
+the integrated sweep improved 1.21×. At 512 steps it improved 1.01×.
+The fixed cost of entering and timing the worker dominates small calls.
+
+## XVI · Production decision
+
+**Hold.** The [matrix](readiness.md) has 166 passes, 16 failures,
+14 partial results and four inapplicable cells. Keep the VM default,
+the native-default trial opt-in and explicit `--vm` rollback.
+[Both campaigns](platforms.md) measured 274dfea6. All 50 primary
+memory cases passed in each campaign. The generated-code probe exceeded
+15% on both Linux hosts and both Macs. Only Windows qualified. Primary
+programs can run precompiled workers without activating Cranelift.
+
+In [run one](50710768762.md), 38/50 warm medians matched or beat
+sequential C. In the [repeat](50710772695.md), 41/50 did. Block
+composition changes the amount of work. Compare the composed C columns
+before drawing conclusions about code generation. Short calls were slower
+on every platform. The Windows fixed array took 6.0% longer than XII
+in the first paired test, then 0.2% less in the repeat with an interval
+spanning parity. Both runs took longer than the original main control
+in that dedicated comparison. Keep this under review. Both ARM64 hosts
+confirmed faster arrays. The Intel startup result remains inconclusive.
+Dedicated hardware, compiler residency, cold-path latency, retained
+memory and packaging still need qualification. See the [dashboard](comparison.html)
+and [raw records](production/).
+
+[Parity](https://github.com/kujolang/kujo/actions/runs/50710775695),
+[contracts](https://github.com/kujolang/kujo/actions/runs/50710778597)
+and [code lifetime](https://github.com/kujolang/kujo/actions/runs/50710782085)
+passed on all five hosts. [Linux validation](https://github.com/kujolang/kujo/actions/runs/50710785773)
+reported 3,515 passes in each full configuration and 3,086 in the
+reduced-feature job including nested summaries. Each fixture mode
+passed 150 runnable cases with 11 skipped. All ten half-hour soaks
+passed. No claim of indefinite leak freedom follows.
+
+Reconstruct from the repository root with an independent VM driver.
+Use a fresh destination. Exit 1 from approve.sh records the verified hold.
+Exit 2 indicates invalid inputs. Charts and tables use the verified JSON.
+
+```sh
+p=benchmarks/cross-language/native-runtime
+r=docs/audits/native-runtime-13-17
+tmp=$(mktemp -d)
+bash "$p/phase12/rebuild.sh" "$driver" "$tmp/checked" phase16
+bash "$p/phase12/approve.sh" "$driver" "$tmp/checked" phase16 >"$tmp/decision" || test "$?" = 1
+cmp "$tmp/decision" "$r/readiness.json"
+bash "$p/phase16/tables.sh"
+bash "$p/phase16/platforms.sh" >"$r/platforms.md"
+bash "$p/phase16/dashboard.sh"
+```
+
+## XVII · Standalone integer experiment
+
+The [checked compiler example](../../../examples/checked_aot/README.md)
+lowers a restricted Kujo subset to Rust. The [fresh-build experiment](local/README.md)
+verified 75 outputs on one reduction. On the shared Intel Mac the Kujo
+executable took 43.44 ms versus 42.64 ms for Clang, including launch.
+Its build took 705 ms versus 242 ms. The experiment has no general
+runtime integration and provides no basis for a general compiler-speed claim.
