@@ -4043,17 +4043,6 @@ impl VM {
                     }
                     continue;
                 }
-                OpCode::LoadConst(index)
-                    if !debug_vm && self.interpreter.task_cancellation.is_none() =>
-                {
-                    if let Some(OpCode::IndexGetInPlace(slot)) =
-                        self.chunk.instructions.get(self.ip + 1)
-                    {
-                        if self.try_literal_index(*index, *slot)? {
-                            continue;
-                        }
-                    }
-                }
                 OpCode::LoadVar(_) | OpCode::LoadGlobal(_) => {
                     if !debug_vm
                         && self.interpreter.task_cancellation.is_none()
@@ -4069,6 +4058,18 @@ impl VM {
                     continue;
                 }
                 &OpCode::LoadConst(index) => {
+                    // A literal index miss leaves both instructions untouched.
+                    // Load the constant here so the generic index operation can
+                    // handle negative indices, conversions and exceptions.
+                    if !debug_vm && self.interpreter.task_cancellation.is_none() {
+                        if let Some(OpCode::IndexGetInPlace(slot)) =
+                            self.chunk.instructions.get(self.ip + 1)
+                        {
+                            if self.try_literal_index(index, *slot)? {
+                                continue;
+                            }
+                        }
+                    }
                     self.ip += 1;
                     let constant = &self.chunk.constants[index];
                     let value = match constant {
@@ -13801,6 +13802,21 @@ mod tests {
             return fill()
         "#;
         assert!(matches!(run_vm_code(code), Ok(Value::Int(2056))));
+    }
+
+    #[test]
+    fn borrowed_constants_survive_index_hits_misses_and_catches() {
+        let source = r#"
+            func read(items) {
+                let prefix := "ok"
+                mut total := 10 + items[0]
+                try { total = items[9] } except e { total += 20 }
+                if prefix == "ok" { return total + 5 }
+                return 0
+            }
+            return read([7])
+        "#;
+        assert!(matches!(run_vm_code(source), Ok(Value::Int(42))));
     }
 
     #[test]
