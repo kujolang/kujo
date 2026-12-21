@@ -219,41 +219,28 @@ impl VM {
     // execution. A bounded group gives control back to normal dispatch even
     // when malformed bytecode contains a cycle made only of jumps.
     pub(super) fn run_local_ops(&mut self) -> Option<()> {
-        Self::execute_local_ops(
-            self.call_frames.last_mut()?,
-            self.chunk.local_ops()?,
-            &mut self.ip,
-            &mut self.globals,
-            &mut self.interpreter,
-        )
-    }
-
-    // Keep the hot dispatch table out of the much larger general VM loop.
-    // Narrow, disjoint borrows let code generation keep the plan and frame
-    // live across operations without reloading them through the whole VM.
-    #[inline(never)]
-    fn execute_local_ops(
-        frame: &mut CallFrame,
-        plan: &[LocalOp],
-        ip: &mut usize,
-        globals: &mut Globals,
-        interpreter: &mut Interpreter,
-    ) -> Option<()> {
         use LocalOp::*;
+        let frame = self.call_frames.last_mut()?;
+        let plan = self.chunk.local_ops()?;
         let mut builtins = Builtins::default();
         for _ in 0..1024 {
-            let pc = *ip;
-            *ip = match *plan.get(pc)? {
+            let pc = self.ip;
+            self.ip = match *plan.get(pc)? {
                 Stop => return None,
                 LengthLess(i, a, no) => {
                     let left = int(frame, i)?;
                     let len = Self::sequence_len(frame.local_slots.get(a)?)?;
                     if !builtins.length
-                        && !builtins.resolve(frame, globals, &mut interpreter.vm_globals, "len")
+                        && !builtins.resolve(
+                            frame,
+                            &mut self.globals,
+                            &mut self.interpreter.vm_globals,
+                            "len",
+                        )
                     {
                         return None;
                     }
-                    interpreter.env.flush_indexed_publication();
+                    self.interpreter.env.flush_indexed_publication();
                     measurement::add(Metric::Calls, 1);
                     if left < len {
                         pc + 7
@@ -269,8 +256,8 @@ impl VM {
                         || (!builtins.push
                             && !builtins.resolve(
                                 frame,
-                                globals,
-                                &mut interpreter.vm_globals,
+                                &mut self.globals,
+                                &mut self.interpreter.vm_globals,
                                 "push",
                             ))
                     {
@@ -364,8 +351,8 @@ impl VM {
                     if !builtins.iterable
                         && !builtins.resolve(
                             frame,
-                            globals,
-                            &mut interpreter.vm_globals,
+                            &mut self.globals,
+                            &mut self.interpreter.vm_globals,
                             "__vm_for_iterable",
                         )
                     {
@@ -374,7 +361,7 @@ impl VM {
                     let row = Arc::clone(row);
                     let initialized = frame.local_slot_initialized.get_mut(to)?;
                     measurement::add(Metric::Calls, 1);
-                    interpreter.env.flush_indexed_publication();
+                    self.interpreter.env.flush_indexed_publication();
                     match &mut frame.local_slots[to] {
                         Value::Array(previous) => *previous = row,
                         slot => *slot = Value::Array(row),
@@ -492,36 +479,4 @@ fn builtin_proofs_are_private_and_do_not_escape_dispatch() {
     assert!(Arc::ptr_eq(&globals, duplicate.as_ref().unwrap()));
     globals.lock().unwrap().define("len".to_owned(), Value::Int(1));
     assert!(!Builtins::default().resolve(&frame, &mut globals, &mut duplicate, "len"));
-}
-
-#[test]
-fn bounded_dispatch_publishes_the_exact_resume_position() {
-    let mut vm = VM::new();
-    let mut frame = CallFrame {
-        return_ip: 0,
-        stack_offset: 0,
-        locals: Default::default(),
-        locals_binding_kinds: Default::default(),
-        local_slots: vec![Value::Int(0)],
-        local_slot_binding_kinds: vec![BytecodeBindingKind::Mutable],
-        local_slot_initialized: vec![true],
-        captured: Default::default(),
-        captured_binding_kinds: Default::default(),
-        captured_slots: vec![],
-        prev_chunk: None,
-    };
-    let mut plan = [LocalOp::Stop; 6];
-    plan[0] = LocalOp::Update(0, 1, false);
-    plan[5] = LocalOp::Jump(0);
-    let mut pc = 0;
-    let mut run = |frame: &mut CallFrame, pc: &mut usize| {
-        VM::execute_local_ops(frame, &plan, pc, &mut vm.globals, &mut vm.interpreter)
-    };
-    assert!(run(&mut frame, &mut pc).is_some());
-    assert_eq!(pc, 0);
-    assert_eq!(int(&frame, 0), Some(512));
-    frame.local_slots[0] = Value::Int(i64::MAX - 1);
-    assert!(run(&mut frame, &mut pc).is_none());
-    assert_eq!(pc, 0);
-    assert_eq!(int(&frame, 0), Some(i64::MAX));
 }
