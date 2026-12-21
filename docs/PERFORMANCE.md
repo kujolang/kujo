@@ -36,6 +36,8 @@ startup and file I/O when comparing end-to-end CLI performance.
 
 [Phases XIII–XVII](audits/native-runtime-13-17/README.md) document the ARM64 array path, checked arithmetic blocks, five-host trial, standalone integer experiment and [dashboard](audits/native-runtime-13-17/comparison.html). Automatic execution remains opt-in.
 
+[Phase XVIII](audits/native-runtime-phase-18/README.md) rechecks the integrated runtime. The [matrix](audits/native-runtime-phase-18/readiness.md) separates primary worker peaks, compiler pressure, retained bytes and optional endurance evidence.
+
 [Phase XII](audits/native-runtime-phase-12.md) separates first and repeated log traversals, generated-code memory, and precompiled workers. Reproduce the [qualification checks](../benchmarks/cross-language/native-runtime/phase12/README.md) before making rollout claims. Profile-guided experiments use a separate build.
 
 [Phases VIII–XI](audits/native-runtime-phase-8-11.md) compare the trial with
