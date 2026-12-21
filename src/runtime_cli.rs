@@ -1379,7 +1379,10 @@ pub fn run() {
     let fast_run_cli = parse_fast_run_cli();
     // Synchronous VM scripts need a deep stack, but no executor or worker
     // thread. Keep the same stack budget and unwind through stacker.
-    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    #[cfg(all(
+        any(target_os = "linux", target_os = "macos"),
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    ))]
     let fast_run_cli = match fast_run_cli {
         Some(args) if !args.interpreter && !args.jit => {
             stacker::grow(VM_EXECUTION_STACK_SIZE, || run_script(args));
@@ -1387,6 +1390,20 @@ pub fn run() {
         }
         other => other,
     };
+    // Check is synchronous too. Only move complete simple commands to the
+    // guarded stack. All other paths keep their original runner and parser.
+    #[cfg(all(
+        any(target_os = "linux", target_os = "macos"),
+        any(target_arch = "x86_64", target_arch = "aarch64")
+    ))]
+    if fast_run_cli.is_none() {
+        if let Some(cli @ Cli { command: Some(Commands::Check { .. }) }) =
+            simple_file_command(&std::env::args_os().skip(1).take(4).collect::<Vec<_>>())
+        {
+            stacker::grow(VM_EXECUTION_STACK_SIZE, || run_cli(cli));
+            return;
+        }
+    }
     let runner = std::thread::Builder::new()
         .name("kujo-cli-runner".to_string())
         .stack_size(VM_EXECUTION_STACK_SIZE)
