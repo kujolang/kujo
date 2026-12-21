@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- For v1.11.0, improve ARM64 array traversal and checked arithmetic workers in the optional native runtime. Simple VM scripts and checks on Linux and macOS can run on a protected stack without starting a worker thread. The VM remains the default. See [performance qualification](docs/audits/native-runtime-phase-18/README.md).
+
 - Improve checked tree recursion, repeated scatter and split-field reductions in development builds. Release retired Windows JIT allocations during explicit teardown. The VM remains the default. See [Phase XII](docs/audits/native-runtime-phase-12.md).
 
 - Expand checked modular loop and adjacent-terminal recursion workers in the native trial, improve wide aligned ring traversal and restore eligible terminal JSON projection. Automatic execution remains opt-in. See the [qualification report](docs/audits/native-runtime-phase-8-11.md).
