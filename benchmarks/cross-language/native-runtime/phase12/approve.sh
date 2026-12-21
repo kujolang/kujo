@@ -14,11 +14,11 @@ case "${3:-phase12}" in
   phase12) ;;
   phase16)
     root=docs/audits/native-runtime-13-17
-    trial=92be73aa07392eeb0e75a309d3d855e54794c9ed
-    first_rev=554f25fce6eeda50b2b9d22c81e4395071983d3a
+    trial=274dfea631937a316de27a9f10a7959b78a70c39
+    first_rev=274dfea631937a316de27a9f10a7959b78a70c39
     second_rev=$first_rev
-    one=50698165947
-    two=50698170645;;
+    one=50710768762
+    two=50710772695;;
   *) exit 2;;
 esac
 tmp=$(mktemp -d)
