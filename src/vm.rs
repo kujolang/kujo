@@ -639,14 +639,14 @@ impl VM {
     }
 
     pub fn new() -> Self {
-        Self::with_interpreter(Interpreter::new_for_vm())
+        Self::with_interpreter(Interpreter::new_for_vm(), Arc::new(Mutex::new(Environment::new())))
     }
 
-    fn with_interpreter(interpreter: Interpreter) -> Self {
+    fn with_interpreter(interpreter: Interpreter, globals: Arc<Mutex<Environment>>) -> Self {
         let vm = Self {
             stack: Vec::new(),
             call_frames: Vec::new(),
-            globals: Arc::new(Mutex::new(Environment::new())),
+            globals,
             ip: 0,
             chunk: BytecodeChunk::new(),
             interpreter,
@@ -840,9 +840,8 @@ impl VM {
         self.interpreter_env_pending = false;
     }
 
-    fn set_callback_globals(&mut self, env: Arc<Mutex<Environment>>) {
-        self.globals = Arc::clone(&env);
-        self.interpreter.vm_globals = Some(env);
+    fn defer_callback_globals(&mut self) {
+        self.interpreter.vm_globals = Some(Arc::clone(&self.globals));
         self.interpreter_env_pending = true;
     }
 
@@ -883,10 +882,12 @@ impl VM {
     // that can import (pure reusable callbacks never need a loader).
     // Avoid discovering search roots for a loader that will only park that transfer.
     fn with_callback_policy(
+        globals: Arc<Mutex<Environment>>,
         jit_requested: bool,
         cancellation: Option<Arc<std::sync::atomic::AtomicBool>>,
     ) -> Self {
-        let mut vm = Self::with_interpreter(Interpreter::new_for_callback_vm());
+        let mut vm = Self::with_interpreter(Interpreter::new_for_callback_vm(), globals);
+        vm.defer_callback_globals();
         vm.interpreter.task_cancellation = cancellation;
         vm.set_jit_enabled(jit_requested);
         vm
@@ -2604,7 +2605,8 @@ impl VM {
     /// an empty virtual stack. Callees still use the ordinary JIT hot-call policy.
     fn execute_preloaded_callback(&mut self) -> Result<Value, String> {
         stacker::maybe_grow(512 * 1024, 2 * 1024 * 1024, || {
-            self.execute_dispatch(BytecodeChunk::new(), false)
+            debug_assert!(self.skip_execute_reset_once);
+            self.execute_dispatch(self.chunk.clone(), false)
         })
     }
 
@@ -6666,11 +6668,10 @@ impl VM {
         module_loader: &mut crate::module::ModuleLoader,
     ) -> Result<Value, String> {
         let _depth = runtime_limits::CallbackBridgeGuard::enter()?;
-        let mut vm = VM::with_callback_policy(jit_requested, cancellation);
+        let mut vm = VM::with_callback_policy(globals, jit_requested, cancellation);
         vm.interpreter.task_capture_globals = task_capture_globals;
         vm.cooperative_suspend_enabled = false;
         vm.set_capability_policy(policy);
-        vm.set_callback_globals(globals);
         if let Some(output) = output {
             vm.interpreter.set_output(output);
         }
@@ -6678,11 +6679,10 @@ impl VM {
         // preserves cache identity, search paths and in-progress import cycles
         // without holding a lock while user code runs.
         std::mem::swap(&mut vm.interpreter.module_loader, module_loader);
-        let mut wrapper = BytecodeChunk::new();
-        wrapper.emit(OpCode::Call(args.len()));
-        wrapper.emit(OpCode::Return);
-        vm.set_chunk(wrapper);
-        vm.stack.extend(args);
+        // A fresh bridge already owns an empty chunk and takes the argument vector.
+        vm.chunk.emit(OpCode::Call(args.len()));
+        vm.chunk.emit(OpCode::Return);
+        vm.stack = args;
         vm.stack.push(function);
         vm.skip_execute_reset_once = true;
         let result = vm.execute_preloaded_callback();
@@ -6712,7 +6712,7 @@ impl VM {
         if chunk.is_async || chunk.is_generator {
             return None;
         }
-        let mut vm = Self::with_callback_policy(jit_requested, cancellation);
+        let mut vm = Self::with_callback_policy(globals, jit_requested, cancellation);
         vm.callback_needs_interpreter_state = !(chunk.lexical_self.is_none()
             && chunk.instructions.iter().all(|op| {
                 matches!(
@@ -6761,7 +6761,6 @@ impl VM {
             }));
         vm.cooperative_suspend_enabled = false;
         vm.set_capability_policy(policy);
-        vm.set_callback_globals(globals);
         if let Some(output) = output {
             vm.interpreter.set_output(output);
         }
@@ -10623,6 +10622,23 @@ mod tests {
     }
 
     #[test]
+    fn callback_construction_preserves_shared_globals_and_separate_stacks() {
+        let globals = Arc::new(Mutex::new(Environment::new()));
+        let mut first = VM::with_callback_policy(Arc::clone(&globals), false, None);
+        first.stack.push(Value::Int(41));
+        first.chunk.emit(OpCode::Return);
+        let second = VM::with_callback_policy(Arc::clone(&globals), false, None);
+        assert!(second.stack.is_empty());
+        assert!(second.chunk.instructions.is_empty());
+        assert!(second.interpreter_env_pending);
+        assert!(Arc::ptr_eq(&second.globals, &globals));
+        assert!(Arc::ptr_eq(second.interpreter.vm_globals.as_ref().unwrap(), &globals));
+        drop(first);
+        drop(second);
+        assert_eq!(Arc::strong_count(&globals), 1);
+    }
+
+    #[test]
     fn callback_bridges_do_not_initialize_discarded_module_loaders() {
         use crate::module::module_loader_initialization_count as count;
         let before = count();
@@ -10693,7 +10709,8 @@ mod tests {
         let globals = Arc::new(Mutex::new(globals));
         let mut vm = VM::new();
         let owners = Arc::strong_count(&payload);
-        vm.set_callback_globals(Arc::clone(&globals));
+        vm.globals = Arc::clone(&globals);
+        vm.defer_callback_globals();
         assert_eq!(Arc::strong_count(&payload), owners);
         assert!(vm.interpreter.env.get("payload").is_none());
         let function = Value::Function(
@@ -10767,7 +10784,8 @@ mod tests {
         let globals = Arc::clone(&vm.globals);
         let payload = Arc::new(vec![0_u8; 128]);
         globals.lock().unwrap().define("payload".into(), Value::Bytes(payload.clone()));
-        vm.set_callback_globals(globals);
+        vm.globals = globals;
+        vm.defer_callback_globals();
         let owners = Arc::strong_count(&payload);
         let text = |s: &str| Value::Str(Arc::new(s.to_owned()));
         let call = |vm: &mut VM, name: &str, args| {

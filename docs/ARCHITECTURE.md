@@ -272,3 +272,17 @@ that reads and parses fixed-width records. Previously each such native call
 copied all unrelated global bindings. The VM test
 `text_and_file_primitives_leave_callback_globals_lazy` checks that a payload
 in the shared environment gains no extra owner until a snapshot is requested.
+
+### Fresh callback setup
+
+For a shared export returning an array such as `[count + 1, count]`,
+the general bytecode callback creates a fresh VM. The caller already
+supplies globals, arguments and a module loader. Construct the VM with
+the shared globals, emit the call and return into its empty chunk and
+transfer the argument vector to its stack. A preloaded entry shares
+the existing chunk instead of allocating an unused empty chunk.
+Interpreter globals remain lazy. The loader transfer, callback depth
+guard, stack growth check, policy and cancellation are unchanged.
+
+Run `cargo test --locked --no-default-features --lib callback` to
+exercise independent stacks, loader transfer and lazy globals.
