@@ -5,6 +5,7 @@ This file records user-visible changes to Kujo, following
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+- Add an opt-in `kujo-run --prelude MODULE FILE` for sharing trusted module exports across the entry script and its imports.
 - Support optional version-gated integer and floating-point output methods on retained native provider records and their children.
 - Add `io_handle_sync_mode(handle, mode)` for normal and full file barriers on retained macOS and Linux handles.
 - Retain optional expansion callbacks across unlinking and expose constructor output flags through `child_info` in native exports.

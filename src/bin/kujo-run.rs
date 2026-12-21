@@ -15,11 +15,12 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 const EXECUTION_STACK_SIZE: usize = 64 * 1024 * 1024;
-const USAGE: &str = "Usage: kujo-run [--jit] FILE";
+const USAGE: &str = "Usage: kujo-run [--jit] FILE\n       kujo-run [--jit] --prelude MODULE FILE";
 
 struct RunArgs {
     file: PathBuf,
     jit: bool,
+    prelude: Option<String>,
 }
 
 fn parse_args() -> Result<Option<RunArgs>, String> {
@@ -39,17 +40,22 @@ fn parse_args() -> Result<Option<RunArgs>, String> {
         return Ok(None);
     }
 
-    let (jit, file) = if first == OsStr::new("--jit") {
-        let file = args.next().ok_or_else(|| USAGE.to_string())?;
-        (true, PathBuf::from(file))
+    let jit = first == OsStr::new("--jit");
+    let mut file = if jit { args.next().ok_or(USAGE)? } else { first };
+    let prelude = if file == OsStr::new("--prelude") {
+        let name = args.next().and_then(|arg| arg.into_string().ok()).ok_or(USAGE)?;
+        if name.is_empty() || name.starts_with('-') {
+            return Err(USAGE.to_string());
+        }
+        file = args.next().ok_or(USAGE)?;
+        Some(name)
     } else {
-        (false, PathBuf::from(first))
+        None
     };
     if args.next().is_some() {
         return Err(USAGE.to_string());
     }
-
-    Ok(Some(RunArgs { file, jit }))
+    Ok(Some(RunArgs { file: PathBuf::from(file), jit, prelude }))
 }
 
 fn entry_script_search_paths(entry_file: &Path) -> Vec<PathBuf> {
@@ -98,6 +104,13 @@ fn run(args: RunArgs) -> Result<(), String> {
                     globals.set(name, value);
                 }
                 globals.set("null".to_string(), Value::Null);
+            }
+            if let Some(module) = args.prelude {
+                let exports = vm.load_trusted_prelude(&module)?;
+                let mut globals = env.lock().map_err(|error| error.to_string())?;
+                for (name, value) in exports {
+                    globals.define(name, value);
+                }
             }
             vm.set_globals(env);
 

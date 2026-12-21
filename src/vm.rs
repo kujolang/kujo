@@ -858,6 +858,16 @@ impl VM {
         self.interpreter.module_loader.add_search_path(path);
     }
 
+    /// Load shared exports before executing a trusted entry script. The host
+    /// installs the returned bindings in the entry environment. Subsequent
+    /// module imports use these same values through the module loader.
+    pub fn load_trusted_prelude(&mut self, module: &str) -> Result<HashMap<String, Value>, String> {
+        if self.interpreter.capability_policy() != &RuntimeCapabilityPolicy::trusted() {
+            return Err("A prelude requires a trusted VM".to_string());
+        }
+        self.interpreter.module_loader.install_prelude(module).map_err(|err| err.message)
+    }
+
     /// Set cancellation before the fresh VM can create a native-code cache.
     pub(crate) fn with_task_policy(
         jit_requested: bool,

@@ -101,6 +101,8 @@ impl ModuleSourceState {
 pub struct ModuleLoader {
     /// Authority used to evaluate this loader's cached module initializers.
     capability_policy: RuntimeCapabilityPolicy,
+    /// Optional exports installed before evaluating application modules.
+    prelude: Option<HashMap<String, Value>>,
     /// Cache of loaded modules to avoid re-parsing.
     loaded_modules: HashMap<ModuleCacheKey, CachedModule>,
     /// Stack of modules currently being loaded (for circular import detection).
@@ -245,6 +247,7 @@ impl ModuleLoader {
     pub(crate) fn transfer_placeholder() -> Self {
         ModuleLoader {
             capability_policy: RuntimeCapabilityPolicy::trusted(),
+            prelude: None,
             loaded_modules: HashMap::new(),
             loading_stack: Vec::new(),
             loading_stack_index: HashMap::new(),
@@ -259,8 +262,27 @@ impl ModuleLoader {
             // Evaluated exports may contain data or handles acquired under the
             // previous authority. Never reuse them under a different policy.
             self.loaded_modules.clear();
+            self.prelude = None;
             self.capability_policy = policy;
         }
+    }
+
+    /// Load the prelude with ordinary module semantics, then expose its exports
+    /// to new module initializers. The caller installs the returned bindings in
+    /// the entry environment. Cloned functions share their original module state.
+    pub(crate) fn install_prelude(
+        &mut self,
+        module_name: &str,
+    ) -> Result<HashMap<String, Value>, Box<KujoError>> {
+        if module_name.trim().is_empty() {
+            return Err(Self::runtime_error("A prelude module name is required".into()));
+        }
+        if self.prelude.is_some() {
+            return Err(Self::runtime_error("A prelude is already installed".into()));
+        }
+        let exports = self.get_all_exports(module_name)?;
+        self.prelude = Some(exports.clone());
+        Ok(exports)
     }
 
     /// Adds a search path for module resolution.
@@ -500,6 +522,11 @@ impl ModuleLoader {
 
             let mut interpreter =
                 Interpreter::with_capability_policy(self.capability_policy.clone());
+            if let Some(prelude) = &self.prelude {
+                for (name, value) in prelude {
+                    interpreter.env.define(name.clone(), value.clone());
+                }
+            }
             let mut active_loader = std::mem::take(self);
             if embedded_module_source(&module_path).is_none() {
                 if let Some(parent) = module_path.parent() {
@@ -772,6 +799,39 @@ mod tests {
             .expect("system time should be after epoch")
             .as_nanos();
         format!("{}_{}_{}", prefix, std::process::id(), nanos)
+    }
+
+    #[test]
+    fn prelude_shares_module_state_only_within_the_opted_in_policy() {
+        let root = tempfile::tempdir().unwrap();
+        fs::write(
+            root.path().join("count_calls.kujo"),
+            "mut calls := 0\nexport func len(value) { calls += 1 return calls }\n\
+             export func call_count() { return calls }\n",
+        )
+        .unwrap();
+        fs::write(root.path().join("first_call.kujo"), "export result := len(\"abcd\")\n").unwrap();
+        fs::write(
+            root.path().join("second_call.kujo"),
+            "export before := call_count()\nexport result := len(\"abcd\")\n",
+        )
+        .unwrap();
+        let mut loader = ModuleLoader::new();
+        loader.add_search_path(root.path());
+        assert!(loader.install_prelude(" ").is_err());
+        let exports = loader.install_prelude("count_calls").unwrap();
+        assert!(exports.contains_key("len"));
+        assert!(!exports.contains_key("calls"));
+        assert!(loader.install_prelude("count_calls").is_err());
+        assert!(matches!(loader.get_symbol("first_call", "result").unwrap(), Value::Int(1)));
+        assert!(matches!(loader.get_symbol("second_call", "before").unwrap(), Value::Int(1)));
+        assert!(matches!(loader.get_symbol("second_call", "result").unwrap(), Value::Int(2)));
+
+        let mut plain = ModuleLoader::new();
+        plain.add_search_path(root.path());
+        assert!(matches!(plain.get_symbol("first_call", "result").unwrap(), Value::Int(4)));
+        loader.set_capability_policy(RuntimeCapabilityPolicy::restricted());
+        assert!(matches!(loader.get_symbol("first_call", "result").unwrap(), Value::Int(4)));
     }
 
     #[test]

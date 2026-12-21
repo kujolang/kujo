@@ -39,10 +39,25 @@ cooperative scheduler, and regional JIT as `kujo run`, but avoids the general
 CLI command router and can omit optional database, image, PDF, and archive
 features. The reduced build above also omits network transports and the OS
 credential-store adapter; network natives fail with an explicit feature-disabled
-error, while local URL parsing helpers remain available. It accepts only
+error, while local URL parsing helpers remain available. The default syntax is
 `kujo-run [--jit] FILE`; use the full CLI whenever a program needs network or
 credential APIs, capability flags, script arguments, runtime measurements,
 interpreter fallback, process-lifetime controls, or scheduler deadlines.
+
+For trusted applications, `kujo-run [--jit] --prelude MODULE FILE` evaluates
+one module before the entry script and exposes its explicit exports in
+the entry and subsequently initialized modules. A prelude function can
+shadow a builtin. Imported functions share the original module environment,
+so repeated calls can update one counter. Dependencies needed to load the
+prelude initialize first under ordinary lookup rules. Normal module search
+paths apply. Choose trusted directories and module names, since loading
+a module runs its top-level statements. Failed loads prevent entry execution.
+The switch is explicit, with no environment-variable activation. Existing
+launches keep their ordinary bindings.
+
+For example, put `export func twice(n) { return n + n }` in
+`helpers.kujo` and `print(twice(21))` in `main.kujo` in the same directory.
+Run `kujo-run --prelude helpers main.kujo` there to print `42`.
 
 `--jit` is not the default runtime mode. When `--jit` is requested for a program
 that contains an unsupported bytecode surface, Kujo emits deterministic fallback
