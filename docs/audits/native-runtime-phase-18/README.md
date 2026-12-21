@@ -111,3 +111,9 @@ of the 30 actionable cells passed (five former failures and thirteen
 former partials). Twelve still failed. Both Macs newly missed bytecode
 latency. These are measurement gates and do not establish causation.
 The two campaign snapshots include all ten qualification archives.
+
+The final Intel Mac endurance archive from campaign A arrived after the
+initial report. Its digest, binary identity and source hashes matched.
+All ten endurance observations passed. The final matrix has 182 passes,
+14 failures and four Windows-only exclusions. Automatic execution stays
+opt-in for the planned v1.11.0 release.

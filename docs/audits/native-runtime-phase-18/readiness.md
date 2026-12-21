@@ -36,7 +36,7 @@
 | 30. Retained memory | PASS | PASS | PASS | PASS | PASS |
 | 31. Executable memory | PASS | PASS | PASS | PASS | PASS |
 | 32. Compiler teardown | PASS | PASS | PASS | PASS | PASS |
-| 33. Sustained load | PASS | PASS | PASS | PARTIAL | PASS |
+| 33. Sustained load | PASS | PASS | PASS | PASS | PASS |
 | 34. Execution coverage | PASS | PASS | PASS | PASS | PASS |
 | 35. Platform CI | PASS | PASS | PASS | PASS | PASS |
 | 36. Windows | NOT APPLICABLE | NOT APPLICABLE | NOT APPLICABLE | NOT APPLICABLE | PASS |

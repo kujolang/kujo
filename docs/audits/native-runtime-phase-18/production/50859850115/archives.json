@@ -36,6 +36,12 @@
     "revision": "96e5afd9f81b15fdc8e60f35195d4ece9a2b93de"
   },
   {
+    "digest": "sha256:8feb6f8be3ccf8d2316acbce58c1af17c97bfe8ee52a1dfe230a792f0777bf4a",
+    "id": 17473698232,
+    "name": "stability-macos-15-intel",
+    "revision": "96e5afd9f81b15fdc8e60f35195d4ece9a2b93de"
+  },
+  {
     "digest": "sha256:f178dd8612c28d3e1d7a08c4e4a9ba25275f9024360bb2a0189c88ebc92a0fb5",
     "id": 17471120910,
     "name": "stability-ubuntu-24.04-arm",

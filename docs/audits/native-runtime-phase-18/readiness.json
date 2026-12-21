@@ -1,6 +1,6 @@
 {
   "approved": false,
-  "holds": 15,
+  "holds": 14,
   "platforms": {
     "linux-aarch64": [
       {
@@ -2215,7 +2215,7 @@
       {
         "id": 30,
         "name": "Retained memory",
-        "observed": "[[{\"bounded\":true,\"distribution\":\"darwin-x64\",\"first\":[3867,656264,656264,645],\"last\":[3867,656444,656444,645],\"timing\":{\"control\":{\"mad\":64426.5,\"median\":608754.5,\"p95\":897613},\"lower\":0.9780294444350469,\"n\":100,\"p95_ratio\":0.9466117357925966,\"paired\":0.9988887049397388,\"ratio\":0.9709045271944602,\"trial\":{\"mad\":55754.5,\"median\":591042.5,\"p95\":849691},\"upper\":1.0175708781602644}},{\"bounded\":true,\"distribution\":\"darwin-x64\",\"first\":[3867,656264,656264,645],\"last\":[3867,656444,656444,645],\"timing\":{\"control\":{\"mad\":15744.5,\"median\":555506.5,\"p95\":717534},\"lower\":0.9940218017810312,\"n\":100,\"p95_ratio\":0.9354372057630719,\"paired\":1.0120023283904285,\"ratio\":1.0191320893634908,\"trial\":{\"mad\":22582.5,\"median\":566134.5,\"p95\":671208},\"upper\":1.028191587471281}}],[[29940361,0.0,0.0]],[4096,4096]]",
+        "observed": "[[{\"bounded\":true,\"distribution\":\"darwin-x64\",\"first\":[3867,656264,656264,645],\"last\":[3867,656444,656444,645],\"timing\":{\"control\":{\"mad\":64426.5,\"median\":608754.5,\"p95\":897613},\"lower\":0.9780294444350469,\"n\":100,\"p95_ratio\":0.9466117357925966,\"paired\":0.9988887049397388,\"ratio\":0.9709045271944602,\"trial\":{\"mad\":55754.5,\"median\":591042.5,\"p95\":849691},\"upper\":1.0175708781602644}},{\"bounded\":true,\"distribution\":\"darwin-x64\",\"first\":[3867,656264,656264,645],\"last\":[3867,656444,656444,645],\"timing\":{\"control\":{\"mad\":15744.5,\"median\":555506.5,\"p95\":717534},\"lower\":0.9940218017810312,\"n\":100,\"p95_ratio\":0.9354372057630719,\"paired\":1.0120023283904285,\"ratio\":1.0191320893634908,\"trial\":{\"mad\":22582.5,\"median\":566134.5,\"p95\":671208},\"upper\":1.028191587471281}}],[[24910457,0.0,0.0],[29940361,0.0,0.0]],[4096,4096]]",
         "platform": "macos-x86_64",
         "previous": "PARTIAL",
         "remediation": "",
@@ -2260,17 +2260,17 @@
       {
         "id": 33,
         "name": "Sustained load",
-        "observed": "[[29940361,0.0,0.0]]",
+        "observed": "[[24910457,0.0,0.0],[29940361,0.0,0.0]]",
         "platform": "macos-x86_64",
         "previous": "PASS",
-        "remediation": "Review RSS slope and sustained growth",
+        "remediation": "",
         "revision": "96e5afd9f81b15fdc8e60f35195d4ece9a2b93de",
         "risk": "Hosted trials only",
         "source": [
           "50859850115",
           "50859856671"
         ],
-        "status": "PARTIAL",
+        "status": "PASS",
         "test": "30-minute mixed soak",
         "threshold": "Two 30-minute mixed soaks within growth limits"
       },
