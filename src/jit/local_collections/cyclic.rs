@@ -207,6 +207,9 @@ pub(in crate::jit) fn run(
                 }
             }
         }
+        // Two paired campaigns favored full cycles on ARM64. On x64 the
+        // mask loop retained better throughput across the three host OSes.
+        #[cfg(target_arch = "aarch64")]
         if i & (width as i64 - 1) == 0 {
             match width {
                 4 => narrow::<4>(p, &mut cells, &mut i, end, &mut sum),
@@ -253,6 +256,7 @@ pub(in crate::jit) fn run(
 }
 
 #[inline(always)]
+#[cfg(target_arch = "aarch64")]
 fn narrow<const N: usize>(p: &Plan, cells: &mut [i64; 128], i: &mut i64, end: i64, sum: &mut i64) {
     while end - *i >= N as i64 {
         for c in &mut cells[..N] {
