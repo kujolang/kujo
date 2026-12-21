@@ -1,5 +1,101 @@
 # Intel Mac BFS campaign · 19–20 December 2026
 
+## Default VM rounds 007–012 · 20 December 2026
+
+In a separate five-pair confirmation, round 006 took **14.775 s** and
+round 012 took **11.206 s** per 250,000 solves. The new VM won all five
+pairs (1.310–1.352×, median 1.318×). The ratio of the medians gives
+24.15% less time. Rust took **482.419 ms**, leaving **23.23×**. This is
+ordinary release `kujo run`, with identical source, no opt-in compiler,
+and an unpinned Intel Mac. Rattle remains unavailable. See
+[campaign.json](campaign.json) for sample times and binary digests.
+
+| Round | Control | Fixed before → after (s) | Dynamic before → after (s) | Decision |
+|---|---|---:|---:|---|
+| 007 scalar copies | 006 | 17.524 → 16.252 | 23.289 → 21.869 | Qualified, mixed call probes |
+| 008 private bindings | 007 | 14.749 → 11.440 | 21.547 → 13.256 | Superseded, scalar writes slower |
+| 009 loop edges | 008 | 11.705 → 13.335 | 12.632 → 14.314 | Reverted, inconsistent |
+| 010 isolated dispatch | 008 | 12.503 → 13.336 | 15.303 → 15.280 | Reverted, fixed regression |
+| 011 unique storage | 008 | 11.763 → 12.718 | 12.435 → 13.532 | Reverted, mixed loops slower |
+| 012 counted stores | 007 | 14.542 → 11.352 | 19.424 → 11.818 | Accepted locally with 008 |
+
+Each row uses five alternating pairs per track. Compare within the row.
+For example, 007 beat its freshly rerun control in all ten pairs despite
+a higher absolute median than 006 recorded earlier. The final comparison
+against 007 includes 008. Counted stores target simple loops and cannot
+match the inner search loop. The evidence attributes the largest BFS
+gain here to builtin resolution. The 012 race and separate confirmation
+use distinct samples.
+
+### What changed in the VM
+
+* Each Value occupies 136 bytes in this build. Copying five million
+  integer elements in 99-element vectors took 126–135 ms with ordinary
+  clone and 92–93 ms with direct construction in a diagnostic Rust probe.
+  Round 007 constructs integer payloads directly on eligible copy-on-write
+  detaches and updates existing integer payloads and array handles in place.
+  Other elements use ordinary Clone. This keeps the public representation.
+* Round 008 checks whether the globals are uniquely owned using Arc::get_mut
+  after releasing the interpreter's duplicate and restoring it immediately.
+  Only private globals without live captures can reuse a successful
+  builtin lookup. No proof crosses a call to user code or leaves the
+  bounded local dispatcher. Shared or weakly referenced environments
+  require repeated lookups. Shadowing checks distinguish global from
+  frame-aware loads. This cut repeated locking on len, push and iteration.
+* The stripped 008 worker profile had 415 of 3,864 samples in memmove.
+  Disassembly also shows atomic increment and compare-exchange instructions
+  near hot offsets. Neither evidence source attributes every copy to a
+  specific operation. Threading jumps and splitting the dispatch function
+  failed to improve both tracks. Moving a unique array out of the frame
+  in 011 sped up the 99-element owned probe 16% but added routing checks
+  to mixed loops. All three patches were reverted.
+* Round 012 checks an entire counted loop body before borrowing unique
+  storage for up to 256 writes. Only a comparison, indexed integer store,
+  checked update and back edge qualify. An alias, failed type or bounds
+  guard, or pending overflow resumes normal execution at the first
+  unfinished iteration. The counter remains observable after errors.
+
+### Checks and remaining costs
+
+All six builds passed 1,001 full traces per queue in VM, interpreter and
+JIT modes, rolling route checks, and 150 runnable VM and dual fixtures.
+Round 012 passed 1,586 release library tests (nine ignored), 162 targeted
+integration tests, formatting, targeted Clippy and six harness tests.
+The integration suites covered task execution, import capability policy,
+loop returns, runtime parity and JIT collection and ownership contracts.
+The rebuilt release executable matched the timed binary byte for byte.
+The full ecosystem and release matrix remain untested.
+
+The final scaling check took 1.124, 5.456 and 11.042 s at 25k, 125k
+and 250k. The 101-solve diagnostic reported 5,931,008 bytes peak process
+RSS and 3,429,889 ns bytecode compilation. These single observations
+do not establish a memory or compilation trend. The executable grew
+eight bytes versus 006. Allocation totals are unavailable.
+
+Against 006, nine alternating controls measured 3.17× for 99-element
+owned writes and 1.25× for shared writes. A 3.6% slowdown on large reads
+did not repeat in longer tests (1.009×). The final targeted retest
+also gave 0.988× for 99-element argument passing. To repeat from
+benchmarks/bfs with absolute binary paths, use these commands.
+
+```sh
+python3 -B paired.py "$OLD" "$NEW" 31
+python3 -B paired.py "$OLD" "$NEW" 41 read_100000 pass_99 shared_99 owned_99 check_counter
+```
+
+The remaining gap spans dispatch, dynamic tags, copy-on-write and
+reconstruction. Even eliminating all sampled memmove time would leave
+most of the workload. The next architectural question is whether VM
+frame slots can hold compact integers and arrays across multiple basic
+blocks, materializing full values only at observable escapes. This
+requires liveness and alias proofs for captures, exceptions and iterator
+snapshots. No such cross-block representation is claimed here.
+
+Local evidence lives in reports/bfs/vm7 through vm12, paired, profiles,
+integrity and round-007 through round-012 directories. The confirmation
+receipts are in vm12/confirmation and the comparison video in
+comparison-000-012. The CPU sample and hot assembly are in vm8.
+
 ## Default VM follow-up · 20 December
 
 The same ordinary `kujo run` solver took **15.996 s** in a separate

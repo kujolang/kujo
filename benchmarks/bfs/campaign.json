@@ -794,7 +794,7 @@
       "round": 8,
       "name": "private-bindings",
       "timestamp": "2026-12-20T23:20:04.755194+00:00",
-      "status": "review",
+      "status": "superseded",
       "commit": "d537117f1e9121c4b00e9ea7a19c62a5b3f302c6",
       "count": 250000,
       "warm": 1000,
@@ -1149,6 +1149,96 @@
           0.9188758727948022
         ]
       }
+    },
+    {
+      "round": 12,
+      "name": "counted-stores",
+      "timestamp": "2026-12-21T02:56:38.344037+00:00",
+      "status": "accepted",
+      "commit": "de0c869270697978d1afe129349fe4d4259415e1",
+      "count": 250000,
+      "warm": 1000,
+      "samples": 5,
+      "binaries": {
+        "control": "e19b6441e4574cc9cea7b4d926ca59973fabd3d7e9780ac7276e60f1eb13e24f",
+        "vm": "fc64f3f565a6905dc4db9c403e0730f9a2e65b044293893d7c5267cf5309311e",
+        "rust": "a90c300c9a45f9667eb0fd6530aba444e3ed0a6354b54cf7ff6cdb890edb2dc5"
+      },
+      "comparison": {
+        "baseline_speedup": 8.750067840320733,
+        "previous_round_speedup": 1.431638335094973,
+        "rust_time_ratio": 23.368847583020056,
+        "rattle_time_ratio": null
+      },
+      "verification": {
+        "trace": true,
+        "path": true,
+        "checksums": true,
+        "regression": "1,586 library + 162 integration passed. Both tracks verified"
+      },
+      "dynamic_revision": 2,
+      "samples_ns": {
+        "rattle-fixed": null,
+        "rattle-dynamic": null,
+        "control-fixed": [
+          14138557589,
+          13482316746,
+          15806719188,
+          14542065495,
+          14699594618
+        ],
+        "vm-fixed": [
+          11085243257,
+          11058516663,
+          12672450266,
+          11352209006,
+          11898601866
+        ],
+        "rust-fixed": [
+          464437273,
+          485783861,
+          527542819,
+          505255298,
+          476046532
+        ],
+        "control-dynamic": [
+          17992289457,
+          19424018246,
+          20964753158,
+          19082179930,
+          20639523897
+        ],
+        "vm-dynamic": [
+          11259001017,
+          11299783843,
+          12438200290,
+          11818484504,
+          13460560778
+        ],
+        "rust-dynamic": [
+          711686651,
+          718019969,
+          749180011,
+          703772354,
+          1064307002
+        ]
+      },
+      "control_over_vm": {
+        "fixed": [
+          1.27543954257133,
+          1.2191794936756428,
+          1.247329352746343,
+          1.2809899366118136,
+          1.235405200001168
+        ],
+        "dynamic": [
+          1.5980360451014604,
+          1.7189725499070327,
+          1.685513391744876,
+          1.6146046410215777,
+          1.5333331380021944
+        ]
+      }
     }
   ],
   "experimental_jit": {
@@ -1263,5 +1353,66 @@
       2.9926206356307588
     ],
     "median_speedup": 2.9926206356307588
+  },
+  "vm12_confirmation": {
+    "prior": {
+      "samples_ns": [
+        14774745752,
+        16678887463,
+        14992751622,
+        14397811232,
+        14753126127
+      ],
+      "median_ns": 14774745752,
+      "minimum_ns": 14397811232,
+      "maximum_ns": 16678887463,
+      "mad_ns": 218005870,
+      "ns_per_solve": 59098.983008,
+      "solves_per_second": 16920.76494555979,
+      "correct": true,
+      "binary_sha256": "f084870f00edd8b8203133ed1bacecdf82801c55f5ce6d2ffe10e04c47f461de"
+    },
+    "current": {
+      "samples_ns": [
+        11206049335,
+        12543468455,
+        11091709751,
+        10971949648,
+        11262422123
+      ],
+      "median_ns": 11206049335,
+      "minimum_ns": 10971949648,
+      "maximum_ns": 12543468455,
+      "mad_ns": 114339584,
+      "ns_per_solve": 44824.19734,
+      "solves_per_second": 22309.378847652555,
+      "correct": true,
+      "binary_sha256": "fc64f3f565a6905dc4db9c403e0730f9a2e65b044293893d7c5267cf5309311e"
+    },
+    "rust": {
+      "samples_ns": [
+        482418840,
+        510489303,
+        480451903,
+        450056776,
+        495093044
+      ],
+      "median_ns": 482418840,
+      "minimum_ns": 450056776,
+      "maximum_ns": 510489303,
+      "mad_ns": 12674204,
+      "ns_per_solve": 1929.67536,
+      "solves_per_second": 518221.88370586856,
+      "correct": true,
+      "binary_sha256": "a90c300c9a45f9667eb0fd6530aba444e3ed0a6354b54cf7ff6cdb890edb2dc5"
+    },
+    "paired": [
+      1.318461601436453,
+      1.3296870417329878,
+      1.3517078934244824,
+      1.3122381795312446,
+      1.3099425652738874
+    ],
+    "median_speedup": 1.318461601436453
   }
 }
