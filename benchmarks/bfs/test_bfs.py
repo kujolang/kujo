@@ -1,12 +1,22 @@
 import unittest
 from verify import canonical, reference
 from measure import stats
+from paired import selected_workloads
 from variants import sources
 from render import clock
 from runner import compare
 
 
 class Tests(unittest.TestCase):
+    def test_selected_controls_repeat_each_call_and_reject_typos(self):
+        src = "\n".join(selected_workloads(["pass_99", "check_counter"], 3))
+        self.assertEqual(src.splitlines().count("pass_99()"), 3)
+        self.assertEqual(src.splitlines().count("check_counter()"), 3)
+        self.assertIn("func ident(", src)
+        self.assertNotIn("func owned_99(", src)
+        with self.assertRaises(ValueError):
+            list(selected_workloads(["absent"], 3))
+
     def test_fixture(self):
         graph = canonical()
         trace, route = reference(graph, 5, 93)

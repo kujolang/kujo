@@ -11,12 +11,30 @@ from micro import workloads
 from verify import digest
 
 
-def run(control, candidate, repeat=1):
+def selected_workloads(names, repeat):
+    """Repeat selected array and scalar probes, keeping setup outside clocks."""
+    if not names:
+        yield from workloads()
+        return
+    missing = set(names)
+    for definition in workloads():
+        name = definition.split("(", 1)[0].removeprefix("func ")
+        if name == "ident":
+            yield definition
+        elif name in missing:
+            missing.remove(name)
+            yield definition
+            yield (definition.splitlines()[-1] + "\n") * (repeat - 1)
+    if missing:
+        raise ValueError(f"Unknown controls: {sorted(missing)}")
+
+
+def run(control, candidate, repeat=1, names=()):
     directory = ROOT / "paired" / str(time.time_ns())
     directory.mkdir(parents=True)
     src = directory / "controls.kujo"
     src.write_text(
-        "\n".join(workloads())
+        "\n".join(selected_workloads(names, repeat))
         + """
 func local_access(count) {
     mut items := range(0, 1024)
@@ -38,7 +56,7 @@ func local_access(count) {
 local_access(100000)
 """
     )
-    if repeat > 1:
+    if repeat > 1 and not names:
         names = [
             line
             for line in src.read_text().splitlines()
@@ -77,4 +95,8 @@ local_access(100000)
 
 
 if __name__ == "__main__":
-    run(*map(Path, sys.argv[1:3]), repeat=int(sys.argv[3]) if len(sys.argv) > 3 else 1)
+    run(
+        *map(Path, sys.argv[1:3]),
+        repeat=int(sys.argv[3]) if len(sys.argv) > 3 else 1,
+        names=sys.argv[4:],
+    )
