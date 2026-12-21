@@ -48,6 +48,11 @@ grep -Fq 'synchronize requires a shared direct export' "$d/local.err"
 sed "s/fn:paint_channel/fn:missing_channel/" "$d/program.kujo" >"$d/invalid.kujo"
 if "$d/generate" "$d/invalid.kujo" >/dev/null 2>"$d/invalid.err"; then exit 1; fi
 grep -Fq "unknown entry" "$d/invalid.err"
+for descriptor in out64@4:2 out64@5:0 out64@5; do
+    sed "s/out64@5:2/$descriptor/" "$d/program.kujo" >"$d/invalid.kujo"
+    if "$d/generate" "$d/invalid.kujo" >/dev/null 2>"$d/invalid.err"; then exit 1; fi
+    grep -Eq 'output method signature|leading i32 version|output field:version' "$d/invalid.err"
+done
 for pair in 'MISSING:unknown linked record' 'PAINT:incompatible linked records' 'INK:cyclic record links'; do
     sed "s/link:WHITE/link:${pair%:*}/" "$d/program.kujo" >"$d/invalid.kujo"
     if "$d/generate" "$d/invalid.kujo" >/dev/null 2>"$d/invalid.err"; then exit 1; fi
@@ -453,6 +458,50 @@ struct tint_ops {
     int (*sync)(void*,int);
 };
 struct tint_item { const struct tint_ops *ops; const char *label; };
+struct meter {
+    int version;
+    struct meter *next;
+    const char *label;
+    int (*make)(void*,const char*,void*,int,int*);
+    int (*gain)(void*,double*);
+    int (*count)(void*,int64_t*);
+};
+extern int meter_link(struct meter*), meter_start(int), meter_output(int);
+static int meter_releases, meter_counts, meter_gains;
+static int meter_release(void *item) { assert(item); ++meter_releases; return 0; }
+static int meter_make(void *owner,const char *label,void *item,int flags,int *actual) {
+    static const struct tint_ops ops={1,meter_release};
+    assert(owner && label && item && flags==1 && actual);
+    ((struct tint_item*)item)->ops=&ops;
+    return 0;
+}
+static int meter_count(void *owner,int64_t *out) {
+    assert(((struct meter*)owner)->version==2 && *out==0);
+    ++meter_counts;
+    *out=INT64_C(9007199254740993);
+    return 0;
+}
+static int meter_gain(void *owner,double *out) {
+    assert(!strcmp(((struct meter*)owner)->label,"instrument") && *out==0);
+    ++meter_gains;
+    *out=0.375;
+    return 23;
+}
+static void test_meter(void) {
+    struct meter m={1,NULL,"instrument",meter_make,meter_gain,meter_count};
+    assert(!meter_link(&m) && !meter_start(0) && !meter_link(NULL));
+    assert(meter_output(0)==17 && meter_output(1)==32 && !meter_output(3));
+    m.version=2;
+    assert(!meter_link(&m) && meter_start(1)==-71 && !meter_start(0));
+    assert(!meter_link(NULL) && meter_start(0)==-71);
+    assert(meter_output(4)==-71 && meter_output(0)==31 && meter_output(1)==32);
+    assert(!meter_output(2) && meter_output(0)==31 && meter_output(1)==32);
+    assert(!meter_output(3) && !meter_output(3));
+    m.count=NULL; m.gain=NULL;
+    assert(!meter_link(&m) && !meter_start(0) && !meter_link(NULL));
+    assert(meter_output(0)==17 && meter_output(1)==17 && !meter_output(3));
+    assert(meter_releases==4 && meter_counts==2 && meter_gains==3);
+}
 extern int tint_keep(int), tint_end(int), tint_edit(int), tint_shade(int);
 static int tint_releases, tint_writes, tint_removals;
 static int tint_release(void *item) {
@@ -892,6 +941,7 @@ int main(void) {
     assert(!tint_link(&tint) && !tint_keep(13) && !tint_link(NULL));
     assert(tint_shade(0)==-71 && tint_shade(6)==9);
     assert(tint_edit(12)==12 && tint_end(2)==12 && tint_releases==7);
+    test_meter();
 }
 C
 DYLD_LIBRARY_PATH="$d" LD_LIBRARY_PATH="$d" "$d/check"

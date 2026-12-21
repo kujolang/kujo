@@ -694,6 +694,8 @@ fn workspace(owner: i64, bytes: i64) -> i64 {
 type NativeObject = *mut std::ffi::c_void;
 type Child = unsafe extern "C" fn(NativeObject, *mut NativeObject) -> i32;
 type Number = unsafe extern "C" fn(NativeObject, *mut i64) -> i32;
+type OwnerInt = Number;
+type OwnerReal = unsafe extern "C" fn(NativeObject, *mut f64) -> i32;
 type Field = unsafe extern "C" fn(NativeObject, NativeObject, i32) -> i32;
 type Batch = unsafe extern "C" fn(NativeObject, i32, *const i8, i32, *mut NativeObject) -> i32;
 type Frame = unsafe extern "C" fn(*mut std::ffi::c_void, *mut std::ffi::c_void) -> i32;
@@ -754,6 +756,8 @@ enum Registered {
     Remove(Remove),
     Scoped(Scoped),
     Expand(Expand),
+    OwnerInt(OwnerInt),
+    OwnerReal(OwnerReal),
     Poll(Poll),
     Progress(Progress),
     Finalizer(Finalizer),
@@ -785,6 +789,8 @@ impl Registered {
             (Self::Remove(a), Self::Remove(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Scoped(a), Self::Scoped(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Expand(a), Self::Expand(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::OwnerInt(a), Self::OwnerInt(b)) => std::ptr::fn_addr_eq(a, b),
+            (Self::OwnerReal(a), Self::OwnerReal(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Poll(a), Self::Poll(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Progress(a), Self::Progress(b)) => std::ptr::fn_addr_eq(a, b),
             (Self::Filter4(a), Self::Filter4(b)) => std::ptr::fn_addr_eq(a, b),
@@ -1052,10 +1058,12 @@ fn invoke_visitors(
                     if origin != key { return None; }
                     Some(fun)
                 };
-                let (remove_id, expand_id) = match extra {
-                    [] => (0, 0),
-                    [Value::Int(remove)] => (*remove, 0),
-                    [Value::Int(remove), Value::Int(expand)] => (*remove, *expand),
+                let (remove_id, expand_id, integer_id, real_id) = match extra {
+                    [] => (0, 0, 0, 0),
+                    [Value::Int(remove)] => (*remove, 0, 0, 0),
+                    [Value::Int(remove), Value::Int(expand)] => (*remove, *expand, 0, 0),
+                    [Value::Int(remove), Value::Int(expand), Value::Int(integer), Value::Int(real)] =>
+                        (*remove, *expand, *integer, *real),
                     _ => return None,
                 };
                 let remove = if remove_id == 0 { None } else {
@@ -1070,7 +1078,19 @@ fn invoke_visitors(
                     if origin != key { return None; }
                     Some(fun)
                 };
-                let Value::Array(packet) = retained_create(create,key,input,*size,*flags,inspect,remove,expand)? else { return None };
+                let integer = if integer_id == 0 { None } else {
+                    let (origin, Registered::OwnerInt(fun)) =
+                        VISITORS.with(|map| map.borrow().get(&integer_id).copied())? else { return None };
+                    if origin != key { return None; }
+                    Some(fun)
+                };
+                let real = if real_id == 0 { None } else {
+                    let (origin, Registered::OwnerReal(fun)) =
+                        VISITORS.with(|map| map.borrow().get(&real_id).copied())? else { return None };
+                    if origin != key { return None; }
+                    Some(fun)
+                };
+                let Value::Array(packet) = retained_create(create,key,input,*size,*flags,inspect,remove,expand,(integer,real))? else { return None };
                 let [rc,actual,id] = packet.as_slice() else { return None };
                 entry = &continuation;
                 inputs = vec![Value::Int(ctx), rc.clone(), Value::Array(vec![actual.clone(),id.clone()].into())];
@@ -1201,7 +1221,7 @@ fn call_visitor(action: &Value, ctx: i64, items: &[Value]) -> Option<Option<i64>
             })));
         }
         Registered::Child(_) | Registered::Number(_) | Registered::Field(_) | Registered::Batch(_) => return None,
-        Registered::Remove(_) | Registered::Probe(_) | Registered::Scoped(_) | Registered::Expand(_) | Registered::Frame(_) | Registered::Factory(_) | Registered::Initializer(_, _) => return None,
+        Registered::OwnerInt(_) | Registered::OwnerReal(_) | Registered::Remove(_) | Registered::Probe(_) | Registered::Scoped(_) | Registered::Expand(_) | Registered::Frame(_) | Registered::Factory(_) | Registered::Initializer(_, _) => return None,
         Registered::TaggedEvent(send) => {
             let [Value::Int(tag), Value::Int(user), Value::Int(object), payload] = items else {
                 return None;
@@ -1424,6 +1444,7 @@ struct RetainedObject {
     probe: Option<Probe>,
     remove: Option<Remove>,
     expand: Option<Expand>,
+    outputs: (Option<OwnerInt>, Option<OwnerReal>),
 }
 
 export_state! {
@@ -1467,6 +1488,7 @@ fn retained_create(
     probe: Option<Probe>,
     remove: Option<Remove>,
     expand: Option<Expand>,
+    outputs: (Option<OwnerInt>, Option<OwnerReal>),
 ) -> Option<Value> {
     use std::sync::atomic::{AtomicI64, Ordering::Relaxed};
     static NEXT: AtomicI64 = AtomicI64::new(1);
@@ -1500,7 +1522,7 @@ fn retained_create(
                 return None;
             }
         } else {
-            let instance = RetainedObject { storage, _label: label, key, create, size, probe, remove, expand };
+            let instance = RetainedObject { storage, _label: label, key, create, size, probe, remove, expand, outputs };
             RETAINED_OBJECTS.with(|cell| cell.borrow_mut().insert(token, instance));
             id = token;
         }
@@ -1584,7 +1606,7 @@ fn retained_invoke(entry: &mut RetainedObject, action: &str, args: &[Value]) -> 
             // Reuse only the verified callbacks retained by this parent.
             // No live registration or new foreign address is required.
             let Value::Array(packet) = retained_create(
-                entry.create, entry.key, name, *size, *flags, entry.probe, entry.remove, entry.expand,
+                entry.create, entry.key, name, *size, *flags, entry.probe, entry.remove, entry.expand, entry.outputs,
             )? else { return None };
             let [status, actual, child] = packet.as_slice() else { return None };
             let value = if action == "child_info" {
@@ -1594,6 +1616,22 @@ fn retained_invoke(entry: &mut RetainedObject, action: &str, args: &[Value]) -> 
             };
             return Some(Value::Array(vec![status.clone(), value].into()));
         }
+        ("out64", []) => match entry.outputs.0 {
+            Some(read) => {
+                let mut output = 0;
+                let rc = unsafe { read(entry.key as usize as NativeObject, &mut output) };
+                (rc, Value::Int(output))
+            }
+            None => (0, Value::Null),
+        },
+        ("outdouble", []) => match entry.outputs.1 {
+            Some(read) => {
+                let mut output = 0.0;
+                let rc = unsafe { read(entry.key as usize as NativeObject, &mut output) };
+                (rc, Value::Float(output))
+            }
+            None => (0, Value::Null),
+        },
         ("expand", [Value::Str(input), Value::Int(size)]) => {
             expand_text(entry.expand?, entry.key, input, *size)?
         }

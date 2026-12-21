@@ -967,10 +967,31 @@ either token. The `remove@N` field has signature
 An optional seventh argument supplies an `expand@N` token from the same
 owner. Pass zero for no expansion. The shorter forms are unchanged.
 
+For versioned provider records with a leading signed 32-bit version,
+`out64@5:2,outdouble@4:1` selects two optional owner methods. The number
+after `@` is the zero-based record field and the final positive integer
+is its minimum version. A missing method or lower version supplies token
+zero. The generated reader checks the version before accessing the field.
+Only the declared output fields receive this check. The caller must supply
+all other fields read by the declaration, including the writable link.
+Each referenced entry must declare `handle out64` or `handle outdouble`
+respectively. Native methods take the registered owner pointer and a
+pointer to a zero-initialized `int64_t` or `double`, and return an int.
+
+Append both tokens to the seven-argument retained constructor packet in
+integer, floating-point order. Use zero for either omitted token. The
+runtime validates owner and signature before construction. Retained
+children inherit the same callbacks. Each output pointer is valid only
+during its call. Both actions preserve a nonzero native status and the
+output value. The spectrometer example in `counter.kujo` reads gain
+and a sample count above 2^53 after the registration has been removed.
+
 Retained objects also accept these actions. Each returns `[status,value]`.
 
 | Action following the object id | Value and constraints |
 | --- | --- |
+| `"out64"` | Signed 64-bit owner output. An absent method returns `[0,null]`. |
+| `"outdouble"` | Floating-point owner output. An absent method returns `[0,null]`. |
 | `"write",bytes,offset` | Null. The immutable byte buffer is valid for this call, with an 8 MiB limit. The nonnegative offset and exclusive end must fit signed 64-bit integers. |
 | `"truncate",length` | Null. Length is a nonnegative signed 64-bit integer. |
 | `"sync",flags` | Null. Flags must fit a signed 32-bit integer. |
@@ -983,6 +1004,6 @@ An installed release method runs on failed child construction. Each successful
 child needs its own release, even after the parent is released. Keep all native
 owners, method tables and code live until the last child is released. Unlinking
 the original record retires registration tokens while existing objects retain
-their callbacks. Missing methods, stale ids and invalid arguments select the
+their callbacks. Other missing methods, stale ids and invalid arguments select the
 export fallback. The tint fixture in `tools/exports/test` covers these lifetimes,
 binary data, large offsets, nested release and callback status propagation.

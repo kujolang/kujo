@@ -226,20 +226,40 @@ macro_rules! export_state {
                     prelude += "#[allow(unused_mut)] let mut methods:Vec<(i64,Registered)>=Vec::new();";
                     for member in members.split(',').filter(|s| !s.is_empty()) {
                         let (kind, field) = member.split_once('@').expect("kind@field");
+                        // A versioned tail can be absent from the caller's allocation.
+                        // Read only the leading i32 until the requested version exists.
+                        let (field, guard) = if matches!(kind, "out64" | "outdouble") {
+                            let (field, minimum) = field.split_once(':').expect("output field:version");
+                            let minimum = minimum.parse::<i32>().expect("minimum version");
+                            assert!(minimum > 0 && declaration.split_whitespace().nth(1).unwrap().starts_with("i32:"), "expected leading i32 version");
+                            (field, format!(" || unsafe {{ std::ptr::addr_of!((*a0.cast::<Record{id}>()).a0).read() }} < {minimum}"))
+                        } else {
+                            (field, String::new())
+                        };
                         let index = field.parse::<usize>().expect("field index");
                         let ty = declaration.split_whitespace().nth(index+1).expect("node field");
                         let read = format!("std::ptr::addr_of!((*a0.cast::<Record{id}>()).a{index})");
                         match kind {
                             "scalar" if ty.starts_with("i32:") =>
                                 inputs.push(format!("Value::Int(if a0.is_null() {{0}} else {{i64::from(unsafe {{ {read}.read() }})}})")),
-                            "probe" | "remove" | "expand" | "scoped" if ty.starts_with("fn:") => {
+                            "probe" | "remove" | "expand" | "scoped" | "out64" | "outdouble" if ty.starts_with("fn:") => {
+                                if !guard.is_empty() {
+                                    let entry = &ty[3..];
+                                    assert!(source.lines().any(|line| {
+                                        let Some(rest) = line.strip_prefix("// @entry ").or_else(|| line.strip_prefix("// @abi ")) else { return false };
+                                        let mut parts = rest.split_whitespace();
+                                        parts.next() == Some(entry) && parts.skip(1).eq(["handle", kind])
+                                    }), "incompatible output method signature");
+                                }
                                 let variant = match kind {
+                                    "out64" => "OwnerInt",
+                                    "outdouble" => "OwnerReal",
                                     "expand" => "Expand",
                                     "probe" => "Probe",
                                     "remove" => "Remove",
                                     _ => "Scoped",
                                 };
-                                prelude += &format!("let method{index}=if a0.is_null() {{0}} else {{
+                                prelude += &format!("let method{index}=if a0.is_null(){guard} {{0}} else {{
                                     let fun=unsafe {{ {read}.cast::<Option<{variant}>>().read() }}.map(Registered::{variant});
                                     let token=visitor_token(a0 as usize as i64,fun)?;
                                     if let Some(cb)=fun {{methods.push((token,cb));}}

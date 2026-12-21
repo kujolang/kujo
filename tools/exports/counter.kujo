@@ -664,6 +664,42 @@ export func palette_watch_keys(state,items) { return [984] }
 export func palette_watched(state,token) { return [state,["held",token,false]] }
 export func palette_watched_resume(state,held) { return [state,held] }
 
+// A spectrometer reports a floating-point gain and, from version 2,
+// a full-width sample count. Both outputs belong to the instrument.
+// @record METER i32:2 link str:meter fn:tint_make fn:meter_gain fn:meter_count
+// @entry meter_count -1 handle out64
+export func meter_count(state,key) { return [state,-1,0] }
+// @entry meter_gain -1 handle outdouble
+export func meter_gain(state,key) { return [state,-1,0.0] }
+// @abi meter_link -71 node:METER:2:scoped@3,out64@5:2,outdouble@4:1
+export func meter_link(state,key,label,base,make,count,gain) {
+    if key == 0 { return [state,0,[base]] }
+    return [[key,make,count,gain],0,[key]]
+}
+// @abi meter_start -71 dispatch i32
+export func meter_start(state,swap) {
+    mut count := state[2]
+    if swap != 0 { count = state[3] }
+    return [state,[state[1],1,[state[0],"sample",16,1,0,0,0,count,state[3]]]]
+}
+export func meter_start_resume(state,n,code,answer) {
+    if code != 0 || answer[1] == 0 { return [state,-1] }
+    return [push(state,answer[1]),0]
+}
+// @abi meter_output -71 dispatch i32
+export func meter_output(state,n) {
+    let actions := [["out64"],["outdouble"],["child","second",16,1],["release"],["out64",1]]
+    return [state,["retained",n,[state[len(state)-1],...actions[n]]]]
+}
+export func meter_output_resume(state,n,result) {
+    if n == 2 && result[0] == 0 { return [push(state,result[1]),0] }
+    if n == 3 { return [slice(state,0,len(state)-1),result[0]] }
+    if result == [0,null] { return [state,17] }
+    if n == 0 && result == [0,9007199254740993] { return [state,31] }
+    if n == 1 && result == [23,0.375] { return [state,32] }
+    return [state,-1]
+}
+
 // @record TINT i32:16 link str:tint fn:tint_copy fn:tint_make fn:tint_probe fn:tint_remove
 // @entry tint_probe -1 handle utf8 i32 optout32
 export func tint_probe(state,key,name,flags) { return [state,-1,0] }
