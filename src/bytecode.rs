@@ -496,6 +496,7 @@ struct BytecodeStorage {
     named_bindings: OnceLock<HashSet<String>>,
     strings: OnceLock<Vec<OnceLock<Arc<String>>>>,
     call_metadata: OnceLock<CallMetadata>,
+    local_ops: OnceLock<Option<Arc<[crate::vm::local_ops::LocalOp]>>>,
     parameter_bindings: OnceLock<Vec<(Option<usize>, bool)>>,
 }
 
@@ -543,6 +544,7 @@ impl std::ops::DerefMut for BytecodeChunk {
         storage.named_bindings.take();
         storage.strings.take();
         storage.call_metadata.take();
+        storage.local_ops.take();
         storage.parameter_bindings.take();
         &mut storage.data
     }
@@ -619,6 +621,7 @@ impl BytecodeChunk {
             named_bindings: OnceLock::new(),
             strings: OnceLock::new(),
             call_metadata: OnceLock::new(),
+            local_ops: OnceLock::new(),
             parameter_bindings: OnceLock::new(),
         }))
     }
@@ -641,6 +644,10 @@ impl BytecodeChunk {
                 Arc::new(text.clone())
             })
             .clone()
+    }
+
+    pub(crate) fn local_ops(&self) -> Option<&[crate::vm::local_ops::LocalOp]> {
+        self.0.local_ops.get_or_init(|| crate::vm::local_ops::decode(self)).as_deref()
     }
 
     pub(crate) fn call_metadata(&self) -> &CallMetadata {

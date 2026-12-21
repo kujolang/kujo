@@ -40,7 +40,14 @@ name = "fd"
 path = "src/bin/fd.rs"
 required-features = ["find-fd"]
 
+# Keep the research compiler out of default builds and installs.
+[[bin]]
+name = "kujo-llvm"
+path = "src/bin/kujo-llvm/main.rs"
+required-features = ["experimental-llvm"]
+
 [features]
+experimental-llvm = []
 data-runner = []
 find-fd = []
 search-rg = []

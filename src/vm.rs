@@ -7,6 +7,7 @@ use crate::benchmarks::profiler::runtime::{self as measurement, Metric};
 mod borrowed_fold;
 mod integer_leaf;
 mod integer_sort;
+pub(crate) mod local_ops;
 mod string_map;
 use crate::ast::Pattern;
 use crate::bytecode::{BytecodeBindingKind, BytecodeChunk, CaptureSource, Constant, OpCode};
@@ -1401,10 +1402,9 @@ impl VM {
         match index {
             Value::Int(i) => match object {
                 Value::Array(arr) => {
-                    let arr_mut = Arc::make_mut(arr);
-                    let idx = if i < 0 { (arr_mut.len() as i64 + i) as usize } else { i as usize };
-                    if idx < arr_mut.len() {
-                        arr_mut[idx] = value;
+                    let idx = if i < 0 { (arr.len() as i64 + i) as usize } else { i as usize };
+                    if idx < arr.len() {
+                        local_ops::write_element(arr, idx, value);
                     } else {
                         return Err(format!("Index out of bounds: {}", i));
                     }
@@ -2890,6 +2890,81 @@ impl VM {
         true
     }
 
+    // Keep the common checked counter update first. Only borrow a second
+    // operand when it is a plain slot or constant, with no intervening effects.
+    fn try_local_int_consumer(&mut self, left: i64) -> bool {
+        let rest = &self.chunk.instructions[self.ip..];
+        match rest {
+            [OpCode::IndexGetInPlace(_) | OpCode::IndexSetInPlace(_), ..] => {
+                self.try_local_array_index(left)
+            }
+            [rhs, op @ (OpCode::LessThan | OpCode::Equal), OpCode::JumpIfFalse(target), ..] => {
+                let right = match rhs {
+                    OpCode::LoadLocal(slot) => {
+                        let frame = self.call_frames.last().expect("validated LoadLocal frame");
+                        let Some(Value::Int(n)) = frame.local_slots.get(*slot) else {
+                            return false;
+                        };
+                        *n
+                    }
+                    OpCode::LoadConst(index) => {
+                        let Some(Constant::Int(n)) = self.chunk.constants.get(*index) else {
+                            return false;
+                        };
+                        *n
+                    }
+                    _ => return false,
+                };
+                let condition =
+                    if matches!(op, OpCode::LessThan) { left < right } else { left == right };
+                // A short-circuit expression can retain the result on one edge.
+                let next = if condition { self.ip + 3 } else { *target };
+                if !matches!(self.chunk.instructions.get(next), Some(OpCode::Pop)) {
+                    return false;
+                }
+                self.ip = next + 1;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    // LoadLocal has already validated the integer index and advanced ip.
+    // Leave the stack and locals untouched on a miss so the ordinary opcode
+    // owns negative indexing, coercion, binding errors and catch locations.
+    fn try_local_array_index(&mut self, index: i64) -> bool {
+        let Ok(index) = usize::try_from(index) else { return false };
+        let frame = self.call_frames.last_mut().expect("validated LoadLocal frame");
+        match &self.chunk.instructions[self.ip..] {
+            [OpCode::IndexGetInPlace(slot), ..] => {
+                let Some(Value::Array(items)) = frame.local_slots.get(*slot) else {
+                    return false;
+                };
+                let Some(value) = items.get(index) else { return false };
+                self.stack.push(value.clone());
+                self.ip += 1;
+            }
+            [OpCode::IndexSetInPlace(slot), OpCode::Pop, ..] => {
+                if frame.local_slot_binding_kinds.get(*slot) != Some(&BytecodeBindingKind::Mutable)
+                {
+                    return false;
+                }
+                let Some(Value::Array(items)) = frame.local_slots.get_mut(*slot) else {
+                    return false;
+                };
+                if index >= items.len() {
+                    return false;
+                }
+                // Keep the RHS alive across detachment, including a[i] = a.
+                let Some(value) = self.stack.pop() else { return false };
+                local_ops::write_element(items, index, value);
+                self.ip += 2;
+            }
+            _ => return false,
+        }
+        true
+    }
+
     // Complete a discarded local integer update without moving its operands
     // through the stack. Failures must reach the ordinary arithmetic/store
     // instructions so catches see the original value and source location.
@@ -3922,7 +3997,8 @@ impl VM {
                     if let Value::Int(left) = value {
                         let left = *left;
                         if self.interpreter.task_cancellation.is_none()
-                            && self.try_local_int_update(slot, left)
+                            && (self.try_local_int_update(slot, left)
+                                || (!debug_vm && self.try_local_int_consumer(left)))
                         {
                             continue;
                         }
@@ -3992,21 +4068,107 @@ impl VM {
                     self.execute_path_update()?;
                     continue;
                 }
-                _ => {}
-            }
-            let instruction = self.chunk.instructions[self.ip].clone();
-            self.ip += 1;
-
-            match instruction {
-                OpCode::LoadConst(index) => {
+                &OpCode::LoadConst(index) => {
+                    self.ip += 1;
                     let constant = &self.chunk.constants[index];
                     let value = match constant {
                         Constant::String(_) => Value::Str(self.chunk.string_literal(index)),
                         _ => self.constant_to_value(constant)?,
                     };
                     self.stack.push(value);
+                    continue;
                 }
+                op @ (&OpCode::DefineLocal(slot) | &OpCode::StoreLocal(slot)) => {
+                    self.ip += 1;
+                    let defining = matches!(op, OpCode::DefineLocal(_));
+                    if self.stack.is_empty() {
+                        return Err("Stack underflow".into());
+                    }
+                    let frame = self.call_frames.last_mut().ok_or(if defining {
+                        "DefineLocal requires call frame"
+                    } else {
+                        "StoreLocal requires call frame"
+                    })?;
+                    let target = frame
+                        .local_slots
+                        .get_mut(slot)
+                        .ok_or_else(|| format!("Invalid local slot: {}", slot))?;
+                    if !defining && frame.local_slot_initialized.get(slot).copied().unwrap_or(false)
+                    {
+                        let kind = frame
+                            .local_slot_binding_kinds
+                            .get(slot)
+                            .copied()
+                            .unwrap_or(BytecodeBindingKind::Mutable);
+                        if !matches!(kind, BytecodeBindingKind::Mutable) {
+                            let name = self
+                                .chunk
+                                .local_names
+                                .get(slot)
+                                .cloned()
+                                .unwrap_or_else(|| format!("<local:{}>", slot));
+                            self.throw_runtime_value(Value::Error(
+                                Self::local_reassignment_error(kind, &name),
+                            ))?;
+                            continue;
+                        }
+                    }
+                    // Statement stores discard the expression immediately. Move the
+                    // operand only after checks, leaving error and catch stacks intact.
+                    *target = if self.interpreter.task_cancellation.is_none()
+                        && matches!(self.chunk.instructions.get(self.ip), Some(OpCode::Pop))
+                    {
+                        self.ip += 1;
+                        self.stack.pop().expect("checked stack")
+                    } else {
+                        self.stack.last().expect("checked stack").clone()
+                    };
+                    if let Some(initialized) = frame.local_slot_initialized.get_mut(slot) {
+                        *initialized = true;
+                    }
+                    continue;
+                }
+                OpCode::Pop => {
+                    self.ip += 1;
+                    self.stack.pop().ok_or("Stack underflow")?;
+                    continue;
+                }
+                &OpCode::JumpBack(target) => {
+                    self.ip = target;
+                    if !debug_vm
+                        && !self.jit_enabled
+                        && self.interpreter.task_cancellation.is_none()
+                    {
+                        self.run_local_ops();
+                    }
+                    continue;
+                }
+                &OpCode::Jump(target) => {
+                    self.ip = target;
+                    continue;
+                }
+                op @ (&OpCode::JumpIfFalse(target) | &OpCode::JumpIfTrue(target)) => {
+                    self.ip += 1;
+                    let condition = self.stack.last().ok_or("Stack underflow")?;
+                    if self.is_truthy(condition) == matches!(op, OpCode::JumpIfTrue(_)) {
+                        self.ip = target;
+                    }
+                    continue;
+                }
+                _ => {}
+            }
+            let instruction = self.chunk.instructions[self.ip].clone();
+            self.ip += 1;
 
+            match instruction {
+                OpCode::LoadConst(_)
+                | OpCode::StoreLocal(_)
+                | OpCode::DefineLocal(_)
+                | OpCode::Pop
+                | OpCode::Jump(_)
+                | OpCode::JumpBack(_)
+                | OpCode::JumpIfTrue(_)
+                | OpCode::JumpIfFalse(_) => unreachable!("handled before opcode cloning"),
                 OpCode::LoadCapture(index) => self.load_capture(index)?,
                 OpCode::StoreCapture(index) => {
                     if let Err(error) = self.store_capture(index) {
@@ -4114,55 +4276,6 @@ impl VM {
                     }
                 }
 
-                OpCode::DefineLocal(slot) | OpCode::StoreLocal(slot) => {
-                    let defining = matches!(instruction, OpCode::DefineLocal(_));
-                    if self.stack.is_empty() {
-                        return Err("Stack underflow".into());
-                    }
-                    let frame = self.call_frames.last_mut().ok_or(if defining {
-                        "DefineLocal requires call frame"
-                    } else {
-                        "StoreLocal requires call frame"
-                    })?;
-                    let target = frame
-                        .local_slots
-                        .get_mut(slot)
-                        .ok_or_else(|| format!("Invalid local slot: {}", slot))?;
-                    if !defining && frame.local_slot_initialized.get(slot).copied().unwrap_or(false)
-                    {
-                        let kind = frame
-                            .local_slot_binding_kinds
-                            .get(slot)
-                            .copied()
-                            .unwrap_or(BytecodeBindingKind::Mutable);
-                        if !matches!(kind, BytecodeBindingKind::Mutable) {
-                            let name = self
-                                .chunk
-                                .local_names
-                                .get(slot)
-                                .cloned()
-                                .unwrap_or_else(|| format!("<local:{}>", slot));
-                            self.throw_runtime_value(Value::Error(
-                                Self::local_reassignment_error(kind, &name),
-                            ))?;
-                            continue;
-                        }
-                    }
-                    // Statement stores discard the expression immediately. Move the
-                    // operand only after checks, leaving error and catch stacks intact.
-                    *target = if self.interpreter.task_cancellation.is_none()
-                        && matches!(self.chunk.instructions.get(self.ip), Some(OpCode::Pop))
-                    {
-                        self.ip += 1;
-                        self.stack.pop().expect("checked stack")
-                    } else {
-                        self.stack.last().expect("checked stack").clone()
-                    };
-                    if let Some(initialized) = frame.local_slot_initialized.get_mut(slot) {
-                        *initialized = true;
-                    }
-                }
-
                 OpCode::StoreGlobal(name) => {
                     let value = self.stack.last().ok_or("Stack underflow")?.clone();
                     self.globals.lock().unwrap().assign_checked(name, value)?;
@@ -4183,10 +4296,6 @@ impl VM {
                     if let Err(error) = result {
                         self.throw_runtime_value(Value::Error(error))?;
                     }
-                }
-
-                OpCode::Pop => {
-                    self.stack.pop().ok_or("Stack underflow")?;
                 }
 
                 OpCode::Swap => {
@@ -4809,29 +4918,6 @@ impl VM {
                     let left = self.stack.pop().ok_or("Stack underflow")?;
                     let result = Value::Bool(self.is_truthy(&left) || self.is_truthy(&right));
                     self.stack.push(result);
-                }
-
-                // Control flow
-                OpCode::Jump(target) => {
-                    self.ip = target;
-                }
-
-                OpCode::JumpIfFalse(target) => {
-                    let condition = self.stack.last().ok_or("Stack underflow")?;
-                    if !self.is_truthy(condition) {
-                        self.ip = target;
-                    }
-                }
-
-                OpCode::JumpIfTrue(target) => {
-                    let condition = self.stack.last().ok_or("Stack underflow")?;
-                    if self.is_truthy(condition) {
-                        self.ip = target;
-                    }
-                }
-
-                OpCode::JumpBack(target) => {
-                    self.ip = target;
                 }
 
                 // Function operations
@@ -13653,6 +13739,208 @@ mod tests {
             Ok(other) => panic!("Expected JSON string, got: {:?}", other),
             Err(e) => panic!("VM error: {}", e),
         }
+    }
+
+    #[test]
+    fn borrowed_dispatch_preserves_short_circuit_values_and_nested_stores() {
+        let code = r#"
+            func walk(rows) {
+                mut sum := 0
+                for row in rows {
+                    for item in row {
+                        if item == 0 || item == 4 { continue }
+                        if item > 0 && item == 9 { break }
+                        let value := item
+                        sum += value
+                    }
+                }
+                return sum
+            }
+            return walk([[0, 1, 4, 2], [], [3, 9, 8]])
+        "#;
+        assert!(matches!(run_vm_code(code), Ok(Value::Int(6))));
+    }
+
+    #[test]
+    fn counted_stores_keep_snapshot_and_stop_at_noninteger_element() {
+        let code = r#"
+            func fill(a, end) {
+                mut copy := a
+                mut i := 0
+                while i < end {
+                    copy[i] = i
+                    i = i + 1
+                }
+                return copy[1] + copy[2] + copy[3] + a[1]
+            }
+            return fill([10, 20, "three", 40], 4)
+        "#;
+        assert!(matches!(run_vm_code(code), Ok(Value::Int(26))));
+    }
+
+    #[test]
+    fn counted_stores_resume_after_budget_and_preserve_overflow_order() {
+        let code = r#"
+            func fill() {
+                mut a := [0]
+                mut i := 0
+                while i < 2051 {
+                    a[0] = i
+                    i += 2
+                }
+                let saved := a[0]
+                i = 9223372036854775802
+                try {
+                    while i < 9223372036854775807 {
+                        a[0] = i
+                        i += 2
+                    }
+                } except e { return saved + (a[0] - 9223372036854775800) }
+                return -1
+            }
+            return fill()
+        "#;
+        assert!(matches!(run_vm_code(code), Ok(Value::Int(2056))));
+    }
+
+    #[test]
+    fn local_ops_push_retains_earlier_snapshots() {
+        let code = r#"
+            func extend(values, seed) {
+                mut i := 0
+                mut out := seed
+                while i < len(values) {
+                    let n := values[i]
+                    out = push(out, n)
+                    i += 1
+                }
+                return len(seed) + out[3]
+            }
+            return extend([2, 4, 6], [1])
+        "#;
+        assert!(matches!(run_vm_code_with_natives(code, &["push", "len"]), Ok(Value::Int(7))));
+    }
+
+    #[test]
+    fn local_ops_respect_shadowed_push_and_length() {
+        let code = r#"
+            func push(xs, n) { return [n + 10] }
+            func len(xs) { return 3 }
+            func extend(values) {
+                mut i := 0
+                mut out := [0]
+                while i < len(values) {
+                    let n := values[i]
+                    out = push(out, n)
+                    i += 1
+                }
+                return out[0]
+            }
+            return extend([2, 4, 6, 8])
+        "#;
+        assert!(matches!(run_vm_code(code), Ok(Value::Int(16))));
+    }
+
+    #[test]
+    fn local_ops_keep_array_snapshots_and_resume_on_mixed_values() {
+        let code = r#"
+            func change(rows, source, count) {
+                mut copy := source
+                mut i := 0
+                mut sum := 0
+                while i < count {
+                    let x := source[i]
+                    copy[i] = x
+                    for item in rows[i] {
+                        sum += item
+                        copy[i] = sum
+                    }
+                    i += 1
+                }
+                return copy[1] + source[1] + copy[2]
+            }
+            return change([[1], [2, 3], [4.5]], [0, 10, 20], 3)
+        "#;
+        assert!(matches!(run_vm_code(code), Ok(Value::Float(26.5))));
+    }
+
+    #[test]
+    fn local_ops_resume_bounds_failure_without_replaying_updates() {
+        let code = r#"
+            func fill(source, bound) {
+                mut out := source
+                mut i := 0
+                try {
+                    while i < bound {
+                        out[i] = i
+                        i += 1
+                    }
+                } except e { return i + out[2] + source[2] }
+                return -1
+            }
+            return fill([8, 8, 8], 4)
+        "#;
+        assert!(matches!(run_vm_code(code), Ok(Value::Int(13))));
+    }
+
+    #[test]
+    fn local_ops_overflow_keeps_last_valid_value() {
+        let code = r#"
+            func bump(items, bound) {
+                mut i := 0
+                mut n := 9223372036854775805
+                try {
+                    while i < bound {
+                        let x := items[i]
+                        n = n + 1
+                        i += 1
+                    }
+                } except e { return i }
+                return -1
+            }
+            return bump([0, 1, 2], 3)
+        "#;
+        assert!(matches!(run_vm_code(code), Ok(Value::Int(2))));
+    }
+
+    #[test]
+    fn local_integer_consumers_preserve_branch_edges_and_type_changes() {
+        let code = r#"
+            func count(limit) {
+                mut i := 0
+                mut n := 0
+                mut bound := limit
+                while i < bound {
+                    i += 1
+                    if i == 1 { continue }
+                    if i == 3 { bound = 5.0 }
+                    if i < 4 && i == 3 { n += 10 }
+                    if i == 5 { break }
+                    n += 1
+                }
+                return n
+            }
+            return count(8)
+        "#;
+        assert!(matches!(run_vm_code(code), Ok(Value::Int(13))));
+    }
+
+    #[test]
+    fn local_array_indices_preserve_rhs_aliases_and_catch_bounds_errors() {
+        let code = r#"
+            func update(a, initial) {
+                mut index := initial
+                mut copy := a
+                copy[index] = copy
+                mut result := copy[index][index]
+                index = 2
+                try { copy[index] = 0 } except e { result += 10 }
+                try { result = copy[index] } except e { result += 20 }
+                return result + a[0]
+            }
+            return update([4, 7], 1)
+        "#;
+        assert!(matches!(run_vm_code(code), Ok(Value::Int(41))));
     }
 
     #[test]

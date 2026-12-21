@@ -1,0 +1,359 @@
+{
+  "compiler": "2a35742f54c7926116821d5a785f0524f2bf9bfa6737aaca27297d27587c9631",
+  "confirmation_ns": {
+    "level": 10,
+    "vm": [
+      69916547845,
+      63638304030,
+      61068563824,
+      63396437733,
+      54262168644,
+      71043371236,
+      78462352658
+    ],
+    "previous": [
+      1491370000,
+      1325334000,
+      1552725000,
+      1325648000,
+      1314733000,
+      1277576000,
+      1706606000
+    ],
+    "aot": [
+      902238000,
+      925336000,
+      829249000,
+      921635000,
+      845328000,
+      839145000,
+      1411577000
+    ],
+    "rust": [
+      602461451,
+      601548237,
+      552331710,
+      549898122,
+      516218742,
+      529053835,
+      891685631
+    ]
+  },
+  "rounds": [
+    {
+      "schema_version": 1,
+      "name": "detach",
+      "round": 9,
+      "control": 8,
+      "machine": "macOS-26.6.2-x86_64-i386-64bit",
+      "affinity": null,
+      "commit": "c62e899792dbcd3205495b9c07ba11b594bcdb0d",
+      "fixture": "d5cbc269cef86d10e8552c54d0c651f52790ca41861a8737bb7f454aa9243bf0",
+      "samples": 5,
+      "count": 250000,
+      "warm": 1000,
+      "implementations": {
+        "control-fixed": {
+          "samples_ns": [
+            1349266000,
+            1532077000,
+            1535986000,
+            1793527000,
+            1708052000
+          ],
+          "median_ns": 1535986000,
+          "minimum_ns": 1349266000,
+          "maximum_ns": 1793527000,
+          "mad_ns": 172066000,
+          "ns_per_solve": 6143.944,
+          "solves_per_second": 162761.9001735693,
+          "correct": true,
+          "binary_sha256": "988934d16517bcdacdadafe64d76a348539199585a6bcf11fc987cafe40240c8",
+          "label": "1.10.0  /  LLVM AOT  /  L8"
+        },
+        "llvm-fixed": {
+          "samples_ns": [
+            1046422000,
+            1047942000,
+            1503011000,
+            1442201000,
+            1486657000
+          ],
+          "median_ns": 1442201000,
+          "minimum_ns": 1046422000,
+          "maximum_ns": 1503011000,
+          "mad_ns": 60810000,
+          "ns_per_solve": 5768.804,
+          "solves_per_second": 173346.1563263373,
+          "correct": true,
+          "binary_sha256": "c2361fcd28a38592fc796f8bc4afaed1181b75bb346a688f99de9a5a50c1979c",
+          "label": "1.10.0  /  LLVM AOT  /  L9"
+        },
+        "control-dynamic": {
+          "samples_ns": [
+            1778928000,
+            1685659000,
+            2113699000,
+            2322760000,
+            2620566000
+          ],
+          "median_ns": 2113699000,
+          "minimum_ns": 1685659000,
+          "maximum_ns": 2620566000,
+          "mad_ns": 334771000,
+          "ns_per_solve": 8454.796,
+          "solves_per_second": 118276.06485123947,
+          "correct": true,
+          "binary_sha256": "72d87aed6aba64b8a51a036ad38e94654888852cad9382e43e08a295542c6484",
+          "label": "1.10.0  /  LLVM AOT  /  L8"
+        },
+        "llvm-dynamic": {
+          "samples_ns": [
+            1449507000,
+            1369939000,
+            1876303000,
+            2102798000,
+            2139536000
+          ],
+          "median_ns": 1876303000,
+          "minimum_ns": 1369939000,
+          "maximum_ns": 2139536000,
+          "mad_ns": 263233000,
+          "ns_per_solve": 7505.212,
+          "solves_per_second": 133240.73990181755,
+          "correct": true,
+          "binary_sha256": "83fc0c33ae1ae8dc7d3a3bedf7f5e7674a7180b6a0591396511654a8f1529fa5",
+          "label": "1.10.0  /  LLVM AOT  /  L9"
+        },
+        "rust-fixed": {
+          "samples_ns": [
+            536722719,
+            668685844,
+            722285853,
+            782982194,
+            750572869
+          ],
+          "median_ns": 722285853,
+          "minimum_ns": 536722719,
+          "maximum_ns": 782982194,
+          "mad_ns": 53600009,
+          "ns_per_solve": 2889.143412,
+          "solves_per_second": 346123.351248858,
+          "correct": true,
+          "binary_sha256": "a90c300c9a45f9667eb0fd6530aba444e3ed0a6354b54cf7ff6cdb890edb2dc5",
+          "label": "1.96.0  /  opt-level 3"
+        },
+        "rust-dynamic": {
+          "samples_ns": [
+            795815930,
+            932484450,
+            1203630397,
+            1054960397,
+            1194641211
+          ],
+          "median_ns": 1054960397,
+          "minimum_ns": 795815930,
+          "maximum_ns": 1203630397,
+          "mad_ns": 139680814,
+          "ns_per_solve": 4219.841588,
+          "solves_per_second": 236975.7203312344,
+          "correct": true,
+          "binary_sha256": "a90c300c9a45f9667eb0fd6530aba444e3ed0a6354b54cf7ff6cdb890edb2dc5",
+          "label": "1.96.0  /  opt-level 3"
+        },
+        "rattle-fixed": null,
+        "rattle-dynamic": null
+      },
+      "paired": {
+        "fixed": [
+          1.2894090529442233,
+          1.4619864458147493,
+          1.0219392938574634,
+          1.2436040468700271,
+          1.1489213719102658
+        ],
+        "dynamic": [
+          1.2272641663682893,
+          1.230462816227584,
+          1.1265232747589276,
+          1.1046044365649959,
+          1.2248291218282843
+        ]
+      },
+      "comparison": {
+        "baseline_speedup": 4.532092960689946,
+        "previous_round_speedup": 1.065029077084262,
+        "rust_time_ratio": 1.996717773177817,
+        "rattle_time_ratio": null
+      },
+      "video": "round-009-detach.mp4",
+      "status": "experimental",
+      "build_ns": {
+        "l9-fixed": 5120348275,
+        "l8-fixed": 6862020279,
+        "l9-dynamic": 5299175511,
+        "l8-dynamic": 6006222547
+      }
+    },
+    {
+      "schema_version": 1,
+      "name": "storage",
+      "round": 10,
+      "control": 9,
+      "machine": "macOS-26.6.2-x86_64-i386-64bit",
+      "affinity": null,
+      "commit": "c62e899792dbcd3205495b9c07ba11b594bcdb0d",
+      "fixture": "d5cbc269cef86d10e8552c54d0c651f52790ca41861a8737bb7f454aa9243bf0",
+      "samples": 5,
+      "count": 250000,
+      "warm": 1000,
+      "implementations": {
+        "control-fixed": {
+          "samples_ns": [
+            1575135000,
+            1487832000,
+            1353183000,
+            1444567000,
+            1490317000
+          ],
+          "median_ns": 1487832000,
+          "minimum_ns": 1353183000,
+          "maximum_ns": 1575135000,
+          "mad_ns": 43265000,
+          "ns_per_solve": 5951.328,
+          "solves_per_second": 168029.72378601885,
+          "correct": true,
+          "binary_sha256": "c2361fcd28a38592fc796f8bc4afaed1181b75bb346a688f99de9a5a50c1979c",
+          "label": "1.10.0  /  LLVM AOT  /  L9"
+        },
+        "llvm-fixed": {
+          "samples_ns": [
+            1247778000,
+            1183363000,
+            1036637000,
+            1079468000,
+            1142153000
+          ],
+          "median_ns": 1142153000,
+          "minimum_ns": 1036637000,
+          "maximum_ns": 1247778000,
+          "mad_ns": 62685000,
+          "ns_per_solve": 4568.612,
+          "solves_per_second": 218884.86043463528,
+          "correct": true,
+          "binary_sha256": "7e3c1d66eff4b657ebefac5493ea0b2cd81e1ed90fd9bdeae6351bdf89e2ae56",
+          "label": "1.10.0  /  LLVM AOT  /  L10"
+        },
+        "control-dynamic": {
+          "samples_ns": [
+            2015465000,
+            1858902000,
+            1812839000,
+            1749317000,
+            1849037000
+          ],
+          "median_ns": 1849037000,
+          "minimum_ns": 1749317000,
+          "maximum_ns": 2015465000,
+          "mad_ns": 36198000,
+          "ns_per_solve": 7396.148,
+          "solves_per_second": 135205.51508704262,
+          "correct": true,
+          "binary_sha256": "83fc0c33ae1ae8dc7d3a3bedf7f5e7674a7180b6a0591396511654a8f1529fa5",
+          "label": "1.10.0  /  LLVM AOT  /  L9"
+        },
+        "llvm-dynamic": {
+          "samples_ns": [
+            1682313000,
+            1662627000,
+            1644093000,
+            1590721000,
+            1687254000
+          ],
+          "median_ns": 1662627000,
+          "minimum_ns": 1590721000,
+          "maximum_ns": 1687254000,
+          "mad_ns": 19686000,
+          "ns_per_solve": 6650.508,
+          "solves_per_second": 150364.45336205896,
+          "correct": true,
+          "binary_sha256": "aeb855d1952f5bcfd57467f944c2e72005de7b3e6bd4658be8863cd98286701d",
+          "label": "1.10.0  /  LLVM AOT  /  L10"
+        },
+        "rust-fixed": {
+          "samples_ns": [
+            740451676,
+            684987298,
+            697336766,
+            668267780,
+            1083380149
+          ],
+          "median_ns": 697336766,
+          "minimum_ns": 668267780,
+          "maximum_ns": 1083380149,
+          "mad_ns": 29068986,
+          "ns_per_solve": 2789.347064,
+          "solves_per_second": 358506.8394343057,
+          "correct": true,
+          "binary_sha256": "a90c300c9a45f9667eb0fd6530aba444e3ed0a6354b54cf7ff6cdb890edb2dc5",
+          "label": "1.96.0  /  opt-level 3"
+        },
+        "rust-dynamic": {
+          "samples_ns": [
+            1104475876,
+            1145734480,
+            1043603347,
+            1121988360,
+            1213820787
+          ],
+          "median_ns": 1121988360,
+          "minimum_ns": 1043603347,
+          "maximum_ns": 1213820787,
+          "mad_ns": 23746120,
+          "ns_per_solve": 4487.95344,
+          "solves_per_second": 222818.71088216992,
+          "correct": true,
+          "binary_sha256": "a90c300c9a45f9667eb0fd6530aba444e3ed0a6354b54cf7ff6cdb890edb2dc5",
+          "label": "1.96.0  /  opt-level 3"
+        },
+        "rattle-fixed": null,
+        "rattle-dynamic": null
+      },
+      "paired": {
+        "fixed": [
+          1.262351956838476,
+          1.257291296077366,
+          1.3053585777856664,
+          1.3382212349046012,
+          1.3048313141934575
+        ],
+        "dynamic": [
+          1.198032114119073,
+          1.1180511323345526,
+          1.1026377461615615,
+          1.0997007017572535,
+          1.0958853853658075
+        ]
+      },
+      "comparison": {
+        "baseline_speedup": 5.722691268157593,
+        "previous_round_speedup": 1.302655598680737,
+        "rust_time_ratio": 1.6378786487216421,
+        "rattle_time_ratio": null
+      },
+      "video": "round-010-storage.mp4",
+      "status": "experimental",
+      "build_ns": {
+        "l10-fixed": 5888239425,
+        "l9-fixed": 8918058396,
+        "l9-dynamic": 7256866549,
+        "l10-dynamic": 5442944225
+      }
+    }
+  ],
+  "scaling_ns": {
+    "25000": 120942000,
+    "250000": 1238293000,
+    "125000": 598688000
+  }
+}

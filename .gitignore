@@ -430,3 +430,5 @@ __pycache__/
 !/docs/find/evidence/ordinary-runtime/streaming/args.log
 !/docs/find/evidence/ordinary-runtime/streaming/late.log
 !/docs/find/evidence/ordinary-runtime/streaming/offsets-differential.log
+
+/reports/bfs/

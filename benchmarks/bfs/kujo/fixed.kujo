@@ -1,0 +1,44 @@
+func solve(edges, blank, start, goal, record) {
+    mut parent := blank
+    parent[start] = start
+    mut queue := blank
+    queue[0] = start
+    mut tail := 1
+    mut head := 0
+    while head < tail {
+        let u := queue[head]
+        head = head + 1
+        if record {
+            print(str(u) + " " + str(parent[u]))
+        }
+        if u == goal {
+            mut route := [u]
+            mut at := u
+            while at != start {
+                at = parent[at]
+                route = push(route, at)
+            }
+            return reverse(route)
+        }
+        for v in edges[u] {
+            if parent[v] == -1 {
+                parent[v] = u
+                queue[tail] = v
+                tail = tail + 1
+            }
+        }
+    }
+    return []
+}
+
+func batch(edges, blank, start, goal, count) {
+    mut total := 0
+    mut i := 0
+    let begin := time_ns()
+    while i < count {
+        total = total + len(solve(edges, blank, start, goal, false))
+        i = i + 1
+    }
+    let elapsed := time_ns() - begin
+    print(str(total) + " " + str(elapsed))
+}
