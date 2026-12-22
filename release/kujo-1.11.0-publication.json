@@ -1,0 +1,116 @@
+{
+  "schema": "kujo.runtime-publication/v1",
+  "version": "1.11.0",
+  "tag": "v1.11.0",
+  "commit": "82c79a67849d8b8c1ddf6998df3a64dea2c7aadc",
+  "published_at": "2026-12-22T01:54:55Z",
+  "tag_signature_verified": true,
+  "native_and_npm": "published",
+  "publication_workflow": 50937305342,
+  "native_install_smoke": 50948996379,
+  "npm_install_smoke": 50952309153,
+  "all_five_targets_verified": true,
+  "source_archive_verified": true,
+  "native_artifacts": {
+    "linux-arm64": {
+      "archive": "kujo-v1.11.0-linux-arm64.tar.gz",
+      "archive_sha256": "b6a2420d4d913ca0efbfd6214f61326303b0f0a90bf57c3147b9101b5ee79056",
+      "executable_sha256": "f6bdaeb6aefbc7c1a3b63d3ad31f50eb5494da8ca002c05f002a8b9d3fd3c923"
+    },
+    "linux-x64": {
+      "archive": "kujo-v1.11.0-linux-x64.tar.gz",
+      "archive_sha256": "f9d517b45cfcfb97248002f9564f69300898079f5d79149c9dd31d06827dd3d4",
+      "executable_sha256": "13ffe52404c73c9fd5ca6e679e25c65f18eb431b51715914172a4d0fad2fc255"
+    },
+    "macos-arm64": {
+      "archive": "kujo-v1.11.0-macos-arm64.tar.gz",
+      "archive_sha256": "3fb279aff9bc14ab302b14ab31cfcf53c094dd0f0391b83fc916fd3a1e307bcf",
+      "executable_sha256": "bdfb11687d699ca6f7840f3dee5a041e21e8daf8eb1c876c98d674c3a33deee0"
+    },
+    "macos-x64": {
+      "archive": "kujo-v1.11.0-macos-x64.tar.gz",
+      "archive_sha256": "27d86dfb753b3891a02065cded0faac7cea2afb5121bb9f97f3a6ee751f82b45",
+      "executable_sha256": "c256eedb7ab6629590de998fa066145ec8ce1f9b758a5350cdea366fc26f3e1b"
+    },
+    "windows-x64": {
+      "archive": "kujo-v1.11.0-windows-x64.zip",
+      "archive_sha256": "01ccf07d8a21c4662134767e413f27ce4844a2fb0fdb6b4d6a1008b56da7b96a",
+      "executable_sha256": "2bb6c5c7bce9b439d509a711f739319a6677ba80ed970198895b0c96ce390bea"
+    }
+  },
+  "npm_packages": {
+    "@kujolang/kujo-darwin-arm64": {
+      "integrity": "sha512-b5vaBnoqR1/MwzbrcGK0El1gWDgQ9gse+yVygTycPtGvSkmQdbyO7Qe4MeViIpgFHK/B/ZA0t+9Nws67ndZM8Q==",
+      "attestation": "https://registry.npmjs.org/-/npm/v1/attestations/@kujolang%2fkujo-darwin-arm64@1.11.0"
+    },
+    "@kujolang/kujo-darwin-x64": {
+      "integrity": "sha512-cCuc6K6QXmTIr7X7QuWNfRvWxUhghwBwpnRcRT5pHciDiION6eodtOXehtZoqY6t3ypd9MGumgO7nrDz3bJr8Q==",
+      "attestation": "https://registry.npmjs.org/-/npm/v1/attestations/@kujolang%2fkujo-darwin-x64@1.11.0"
+    },
+    "@kujolang/kujo-linux-arm64": {
+      "integrity": "sha512-J506RzRip+v65ka91AT8bu4rITpj1/1J9WPtJGgLoNYO/QBcKc47yYNTNAK6dlCTs3Rc9oVcZBgw1LXxyfKJlg==",
+      "attestation": "https://registry.npmjs.org/-/npm/v1/attestations/@kujolang%2fkujo-linux-arm64@1.11.0"
+    },
+    "@kujolang/kujo-linux-x64": {
+      "integrity": "sha512-A5zhhJkuYaeMX68nrLM13rv0DqwIsZtSOKO6ex7DjB734RR92uSm4p8ckTVE0MsApolhL617PBa5RGsKJJ3rFg==",
+      "attestation": "https://registry.npmjs.org/-/npm/v1/attestations/@kujolang%2fkujo-linux-x64@1.11.0"
+    },
+    "@kujolang/kujo-runtime": {
+      "integrity": "sha512-gjmPaTtFYMrS8NIRBA/XTgzKyJxn5iy6mHzuE+ByGQmE9XqrVlN5tt2ly2ZA5WQC0hahJ0h/9w7P+3YFR0D1Zg==",
+      "attestation": "https://registry.npmjs.org/-/npm/v1/attestations/@kujolang%2fkujo-runtime@1.11.0"
+    },
+    "@kujolang/kujo-win32-x64": {
+      "integrity": "sha512-8H9mZnwjfGoSBMKvA2IADUqIDLJ6bm8tK2EwwonRldNpt7S436KDpYUMt8BsRzLuHN70r8ah8q+uu5kXeWVQgg==",
+      "attestation": "https://registry.npmjs.org/-/npm/v1/attestations/@kujolang%2fkujo-win32-x64@1.11.0"
+    }
+  },
+  "rehearsal_workflow": 50922969262,
+  "locked_verification_workflow": 50922969807,
+  "evidence_note": "docs/RELEASE_NOTES_1_11_0.md",
+  "crates_io": "Optional channel outside this release",
+  "source_archive_sha256": "64eb13c4076f96d383f03d6b341f443305f82729f7b2371d35133e859eb83c3f",
+  "ecosystem_promotion": {
+    "website": {
+      "source": "1f1e1325abd43f26152e2af3e9dd61cb1810a651",
+      "deployment_workflow": 50955731825,
+      "live_routes_verified": [
+        "/install.sh",
+        "/language/",
+        "/integrations/",
+        "/ecosystem/kujo/"
+      ],
+      "installer_sha256": "f1854a1a23bff5ea4b72ea2380bf023d76b1f3d3c7ac7b4ade6e3fdf9020ad6c"
+    },
+    "docs": {
+      "source": "3bbdcd27f8c1daa600b9180c61867d505afda421",
+      "verification_workflow": 50952347700,
+      "deployment_commit": "7d016e3970d2283cb50643717cb73ad03284b335",
+      "deployment_workflow": 50955737366,
+      "live_routes_verified": [
+        "/install/",
+        "/upgrade/",
+        "/tools/kujo/",
+        "/ecosystem/releases/",
+        "/ecosystem/core-foundation/",
+        "/release-boundaries/"
+      ]
+    },
+    "mcp": {
+      "source": "15122bf24a77ed0637c50a53d0bd9c786b0e3b92",
+      "verification_workflow": 50955743623,
+      "catalog_revision": "1b5dbefaba1d1ddb43eb22cc369e8350ac8ad7fceaba1150319522ef654e3027",
+      "deployment": "bc4c3379-0516-42ef-a6e7-06f010f9c654",
+      "live_records_verified": 248,
+      "installer_profiles_verified": 6
+    },
+    "course": {
+      "source": "fcb69940afb5fd686952a67eb17ac9b3a6a9819c",
+      "verification_workflow": 50949676314,
+      "deployment": "464fc0ec-5a4d-4042-a2ec-ef2e58dd54a7",
+      "live_pages_verified": 55,
+      "production_receipt_commit": "cf897cfeeb8ceadd5a84d0bfb8316420af8db873"
+    }
+  },
+  "native_upgrade_from": "v1.10.0",
+  "native_upgrade_smoke": 50949380964
+}

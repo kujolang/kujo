@@ -1,7 +1,10 @@
 # Kujo 1.11.0
 
-This candidate adds file discovery and text search to the runtime. The VM
-remains the default. [Publication records](../release/) identify shipped versions.
+[Kujo 1.11.0](https://github.com/kujolang/kujo/releases/tag/v1.11.0) adds file discovery and text search. The VM remains the default. The signed tag points to `82c79a67849d8b8c1ddf6998df3a64dea2c7aadc`.
+
+Native archives and npm packages cover Linux and macOS on x64 and ARM64, plus Windows x64. See the [publication record](../release/kujo-1.11.0-publication.json) for checksums and verification runs. Wave C beta and Wave D alpha remain experimental. Participant SDKs remain unpublished.
+
+Use `kujo upgrade v1.11.0` for a standalone install or `npm install --global @kujolang/kujo-runtime@1.11.0` for npm. The benchmark CLI now reports failed required modes with a nonzero exit. Some legacy benchmark examples fail under current language rules.
 
 ## Search a project
 
