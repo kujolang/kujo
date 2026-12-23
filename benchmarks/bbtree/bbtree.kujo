@@ -1,0 +1,119 @@
+// Node = [is_leaf, sorted keys, values or children].
+// Each internal key is the inclusive maximum of its corresponding child.
+export func bb_new() {
+    return [true, [], []]
+}
+
+func lower(keys, key) {
+    mut lo := 0
+    mut hi := len(keys)
+    while lo < hi {
+        let mid := (lo + hi) / 2
+        if keys[mid] < key {
+            lo = mid + 1
+        } else {
+            hi = mid
+        }
+    }
+    return lo
+}
+
+export func bb_get(tree, key) {
+    mut node := tree
+    loop {
+        let i := lower(node[1], key)
+        if i == len(node[1]) { return null }
+        if node[0] {
+            if node[1][i] == key { return node[2][i] }
+            return null
+        }
+        node = node[2][i]
+    }
+}
+
+export func bb_batch(tree, queries) {
+    mut results := []
+    for key in queries {
+        results = push(results, bb_get(tree, key))
+    }
+    return results
+}
+
+func maximum(node) {
+    return node[1][len(node[1]) - 1]
+}
+
+// Return the replacement node and an optional right sibling.
+func put_node(node, key, val) {
+    mut keys := node[1]
+    mut slots := node[2]
+    mut i := lower(keys, key)
+    if node[0] {
+        if i < len(keys) && keys[i] == key {
+            slots[i] = val
+        } else {
+            keys = insert(keys, i, key)
+            slots = insert(slots, i, val)
+        }
+    } else {
+        if i == len(keys) { i -= 1 }
+        let parts := put_node(slots[i], key, val)
+        keys[i] = maximum(parts[0])
+        slots[i] = parts[0]
+        if parts[1] != null {
+            keys = insert(keys, i + 1, maximum(parts[1]))
+            slots = insert(slots, i + 1, parts[1])
+        }
+    }
+    let n := len(keys)
+    if n <= 32 { return [[node[0], keys, slots], null] }
+    return [
+        [node[0], slice(keys, 0, 16), slice(slots, 0, 16)],
+        [node[0], slice(keys, 16, n), slice(slots, 16, n)]
+    ]
+}
+
+export func bb_put(tree, key, val) {
+    let parts := put_node(tree, key, val)
+    if parts[1] == null { return parts[0] }
+    return [false, [maximum(parts[0]), maximum(parts[1])], parts]
+}
+
+func erase(node, key) {
+    mut keys := node[1]
+    mut slots := node[2]
+    let i := lower(keys, key)
+    if i == len(keys) { return node }
+    if node[0] {
+        if keys[i] != key { return node }
+    } else {
+        let child := erase(slots[i], key)
+        if len(child[1]) > 0 {
+            keys[i] = maximum(child)
+            slots[i] = child
+            return [false, keys, slots]
+        }
+    }
+    return [node[0], remove_at(keys, i)[0], remove_at(slots, i)[0]]
+}
+
+export func bb_delete(tree, key) {
+    mut root := erase(tree, key)
+    if len(root[1]) == 0 { return bb_new() }
+    while !root[0] && len(root[1]) == 1 { root = root[2][0] }
+    return root
+}
+
+export func bb_scan(node, start, limit) {
+    mut rows := []
+    mut i := lower(node[1], start)
+    while i < len(node[1]) && len(rows) < limit {
+        if node[0] {
+            rows = push(rows, [node[1][i], node[2][i]])
+        } else {
+            rows = concat(rows, bb_scan(node[2][i], start, limit - len(rows)))
+        }
+        i += 1
+    }
+    return rows
+}

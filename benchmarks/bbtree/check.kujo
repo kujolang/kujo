@@ -1,0 +1,68 @@
+from bbtree import bb_new, bb_put, bb_get, bb_delete, bb_batch, bb_scan
+
+// Walk every separator and independently verify order, depth and occupancy.
+func inspect(node, depth) {
+    let keys := node[1]
+    let slots := node[2]
+    let n := len(keys)
+    assert(n > 0 && n <= 32 && n == len(slots), "node width")
+    mut i := 1
+    while i < n {
+        assert(keys[i - 1] < keys[i], "key order")
+        i += 1
+    }
+    if node[0] { return [keys[0], keys[n - 1], depth] }
+    let first := inspect(slots[0], depth + 1)
+    assert(first[1] == keys[0], "first fence")
+    i = 1
+    while i < n {
+        let bounds := inspect(slots[i], depth + 1)
+        assert(bounds[0] > keys[i - 1] && bounds[1] == keys[i], "child bounds")
+        assert(bounds[2] == first[2], "leaf depth")
+        i += 1
+    }
+    return [first[0], keys[n - 1], first[2]]
+}
+
+mut tree := bb_new()
+assert(bb_get(tree, 0) == null && bb_scan(tree, 0, 64) == [], "empty")
+mut i := 0
+while i < 2048 {
+    let k := (i * 997) % 2048
+    tree = bb_put(tree, k * 2, k)
+    i += 1
+}
+assert(inspect(tree, 0)[2] >= 2, "internal split")
+let snapshot := tree
+tree = bb_put(tree, 50, -1)
+assert(bb_get(snapshot, 50) == 25, "snapshot")
+assert(bb_batch(tree, [50, 51, 0, 50, 4096]) == [-1, null, 0, -1, null], "batch")
+assert(bb_scan(tree, 4093, 64) == [[4094, 2047]], "short tail")
+assert(bb_scan(tree, 0, 0) == [] && bb_scan(tree, 4095, 64) == [], "empty range")
+let rows := bb_scan(tree, 1999, 64)
+assert(len(rows) == 64, "scan length")
+i = 0
+while i < 64 {
+    assert(rows[i] == [2000 + i * 2, 1000 + i], "cross-leaf scan")
+    i += 1
+}
+tree = bb_delete(tree, 51)
+assert(tree == bb_put(snapshot, 50, -1), "absent deletion")
+i = 0
+while i < 2048 {
+    tree = bb_delete(tree, i * 2)
+    assert(bb_get(tree, i * 2) == null, "deleted")
+    if i == 1023 { assert(inspect(tree, 0)[0] == 2048, "prune") }
+    i += 1
+}
+assert(tree == bb_new(), "collapse")
+mut words := bb_new()
+i = 0
+while i < 200 {
+    words = bb_put(words, "x" + to_string(i), i)
+    i += 1
+}
+inspect(words, 0)
+words = bb_delete(words, "x10")
+assert(bb_scan(words, "x1", 3) == [["x1", 1], ["x100", 100], ["x101", 101]], "prefix order")
+print("BBTree checks passed")
