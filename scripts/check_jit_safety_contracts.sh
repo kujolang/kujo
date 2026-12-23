@@ -22,7 +22,7 @@ Executable unsafe boundaries matched:
   - unsafe { ... }
 
 Options:
-  --file <path>      Rust file to validate (default: src/jit.rs)
+  --file <path>      Rust file to validate (default: src/jit.rs, - for stdin)
   --allow-missing    Do not fail on violations; print summary and exit 0.
   --help             Show this help message.
 
@@ -59,7 +59,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-if [[ ! -f "$TARGET_FILE" ]]; then
+if [[ "$TARGET_FILE" != "-" && ! -f "$TARGET_FILE" ]]; then
   echo "target file not found: $TARGET_FILE" >&2
   exit 1
 fi
