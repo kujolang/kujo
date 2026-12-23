@@ -1,0 +1,11 @@
+What are you building next?
+
+Kennel has forty-five official Kujo packages.
+
+Thirty-three have hit version one or higher.
+
+Changebucket shows you what changed in Git.
+
+From AI agents to static sites. Take your pick.
+
+Find yours on Kennel.
