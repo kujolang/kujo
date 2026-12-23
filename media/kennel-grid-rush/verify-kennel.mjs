@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {layout} from "./layout.mjs";
+const read = file => JSON.parse(readFileSync(file));
+const s=read("story.json"), list=read("index.json").packages;
+const {tiles,selected,wins}=layout(s);
+assert.equal(list.length,45);
+assert.equal(new Set(list.map(p=>p.name)).size,s.total);
+assert.equal(tiles.length,list.length);
+let releases=0;
+for(const p of list){
+  assert.ok(p.official && !p.scope);
+  const m=read(p.metadata_path);
+  assert.equal(p.name,m.name);
+  assert.equal(p.latest,m.latest);
+  const versions=m.versions.filter(v=>!v.yanked).map(v=>v.version);
+  assert.ok(versions.includes(p.latest));
+  assert.equal(new Set(versions).size,versions.length);
+  releases+=versions.length;
+}
+assert.equal(releases,158);
+assert.ok(s.scope.startsWith(String(releases)));
+const ordered=s.groups.flatMap(g=>{
+  const group=list.filter(p=>"v"+p.latest.split(".")[0]+".x"===g.label);
+  assert.equal(group.length,g.count);
+  return group;
+});
+assert.equal(new Set(ordered).size,45);
+assert.equal(wins,33);
+const item=ordered[selected.id], f=read("featured.json");
+assert.equal(item.name,f.package);
+assert.equal(item.latest,f.version);
+assert.equal(s.focus.title,item.name+"@"+item.latest);
+assert.equal(s.command,"kennel add "+item.name);
+assert.equal(f.archive_sha256,read(item.metadata_path).versions.find(v=>v.version===item.latest).archive_sha256);
+assert.deepEqual(f.dependencies,{});
+const files=readFileSync("files.txt","utf8").trim().split("\n");
+assert.equal(files.length,f.file_count);
+const counts=[".kujo",".md",".toml"].map(ext=>files.filter(x=>x.endsWith(ext)).length);
+counts.push(files.length-counts.reduce((x,y)=>x+y));
+assert.deepEqual(counts,s.focus.rows.map(row=>Number(row[1])));
+console.log(list.length,releases,wins,s.focus.title,counts);

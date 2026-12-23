@@ -1,0 +1,44 @@
+{
+  "voice_id": "nPczCjzI2devNBz1zQrb",
+  "model_id": "eleven_v4",
+  "settings": {
+    "stability": 0.5
+  },
+  "bed_db": -3,
+  "duck_db": 14,
+  "attack_ms": 180,
+  "release_ms": 480,
+  "cues": [
+    {
+      "start": 0.25,
+      "end": 3.6,
+      "text": "What are you building next?"
+    },
+    {
+      "start": 3.95,
+      "end": 7.2,
+      "text": "Kennel has forty-five official Kujo packages.",
+      "spoken": "Kennel has forty-five official Koo-joe packages."
+    },
+    {
+      "start": 11.35,
+      "end": 14.85,
+      "text": "Thirty-three have hit version one or higher."
+    },
+    {
+      "start": 15.2,
+      "end": 18.6,
+      "text": "Changebucket shows you what changed in Git."
+    },
+    {
+      "start": 19,
+      "end": 23.2,
+      "text": "From AI agents to static sites. Take your pick."
+    },
+    {
+      "start": 26.6,
+      "end": 29.45,
+      "text": "Find yours on Kennel."
+    }
+  ]
+}

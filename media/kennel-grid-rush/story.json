@@ -1,0 +1,15 @@
+{
+ "product":"KENNEL",
+ "hook":["What are you building next?", "Start with a package."],
+ "unit":"official Kujo packages",
+ "scope":"158 published versions   /   Dec 23, 2026",
+ "total":45,
+ "groups":[{"label":"v1.x","count":31,"highlight":true},{"label":"v2.x","count":2,"highlight":true},{"label":"v0.x","count":12,"highlight":false}],
+ "summary":"packages at v1 or higher",
+ "detail":"45 packages   /   latest versions",
+ "focus":{"group":0,"offset":4,"title":"changebucket@1.1.1","context":"Check the size of a Git change against your budget.","axis":"Files in the package   /   15 total   /   0 dependencies","rows":[["Kujo source","8"],["Markdown","2"],["TOML","2"],["Other","3"]]},
+ "command":"kennel add changebucket",
+ "invitation":"Check your next diff.",
+ "url":"kennel.kujolang.ai",
+ "sources":["https://kennel.kujolang.ai/","https://kennel.kujolang.ai/api/v1/index.json","https://kennel.kujolang.ai/api/v1/packages/changebucket/1.1.1.json"]
+}
