@@ -1,0 +1,33 @@
+name: Blood release benchmarks
+on:
+  workflow_dispatch:
+  push:
+    branches: [bench/blood-kujo-111]
+    paths: ['.github/workflows/blood-release.yml', 'scripts/blood_release.sh']
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: 82c79a67849d8b8c1ddf6998df3a64dea2c7aadc
+          path: release
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: anomalyco/blood
+          ref: 2d107f137191b2c89b36998034017627a48fbf34
+          path: blood-src
+          persist-credentials: false
+      - run: bash scripts/blood_release.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: release-results
+          path: results/
