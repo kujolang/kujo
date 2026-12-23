@@ -1,38 +1,9 @@
 // Allocation-only helper isolation: excludes root setup and warms every read path.
 // This does not measure generated-code coverage or end-to-end speed.
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
-static TRACK: AtomicBool = AtomicBool::new(false);
-static REQUESTS: AtomicU64 = AtomicU64::new(0);
-static BYTES: AtomicU64 = AtomicU64::new(0);
-struct Counter;
-fn record(size: usize) {
-    if TRACK.load(Relaxed) {
-        REQUESTS.fetch_add(1, Relaxed);
-        BYTES.fetch_add(size as u64, Relaxed);
-    }
-}
-// SAFETY: all operations delegate to System with the original arguments;
-// accounting uses allocation-free atomics, including on worker threads.
-unsafe impl GlobalAlloc for Counter {
-    unsafe fn alloc(&self, l: Layout) -> *mut u8 {
-        record(l.size());
-        unsafe { System.alloc(l) }
-    }
-    unsafe fn alloc_zeroed(&self, l: Layout) -> *mut u8 {
-        record(l.size());
-        unsafe { System.alloc_zeroed(l) }
-    }
-    unsafe fn realloc(&self, p: *mut u8, l: Layout, s: usize) -> *mut u8 {
-        record(s);
-        unsafe { System.realloc(p, l, s) }
-    }
-    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
-        unsafe { System.dealloc(p, l) }
-    }
-}
+use std::alloc::System;
+
 #[global_allocator]
-static ALLOCATOR: Counter = Counter;
+static ALLOCATOR: alloc_count_global::AllocCounter = alloc_count_global::AllocCounter(System);
 use kujo::interpreter::Value;
 #[cfg(cached)]
 use kujo::jit::jit_indexed_read_cached;
@@ -73,13 +44,12 @@ fn main() {
             let reads = 100000u64;
             #[cfg(cached)]
             let mut cache = [0u64; 2];
+            let mut baseline = None;
             let started = Instant::now();
             let mut checksum = 0u64;
             for iteration in 0..reads + 100 {
                 if iteration == 100 {
-                    REQUESTS.store(0, Relaxed);
-                    BYTES.store(0, Relaxed);
-                    TRACK.store(true, Relaxed);
+                    baseline = Some(alloc_count_global::global_stats());
                 }
                 #[cfg(not(cached))]
                 let value =
@@ -106,9 +76,9 @@ fn main() {
                     checksum = checksum.wrapping_add(black_box(value as u64));
                 }
             }
-            TRACK.store(false, Relaxed);
-            let requests = REQUESTS.load(Relaxed);
-            let bytes = BYTES.load(Relaxed);
+            let delta = alloc_count_global::global_stats().saturating_sub(baseline.unwrap());
+            let requests = delta.alloc_calls + delta.realloc_calls;
+            let bytes = delta.bytes_allocated;
             let elapsed = started.elapsed().as_nanos();
             assert!(ctx.runtime_error.is_none(), "{:?}", ctx.runtime_error);
             if kind != 4 {
