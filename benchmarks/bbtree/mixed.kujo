@@ -1,0 +1,57 @@
+// Untimed differential check. The dense array supplies independent answers.
+// Repeated overwrites and deletes keep separators and snapshots in play.
+from bbtree import bb_new, bb_put, bb_get, bb_delete, bb_batch, bb_scan
+
+func verify(tree, model) {
+    mut keys := []
+    mut expected := []
+    mut rows := []
+    mut i := 0
+    while i < len(model) {
+        keys = push(keys, i)
+        expected = push(expected, model[i])
+        if model[i] != null {
+            rows = push(rows, [i, model[i]])
+        }
+        if len(keys) == 8 {
+            assert(bb_batch(tree, keys) == expected, "all batch slots")
+            keys = []
+            expected = []
+        }
+        i += 1
+    }
+    assert(len(keys) == 0, "complete batches")
+    assert(bb_scan(tree, -1, len(model)) == rows, "full ordered scan")
+}
+
+mut tree := bb_new()
+mut model := []
+mut i := 0
+while i < 512 {
+    model = push(model, null)
+    i += 1
+}
+mut seed := 37
+mut round := 0
+while round < 12 {
+    let snapshot := tree
+    let previous := model
+    i = 0
+    while i < 512 {
+        seed = (seed * 48271) % 2147483647
+        let k := seed % 512
+        assert(bb_get(tree, k) == model[k], "before update")
+        if seed % 3 == 0 {
+            tree = bb_delete(tree, k)
+            model[k] = null
+        } else {
+            tree = bb_put(tree, k, seed)
+            model[k] = seed
+        }
+        i += 1
+    }
+    verify(snapshot, previous)
+    verify(tree, model)
+    round += 1
+}
+print("BBTree mixed checks passed")
