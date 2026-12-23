@@ -21,6 +21,7 @@ mod array_batch_proof;
 mod array_batch_publication;
 mod array_collection_publication;
 mod array_local;
+mod array_update;
 pub(crate) mod assignment;
 mod async_runtime;
 mod binding_map;
@@ -1931,6 +1932,16 @@ impl Interpreter {
                     if let Some(result) = body_ref.array_reader(params).and_then(|plan| {
                         plan.imported(self, params, &args, owner, body.lexical_name.as_deref())
                     }) {
+                        return result;
+                    }
+                    if let Some(result) = array_update::try_update(
+                        self,
+                        owner,
+                        body.lexical_name.as_deref(),
+                        params,
+                        &args,
+                        &body_ref,
+                    ) {
                         return result;
                     }
                 }

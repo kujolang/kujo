@@ -282,7 +282,7 @@ impl Plan {
         self.evaluate(interp, &interp.env, params, args)
     }
 
-    fn evaluate(
+    pub(super) fn evaluate(
         &self,
         interp: &Interpreter,
         env: &Environment,
