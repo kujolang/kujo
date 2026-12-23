@@ -389,19 +389,7 @@ fn system_hostname() -> Option<String> {
 
 #[cfg(windows)]
 fn system_hostname() -> Option<String> {
-    use windows_sys::Win32::System::SystemInformation::{
-        ComputerNamePhysicalDnsHostname, GetComputerNameExW,
-    };
-    let mut name = [0_u16; 256];
-    let mut size = name.len() as u32;
-    // SAFETY: both pointers refer to live writable storage and size is in UTF-16 units.
-    let success = unsafe {
-        GetComputerNameExW(ComputerNamePhysicalDnsHostname, name.as_mut_ptr(), &mut size)
-    };
-    if success == 0 {
-        return None;
-    }
-    String::from_utf16(name.get(..size as usize)?).ok()
+    hostname::get().ok()?.into_string().ok()
 }
 
 #[cfg(not(any(windows, unix)))]

@@ -460,15 +460,7 @@ fn stdin_input() -> bool {
     }
     #[cfg(windows)]
     {
-        use std::os::windows::io::AsRawHandle;
-        use windows_sys::Win32::Storage::FileSystem::{
-            GetFileType, FILE_TYPE_DISK, FILE_TYPE_PIPE,
-        };
-
-        let stdin = io::stdin();
-        // SAFETY: GetFileType inspects the process's stdin handle without taking ownership.
-        let kind = unsafe { GetFileType(stdin.as_raw_handle()) };
-        matches!(kind, FILE_TYPE_DISK | FILE_TYPE_PIPE)
+        winx::winapi_util::file::typ(io::stdin()).is_ok_and(|kind| kind.is_disk() || kind.is_pipe())
     }
     #[cfg(not(any(unix, windows)))]
     {
