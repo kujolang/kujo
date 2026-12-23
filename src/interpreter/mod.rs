@@ -20,6 +20,7 @@
 mod array_batch_proof;
 mod array_batch_publication;
 mod array_collection_publication;
+mod array_local;
 pub(crate) mod assignment;
 mod async_runtime;
 mod binding_map;
@@ -5811,6 +5812,19 @@ impl Interpreter {
                         if let Some(error) = self.validate_function_arity(callable_name, &params, evaluated_args.len()) {
                             self.call_stack.pop();
                             return error;
+                        }
+
+                        // The arguments have already run exactly once. Only a
+                        // closed local reader can elide the global call frame.
+                        if captured_env.is_none()
+                            && matches!(evaluated_args.first(), Some(Value::Array(_)))
+                        {
+                            if let Some(result) = body_ref.array_reader(&params)
+                                .and_then(|plan| plan.run(self, &params, &evaluated_args))
+                            {
+                                self.call_stack.pop();
+                                return result;
+                            }
                         }
 
                         // Handle closure with captured environment

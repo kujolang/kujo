@@ -2057,7 +2057,13 @@ impl Environment {
     // Only for single-scope module snapshots. Check the actual binding before
     // specializing a call, including any later source-level override.
     pub(crate) fn module_native_is_unshadowed(&self, name: &str) -> bool {
-        if self.scopes.len() != 1 || self.has_live_capture() || self.pending_visible(name) {
+        self.scopes.len() == 1 && self.global_native_is_unshadowed(name)
+    }
+
+    // Global functions hide caller locals. A pending global must still prevent
+    // specialization even if the caller currently shadows it.
+    pub(super) fn global_native_is_unshadowed(&self, name: &str) -> bool {
+        if self.scopes.is_empty() || self.has_live_capture() || self.pending_name() == Some(name) {
             return false;
         }
         match self.scopes[0].get(name) {

@@ -127,6 +127,7 @@ pub struct LeakyFunctionBody {
 
 #[derive(Clone)]
 struct FunctionBodyStorage {
+    array_reader: OnceLock<Option<super::array_local::Plan>>,
     body: Vec<Stmt>,
     capture_independence: OnceLock<Option<super::capture_independence::Proof>>,
 }
@@ -221,6 +222,12 @@ pub(super) fn is_capture_primitive(value: &Value) -> bool {
 }
 
 impl FunctionBodyRef {
+    pub(super) fn array_reader(&self, params: &[String]) -> Option<&super::array_local::Plan> {
+        self.storage
+            .array_reader
+            .get_or_init(|| super::array_local::Plan::build(params, &self.storage.body))
+            .as_ref()
+    }
     /// Boxed array payloads are profitable only when no later statement can
     /// force publication. This allocation-free shape check is independent of
     /// capture purity: RHS/index callbacks still disable admission normally.
@@ -399,7 +406,11 @@ impl Drop for LeakyFunctionBody {
 impl LeakyFunctionBody {
     pub fn new(body: Vec<Stmt>) -> Self {
         let id = NEXT_FUNCTION_BODY_ID.fetch_add(1, Ordering::Relaxed);
-        let storage = Arc::new(FunctionBodyStorage { body, capture_independence: OnceLock::new() });
+        let storage = Arc::new(FunctionBodyStorage {
+            body,
+            array_reader: OnceLock::new(),
+            capture_independence: OnceLock::new(),
+        });
 
         let mut store = function_body_store().lock().unwrap();
         store.insert(id, StoredFunctionBody { refs: 1, storage });
@@ -421,6 +432,7 @@ impl LeakyFunctionBody {
             FunctionBodyRef {
                 storage: Arc::new(FunctionBodyStorage {
                     body: Vec::new(),
+                    array_reader: OnceLock::new(),
                     capture_independence: OnceLock::new(),
                 }),
             }
