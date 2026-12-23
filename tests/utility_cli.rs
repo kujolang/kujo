@@ -97,7 +97,7 @@ fn machine_contracts_and_failures() {
     }
     check(&["awk", "--kujo-untrusted", "END{print NR}"], b"x\ny", b"2\n");
     let output = run(&["jq", "--kujo-untrusted", "--kujo-events", ".a"], br#"{"a":1} {"#);
-    assert_eq!(output.status.code(), Some(4), "{output:?}");
+    assert_eq!(output.status.code(), Some(5), "{output:?}");
     let lines: Vec<serde_json::Value> = String::from_utf8(output.stdout)
         .unwrap()
         .lines()

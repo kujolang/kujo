@@ -463,7 +463,7 @@ operand and program order. Directory siblings are sorted by native path.
 
 Ordinary mode has no envelope. du returns 1 on errors, awk returns 2 on
 errors or the program's explicit exit status, jq uses 2 for usage, 3 for
-filter compilation, 4 for invalid JSON and 5 for evaluation errors where
+filter compilation, 4 for no output with -e and 5 for invalid JSON or evaluation errors where
 classified. jq -e returns 1 for final false/null and 4 for no output.
 Unexpected VM failures can return 4. Experimental status mappings are
 covered by tests/utility_cli.rs.

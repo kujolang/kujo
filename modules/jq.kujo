@@ -429,7 +429,10 @@ func jq_record(s,value) {
 
 export func visit_json(argv,visitor,events) {
     let o := jq_options(argv)
-    let plan := compile_filter(o["source"])
+    return jq_run(o,compile_filter(o["source"]),visitor,events)
+}
+
+func jq_run(o,plan,visitor,events) {
     mut s := {"plan":plan,"visitor":visitor,"opts":o,"events":events,"collect":o["s"],"bytes":0,"items":[],"stop":false,"count":0,"status":4}
     if o["n"] { s["collect"] = false; s = jq_record(s,null) }
     else {
@@ -457,16 +460,18 @@ export func utility_main(argv,events) {
         print("Usage: kujo jq [-rcsRneS] [-f FILE] [FILTER] [FILE...]\nkujo jq . data.json\nkujo jq -r '.items[].name' data.json\nkujo jq -n '1+2'")
         return 0
     }
+    mut status := 2
     try {
-        let result := visit_json(argv,jq_output,events)
+        let o := jq_options(argv)
+        status = 3
+        let plan := compile_filter(o["source"])
+        status = 5
+        let result := jq_run(o,plan,jq_output,events)
         if events { io_emit(to_json({"version":1,"kind":"complete","status":result["status"],"count":result["count"],"truncated":false})+"\n") }
         return result["status"]
     } except err {
         let message := to_string(err)
-        mut status := 5
-        if contains(message,"jq_expr") == 1 || contains(message,"jq_need") == 1 || contains(message,"jq_compile_at") == 1 { status = 3 }
-        else if contains(message,"line ") == 1 && contains(message,"column ") == 1 { status = 4 }
-        else if contains(message,"jq_options") == 1 || contains(message,"No such file") == 1 { status = 2 }
+        if contains(message,"No such file") == 1 { status = 2 }
         if events {
             io_emit(to_json({"version":1,"kind":"diagnostic","code":"jq","message":message})+"\n")
             io_emit(to_json({"version":1,"kind":"complete","status":status,"count":null,"truncated":true})+"\n")

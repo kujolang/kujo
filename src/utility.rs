@@ -64,8 +64,8 @@ pub fn cli(
         "jq" => include_str!("../modules/jq.kujo"),
         _ => return ExitCode::from(2),
     };
-    let result = stacker::grow(32 * 1024 * 1024, || -> Result<(), String> {
-        let code = format!("{source}\nexit(utility_main(utility_argv, utility_events))");
+    let result = stacker::grow(32 * 1024 * 1024, || -> Result<Value, String> {
+        let code = format!("{source}\nreturn utility_main(utility_argv, utility_events)");
         let tokens = lexer::tokenize(&code).map_err(|d| format!("{d:?}"))?;
         let parsed = Parser::new(tokens).parse_with_diagnostics();
         if !parsed.diagnostics.is_empty() {
@@ -81,12 +81,17 @@ pub fn cli(
         let mut vm = VM::new_for_script();
         vm.set_globals(Arc::new(Mutex::new(env)));
         vm.set_capability_policy(policy);
-        vm.execute(chunk)?;
-        Ok(())
+        vm.execute(chunk)
     });
-    if let Err(e) = result {
-        eprintln!("{tool}: {e}");
-        return ExitCode::from(4);
+    match result {
+        Ok(Value::Int(status)) => ExitCode::from(status as u8),
+        Ok(_) => {
+            eprintln!("{tool}: utility returned an invalid status");
+            ExitCode::from(6)
+        }
+        Err(e) => {
+            eprintln!("{tool}: {e}");
+            ExitCode::from(4)
+        }
     }
-    ExitCode::SUCCESS
 }
