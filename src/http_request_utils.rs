@@ -23,27 +23,13 @@ const ROUTED_HTTP_ACCEPT_POLL_MS: u64 = 50;
 static ROUTED_HTTP_SHUTDOWN_REQUESTED: AtomicBool = AtomicBool::new(false);
 static ROUTED_HTTP_SIGNAL_HANDLER: Once = Once::new();
 
-#[cfg(unix)]
-extern "C" fn routed_http_signal_handler(_signal: libc::c_int) {
-    ROUTED_HTTP_SHUTDOWN_REQUESTED.store(true, Ordering::Release);
-}
-
 pub fn install_routed_http_shutdown_handler() {
     ROUTED_HTTP_SHUTDOWN_REQUESTED.store(false, Ordering::Release);
     ROUTED_HTTP_SIGNAL_HANDLER.call_once(|| {
         #[cfg(unix)]
-        // SAFETY: both constants are valid signals and the callback is an
-        // extern-C function that remains live for the process lifetime. The
-        // handler performs only a lock-free atomic store.
-        unsafe {
-            libc::signal(
-                libc::SIGINT,
-                routed_http_signal_handler as *const () as libc::sighandler_t,
-            );
-            libc::signal(
-                libc::SIGTERM,
-                routed_http_signal_handler as *const () as libc::sighandler_t,
-            );
+        for signal in [libc::SIGINT, libc::SIGTERM] {
+            // Register a flag so a server and a subprocess can both observe shutdown.
+            let _ = signal_hook::flag::register(signal, &ROUTED_HTTP_SHUTDOWN_REQUESTED);
         }
     });
 }
