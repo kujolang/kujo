@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 //! Lean, trusted launcher for latency-sensitive Kujo VM/JIT programs.
 //!
 //! This deliberately avoids the general-purpose `kujo` command router and its
