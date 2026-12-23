@@ -82,10 +82,10 @@ portion of the workload. Phase mix and system load affect percentages.
 
 ## Linux measurement protocol
 
-Build the Rust reference in its own Cargo workspace with the upstream
-release profile (unset the Kujo profile overrides for that build). On Linux
-use the same compiler, feature set and optimization flags for each Kujo
-revision. In an otherwise idle directory, run the following after building.
+Build the Rust reference in its own Cargo workspace. On Rig, all three
+binaries used the same LTO and codegen overrides above, one build job
+and the default stripping policy of their respective workspaces. Both
+Kujo builds disabled default features. After building, use a fresh output directory.
 
 ```sh
 CPU=1 bash benchmarks/bbtree/compare-linux.sh /path/to/old/kujo-run \
@@ -103,3 +103,50 @@ or rule out frequency scaling, shared caches, host load or burst limits.
 The Mac reported CPU speed limits down to 31% while other work was active.
 The last local run was stopped during the string phase. Exclude the Mac
 timings from runtime comparisons.
+
+## Rig results
+
+The full workload fell from 569.37 to 209.61 seconds including setup
+(2.72×). Rust took 4.03 seconds. These are medians of three processes per
+build. New Kujo beat old Kujo in every phase in every round. For integer
+inserts the same-server gap to Rust went from 286.8× to 139.9×. Comparing
+the earlier Mac ratio directly with the Linux ratio would mix changes in
+hardware, runtime build and host load.
+
+Median ns/op for one million keys per type. Batch is per key in groups of
+eight. Scan64 is per scan of up to 64 rows. Ratios divide column medians.
+
+| Keys | Operation | Old Kujo | New Kujo | Rust | Kujo speedup | New / Rust |
+|---|---|---:|---:|---:|---:|---:|
+| integer | insert | 71608.80 | 34936.60 | 249.68 | 2.05× | 139.9× |
+| integer | hit | 39521.44 | 5546.08 | 234.67 | 7.13× | 23.6× |
+| integer | miss | 39856.74 | 5981.69 | 155.48 | 6.66× | 38.5× |
+| integer | batch | 40128.99 | 7568.42 | 155.88 | 5.30× | 48.6× |
+| integer | scan64 | 102542.73 | 80495.74 | 3314.54 | 1.27× | 24.3× |
+| integer | delete | 71292.17 | 31909.66 | 278.83 | 2.23× | 114.4× |
+| string | insert | 84310.07 | 45749.03 | 641.90 | 1.84× | 71.3× |
+| string | hit | 44749.89 | 9155.58 | 414.67 | 4.89× | 22.1× |
+| string | miss | 47586.51 | 11596.11 | 339.89 | 4.10× | 34.1× |
+| string | batch | 45514.92 | 11173.94 | 357.54 | 4.07× | 31.3× |
+| string | scan64 | 117327.85 | 95218.76 | 15361.11 | 1.23× | 6.2× |
+| string | delete | 80338.70 | 38543.53 | 641.12 | 2.08× | 60.1× |
+
+The [raw measurements](rig-timings.csv) and [process times](rig-noise.csv)
+include all rounds. Optimized integer inserts ranged from 34,036 to 35,676
+ns, versus 71,043–78,430 before and 244–260 for Rust. Steal peaked at
+0.024% across processes. Three rounds establish a clear direction on this
+VM but give limited precision. Both Kujo revisions passed check.kujo.
+All nine timed processes passed the driver assertions with empty stderr.
+
+On December 23, 2026 at 06:20 UTC, the runner (5e0c43d0) used CPU 1 on a
+two-vCPU Rig VM reporting Intel Xeon Cascadelake, Ubuntu 26.04, Linux
+7.0.0-48-generic x86_64. The builds used rustc 1.96.0 (ac68faa20) from
+rust:1.96.0-bookworm with locked dependencies. Old Kujo was d328035b,
+new Kujo was d6bbb3aa and the reference used bbtree 0.2.2. The Kujo
+source for the workload and tree was identical across builds.
+
+The remaining gap includes interpreted control flow, dynamic values and
+copying path arrays to preserve earlier tree versions. To isolate copying,
+measure allocations and bytes cloned per insert on the optimized runtime
+before considering any change to array ownership. A faster mutable tree
+would still need to pass the saved-version checks to replace this port.

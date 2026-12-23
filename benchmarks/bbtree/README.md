@@ -1,5 +1,7 @@
 # BBTree in Kujo
 
+See [the runtime investigation and Rig comparison](RUNTIME.md) for the matched Linux runs.
+
 This is a single-threaded Kujo port of the ordered-map operations from
 [BBTree](https://github.com/XiangpengHao/bbtree). It implements a B+ tree in
 Kujo source. It omits upstream concurrency, SIMD inline keys, custom allocators
