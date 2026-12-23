@@ -242,6 +242,37 @@ impl Run<'_> {
         Some(None)
     }
 
+    // A local or chain of simple subscripts needs no owned intermediate
+    // arrays. Charge the same work as expr, even on a speculative miss.
+    fn borrow<'a>(&mut self, f: &'a Frame<'_>, e: &Expr, nesting: usize) -> Option<&'a Value> {
+        if nesting > 12 {
+            return None;
+        }
+        self.steps = self.steps.checked_sub(1)?;
+        match e {
+            Expr::Identifier(n) => Some(&f.locals[f.lookup(n)?].2),
+            Expr::IndexAccess { object, index } => {
+                let Value::Array(a) = self.borrow(f, object, nesting + 1)? else { return None };
+                let i = match index.as_ref() {
+                    Expr::Int(i) => {
+                        self.steps = self.steps.checked_sub(1)?;
+                        *i
+                    }
+                    Expr::Identifier(_) => {
+                        let Value::Int(i) = self.borrow(f, index, nesting + 1)? else {
+                            return None;
+                        };
+                        *i
+                    }
+                    _ => return None,
+                };
+                let value = a.get(usize::try_from(i).ok()?)?;
+                supported(value).then_some(value)
+            }
+            _ => None,
+        }
+    }
+
     fn expr(&mut self, f: &Frame<'_>, e: &Expr, depth: usize, nesting: usize) -> Option<Value> {
         self.steps = self.steps.checked_sub(1)?;
         if nesting > 12 {
@@ -254,7 +285,14 @@ impl Run<'_> {
             Expr::Identifier(n) if n == "null" => Value::Null,
             Expr::Identifier(n) => f.locals[f.lookup(n)?].2.clone(),
             Expr::IndexAccess { object, index } => {
-                let Value::Array(a) = self.expr(f, object, depth, child)? else { return None };
+                let owned;
+                let source = if let Some(value) = self.borrow(f, object, child) {
+                    value
+                } else {
+                    owned = self.expr(f, object, depth, child)?;
+                    &owned
+                };
+                let Value::Array(a) = source else { return None };
                 let Value::Int(i) = self.expr(f, index, depth, child)? else { return None };
                 let v = a.get(usize::try_from(i).ok()?)?;
                 if !supported(v) {
@@ -296,6 +334,29 @@ impl Run<'_> {
                 let Expr::Identifier(name) = function.as_ref() else { return None };
                 if name == "null" || f.lexical == Some(name) || f.lookup(name).is_some() {
                     return None;
+                }
+                // Never bypass a module override, even for an otherwise
+                // trivial read. Keep complex argument expressions on the
+                // general path below.
+                if matches!(name.as_str(), "len" | "index_of")
+                    && self.env.module_native_is_unshadowed(name)
+                    && Interpreter::native_function_capabilities(name).is_empty()
+                {
+                    match (name.as_str(), args.as_slice()) {
+                        ("len", [a]) => {
+                            if let Some(Value::Array(a)) = self.borrow(f, a, child) {
+                                return Some(Value::Int(a.len() as i64));
+                            }
+                        }
+                        ("index_of", [a, key]) => {
+                            if let (Some(Value::Array(a)), Some(key)) =
+                                (self.borrow(f, a, child), self.borrow(f, key, child))
+                            {
+                                return Some(Value::Int(crate::builtins::array_index_of(a, key)));
+                            }
+                        }
+                        _ => {}
+                    }
                 }
                 let mut inputs = Vec::with_capacity(args.len());
                 for arg in args {
@@ -409,6 +470,25 @@ mod tests {
         let reference = interp.call_user_function(&slow, &args);
         assert!(Value::equals(&result, &reference), "{result:?} vs {reference:?}");
         assert!(Value::equals(&args[0], &Value::array(vec![Value::Int(9)])));
+    }
+
+    #[test]
+    fn borrowed_nested_reads_check_types_bounds_and_native_overrides() {
+        let interp = Interpreter::new();
+        let env = module();
+        let names = vec!["a".into()];
+        let args = [Value::array(vec![Value::array(vec![Value::Int(9)])])];
+        let run = |source: &str| try_update(&interp, &env, None, &names, &args, &parse(source));
+        let source = "let i := len(a[0])\nlet k := 0\nreturn [i,index_of(a[k],a[k][0])]";
+        assert!(Value::equals(
+            &run(source).unwrap(),
+            &Value::array(vec![Value::Int(1), Value::Int(0)])
+        ));
+        for invalid in ["let n := len(a[1])\nreturn [n]", "let n := len(a[0][0])\nreturn [n]"] {
+            assert!(run(invalid).is_none());
+        }
+        env.lock().unwrap().define("len".into(), Value::Int(0));
+        assert!(run(source).is_none());
     }
 
     #[test]
