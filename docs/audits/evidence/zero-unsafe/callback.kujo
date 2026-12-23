@@ -1,0 +1,21 @@
+func value(k) { return {"a": [k]} }
+func update(k) {
+    mut item := value(k)
+    item["a"][0] += 1
+    return item["a"][0] + len(item["a"])
+}
+mut n := 0
+while n < 160 {
+    assert_equal(update(n), n + 2)
+    n += 1
+}
+let before := time_ns()
+mut i := 0
+mut total := 0
+while i < 15000 {
+    total += update(i)
+    i += 1
+}
+let elapsed := time_ns() - before
+assert_equal(total,112522500)
+print(elapsed)

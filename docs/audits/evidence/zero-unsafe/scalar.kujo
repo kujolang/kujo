@@ -1,0 +1,10 @@
+func fib(n) {
+    if n < 2 { return n }
+    return fib(n - 1) + fib(n - 2)
+}
+assert_equal(fib(17), 1597)
+let before := time_ns()
+let answer := fib(29)
+let elapsed := time_ns() - before
+assert_equal(answer, 514229)
+print(elapsed)
