@@ -3064,13 +3064,11 @@ mod beneath_tests {
     #[cfg(unix)]
     #[test]
     fn read_file_beneath_rejects_fifo_without_blocking() {
-        use std::ffi::CString;
-        use std::os::unix::ffi::OsStrExt;
+        use nix::sys::stat::Mode;
 
         let root = fixture_root("fifo");
         let fifo = root.join("pipe");
-        let fifo_c = CString::new(fifo.as_os_str().as_bytes()).unwrap();
-        assert_eq!(unsafe { libc::mkfifo(fifo_c.as_ptr(), 0o600) }, 0);
+        nix::unistd::mkfifo(&fifo, Mode::S_IRUSR | Mode::S_IWUSR).unwrap();
         let error = read_file_beneath_bytes(root.to_str().unwrap(), "pipe", 64).unwrap_err();
         assert!(error.contains("[target_not_regular_file]"), "{error}");
         let prefix_error =
