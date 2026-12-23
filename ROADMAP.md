@@ -2,7 +2,7 @@
 
 Exact published 1.11.0 source: `82c79a67849d8b8c1ddf6998df3a64dea2c7aadc`.
 
-Updated: 2026-12-21
+Updated: 2026-12-22
 Stable release: [v1.11.0](https://github.com/kujolang/kujo/releases/tag/v1.11.0)
 
 > Current crate version: `1.11.0` in [Cargo.toml](Cargo.toml)
@@ -25,8 +25,8 @@ Published artifacts remain unchanged.
 
 [Phase V](docs/audits/native-runtime-phase-5.md) resolves the eight Windows
 control failures. The next decision depends on per-platform cold latency,
-memory and correctness evidence. A standalone native executable still
-requires relocatable code, runtime linkage and compatible fallback.
+memory and correctness evidence. Exporting those JIT workers as a standalone
+executable still requires relocatable code, runtime linkage and compatible fallback.
 
 The [Phase VII decision](docs/audits/native-runtime-phase-7.md) separates
 native worker coverage from compiler activity. Require reproducible launch
@@ -48,6 +48,25 @@ selection remains a trial while any mandatory gate is open.
   packages and global tools on macOS and Linux.
 - Kujo's built-in `kujo.toml` / `kujo.lock` commands remain separate from
   Kennel's `kennel.toml` / `kennel.lock` workflow.
+
+## Standalone native compilation
+
+**Planned, with an experimental prototype.** Give developers an opt-in way
+to turn a supported Kujo program into a standalone executable. Start with
+small command-line tools and local automation on Linux x86-64. Keep the
+bytecode VM as the default for `kujo run`. Automatic JIT selection has its
+own evaluation below.
+
+The [pinned HTTP pong experiment](https://github.com/kujolang/kujo/tree/2c744b8b080007c05d5110090cd67505f7b97e37/benchmarks/http-pong)
+demonstrates direct machine-code and ELF generation for a restricted subset.
+Kujo 1.11.0 does not ship this compiler. Preserve the benchmark branch and
+develop the feature from reviewed changes on new branches based on `main`.
+
+Follow the [phased implementation checklist](docs/NATIVE_COMPILATION_CHECKLIST.md).
+First reproduce the prototype and define the supported language and effect
+boundaries. Promote each target only after VM parity, capability enforcement,
+reproducible builds, independent application trials and release checks pass.
+No release date, default change or additional platform is committed.
 
 ## Maintenance releases and the 1.9 work sequence
 
@@ -514,4 +533,4 @@ work. This does not promote experimental graph/control contracts to stable APIs.
 
 The [development branch](docs/audits/native-runtime-performance-2026-12-18.md) adds opt-in automatic tiering.
 Default promotion awaits cross-platform correctness and application latency evidence.
-Native executable generation remains under evaluation.
+Standalone executable generation follows the separate [native compilation plan](docs/NATIVE_COMPILATION_CHECKLIST.md).
