@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 // One linked library identity for three independent process-level diagnostics.
 // Arguments: COUNT jit|vm live|vm-maps|compiler-maps. macOS mapping probes only.
 mod live {

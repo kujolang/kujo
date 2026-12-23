@@ -1,6 +1,5 @@
 // macOS diagnostic: query mappings without invoking or dereferencing stale code.
 // Link against a recorded accepted release library. This is not an RSS benchmark.
-#![forbid(unsafe_code)]
 #[cfg(not(target_os = "macos"))]
 compile_error!("This mapping diagnostic currently supports macOS only");
 

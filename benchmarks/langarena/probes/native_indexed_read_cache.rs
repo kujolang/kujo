@@ -1,9 +1,10 @@
 use kujo::interpreter::Value;
+#[cfg(not(cached))]
+use kujo::jit::jit_indexed_read;
 #[cfg(cached)]
 use kujo::jit::jit_indexed_read_cached;
 use kujo::jit::{
-    jit_enter_function, jit_indexed_read, jit_leave_function, jit_load_literal,
-    jit_release_operand, VMContext,
+    jit_enter_function, jit_leave_function, jit_load_literal, jit_release_operand, VMContext,
 };
 use std::{collections::HashMap, hint::black_box, sync::Arc, time::Instant};
 fn main() {
