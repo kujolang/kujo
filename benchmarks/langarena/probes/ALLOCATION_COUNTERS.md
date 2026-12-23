@@ -33,3 +33,16 @@ deallocated bytes. Adding reallocated bytes again would double count.
 Run these diagnostics in their own process. An allocation control in the VM
 probe checks zeroed allocation, growth, shrink and release. Use a separate
 uninstrumented build for performance comparisons.
+
+The quicksort size histogram, captured append row counts and phase observer
+need per-request sizes. For these three use the observer dependency instead.
+
+```sh
+cargo build --locked --release -p tracking-allocator
+# --extern tracking_allocator=target/release/libtracking_allocator.rlib
+```
+
+The observer records the original object size. The tracking allocator adds
+its own metadata and suppresses recursive callbacks. Reading the phase marker
+can allocate internally. Do not use this observer to measure wall time, RSS,
+or the physical layout of allocator requests. Keep it out of production.
