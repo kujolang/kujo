@@ -60,3 +60,7 @@ final signal handlers and integrated CLI. Windows requires a native runner.
    pairs, then retain at least 20 raw pairs per workload. Report medians,
    paired differences, variation and outliers. Investigate repeatable slowdowns
    over 3%. Leave repeatable slowdowns over 5% open for correction or review.
+
+Include integer-key dictionary reads through `jit_local_slot_dict_get`.
+The VM frame path clones a value before consulting the cache to end the
+frame borrow. Compare this with the earlier direct read under matched load.

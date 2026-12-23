@@ -222,6 +222,8 @@ and a least-privilege execution example. The longer contributor workflow lives i
 
 ## Core Reference Links
 
+- [Rust source inventory and remaining unsafe boundaries](docs/audits/ZERO_UNSAFE_MIGRATION.md)
+
 - [Language specification](docs/LANGUAGE_SPEC.md)
 - [Standard library](docs/STANDARD_LIBRARY.md)
 - [AI runtime](docs/AI_RUNTIME.md)
