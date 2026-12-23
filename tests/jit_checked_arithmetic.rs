@@ -112,9 +112,9 @@ fn direct_native_arithmetic_preserves_exact_errors_and_can_be_reused() {
         let mut globals = HashMap::new();
         let mut ctx = VMContext::new(Some(&mut stack), Some(&mut locals), Some(&mut globals));
         for _ in 0..3 {
-            assert_eq!(kujo::jit::invoke_compiled_fn_with_arg(compiled, &mut ctx, valid), expected);
+            assert_eq!(jit.invoke_compiled_fn_with_arg(compiled, &mut ctx, valid), expected);
             assert!(ctx.runtime_error.is_none());
-            kujo::jit::invoke_compiled_fn_with_arg(compiled, &mut ctx, bad);
+            jit.invoke_compiled_fn_with_arg(compiled, &mut ctx, bad);
             assert_eq!(ctx.runtime_error.take().as_deref(), Some(error), "{expr}");
         }
     }
@@ -203,7 +203,7 @@ fn loop_compiler_error_exit_preserves_completed_local_writes() {
     let mut globals = HashMap::new();
     let mut ctx = VMContext::new(Some(&mut stack), Some(&mut locals), Some(&mut globals));
     ctx.local_slots = Some(&mut slots);
-    assert_ne!(kujo::jit::invoke_compiled_fn(compiled, &mut ctx), 0);
+    assert_ne!(jit.invoke_compiled_fn(compiled, &mut ctx), 0);
     assert_eq!(ctx.runtime_error.as_deref(), Some("Integer overflow: 9223372036854775807 + 1"));
     assert!(matches!(slots[0], Value::Int(41)));
     assert!(matches!(slots[1], Value::Int(99)));
@@ -261,7 +261,7 @@ fn native_failure_edges_save_loop_progress_and_owned_local_kinds() {
         let mut stack = Vec::new();
         let mut ctx = VMContext::new(Some(&mut stack), Some(&mut locals), None);
         ctx.var_names = Some(&names);
-        assert_ne!(kujo::jit::invoke_compiled_fn(code, &mut ctx), 0);
+        assert_ne!(compiler.invoke_compiled_fn(code, &mut ctx), 0);
         let index = if n == 3 { 4 } else { n };
         assert_eq!(ctx.runtime_error, Some(format!("Index out of bounds: {index}")));
         assert_eq!(ctx.native_call_depth, 0);

@@ -52,7 +52,7 @@ fn fixed_dictionary_reads_do_not_clone_the_container() {
 
 use kujo::{
     bytecode::{BytecodeBindingKind, BytecodeChunk, OpCode},
-    jit::{invoke_compiled_fn, JitCompiler},
+    jit::JitCompiler,
 };
 use std::hash::{Hash, Hasher};
 #[test]
@@ -85,11 +85,11 @@ fn compiled_local_field_reads_do_not_copy_fixed_dictionary_storage() {
             let names = HashMap::from([(h.finish(), "item".into())]);
             let mut ctx = VMContext::new(Some(&mut stack), Some(&mut locals), None);
             ctx.var_names = Some(&names);
-            assert_eq!(invoke_compiled_fn(compiled, &mut ctx), 0);
+            assert_eq!(compiler.invoke_compiled_fn(compiled, &mut ctx), 0);
             assert_eq!(ctx.return_value, 7);
             ctx.locals.as_deref_mut().unwrap().insert("item".into(), value);
             let snapshot = allocation::Snapshot::start();
-            let status = invoke_compiled_fn(compiled, &mut ctx);
+            let status = compiler.invoke_compiled_fn(compiled, &mut ctx);
             let measured = snapshot.finish();
             assert_eq!(status, 0, "{:?}", ctx.runtime_error);
             assert_eq!(ctx.return_value, 7);

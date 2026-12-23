@@ -75,6 +75,19 @@ pub struct JitCompiler {
 }
 
 impl JitCompiler {
+    pub fn invoke_compiled_fn(&self, entry: CompiledFn, ctx: &mut VMContext) -> i64 {
+        invoke_compiled_fn(entry, ctx)
+    }
+
+    pub fn invoke_compiled_fn_with_arg(
+        &self,
+        entry: CompiledFnWithArg,
+        ctx: &mut VMContext,
+        arg: i64,
+    ) -> i64 {
+        invoke_compiled_fn_with_arg(entry, ctx, arg)
+    }
+
     pub(crate) fn new_with_cancellation(_cancellation_checks: bool) -> Result<Self, String> {
         Self::new()
     }

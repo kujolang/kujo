@@ -425,12 +425,13 @@ pub(crate) struct CallFrame {
 impl Drop for VM {
     fn drop(&mut self) {
         if let Some(compiler) = self.jit_compiler.take() {
+            let module = compiler.into_module();
             // SAFETY: this VM exclusively owns the compiler and all its native
             // pointer caches. Execution borrows the VM synchronously, so native
             // calls have returned before destruction. Snapshots, generators and
             // returned Values retain bytecode, not these private native pointers.
             // Dropping the remaining caches never invokes their function pointers.
-            unsafe { compiler.free_vm_owned_memory() };
+            unsafe { module.free_memory() };
         }
     }
 }
@@ -12459,12 +12460,12 @@ mod code_owner_lifetime_tests {
         let mut vm = VM::new();
         vm.set_jit_enabled(true);
         assert!(vm.jit_compile_bytecode_function(&function).unwrap());
-        let pointer = *vm.compiled_functions.values().next().unwrap() as usize;
+        let pointer = vm.compiled_functions.values().next().unwrap().address();
         for enabled in [true, false, true, false, true] {
             vm.set_jit_enabled(enabled);
             let result = vm.call_function_from_jit(function.clone(), vec![Value::Int(3)]).unwrap();
             assert_pair(&result, 3);
-            assert_eq!(*vm.compiled_functions.values().next().unwrap() as usize, pointer);
+            assert_eq!(vm.compiled_functions.values().next().unwrap().address(), pointer);
         }
     }
 
@@ -12505,7 +12506,7 @@ mod code_owner_lifetime_tests {
             let mut vm = VM::new();
             vm.set_jit_enabled(true);
             assert!(vm.jit_compile_bytecode_function(&function()).unwrap());
-            let pointer = *vm.compiled_functions.values().next().unwrap() as usize;
+            let pointer = vm.compiled_functions.values().next().unwrap().address();
             assert!(executable(pointer));
             drop(vm);
             assert!(!executable(pointer), "VM-owned entry must no longer be executable");

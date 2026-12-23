@@ -151,7 +151,7 @@ fn native_stack_joins_preserve_mixed_scalar_types() {
             let mut globals = HashMap::new();
             let mut ctx = VMContext::new(Some(&mut stack), Some(&mut locals), Some(&mut globals));
             ctx.local_slots = Some(&mut slots);
-            assert_eq!(kujo::jit::invoke_compiled_fn(compiled, &mut ctx), 0);
+            assert_eq!(jit.invoke_compiled_fn(compiled, &mut ctx), 0);
             assert!(ctx.runtime_error.is_none(), "{:?}", ctx.runtime_error);
             assert!(ctx.has_return_value);
             let actual = ctx.scalar_value(ctx.return_value);
@@ -169,7 +169,7 @@ fn native_stack_joins_preserve_mixed_scalar_types() {
     let mut globals = HashMap::new();
     let mut ctx = VMContext::new(Some(&mut stack), Some(&mut locals), Some(&mut globals));
     for argument in [0, 1, 0, -1] {
-        let result = kujo::jit::invoke_compiled_fn_with_arg(compiled, &mut ctx, argument);
+        let result = jit.invoke_compiled_fn_with_arg(compiled, &mut ctx, argument);
         assert!(ctx.runtime_error.is_none(), "{:?}", ctx.runtime_error);
         let actual = ctx.scalar_value(result);
         if argument == 0 {

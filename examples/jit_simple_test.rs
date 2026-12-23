@@ -2,7 +2,7 @@
 // This tests whether pure stack operations can be compiled
 
 use kujo::bytecode::{BytecodeChunk, Constant, OpCode};
-use kujo::jit::{invoke_compiled_fn, JitCompiler, VMContext};
+use kujo::jit::{JitCompiler, VMContext};
 use kujo::vm::VM;
 use std::time::Instant;
 
@@ -53,7 +53,7 @@ fn main() {
             // Try to execute it
             println!("\nTest 3: Execute Compiled Code");
             let mut ctx = VMContext::new(None, None, None);
-            let result = invoke_compiled_fn(compiled_fn, &mut ctx);
+            let result = compiler.invoke_compiled_fn(compiled_fn, &mut ctx);
             assert_eq!(result, 0, "{:?}", ctx.runtime_error);
             assert_eq!(ctx.return_value, 11);
             println!("  Return code: {result}");
@@ -61,7 +61,7 @@ fn main() {
             // Benchmark compiled code
             let start = Instant::now();
             for _ in 0..10000 {
-                std::hint::black_box(invoke_compiled_fn(compiled_fn, &mut ctx));
+                std::hint::black_box(compiler.invoke_compiled_fn(compiled_fn, &mut ctx));
             }
             let jit_time = start.elapsed();
             println!("  10000 runs: {jit_time:?}");

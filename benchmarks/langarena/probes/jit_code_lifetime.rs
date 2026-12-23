@@ -36,7 +36,7 @@ fn main() {
         chunk.emit(OpCode::Return);
         let mut compiler = JitCompiler::new().unwrap();
         let compiled = compiler.compile(&chunk, 0).unwrap();
-        let address = compiled as usize;
+        let address = compiled.address();
         assert!(mapped(address, page_size), "live compiled code must be mapped");
         drop(compiler);
         // No function call or dereference is made through the dropped owner.

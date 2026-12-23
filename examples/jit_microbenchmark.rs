@@ -3,7 +3,7 @@
 
 use kujo::bytecode::{BytecodeChunk, Constant, OpCode};
 use kujo::interpreter::Value;
-use kujo::jit::{invoke_compiled_fn, JitCompiler, VMContext};
+use kujo::jit::{JitCompiler, VMContext};
 use kujo::vm::VM;
 use std::time::Instant;
 
@@ -64,12 +64,12 @@ fn main() {
     // Benchmark 3: Execute compiled code
     println!("\nBenchmark 3: Execute Compiled Native Code (100 runs)");
     let mut ctx = VMContext::new(None, None, None);
-    assert_eq!(invoke_compiled_fn(compiled_fn, &mut ctx), 0, "{:?}", ctx.runtime_error);
+    assert_eq!(compiler.invoke_compiled_fn(compiled_fn, &mut ctx), 0, "{:?}", ctx.runtime_error);
     assert_eq!(ctx.return_value, 1000);
     let mut total_jit = std::time::Duration::ZERO;
     for _ in 0..100 {
         let start = Instant::now();
-        std::hint::black_box(invoke_compiled_fn(compiled_fn, &mut ctx));
+        std::hint::black_box(compiler.invoke_compiled_fn(compiled_fn, &mut ctx));
         total_jit += start.elapsed();
     }
     let avg_jit = total_jit / 100;

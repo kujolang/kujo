@@ -403,13 +403,20 @@ callbacks are gone. The active dense loop implementation uses its guarded
 view. Checked path updates use a chain of tagged stack records, one per
 operand, scoped to a single callback.
 
-The native backend still contains unsafe Rust. Cranelift produces an untyped
-machine address for each entry. The compiler converts it to the corresponding
-normal or direct-argument calling convention. Only pass entries returned by
-the matching compiler to `invoke_compiled_fn` or `invoke_compiled_fn_with_arg`.
-Keep that compiler alive during every invocation because its storage backs
-literal and path metadata. The function pointer types do not enforce these
-conditions. A VM releases its private executable pages after the final
-synchronous call returns. The compiler must guarantee that generated code
-provides valid aligned references, uses the matching ABI and never retains
-a borrowed callback argument after return.
+Compiled entries are opaque. Rust callers now use
+`compiler.invoke_compiled_fn(entry, &mut context)` or
+`compiler.invoke_compiled_fn_with_arg(direct, &mut context, argument)`.
+These replace the free functions. Moving a compiler preserves its identity.
+An entry presented to a different compiler sets `context.runtime_error` and
+returns 1 before native execution. Direct calls can legitimately return 1,
+so callers must inspect the error field. Use `entry.address()` only for
+mapping diagnostics.
+
+The VM keeps its own compiler and caches private and invokes its entries
+synchronously. At destruction the VM consumes its compiler and releases the
+Cranelift module. Public compiler destruction retains its previous mapping
+policy. Compiler identity checks prevent reuse of expired metadata through
+the public API. They do not validate emitted code. Each invocation still
+converts a machine address to the matching ABI, calls it and requires that
+generated code respect the borrowed callback arguments. Cranelift requires
+the VM to guarantee no current or future calls when it retires the module.

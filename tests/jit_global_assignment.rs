@@ -134,7 +134,7 @@ fn direct_native_assignment_reads_the_argument_and_updates_the_global() {
     let mut ctx = VMContext::new(Some(&mut stack), Some(&mut locals), Some(&mut globals));
     ctx.var_names = Some(&names);
     for value in [17, 42, -5] {
-        let result = kujo::jit::invoke_compiled_fn_with_arg(compiled, &mut ctx, value);
+        let result = jit.invoke_compiled_fn_with_arg(compiled, &mut ctx, value);
         assert!(ctx.runtime_error.is_none());
         assert_eq!(result, value);
         assert!(

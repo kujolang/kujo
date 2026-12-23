@@ -53,22 +53,6 @@ fn with_vm_stack_mut<R>(
     Some(f(&mut ctx.runtime_error, stack))
 }
 
-#[inline]
-fn compiled_fn_from_code_ptr(code_ptr: *const u8) -> CompiledFn {
-    // SAFETY:
-    // - Preconditions: caller ensures `code_ptr` is finalized machine code matching `CompiledFn` ABI/signature.
-    // - Postconditions: returns a typed function pointer without changing code memory ownership.
-    unsafe { std::mem::transmute(code_ptr) }
-}
-
-#[inline]
-fn compiled_fn_with_arg_from_code_ptr(code_ptr: *const u8) -> CompiledFnWithArg {
-    // SAFETY:
-    // - Preconditions: caller ensures `code_ptr` matches `CompiledFnWithArg` ABI/signature.
-    // - Postconditions: returns typed direct-arg function pointer without aliasing mutable code state.
-    unsafe { std::mem::transmute(code_ptr) }
-}
-
 #[path = "jit_context.rs"]
 mod context;
 pub use context::VMContext;
@@ -287,45 +271,87 @@ impl VMContext<'_> {
     }
 }
 
-/// Compiled function type: takes VMContext pointer, returns status code
-pub type CompiledFn = unsafe extern "C" fn(&mut VMContext) -> i64;
+/// An opaque entry for a normal JIT call. Only the originating compiler
+/// can invoke it. The VM keeps its private entries alongside their owner.
+#[derive(Clone, Copy)]
+pub struct CompiledFn {
+    code: *const u8,
+    owner: u64,
+}
 
-/// Compiled function type with direct argument: takes VMContext pointer and arg, returns result
-/// This signature enables direct JIT-to-JIT recursion without FFI boundary crossing
-/// Used for single-argument integer functions (like fib(n)) for maximum performance
-pub type CompiledFnWithArg = unsafe extern "C" fn(&mut VMContext, i64) -> i64;
+impl CompiledFn {
+    /// For mapping diagnostics only. This address may outlive its mapping.
+    pub fn address(self) -> usize {
+        self.code.addr()
+    }
+}
 
-/// Invoke a compiled JIT function through one audited unsafe boundary.
-///
-/// # Safety contract
-///
-/// - `compiled_fn` must be a valid function pointer produced by this JIT.
-/// - The originating compiler must still own all metadata referenced by the code.
-/// - The called function must not outlive or stash pointers derived from `ctx`.
+/// An opaque entry for the direct single-integer calling convention.
+#[derive(Clone, Copy)]
+pub struct CompiledFnWithArg {
+    code: *const u8,
+    owner: u64,
+}
+
+// Moving a compiler must preserve its identity. Never recycle an identity
+// even when the allocator reuses the module or machine code address.
+fn next_compiler_id() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
+        .expect("JIT compiler identities exhausted")
+}
+
+impl JitCompiler {
+    /// Keep the compiler, executable pages and embedded metadata alive throughout the call.
+    pub fn invoke_compiled_fn(&self, entry: CompiledFn, ctx: &mut VMContext) -> i64 {
+        if entry.owner != self.id {
+            ctx.runtime_error = Some("JIT entry belongs to another compiler".into());
+            return 1;
+        }
+        invoke_compiled_fn(entry, ctx)
+    }
+
+    /// Invoke a direct entry only with the compiler that finalized it.
+    pub fn invoke_compiled_fn_with_arg(
+        &self,
+        entry: CompiledFnWithArg,
+        ctx: &mut VMContext,
+        arg: i64,
+    ) -> i64 {
+        if entry.owner != self.id {
+            ctx.runtime_error = Some("JIT entry belongs to another compiler".into());
+            return 1;
+        }
+        invoke_compiled_fn_with_arg(entry, ctx, arg)
+    }
+}
+
+// The VM exclusively owns its private compiler and caches. Public callers go
+// through the compiler methods above. Never store a callable Rust function
+// pointer outside the dynamic extent of the call.
 #[inline]
-pub fn invoke_compiled_fn(compiled_fn: CompiledFn, ctx: &mut VMContext) -> i64 {
+pub(crate) fn invoke_compiled_fn(entry: CompiledFn, ctx: &mut VMContext) -> i64 {
     let boundary = match ctx.begin_owned_boundary() {
         Ok(boundary) => boundary,
         Err(status) => return status,
     };
     measurement::add(Metric::JitNativeBoundaryEntries, 1);
     // SAFETY:
-    // - Preconditions: `compiled_fn` was produced by this JIT and `ctx` is a live VM-owned context for this call.
-    // - Postconditions: control returns with JIT status code and no pointer from `ctx` escapes this wrapper.
-    let status = unsafe { compiled_fn(ctx) };
+    // - Preconditions: the live compiler finalized this entry with the normal ABI.
+    // - Postconditions: execution returns synchronously without retaining ctx.
+    let status = unsafe {
+        let call = std::mem::transmute::<*const u8, unsafe extern "C" fn(&mut VMContext) -> i64>(
+            entry.code,
+        );
+        call(ctx)
+    };
     ctx.finish_owned_boundary(boundary, status, false)
 }
 
-/// Invoke a single-argument compiled JIT function through one audited unsafe boundary.
-///
-/// # Safety contract
-///
-/// - `compiled_fn` must be a valid direct-arg JIT function pointer.
-/// - `ctx` must satisfy the same pointer validity/lifetime rules as
-///   [`invoke_compiled_fn`].
 #[inline]
-pub fn invoke_compiled_fn_with_arg(
-    compiled_fn: CompiledFnWithArg,
+pub(crate) fn invoke_compiled_fn_with_arg(
+    entry: CompiledFnWithArg,
     ctx: &mut VMContext,
     arg: i64,
 ) -> i64 {
@@ -335,9 +361,14 @@ pub fn invoke_compiled_fn_with_arg(
     };
     measurement::add(Metric::JitNativeBoundaryEntries, 1);
     // SAFETY:
-    // - Preconditions: identical to `invoke_compiled_fn`; `arg` is plain value data and ABI-compatible.
-    // - Postconditions: returns the direct-arg JIT result without transferring ownership of context internals.
-    let status = unsafe { compiled_fn(ctx, arg) };
+    // - Preconditions: the live compiler finalized this entry with the direct integer ABI.
+    // - Postconditions: execution returns synchronously without retaining ctx.
+    let status = unsafe {
+        let call = std::mem::transmute::<*const u8, unsafe extern "C" fn(&mut VMContext, i64) -> i64>(
+            entry.code,
+        );
+        call(ctx, arg)
+    };
     ctx.finish_owned_boundary(boundary, status, true)
 }
 
@@ -4385,6 +4416,7 @@ pub extern "C" fn jit_make_dict_with_keys(
 
 /// JIT compiler for Kujo bytecode
 pub struct JitCompiler {
+    id: u64,
     // Immutable per compiler: cached code must never cross cancellation policies.
     cancellation_checks: bool,
     /// Cranelift JIT module
@@ -9203,21 +9235,11 @@ struct LoopAdmission {
 }
 
 impl JitCompiler {
-    /// Release this private VM owner's generated code and data allocations.
-    ///
-    /// Public compiler destruction deliberately keeps its existing behavior.
-    ///
-    /// # Safety
-    /// No generated function may be executing or called again.
-    // SAFETY:
-    // - Preconditions: No generated function can be executing or called again.
-    // - Postconditions: All generated code/data pointers, including loop and
-    //   direct-argument entries, are invalid.
-    pub(crate) unsafe fn free_vm_owned_memory(self) {
-        // SAFETY:
-        // - Preconditions: The private VM owner has retired all native entries.
-        // - Postconditions: The module is consumed and its entries cannot be used.
-        unsafe { self.module.free_memory() };
+    /// Consume the compiler and transfer its module to the VM that owns it.
+    /// Taking the module does not unmap code. Only the VM knows when its
+    /// private entry caches are retired and it can release executable pages.
+    pub(crate) fn into_module(self) -> JITModule {
+        self.module
     }
 
     fn retain_literal_values(&mut self, chunk: &BytecodeChunk) -> HashMap<usize, Arc<Value>> {
@@ -9572,6 +9594,7 @@ impl JitCompiler {
         let module = JITModule::new(builder);
 
         Ok(JitCompiler {
+            id: next_compiler_id(),
             module,
             ctx: codegen::Context::new(),
             execution_counts: HashMap::new(),
@@ -10481,7 +10504,7 @@ impl JitCompiler {
 
         // Get the compiled function pointer
         let code_ptr = self.module.get_finalized_function(func_id);
-        let compiled_fn = compiled_fn_from_code_ptr(code_ptr);
+        let compiled_fn = CompiledFn { code: code_ptr, owner: self.id };
 
         // Cache it
         if loop_end.is_none() {
@@ -11081,8 +11104,8 @@ impl JitCompiler {
         // 8. Get function pointer
         let code_ptr = self.module.get_finalized_function(func_id);
 
-        // 9. Cast to our function type
-        let compiled_fn = compiled_fn_from_code_ptr(code_ptr);
+        // 9. Record the normal calling convention and compiler identity
+        let compiled_fn = CompiledFn { code: code_ptr, owner: self.id };
 
         Ok((compiled_fn, supports_positional_arguments))
     }
@@ -11346,8 +11369,8 @@ impl JitCompiler {
         // 8. Get function pointer
         let code_ptr = self.module.get_finalized_function(func_id);
 
-        // 9. Cast to our direct-arg function type
-        let compiled_fn = compiled_fn_with_arg_from_code_ptr(code_ptr);
+        // 9. Record the direct calling convention and compiler identity
+        let compiled_fn = CompiledFnWithArg { code: code_ptr, owner: self.id };
 
         Ok(compiled_fn)
     }
@@ -11968,8 +11991,8 @@ impl JitCompiler {
         // Get function pointer
         let code_ptr = self.module.get_finalized_function(func_id);
 
-        // Cast to our function type
-        let compiled_fn = compiled_fn_from_code_ptr(code_ptr);
+        // Record the script entry and compiler identity
+        let compiled_fn = CompiledFn { code: code_ptr, owner: self.id };
 
         if std::env::var("DEBUG_JIT").is_ok() {
             eprintln!("JIT: Successfully compiled script '{}'", name);
@@ -14622,7 +14645,7 @@ mod tests {
         let mut context = VMContext::new(None, Some(&mut locals), None);
         for _ in 0..1000 {
             context.arg0 = 0;
-            assert_eq!(invoke_compiled_fn(owned_standard_probe, &mut context), 0);
+            assert_eq!(invoke_compiled_fn(test_entry(owned_standard_probe), &mut context), 0);
             assert!(
                 matches!(context.scalar_value(context.return_value), Value::Array(array) if Arc::ptr_eq(&array, &input))
             );
@@ -14632,7 +14655,8 @@ mod tests {
             let (depth, live, slots, frames) = context.owned_roots.storage_state();
             assert_eq!((depth, live), (0, 0));
             assert!(slots <= 8 && frames <= 8);
-            let direct = invoke_compiled_fn_with_arg(owned_direct_probe, &mut context, 3);
+            let direct =
+                invoke_compiled_fn_with_arg(test_direct_entry(owned_direct_probe), &mut context, 3);
             assert_ne!(direct, 0);
             assert!(
                 matches!(context.scalar_value(direct), Value::Array(array) if Arc::ptr_eq(&array, &input))
@@ -14645,7 +14669,14 @@ mod tests {
             drop(returned);
             assert_eq!(Arc::strong_count(&input), 2);
             context.arg0 = 1;
-            assert_eq!(invoke_compiled_fn_with_arg(owned_lifetime_probe, &mut context, 3), 7);
+            assert_eq!(
+                invoke_compiled_fn_with_arg(
+                    test_direct_entry(owned_lifetime_probe),
+                    &mut context,
+                    3
+                ),
+                7
+            );
             assert_eq!(context.runtime_error.take().as_deref(), Some("owned probe failure"));
             assert!(context.owned_return.is_none());
             assert_eq!(Arc::strong_count(&input), 2);
@@ -14653,7 +14684,7 @@ mod tests {
             assert_eq!(context.native_call_depth, 0);
             assert_eq!(context.owned_roots.depth(), 0);
         }
-        assert_eq!(invoke_compiled_fn(dummy_compiled_fn, &mut context), 0);
+        assert_eq!(invoke_compiled_fn(test_entry(dummy_compiled_fn), &mut context), 0);
         assert!(!context.has_return_value);
     }
 
@@ -14680,6 +14711,38 @@ mod tests {
         assert_eq!(invoke_compiled_fn(compiled, &mut context), 0);
     }
 
+    fn test_entry(f: extern "C" fn(&mut VMContext) -> i64) -> CompiledFn {
+        CompiledFn { code: f as *const u8, owner: 0 }
+    }
+
+    fn test_direct_entry(f: extern "C" fn(&mut VMContext, i64) -> i64) -> CompiledFnWithArg {
+        CompiledFnWithArg { code: f as *const u8, owner: 0 }
+    }
+
+    #[test]
+    fn entries_cannot_cross_compiler_lifetimes() {
+        let mut chunk = BytecodeChunk::new();
+        let constant = chunk.add_constant(Constant::Int(42));
+        chunk.emit(OpCode::LoadConst(constant));
+        chunk.emit(OpCode::Return);
+        let mut first = JitCompiler::new().unwrap();
+        let entry = first.compile_function(&chunk, "answer").unwrap();
+        chunk.params.push("unused".into());
+        let direct = first.compile_function_with_direct_arg(&chunk, "direct").unwrap();
+        let mut ctx = VMContext::new(None, None, None);
+        let moved = first;
+        assert_eq!(moved.invoke_compiled_fn(entry, &mut ctx), 0);
+        assert_eq!(ctx.return_value, 42);
+        assert_eq!(moved.invoke_compiled_fn_with_arg(direct, &mut ctx, 7), 42);
+        drop(moved);
+        let second = JitCompiler::new().unwrap();
+        assert_ne!(second.invoke_compiled_fn(entry, &mut ctx), 0);
+        assert!(ctx.runtime_error.take().unwrap().contains("another compiler"));
+        second.invoke_compiled_fn_with_arg(direct, &mut ctx, 7);
+        assert!(ctx.runtime_error.take().unwrap().contains("another compiler"));
+        assert_eq!(ctx.native_call_depth, 0);
+    }
+
     extern "C" fn dummy_compiled_fn(_ctx: &mut VMContext) -> i64 {
         0
     }
@@ -14691,7 +14754,7 @@ mod tests {
     #[test]
     fn invoke_compiled_fn_wrapper_calls_function_pointer() {
         let mut ctx = VMContext::new(None, None, None);
-        let result = invoke_compiled_fn(dummy_compiled_fn as CompiledFn, &mut ctx);
+        let result = invoke_compiled_fn(test_entry(dummy_compiled_fn), &mut ctx);
         assert_eq!(result, 0);
     }
 
@@ -14699,7 +14762,7 @@ mod tests {
     fn invoke_compiled_fn_with_arg_wrapper_forwards_argument() {
         let mut ctx = VMContext::new(None, None, None);
         let result = invoke_compiled_fn_with_arg(
-            dummy_compiled_fn_with_arg as CompiledFnWithArg,
+            test_direct_entry(dummy_compiled_fn_with_arg),
             &mut ctx,
             35,
         );
@@ -14769,7 +14832,7 @@ mod tests {
         assert!(compiler.should_compile(0), "Should compile after threshold");
 
         // Mark as compiled by adding a dummy entry to cache
-        compiler.compiled_cache.insert(0, dummy_compiled_fn as CompiledFn);
+        compiler.compiled_cache.insert(0, test_entry(dummy_compiled_fn));
 
         // Should not try to compile again (already in cache)
         assert!(!compiler.should_compile(0), "Should not recompile");
@@ -15335,7 +15398,7 @@ mod tests {
 
         // Initialize profile and add to compiled cache
         compiler.record_type(offset, 12345, &Value::Int(1));
-        compiler.compiled_cache.insert(offset, dummy_compiled_fn as CompiledFn);
+        compiler.compiled_cache.insert(offset, test_entry(dummy_compiled_fn));
 
         // Multiple chunks and dense-slot variants can consume the same public
         // offset profile. Keep an unrelated offset to detect overly broad clearing.
@@ -15347,7 +15410,7 @@ mod tests {
         ] {
             compiler.compiled_loop_cache.insert(
                 LoopCacheKey { code, start, end: 10, dense_slots },
-                dummy_compiled_fn as CompiledFn,
+                test_entry(dummy_compiled_fn),
             );
         }
 
