@@ -1927,6 +1927,14 @@ impl Interpreter {
                     return error;
                 }
 
+                if let (Some(owner), Some(Value::Array(_))) = (&captured_env, args.first()) {
+                    if let Some(result) = body_ref.array_reader(params).and_then(|plan| {
+                        plan.imported(self, params, &args, owner, body.lexical_name.as_deref())
+                    }) {
+                        return result;
+                    }
+                }
+
                 // Push function name to call stack
                 let func_name = name
                     .map(str::to_owned)

@@ -2074,6 +2074,24 @@ impl Environment {
         }
     }
 
+    // Borrow only immutable, uncaptured module code. Explicit global overrides
+    // take precedence, even when they happen to have the same arity.
+    pub(super) fn module_helper(
+        &self,
+        name: &str,
+    ) -> Option<&(Vec<String>, super::value::LeakyFunctionBody)> {
+        if self.has_live_capture()
+            || self.pending_name() == Some(name)
+            || self.scopes.first()?.contains_key(name)
+        {
+            return None;
+        }
+        match self.module_defaults.as_ref()?.get(name)? {
+            ModuleDefault::Function(code) => Some(code),
+            _ => None,
+        }
+    }
+
     fn module_default(&self, name: &str) -> Option<Value> {
         self.module_defaults.as_ref()?.get(name).map(ModuleDefault::value)
     }

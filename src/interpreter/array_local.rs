@@ -1,7 +1,7 @@
 //! Bounded, effect-free interpreter path for array readers. Scalar temporaries
 //! live in slots, and array/string operands borrow the caller's arguments.
 //! A failed guard discards the slots and leaves normal evaluation untouched.
-use super::{ControlFlow, Interpreter, Value};
+use super::{ControlFlow, Environment, Interpreter, Value};
 use crate::ast::{Expr, Pattern, Stmt};
 use crate::runtime_limits::DEFAULT_MAX_INTERPRETER_CALL_DEPTH as LIMIT;
 
@@ -10,7 +10,8 @@ const SLOTS: usize = 24;
 enum Cell<'a> {
     Int(i64),
     Bool(bool),
-    Text(&'a str),
+    Text(&'a std::sync::Arc<String>),
+    Null,
     Array(&'a [Value]),
 }
 
@@ -30,6 +31,10 @@ impl<'a> Cell<'a> {
 enum Op {
     Int(i64),
     Copy(usize),
+    Null,
+    Not(usize),
+    Search(usize),
+    Helper(usize),
     Len(usize),
     Read(usize, usize),
     Binary(usize, Binary, usize),
@@ -53,20 +58,27 @@ enum Binary {
 #[derive(Clone)]
 pub(super) struct Plan {
     params: Vec<String>,
+    declarations: Vec<String>,
     code: Vec<(usize, Op)>,
     needs_len: bool,
+    needs_search: bool,
+    helper: Option<String>,
 }
 
 struct Builder<'a> {
     locals: Vec<(&'a str, bool)>,
     code: Vec<(usize, Op)>,
     needs_len: bool,
+    needs_search: bool,
+    helper: Option<String>,
     reads_array: bool,
 }
 
 impl<'a> Builder<'a> {
     fn bind(&mut self, name: &'a str, mutable: bool) -> Option<()> {
-        if self.locals.len() >= SLOTS || matches!(name, "null" | "len") || self.slot(name).is_some()
+        if self.locals.len() >= SLOTS
+            || matches!(name, "null" | "len" | "index_of")
+            || self.slot(name).is_some()
         {
             return None;
         }
@@ -83,7 +95,12 @@ impl<'a> Builder<'a> {
             return None;
         }
         let op = match expr {
+            Expr::Identifier(name) if name == "null" => Op::Null,
             Expr::Identifier(name) => Op::Copy(self.slot(name)?),
+            Expr::UnaryOp { op, operand } if op == "!" => {
+                self.expr(operand, dest, depth + 1)?;
+                Op::Not(dest)
+            }
             Expr::Int(i) => Op::Int(*i),
             Expr::IndexAccess { object, index } => {
                 self.reads_array = true;
@@ -97,6 +114,25 @@ impl<'a> Builder<'a> {
                 self.needs_len = true;
                 self.expr(arg, dest, depth + 1)?;
                 Op::Len(dest)
+            }
+            Expr::Call { function, args } => {
+                let Expr::Identifier(name) = function.as_ref() else { return None };
+                let [a, b] = args.as_slice() else { return None };
+                if self.slot(name).is_some() || name == "null" {
+                    return None;
+                }
+                self.expr(a, dest, depth + 1)?;
+                self.expr(b, dest + 1, depth + 1)?;
+                if name == "index_of" {
+                    self.needs_search = true;
+                    Op::Search(dest)
+                } else {
+                    if self.helper.as_ref().is_some_and(|old| old != name) {
+                        return None;
+                    }
+                    self.helper = Some(name.clone());
+                    Op::Helper(dest)
+                }
             }
             Expr::BinaryOp { left, op, right } => {
                 let binary = match op.as_str() {
@@ -179,7 +215,14 @@ impl<'a> Builder<'a> {
 
 impl Plan {
     pub(super) fn build(params: &[String], body: &[Stmt]) -> Option<Self> {
-        let mut b = Builder { locals: vec![], code: vec![], needs_len: false, reads_array: false };
+        let mut b = Builder {
+            locals: vec![],
+            code: vec![],
+            needs_len: false,
+            needs_search: false,
+            helper: None,
+            reads_array: false,
+        };
         for param in params {
             b.bind(param, false)?;
         }
@@ -187,7 +230,46 @@ impl Plan {
         if !b.reads_array {
             return None;
         }
-        Some(Self { params: params.to_vec(), code: b.code, needs_len: b.needs_len })
+        Some(Self {
+            params: params.to_vec(),
+            declarations: body
+                .iter()
+                .filter_map(|stmt| match stmt {
+                    Stmt::Let { pattern: Pattern::Identifier(name), .. } => Some(name.clone()),
+                    _ => None,
+                })
+                .collect(),
+            code: b.code,
+            needs_len: b.needs_len,
+            needs_search: b.needs_search,
+            helper: b.helper,
+        })
+    }
+
+    // The captured path is limited to a single inactive module snapshot. The
+    // snapshot never escapes the lock and no callbacks or effects run under it.
+    pub(super) fn imported(
+        &self,
+        interp: &Interpreter,
+        params: &[String],
+        args: &[Value],
+        owner: &std::sync::Arc<std::sync::Mutex<Environment>>,
+        lexical: Option<&str>,
+    ) -> Option<Value> {
+        if interp.active_capture_index(owner).is_some()
+            || lexical.is_some_and(|n| {
+                matches!(n, "len" | "index_of")
+                    || self.helper.as_deref() == Some(n)
+                    || self.params.iter().chain(&self.declarations).any(|p| p == n)
+            })
+        {
+            return None;
+        }
+        let env = owner.try_lock().ok()?;
+        if env.scopes.len() != 1 || env.has_live_capture() {
+            return None;
+        }
+        self.evaluate(interp, &env, params, args)
     }
 
     // Only uncaptured, named calls after argument evaluation and arity checks.
@@ -197,31 +279,89 @@ impl Plan {
         params: &[String],
         args: &[Value],
     ) -> Option<Value> {
+        self.evaluate(interp, &interp.env, params, args)
+    }
+
+    fn evaluate(
+        &self,
+        interp: &Interpreter,
+        env: &Environment,
+        params: &[String],
+        args: &[Value],
+    ) -> Option<Value> {
         if params != self.params
             || args.len() != params.len()
             || interp.task_cancellation.is_some()
             || interp.return_value.is_some()
             || interp.control_flow != ControlFlow::None
-            || interp.function_depth >= LIMIT
-            || interp.call_stack.len() >= LIMIT
-            || (self.needs_len
-                && (!interp.env.global_native_is_unshadowed("len")
-                    || !Interpreter::native_function_capabilities("len").is_empty()))
+            || interp.function_depth + 2 >= LIMIT
+            || interp.call_stack.len() + 2 >= LIMIT
         {
             return None;
         }
-        use Cell::*;
-        let mut slots = [Int(0); SLOTS];
+        let mut slots = [Cell::Int(0); SLOTS];
         for (v, arg) in slots.iter_mut().zip(args) {
             *v = Cell::read(arg)?;
         }
+        let mut budget = 1024;
+        match self.execute(env, slots, &mut budget)? {
+            Cell::Int(i) => Some(Value::Int(i)),
+            Cell::Bool(b) => Some(Value::Bool(b)),
+            Cell::Null => Some(Value::Null),
+            _ => None,
+        }
+    }
+
+    fn execute<'a>(
+        &self,
+        env: &Environment,
+        mut slots: [Cell<'a>; SLOTS],
+        budget: &mut usize,
+    ) -> Option<Cell<'a>> {
+        use Cell::*;
+        for (used, name) in [(self.needs_len, "len"), (self.needs_search, "index_of")] {
+            if used
+                && (!env.global_native_is_unshadowed(name)
+                    || !Interpreter::native_function_capabilities(name).is_empty())
+            {
+                return None;
+            }
+        }
         let mut pc = 0;
         // Bound speculative work, including loops that do not terminate.
-        for _ in 0..1024 {
+        while *budget > 0 {
+            *budget -= 1;
             let &(to, op) = self.code.get(pc)?;
             pc += 1;
             slots[to] = match op {
                 Op::Int(i) => Int(i),
+                Op::Null => Null,
+                Op::Not(i) => {
+                    let Bool(b) = slots[i] else { return None };
+                    Bool(!b)
+                }
+                Op::Search(i) => {
+                    let Array(a) = slots[i] else { return None };
+                    let key = match slots[i + 1] {
+                        Int(n) => Value::Int(n),
+                        Text(s) => Value::Str(s.clone()),
+                        _ => return None,
+                    };
+                    Int(crate::builtins::array_index_of(a, &key))
+                }
+                Op::Helper(i) => {
+                    let (params, body) = env.module_helper(self.helper.as_deref()?)?;
+                    let code = body.get();
+                    let plan = code.array_reader(params)?;
+                    // No further user calls, including recursion. Share the
+                    // instruction budget across all invocations in this frame.
+                    if plan.helper.is_some() || params.len() != 2 || plan.params != *params {
+                        return None;
+                    }
+                    let mut nested = [Int(0); SLOTS];
+                    nested[..2].copy_from_slice(&slots[i..i + 2]);
+                    plan.execute(env, nested, budget)?
+                }
                 Op::Copy(s) => slots[s],
                 Op::Len(s) => {
                     let Array(a) = slots[s] else { return None };
@@ -265,13 +405,7 @@ impl Plan {
                     pc = target;
                     continue;
                 }
-                Op::Return(s) => {
-                    return match slots[s] {
-                        Int(i) => Some(Value::Int(i)),
-                        Bool(b) => Some(Value::Bool(b)),
-                        _ => None,
-                    }
-                }
+                Op::Return(s) => return Some(slots[s]),
             };
         }
         None
@@ -306,6 +440,31 @@ mod tests {
         assert!(code.run(&interp, &["x".into(), "a".into()], &args).is_none());
         interp.env.define("len".into(), Value::NativeFunction("print".into()));
         assert!(code.run(&interp, &names, &args).is_none());
+    }
+
+    #[test]
+    fn imported_reader_checks_helper_identity_and_shadowed_natives() {
+        let mut interp = Interpreter::new();
+        let module = &mut interp.env;
+        let helper =
+            crate::parser::Parser::new(crate::lexer::tokenize("return a[0] + x").unwrap()).parse();
+        let names = vec!["a".to_owned(), "x".to_owned()];
+        module.define(
+            "offset".into(),
+            Value::Function(
+                names.clone(),
+                super::super::value::LeakyFunctionBody::new(helper),
+                None,
+            ),
+        );
+        module.share_module_defaults();
+        let reader =
+            plan("let i := offset(a, x)\nif i < 0 { return null }\nreturn index_of(a, a[i])")
+                .unwrap();
+        let args = [Value::array(vec![Value::Int(0), Value::Int(7)]), Value::Int(1)];
+        assert!(matches!(reader.run(&interp, &names, &args), Some(Value::Int(1))));
+        interp.env.define("offset".into(), Value::Int(1));
+        assert!(reader.run(&interp, &names, &args).is_none());
     }
 
     #[test]
