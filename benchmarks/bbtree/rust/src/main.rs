@@ -1,7 +1,7 @@
-#[cfg(feature = "unsync")]
-use bbtree::unsync::BBTreeMap;
 #[cfg(not(feature = "unsync"))]
 use bbtree::BBTreeMap;
+#[cfg(feature = "unsync")]
+use bbtree::unsync::BBTreeMap;
 use std::{hint::black_box, time::Instant};
 
 fn report(op: &str, start: Instant, count: usize) {
