@@ -90,8 +90,8 @@ fn direct_native_return_tags_survive_recursion_and_reset_between_calls() {
             variable.hash(&mut hash);
             names.insert(hash.finish(), variable.to_owned());
         }
-        let mut ctx = VMContext::new(&mut stack, &mut locals, &mut globals);
-        ctx.var_names_ptr = &mut names;
+        let mut ctx = VMContext::new(Some(&mut stack), Some(&mut locals), Some(&mut globals));
+        ctx.var_names = Some(&names);
         for (argument, expected) in checks {
             let result = kujo::jit::invoke_compiled_fn_with_arg(compiled, &mut ctx, argument);
             assert!(ctx.runtime_error.is_none(), "{name}: {:?}", ctx.runtime_error);

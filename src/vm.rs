@@ -65,13 +65,13 @@ struct Upvalue {
 /// Virtual Machine for executing bytecode
 pub struct VM {
     /// Value stack for computation
-    stack: Vec<Value>,
+    pub(crate) stack: Vec<Value>,
 
     /// Call frames for function calls
     pub(crate) call_frames: Vec<CallFrame>,
 
     /// Global environment (must be Mutex for interior mutability)
-    globals: Arc<Mutex<Environment>>,
+    pub(crate) globals: Arc<Mutex<Environment>>,
 
     /// Current instruction pointer
     ip: usize,
@@ -148,7 +148,7 @@ pub struct VM {
     int_key_cache: HashMap<i64, Arc<str>>,
 
     /// Object stack for JIT non-int values (strings, dicts)
-    jit_obj_stack: Vec<Value>,
+    pub(crate) jit_obj_stack: Vec<Value>,
 
     /// Tokio runtime handle for spawning async tasks
     /// This allows the VM to spawn truly concurrent async tasks
@@ -290,7 +290,7 @@ struct InlineCacheEntry {
     compiled_fn: Option<CompiledFn>,
 
     /// Cached var_names HashMap for this function (avoids rebuilding on every call)
-    var_names: HashMap<u64, String>,
+    var_names: Arc<HashMap<u64, String>>,
 
     /// Cache hit count (for profiling and debugging)
     hit_count: usize,
@@ -301,7 +301,13 @@ struct InlineCacheEntry {
 
 impl InlineCacheEntry {
     fn new(code_id: u64, compiled_fn: Option<CompiledFn>, var_names: HashMap<u64, String>) -> Self {
-        Self { expected_code_id: code_id, compiled_fn, var_names, hit_count: 0, miss_count: 0 }
+        Self {
+            expected_code_id: code_id,
+            compiled_fn,
+            var_names: Arc::new(var_names),
+            hit_count: 0,
+            miss_count: 0,
+        }
     }
 }
 
@@ -388,7 +394,7 @@ pub(crate) struct CallFrame {
     stack_offset: usize,
 
     /// Local environment for this frame (parameters and local variables)
-    locals: HashMap<String, Value>,
+    pub(crate) locals: HashMap<String, Value>,
 
     /// Binding mutability metadata for local named variables.
     locals_binding_kinds: HashMap<String, BytecodeBindingKind>,
@@ -2650,18 +2656,15 @@ impl VM {
     }
 
     #[cfg(feature = "runtime-jit")]
-    // SAFETY:
-    // - Preconditions: vm is live and aligned with exclusive access to the
-    //   interpreter environment. The input borrows a separate native root.
-    // - Postconditions: only a successful builtin call flushes publication.
-    pub(crate) unsafe fn jit_sequence_len(vm: *mut Self, value: &Value) -> Option<i64> {
+    pub(crate) fn jit_sequence_len(&mut self, value: &Value) -> Option<i64> {
         let len = Self::sequence_len(value)?;
-        // SAFETY:
-        // - Preconditions: the caller grants exclusive access to the environment.
-        // - Postconditions: no other VM field is borrowed and no reference escapes.
-        let env = unsafe { &mut *std::ptr::addr_of_mut!((*vm).interpreter.env) };
-        env.flush_indexed_publication();
+        self.interpreter.env.flush_indexed_publication();
         Some(len)
+    }
+
+    #[cfg(feature = "runtime-jit")]
+    pub(crate) fn native_task_cancelled(&self) -> bool {
+        self.interpreter.task_is_cancelled()
     }
 
     fn execute_named_load(&mut self) -> Result<(), String> {
@@ -2867,33 +2870,6 @@ impl VM {
                             eprintln!("JIT: Successfully compiled top-level script - EXECUTING!");
                         }
 
-                        // Execute the JIT-compiled script
-                        let vm_ptr: *mut std::ffi::c_void = self as *mut _ as *mut std::ffi::c_void;
-                        let stack_ptr: *mut Vec<Value> = &mut self.stack;
-
-                        let mut globals_guard = self.globals.lock().unwrap();
-                        let globals_ptr: *mut HashMap<String, Value> = &mut globals_guard.scopes[0];
-
-                        // For top-level scripts, globals = locals
-                        let locals_ptr: *mut HashMap<String, Value> = globals_ptr;
-
-                        let mut vm_context = crate::jit::VMContext::new_with_vm(
-                            stack_ptr,
-                            locals_ptr,
-                            globals_ptr,
-                            vm_ptr,
-                        );
-                        vm_context.task_cancellation = self
-                            .interpreter
-                            .task_cancellation
-                            .as_ref()
-                            .map_or(std::ptr::null(), Arc::as_ptr);
-                        vm_context.local_slots_ptr = match self.call_frames.last_mut() {
-                            Some(frame) => &mut frame.local_slots as *mut Vec<Value>,
-                            None => std::ptr::null_mut(),
-                        };
-                        vm_context.obj_stack_ptr = &mut self.jit_obj_stack as *mut Vec<Value>;
-
                         let cache_key = self.chunk.code_identity();
                         if !self.jit_var_names_cache.contains_key(&cache_key) {
                             let mut cached_var_names = HashMap::new();
@@ -2920,14 +2896,9 @@ impl VM {
                                 .insert(cache_key.clone(), Arc::new(cached_var_names));
                         }
 
-                        let var_names_ptr: *mut HashMap<u64, String> = self
-                            .jit_var_names_cache
-                            .get_mut(&cache_key)
-                            .map(|v| Arc::as_ptr(v) as *mut HashMap<u64, String>)
-                            .unwrap_or(std::ptr::null_mut());
-                        vm_context.var_names_ptr = var_names_ptr;
-
-                        drop(globals_guard); // Release lock before calling compiled code
+                        let names = self.jit_var_names_cache.get(&cache_key).cloned();
+                        let mut vm_context =
+                            crate::jit::VMContext::new_with_vm(self, None, names.as_deref(), None);
 
                         let status_code = invoke_compiled_fn(compiled_fn, &mut vm_context);
                         if let Some(error) = vm_context.runtime_error.take() {
@@ -3203,52 +3174,6 @@ impl VM {
                                             );
                                         }
 
-                                        // Get VM pointer early (before any borrows)
-                                        let vm_ptr: *mut std::ffi::c_void =
-                                            self as *mut _ as *mut std::ffi::c_void;
-
-                                        // Execute the JIT-compiled function
-                                        // Get mutable pointers to VM state for VMContext
-                                        let stack_ptr: *mut Vec<Value> = &mut self.stack;
-
-                                        // Get globals - lock and get mutable reference to the first scope
-                                        let mut globals_guard = self.globals.lock().unwrap();
-                                        let globals_ptr: *mut HashMap<String, Value> =
-                                            &mut globals_guard.scopes[0];
-
-                                        // Get locals from current call frame, or use globals if at top level
-                                        let locals_ptr: *mut HashMap<String, Value> =
-                                            if let Some(frame) = self.call_frames.last_mut() {
-                                                &mut frame.locals
-                                            } else {
-                                                // Top-level: use globals as locals
-                                                globals_ptr
-                                            };
-
-                                        // Create VMContext with VM pointer for Call opcode support
-                                        let mut vm_context = crate::jit::VMContext::new_with_vm(
-                                            stack_ptr,
-                                            locals_ptr,
-                                            globals_ptr,
-                                            vm_ptr,
-                                        );
-                                        vm_context.task_cancellation = self
-                                            .interpreter
-                                            .task_cancellation
-                                            .as_ref()
-                                            .map_or(std::ptr::null(), Arc::as_ptr);
-                                        vm_context.loop_environment_ptr = &mut *globals_guard;
-                                        vm_context.loop_stack_base = self.stack.len();
-                                        vm_context.local_slots_ptr =
-                                            match self.call_frames.last_mut() {
-                                                Some(frame) => {
-                                                    &mut frame.local_slots as *mut Vec<Value>
-                                                }
-                                                None => std::ptr::null_mut(),
-                                            };
-                                        vm_context.obj_stack_ptr =
-                                            &mut self.jit_obj_stack as *mut Vec<Value>;
-
                                         let cache_key = self.chunk.code_identity();
                                         if !self.jit_var_names_cache.contains_key(&cache_key) {
                                             let mut cached_var_names = HashMap::new();
@@ -3280,25 +3205,35 @@ impl VM {
                                             );
                                         }
 
-                                        let var_names_ptr: *mut HashMap<u64, String> = self
-                                            .jit_var_names_cache
-                                            .get_mut(&cache_key)
-                                            .map(|v| Arc::as_ptr(v) as *mut HashMap<u64, String>)
-                                            .unwrap_or(std::ptr::null_mut());
-                                        vm_context.var_names_ptr = var_names_ptr;
-
-                                        // Execute the compiled function
-                                        let result_code =
-                                            invoke_compiled_fn(compiled_fn, &mut vm_context);
-                                        // Unwinding may acquire globals; preserve the loop's
-                                        // existing lock protection during native execution.
-                                        drop(globals_guard);
-                                        if let Some(error) = vm_context.runtime_error.take() {
+                                        let names =
+                                            self.jit_var_names_cache.get(&cache_key).cloned();
+                                        let globals = Arc::clone(&self.globals);
+                                        let stack_base = self.stack.len();
+                                        let (result_code, error, resume_ip) = {
+                                            let mut globals_guard = globals.lock().unwrap();
+                                            let mut vm_context = crate::jit::VMContext::new_with_vm(
+                                                self,
+                                                None,
+                                                names.as_deref(),
+                                                None,
+                                            );
+                                            vm_context.loop_environment = Some(&mut globals_guard);
+                                            vm_context.loop_stack_base = stack_base;
+                                            let status =
+                                                invoke_compiled_fn(compiled_fn, &mut vm_context);
+                                            (
+                                                status,
+                                                vm_context.runtime_error,
+                                                vm_context.loop_resume_ip,
+                                            )
+                                        };
+                                        // The environment guard must be released before unwinding.
+                                        if let Some(error) = error {
                                             self.throw_runtime_value(Value::Error(error))?;
                                             continue;
                                         }
 
-                                        if let Some(resume_ip) = vm_context.loop_resume_ip {
+                                        if let Some(resume_ip) = resume_ip {
                                             self.jit_compiler.as_mut().unwrap().record_loop_exit(
                                                 self.chunk.code_identity(),
                                                 jump_target,
@@ -4388,10 +4323,6 @@ impl VM {
                             {
                                 let func_name = chunk.name.as_deref().unwrap_or("<anonymous>");
 
-                                // Get VM pointer early (before any borrows)
-                                let vm_ptr: *mut std::ffi::c_void =
-                                    self as *mut _ as *mut std::ffi::c_void;
-
                                 // === INLINE CACHE FAST PATH ===
                                 // Check inline cache for this specific call site
                                 // This is faster than HashMap lookups because:
@@ -4425,76 +4356,9 @@ impl VM {
                                                 }
                                             }
 
-                                            // OPTIMIZATION: Get mutable pointer directly to cached var_names
-                                            // This avoids HashMap clone on every call!
-                                            let var_names_ptr: *mut HashMap<u64, String> =
-                                                &mut cache_entry.var_names;
-
-                                            // Save stack size to detect return value
+                                            let names = Arc::clone(&cache_entry.var_names);
                                             let stack_size_before = self.stack.len();
-
-                                            // Execute the JIT-compiled function
-                                            let stack_ptr: *mut Vec<Value> = &mut self.stack;
-
-                                            // Get globals - drop lock before execution
-                                            let globals_ptr: *mut HashMap<String, Value> = {
-                                                let mut globals_guard =
-                                                    self.globals.lock().unwrap();
-                                                let ptr = &mut globals_guard.scopes[0]
-                                                    as *mut HashMap<String, Value>;
-                                                drop(globals_guard);
-                                                ptr
-                                            };
-
-                                            let locals_ptr: *mut HashMap<String, Value> =
-                                                &mut func_locals;
-                                            let local_slots_ptr: *mut Vec<Value> =
-                                                match self.call_frames.last_mut() {
-                                                    Some(frame) => {
-                                                        &mut frame.local_slots as *mut Vec<Value>
-                                                    }
-                                                    None => std::ptr::null_mut(),
-                                                };
-                                            // var_names_ptr already created above from cache entry
-
-                                            // Create VMContext with fast arg fields
                                             let mut vm_context = crate::jit::VMContext {
-                                                stack_ptr,
-                                                locals_ptr,
-                                                globals_ptr,
-                                                var_names_ptr,
-                                                local_slots_ptr,
-                                                obj_stack_ptr: &mut self.jit_obj_stack
-                                                    as *mut Vec<Value>,
-                                                vm_ptr,
-                                                return_value: 0,
-                                                has_return_value: false,
-                                                return_value_kind: 0,
-                                                runtime_error: None,
-                                                task_cancellation: self
-                                                    .interpreter
-                                                    .task_cancellation
-                                                    .as_ref()
-                                                    .map_or(std::ptr::null(), Arc::as_ptr),
-                                                call_name_ptr: func_name.as_ptr(),
-                                                call_name_len: func_name.len(),
-                                                native_call_depth: 0,
-                                                #[cfg(feature = "runtime-jit")]
-                                                native_stack_bases: Default::default(),
-                                                #[cfg(feature = "runtime-jit")]
-                                                field_receiver_pending: false,
-                                                #[cfg(feature = "runtime-jit")]
-                                                owned_roots: Default::default(),
-                                                #[cfg(feature = "runtime-jit")]
-                                                vm_owned_views: true,
-                                                #[cfg(feature = "runtime-jit")]
-                                                path_depth_valid: Default::default(),
-                                                #[cfg(feature = "runtime-jit")]
-                                                owned_return: None,
-                                                loop_dense_views: Default::default(),
-                                                loop_environment_ptr: std::ptr::null_mut(),
-                                                loop_resume_ip: None,
-                                                loop_stack_base: 0,
                                                 arg_kinds: std::array::from_fn(|index| {
                                                     args.get(index)
                                                         .and_then(crate::native_scalar::encode)
@@ -4529,6 +4393,12 @@ impl VM {
                                                 } else {
                                                     0
                                                 },
+                                                ..crate::jit::VMContext::new_with_vm(
+                                                    self,
+                                                    Some(&mut func_locals),
+                                                    Some(&names),
+                                                    Some(func_name),
+                                                )
                                             };
 
                                             drop(args);
@@ -4548,10 +4418,9 @@ impl VM {
                                             }
 
                                             if vm_context.has_return_value {
-                                                self.stack
-                                                    .push(vm_context.take_return_value(
-                                                        vm_context.return_value,
-                                                    ));
+                                                let returned = vm_context
+                                                    .take_return_value(vm_context.return_value);
+                                                self.stack.push(returned);
                                             } else if self.stack.len() > stack_size_before {
                                                 // Return value was pushed to stack
                                             } else {
@@ -4584,67 +4453,9 @@ impl VM {
                                                 // This function takes an i64 directly and returns the result
                                                 // WITHOUT going through VMContext arg fields or FFI for recursion
 
-                                                // Create minimal VMContext for the function
-                                                let stack_ptr: *mut Vec<Value> = &mut self.stack;
-                                                let globals_ptr: *mut HashMap<String, Value> = {
-                                                    let mut globals_guard =
-                                                        self.globals.lock().unwrap();
-                                                    let ptr = &mut globals_guard.scopes[0]
-                                                        as *mut HashMap<String, Value>;
-                                                    drop(globals_guard);
-                                                    ptr
-                                                };
                                                 let names = self.jit_function_names(chunk);
                                                 let mut func_locals = HashMap::new();
-                                                let locals_ptr: *mut HashMap<String, Value> =
-                                                    &mut func_locals;
-                                                let local_slots_ptr: *mut Vec<Value> =
-                                                    match self.call_frames.last_mut() {
-                                                        Some(frame) => {
-                                                            &mut frame.local_slots
-                                                                as *mut Vec<Value>
-                                                        }
-                                                        None => std::ptr::null_mut(),
-                                                    };
-
                                                 let mut vm_context = crate::jit::VMContext {
-                                                    stack_ptr,
-                                                    locals_ptr,
-                                                    globals_ptr,
-                                                    var_names_ptr: Arc::as_ptr(&names)
-                                                        as *mut HashMap<u64, String>,
-                                                    local_slots_ptr,
-                                                    obj_stack_ptr: &mut self.jit_obj_stack
-                                                        as *mut Vec<Value>,
-                                                    vm_ptr,
-                                                    return_value: 0,
-                                                    has_return_value: false,
-                                                    return_value_kind: 0,
-                                                    runtime_error: None,
-                                                    task_cancellation: self
-                                                        .interpreter
-                                                        .task_cancellation
-                                                        .as_ref()
-                                                        .map_or(std::ptr::null(), Arc::as_ptr),
-                                                    call_name_ptr: func_name.as_ptr(),
-                                                    call_name_len: func_name.len(),
-                                                    native_call_depth: 0,
-                                                    #[cfg(feature = "runtime-jit")]
-                                                    native_stack_bases: Default::default(),
-                                                    #[cfg(feature = "runtime-jit")]
-                                                    field_receiver_pending: false,
-                                                    #[cfg(feature = "runtime-jit")]
-                                                    owned_roots: Default::default(),
-                                                    #[cfg(feature = "runtime-jit")]
-                                                    vm_owned_views: true,
-                                                    #[cfg(feature = "runtime-jit")]
-                                                    path_depth_valid: Default::default(),
-                                                    #[cfg(feature = "runtime-jit")]
-                                                    owned_return: None,
-                                                    loop_dense_views: Default::default(),
-                                                    loop_environment_ptr: std::ptr::null_mut(),
-                                                    loop_resume_ip: None,
-                                                    loop_stack_base: 0,
                                                     arg_kinds: std::array::from_fn(|index| {
                                                         args.get(index)
                                                             .and_then(crate::native_scalar::encode)
@@ -4655,6 +4466,12 @@ impl VM {
                                                     arg2: 0,
                                                     arg3: 0,
                                                     arg_count: 1,
+                                                    ..crate::jit::VMContext::new_with_vm(
+                                                        self,
+                                                        Some(&mut func_locals),
+                                                        Some(&names),
+                                                        Some(func_name),
+                                                    )
                                                 };
 
                                                 // Execute direct-arg function - result is returned directly!
@@ -4674,8 +4491,8 @@ impl VM {
                                                         func_name, arg_val, result);
                                                 }
 
-                                                self.stack
-                                                    .push(vm_context.take_return_value(result));
+                                                let returned = vm_context.take_return_value(result);
+                                                self.stack.push(returned);
                                                 continue; // Skip to next instruction
                                             }
                                         }
@@ -4754,38 +4571,9 @@ impl VM {
                                         ),
                                     );
 
-                                    let mut var_names_mut = var_names;
-
-                                    // Save stack size to detect return value
+                                    let names = var_names;
+                                    let compiled_fn = *compiled_fn;
                                     let stack_size_before = self.stack.len();
-
-                                    // Execute the JIT-compiled function
-                                    // Get mutable pointers to VM state for VMContext
-                                    let stack_ptr: *mut Vec<Value> = &mut self.stack;
-
-                                    // Get globals - drop lock before execution to avoid deadlock on recursive calls
-                                    let globals_ptr: *mut HashMap<String, Value> = {
-                                        let mut globals_guard = self.globals.lock().unwrap();
-                                        let ptr = &mut globals_guard.scopes[0]
-                                            as *mut HashMap<String, Value>;
-                                        drop(globals_guard);
-                                        ptr
-                                    };
-
-                                    // Use the function's locals (with bound parameters)
-                                    let locals_ptr: *mut HashMap<String, Value> = &mut func_locals;
-                                    let local_slots_ptr: *mut Vec<Value> = match self
-                                        .call_frames
-                                        .last_mut()
-                                    {
-                                        Some(frame) => &mut frame.local_slots as *mut Vec<Value>,
-                                        None => std::ptr::null_mut(),
-                                    };
-
-                                    // Set up var_names for JIT variable resolution
-                                    let var_names_ptr: *mut HashMap<u64, String> =
-                                        &mut var_names_mut;
-
                                     let has_loop = chunk.call_metadata().has_loop;
                                     // Check if we can use fast arg passing (≤4 immediate args)
                                     let use_fast_args = !has_loop
@@ -4796,41 +4584,6 @@ impl VM {
 
                                     // Create VMContext with fast arg fields
                                     let mut vm_context = crate::jit::VMContext {
-                                        stack_ptr,
-                                        locals_ptr,
-                                        globals_ptr,
-                                        var_names_ptr,
-                                        local_slots_ptr,
-                                        obj_stack_ptr: &mut self.jit_obj_stack as *mut Vec<Value>,
-                                        vm_ptr,
-                                        return_value: 0,
-                                        has_return_value: false,
-                                        return_value_kind: 0,
-                                        runtime_error: None,
-                                        task_cancellation: self
-                                            .interpreter
-                                            .task_cancellation
-                                            .as_ref()
-                                            .map_or(std::ptr::null(), Arc::as_ptr),
-                                        call_name_ptr: func_name.as_ptr(),
-                                        call_name_len: func_name.len(),
-                                        native_call_depth: 0,
-                                        #[cfg(feature = "runtime-jit")]
-                                        native_stack_bases: Default::default(),
-                                        #[cfg(feature = "runtime-jit")]
-                                        field_receiver_pending: false,
-                                        #[cfg(feature = "runtime-jit")]
-                                        owned_roots: Default::default(),
-                                        #[cfg(feature = "runtime-jit")]
-                                        vm_owned_views: true,
-                                        #[cfg(feature = "runtime-jit")]
-                                        path_depth_valid: Default::default(),
-                                        #[cfg(feature = "runtime-jit")]
-                                        owned_return: None,
-                                        loop_dense_views: Default::default(),
-                                        loop_environment_ptr: std::ptr::null_mut(),
-                                        loop_resume_ip: None,
-                                        loop_stack_base: 0,
                                         arg_kinds: std::array::from_fn(|index| {
                                             args.get(index)
                                                 .and_then(crate::native_scalar::encode)
@@ -4865,6 +4618,12 @@ impl VM {
                                         } else {
                                             0
                                         },
+                                        ..crate::jit::VMContext::new_with_vm(
+                                            self,
+                                            Some(&mut func_locals),
+                                            Some(&names),
+                                            Some(func_name),
+                                        )
                                     };
 
                                     // Execute the compiled function!
@@ -4872,7 +4631,7 @@ impl VM {
                                     drop(args);
                                     drop(raw_args);
                                     let result_code =
-                                        invoke_compiled_fn(*compiled_fn, &mut vm_context);
+                                        invoke_compiled_fn(compiled_fn, &mut vm_context);
                                     if let Some(error) = vm_context.runtime_error.take() {
                                         self.throw_runtime_value(Value::Error(error))?;
                                         continue;
@@ -4889,9 +4648,9 @@ impl VM {
                                     // This is the FAST PATH from Phase 7 Step 8 optimization
                                     if vm_context.has_return_value {
                                         // Use the optimized return value directly
-                                        self.stack.push(
-                                            vm_context.take_return_value(vm_context.return_value),
-                                        );
+                                        let returned =
+                                            vm_context.take_return_value(vm_context.return_value);
+                                        self.stack.push(returned);
                                     } else if self.stack.len() > stack_size_before {
                                         // Fallback: return value was pushed to stack (old path)
                                         // No action needed - value is already on stack
@@ -8728,37 +8487,14 @@ impl VM {
         }
     }
 
-    /// Callback state restoration may replace frames and relocate scope maps.
-    pub(crate) fn native_context_views(
-        &mut self,
-    ) -> (*mut HashMap<String, Value>, *mut Vec<Value>) {
-        let globals = &mut self.globals.lock().unwrap().scopes[0] as *mut HashMap<String, Value>;
-        let slots = self
-            .call_frames
-            .last_mut()
-            .map_or(std::ptr::null_mut(), |frame| &mut frame.local_slots);
-        (globals, slots)
-    }
-
     pub(crate) fn has_current_exception_handler(&self) -> bool {
         self.exception_handlers.iter().any(|h| h.frame_offset == self.call_frames.len())
     }
 
-    /// Borrow only the pool field: native helpers can hold a disjoint stack
-    /// reference while transferring its argument suffix. No callback runs here.
-    /// SAFETY: Access is restricted to the argument pool field.
-    /// Preconditions: vm is non-null, aligned and live; its pool is exclusively
-    /// accessible, contains only empty buffers, and has no outstanding borrow.
-    /// Postconditions: returns an independently owned empty buffer with capacity
-    /// for count values; no reference into the VM or pool escapes.
+    /// Each call takes exclusive ownership of its argument buffer.
     #[cfg(feature = "runtime-jit")]
-    pub(crate) unsafe fn take_native_arguments(vm: *mut Self, count: usize) -> Vec<Value> {
-        // SAFETY: the caller satisfies this function's field-access contract.
-        // Preconditions: the live VM's pool is exclusively accessible; other
-        // borrowed VM fields are disjoint from native_argument_pool.
-        // Postconditions: this borrow ends before the owned buffer is returned.
-        let pool = unsafe { &mut *std::ptr::addr_of_mut!((*vm).native_argument_pool) };
-        let mut arguments = pool.pop().unwrap_or_default();
+    pub(crate) fn take_native_arguments(&mut self, count: usize) -> Vec<Value> {
+        let mut arguments = self.native_argument_pool.pop().unwrap_or_default();
         debug_assert!(arguments.is_empty());
         arguments.reserve_exact(count);
         arguments
@@ -8777,38 +8513,18 @@ impl VM {
         self.path_depth_valid.scan_count()
     }
 
-    /// Temporarily transfer only the cache field, without borrowing other VM
-    /// fields referenced by the native context. No user callback may run while
-    /// the synchronous path helper owns this cache.
-    // SAFETY:
-    // - Preconditions: vm is non-null, aligned and live; its path_depth_valid field
-    //   is exclusively accessible. Disjoint VM fields may be borrowed separately.
-    // - Postconditions: moves the cache out, replacing it with an empty cache;
-    //   no reference to the VM or its fields escapes.
-    pub(crate) unsafe fn take_native_path_depth_cache(
-        vm: *mut Self,
+    /// The synchronous path helper cannot run callbacks while it owns the cache.
+    pub(crate) fn take_native_path_depth_cache(
+        &mut self,
     ) -> crate::interpreter::assignment::DepthCache {
-        // SAFETY:
-        // - Preconditions: caller provides exclusive access to this live cache field;
-        //   addr_of_mut forms no reference to the enclosing VM or disjoint fields.
-        // - Postconditions: mem::take moves the cache without retaining its field borrow.
-        unsafe { std::mem::take(&mut *std::ptr::addr_of_mut!((*vm).path_depth_valid)) }
+        std::mem::take(&mut self.path_depth_valid)
     }
 
-    // SAFETY:
-    // - Preconditions: vm is the same live aligned VM from the matching take;
-    //   cache access is exclusive, target borrows ended, and no user callback ran.
-    // - Postconditions: replaces the temporary cache with the owned result without
-    //   accessing other VM fields or retaining borrowed pointers.
-    pub(crate) unsafe fn restore_native_path_depth_cache(
-        vm: *mut Self,
+    pub(crate) fn restore_native_path_depth_cache(
+        &mut self,
         cache: crate::interpreter::assignment::DepthCache,
     ) {
-        // SAFETY:
-        // - Preconditions: the matching take/restore contract grants exclusive access
-        //   to this live field; addr_of_mut does not borrow the enclosing VM.
-        // - Postconditions: the owned cache is installed and no reference escapes.
-        unsafe { *std::ptr::addr_of_mut!((*vm).path_depth_valid) = cache };
+        self.path_depth_valid = cache;
     }
 
     pub(crate) fn mutate_global_from_jit(
@@ -8903,69 +8619,9 @@ impl VM {
                                     // ULTRA-FAST PATH: Call the direct-arg variant!
                                     // This is the key optimization for recursive functions
 
-                                    // Get VM pointer for VMContext
-                                    let vm_ptr: *mut std::ffi::c_void =
-                                        self as *mut _ as *mut std::ffi::c_void;
-                                    let stack_ptr: *mut Vec<Value> = &mut self.stack;
-
-                                    // Get globals pointer
-                                    let globals_ptr: *mut HashMap<String, Value> = {
-                                        let mut globals_guard = self.globals.lock().unwrap();
-                                        let ptr = &mut globals_guard.scopes[0]
-                                            as *mut HashMap<String, Value>;
-                                        drop(globals_guard);
-                                        ptr
-                                    };
-
-                                    // Create minimal VMContext - direct-arg functions don't need HashMap
                                     let names = self.jit_function_names(chunk);
                                     let mut func_locals = HashMap::new();
-                                    let locals_ptr: *mut HashMap<String, Value> = &mut func_locals;
-                                    let local_slots_ptr: *mut Vec<Value> = match self
-                                        .call_frames
-                                        .last_mut()
-                                    {
-                                        Some(frame) => &mut frame.local_slots as *mut Vec<Value>,
-                                        None => std::ptr::null_mut(),
-                                    };
-
                                     let mut vm_context = crate::jit::VMContext {
-                                        stack_ptr,
-                                        locals_ptr,
-                                        globals_ptr,
-                                        var_names_ptr: Arc::as_ptr(&names)
-                                            as *mut HashMap<u64, String>,
-                                        local_slots_ptr,
-                                        obj_stack_ptr: &mut self.jit_obj_stack as *mut Vec<Value>,
-                                        vm_ptr,
-                                        return_value: 0,
-                                        has_return_value: false,
-                                        return_value_kind: 0,
-                                        runtime_error: None,
-                                        task_cancellation: self
-                                            .interpreter
-                                            .task_cancellation
-                                            .as_ref()
-                                            .map_or(std::ptr::null(), Arc::as_ptr),
-                                        call_name_ptr: func_name.as_ptr(),
-                                        call_name_len: func_name.len(),
-                                        native_call_depth: 0,
-                                        #[cfg(feature = "runtime-jit")]
-                                        native_stack_bases: Default::default(),
-                                        #[cfg(feature = "runtime-jit")]
-                                        field_receiver_pending: false,
-                                        #[cfg(feature = "runtime-jit")]
-                                        owned_roots: Default::default(),
-                                        #[cfg(feature = "runtime-jit")]
-                                        vm_owned_views: true,
-                                        #[cfg(feature = "runtime-jit")]
-                                        path_depth_valid: Default::default(),
-                                        #[cfg(feature = "runtime-jit")]
-                                        owned_return: None,
-                                        loop_dense_views: Default::default(),
-                                        loop_environment_ptr: std::ptr::null_mut(),
-                                        loop_resume_ip: None,
-                                        loop_stack_base: 0,
                                         arg_kinds: std::array::from_fn(|index| {
                                             args.get(index)
                                                 .and_then(crate::native_scalar::encode)
@@ -8976,6 +8632,12 @@ impl VM {
                                         arg2: 0,
                                         arg3: 0,
                                         arg_count: 1,
+                                        ..crate::jit::VMContext::new_with_vm(
+                                            self,
+                                            Some(&mut func_locals),
+                                            Some(&names),
+                                            Some(func_name),
+                                        )
                                     };
 
                                     // Execute the direct-arg variant!
@@ -9084,75 +8746,9 @@ impl VM {
                                 .insert(chunk.code_identity(), Arc::new(cached_var_names));
                         }
 
-                        // Get pointer to cached var_names (no clone!)
-                        let var_names_ptr: *mut HashMap<u64, String> = self
-                            .jit_var_names_cache
-                            .get_mut(&chunk.code_identity())
-                            .map(|v| Arc::as_ptr(v) as *mut HashMap<u64, String>)
-                            .unwrap_or(std::ptr::null_mut());
-
-                        let vm_ptr: *mut std::ffi::c_void = self as *mut _ as *mut std::ffi::c_void;
-
-                        // Save stack size to detect return value
+                        let names = Arc::clone(&self.jit_var_names_cache[&chunk.code_identity()]);
                         let stack_size_before = self.stack.len();
-
-                        // Get mutable pointers to VM state for VMContext
-                        let stack_ptr: *mut Vec<Value> = &mut self.stack;
-
-                        // Get globals - we need to drop the lock before executing
-                        // to avoid deadlock on recursive calls. Since JIT execution
-                        // is single-threaded, we can safely use a raw pointer.
-                        let globals_ptr: *mut HashMap<String, Value> = {
-                            let mut globals_guard = self.globals.lock().unwrap();
-                            let ptr = &mut globals_guard.scopes[0] as *mut HashMap<String, Value>;
-                            // Explicitly drop to release lock before JIT execution
-                            drop(globals_guard);
-                            ptr
-                        };
-
-                        let locals_ptr: *mut HashMap<String, Value> = &mut func_locals;
-                        let local_slots_ptr: *mut Vec<Value> = match self.call_frames.last_mut() {
-                            Some(frame) => &mut frame.local_slots as *mut Vec<Value>,
-                            None => std::ptr::null_mut(),
-                        };
-
-                        // Create VMContext with fast argument fields
                         let mut vm_context = crate::jit::VMContext {
-                            stack_ptr,
-                            locals_ptr,
-                            globals_ptr,
-                            var_names_ptr,
-                            local_slots_ptr,
-                            obj_stack_ptr: &mut self.jit_obj_stack as *mut Vec<Value>,
-                            vm_ptr,
-                            return_value: 0,
-                            has_return_value: false,
-                            return_value_kind: 0,
-                            runtime_error: None,
-                            task_cancellation: self
-                                .interpreter
-                                .task_cancellation
-                                .as_ref()
-                                .map_or(std::ptr::null(), Arc::as_ptr),
-                            call_name_ptr: func_name.as_ptr(),
-                            call_name_len: func_name.len(),
-                            native_call_depth: 0,
-                            #[cfg(feature = "runtime-jit")]
-                            native_stack_bases: Default::default(),
-                            #[cfg(feature = "runtime-jit")]
-                            field_receiver_pending: false,
-                            #[cfg(feature = "runtime-jit")]
-                            owned_roots: Default::default(),
-                            #[cfg(feature = "runtime-jit")]
-                            vm_owned_views: true,
-                            #[cfg(feature = "runtime-jit")]
-                            path_depth_valid: Default::default(),
-                            #[cfg(feature = "runtime-jit")]
-                            owned_return: None,
-                            loop_dense_views: Default::default(),
-                            loop_environment_ptr: std::ptr::null_mut(),
-                            loop_resume_ip: None,
-                            loop_stack_base: 0,
                             arg_kinds: std::array::from_fn(|index| {
                                 args.get(index)
                                     .and_then(crate::native_scalar::encode)
@@ -9179,14 +8775,25 @@ impl VM {
                                 0
                             },
                             arg_count: if use_fast_args { args.len() as i64 } else { 0 },
+                            ..crate::jit::VMContext::new_with_vm(
+                                self,
+                                Some(&mut func_locals),
+                                Some(&names),
+                                Some(func_name),
+                            )
                         };
 
                         // Execute the compiled function!
                         // Lock is NOT held during execution to allow recursive calls
                         #[cfg(feature = "runtime-jit")]
                         {
-                            vm_context.owned_roots =
-                                self.native_root_pool.pop().unwrap_or_default();
+                            vm_context.owned_roots = vm_context
+                                .vm
+                                .as_deref_mut()
+                                .unwrap()
+                                .native_root_pool
+                                .pop()
+                                .unwrap_or_default();
                         }
                         #[cfg(feature = "runtime-jit")]
                         if use_positional_args {
@@ -9195,7 +8802,10 @@ impl VM {
                                 .set_arguments(args)
                                 .map_err(|error| format!("Native ownership error: {error:?}"))?;
                         } else {
-                            Self::recycle_native_arguments(&mut self.native_argument_pool, args);
+                            Self::recycle_native_arguments(
+                                &mut vm_context.vm.as_deref_mut().unwrap().native_argument_pool,
+                                args,
+                            );
                         }
                         #[cfg(not(feature = "runtime-jit"))]
                         drop(args);
@@ -9204,7 +8814,7 @@ impl VM {
                         #[cfg(feature = "runtime-jit")]
                         if let Some(arguments) = vm_context.owned_roots.take_argument_buffer() {
                             Self::recycle_native_arguments(
-                                &mut self.native_argument_pool,
+                                &mut vm_context.vm.as_deref_mut().unwrap().native_argument_pool,
                                 arguments,
                             );
                         }
@@ -9213,9 +8823,15 @@ impl VM {
                         // store and unwound its scopes, including on language errors.
                         // Malformed/unbalanced stores are dropped, never recycled.
                         #[cfg(feature = "runtime-jit")]
-                        if self.native_root_pool.len() < 32 && vm_context.owned_roots.is_reusable()
+                        if vm_context.vm.as_deref_mut().unwrap().native_root_pool.len() < 32
+                            && vm_context.owned_roots.is_reusable()
                         {
-                            self.native_root_pool.push(std::mem::take(&mut vm_context.owned_roots));
+                            vm_context
+                                .vm
+                                .as_deref_mut()
+                                .unwrap()
+                                .native_root_pool
+                                .push(std::mem::take(&mut vm_context.owned_roots));
                         }
 
                         if let Some(error) = vm_context.runtime_error.take() {
@@ -10421,17 +10037,9 @@ mod tests {
                 frame_offset: 0,
                 scope_depth: 0,
             });
-            let mut ctx = VMContext::new_with_vm(
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                &mut vm as *mut VM as *mut std::ffi::c_void,
-            );
+            let mut ctx = VMContext::new_with_vm(&mut vm, None, None, None);
             if native {
-                // SAFETY: ctx and its exclusive VM remain live; other views are null.
-                // Preconditions: no VM borrow spans entry, and no cancellation/name pointer is set.
-                // Postconditions: successful entry is paired with leave below.
-                assert_eq!(unsafe { jit_enter_function(&mut ctx) }, 0);
+                assert_eq!(jit_enter_function(Some(&mut ctx)), 0);
             } else {
                 ctx.owned_roots.enter().unwrap();
             }
@@ -10447,23 +10055,17 @@ mod tests {
                 })
                 .unwrap();
             assert_eq!(
-                // SAFETY: roots and the exclusive VM belong to this live context.
-                // Preconditions: location 1 uses validated current-scope root identities;
-                // the private native frame has no same-invocation handler.
-                // Postconditions: the operand root survives any eligible snapshot release.
-                unsafe {
-                    jit_release_rebind(
-                        &mut ctx,
-                        1,
-                        target,
-                        kind,
-                        original,
-                        kind,
-                        1,
-                        function,
-                        function_kind,
-                    )
-                },
+                jit_release_rebind(
+                    Some(&mut ctx),
+                    1,
+                    target,
+                    kind,
+                    original,
+                    kind,
+                    1,
+                    function,
+                    function_kind,
+                ),
                 0
             );
             let strong = match ctx.owned_roots.current_value_mut(original, kind).unwrap() {
@@ -10471,12 +10073,9 @@ mod tests {
                 _ => panic!(),
             };
             assert_eq!(strong, if native { 1 } else { 2 }, "native={native}");
-            assert_eq!(vm.exception_handlers.len(), 1);
+            assert_eq!(ctx.vm.as_ref().unwrap().exception_handlers.len(), 1);
             if native {
-                // SAFETY: the live context/VM have no outstanding helper borrow.
-                // Preconditions: native entry above succeeded exactly once.
-                // Postconditions: that activation and its owned roots are released.
-                unsafe { jit_leave_function(&mut ctx) };
+                jit_leave_function(Some(&mut ctx));
             } else {
                 ctx.owned_roots.leave().unwrap();
             }
@@ -10513,17 +10112,16 @@ mod tests {
             });
             let generator = env.lock().unwrap().get("instance").unwrap();
             let mut own_locals = HashMap::new();
-            let mut ctx =
-                VMContext::new(std::ptr::null_mut(), &mut own_locals, std::ptr::null_mut());
-            ctx.vm_ptr = (&mut vm as *mut VM).cast();
-            ctx.vm_owned_views = true;
-            let (globals, slots) = vm.native_context_views();
-            ctx.globals_ptr = globals;
-            if alias_globals {
-                ctx.locals_ptr = globals;
-            }
-            ctx.local_slots_ptr = slots;
-            // Force a scope relocation too, without dereferencing the stale view.
+            let globals = std::ptr::from_ref(&env.lock().unwrap().scopes[0]);
+            let slots = std::ptr::from_ref(&vm.call_frames.last().unwrap().local_slots);
+            let own_locals_address = std::ptr::from_ref(&own_locals);
+            let mut ctx = VMContext::new_with_vm(
+                &mut vm,
+                (!alias_globals).then_some(&mut own_locals),
+                None,
+                None,
+            );
+            // Force scope relocation before restoring the caller's frame.
             {
                 let mut environment = env.lock().unwrap();
                 let mut relocated = Vec::with_capacity(environment.scopes.len() + 128);
@@ -10533,27 +10131,25 @@ mod tests {
 
             ctx.owned_roots.enter().unwrap();
             let (generator, kind) = ctx.owned_roots.encode(generator).unwrap();
-            // SAFETY: the generator root and exclusive VM remain live for this callback.
-            // Preconditions: no environment lock is held; deliberately stale VM views
-            // are not dereferenced before generator restoration refreshes them.
-            // Postconditions: success and error paths both replace the stale views.
-            let result = unsafe {
-                jit_for_next(&mut ctx, generator, kind, 0, crate::native_scalar::INTEGER)
-            };
+            let result =
+                jit_for_next(Some(&mut ctx), generator, kind, 0, crate::native_scalar::INTEGER);
             assert_eq!(ctx.runtime_error.is_some(), fails);
             if !fails {
                 assert_eq!(result, 7);
             }
-            let (globals_after, slots_after) = vm.native_context_views();
+            let globals_after = std::ptr::from_ref(&env.lock().unwrap().scopes[0]);
+            let slots_after = std::ptr::from_ref(
+                &ctx.vm.as_ref().unwrap().call_frames.last().unwrap().local_slots,
+            );
             assert_ne!(slots, slots_after, "generator restoration must replace caller storage");
             assert_ne!(globals, globals_after, "fixture must relocate the scope vector");
-            assert_eq!(ctx.globals_ptr, globals_after);
-            assert_eq!(ctx.local_slots_ptr, slots_after);
+            assert_eq!(ctx.with_globals(std::ptr::from_ref), Some(globals_after));
+            assert_eq!(ctx.slots().map(std::ptr::from_ref), Some(slots_after));
             assert_eq!(
-                ctx.locals_ptr,
-                if alias_globals { globals_after } else { &mut own_locals as *mut _ }
+                ctx.locals.as_deref().map(std::ptr::from_ref),
+                (!alias_globals).then_some(own_locals_address)
             );
-            assert!(matches!(vm.call_frames.last().unwrap().local_slots[0], Value::Int(11)));
+            assert!(matches!(ctx.slots().unwrap()[0], Value::Int(11)));
             ctx.owned_roots.leave().unwrap();
         }
     }
@@ -11253,15 +10849,12 @@ mod tests {
     #[test]
     fn native_argument_pool_is_empty_bounded_and_exclusive() {
         let mut vm = VM::new();
-        // SAFETY: exclusive VM with no native execution or outstanding pool borrow.
-        let first = unsafe { VM::take_native_arguments(&mut vm, 3) };
+        let first = vm.take_native_arguments(3);
         let pointer = first.as_ptr();
-        // SAFETY: first owns its buffer; it holds no borrow into the exclusive pool.
-        let second = unsafe { VM::take_native_arguments(&mut vm, 3) };
+        let second = vm.take_native_arguments(3);
         assert_ne!(pointer, second.as_ptr(), "active buffers must not alias");
         VM::recycle_native_arguments(&mut vm.native_argument_pool, first);
-        // SAFETY: recycling finished; the live pool has no outstanding borrow.
-        let mut reused = unsafe { VM::take_native_arguments(&mut vm, 3) };
+        let mut reused = vm.take_native_arguments(3);
         assert_eq!(reused.as_ptr(), pointer);
         assert!(reused.is_empty());
         let value = Arc::new(vec![Value::Int(7)]);
@@ -11282,11 +10875,9 @@ mod tests {
 
         let retained = vm.native_argument_pool.last().unwrap().as_ptr();
         let mut stack = vec![Value::NativeFunction("to_int".into()), Value::Int(7)];
-        let mut context =
-            crate::jit::VMContext::new(&mut stack, std::ptr::null_mut(), std::ptr::null_mut());
-        context.vm_ptr = (&mut vm as *mut VM).cast();
-        // SAFETY: context, independent stack and VM are live and exclusively held.
-        assert_eq!(unsafe { crate::jit::jit_call_function(&mut context, std::ptr::null(), 1) }, 0);
+        let mut context = crate::jit::VMContext::new(Some(&mut stack), None, None);
+        context.vm = Some(&mut vm);
+        assert_eq!(crate::jit::jit_call_function(Some(&mut context), std::ptr::null(), 1), 0);
         assert!(context.runtime_error.is_none());
         assert!(matches!(stack.as_slice(), [Value::Int(7)]));
         assert_eq!(vm.native_argument_pool.len(), 32, "builtin consumed a reusable buffer");
@@ -11298,9 +10889,7 @@ mod tests {
     fn builtin_argument_buffer_recycles_on_success_and_error() {
         let mut vm = VM::new();
         for name in ["len", "dict"] {
-            // SAFETY: VM and its pool are exclusively held; the prior call returned
-            // before the next extraction, and extracted buffers are independently owned.
-            let mut args = unsafe { VM::take_native_arguments(&mut vm, 1) };
+            let mut args = vm.take_native_arguments(1);
             let pointer = args.as_ptr();
             let array = Arc::new(vec![Value::Int(7)]);
             let weak = Arc::downgrade(&array);

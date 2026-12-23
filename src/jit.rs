@@ -52,35 +52,13 @@ fn dense_int_dict_int_full_with_len(len: usize) -> Vec<i64> {
 }
 
 #[inline]
-fn with_vm_context_mut<R>(ctx: *mut VMContext, f: impl FnOnce(&mut VMContext) -> R) -> Option<R> {
-    if ctx.is_null() {
-        return None;
-    }
-
-    // SAFETY:
-    // - Preconditions: `ctx` is checked non-null and points to a live `VMContext` for this call.
-    // - Postconditions: mutable context reference is scoped to this closure invocation and never stored.
-    let vm_ctx = unsafe { &mut *ctx };
-    Some(f(vm_ctx))
-}
-
-#[inline]
 fn with_vm_stack_mut<R>(
-    ctx: *mut VMContext,
-    f: impl FnOnce(&mut VMContext, &mut Vec<Value>) -> R,
+    ctx: Option<&mut VMContext>,
+    f: impl FnOnce(&mut Option<String>, &mut Vec<Value>) -> R,
 ) -> Option<R> {
-    with_vm_context_mut(ctx, |vm_ctx| {
-        if vm_ctx.stack_ptr.is_null() {
-            return None;
-        }
-
-        // SAFETY:
-        // - Preconditions: `vm_ctx.stack_ptr` is checked non-null and belongs to the active VM context.
-        // - Postconditions: mutable stack reference is borrowed only for this closure body.
-        let stack = unsafe { &mut *vm_ctx.stack_ptr };
-        Some(f(vm_ctx, stack))
-    })
-    .flatten()
+    let ctx = ctx?;
+    let stack = ctx.stack.as_deref_mut().or_else(|| Some(&mut ctx.vm.as_deref_mut()?.stack))?;
+    Some(f(&mut ctx.runtime_error, stack))
 }
 
 #[inline]
@@ -99,57 +77,108 @@ fn compiled_fn_with_arg_from_code_ptr(code_ptr: *const u8) -> CompiledFnWithArg 
     unsafe { std::mem::transmute(code_ptr) }
 }
 
-/// Runtime context passed to JIT-compiled functions
-/// This allows JIT code to access VM state (stack, variables, etc.)
-#[repr(C)]
-pub struct VMContext {
-    /// Pointer to value stack
-    pub stack_ptr: *mut Vec<Value>,
-    /// Pointer to local variables (current call frame)
-    pub locals_ptr: *mut HashMap<String, Value>,
-    /// Pointer to global variables
-    pub globals_ptr: *mut HashMap<String, Value>,
-    /// Pointer to variable name mapping (hash -> name) for JIT
-    pub var_names_ptr: *mut HashMap<u64, String>,
-    /// Pointer to local slot storage for JIT loop helpers
-    pub local_slots_ptr: *mut Vec<Value>,
-    /// Pointer to JIT object stack (non-int handles)
-    pub obj_stack_ptr: *mut Vec<Value>,
-    /// Pointer to VM for calling back into interpreter (Step 4+)
-    pub vm_ptr: *mut std::ffi::c_void, // Actually *mut VM, but avoid circular dependency
-    /// Immediate return payload; its kind preserves the language type.
-    /// When has_return_value is true, VM reads return_value instead of popping stack.
-    pub return_value: i64,
-    /// Flag indicating return_value contains a valid scalar return
-    /// When true, VM uses return_value directly; when false, falls back to stack
-    pub has_return_value: bool,
-    /// Immediate kind: integer, Boolean, null or IEEE float bits.
-    pub return_value_kind: i64,
-    /// Runtime failure preserved across the native ABI; never replay failed work.
-    pub runtime_error: Option<String>,
-    /// Borrowed from the enclosing task; its owner outlives every native invocation.
-    pub(crate) task_cancellation: *const std::sync::atomic::AtomicBool,
-    /// Fast argument passing for recursive calls
-    /// These avoid HashMap creation for simple recursive functions
-    pub call_name_ptr: *const u8,
-    pub call_name_len: usize,
-    pub native_call_depth: usize,
-    pub(crate) native_stack_bases: NativeStackBases,
-    pub(crate) field_receiver_pending: bool,
-    pub(crate) owned_roots: crate::native_owned::NativeCallRoots,
-    pub(crate) vm_owned_views: bool,
-    pub(crate) path_depth_valid: crate::interpreter::assignment::DepthCache,
-    pub(crate) owned_return: Option<Value>,
-    pub(crate) loop_dense_views: HashMap<usize, Box<LoopDenseView>>,
-    pub(crate) loop_environment_ptr: *mut crate::interpreter::Environment,
-    pub(crate) loop_resume_ip: Option<usize>,
-    pub(crate) loop_stack_base: usize,
-    pub arg_kinds: [i64; 4],
-    pub arg0: i64,
-    pub arg1: i64,
-    pub arg2: i64,
-    pub arg3: i64,
-    pub arg_count: i64,
+#[path = "jit_context.rs"]
+mod context;
+pub use context::VMContext;
+
+impl VMContext<'_> {
+    #[inline]
+    fn stack_mut(&mut self) -> Option<&mut Vec<Value>> {
+        self.stack.as_deref_mut().or_else(|| Some(&mut self.vm.as_deref_mut()?.stack))
+    }
+
+    #[inline]
+    pub(crate) fn slots(&self) -> Option<&Vec<Value>> {
+        self.local_slots
+            .as_deref()
+            .or_else(|| Some(&self.vm.as_deref()?.call_frames.last()?.local_slots))
+    }
+
+    #[inline]
+    fn slots_mut(&mut self) -> Option<&mut Vec<Value>> {
+        self.local_slots
+            .as_deref_mut()
+            .or_else(|| Some(&mut self.vm.as_deref_mut()?.call_frames.last_mut()?.local_slots))
+    }
+
+    // A compiled loop holds the environment guard, whereas a function may
+    // re-enter the VM. Keep function global lookups scoped to the map access.
+    pub(crate) fn with_globals<R>(
+        &self,
+        f: impl FnOnce(&HashMap<String, Value>) -> R,
+    ) -> Option<R> {
+        if let Some(globals) = &self.globals {
+            Some(f(globals))
+        } else if let Some(env) = &self.loop_environment {
+            Some(f(&env.scopes[0]))
+        } else {
+            Some(f(&self.vm.as_deref()?.globals.lock().unwrap().scopes[0]))
+        }
+    }
+
+    fn lookup_global(&self, name: &str) -> Option<Value> {
+        self.with_globals(|globals| globals.get(name).cloned()).flatten()
+    }
+
+    fn locals(&self) -> Option<&HashMap<String, Value>> {
+        self.locals.as_deref().or_else(|| {
+            let env = self.loop_environment.as_deref()?;
+            Some(
+                self.vm
+                    .as_deref()?
+                    .call_frames
+                    .last()
+                    .map_or(&env.scopes[0], |frame| &frame.locals),
+            )
+        })
+    }
+
+    fn locals_mut(&mut self) -> Option<&mut HashMap<String, Value>> {
+        self.locals.as_deref_mut().or_else(|| {
+            let env = self.loop_environment.as_deref_mut()?;
+            Some(
+                self.vm
+                    .as_deref_mut()?
+                    .call_frames
+                    .last_mut()
+                    .map_or(&mut env.scopes[0], |frame| &mut frame.locals),
+            )
+        })
+    }
+
+    fn shared_globals(&self) -> bool {
+        self.locals.is_none()
+            && self
+                .vm
+                .as_deref()
+                .is_some_and(|vm| self.loop_environment.is_none() || vm.call_frames.is_empty())
+    }
+
+    fn store_named(&mut self, name: String, value: Value) -> bool {
+        if let Some(locals) = self.locals_mut() {
+            locals.insert(name, value);
+        } else if let Some(globals) = self.globals.as_deref_mut() {
+            globals.insert(name, value);
+        } else if let Some(vm) = self.vm.as_deref() {
+            vm.globals.lock().unwrap().scopes[0].insert(name, value);
+        } else {
+            return false;
+        }
+        true
+    }
+
+    #[inline]
+    fn cancelled(&self) -> bool {
+        self.task_cancellation.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Acquire))
+            || self.vm.as_deref().is_some_and(VM::native_task_cancelled)
+    }
+
+    fn jit_int_key_string(&mut self, key: i64) -> Arc<str> {
+        match self.vm.as_deref_mut() {
+            Some(vm) => vm.int_key_string(key),
+            None => Arc::from(key.to_string()),
+        }
+    }
 }
 
 /// Explicit native ABI; generated code never interprets Rust Vec layout.
@@ -183,28 +212,7 @@ impl NativeStackBases {
     }
 }
 
-impl VMContext {
-    /// Refresh only VM-owned views; this function's named-local map is separately owned.
-    // SAFETY:
-    // - Preconditions: any non-null vm_ptr is a live, exclusively accessible VM;
-    //   no references into its globals/slots survive the refresh operation.
-    // - Postconditions: eligible VM-owned pointers reference the VM's current
-    //   containers; loop-environment and separately owned local views stay intact.
-    unsafe fn refresh_vm_views(&mut self) {
-        if !self.vm_owned_views || !self.loop_environment_ptr.is_null() {
-            return;
-        }
-        if let Some(vm) = self.vm_ptr.cast::<VM>().as_mut() {
-            let shared_globals = !self.globals_ptr.is_null() && self.locals_ptr == self.globals_ptr;
-            let (globals, slots) = vm.native_context_views();
-            self.globals_ptr = globals;
-            if shared_globals {
-                self.locals_ptr = globals;
-            }
-            self.local_slots_ptr = slots;
-        }
-    }
-
+impl VMContext<'_> {
     #[allow(dead_code)] // Borrowing accessor retained; VM transfers result ownership.
     pub fn scalar_value(&self, value: i64) -> Value {
         if self.return_value_kind == crate::native_owned::OWNED {
@@ -285,156 +293,15 @@ impl VMContext {
         }
         result
     }
-
-    /// Create a new VMContext from VM state
-    /// Used for JIT function execution with VM integration
-    #[allow(dead_code)] // TODO: Will be used when JIT fully integrated into VM loop
-    pub fn new(
-        stack: *mut Vec<Value>,
-        locals: *mut HashMap<String, Value>,
-        globals: *mut HashMap<String, Value>,
-    ) -> Self {
-        Self {
-            stack_ptr: stack,
-            locals_ptr: locals,
-            globals_ptr: globals,
-            var_names_ptr: std::ptr::null_mut(), // Will be set if needed
-            local_slots_ptr: std::ptr::null_mut(),
-            obj_stack_ptr: std::ptr::null_mut(),
-            vm_ptr: std::ptr::null_mut(), // No VM pointer yet
-            return_value: 0,
-            has_return_value: false,
-            return_value_kind: 0,
-            runtime_error: None,
-            task_cancellation: std::ptr::null(),
-            call_name_ptr: std::ptr::null(),
-            call_name_len: 0,
-            native_call_depth: 0,
-            native_stack_bases: Default::default(),
-            field_receiver_pending: false,
-            owned_roots: Default::default(),
-            vm_owned_views: false,
-            path_depth_valid: Default::default(),
-            owned_return: None,
-            loop_dense_views: HashMap::new(),
-            loop_environment_ptr: std::ptr::null_mut(),
-            loop_resume_ip: None,
-            loop_stack_base: 0,
-            arg_kinds: [0; 4],
-            arg0: 0,
-            arg1: 0,
-            arg2: 0,
-            arg3: 0,
-            arg_count: 0,
-        }
-    }
-
-    /// Create with VM pointer for full VM integration (Step 4+)
-    pub fn new_with_vm(
-        stack: *mut Vec<Value>,
-        locals: *mut HashMap<String, Value>,
-        globals: *mut HashMap<String, Value>,
-        vm: *mut std::ffi::c_void,
-    ) -> Self {
-        Self {
-            stack_ptr: stack,
-            locals_ptr: locals,
-            globals_ptr: globals,
-            var_names_ptr: std::ptr::null_mut(),
-            local_slots_ptr: std::ptr::null_mut(),
-            obj_stack_ptr: std::ptr::null_mut(),
-            vm_ptr: vm,
-            return_value: 0,
-            has_return_value: false,
-            return_value_kind: 0,
-            runtime_error: None,
-            task_cancellation: std::ptr::null(),
-            call_name_ptr: std::ptr::null(),
-            call_name_len: 0,
-            native_call_depth: 0,
-            native_stack_bases: Default::default(),
-            field_receiver_pending: false,
-            owned_roots: Default::default(),
-            vm_owned_views: true,
-            path_depth_valid: Default::default(),
-            owned_return: None,
-            loop_dense_views: HashMap::new(),
-            loop_environment_ptr: std::ptr::null_mut(),
-            loop_resume_ip: None,
-            loop_stack_base: 0,
-            arg_kinds: [0; 4],
-            arg0: 0,
-            arg1: 0,
-            arg2: 0,
-            arg3: 0,
-            arg_count: 0,
-        }
-    }
-
-    fn jit_int_key_string(ctx: &mut VMContext, key: i64) -> Arc<str> {
-        if !ctx.vm_ptr.is_null() {
-            // SAFETY:
-            // - Preconditions: `ctx.vm_ptr` is checked non-null and points to the live owning VM for this context.
-            // - Postconditions: returns a borrowed mutable VM reference used only within this scope for key conversion.
-            let vm = unsafe { &mut *(ctx.vm_ptr as *mut crate::vm::VM) };
-            return vm.int_key_string(key);
-        }
-
-        Arc::from(key.to_string())
-    }
-
-    /// Create with variable name mapping
-    /// Used for JIT variable resolution optimization
-    #[allow(dead_code)] // TODO: Will be used when variable hashing is implemented
-    pub fn with_var_names(
-        stack: *mut Vec<Value>,
-        locals: *mut HashMap<String, Value>,
-        globals: *mut HashMap<String, Value>,
-        var_names: *mut HashMap<u64, String>,
-    ) -> Self {
-        Self {
-            stack_ptr: stack,
-            locals_ptr: locals,
-            globals_ptr: globals,
-            var_names_ptr: var_names,
-            local_slots_ptr: std::ptr::null_mut(),
-            obj_stack_ptr: std::ptr::null_mut(),
-            vm_ptr: std::ptr::null_mut(),
-            return_value: 0,
-            has_return_value: false,
-            return_value_kind: 0,
-            runtime_error: None,
-            task_cancellation: std::ptr::null(),
-            call_name_ptr: std::ptr::null(),
-            call_name_len: 0,
-            native_call_depth: 0,
-            native_stack_bases: Default::default(),
-            field_receiver_pending: false,
-            owned_roots: Default::default(),
-            vm_owned_views: false,
-            path_depth_valid: Default::default(),
-            owned_return: None,
-            loop_dense_views: HashMap::new(),
-            loop_environment_ptr: std::ptr::null_mut(),
-            loop_resume_ip: None,
-            loop_stack_base: 0,
-            arg_kinds: [0; 4],
-            arg0: 0,
-            arg1: 0,
-            arg2: 0,
-            arg3: 0,
-            arg_count: 0,
-        }
-    }
 }
 
 /// Compiled function type: takes VMContext pointer, returns status code
-pub type CompiledFn = unsafe extern "C" fn(*mut VMContext) -> i64;
+pub type CompiledFn = unsafe extern "C" fn(&mut VMContext) -> i64;
 
 /// Compiled function type with direct argument: takes VMContext pointer and arg, returns result
 /// This signature enables direct JIT-to-JIT recursion without FFI boundary crossing
 /// Used for single-argument integer functions (like fib(n)) for maximum performance
-pub type CompiledFnWithArg = unsafe extern "C" fn(*mut VMContext, i64) -> i64;
+pub type CompiledFnWithArg = unsafe extern "C" fn(&mut VMContext, i64) -> i64;
 
 /// Invoke a compiled JIT function through one audited unsafe boundary.
 ///
@@ -454,7 +321,7 @@ pub fn invoke_compiled_fn(compiled_fn: CompiledFn, ctx: &mut VMContext) -> i64 {
     // SAFETY:
     // - Preconditions: `compiled_fn` was produced by this JIT and `ctx` is a live VM-owned context for this call.
     // - Postconditions: control returns with JIT status code and no pointer from `ctx` escapes this wrapper.
-    let status = unsafe { compiled_fn(ctx as *mut VMContext) };
+    let status = unsafe { compiled_fn(ctx) };
     ctx.finish_owned_boundary(boundary, status, false)
 }
 
@@ -479,7 +346,7 @@ pub fn invoke_compiled_fn_with_arg(
     // SAFETY:
     // - Preconditions: identical to `invoke_compiled_fn`; `arg` is plain value data and ABI-compatible.
     // - Postconditions: returns the direct-arg JIT result without transferring ownership of context internals.
-    let status = unsafe { compiled_fn(ctx as *mut VMContext, arg) };
+    let status = unsafe { compiled_fn(ctx, arg) };
     ctx.finish_owned_boundary(boundary, status, true)
 }
 
@@ -633,34 +500,22 @@ impl SpecializationInfo {
 // Helpers that only access typed borrows can be called directly from Rust.
 
 /// Push a value onto the VM stack (called from JIT code)
-// SAFETY:
-// - Preconditions: jit_stack_push is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-//   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-//   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-// - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-//   and invalid inputs are handled via sentinel returns/early exits without transferring ownership.
-pub unsafe extern "C" fn jit_stack_push(ctx: *mut VMContext, value: i64) {
-    if ctx.is_null() {
-        return;
-    }
-    let ctx = &mut *ctx;
-    if !ctx.stack_ptr.is_null() {
-        let stack = &mut *ctx.stack_ptr;
+pub extern "C" fn jit_stack_push(ctx: Option<&mut VMContext>, value: i64) {
+    let Some(ctx) = ctx else { return };
+
+    if ctx.stack_mut().is_some() {
+        let stack = ctx.stack_mut().unwrap();
         stack.push(Value::Int(value));
     }
 }
 
 /// Pop a value from the VM stack (called from JIT code)
-// SAFETY:
-// - Preconditions: jit_stack_pop is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-//   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-//   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-// - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-//   and invalid inputs are handled via sentinel returns/early exits without transferring ownership.
-pub unsafe extern "C" fn jit_stack_pop(ctx: *mut VMContext) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 0 };
+pub extern "C" fn jit_stack_pop(ctx: Option<&mut VMContext>) -> i64 {
+    let Some(ctx) = ctx else { return 0 };
     ctx.return_value_kind = 0;
-    if let Some(stack) = ctx.stack_ptr.as_mut() {
+    if let Some(stack) =
+        ctx.stack.as_deref_mut().or_else(|| Some(&mut ctx.vm.as_deref_mut()?.stack))
+    {
         if let Some(value) = stack.pop() {
             match ctx.owned_roots.encode(value) {
                 Ok((payload, kind)) => {
@@ -678,25 +533,16 @@ pub unsafe extern "C" fn jit_stack_pop(ctx: *mut VMContext) -> i64 {
 
 /// Push a string constant onto the JIT object stack
 /// Returns a negative handle on success, 0 on error
-// SAFETY:
-// - Preconditions: jit_obj_push_string is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-//   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-//   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-// - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-//   and invalid inputs are handled via sentinel returns/early exits without transferring ownership.
-pub unsafe extern "C" fn jit_obj_push_string(ctx: *mut VMContext, ptr: i64, len: i64) -> i64 {
-    if ctx.is_null() || ptr == 0 || len < 0 {
-        return 0;
-    }
-
-    let ctx = &mut *ctx;
-    if ctx.obj_stack_ptr.is_null() {
-        return 0;
-    }
-
-    let slice = std::slice::from_raw_parts(ptr as *const u8, len as usize);
-    let s = String::from_utf8_lossy(slice).to_string();
-    let obj_stack = &mut *ctx.obj_stack_ptr;
+pub extern "C" fn jit_obj_push_string(
+    ctx: Option<&mut VMContext>,
+    text: Option<&Arc<str>>,
+    len: i64,
+) -> i64 {
+    let Some(ctx) = ctx else { return 0 };
+    let Some(text) = text.filter(|text| text.len() as i64 == len) else { return 0 };
+    let Some(vm) = ctx.vm.as_deref_mut() else { return 0 };
+    let s = text.to_string();
+    let obj_stack = &mut vm.jit_obj_stack;
     obj_stack.push(Value::Str(Arc::new(s)));
 
     let index = obj_stack.len() as i64 - 1;
@@ -705,30 +551,23 @@ pub unsafe extern "C" fn jit_obj_push_string(ctx: *mut VMContext, ptr: i64, len:
 
 /// Push a JIT object handle onto the VM stack
 /// Returns 1 on success, 0 on error
-// SAFETY:
-// - Preconditions: jit_obj_to_vm_stack is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-//   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-//   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-// - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-//   and invalid inputs are handled via sentinel returns/early exits without transferring ownership.
-pub unsafe extern "C" fn jit_obj_to_vm_stack(ctx: *mut VMContext, handle: i64) -> i64 {
-    if ctx.is_null() || handle >= 0 {
+pub extern "C" fn jit_obj_to_vm_stack(ctx: Option<&mut VMContext>, handle: i64) -> i64 {
+    let Some(ctx) = ctx else { return 0 };
+    if handle >= 0 {
         return 0;
     }
-
-    let ctx = &mut *ctx;
-    if ctx.obj_stack_ptr.is_null() || ctx.stack_ptr.is_null() {
+    if ctx.vm.is_none() || ctx.stack_mut().is_none() {
         return 0;
     }
 
     let index = (-handle - 1) as usize;
-    let obj_stack = &mut *ctx.obj_stack_ptr;
+    let obj_stack = &mut ctx.vm.as_deref_mut().unwrap().jit_obj_stack;
     let value = match obj_stack.get(index) {
         Some(value) => value.clone(),
         None => return 0,
     };
 
-    let stack = &mut *ctx.stack_ptr;
+    let stack = ctx.stack_mut().unwrap();
     stack.push(value);
     1
 }
@@ -737,27 +576,18 @@ pub unsafe extern "C" fn jit_obj_to_vm_stack(ctx: *mut VMContext, handle: i64) -
 /// name_hash resolves through the context name table; global_only skips locals.
 /// Scalar results carry their kind in context metadata. Opaque values retain the
 /// existing VM-stack marker protocol; missing names still use the legacy sentinel.
-// SAFETY:
-// - Preconditions: jit_load_variable is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-//   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-//   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-// - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-//   and invalid inputs are handled via sentinel returns/early exits without transferring ownership.
-pub unsafe extern "C" fn jit_load_variable(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_load_variable(
+    ctx: Option<&mut VMContext>,
     name_hash: i64,
     global_only: usize,
 ) -> i64 {
-    if ctx.is_null() {
-        return 0;
-    }
+    let Some(ctx_ref) = ctx else { return 0 };
 
-    let ctx_ref = &mut *ctx;
     ctx_ref.return_value_kind = 0;
 
     // Try to resolve the name from hash
-    let name = if name_hash != 0 && !ctx_ref.var_names_ptr.is_null() {
-        let var_names = &*ctx_ref.var_names_ptr;
+    let name = if name_hash != 0 && ctx_ref.var_names.is_some() {
+        let var_names = ctx_ref.var_names.unwrap();
         if let Some(n) = var_names.get(&(name_hash as u64)) {
             n.as_str()
         } else {
@@ -773,10 +603,10 @@ pub unsafe extern "C" fn jit_load_variable(
     // Debug disabled for performance
 
     // Try locals first
-    if global_only == 0 && !ctx_ref.locals_ptr.is_null() {
-        let locals = &*ctx_ref.locals_ptr;
-        if let Some(val) = locals.get(name) {
-            match val {
+    if global_only == 0 && ctx_ref.locals().is_some() {
+        let locals = ctx_ref.locals().unwrap();
+        if let Some(val) = locals.get(name).cloned() {
+            match &val {
                 Value::Float(value) => {
                     ctx_ref.return_value_kind = crate::native_scalar::FLOAT;
                     return value.to_bits() as i64;
@@ -797,15 +627,15 @@ pub unsafe extern "C" fn jit_load_variable(
                 }
                 _ => {
                     // Non-integer value: push to VM stack for later use
-                    if !ctx_ref.stack_ptr.is_null() {
-                        let stack = &mut *ctx_ref.stack_ptr;
+                    if ctx_ref.stack_mut().is_some() {
+                        let stack = ctx_ref.stack_mut().unwrap();
                         if std::env::var("DEBUG_JIT_CALL").is_ok() {
                             eprintln!(
                                 "jit_load_variable: '{}' = {:?} (pushed to VM stack from locals)",
                                 name, val
                             );
                         }
-                        stack.push(val.clone());
+                        stack.push(val);
                         return -1; // Special marker: value is on VM stack
                     }
                     return 0;
@@ -815,10 +645,9 @@ pub unsafe extern "C" fn jit_load_variable(
     }
 
     // Then try globals
-    if !ctx_ref.globals_ptr.is_null() {
-        let globals = &*ctx_ref.globals_ptr;
-        if let Some(val) = globals.get(name) {
-            match val {
+    {
+        if let Some(val) = ctx_ref.lookup_global(name) {
+            match &val {
                 Value::Float(value) => {
                     ctx_ref.return_value_kind = crate::native_scalar::FLOAT;
                     return value.to_bits() as i64;
@@ -839,15 +668,15 @@ pub unsafe extern "C" fn jit_load_variable(
                 }
                 _ => {
                     // Non-integer value: push to VM stack for later use
-                    if !ctx_ref.stack_ptr.is_null() {
-                        let stack = &mut *ctx_ref.stack_ptr;
+                    if ctx_ref.stack_mut().is_some() {
+                        let stack = ctx_ref.stack_mut().unwrap();
                         if std::env::var("DEBUG_JIT_CALL").is_ok() {
                             eprintln!(
                                 "jit_load_variable: '{}' = {:?} (pushed to VM stack from globals)",
                                 name, val
                             );
                         }
-                        stack.push(val.clone());
+                        stack.push(val);
                         return -1; // Special marker: value is on VM stack
                     }
                     return 0;
@@ -859,8 +688,8 @@ pub unsafe extern "C" fn jit_load_variable(
     // Builtins are resolved lazily by the VM, rather than installed in globals.
     // Preserve local/global shadowing, then use the same native callable value
     // so invocation still passes through the VM's capability checks.
-    if crate::interpreter::Interpreter::is_builtin_name(name) && !ctx_ref.stack_ptr.is_null() {
-        (&mut *ctx_ref.stack_ptr).push(Value::NativeFunction(name.to_owned()));
+    if crate::interpreter::Interpreter::is_builtin_name(name) && ctx_ref.stack_mut().is_some() {
+        (ctx_ref.stack_mut().unwrap()).push(Value::NativeFunction(name.to_owned()));
         return -1;
     }
 
@@ -894,49 +723,37 @@ pub extern "C" fn jit_release_operand(ctx: Option<&mut VMContext>, value: i64, k
 
 /// Remove a dead binding. Whole-function contexts borrow the caller's slot
 /// vector, so only loop contexts may clear a physical VM local slot.
-// SAFETY:
-// - Preconditions: ctx and non-null map/slot pointers are aligned and live;
-//   mutated maps/slots are exclusive, and the name map remains immutable.
-//   clear_vm_slot is requested only for a VM-owned loop slot vector.
-// - Postconditions: validated slots are cleared and the named binding removed;
-//   absent names/slots report an error before their corresponding mutation.
-pub unsafe extern "C" fn jit_release_dead_local(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_release_dead_local(
+    ctx: Option<&mut VMContext>,
     slot: usize,
     name_hash: u64,
     clear_vm_slot: i64,
 ) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 1 };
-    let Some(name) = ctx.var_names_ptr.as_ref().and_then(|names| names.get(&name_hash)) else {
+    let Some(ctx) = ctx else { return 1 };
+    let Some(name) = ctx.var_names.and_then(|names| names.get(&name_hash)) else {
         ctx.runtime_error = Some("JIT dead local has no variable name".into());
         return 1;
     };
     if clear_vm_slot != 0 {
-        let Some(value) = ctx.local_slots_ptr.as_mut().and_then(|slots| slots.get_mut(slot)) else {
+        let Some(value) = ctx.slots_mut().and_then(|slots| slots.get_mut(slot)) else {
             ctx.runtime_error = Some("JIT dead local has no valid local slot".into());
             return 1;
         };
         *value = Value::Null;
     }
-    if let Some(locals) = ctx.locals_ptr.as_mut() {
+    if let Some(locals) = ctx.locals_mut() {
         locals.remove(name);
     }
     0
 }
 
 /// Transfer a named parameter into the active native frame.
-// SAFETY:
-// - Preconditions: ctx and non-null local/name maps are aligned and live;
-//   locals and roots are exclusive, names immutable, and native frame entry
-//   precedes parameter initialization.
-// - Postconditions: the selected argument or named binding transfers into the
-//   active frame's codec; return_value_kind describes success, errors are recorded.
-pub unsafe extern "C" fn jit_take_parameter(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_take_parameter(
+    ctx: Option<&mut VMContext>,
     name_hash: i64,
     index: i64,
 ) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 0 };
+    let Some(ctx) = ctx else { return 0 };
     ctx.return_value_kind = 0;
     if let Some(argument) = ctx.owned_roots.take_argument(index) {
         match argument.and_then(|value| ctx.owned_roots.encode(value)) {
@@ -951,10 +768,9 @@ pub unsafe extern "C" fn jit_take_parameter(
         }
     }
     let value = ctx
-        .var_names_ptr
-        .as_ref()
+        .var_names
         .and_then(|names| names.get(&(name_hash as u64)))
-        .and_then(|name| ctx.locals_ptr.as_mut().and_then(|locals| locals.remove(name)));
+        .and_then(|name| ctx.locals_mut().and_then(|locals| locals.remove(name)));
     let Some(value) = value else {
         ctx.runtime_error = Some("Missing native parameter".into());
         return 0;
@@ -993,70 +809,53 @@ pub extern "C" fn jit_load_literal(ctx: Option<&mut VMContext>, literal: Option<
 
 /// Borrow a local root for a direct len(local) call. A negative result
 /// requests ordinary lowering with the original operands still intact.
-// SAFETY:
-// - Preconditions: ctx is null or live, aligned and exclusive. Non-null
-//   name and binding maps are readable and the VM environment is exclusive.
-// - Postconditions: no roots are created or consumed, no callback runs and
-//   a failed guard leaves the context unchanged.
-pub unsafe extern "C" fn jit_try_sequence_len(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_try_sequence_len(
+    ctx: Option<&mut VMContext>,
     payload: i64,
     kind: i64,
     name_hash: i64,
 ) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return -1 };
+    let Some(ctx) = ctx else { return -1 };
     if kind != crate::native_owned::OWNED
-        || ctx.vm_ptr.is_null()
-        || !ctx.loop_environment_ptr.is_null()
+        || ctx.vm.is_none()
+        || ctx.loop_environment.is_some()
         || std::env::var("DEBUG_JIT_CALL").is_ok()
     {
         return -1;
     }
     // Match jit_load_operand's resolution order on every execution, including
     // rebinding by callbacks. Only the unshadowed lazy builtin is eligible.
-    let Some(name) = ctx.var_names_ptr.as_ref().and_then(|m| m.get(&(name_hash as u64))) else {
+    let Some(name) = ctx.var_names.and_then(|m| m.get(&(name_hash as u64))) else {
         return -1;
     };
     if name != "len"
-        || ctx.locals_ptr.as_ref().is_some_and(|m| m.contains_key(name))
-        || ctx.globals_ptr.as_ref().is_some_and(|m| m.contains_key(name))
+        || ctx.locals().is_some_and(|m| m.contains_key(name))
+        || ctx.with_globals(|m| m.contains_key(name)).unwrap_or(false)
     {
         return -1;
     }
     let Ok(value) = ctx.owned_roots.borrow_owned(payload) else { return -1 };
-    VM::jit_sequence_len(ctx.vm_ptr.cast(), value).unwrap_or(-1)
+    ctx.vm.as_deref_mut().unwrap().jit_sequence_len(value).unwrap_or(-1)
 }
 
 /// Load a named operand without leaving hidden values on the VM stack.
-// SAFETY:
-// - Preconditions: ctx is null or aligned, live and exclusive; non-null name,
-//   local and global maps are aligned, live and immutable during lookup.
-// - Postconditions: a resolved value is cloned into the active frame's codec;
-//   missing names/values and codec failures record errors, not fabricated pointers.
-pub unsafe extern "C" fn jit_load_operand(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_load_operand(
+    ctx: Option<&mut VMContext>,
     name_hash: i64,
     global_only: usize,
 ) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 0 };
+    let Some(ctx) = ctx else { return 0 };
     ctx.return_value_kind = 0;
-    let Some(name) = ctx.var_names_ptr.as_ref().and_then(|names| names.get(&(name_hash as u64)))
-    else {
+    let Some(name) = ctx.var_names.and_then(|names| names.get(&(name_hash as u64))) else {
         ctx.runtime_error = Some("JIT load has no variable name".into());
         return 0;
     };
-    let local = if global_only == 0 {
-        ctx.locals_ptr.as_ref().and_then(|locals| locals.get(name))
-    } else {
-        None
-    };
-    let value = local
-        .or_else(|| ctx.globals_ptr.as_ref().and_then(|globals| globals.get(name)))
-        .cloned()
-        .or_else(|| {
-            crate::interpreter::Interpreter::is_builtin_name(name)
-                .then(|| Value::NativeFunction(name.clone()))
-        });
+    let local =
+        if global_only == 0 { ctx.locals().and_then(|locals| locals.get(name)) } else { None };
+    let value = local.cloned().or_else(|| ctx.lookup_global(name)).or_else(|| {
+        crate::interpreter::Interpreter::is_builtin_name(name)
+            .then(|| Value::NativeFunction(name.clone()))
+    });
     let Some(value) = value else {
         ctx.runtime_error = Some(format!("Undefined variable: {name}"));
         return 0;
@@ -1074,22 +873,16 @@ pub unsafe extern "C" fn jit_load_operand(
 }
 
 /// Resolve a native field through the VM contract, preserving legacy receivers.
-// SAFETY:
-// - Preconditions: ctx is null or live, aligned and exclusive; non-null name_ptr
-//   addresses compiler-retained immutable String metadata. Global maps are live
-//   and readable; a non-null receiver stack is live and exclusively mutable.
-// - Postconditions: success returns a tagged value and may push a hidden receiver;
-//   errors set runtime_error. Input roots remain owned; no user callback runs.
-pub unsafe extern "C" fn jit_field_read(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_field_read(
+    ctx: Option<&mut VMContext>,
     object: i64,
     kind: i64,
-    name_ptr: i64,
+    name: Option<&String>,
 ) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 0 };
+    let Some(ctx) = ctx else { return 0 };
     ctx.field_receiver_pending = false;
     let result = (|| {
-        let name = (name_ptr as *const String).as_ref().ok_or("Missing native field name")?;
+        let name = name.ok_or("Missing native field name")?;
         // Like indexed reads, construct the owned-root borrow here rather than
         // moving a full-width Cow<Value> through the common helper return ABI.
         let object = if kind == crate::native_owned::OWNED {
@@ -1119,16 +912,18 @@ pub unsafe extern "C" fn jit_field_read(
             // lookup rather than searching the field again on the fallback.
             (value.clone(), None)
         } else {
-            VM::get_field_value(&object, name, |method| {
-                ctx.globals_ptr.as_ref().and_then(|globals| globals.get(method)).cloned()
-            })?
+            VM::get_field_value(&object, name, |method| ctx.lookup_global(method))?
         };
         let encoded = ctx
             .owned_roots
             .encode(value)
             .map_err(|error| format!("Native ownership error: {error:?}"))?;
         if let Some(receiver) = receiver {
-            ctx.stack_ptr.as_mut().ok_or("Missing native receiver stack")?.push(receiver);
+            ctx.stack
+                .as_deref_mut()
+                .or_else(|| Some(&mut ctx.vm.as_deref_mut()?.stack))
+                .ok_or("Missing native receiver stack")?
+                .push(receiver);
             ctx.field_receiver_pending = true;
         }
         Ok::<_, String>(encoded)
@@ -1146,23 +941,17 @@ pub unsafe extern "C" fn jit_field_read(
 }
 
 /// Consume a field-write operand through the canonical VM contract.
-// SAFETY:
-// - Preconditions: ctx is null or live, aligned and exclusive; non-null name_ptr
-//   addresses immutable String metadata retained by the compiler for this call.
-// - Postconditions: the value is cloned before consuming the object into an
-//   updated root; consumed slots remain releasable. Errors set runtime_error,
-//   including after consumption; no user callbacks or pointer escape occur.
-pub unsafe extern "C" fn jit_field_write(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_field_write(
+    ctx: Option<&mut VMContext>,
     object: i64,
     object_kind: i64,
     value: i64,
     value_kind: i64,
-    name_ptr: i64,
+    name: Option<&String>,
 ) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 0 };
+    let Some(ctx) = ctx else { return 0 };
     let result = (|| {
-        let name = (name_ptr as *const String).as_ref().ok_or("Missing native field name")?;
+        let name = name.ok_or("Missing native field name")?;
         let value = ctx
             .owned_roots
             .clone_value(value, value_kind)
@@ -1198,15 +987,8 @@ pub unsafe extern "C" fn jit_field_write(
 }
 
 /// Consume generic indexed replacement operands using the VM's exact contract.
-// SAFETY:
-// - Preconditions: ctx is null or live, aligned and exclusive; non-null vm_ptr
-//   addresses its live VM, exclusively accessible during integer-key caching.
-//   Operand roots belong to this native activation; no VM borrow spans the call.
-// - Postconditions: index/value are cloned before consuming the object; consumed
-//   slots stay releasable. Success returns a tagged root; errors set runtime_error.
-//   The key-cache callback invokes no user code and retains no borrowed pointer.
-pub unsafe extern "C" fn jit_index_set_result(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_index_set_result(
+    ctx: Option<&mut VMContext>,
     object: i64,
     object_kind: i64,
     index: i64,
@@ -1214,7 +996,7 @@ pub unsafe extern "C" fn jit_index_set_result(
     value: i64,
     value_kind: i64,
 ) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 0 };
+    let Some(ctx) = ctx else { return 0 };
     let result = (|| {
         let index = ctx
             .owned_roots
@@ -1237,7 +1019,7 @@ pub unsafe extern "C" fn jit_index_set_result(
                 .map_err(|error| format!("Native ownership error: {error:?}"))?
         };
         let updated = VM::index_set_result(object, index, value, |key| {
-            if let Some(vm) = ctx.vm_ptr.cast::<VM>().as_mut() {
+            if let Some(vm) = ctx.vm.as_deref_mut() {
                 vm.int_key_string(key)
             } else {
                 Arc::from(key.to_string())
@@ -1260,14 +1042,8 @@ pub unsafe extern "C" fn jit_index_set_result(
 }
 
 /// Match Call's argument suffix after an immediately preceding FieldGet.
-// SAFETY:
-// - Preconditions: ctx is null or live, aligned and exclusive; non-null stack_ptr
-//   addresses a live exclusive Vec<Value>. Generated callers supply Call's
-//   argument suffix and the pending receiver flag from the preceding field read.
-// - Postconditions: the pending flag is cleared; a checked suffix is reordered
-//   in place, or runtime_error records underflow. No references escape.
-pub unsafe extern "C" fn jit_prepare_field_call(ctx: *mut VMContext, count: i64) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 1 };
+pub extern "C" fn jit_prepare_field_call(ctx: Option<&mut VMContext>, count: i64) -> i64 {
+    let Some(ctx) = ctx else { return 1 };
     if !std::mem::take(&mut ctx.field_receiver_pending) {
         return 0;
     }
@@ -1275,15 +1051,14 @@ pub unsafe extern "C" fn jit_prepare_field_call(ctx: *mut VMContext, count: i64)
     if count == 0 {
         return 0;
     }
-    let base = usize::try_from(count)
-        .ok()
-        .and_then(|n| n.checked_add(2))
-        .and_then(|n| ctx.stack_ptr.as_ref()?.len().checked_sub(n));
+    let base = usize::try_from(count).ok().and_then(|n| n.checked_add(2)).and_then(|n| {
+        ctx.stack.as_deref().or_else(|| Some(&ctx.vm.as_deref()?.stack))?.len().checked_sub(n)
+    });
     let Some(base) = base else {
         ctx.runtime_error = Some("Stack underflow preparing field call".into());
         return 1;
     };
-    let stack = &mut *ctx.stack_ptr;
+    let stack = ctx.stack_mut().unwrap();
     // [second receiver, callable, first receiver, user arguments]
     // becomes [first receiver, callable, user arguments, second receiver].
     stack.swap(base, base + 2);
@@ -1292,20 +1067,14 @@ pub unsafe extern "C" fn jit_prepare_field_call(ctx: *mut VMContext, count: i64)
 }
 
 /// One normalized iteration step. Kind -4 denotes exhaustion, never a language value.
-// SAFETY:
-// - Preconditions: ctx is null or live, aligned and exclusive; generator execution
-//   requires a live exclusive VM and no environment lock or VM/root borrow across
-//   its callback. VM-owned views must be refreshable after continuation restoration.
-// - Postconditions: input operands are cloned; generator callbacks refresh VM views
-//   even on error. Success returns a tagged item or kind -4 exhaustion; errors record.
-pub unsafe extern "C" fn jit_for_next(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_for_next(
+    ctx: Option<&mut VMContext>,
     object: i64,
     object_kind: i64,
     index: i64,
     index_kind: i64,
 ) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 0 };
+    let Some(ctx) = ctx else { return 0 };
     let result = (|| {
         let object = ctx
             .owned_roots
@@ -1313,13 +1082,12 @@ pub unsafe extern "C" fn jit_for_next(
             .map_err(|e| format!("Native ownership error: {e:?}"))?;
         let value = match object {
             Value::BytecodeGenerator { .. } => {
-                if !ctx.loop_environment_ptr.is_null() {
+                if ctx.loop_environment.is_some() {
                     return Err("Generator step requires VM loop resume".into());
                 }
-                let vm =
-                    ctx.vm_ptr.cast::<VM>().as_mut().ok_or("Generator step requires VM context")?;
+                let vm = ctx.vm.as_deref_mut().ok_or("Generator step requires VM context")?;
                 let step = vm.generator_next(object);
-                ctx.refresh_vm_views();
+
                 match step? {
                     Value::Option { is_some: true, value } => Some(*value),
                     Value::Option { is_some: false, .. } => None,
@@ -1455,43 +1223,33 @@ fn indexed_read(
 }
 
 /// Expose unique dense integer storage through an explicit native ABI.
-// SAFETY:
-// - Preconditions: ctx and non-null physical slots are live, aligned and exclusive.
-//   Generated users bounds-check accesses and refresh/discard cached views after
-//   any operation changing storage/ownership; views never outlive this loop context.
-// - Postconditions: only a unique dense integer vector exposes a boxed stable view;
-//   invalid/shared slots return zero. Data remains valid only under those obligations.
-pub unsafe extern "C" fn jit_loop_dense_view(ctx: *mut VMContext, slot: i64) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 0 };
+pub extern "C" fn jit_loop_dense_view(ctx: Option<&mut VMContext>, slot: i64) -> i64 {
+    let Some(ctx) = ctx else { return 0 };
     let Ok(slot) = usize::try_from(slot) else { return 0 };
     let Some(Value::DenseIntDictIntFull(values)) =
-        ctx.local_slots_ptr.as_mut().and_then(|slots| slots.get_mut(slot))
+        ctx.slots_mut().and_then(|slots| slots.get_mut(slot))
     else {
         return 0;
     };
     let Some(values) = Arc::get_mut(values) else { return 0 };
+    let data = values.as_mut_ptr();
+    let len = values.len();
     let view = ctx
         .loop_dense_views
         .entry(slot)
         .or_insert_with(|| Box::new(LoopDenseView { data: std::ptr::null_mut(), len: 0 }));
-    view.data = values.as_mut_ptr();
-    view.len = values.len();
+    view.data = data;
+    view.len = len;
     &mut **view as *mut LoopDenseView as i64
 }
 
-// SAFETY:
-// - Preconditions: ctx is null or live, aligned and exclusive; non-null physical
-//   local_slots_ptr addresses the current loop's live, readable Vec<Value>.
-// - Postconditions: slot/index checks precede access; success returns a tagged
-//   result, errors set runtime_error. Input roots and slot values are preserved;
-//   no callback runs while borrowing the object and no reference escapes.
-pub unsafe extern "C" fn jit_loop_indexed_read(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_loop_indexed_read(
+    ctx: Option<&mut VMContext>,
     slot: i64,
     index: i64,
     kind: i64,
 ) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 0 };
+    let Some(ctx) = ctx else { return 0 };
     let result = ctx
         .owned_roots
         .clone_value(index, kind)
@@ -1499,7 +1257,7 @@ pub unsafe extern "C" fn jit_loop_indexed_read(
         .and_then(|index| {
             let object = usize::try_from(slot)
                 .ok()
-                .and_then(|slot| ctx.local_slots_ptr.as_ref().and_then(|slots| slots.get(slot)))
+                .and_then(|slot| ctx.slots().and_then(|slots| slots.get(slot)))
                 .ok_or_else(|| format!("Invalid local slot: {slot}"))?;
             VM::get_indexed_value(object, &index)
         })
@@ -1521,14 +1279,8 @@ pub unsafe extern "C" fn jit_loop_indexed_read(
 }
 
 /// Mutate the callee binding through the VM's indexed-write contract.
-// SAFETY:
-// - Preconditions: ctx is null or live, aligned and exclusive; non-null name,
-//   local-map and slot pointers remain live. Names are immutable and destination
-//   storage exclusive; tagged operands use this activation's root codec.
-// - Postconditions: binding/operand checks precede destination lookup; cloned inputs
-//   retain roots. VM indexed-write semantics apply and errors record; no callback runs.
-pub unsafe extern "C" fn jit_indexed_write(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_indexed_write(
+    ctx: Option<&mut VMContext>,
     location: i64,
     target: i64,
     target_kind: i64,
@@ -1539,8 +1291,8 @@ pub unsafe extern "C" fn jit_indexed_write(
     value: i64,
     value_kind: i64,
 ) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 1 };
-    let name = ctx.var_names_ptr.as_ref().and_then(|names| names.get(&(name_hash as u64)));
+    let Some(ctx) = ctx else { return 1 };
+    let name = ctx.var_names.and_then(|names| names.get(&(name_hash as u64)));
     let Some(name) = name else {
         ctx.runtime_error = Some("Native indexed write has no binding name".into());
         return 1;
@@ -1574,15 +1326,14 @@ pub unsafe extern "C" fn jit_indexed_write(
     let target = match location {
         0 => usize::try_from(target)
             .ok()
-            .and_then(|slot| ctx.local_slots_ptr.as_mut().and_then(|slots| slots.get_mut(slot)))
+            .and_then(|slot| ctx.slots_mut().and_then(|slots| slots.get_mut(slot)))
             .ok_or_else(|| format!("Invalid local slot: {target}")),
         1 => ctx
             .owned_roots
             .current_value_mut(target, target_kind)
             .map_err(|error| format!("Native ownership error: {error:?}")),
         2 => ctx
-            .locals_ptr
-            .as_mut()
+            .locals_mut()
             .and_then(|locals| locals.get_mut(name))
             .ok_or_else(|| "Native indexed write binding is missing".to_string()),
         _ => Err("Invalid native indexed write location".into()),
@@ -1598,14 +1349,12 @@ pub unsafe extern "C" fn jit_indexed_write(
 
 /// Conditional pop/remove rebinding. A fallback preserves evaluated call operands.
 // SAFETY:
-// - Preconditions: ctx/backing maps, slots and VM are live, aligned and exclusive;
-//   names/shape are immutable. For argc 1/2, operands spans 2*(dynamic indices+argc+1)
-//   initialized aligned i64s within isize::MAX bytes. The pair target is dead storage.
-//   Loop environments are already locked; VM global access has no held lock/borrow.
+// - Preconditions: for argc 1/2, operands addresses two initialized i64s per
+//   dynamic index, argument and callable in a single aligned allocation.
 // - Postconditions: guards preserve fallback operands, success roots the pair;
 //   cache is restored and errors record. Consumed slots stay releasable; no callback runs.
 pub unsafe extern "C" fn jit_try_pop_rebind(
-    ctx: *mut VMContext,
+    ctx: Option<&mut VMContext>,
     location: i64,
     target: i64,
     target_kind: i64,
@@ -1614,21 +1363,21 @@ pub unsafe extern "C" fn jit_try_pop_rebind(
     pair_location: i64,
     pair_target: i64,
     pair_kind: i64,
-    shape: *const Vec<Option<String>>,
+    shape: Option<&Vec<Option<String>>>,
     argc: i64,
     operands: *const i64,
 ) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 0 };
-    let mut cache = if ctx.vm_ptr.is_null() {
+    let Some(ctx) = ctx else { return 0 };
+    let mut cache = if ctx.vm.is_none() {
         std::mem::take(&mut ctx.path_depth_valid)
     } else {
-        VM::take_native_path_depth_cache(ctx.vm_ptr.cast())
+        ctx.vm.as_deref_mut().unwrap().take_native_path_depth_cache()
     };
     let result = (|| -> Result<Option<(i64, i64)>, String> {
         if !(1..=2).contains(&argc) {
             return Ok(None);
         }
-        let shape = shape.as_ref().ok_or("Missing native pop path")?;
+        let shape = shape.ok_or("Missing native pop path")?;
         if operands.is_null() {
             return Err("Missing native pop operands".into());
         }
@@ -1652,20 +1401,16 @@ pub unsafe extern "C" fn jit_try_pop_rebind(
                     .map_err(|e| format!("Native ownership error: {e:?}"))? = Value::Null;
             }
             0 => {
-                if let Some(pair) = usize::try_from(pair_target)
-                    .ok()
-                    .and_then(|n| ctx.local_slots_ptr.as_mut()?.get_mut(n))
+                if let Some(pair) =
+                    usize::try_from(pair_target).ok().and_then(|n| ctx.slots_mut()?.get_mut(n))
                 {
                     *pair = Value::Null;
                 }
             }
             2 => {
-                if let Some(name) =
-                    ctx.var_names_ptr.as_ref().and_then(|names| names.get(&(pair_target as u64)))
+                if let Some(name) = ctx.var_names.and_then(|names| names.get(&(pair_target as u64)))
                 {
-                    if let Some(pair) =
-                        ctx.locals_ptr.as_mut().and_then(|locals| locals.get_mut(name))
-                    {
+                    if let Some(pair) = ctx.locals_mut().and_then(|locals| locals.get_mut(name)) {
                         *pair = Value::Null;
                     }
                 }
@@ -1737,31 +1482,27 @@ pub unsafe extern "C" fn jit_try_pop_rebind(
             let mut operation = |root: &mut Value| apply(root, &mut snapshot);
             match location {
                 0 => {
-                    if let Some(root) = usize::try_from(target)
-                        .ok()
-                        .and_then(|n| ctx.local_slots_ptr.as_mut()?.get_mut(n))
+                    if let Some(root) =
+                        usize::try_from(target).ok().and_then(|n| ctx.slots_mut()?.get_mut(n))
                     {
                         operation(root);
                     }
                 }
                 2 | 3 => {
-                    let name = ctx
-                        .var_names_ptr
-                        .as_ref()
-                        .and_then(|names| names.get(&(name_hash as u64)))
-                        .cloned();
+                    let name =
+                        ctx.var_names.and_then(|names| names.get(&(name_hash as u64))).cloned();
                     if let Some(name) = name {
                         if location == 2 {
                             if let Some(root) =
-                                ctx.locals_ptr.as_mut().and_then(|locals| locals.get_mut(&name))
+                                ctx.locals_mut().and_then(|locals| locals.get_mut(&name))
                             {
                                 operation(root);
                             }
-                        } else if let Some(environment) = ctx.loop_environment_ptr.as_mut() {
+                        } else if let Some(environment) = ctx.loop_environment.as_deref_mut() {
                             let _ = environment.mutate_checked(&name, |root| {
                                 operation(root);
                             });
-                        } else if let Some(vm) = ctx.vm_ptr.cast::<VM>().as_mut() {
+                        } else if let Some(vm) = ctx.vm.as_deref_mut() {
                             vm.try_guarded_global_mutation_from_jit(&name, &mut operation);
                         }
                     }
@@ -1779,10 +1520,10 @@ pub unsafe extern "C" fn jit_try_pop_rebind(
         })
         .transpose()
     })();
-    if ctx.vm_ptr.is_null() {
+    if ctx.vm.is_none() {
         ctx.path_depth_valid = cache;
     } else {
-        VM::restore_native_path_depth_cache(ctx.vm_ptr.cast(), cache);
+        ctx.vm.as_deref_mut().unwrap().restore_native_path_depth_cache(cache);
     }
     match result {
         Ok(Some((payload, kind))) => {
@@ -1842,19 +1583,18 @@ pub extern "C" fn jit_guard_append_path(
 
 /// Checked nested mutation uses retained path metadata and a tagged operand array.
 // SAFETY:
-// - Preconditions: ctx, backing maps/slots/VM and shape satisfy jit_mutate_binding_path;
-//   operands is aligned initialized storage for every dynamic-index payload/kind
-//   pair followed by one assigned-value pair, with checked representable byte length.
+// - Preconditions: operands addresses two initialized i64s per dynamic
+//   index and one value pair in a single aligned allocation.
 // - Postconditions: forwards the non-append mutation; synchronous borrows do not
 //   escape and errors are recorded under the shared mutation contract.
 pub unsafe extern "C" fn jit_update_binding_path(
-    ctx: *mut VMContext,
+    ctx: Option<&mut VMContext>,
     location: i64,
     target: i64,
     target_kind: i64,
     binding_kind: i64,
     name_hash: i64,
-    shape: *const Vec<Option<String>>,
+    shape: Option<&Vec<Option<String>>>,
     operands: *const i64,
 ) -> i64 {
     jit_mutate_binding_path(
@@ -1871,19 +1611,18 @@ pub unsafe extern "C" fn jit_update_binding_path(
 }
 
 // SAFETY:
-// - Preconditions: ctx, backing maps/slots/VM and shape satisfy jit_mutate_binding_path;
-//   aligned initialized operands contain dynamic-index pairs followed by original,
-//   item and callable pairs, with checked representable byte length.
+// - Preconditions: operands addresses two initialized i64s per dynamic
+//   index and three append pairs in a single aligned allocation.
 // - Postconditions: forwards append mutation; original/item may be consumed into
 //   the update while their root slots remain releasable, including on error.
 pub unsafe extern "C" fn jit_append_binding_path(
-    ctx: *mut VMContext,
+    ctx: Option<&mut VMContext>,
     location: i64,
     target: i64,
     target_kind: i64,
     binding_kind: i64,
     name_hash: i64,
-    shape: *const Vec<Option<String>>,
+    shape: Option<&Vec<Option<String>>>,
     operands: *const i64,
 ) -> i64 {
     jit_mutate_binding_path(
@@ -1900,36 +1639,33 @@ pub unsafe extern "C" fn jit_append_binding_path(
 }
 
 // SAFETY:
-// - Preconditions: ctx and non-null backing maps/slots/VM are live, aligned and
-//   exclusive; names/shape are immutable, shape compiler-retained. operands spans
-//   2*(dynamic indices + (append ? 3 : 1)) initialized i64s within isize::MAX bytes.
-//   VM cache access is exclusive; a non-null loop environment is already locked.
+// - Preconditions: operands addresses two initialized i64s per dynamic
+//   index and one or three value pairs in one aligned allocation.
 // - Postconditions: checked destination mutation restores the depth cache; errors
 //   record. No callback or pointer escape occurs; consumed root slots stay releasable.
 unsafe fn jit_mutate_binding_path(
-    ctx: *mut VMContext,
+    ctx: Option<&mut VMContext>,
     location: i64,
     target: i64,
     target_kind: i64,
     binding_kind: i64,
     name_hash: i64,
-    shape: *const Vec<Option<String>>,
+    shape: Option<&Vec<Option<String>>>,
     operands: *const i64,
     append: bool,
 ) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 1 };
+    let Some(ctx) = ctx else { return 1 };
     // Native callback contexts are short-lived. Keep validated identities with
     // their VM so recursive/helper calls do not rescan the whole payload. Move
     // the cache out during mutation to avoid aliasing other VM field borrows.
-    let mut cache = if ctx.vm_ptr.is_null() {
+    let mut cache = if ctx.vm.is_none() {
         std::mem::take(&mut ctx.path_depth_valid)
     } else {
-        VM::take_native_path_depth_cache(ctx.vm_ptr.cast())
+        ctx.vm.as_deref_mut().unwrap().take_native_path_depth_cache()
     };
     let result = (|| {
         let name = ctx
-            .var_names_ptr
-            .as_ref()
+            .var_names
             .and_then(|names| names.get(&(name_hash as u64)))
             .ok_or("Native path write has no binding name")?;
         if location != 3 && binding_kind != 0 {
@@ -1940,7 +1676,7 @@ unsafe fn jit_mutate_binding_path(
             };
             return Err(VM::local_mutation_error(kind, name));
         }
-        let shape = shape.as_ref().ok_or("Missing native path metadata")?;
+        let shape = shape.ok_or("Missing native path metadata")?;
         if operands.is_null() {
             return Err("Missing native path operands".into());
         }
@@ -2014,7 +1750,7 @@ unsafe fn jit_mutate_binding_path(
             0 => operation(
                 usize::try_from(target)
                     .ok()
-                    .and_then(|slot| ctx.local_slots_ptr.as_mut()?.get_mut(slot))
+                    .and_then(|slot| ctx.slots_mut()?.get_mut(slot))
                     .ok_or("Invalid native path local slot")?,
             ),
             1 => {
@@ -2032,19 +1768,18 @@ unsafe fn jit_mutate_binding_path(
                 )
             }
             2 => operation(
-                ctx.locals_ptr
-                    .as_mut()
+                ctx.locals_mut()
                     .and_then(|locals| locals.get_mut(name))
                     .ok_or("Native path binding is missing")?,
             ),
             3 => {
-                if let Some(environment) = ctx.loop_environment_ptr.as_mut() {
+                if let Some(environment) = ctx.loop_environment.as_deref_mut() {
                     let mut result = Ok(());
                     environment.mutate_checked(name, |root| {
                         result = operation(root);
                     })?;
                     result
-                } else if let Some(vm) = ctx.vm_ptr.cast::<VM>().as_mut() {
+                } else if let Some(vm) = ctx.vm.as_deref_mut() {
                     vm.mutate_global_from_jit(name, operation)
                 } else {
                     Err("Native path write requires a VM".into())
@@ -2053,10 +1788,10 @@ unsafe fn jit_mutate_binding_path(
             _ => Err("Invalid native path location".into()),
         }
     })();
-    if ctx.vm_ptr.is_null() {
+    if ctx.vm.is_none() {
         ctx.path_depth_valid = cache;
     } else {
-        VM::restore_native_path_depth_cache(ctx.vm_ptr.cast(), cache);
+        ctx.vm.as_deref_mut().unwrap().restore_native_path_depth_cache(cache);
     }
     match result {
         Ok(()) => 0,
@@ -2070,7 +1805,7 @@ unsafe fn jit_mutate_binding_path(
 /// A locked loop must return to bytecode before invoking user callbacks.
 pub extern "C" fn jit_loop_resume_guard(ctx: Option<&mut VMContext>, value: i64, kind: i64) -> i64 {
     let Some(ctx) = ctx else { return 0 };
-    if ctx.loop_environment_ptr.is_null() {
+    if ctx.loop_environment.is_none() {
         return 0;
     }
     if kind == -1 {
@@ -2127,15 +1862,12 @@ pub extern "C" fn jit_loop_resume_guard(ctx: Option<&mut VMContext>, value: i64,
     }
 }
 
-// SAFETY:
-// - Preconditions: ctx is null or live, aligned and exclusive; non-null stack_ptr
-//   is a live exclusive Vec<Value>. loop_stack_base preserves the enclosing VM
-//   prefix; pc is the intended bytecode continuation in the current chunk.
-// - Postconditions: checked pc is recorded and the loop suffix truncated; callers
-//   must rebuild all operands and persist locals before returning to that PC.
-pub unsafe extern "C" fn jit_loop_resume_prepare(ctx: *mut VMContext, pc: i64) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 1 };
-    let Some(stack) = ctx.stack_ptr.as_mut() else { return 1 };
+pub extern "C" fn jit_loop_resume_prepare(ctx: Option<&mut VMContext>, pc: i64) -> i64 {
+    let Some(ctx) = ctx else { return 1 };
+    let Some(stack) = ctx.stack.as_deref_mut().or_else(|| Some(&mut ctx.vm.as_deref_mut()?.stack))
+    else {
+        return 1;
+    };
     let Ok(pc) = usize::try_from(pc) else { return 1 };
     stack.truncate(ctx.loop_stack_base);
     ctx.loop_resume_ip = Some(pc);
@@ -2143,21 +1875,15 @@ pub unsafe extern "C" fn jit_loop_resume_prepare(ctx: *mut VMContext, pc: i64) -
 }
 
 /// Execute owned operators through the reference VM, including method dispatch.
-// SAFETY:
-// - Preconditions: ctx is null or live, aligned and exclusive; non-null vm_ptr
-//   addresses its live exclusive VM. No environment lock or VM/root borrow may
-//   span user callbacks, and VM-owned views must support refresh after reentry.
-// - Postconditions: operands are cloned before dispatch; views refresh on success
-//   or failure. Success roots the result; errors record without consuming input roots.
-pub unsafe extern "C" fn jit_owned_operator(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_owned_operator(
+    ctx: Option<&mut VMContext>,
     operation: i64,
     left: i64,
     left_kind: i64,
     right: i64,
     right_kind: i64,
 ) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 0 };
+    let Some(ctx) = ctx else { return 0 };
     let operands = ctx
         .owned_roots
         .clone_value(left, left_kind)
@@ -2169,7 +1895,7 @@ pub unsafe extern "C" fn jit_owned_operator(
             return 0;
         }
     };
-    let Some(vm) = ctx.vm_ptr.cast::<VM>().as_mut() else {
+    let Some(vm) = ctx.vm.as_deref_mut() else {
         ctx.runtime_error = Some("Native owned operator requires VM context".into());
         return 0;
     };
@@ -2180,7 +1906,7 @@ pub unsafe extern "C" fn jit_owned_operator(
         7..=10 => vm.compare_op(&left, ["<", ">", "<=", ">="][(operation - 7) as usize], &right),
         _ => Err("Invalid native owned operation".into()),
     };
-    ctx.refresh_vm_views();
+
     match result {
         Ok(value) => match ctx.owned_roots.encode(value) {
             Ok((payload, kind)) => {
@@ -2200,17 +1926,12 @@ pub unsafe extern "C" fn jit_owned_operator(
 }
 
 /// Load an immediate value and publish its kind from the active VM local slots.
-// SAFETY:
-// - Preconditions: ctx is null or live, aligned and exclusive; non-null
-//   local_slots_ptr addresses the active VM frame's live readable Vec<Value>.
-// - Postconditions: a bounds-checked slot is cloned into the root codec and its
-//   kind published; errors set runtime_error. Physical slots remain unchanged.
-pub unsafe extern "C" fn jit_load_local_slot(ctx: *mut VMContext, slot: i64) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 0 };
+pub extern "C" fn jit_load_local_slot(ctx: Option<&mut VMContext>, slot: i64) -> i64 {
+    let Some(ctx) = ctx else { return 0 };
     ctx.return_value_kind = 0;
     let value = usize::try_from(slot)
         .ok()
-        .and_then(|slot| ctx.local_slots_ptr.as_ref().and_then(|slots| slots.get(slot)))
+        .and_then(|slot| ctx.slots().and_then(|slots| slots.get(slot)))
         .cloned();
     match value {
         Some(value) => match ctx.owned_roots.encode(value) {
@@ -2231,18 +1952,13 @@ pub unsafe extern "C" fn jit_load_local_slot(ctx: *mut VMContext, slot: i64) -> 
 }
 
 /// Persist a tagged value without consuming its live SSA root.
-// SAFETY:
-// - Preconditions: ctx is null or live, aligned and exclusive; non-null
-//   local_slots_ptr addresses the active VM frame's live exclusive Vec<Value>.
-// - Postconditions: the operand is cloned before checked slot replacement and
-//   its root survives; failure preserves existing errors and returns zero.
-pub unsafe extern "C" fn jit_store_local_slot(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_store_local_slot(
+    ctx: Option<&mut VMContext>,
     slot: i64,
     value: i64,
     kind: i64,
 ) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 0 };
+    let Some(ctx) = ctx else { return 0 };
     let value = match ctx.owned_roots.clone_value(value, kind) {
         Ok(value) => value,
         Err(error) => {
@@ -2252,7 +1968,7 @@ pub unsafe extern "C" fn jit_store_local_slot(
     };
     match usize::try_from(slot)
         .ok()
-        .and_then(|slot| ctx.local_slots_ptr.as_mut().and_then(|slots| slots.get_mut(slot)))
+        .and_then(|slot| ctx.slots_mut().and_then(|slots| slots.get_mut(slot)))
     {
         Some(target) => {
             *target = value;
@@ -2267,28 +1983,18 @@ pub unsafe extern "C" fn jit_store_local_slot(
 
 /// Store a variable to locals (called from JIT code)
 /// name_hash: hash of the variable name
-// SAFETY:
-// - Preconditions: jit_store_variable is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-//   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-//   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-// - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-//   and invalid inputs are handled via sentinel returns/early exits without transferring ownership.
-pub unsafe extern "C" fn jit_store_variable(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_store_variable(
+    ctx: Option<&mut VMContext>,
     name_hash: i64,
     _name_len: usize,
     value: i64,
     kind: i64,
 ) {
-    if ctx.is_null() {
-        return;
-    }
-
-    let ctx = &mut *ctx;
+    let Some(ctx) = ctx else { return };
 
     // Try to resolve the name from hash
-    let name = if name_hash != 0 && !ctx.var_names_ptr.is_null() {
-        let var_names = &*ctx.var_names_ptr;
+    let name = if name_hash != 0 && ctx.var_names.is_some() {
+        let var_names = ctx.var_names.unwrap();
         if let Some(n) = var_names.get(&(name_hash as u64)) {
             n.clone()
         } else {
@@ -2299,11 +2005,10 @@ pub unsafe extern "C" fn jit_store_variable(
     };
 
     // Store in locals
-    if !ctx.locals_ptr.is_null() {
+    if ctx.locals().is_some() || ctx.shared_globals() {
         match ctx.owned_roots.clone_value(value, kind) {
             Ok(value) => {
-                let locals = &mut *ctx.locals_ptr;
-                locals.insert(name, value);
+                ctx.store_named(name, value);
             }
             Err(error) => {
                 ctx.runtime_error = Some(format!("Native ownership error: {error:?}"));
@@ -2365,24 +2070,17 @@ pub extern "C" fn jit_arithmetic_error(
 }
 
 /// Read/update physical loop-local initialization, or construct a readonly error.
-// SAFETY:
-// - Preconditions: ctx is null or live, aligned and exclusive; non-null names are
-//   live immutable metadata. Physical flag access requires a live exclusive VM
-//   with no overlapping borrow; slot identifies the current VM call frame.
-// - Postconditions: bounds-checked flags are read/marked or a readonly diagnostic
-//   is recorded. No callback or environment-lock acquisition occurs.
-pub unsafe extern "C" fn jit_local_initialization(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_local_initialization(
+    ctx: Option<&mut VMContext>,
     slot: i64,
     action: i64,
     binding: i64,
     name_hash: i64,
 ) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 1 };
+    let Some(ctx) = ctx else { return 1 };
     if action == 2 {
         let name = ctx
-            .var_names_ptr
-            .as_ref()
+            .var_names
             .and_then(|names| names.get(&(name_hash as u64)))
             .map(String::as_str)
             .unwrap_or("<local>");
@@ -2394,8 +2092,9 @@ pub unsafe extern "C" fn jit_local_initialization(
         ctx.runtime_error = Some(VM::local_reassignment_error(kind, name));
         return 1;
     }
-    let result = (ctx.vm_ptr as *mut VM)
-        .as_mut()
+    let result = ctx
+        .vm
+        .as_deref_mut()
         .ok_or_else(|| "Missing VM for native local initialization".to_string())
         .and_then(|vm| vm.native_local_initialization(slot, action == 1));
     match result {
@@ -2408,19 +2107,9 @@ pub unsafe extern "C" fn jit_local_initialization(
 }
 
 /// Report a pending error or task cancellation across a native boundary.
-// SAFETY:
-// - Preconditions: ctx is null or live, aligned and exclusive; non-null
-//   task_cancellation points to an aligned AtomicBool retained by the task's Arc
-//   throughout this call (or equivalent caller-owned lifetime in tests).
-// - Postconditions: cancellation is read atomically and may install an error;
-//   an existing error is preserved. Returns whether execution has failed.
-pub unsafe extern "C" fn jit_runtime_failed(ctx: *mut VMContext) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 1 };
-    if ctx
-        .task_cancellation
-        .as_ref()
-        .is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Acquire))
-    {
+pub extern "C" fn jit_runtime_failed(ctx: Option<&mut VMContext>) -> i64 {
+    let Some(ctx) = ctx else { return 1 };
+    if ctx.cancelled() {
         ctx.runtime_error.get_or_insert_with(|| "Task was cancelled".into());
     }
     i64::from(ctx.runtime_error.is_some())
@@ -2428,21 +2117,15 @@ pub unsafe extern "C" fn jit_runtime_failed(ctx: *mut VMContext) -> i64 {
 
 /// Assign a named scalar binding from a compiled function (0 success, 1 error).
 /// Declared locals use slots; unresolved names must retain runtime global lookup.
-// SAFETY:
-// - Preconditions: ctx and non-null backing maps/VM are live and aligned; ctx and
-//   mutated maps are exclusive, names immutable. Loop environment access owns its
-//   lock; VM assignment has no held globals lock or overlapping VM borrow.
-// - Postconditions: clones the operand and uses checked environment assignment
-//   where available; roots survive, errors record, and no user callback runs.
-pub unsafe extern "C" fn jit_assign_variable(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_assign_variable(
+    ctx: Option<&mut VMContext>,
     name_hash: i64,
     value: i64,
     kind: i64,
     global_only: i64,
 ) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 1 };
-    let name = ctx.var_names_ptr.as_ref().and_then(|names| names.get(&(name_hash as u64))).cloned();
+    let Some(ctx) = ctx else { return 1 };
+    let name = ctx.var_names.and_then(|names| names.get(&(name_hash as u64))).cloned();
     let Some(name) = name else {
         ctx.runtime_error = Some("JIT assignment has no variable name".into());
         return 1;
@@ -2454,23 +2137,19 @@ pub unsafe extern "C" fn jit_assign_variable(
             return 1;
         }
     };
+    let shared_globals = ctx.shared_globals();
+    let locked_loop = ctx.loop_environment.is_some();
     // This is the compiled function's own named-local map, not its caller frame.
-    if let Some(locals) = ctx.locals_ptr.as_mut() {
-        if global_only == 0
-            && locals.contains_key(&name)
-            && !(ctx.locals_ptr == ctx.globals_ptr && !ctx.loop_environment_ptr.is_null())
-        {
+    if let Some(locals) = ctx.locals_mut() {
+        if global_only == 0 && locals.contains_key(&name) && !(shared_globals && locked_loop) {
             locals.insert(name, value);
             return 0;
         }
     }
-    if let Some(environment) = ctx.loop_environment_ptr.as_mut() {
+    if let Some(environment) = ctx.loop_environment.as_deref_mut() {
         // The loop owns the globals guard for its entire native invocation.
         // Use that environment directly rather than acquiring its lock again.
-        if global_only != 0
-            || ctx.locals_ptr == ctx.globals_ptr
-            || environment.contains_binding(&name)
-        {
+        if global_only != 0 || shared_globals || environment.contains_binding(&name) {
             return match environment.assign_checked(name, value) {
                 Ok(()) => 0,
                 Err(error) => {
@@ -2479,7 +2158,15 @@ pub unsafe extern "C" fn jit_assign_variable(
                 }
             };
         }
-    } else if let Some(vm) = (ctx.vm_ptr as *mut crate::vm::VM).as_mut() {
+    } else if let Some(vm) = ctx.vm.as_deref_mut() {
+        // A top-level script uses the global scope as its local map.
+        if shared_globals && global_only == 0 {
+            let mut globals = vm.globals.lock().unwrap();
+            if let Some(slot) = globals.scopes[0].get_mut(&name) {
+                *slot = value;
+                return 0;
+            }
+        }
         match vm.assign_global_from_jit(&name, value.clone(), global_only != 0) {
             Ok(true) => return 0,
             Ok(false) => {}
@@ -2488,15 +2175,14 @@ pub unsafe extern "C" fn jit_assign_variable(
                 return 1;
             }
         }
-    } else if let Some(globals) = ctx.globals_ptr.as_mut() {
+    } else if let Some(globals) = ctx.globals.as_deref_mut() {
         // Standalone compiler fixtures have no Environment/binding metadata.
         if global_only != 0 || globals.contains_key(&name) {
             globals.insert(name, value);
             return 0;
         }
     }
-    if let Some(locals) = ctx.locals_ptr.as_mut() {
-        locals.insert(name, value);
+    if (shared_globals || ctx.locals().is_some()) && ctx.store_named(name, value) {
         return 0;
     }
     ctx.runtime_error = Some("JIT assignment has no binding environment".into());
@@ -2507,25 +2193,18 @@ pub unsafe extern "C" fn jit_assign_variable(
 /// name_hash: hash of the variable name
 /// Pops one Value from VM stack and stores it into locals/globals
 /// Returns 1 on success, 0 on error
-// SAFETY:
-// - Preconditions: jit_store_variable_from_stack is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-//   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-//   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-// - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-//   and invalid inputs are handled via sentinel returns/early exits without transferring ownership.
-pub unsafe extern "C" fn jit_store_variable_from_stack(ctx: *mut VMContext, name_hash: i64) -> i64 {
-    if ctx.is_null() {
+pub extern "C" fn jit_store_variable_from_stack(
+    ctx: Option<&mut VMContext>,
+    name_hash: i64,
+) -> i64 {
+    let Some(ctx) = ctx else { return 0 };
+
+    if ctx.stack_mut().is_none() {
         return 0;
     }
 
-    let ctx = &mut *ctx;
-
-    if ctx.stack_ptr.is_null() {
-        return 0;
-    }
-
-    let name = if name_hash != 0 && !ctx.var_names_ptr.is_null() {
-        let var_names = &*ctx.var_names_ptr;
+    let name = if name_hash != 0 && ctx.var_names.is_some() {
+        let var_names = ctx.var_names.unwrap();
         if let Some(n) = var_names.get(&(name_hash as u64)) {
             n.clone()
         } else {
@@ -2535,67 +2214,40 @@ pub unsafe extern "C" fn jit_store_variable_from_stack(ctx: *mut VMContext, name
         return 0;
     };
 
-    let stack = &mut *ctx.stack_ptr;
+    let stack = ctx.stack_mut().unwrap();
     let value = match stack.pop() {
         Some(val) => val,
         None => return 0,
     };
 
-    if !ctx.locals_ptr.is_null() {
-        let locals = &mut *ctx.locals_ptr;
-        locals.insert(name, value);
-        return 1;
-    }
-
-    if !ctx.globals_ptr.is_null() {
-        let globals = &mut *ctx.globals_ptr;
-        globals.insert(name, value);
-        return 1;
-    }
-
-    0
+    i64::from(ctx.store_named(name, value))
 }
 
 /// Append to the actual local binding: current-scope SSA root, named callee
 /// local, or physical loop slot. Returns zero on success, one on error, or two
 /// when a locked loop must resume in the VM before invoking a struct operator.
-// SAFETY:
-// - Preconditions: ctx and backing maps/slots/VM satisfy jit_append_target; for
-//   nonnegative length, suffix spans that many immutable initialized bytes in one
-//   retained allocation, length <= isize::MAX. Callbacks require exclusive VM access
-//   without held environment locks or VM/root borrows; length -1 is a character.
-// - Postconditions: validates UTF-8/scalars, appends or resumes locked loops before
-//   callbacks, refreshes callback views and publishes results/errors; no pointer escapes.
-pub unsafe extern "C" fn jit_append_local(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_append_local(
+    ctx: Option<&mut VMContext>,
     location: i64,
     target: i64,
     kind: i64,
-    suffix: i64,
-    length: i64,
+    suffix: Option<&Arc<str>>,
+    codepoint: i64,
 ) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 1 };
+    let Some(ctx) = ctx else { return 1 };
     let mut utf8 = [0; 4];
-    let text = if length == -1 {
-        let Some(ch) = u32::try_from(suffix).ok().and_then(char::from_u32) else {
+    let text: &str = if let Some(text) = suffix {
+        text
+    } else {
+        let Some(ch) = u32::try_from(codepoint).ok().and_then(char::from_u32) else {
             ctx.runtime_error = Some("Invalid native append character".into());
             return 1;
         };
         ch.encode_utf8(&mut utf8)
-    } else if length >= 0 && suffix != 0 {
-        let bytes = std::slice::from_raw_parts(suffix as *const u8, length as usize);
-        let Ok(text) = std::str::from_utf8(bytes) else {
-            ctx.runtime_error = Some("Invalid native append string".into());
-            return 1;
-        };
-        text
-    } else {
-        ctx.runtime_error = Some("Invalid native append string".into());
-        return 1;
     };
     if location == 1 && kind != crate::native_owned::OWNED {
         let opcode =
-            if length == -1 { "AppendConstCharInPlace" } else { "AppendConstStringInPlace" };
+            if suffix.is_none() { "AppendConstCharInPlace" } else { "AppendConstStringInPlace" };
         ctx.runtime_error = Some(format!("Type mismatch in {opcode}"));
         return 1;
     }
@@ -2603,7 +2255,7 @@ pub unsafe extern "C" fn jit_append_local(
         ctx.return_value = target;
         ctx.return_value_kind = kind;
     }
-    let locked_loop = !ctx.loop_environment_ptr.is_null();
+    let locked_loop = ctx.loop_environment.is_some();
     let value = jit_append_target(ctx, location, target, kind);
     let left = match value {
         Ok(Value::Str(value)) => {
@@ -2622,8 +2274,11 @@ pub unsafe extern "C" fn jit_append_local(
             value.clone()
         }
         Ok(_) => {
-            let opcode =
-                if length == -1 { "AppendConstCharInPlace" } else { "AppendConstStringInPlace" };
+            let opcode = if suffix.is_none() {
+                "AppendConstCharInPlace"
+            } else {
+                "AppendConstStringInPlace"
+            };
             ctx.runtime_error = Some(format!("Type mismatch in {opcode}"));
             return 1;
         }
@@ -2632,11 +2287,11 @@ pub unsafe extern "C" fn jit_append_local(
             return 1;
         }
     };
-    let result = match ctx.vm_ptr.cast::<VM>().as_mut() {
+    let result = match ctx.vm.as_deref_mut() {
         Some(vm) => vm.binary_op(&left, "+", &Value::Str(Arc::new(text.to_owned()))),
         None => Err("Native append operator requires VM context".into()),
     };
-    ctx.refresh_vm_views();
+
     match result.and_then(|result| {
         if location == 1 {
             let (payload, result_kind) = ctx
@@ -2665,44 +2320,33 @@ pub extern "C" fn jit_append_result(ctx: Option<&VMContext>) -> i64 {
     ctx.map_or(0, |ctx| ctx.return_value)
 }
 
-// SAFETY:
-// - Preconditions: ctx is exclusive; non-null name/local/slot pointers are live
-//   and aligned, name metadata immutable and target storage exclusively accessible.
-// - Postconditions: returns a checked current-root, named-local or physical-slot
-//   borrow tied to ctx; no callback may invalidate backing storage during that borrow.
-unsafe fn jit_append_target(
-    ctx: &mut VMContext,
+fn jit_append_target<'a>(
+    ctx: &'a mut VMContext,
     location: i64,
     target: i64,
     kind: i64,
-) -> Result<&mut Value, String> {
+) -> Result<&'a mut Value, String> {
     match location {
         1 => ctx
             .owned_roots
             .current_value_mut(target, kind)
             .map_err(|error| format!("Native ownership error: {error:?}")),
         2 => {
-            let name = ctx.var_names_ptr.as_ref().and_then(|names| names.get(&(target as u64)));
-            name.and_then(|name| ctx.locals_ptr.as_mut().and_then(|locals| locals.get_mut(name)))
+            let name = ctx.var_names.and_then(|names| names.get(&(target as u64)));
+            name.and_then(|name| ctx.locals_mut().and_then(|locals| locals.get_mut(name)))
                 .ok_or_else(|| "Native append local binding is missing".to_string())
         }
         0 => usize::try_from(target)
             .ok()
-            .and_then(|slot| ctx.local_slots_ptr.as_mut().and_then(|slots| slots.get_mut(slot)))
+            .and_then(|slot| ctx.slots_mut().and_then(|slots| slots.get_mut(slot)))
             .ok_or_else(|| format!("Invalid local slot: {target}")),
         _ => Err("Invalid native append location".into()),
     }
 }
 
 /// Release only a local snapshot invisible to a same-invocation exception handler.
-// SAFETY:
-// - Preconditions: ctx and non-null backing maps/slots/VM are live and aligned;
-//   ctx/destinations are exclusive, names immutable, VM readable without overlap.
-//   Private native-function locals have no same-invocation exception handler.
-// - Postconditions: only a mutable matching local snapshot may be cleared after
-//   callable/handler checks; operand roots survive, errors record, no callback runs.
-pub unsafe extern "C" fn jit_release_rebind(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_release_rebind(
+    ctx: Option<&mut VMContext>,
     location: i64,
     target: i64,
     target_kind: i64,
@@ -2712,7 +2356,7 @@ pub unsafe extern "C" fn jit_release_rebind(
     function: i64,
     function_kind: i64,
 ) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 0 };
+    let Some(ctx) = ctx else { return 0 };
     if mutable == 0 {
         return 0;
     }
@@ -2720,9 +2364,9 @@ pub unsafe extern "C" fn jit_release_rebind(
     // private named locals die when an error unwinds to the VM caller. A loop,
     // physical VM slot, or shared map still belongs to that caller's handler.
     let private_function_local = !ctx.native_stack_bases.is_empty()
-        && (location == 1 || (location == 2 && ctx.locals_ptr != ctx.globals_ptr));
+        && (location == 1 || (location == 2 && !ctx.shared_globals()));
     if !private_function_local
-        && ctx.vm_ptr.cast::<VM>().as_ref().is_some_and(|vm| vm.has_current_exception_handler())
+        && ctx.vm.as_deref().is_some_and(|vm| vm.has_current_exception_handler())
     {
         return 0;
     }
@@ -2741,20 +2385,15 @@ pub unsafe extern "C" fn jit_release_rebind(
                 apply(ctx.owned_roots.current_value_mut(target, target_kind)?);
             }
             0 => {
-                if let Some(root) = usize::try_from(target)
-                    .ok()
-                    .and_then(|slot| ctx.local_slots_ptr.as_mut()?.get_mut(slot))
+                if let Some(root) =
+                    usize::try_from(target).ok().and_then(|slot| ctx.slots_mut()?.get_mut(slot))
                 {
                     apply(root);
                 }
             }
             2 => {
-                if let Some(name) =
-                    ctx.var_names_ptr.as_ref().and_then(|names| names.get(&(target as u64)))
-                {
-                    if let Some(root) =
-                        ctx.locals_ptr.as_mut().and_then(|locals| locals.get_mut(name))
-                    {
+                if let Some(name) = ctx.var_names.and_then(|names| names.get(&(target as u64))) {
+                    if let Some(root) = ctx.locals_mut().and_then(|locals| locals.get_mut(name)) {
                         apply(root);
                     }
                 }
@@ -2771,14 +2410,8 @@ pub unsafe extern "C" fn jit_release_rebind(
 }
 
 /// Conditional rebinding returns 1 on success, 0 for the original bytecode fallback.
-// SAFETY:
-// - Preconditions: ctx and non-null backing maps/slots/VM are live and aligned;
-//   ctx/destinations are exclusive, names immutable and roots use this activation.
-//   A loop environment is already locked; VM global access has no held lock/borrow.
-// - Postconditions: guarded string rebinding consumes the snapshot on success,
-//   restores it on fallback, and records ownership errors. No user callback runs.
-pub unsafe extern "C" fn jit_try_string_append(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_try_string_append(
+    ctx: Option<&mut VMContext>,
     location: i64,
     target: i64,
     target_kind: i64,
@@ -2788,7 +2421,7 @@ pub unsafe extern "C" fn jit_try_string_append(
     suffix_kind: i64,
     mutable: i64,
 ) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 0 };
+    let Some(ctx) = ctx else { return 0 };
     if mutable == 0 || original_kind != crate::native_owned::OWNED {
         return 0;
     }
@@ -2819,27 +2452,22 @@ pub unsafe extern "C" fn jit_try_string_append(
         let applied = match location {
             0 => usize::try_from(target)
                 .ok()
-                .and_then(|n| ctx.local_slots_ptr.as_mut()?.get_mut(n))
+                .and_then(|n| ctx.slots_mut()?.get_mut(n))
                 .is_some_and(&mut apply),
             2 | 3 => {
-                let name = ctx
-                    .var_names_ptr
-                    .as_ref()
-                    .and_then(|names| names.get(&(target as u64)))
-                    .cloned();
+                let name = ctx.var_names.and_then(|names| names.get(&(target as u64))).cloned();
                 if let Some(name) = name {
                     if location == 2 {
-                        ctx.locals_ptr
-                            .as_mut()
+                        ctx.locals_mut()
                             .and_then(|locals| locals.get_mut(&name))
                             .is_some_and(&mut apply)
-                    } else if let Some(environment) = ctx.loop_environment_ptr.as_mut() {
+                    } else if let Some(environment) = ctx.loop_environment.as_deref_mut() {
                         let mut applied = false;
                         let _ = environment.mutate_checked(&name, |root| {
                             applied = apply(root);
                         });
                         applied
-                    } else if let Some(vm) = ctx.vm_ptr.cast::<VM>().as_mut() {
+                    } else if let Some(vm) = ctx.vm.as_deref_mut() {
                         vm.try_guarded_global_mutation_from_jit(&name, &mut apply)
                     } else {
                         false
@@ -2865,14 +2493,8 @@ pub unsafe extern "C" fn jit_try_string_append(
 }
 
 /// Conditional rebinding returns 1 on success, 0 for the original bytecode fallback.
-// SAFETY:
-// - Preconditions: ctx and non-null backing maps/slots/VM are live and aligned;
-//   ctx/destinations are exclusive, names immutable and roots use this activation.
-//   A loop environment is already locked; VM global access has no held lock/borrow.
-// - Postconditions: guarded collection rebinding consumes the snapshot on success,
-//   restores it on fallback, and records ownership errors. No user callback runs.
-pub unsafe extern "C" fn jit_try_append(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_try_append(
+    ctx: Option<&mut VMContext>,
     location: i64,
     target: i64,
     target_kind: i64,
@@ -2884,7 +2506,7 @@ pub unsafe extern "C" fn jit_try_append(
     function: i64,
     function_kind: i64,
 ) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 0 };
+    let Some(ctx) = ctx else { return 0 };
     if mutable == 0 || original_kind != crate::native_owned::OWNED {
         return 0;
     }
@@ -2934,27 +2556,22 @@ pub unsafe extern "C" fn jit_try_append(
         let applied = match location {
             0 => usize::try_from(target)
                 .ok()
-                .and_then(|n| ctx.local_slots_ptr.as_mut()?.get_mut(n))
+                .and_then(|n| ctx.slots_mut()?.get_mut(n))
                 .is_some_and(&mut apply),
             2 | 3 => {
-                let name = ctx
-                    .var_names_ptr
-                    .as_ref()
-                    .and_then(|names| names.get(&(target as u64)))
-                    .cloned();
+                let name = ctx.var_names.and_then(|names| names.get(&(target as u64))).cloned();
                 if let Some(name) = name {
                     if location == 2 {
-                        ctx.locals_ptr
-                            .as_mut()
+                        ctx.locals_mut()
                             .and_then(|locals| locals.get_mut(&name))
                             .is_some_and(&mut apply)
-                    } else if let Some(environment) = ctx.loop_environment_ptr.as_mut() {
+                    } else if let Some(environment) = ctx.loop_environment.as_deref_mut() {
                         let mut applied = false;
                         let _ = environment.mutate_checked(&name, |root| {
                             applied = apply(root);
                         });
                         applied
-                    } else if let Some(vm) = ctx.vm_ptr.cast::<VM>().as_mut() {
+                    } else if let Some(vm) = ctx.vm.as_deref_mut() {
                         vm.try_guarded_global_mutation_from_jit(&name, &mut apply)
                     } else {
                         false
@@ -2981,24 +2598,15 @@ pub unsafe extern "C" fn jit_try_append(
 
 /// Append a constant string to a local slot string in-place.
 /// Returns 1 on success, 0 on error.
-// SAFETY:
-// - Preconditions: jit_append_const_string_in_place is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-//   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-//   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-// - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-//   and invalid inputs are handled via sentinel returns/early exits without transferring ownership.
-pub unsafe extern "C" fn jit_append_const_string_in_place(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_append_const_string_in_place(
+    ctx: Option<&mut VMContext>,
     slot_index: i64,
-    ptr: i64,
+    text: Option<&Arc<str>>,
     len: i64,
 ) -> i64 {
-    if ctx.is_null() || ptr == 0 || len < 0 {
-        return 0;
-    }
-
-    let ctx_ref = &mut *ctx;
-    if ctx_ref.local_slots_ptr.is_null() {
+    let Some(ctx_ref) = ctx else { return 0 };
+    let Some(append_str) = text.filter(|text| text.len() as i64 == len) else { return 0 };
+    if ctx_ref.slots().is_none() {
         return 0;
     }
 
@@ -3007,16 +2615,10 @@ pub unsafe extern "C" fn jit_append_const_string_in_place(
         Err(_) => return 0,
     };
 
-    let local_slots = &mut *ctx_ref.local_slots_ptr;
+    let local_slots = ctx_ref.slots_mut().unwrap();
     let target = match local_slots.get_mut(slot) {
         Some(value) => value,
         None => return 0,
-    };
-
-    let bytes = std::slice::from_raw_parts(ptr as *const u8, len as usize);
-    let append_str = match std::str::from_utf8(bytes) {
-        Ok(s) => s,
-        Err(_) => return 0,
     };
 
     match target {
@@ -3037,23 +2639,14 @@ pub unsafe extern "C" fn jit_append_const_string_in_place(
 
 /// Append a constant character to a local slot string in-place.
 /// Returns 1 on success, 0 on error.
-// SAFETY:
-// - Preconditions: jit_append_const_char_in_place is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-//   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-//   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-// - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-//   and invalid inputs are handled via sentinel returns/early exits without transferring ownership.
-pub unsafe extern "C" fn jit_append_const_char_in_place(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_append_const_char_in_place(
+    ctx: Option<&mut VMContext>,
     slot_index: i64,
     ch: i64,
 ) -> i64 {
-    if ctx.is_null() {
-        return 0;
-    }
+    let Some(ctx_ref) = ctx else { return 0 };
 
-    let ctx_ref = &mut *ctx;
-    if ctx_ref.local_slots_ptr.is_null() {
+    if ctx_ref.slots().is_none() {
         return 0;
     }
 
@@ -3072,7 +2665,7 @@ pub unsafe extern "C" fn jit_append_const_char_in_place(
         None => return 0,
     };
 
-    let local_slots = &mut *ctx_ref.local_slots_ptr;
+    let local_slots = ctx_ref.slots_mut().unwrap();
     let target = match local_slots.get_mut(slot) {
         Some(value) => value,
         None => return 0,
@@ -3096,23 +2689,14 @@ pub unsafe extern "C" fn jit_append_const_char_in_place(
 
 /// Get int value from a dict/array stored in a local slot (called from loop JIT)
 /// Returns the int value or 0 on error/missing/non-int
-// SAFETY:
-// - Preconditions: jit_local_slot_dict_get is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-//   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-//   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-// - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-//   and invalid inputs are handled via sentinel returns/early exits without transferring ownership.
-pub unsafe extern "C" fn jit_local_slot_dict_get(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_local_slot_dict_get(
+    ctx: Option<&mut VMContext>,
     slot_index: i64,
     key: i64,
 ) -> i64 {
-    if ctx.is_null() {
-        return 0;
-    }
+    let Some(ctx_ref) = ctx else { return 0 };
 
-    let ctx_ref = &mut *ctx;
-    if ctx_ref.vm_ptr.is_null() {
+    if ctx_ref.vm.is_none() {
         return 0;
     }
 
@@ -3121,8 +2705,8 @@ pub unsafe extern "C" fn jit_local_slot_dict_get(
         Err(_) => return 0,
     };
 
-    if !ctx_ref.local_slots_ptr.is_null() {
-        let local_slots = &*ctx_ref.local_slots_ptr;
+    if ctx_ref.local_slots.is_some() {
+        let local_slots = ctx_ref.local_slots.as_deref().unwrap();
         let object = match local_slots.get(slot) {
             Some(value) => value,
             None => return 0,
@@ -3173,8 +2757,8 @@ pub unsafe extern "C" fn jit_local_slot_dict_get(
             }
             Value::Dict(dict) => {
                 crate::vm::hashmap_profile_bump_get_dict_intkey();
-                let key_str = if !ctx_ref.vm_ptr.is_null() {
-                    let vm = &mut *(ctx_ref.vm_ptr as *mut VM);
+                let key_str = if ctx_ref.vm.is_some() {
+                    let vm = ctx_ref.vm.as_deref_mut().unwrap();
                     vm.int_key_string(key)
                 } else {
                     Arc::from(key.to_string())
@@ -3188,7 +2772,7 @@ pub unsafe extern "C" fn jit_local_slot_dict_get(
         };
     }
 
-    let vm = &mut *(ctx_ref.vm_ptr as *mut VM);
+    let vm = ctx_ref.vm.as_deref_mut().unwrap();
     let object = {
         let frame = match vm.call_frames.last() {
             Some(frame) => frame,
@@ -3258,36 +2842,27 @@ pub unsafe extern "C" fn jit_local_slot_dict_get(
 
 /// Set int value in a dict/array stored in a local slot (called from loop JIT)
 /// Returns 1 on success, 0 on error
-// SAFETY:
-// - Preconditions: jit_local_slot_dict_set is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-//   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-//   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-// - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-//   and invalid inputs are handled via sentinel returns/early exits without transferring ownership.
-pub unsafe extern "C" fn jit_local_slot_dict_set(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_local_slot_dict_set(
+    ctx: Option<&mut VMContext>,
     slot_index: i64,
     key: i64,
     value: i64,
 ) -> i64 {
-    if ctx.is_null() {
+    let Some(ctx_ref) = ctx else { return 0 };
+
+    if ctx_ref.vm.is_none() {
         return 0;
     }
 
-    let ctx_ref = &mut *ctx;
-    if ctx_ref.vm_ptr.is_null() {
-        return 0;
-    }
-
-    let vm = &mut *(ctx_ref.vm_ptr as *mut VM);
+    let vm = ctx_ref.vm.as_deref_mut().unwrap();
 
     let slot = match usize::try_from(slot_index) {
         Ok(slot) => slot,
         Err(_) => return 0,
     };
 
-    if !ctx_ref.local_slots_ptr.is_null() {
-        let local_slots = &mut *ctx_ref.local_slots_ptr;
+    if ctx_ref.local_slots.is_some() {
+        let local_slots = ctx_ref.local_slots.as_deref_mut().unwrap();
         return match local_slots.get_mut(slot) {
             Some(Value::IntDict(ref mut dict)) => {
                 crate::vm::hashmap_profile_bump_set_intdict();
@@ -3532,40 +3107,19 @@ pub unsafe extern "C" fn jit_local_slot_dict_set(
 
 /// Get int value from an IntDict stored in a local slot (loop JIT fast path)
 /// Returns the int value or 0 on missing/non-int
-// SAFETY:
-// - Preconditions: jit_local_slot_int_dict_get is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-//   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-//   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-// - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-//   and invalid inputs are handled via sentinel returns/early exits without transferring ownership.
-pub unsafe extern "C" fn jit_local_slot_int_dict_get(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_local_slot_int_dict_get(
+    ctx: Option<&mut VMContext>,
     slot_index: i64,
     key: i64,
 ) -> i64 {
-    if ctx.is_null() {
-        return 0;
-    }
+    let Some(ctx_ref) = ctx else { return 0 };
 
-    let ctx_ref = &mut *ctx;
     let slot = match usize::try_from(slot_index) {
         Ok(slot) => slot,
         Err(_) => return 0,
     };
 
-    let local_slots_ptr = if !ctx_ref.local_slots_ptr.is_null() {
-        ctx_ref.local_slots_ptr
-    } else if !ctx_ref.vm_ptr.is_null() {
-        let vm = &mut *(ctx_ref.vm_ptr as *mut VM);
-        match vm.call_frames.last_mut() {
-            Some(frame) => &mut frame.local_slots as *mut Vec<Value>,
-            None => return 0,
-        }
-    } else {
-        return 0;
-    };
-
-    let local_slots = &mut *local_slots_ptr;
+    let Some(local_slots) = ctx_ref.slots_mut() else { return 0 };
     let object = match local_slots.get_mut(slot) {
         Some(value) => value,
         None => return 0,
@@ -3614,41 +3168,20 @@ pub unsafe extern "C" fn jit_local_slot_int_dict_get(
 
 /// Set int value into an IntDict stored in a local slot (loop JIT fast path)
 /// Returns 1 on success, 0 on error
-// SAFETY:
-// - Preconditions: jit_local_slot_int_dict_set is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-//   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-//   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-// - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-//   and invalid inputs are handled via sentinel returns/early exits without transferring ownership.
-pub unsafe extern "C" fn jit_local_slot_int_dict_set(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_local_slot_int_dict_set(
+    ctx: Option<&mut VMContext>,
     slot_index: i64,
     key: i64,
     value: i64,
 ) -> i64 {
-    if ctx.is_null() {
-        return 0;
-    }
+    let Some(ctx_ref) = ctx else { return 0 };
 
-    let ctx_ref = &mut *ctx;
     let slot = match usize::try_from(slot_index) {
         Ok(slot) => slot,
         Err(_) => return 0,
     };
 
-    let local_slots_ptr = if !ctx_ref.local_slots_ptr.is_null() {
-        ctx_ref.local_slots_ptr
-    } else if !ctx_ref.vm_ptr.is_null() {
-        let vm = &mut *(ctx_ref.vm_ptr as *mut VM);
-        match vm.call_frames.last_mut() {
-            Some(frame) => &mut frame.local_slots as *mut Vec<Value>,
-            None => return 0,
-        }
-    } else {
-        return 0;
-    };
-
-    let local_slots = &mut *local_slots_ptr;
+    let Some(local_slots) = ctx_ref.slots_mut() else { return 0 };
     let object = match local_slots.get_mut(slot) {
         Some(value) => value,
         None => return 0,
@@ -3761,36 +3294,15 @@ pub unsafe extern "C" fn jit_local_slot_int_dict_set(
 
 /// Get a unique IntDict pointer for a local slot (loop JIT fast path)
 /// Returns pointer as i64, or 0 if not a unique IntDict/empty Dict
-// SAFETY:
-// - Preconditions: jit_int_dict_unique_ptr is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-//   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-//   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-// - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-//   and invalid inputs are handled via sentinel returns/early exits without transferring ownership.
-pub unsafe extern "C" fn jit_int_dict_unique_ptr(ctx: *mut VMContext, slot_index: i64) -> i64 {
-    if ctx.is_null() {
-        return 0;
-    }
+pub extern "C" fn jit_int_dict_unique_ptr(ctx: Option<&mut VMContext>, slot_index: i64) -> i64 {
+    let Some(ctx_ref) = ctx else { return 0 };
 
-    let ctx_ref = &mut *ctx;
     let slot = match usize::try_from(slot_index) {
         Ok(slot) => slot,
         Err(_) => return 0,
     };
 
-    let local_slots_ptr = if !ctx_ref.local_slots_ptr.is_null() {
-        ctx_ref.local_slots_ptr
-    } else if !ctx_ref.vm_ptr.is_null() {
-        let vm = &mut *(ctx_ref.vm_ptr as *mut VM);
-        match vm.call_frames.last_mut() {
-            Some(frame) => &mut frame.local_slots as *mut Vec<Value>,
-            None => return 0,
-        }
-    } else {
-        return 0;
-    };
-
-    let local_slots = &mut *local_slots_ptr;
+    let Some(local_slots) = ctx_ref.slots_mut() else { return 0 };
     let object = match local_slots.get_mut(slot) {
         Some(value) => value,
         None => return 0,
@@ -4093,22 +3605,12 @@ pub unsafe extern "C" fn jit_dense_int_dict_int_full_set_ptr(
 }
 
 /// Load a variable as float from locals or globals (called from JIT code)
-// SAFETY:
-// - Preconditions: jit_load_variable_float is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-//   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-//   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-// - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-//   and invalid inputs are handled via sentinel returns/early exits without transferring ownership.
-pub unsafe extern "C" fn jit_load_variable_float(ctx: *mut VMContext, name_hash: i64) -> f64 {
-    if ctx.is_null() {
-        return 0.0;
-    }
-
-    let ctx = &*ctx;
+pub extern "C" fn jit_load_variable_float(ctx: Option<&mut VMContext>, name_hash: i64) -> f64 {
+    let Some(ctx) = ctx else { return 0.0 };
 
     // Try to resolve the name from hash
-    let name = if name_hash != 0 && !ctx.var_names_ptr.is_null() {
-        let var_names = &*ctx.var_names_ptr;
+    let name = if name_hash != 0 && ctx.var_names.is_some() {
+        let var_names = ctx.var_names.unwrap();
         if let Some(n) = var_names.get(&(name_hash as u64)) {
             n.as_str()
         } else {
@@ -4119,17 +3621,16 @@ pub unsafe extern "C" fn jit_load_variable_float(ctx: *mut VMContext, name_hash:
     };
 
     // Try locals first
-    if !ctx.locals_ptr.is_null() {
-        let locals = &*ctx.locals_ptr;
+    if ctx.locals().is_some() {
+        let locals = ctx.locals().unwrap();
         if let Some(Value::Float(val)) = locals.get(name) {
             return *val;
         }
     }
 
     // Try globals
-    if !ctx.globals_ptr.is_null() {
-        let globals = &*ctx.globals_ptr;
-        if let Some(Value::Float(val)) = globals.get(name) {
+    {
+        if let Some(Value::Float(val)) = ctx.lookup_global(name).as_ref() {
             return *val;
         }
     }
@@ -4138,22 +3639,16 @@ pub unsafe extern "C" fn jit_load_variable_float(ctx: *mut VMContext, name_hash:
 }
 
 /// Store a float variable to locals (called from JIT code)
-// SAFETY:
-// - Preconditions: jit_store_variable_float is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-//   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-//   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-// - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-//   and invalid inputs are handled via sentinel returns/early exits without transferring ownership.
-pub unsafe extern "C" fn jit_store_variable_float(ctx: *mut VMContext, name_hash: i64, value: f64) {
-    if ctx.is_null() {
-        return;
-    }
-
-    let ctx = &mut *ctx;
+pub extern "C" fn jit_store_variable_float(
+    ctx: Option<&mut VMContext>,
+    name_hash: i64,
+    value: f64,
+) {
+    let Some(ctx) = ctx else { return };
 
     // Try to resolve the name from hash
-    let name = if name_hash != 0 && !ctx.var_names_ptr.is_null() {
-        let var_names = &*ctx.var_names_ptr;
+    let name = if name_hash != 0 && ctx.var_names.is_some() {
+        let var_names = ctx.var_names.unwrap();
         if let Some(n) = var_names.get(&(name_hash as u64)) {
             n.clone()
         } else {
@@ -4164,29 +3659,18 @@ pub unsafe extern "C" fn jit_store_variable_float(ctx: *mut VMContext, name_hash
     };
 
     // Store in locals
-    if !ctx.locals_ptr.is_null() {
-        let locals = &mut *ctx.locals_ptr;
-        locals.insert(name, Value::Float(value));
+    if ctx.locals().is_some() || ctx.shared_globals() {
+        ctx.store_named(name, Value::Float(value));
     }
 }
 
 /// Check if a variable is an Int (called from JIT code for guards)
 /// Returns 1 if Int, 0 otherwise
-// SAFETY:
-// - Preconditions: jit_check_type_int is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-//   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-//   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-// - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-//   and invalid inputs are handled via sentinel returns/early exits without transferring ownership.
-pub unsafe extern "C" fn jit_check_type_int(ctx: *mut VMContext, name_hash: i64) -> i64 {
-    if ctx.is_null() {
-        return measurement::guard_result(0);
-    }
+pub extern "C" fn jit_check_type_int(ctx: Option<&mut VMContext>, name_hash: i64) -> i64 {
+    let Some(ctx) = ctx else { return measurement::guard_result(0) };
 
-    let ctx = &*ctx;
-
-    let name = if name_hash != 0 && !ctx.var_names_ptr.is_null() {
-        let var_names = &*ctx.var_names_ptr;
+    let name = if name_hash != 0 && ctx.var_names.is_some() {
+        let var_names = ctx.var_names.unwrap();
         if let Some(n) = var_names.get(&(name_hash as u64)) {
             n.as_str()
         } else {
@@ -4197,17 +3681,16 @@ pub unsafe extern "C" fn jit_check_type_int(ctx: *mut VMContext, name_hash: i64)
     };
 
     // Check locals first
-    if !ctx.locals_ptr.is_null() {
-        let locals = &*ctx.locals_ptr;
+    if ctx.locals().is_some() {
+        let locals = ctx.locals().unwrap();
         if let Some(value) = locals.get(name) {
             return measurement::guard_result(if matches!(value, Value::Int(_)) { 1 } else { 0 });
         }
     }
 
     // Check globals
-    if !ctx.globals_ptr.is_null() {
-        let globals = &*ctx.globals_ptr;
-        if let Some(value) = globals.get(name) {
+    {
+        if let Some(value) = ctx.lookup_global(name).as_ref() {
             return measurement::guard_result(if matches!(value, Value::Int(_)) { 1 } else { 0 });
         }
     }
@@ -4217,21 +3700,11 @@ pub unsafe extern "C" fn jit_check_type_int(ctx: *mut VMContext, name_hash: i64)
 
 /// Check if a variable is a Float (called from JIT code for guards)
 /// Returns 1 if Float, 0 otherwise
-// SAFETY:
-// - Preconditions: jit_check_type_float is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-//   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-//   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-// - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-//   and invalid inputs are handled via sentinel returns/early exits without transferring ownership.
-pub unsafe extern "C" fn jit_check_type_float(ctx: *mut VMContext, name_hash: i64) -> i64 {
-    if ctx.is_null() {
-        return measurement::guard_result(0);
-    }
+pub extern "C" fn jit_check_type_float(ctx: Option<&mut VMContext>, name_hash: i64) -> i64 {
+    let Some(ctx) = ctx else { return measurement::guard_result(0) };
 
-    let ctx = &*ctx;
-
-    let name = if name_hash != 0 && !ctx.var_names_ptr.is_null() {
-        let var_names = &*ctx.var_names_ptr;
+    let name = if name_hash != 0 && ctx.var_names.is_some() {
+        let var_names = ctx.var_names.unwrap();
         if let Some(n) = var_names.get(&(name_hash as u64)) {
             n.as_str()
         } else {
@@ -4242,17 +3715,16 @@ pub unsafe extern "C" fn jit_check_type_float(ctx: *mut VMContext, name_hash: i6
     };
 
     // Check locals first
-    if !ctx.locals_ptr.is_null() {
-        let locals = &*ctx.locals_ptr;
+    if ctx.locals().is_some() {
+        let locals = ctx.locals().unwrap();
         if let Some(value) = locals.get(name) {
             return measurement::guard_result(if matches!(value, Value::Float(_)) { 1 } else { 0 });
         }
     }
 
     // Check globals
-    if !ctx.globals_ptr.is_null() {
-        let globals = &*ctx.globals_ptr;
-        if let Some(value) = globals.get(name) {
+    {
+        if let Some(value) = ctx.lookup_global(name).as_ref() {
             return measurement::guard_result(if matches!(value, Value::Float(_)) { 1 } else { 0 });
         }
     }
@@ -4262,23 +3734,14 @@ pub unsafe extern "C" fn jit_check_type_float(ctx: *mut VMContext, name_hash: i6
 
 /// Runtime helper: Push an integer value to the VM stack as Value::Int
 /// Used by Return opcode to return integer results
-// SAFETY:
-// - Preconditions: jit_push_int is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-//   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-//   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-// - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-//   and invalid inputs are handled via sentinel returns/early exits without transferring ownership.
-pub unsafe extern "C" fn jit_push_int(ctx: *mut VMContext, value: i64) -> i64 {
-    if ctx.is_null() {
-        return 1; // Error
-    }
+pub extern "C" fn jit_push_int(ctx: Option<&mut VMContext>, value: i64) -> i64 {
+    let Some(ctx_ref) = ctx else { return 1 };
 
-    let ctx_ref = &mut *ctx;
-    if ctx_ref.stack_ptr.is_null() {
+    if ctx_ref.stack_mut().is_none() {
         return 2; // Error
     }
 
-    let stack = &mut *ctx_ref.stack_ptr;
+    let stack = ctx_ref.stack_mut().unwrap();
     stack.push(Value::Int(value));
     0 // Success
 }
@@ -4341,14 +3804,11 @@ pub extern "C" fn jit_owned_equal(
     }
 }
 
-// SAFETY:
-// - Preconditions: ctx is null or live, aligned and exclusive; non-null stack_ptr
-//   addresses a live exclusive Vec<Value>, disjoint from the context/root store.
-// - Postconditions: a validated operand is cloned onto the stack without consuming
-//   its root; codec failures set runtime_error. Null context/stack performs no push.
-pub unsafe extern "C" fn jit_stack_push_scalar(ctx: *mut VMContext, value: i64, kind: i64) {
-    if let Some(ctx) = ctx.as_mut() {
-        if let Some(stack) = ctx.stack_ptr.as_mut() {
+pub extern "C" fn jit_stack_push_scalar(ctx: Option<&mut VMContext>, value: i64, kind: i64) {
+    if let Some(ctx) = ctx {
+        if let Some(stack) =
+            ctx.stack.as_deref_mut().or_else(|| Some(&mut ctx.vm.as_deref_mut()?.stack))
+        {
             // The SSA operand can still be used after marshaling (Dup and
             // peek-style stores). Borrow it; do not consume its native root.
             match ctx.owned_roots.clone_value(value, kind) {
@@ -4363,15 +3823,10 @@ pub unsafe extern "C" fn jit_stack_push_scalar(ctx: *mut VMContext, value: i64, 
 
 /// Transfer a consumed operand into the VM stack. Borrowed/peek operations
 /// continue using jit_stack_push_scalar; this helper invalidates an owned root.
-// SAFETY:
-// - Preconditions: ctx is null or live, aligned and exclusive; non-null stack_ptr
-//   addresses a live exclusive Vec<Value>, disjoint from the context/root store.
-//   Callers stop using consumed operands after successful transfer.
-// - Postconditions: validated current-frame roots move onto the stack and become
-//   invalid; scalars decode by value. Missing stack/codec errors report failure.
-pub unsafe extern "C" fn jit_stack_take_scalar(ctx: *mut VMContext, value: i64, kind: i64) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 1 };
-    let Some(stack) = ctx.stack_ptr.as_mut() else {
+pub extern "C" fn jit_stack_take_scalar(ctx: Option<&mut VMContext>, value: i64, kind: i64) -> i64 {
+    let Some(ctx) = ctx else { return 1 };
+    let Some(stack) = ctx.stack.as_deref_mut().or_else(|| Some(&mut ctx.vm.as_deref_mut()?.stack))
+    else {
         ctx.runtime_error = Some("Native operand transfer requires a stack".into());
         return 1;
     };
@@ -4404,44 +3859,27 @@ pub extern "C" fn jit_get_return_int(ctx: Option<&VMContext>) -> i64 {
 /// This enables fast parameter passing without HashMap lookups.
 /// Returns the argument value at the specified index (0-3).
 /// If this invocation uses named parameters, transfer that parameter instead.
-// SAFETY:
-// - Preconditions: jit_get_arg is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-//   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-//   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-// - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-//   immediate arguments retain their bits; named arguments transfer into the current frame's roots.
-pub unsafe extern "C" fn jit_get_arg(ctx: *mut VMContext, index: i64, name_hash: i64) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 0 };
+pub extern "C" fn jit_get_arg(ctx: Option<&mut VMContext>, index: i64, name_hash: i64) -> i64 {
+    let Some(ctx) = ctx else { return 0 };
     ctx.return_value_kind = 0;
     if index < 0 || index >= 4 {
         return 0;
     }
     if index >= ctx.arg_count {
-        return jit_take_parameter(ctx, name_hash, index);
+        return jit_take_parameter(Some(ctx), name_hash, index);
     }
     ctx.return_value_kind = ctx.arg_kinds[index as usize];
     [ctx.arg0, ctx.arg1, ctx.arg2, ctx.arg3][index as usize]
 }
 
-// SAFETY:
-// - Preconditions: ctx and non-null VM/stack pointers are live and aligned;
-//   ctx/VM are exclusive, stack readable, cancellation satisfies jit_runtime_failed.
-//   Non-null call_name_ptr spans call_name_len immutable initialized bytes within
-//   one allocation, with length <= isize::MAX; no VM borrow overlaps VM access.
-// - Postconditions: success acquires depth/root scope and records a stack base;
-//   failure records an error and rolls back any depth acquired by this call.
-pub unsafe extern "C" fn jit_enter_function(ctx: *mut VMContext) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 1 };
-    if !ctx.task_cancellation.is_null() && jit_runtime_failed(ctx) != 0 {
+pub extern "C" fn jit_enter_function(ctx: Option<&mut VMContext>) -> i64 {
+    let Some(ctx) = ctx else { return 1 };
+    if ctx.cancelled() {
+        ctx.runtime_error.get_or_insert_with(|| "Task was cancelled".into());
         return 1;
     }
-    let name = if ctx.call_name_ptr.is_null() {
-        "<native>"
-    } else {
-        std::str::from_utf8(std::slice::from_raw_parts(ctx.call_name_ptr, ctx.call_name_len))
-            .unwrap_or("<native>")
-    };
-    let result = if let Some(vm) = (ctx.vm_ptr as *mut VM).as_mut() {
+    let name = ctx.call_name.unwrap_or("<native>");
+    let result = if let Some(vm) = ctx.vm.as_deref_mut() {
         vm.enter_native_function(name)
     } else if ctx.native_call_depth >= crate::runtime_limits::DEFAULT_MAX_VM_CALL_DEPTH {
         Err(format!(
@@ -4458,7 +3896,7 @@ pub unsafe extern "C" fn jit_enter_function(ctx: *mut VMContext) -> i64 {
         return 1;
     }
     if let Err(error) = ctx.owned_roots.enter() {
-        if let Some(vm) = (ctx.vm_ptr as *mut VM).as_mut() {
+        if let Some(vm) = ctx.vm.as_deref_mut() {
             vm.leave_native_function();
         } else {
             ctx.native_call_depth = ctx.native_call_depth.saturating_sub(1);
@@ -4466,19 +3904,14 @@ pub unsafe extern "C" fn jit_enter_function(ctx: *mut VMContext) -> i64 {
         ctx.runtime_error = Some(format!("Native ownership error: {error:?}"));
         return 1;
     }
-    ctx.native_stack_bases.push(ctx.stack_ptr.as_ref().map_or(0, Vec::len));
+    ctx.native_stack_bases
+        .push(ctx.stack.as_deref().or_else(|| Some(&ctx.vm.as_deref()?.stack)).map_or(0, Vec::len));
     measurement::add(Metric::JitNativeFunctionEntries, 1);
     0
 }
 
-// SAFETY:
-// - Preconditions: ctx and non-null VM/stack pointers are live, aligned and
-//   exclusively accessible; no VM borrow overlaps VM access. Each call pairs
-//   with one successful native-function entry, in nested exit order.
-// - Postconditions: an owned return is promoted on success; roots and stack suffix
-//   are unwound, depth released, and ownership errors recorded without hiding errors.
-pub unsafe extern "C" fn jit_leave_function(ctx: *mut VMContext) {
-    if let Some(ctx) = ctx.as_mut() {
+pub extern "C" fn jit_leave_function(ctx: Option<&mut VMContext>) {
+    if let Some(ctx) = ctx {
         if ctx.runtime_error.is_none()
             && ctx.has_return_value
             && ctx.return_value_kind == crate::native_owned::OWNED
@@ -4493,11 +3926,13 @@ pub unsafe extern "C" fn jit_leave_function(ctx: *mut VMContext) {
         // A field method marker may leave an unconsumed receiver. Like a VM
         // frame, native functions discard their own stack suffix on every exit.
         if let Some(base) = ctx.native_stack_bases.pop() {
-            if let Some(stack) = ctx.stack_ptr.as_mut() {
+            if let Some(stack) =
+                ctx.stack.as_deref_mut().or_else(|| Some(&mut ctx.vm.as_deref_mut()?.stack))
+            {
                 stack.truncate(base);
             }
         }
-        if let Some(vm) = (ctx.vm_ptr as *mut VM).as_mut() {
+        if let Some(vm) = ctx.vm.as_deref_mut() {
             vm.leave_native_function();
         } else {
             ctx.native_call_depth = ctx.native_call_depth.saturating_sub(1);
@@ -4511,29 +3946,20 @@ pub unsafe extern "C" fn jit_leave_function(ctx: *mut VMContext) {
 /// func_value_ptr: Unused (function is on stack)
 /// arg_count: Number of arguments to pass to the function
 /// Returns 0 on success, non-zero on error
-// SAFETY:
-// - Preconditions: jit_call_function is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-//   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-//   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-// - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-//   and invalid inputs are handled via sentinel returns/early exits without transferring ownership.
-pub unsafe extern "C" fn jit_call_function(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_call_function(
+    ctx: Option<&mut VMContext>,
     _func_value_ptr: *const Value,
     arg_count: i64,
 ) -> i64 {
-    if ctx.is_null() {
-        return 1; // Error: null context
-    }
-
-    let ctx_ref = &mut *ctx;
+    let Some(ctx_ref) = ctx else { return 1 };
 
     // Check if we have a stack
-    if ctx_ref.stack_ptr.is_null() {
+    if ctx_ref.stack_mut().is_none() {
         return 2; // Error: null stack
     }
 
-    let stack = &mut *ctx_ref.stack_ptr;
+    let has_vm = ctx_ref.vm.is_some();
+    let stack = ctx_ref.stack_mut().unwrap();
 
     // Debug: show stack state
     if std::env::var("DEBUG_JIT_CALL").is_ok() {
@@ -4558,12 +3984,13 @@ pub unsafe extern "C" fn jit_call_function(
             .is_some_and(|callee| {
                 matches!(callee, Value::BytecodeFunction { .. } | Value::NativeFunction(_))
             });
-        if ctx_ref.vm_ptr.is_null() || !recyclable {
+        if !has_vm || !recyclable {
             stack.split_off(stack.len() - count)
         } else {
             // Borrow only the VM pool field, disjoint from the live stack borrow.
             // The returned vector belongs exclusively to this invocation.
-            let mut args = VM::take_native_arguments(ctx_ref.vm_ptr.cast::<VM>(), count);
+            let mut args = ctx_ref.vm.as_deref_mut().unwrap().take_native_arguments(count);
+            let stack = ctx_ref.stack_mut().unwrap();
             args.extend(stack.drain(stack.len() - count..));
             args
         }
@@ -4580,6 +4007,7 @@ pub unsafe extern "C" fn jit_call_function(
         args
     };
 
+    let stack = ctx_ref.stack_mut().unwrap();
     // Now pop function from stack
     let function = if let Some(f) = stack.pop() {
         f
@@ -4596,18 +4024,18 @@ pub unsafe extern "C" fn jit_call_function(
     }
 
     // Check if we have VM pointer
-    if ctx_ref.vm_ptr.is_null() {
+    if !has_vm {
         // No VM pointer - can't execute. Push placeholder and return error
         stack.push(Value::Int(0));
         return 5; // Error: no VM pointer
     }
 
     // Cast VM pointer back to VM
-    let vm = &mut *(ctx_ref.vm_ptr as *mut VM);
+    let vm = ctx_ref.vm.as_deref_mut().unwrap();
 
     // Call the function through VM
     let result = vm.call_function_from_jit(function, args);
-    ctx_ref.refresh_vm_views();
+
     match result {
         Ok(result) => {
             // Push result to stack
@@ -4615,7 +4043,7 @@ pub unsafe extern "C" fn jit_call_function(
                 eprintln!("jit_call_function: result={:?}", result);
             }
             // Reborrow after the VM callback; it can mutate or grow this stack.
-            (&mut *ctx_ref.stack_ptr).push(result);
+            (ctx_ref.stack_mut().unwrap()).push(result);
             0 // Success
         }
         Err(err) => {
@@ -4631,23 +4059,14 @@ pub unsafe extern "C" fn jit_call_function(
 /// Get value from dict by key (called from JIT code)
 /// Stack layout: [dict, key] -> [value]
 /// Returns 1 on success, 0 on error
-// SAFETY:
-// - Preconditions: jit_dict_get is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-//   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-//   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-// - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-//   and invalid inputs are handled via sentinel returns/early exits without transferring ownership.
-pub unsafe extern "C" fn jit_dict_get(ctx: *mut VMContext) -> i64 {
-    if ctx.is_null() {
+pub extern "C" fn jit_dict_get(ctx: Option<&mut VMContext>) -> i64 {
+    let Some(ctx_ref) = ctx else { return 0 };
+
+    if ctx_ref.stack_mut().is_none() {
         return 0;
     }
 
-    let ctx_ref = &mut *ctx;
-    if ctx_ref.stack_ptr.is_null() {
-        return 0;
-    }
-
-    let stack = &mut *ctx_ref.stack_ptr;
+    let stack = ctx_ref.stack_mut().unwrap();
 
     // Pop key and dict from stack
     let key = match stack.pop() {
@@ -4754,30 +4173,21 @@ pub unsafe extern "C" fn jit_dict_get(ctx: *mut VMContext) -> i64 {
         _ => Value::Null, // Type mismatch
     };
 
-    stack.push(result);
+    ctx_ref.stack_mut().unwrap().push(result);
     1 // Success
 }
 
 /// Set value in dict by key (called from JIT code)
 /// Stack layout: [dict, key, value] -> [dict]
 /// Returns 1 on success, 0 on error
-// SAFETY:
-// - Preconditions: jit_dict_set is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-//   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-//   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-// - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-//   and invalid inputs are handled via sentinel returns/early exits without transferring ownership.
-pub unsafe extern "C" fn jit_dict_set(ctx: *mut VMContext) -> i64 {
-    if ctx.is_null() {
+pub extern "C" fn jit_dict_set(ctx: Option<&mut VMContext>) -> i64 {
+    let Some(ctx_ref) = ctx else { return 0 };
+
+    if ctx_ref.stack_mut().is_none() {
         return 0;
     }
 
-    let ctx_ref = &mut *ctx;
-    if ctx_ref.stack_ptr.is_null() {
-        return 0;
-    }
-
-    let stack = &mut *ctx_ref.stack_ptr;
+    let stack = ctx_ref.stack_mut().unwrap();
 
     // Pop value, key, and dict from stack (value is on top)
     let value = match stack.pop() {
@@ -5166,7 +4576,7 @@ pub unsafe extern "C" fn jit_dict_set(ctx: *mut VMContext) -> i64 {
         _ => return 0,
     };
 
-    stack.push(result);
+    ctx_ref.stack_mut().unwrap().push(result);
     1 // Success
 }
 
@@ -5179,14 +4589,14 @@ pub unsafe extern "C" fn jit_dict_set(ctx: *mut VMContext) -> i64 {
 ///
 /// # Returns
 /// 1 on success (dict pushed to stack), 0 on error
-pub extern "C" fn jit_make_dict(ctx: *mut VMContext, num_pairs: i64) -> i64 {
-    with_vm_stack_mut(ctx, |vm_ctx, stack| {
+pub extern "C" fn jit_make_dict(ctx: Option<&mut VMContext>, num_pairs: i64) -> i64 {
+    with_vm_stack_mut(ctx, |failure, stack| {
         let Some(count) = usize::try_from(num_pairs).ok().and_then(|n| n.checked_mul(2)) else {
-            vm_ctx.runtime_error = Some("Stack underflow".into());
+            *failure = Some("Stack underflow".into());
             return 0;
         };
         let Some(start) = stack.len().checked_sub(count) else {
-            vm_ctx.runtime_error = Some("Stack underflow".into());
+            *failure = Some("Stack underflow".into());
             return 0;
         };
         let mut entries = stack.drain(start..);
@@ -5195,7 +4605,7 @@ pub extern "C" fn jit_make_dict(ctx: *mut VMContext, num_pairs: i64) -> i64 {
         while let Some(key) = entries.next() {
             let value = entries.next().expect("validated key/value pair count");
             let Value::Str(key) = key else {
-                vm_ctx.runtime_error = Some("Dict keys must be strings".into());
+                *failure = Some("Dict keys must be strings".into());
                 return 0;
             };
             // Source order is significant: the last duplicate key wins.
@@ -5204,7 +4614,7 @@ pub extern "C" fn jit_make_dict(ctx: *mut VMContext, num_pairs: i64) -> i64 {
         drop(entries);
         let value = Value::Dict(Arc::new(map));
         if let Err(error) = VM::ensure_value_nesting_depth(&value, "building dictionary literal") {
-            vm_ctx.runtime_error = Some(error);
+            *failure = Some(error);
             return 0;
         }
         stack.push(value);
@@ -5215,16 +4625,16 @@ pub extern "C" fn jit_make_dict(ctx: *mut VMContext, num_pairs: i64) -> i64 {
 
 /// Build an array from typed values marshaled in source order. Spread markers
 /// remain VM-only bytecode and cannot enter a compiled region.
-pub extern "C" fn jit_make_array(ctx: *mut VMContext, count: i64) -> i64 {
-    with_vm_stack_mut(ctx, |vm_ctx, stack| {
+pub extern "C" fn jit_make_array(ctx: Option<&mut VMContext>, count: i64) -> i64 {
+    with_vm_stack_mut(ctx, |failure, stack| {
         let Some(start) = usize::try_from(count).ok().and_then(|n| stack.len().checked_sub(n))
         else {
-            vm_ctx.runtime_error = Some("Stack underflow in MakeArray".into());
+            *failure = Some("Stack underflow in MakeArray".into());
             return 0;
         };
         let value = Value::Array(Arc::new(stack.drain(start..).collect()));
         if let Err(error) = VM::ensure_value_nesting_depth(&value, "building array literal") {
-            vm_ctx.runtime_error = Some(error);
+            *failure = Some(error);
             return 0;
         }
         stack.push(value);
@@ -5236,20 +4646,17 @@ pub extern "C" fn jit_make_array(ctx: *mut VMContext, count: i64) -> i64 {
 type NativeStructShape = (String, Vec<String>);
 
 /// Construct a struct using immutable metadata retained by JitCompiler.
-pub extern "C" fn jit_make_struct(ctx: *mut VMContext, shape_ptr: i64) -> i64 {
-    with_vm_stack_mut(ctx, |vm_ctx, stack| {
-        if shape_ptr == 0 {
-            vm_ctx.runtime_error = Some("Missing native struct metadata".into());
+pub extern "C" fn jit_make_struct(
+    ctx: Option<&mut VMContext>,
+    shape: Option<&NativeStructShape>,
+) -> i64 {
+    with_vm_stack_mut(ctx, |failure, stack| {
+        let Some((name, names)) = shape else {
+            *failure = Some("Missing native struct metadata".into());
             return 0;
-        }
-        // SAFETY:
-        // - Preconditions: generated MakeStruct supplies Arc::as_ptr for an aligned
-        //   immutable NativeStructShape retained by JitCompiler throughout execution.
-        // - Postconditions: borrows the retained tuple without consuming its Arc;
-        //   the resulting Value clones names, so no metadata reference escapes.
-        let (name, names) = unsafe { &*(shape_ptr as *const NativeStructShape) };
+        };
         let Some(start) = stack.len().checked_sub(names.len()) else {
-            vm_ctx.runtime_error = Some("Stack underflow".into());
+            *failure = Some("Stack underflow".into());
             return 0;
         };
         let mut fields = HashMap::with_capacity(names.len());
@@ -5259,7 +4666,7 @@ pub extern "C" fn jit_make_struct(ctx: *mut VMContext, shape_ptr: i64) -> i64 {
         }
         let value = Value::Struct { name: name.clone(), fields: fields.into() };
         if let Err(error) = VM::ensure_value_nesting_depth(&value, "building struct value") {
-            vm_ctx.runtime_error = Some(error);
+            *failure = Some(error);
             return 0;
         }
         stack.push(value);
@@ -5268,48 +4675,34 @@ pub extern "C" fn jit_make_struct(ctx: *mut VMContext, shape_ptr: i64) -> i64 {
     .unwrap_or(0)
 }
 
-/// Build a fixed-key dictionary. `keys_ptr` is Arc::as_ptr of a key vector
-/// retained by the JIT compiler for the entire lifetime of the generated code.
+/// Build a fixed-key dictionary. The compiler retains a stable Arc handle
+/// for the entire lifetime of the generated code.
 /// Returns 1 after pushing the dictionary, or 0 with a runtime error.
 pub extern "C" fn jit_make_dict_with_keys(
-    ctx: *mut VMContext,
-    keys_ptr: i64,
+    ctx: Option<&mut VMContext>,
+    keys: Option<&Arc<Vec<Arc<str>>>>,
     num_keys: i64,
 ) -> i64 {
-    with_vm_stack_mut(ctx, |vm_ctx, stack| {
+    with_vm_stack_mut(ctx, |failure, stack| {
         let Ok(count) = usize::try_from(num_keys) else {
-            vm_ctx.runtime_error = Some("Stack underflow".into());
+            *failure = Some("Stack underflow".into());
             return 0;
         };
-        if keys_ptr == 0 {
-            vm_ctx.runtime_error = Some("Missing native dictionary keys".into());
+        let Some(keys) = keys else {
+            *failure = Some("Missing native dictionary keys".into());
             return 0;
-        }
-        // SAFETY:
-        // - Preconditions: generated MakeDictWithKeys supplies Arc::as_ptr for an
-        //   aligned immutable Vec<Arc<str>> retained strongly by JitCompiler.
-        // - Postconditions: borrows the Vec allocation to check its length without
-        //   consuming the retained Arc or reading an Arc wrapper as a Vec.
-        let keys = unsafe { &*(keys_ptr as *const Vec<Arc<str>>) };
+        };
         if keys.len() != count || stack.len() < count {
-            vm_ctx.runtime_error = Some("Stack underflow".into());
+            *failure = Some("Stack underflow".into());
             return 0;
         }
-        // SAFETY:
-        // - Preconditions: keys_ptr is the same live Arc::as_ptr allocation checked
-        //   above; the compiler's strong owner survives both operations.
-        // - Postconditions: increment then from_raw creates exactly one additional
-        //   owned Arc for the dictionary, preserving the compiler's original owner.
-        let owned_keys = unsafe {
-            Arc::increment_strong_count(keys_ptr as *const Vec<Arc<str>>);
-            Arc::from_raw(keys_ptr as *const Vec<Arc<str>>)
-        };
+        let owned_keys = Arc::clone(keys);
         let values: Vec<Value> = stack.drain(stack.len() - count..).collect();
         let value = Value::FixedDict { keys: owned_keys, values: values.into() };
         if let Err(error) =
             VM::ensure_value_nesting_depth(&value, "building fixed dictionary literal")
         {
-            vm_ctx.runtime_error = Some(error);
+            *failure = Some(error);
             return 0;
         }
         stack.push(value);
@@ -5351,16 +4744,26 @@ pub struct JitCompiler {
     /// This enables direct JIT recursion for eligible functions
     compiled_fn_info: HashMap<String, CompiledFnInfo>,
     // Key-vector allocations embedded in native instructions must outlive code.
-    dictionary_keys: HashMap<usize, Arc<Vec<Arc<str>>>>,
+    dictionary_keys: HashMap<usize, Box<Arc<Vec<Arc<str>>>>>,
     struct_shapes: HashMap<NativeStructShape, Arc<NativeStructShape>>,
     field_names: HashMap<String, Arc<String>>,
     path_shapes: HashMap<Vec<Option<String>>, Arc<Vec<Option<String>>>>,
-    append_strings: HashMap<usize, Arc<str>>,
+    append_strings: HashMap<usize, Box<Arc<str>>>,
     literal_values: HashMap<(u8, Vec<u8>), Arc<Value>>,
+}
+
+/// Constant Arc handles are boxed once per compiler. Their addresses are stable
+/// across hash table growth. Native calls borrow the Arc itself, so the helpers
+/// can use ordinary Arc::clone when the resulting value escapes the callback.
+#[derive(Default)]
+struct LiteralAddresses {
+    dictionary_keys: HashMap<usize, i64>,
+    append_strings: HashMap<usize, i64>,
 }
 
 /// Bytecode translator - converts bytecode to Cranelift IR
 struct BytecodeTranslator {
+    literal_addresses: LiteralAddresses,
     cancellation_checks: bool,
     /// Stack simulation - maps stack depth to Cranelift values
     value_stack: Vec<cranelift::prelude::Value>,
@@ -5579,6 +4982,7 @@ impl BytecodeTranslator {
             operand_load_func: None,
             sequence_len_func: None,
             literal_load_func: None,
+            literal_addresses: LiteralAddresses::default(),
             parameter_load_func: None,
             literal_values: HashMap::new(),
             operand_duplicate_func: None,
@@ -6663,7 +6067,14 @@ impl BytecodeTranslator {
             .obj_to_vm_stack_func
             .ok_or_else(|| "push_string_handle requires obj_to_vm_stack_func".to_string())?;
 
-        let string_ptr = builder.ins().iconst(types::I64, string_val.as_ptr() as i64);
+        let string_ptr = builder.ins().iconst(
+            types::I64,
+            *self
+                .literal_addresses
+                .append_strings
+                .get(&(string_val.as_ptr() as usize))
+                .ok_or("Missing retained string")?,
+        );
         let string_len = builder.ins().iconst(types::I64, string_val.len() as i64);
         let call = builder.ins().call(push_string, &[ctx, string_ptr, string_len]);
         let handle = builder.inst_results(call)[0];
@@ -7659,7 +7070,14 @@ impl BytecodeTranslator {
                         self.release_operand(builder, *value);
                     }
 
-                    let keys_ptr = builder.ins().iconst(types::I64, Arc::as_ptr(keys) as i64);
+                    let keys_ptr = builder.ins().iconst(
+                        types::I64,
+                        *self
+                            .literal_addresses
+                            .dictionary_keys
+                            .get(&(Arc::as_ptr(keys) as usize))
+                            .ok_or("Missing retained dictionary keys")?,
+                    );
                     let keys_len = builder.ins().iconst(types::I64, keys.len() as i64);
                     let call = builder.ins().call(make_dict_keys_ref, &[ctx, keys_ptr, keys_len]);
                     let _success = builder.inst_results(call)[0];
@@ -7784,13 +7202,20 @@ impl BytecodeTranslator {
             }
 
             OpCode::AppendConstStringInPlace(slot, rhs) => {
-                let suffix = builder.ins().iconst(types::I64, rhs.as_ptr() as i64);
-                let length = builder.ins().iconst(types::I64, rhs.len() as i64);
+                let suffix = builder.ins().iconst(
+                    types::I64,
+                    *self
+                        .literal_addresses
+                        .append_strings
+                        .get(&(rhs.as_ptr() as usize))
+                        .ok_or("Missing retained append string")?,
+                );
+                let length = builder.ins().iconst(types::I64, -1);
                 self.append_local(builder, pc, *slot, suffix, length)?;
             }
             OpCode::AppendConstCharInPlace(slot, rhs) => {
-                let suffix = builder.ins().iconst(types::I64, *rhs as i64);
-                let length = builder.ins().iconst(types::I64, -1);
+                let suffix = builder.ins().iconst(types::I64, 0);
+                let length = builder.ins().iconst(types::I64, *rhs as i64);
                 self.append_local(builder, pc, *slot, suffix, length)?;
             }
 
@@ -10231,19 +9656,32 @@ impl JitCompiler {
             .collect()
     }
 
-    fn retain_dictionary_keys(&mut self, chunk: &BytecodeChunk) {
+    fn retain_literal_addresses(&mut self, chunk: &BytecodeChunk) -> LiteralAddresses {
+        let mut addresses = LiteralAddresses::default();
         for instruction in &chunk.instructions {
-            if let OpCode::AppendConstStringInPlace(_, text) = instruction {
-                self.append_strings
-                    .entry(text.as_ptr() as usize)
-                    .or_insert_with(|| Arc::clone(text));
-            }
-            if let OpCode::MakeDictWithKeys(keys) = instruction {
-                self.dictionary_keys
-                    .entry(Arc::as_ptr(keys) as usize)
-                    .or_insert_with(|| Arc::clone(keys));
+            match instruction {
+                OpCode::AppendConstStringInPlace(_, text) => {
+                    let identity = text.as_ptr() as usize;
+                    let handle = self
+                        .append_strings
+                        .entry(identity)
+                        .or_insert_with(|| Box::new(Arc::clone(text)));
+                    addresses.append_strings.insert(identity, std::ptr::from_ref(&**handle) as i64);
+                }
+                OpCode::MakeDictWithKeys(keys) => {
+                    let identity = Arc::as_ptr(keys) as usize;
+                    let handle = self
+                        .dictionary_keys
+                        .entry(identity)
+                        .or_insert_with(|| Box::new(Arc::clone(keys)));
+                    addresses
+                        .dictionary_keys
+                        .insert(identity, std::ptr::from_ref(&**handle) as i64);
+                }
+                _ => {}
             }
         }
+        addresses
     }
 
     fn declare_scalar_helpers(
@@ -10771,7 +10209,7 @@ impl JitCompiler {
         int_dict_slots: Option<std::collections::HashSet<usize>>,
         loop_end: Option<usize>,
     ) -> Result<CompiledFn, String> {
-        self.retain_dictionary_keys(chunk);
+        let literal_addresses = self.retain_literal_addresses(chunk);
         let literal_values = self.retain_literal_values(chunk);
         let field_names = self.retain_field_names(chunk);
         let path_shapes = self.retain_path_shapes(chunk);
@@ -11167,6 +10605,7 @@ impl JitCompiler {
             let mut translator = BytecodeTranslator::new();
             translator.cancellation_checks = self.cancellation_checks;
             translator.literal_values = literal_values;
+            translator.literal_addresses = literal_addresses;
             translator.field_call_sites = chunk
                 .instructions
                 .windows(2)
@@ -11531,7 +10970,7 @@ impl JitCompiler {
         name: &str,
         persist_return_locals: bool,
     ) -> Result<(CompiledFn, bool), String> {
-        self.retain_dictionary_keys(chunk);
+        let literal_addresses = self.retain_literal_addresses(chunk);
         let literal_values = self.retain_literal_values(chunk);
         let field_names = self.retain_field_names(chunk);
         let path_shapes = self.retain_path_shapes(chunk);
@@ -11951,6 +11390,7 @@ impl JitCompiler {
             translator.cancellation_checks = self.cancellation_checks;
             translator.persist_successful_return_locals = persist_return_locals;
             translator.literal_values = literal_values;
+            translator.literal_addresses = literal_addresses;
             translator.field_call_sites = chunk
                 .instructions
                 .windows(2)
@@ -12222,7 +11662,7 @@ impl JitCompiler {
         chunk: &BytecodeChunk,
         name: &str,
     ) -> Result<CompiledFnWithArg, String> {
-        self.retain_dictionary_keys(chunk);
+        let literal_addresses = self.retain_literal_addresses(chunk);
         let literal_values = self.retain_literal_values(chunk);
         let field_names = self.retain_field_names(chunk);
         let path_shapes = self.retain_path_shapes(chunk);
@@ -12283,6 +11723,7 @@ impl JitCompiler {
             let mut translator = BytecodeTranslator::new();
             translator.cancellation_checks = self.cancellation_checks;
             translator.literal_values = literal_values;
+            translator.literal_addresses = literal_addresses;
             translator.field_call_sites = chunk
                 .instructions
                 .windows(2)
@@ -12584,7 +12025,7 @@ impl JitCompiler {
         chunk: &BytecodeChunk,
         name: &str,
     ) -> Result<CompiledFn, String> {
-        self.retain_dictionary_keys(chunk);
+        let literal_addresses = self.retain_literal_addresses(chunk);
         let literal_values = self.retain_literal_values(chunk);
         let field_names = self.retain_field_names(chunk);
         let path_shapes = self.retain_path_shapes(chunk);
@@ -12937,6 +12378,7 @@ impl JitCompiler {
             let mut translator = BytecodeTranslator::new();
             translator.cancellation_checks = self.cancellation_checks;
             translator.literal_values = literal_values;
+            translator.literal_addresses = literal_addresses;
             translator.field_call_sites = chunk
                 .instructions
                 .windows(2)
@@ -13254,37 +12696,20 @@ mod tests {
     #[test]
     fn native_cancellation_preserves_prior_errors_and_balanced_entry() {
         let cancelled = std::sync::atomic::AtomicBool::new(true);
-        let mut context =
-            VMContext::new(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
-        context.task_cancellation = &cancelled;
+        let mut context = VMContext::new(None, None, None);
+        context.task_cancellation = Some(&cancelled);
         context.runtime_error = Some("original failure".into());
-        // SAFETY:
-        // - Preconditions: context is exclusive; cancelled is live and aligned;
-        //   all other nested pointers are null and no native entry is active.
-        // - Postconditions: cancelled entry preserves the original error and depth.
-        assert_eq!(unsafe { jit_enter_function(&mut context) }, 1);
+        assert_eq!(jit_enter_function(Some(&mut context)), 1);
         assert_eq!(context.runtime_error.as_deref(), Some("original failure"));
         assert_eq!(context.native_call_depth, 0);
         context.runtime_error = None;
-        // SAFETY:
-        // - Preconditions: the same live context and cancellation flag are exclusive;
-        //   the prior failed entry acquired no native depth or root scope.
-        // - Postconditions: cancellation is reported without acquiring an entry.
-        assert_eq!(unsafe { jit_enter_function(&mut context) }, 1);
+        assert_eq!(jit_enter_function(Some(&mut context)), 1);
         assert_eq!(context.runtime_error.as_deref(), Some("Task was cancelled"));
         assert_eq!(context.native_call_depth, 0);
         context.runtime_error = None;
         cancelled.store(false, std::sync::atomic::Ordering::Release);
-        // SAFETY:
-        // - Preconditions: context and uncancelled flag remain live; optional VM,
-        //   stack and name pointers are null, so no external storage is accessed.
-        // - Postconditions: success acquires one native depth and root scope.
-        assert_eq!(unsafe { jit_enter_function(&mut context) }, 0);
-        // SAFETY:
-        // - Preconditions: the immediately preceding entry succeeded; context is
-        //   exclusive and no references to its roots span this matching exit.
-        // - Postconditions: the single acquired scope and depth are released.
-        unsafe { jit_leave_function(&mut context) };
+        assert_eq!(jit_enter_function(Some(&mut context)), 0);
+        jit_leave_function(Some(&mut context));
         assert_eq!(context.native_call_depth, 0);
         assert!(context.runtime_error.is_none());
     }
@@ -13330,10 +12755,9 @@ mod tests {
             let mut compiler = JitCompiler::new_with_cancellation(true).unwrap();
             let mut chunk = BytecodeChunk::new();
             chunk.emit(OpCode::JumpBack(0));
-            let mut context =
-                VMContext::new(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+            let mut context = VMContext::new(None, None, None);
             let cancelled = Arc::new(AtomicBool::new(false));
-            context.task_cancellation = Arc::as_ptr(&cancelled);
+            context.task_cancellation = Some(&cancelled);
             let compiled = if mode == "loop" {
                 Some(compiler.compile(&chunk, 0).unwrap())
             } else if mode == "function" {
@@ -13389,11 +12813,7 @@ mod tests {
         for remove in [false, true] {
             for nested in [false, true] {
                 for count in [8usize, 128] {
-                    let mut ctx = VMContext::new(
-                        std::ptr::null_mut(),
-                        std::ptr::null_mut(),
-                        std::ptr::null_mut(),
-                    );
+                    let mut ctx = VMContext::new(None, None, None);
                     ctx.owned_roots.enter().unwrap();
                     let data = if remove {
                         Value::Dict(Arc::new(
@@ -13415,8 +12835,8 @@ mod tests {
                     let initial = identity(&state);
                     let (root, kind) = ctx.owned_roots.encode(state).unwrap();
                     let hash = BytecodeTranslator::hash_var_name("state");
-                    let mut names = HashMap::from([(hash, "state".into())]);
-                    ctx.var_names_ptr = &mut names;
+                    let names = HashMap::from([(hash, "state".into())]);
+                    ctx.var_names = Some(&names);
                     let shape = if nested { vec![Some("items".into())] } else { vec![] };
                     let (function, function_kind) = ctx
                         .owned_roots
@@ -13449,7 +12869,7 @@ mod tests {
                         //   snapshots; consumed operand slots remain releasable.
                         let pair = unsafe {
                             jit_try_pop_rebind(
-                                &mut ctx,
+                                Some(&mut ctx),
                                 1,
                                 root,
                                 kind,
@@ -13458,7 +12878,7 @@ mod tests {
                                 1,
                                 old_pair,
                                 old_kind,
-                                &shape,
+                                Some(&shape),
                                 if remove { 2 } else { 1 },
                                 operands.as_ptr(),
                             )
@@ -13502,11 +12922,7 @@ mod tests {
     fn native_path_appends_reuse_nodes_and_bound_operand_roots() {
         for bytes in [false, true] {
             for count in [8usize, 128] {
-                let mut ctx = VMContext::new(
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                );
+                let mut ctx = VMContext::new(None, None, None);
                 ctx.owned_roots.enter().unwrap();
                 let leaf = if bytes {
                     Value::Bytes(Arc::new(Vec::with_capacity(count + 1)))
@@ -13523,8 +12939,8 @@ mod tests {
                 let (root, kind) =
                     ctx.owned_roots.encode(Value::Struct { name: "Bag".into(), fields }).unwrap();
                 let hash = BytecodeTranslator::hash_var_name("state");
-                let mut names = HashMap::from([(hash, "state".into())]);
-                ctx.var_names_ptr = &mut names;
+                let names = HashMap::from([(hash, "state".into())]);
+                ctx.var_names = Some(&names);
                 let shape = vec![Some("items".into())];
                 let (function, function_kind) = ctx
                     .owned_roots
@@ -13564,13 +12980,13 @@ mod tests {
                         //   and leaves consumed operand slots valid for release.
                         unsafe {
                             jit_append_binding_path(
-                                &mut ctx,
+                                Some(&mut ctx),
                                 1,
                                 root,
                                 kind,
                                 0,
                                 hash as i64,
-                                &shape,
+                                Some(&shape),
                                 operands.as_ptr(),
                             )
                         },
@@ -13615,8 +13031,7 @@ mod tests {
     #[test]
     fn native_field_write_consumes_temporary_without_losing_snapshots() {
         for count in [8, 128] {
-            let mut ctx =
-                VMContext::new(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+            let mut ctx = VMContext::new(None, None, None);
             ctx.owned_roots.enter().unwrap();
             let fields = Arc::new(HashMap::from([("item".into(), Value::Int(0))]));
             let pointer = Arc::as_ptr(&fields) as usize;
@@ -13624,13 +13039,7 @@ mod tests {
                 ctx.owned_roots.encode(Value::Struct { name: "Box".into(), fields }).unwrap();
             let name = String::from("item");
             for value in 1..=count {
-                // SAFETY:
-                // - Preconditions: ctx/current root and immutable String metadata
-                //   remain live; value is an immediate integer and no borrow spans call.
-                // - Postconditions: returns the updated root; old slot stays releasable.
-                let updated = unsafe {
-                    jit_field_write(&mut ctx, object, kind, value, 0, &name as *const String as i64)
-                };
+                let updated = jit_field_write(Some(&mut ctx), object, kind, value, 0, Some(&name));
                 assert!(ctx.runtime_error.is_none());
                 ctx.owned_roots.release(object, kind).unwrap();
                 object = updated;
@@ -13645,13 +13054,7 @@ mod tests {
                 }
             }
             let saved = ctx.owned_roots.clone_value(object, kind).unwrap();
-            // SAFETY:
-            // - Preconditions: same live context/root/name; saved independently owns
-            //   the old shared value and no references into roots span the write.
-            // - Postconditions: copy-on-write preserves saved while returning a new root.
-            let updated = unsafe {
-                jit_field_write(&mut ctx, object, kind, 999, 0, &name as *const String as i64)
-            };
+            let updated = jit_field_write(Some(&mut ctx), object, kind, 999, 0, Some(&name));
             assert!(ctx.runtime_error.is_none());
             ctx.owned_roots.release(object, kind).unwrap();
             assert!(
@@ -13671,14 +13074,9 @@ mod tests {
     fn native_path_depth_cache_survives_helper_call_contexts() {
         fn update(vm: &mut VM, root: Value, value: i64, binding_kind: i64) -> (Value, usize) {
             let hash = BytecodeTranslator::hash_var_name("state");
-            let mut names = HashMap::from([(hash, "state".into())]);
-            let mut context = VMContext::new_with_vm(
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-                vm as *mut VM as *mut std::ffi::c_void,
-            );
-            context.var_names_ptr = &mut names;
+            let names = HashMap::from([(hash, "state".into())]);
+            let mut context = VMContext::new_with_vm(vm, None, None, None);
+            context.var_names = Some(&names);
             context.owned_roots.enter().unwrap();
             let (payload, kind) = context.owned_roots.encode(root).unwrap();
             let shape = vec![None, None];
@@ -13691,13 +13089,13 @@ mod tests {
                 //   immutable binding metadata rejects the write without mutation.
                 unsafe {
                     jit_update_binding_path(
-                        &mut context,
+                        Some(&mut context),
                         1,
                         payload,
                         kind,
                         binding_kind,
                         hash as i64,
-                        &shape,
+                        Some(&shape),
                         operands.as_ptr(),
                     )
                 },
@@ -13784,15 +13182,15 @@ mod tests {
                 ("seed".into(), seed.clone()),
                 ("item".into(), Value::Str(Arc::new("new".into()))),
             ]);
-            let mut names = ["seed", "item", "local"]
+            let names = ["seed", "item", "local"]
                 .into_iter()
                 .map(|name| (BytecodeTranslator::hash_var_name(name), name.to_owned()))
                 .collect();
             let mut caller = vec![Value::Int(77)];
             let mut stack = Vec::new();
-            let mut context = VMContext::new(&mut stack, std::ptr::null_mut(), &mut globals);
-            context.var_names_ptr = &mut names;
-            context.local_slots_ptr = &mut caller;
+            let mut context = VMContext::new(Some(&mut stack), None, Some(&mut globals));
+            context.var_names = Some(&names);
+            context.local_slots = Some(&mut caller);
             assert_eq!(
                 invoke_compiled_fn(compiled, &mut context),
                 0,
@@ -13806,7 +13204,7 @@ mod tests {
                 &seed,
                 &(0..depth).fold(Value::Int(0), |inner, _| Value::array(vec![inner]))
             ));
-            assert!(matches!(caller.as_slice(), [Value::Int(77)]));
+            assert!(matches!(context.local_slots.as_deref().unwrap().as_slice(), [Value::Int(77)]));
             let (_, live, capacity, _) = context.owned_roots.storage_state();
             assert_eq!(live, 0);
             assert!(capacity <= 8, "{repetitions} writes retained {capacity} roots");
@@ -13818,10 +13216,9 @@ mod tests {
     fn native_nested_writes_reuse_unique_rows_and_preserve_aliases() {
         for repetitions in [8, 128] {
             let hash = BytecodeTranslator::hash_var_name("state");
-            let mut names = HashMap::from([(hash, "state".into())]);
-            let mut context =
-                VMContext::new(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
-            context.var_names_ptr = &mut names;
+            let names = HashMap::from([(hash, "state".into())]);
+            let mut context = VMContext::new(None, None, None);
+            context.var_names = Some(&names);
             context.owned_roots.enter().unwrap();
             let (root, kind) = context
                 .owned_roots
@@ -13844,13 +13241,13 @@ mod tests {
                     //   pointer comparisons occur only after helper borrows end.
                     unsafe {
                         jit_update_binding_path(
-                            &mut context,
+                            Some(&mut context),
                             1,
                             root,
                             kind,
                             0,
                             hash as i64,
-                            &shape,
+                            Some(&shape),
                             operands.as_ptr(),
                         )
                     },
@@ -13872,13 +13269,13 @@ mod tests {
                 // - Postconditions: checked write detaches shared rows for isolation.
                 unsafe {
                     jit_update_binding_path(
-                        &mut context,
+                        Some(&mut context),
                         1,
                         root,
                         kind,
                         0,
                         hash as i64,
-                        &shape,
+                        Some(&shape),
                         operands.as_ptr(),
                     )
                 },
@@ -13899,13 +13296,13 @@ mod tests {
                 // - Postconditions: error is recorded before destination mutation.
                 unsafe {
                     jit_update_binding_path(
-                        &mut context,
+                        Some(&mut context),
                         1,
                         root,
                         kind,
                         1,
                         hash as i64,
-                        &shape,
+                        Some(&shape),
                         operands.as_ptr(),
                     )
                 },
@@ -13946,15 +13343,15 @@ mod tests {
                 let compiled = compiler.compile_function(&chunk, "store_transfer").unwrap();
                 let seed = Arc::new(vec![Value::array(vec![Value::Int(7)])]);
                 let mut globals = HashMap::from([("seed".into(), Value::Array(seed.clone()))]);
-                let mut names = ["seed", "local"]
+                let names = ["seed", "local"]
                     .into_iter()
                     .map(|name| (BytecodeTranslator::hash_var_name(name), name.to_owned()))
                     .collect();
                 let mut caller = vec![Value::Int(77)];
                 let mut stack = Vec::new();
-                let mut context = VMContext::new(&mut stack, std::ptr::null_mut(), &mut globals);
-                context.var_names_ptr = &mut names;
-                context.local_slots_ptr = &mut caller;
+                let mut context = VMContext::new(Some(&mut stack), None, Some(&mut globals));
+                context.var_names = Some(&names);
+                context.local_slots = Some(&mut caller);
                 assert_eq!(
                     invoke_compiled_fn(compiled, &mut context),
                     0,
@@ -13964,8 +13361,11 @@ mod tests {
                 let returned = context.take_return_value(context.return_value);
                 let Value::Array(values) = returned else { panic!("expected array") };
                 assert!(Arc::ptr_eq(&values, &seed));
-                assert!(matches!(caller.as_slice(), [Value::Int(77)]));
-                assert!(stack.is_empty());
+                assert!(matches!(
+                    context.local_slots.as_deref().unwrap().as_slice(),
+                    [Value::Int(77)]
+                ));
+                assert!(context.stack.as_deref().unwrap().is_empty());
                 assert_eq!(context.owned_roots.storage_state().1, 0);
                 counts.push(context.owned_roots.issued_handles());
             }
@@ -14000,14 +13400,13 @@ mod tests {
                 chunk.emit(OpCode::LoadLocal(0));
                 chunk.emit(OpCode::Return);
                 let compiled = compiler.compile_function(&chunk, "readonly_store").unwrap();
-                let mut names = HashMap::from([(
+                let names = HashMap::from([(
                     BytecodeTranslator::hash_var_name("value"),
                     "value".to_owned(),
                 )]);
                 let mut stack = Vec::new();
-                let mut context =
-                    VMContext::new(&mut stack, std::ptr::null_mut(), std::ptr::null_mut());
-                context.var_names_ptr = &mut names;
+                let mut context = VMContext::new(Some(&mut stack), None, None);
+                context.var_names = Some(&names);
                 let status = invoke_compiled_fn(compiled, &mut context);
                 if second_define {
                     assert_eq!(status, 0, "{:?}", context.runtime_error);
@@ -14032,8 +13431,7 @@ mod tests {
         for repetitions in [8, 128] {
             for bytes in [false, true] {
                 let mut stack = Vec::new();
-                let mut ctx =
-                    VMContext::new(&mut stack, std::ptr::null_mut(), std::ptr::null_mut());
+                let mut ctx = VMContext::new(Some(&mut stack), None, None);
                 ctx.owned_roots.enter().unwrap();
                 let seed = if bytes {
                     Value::bytes(vec![0, 1])
@@ -14048,13 +13446,7 @@ mod tests {
                 let initial = pointer(&seed);
                 let (mut root, kind) = ctx.owned_roots.encode(seed).unwrap();
                 for index in 0..repetitions {
-                    let updated =
-                        // SAFETY:
-                        // - Preconditions: ctx/current root are live and exclusive;
-                        //   index/value are tagged integers, with index 0 in bounds.
-                        // - Postconditions: updated root is returned and consumed old
-                        //   slot remains releasable; pointer comparison follows the call.
-                        unsafe { jit_index_set_result(&mut ctx, root, kind, 0, 0, index, 0) };
+                    let updated = jit_index_set_result(Some(&mut ctx), root, kind, 0, 0, index, 0);
                     assert!(ctx.runtime_error.is_none(), "{:?}", ctx.runtime_error);
                     assert_eq!(ctx.owned_roots.storage_state().1, 2);
                     ctx.owned_roots.release(root, kind).unwrap();
@@ -14067,11 +13459,7 @@ mod tests {
                 }
                 let saved = ctx.owned_roots.clone_value(root, kind).unwrap();
                 // A genuine retained snapshot must force isolation.
-                // SAFETY:
-                // - Preconditions: ctx/root remain live; saved owns a separate shared
-                //   value, and index/value are valid immediate operands.
-                // - Postconditions: updated result detaches while saved remains intact.
-                let updated = unsafe { jit_index_set_result(&mut ctx, root, kind, 0, 0, 200, 0) };
+                let updated = jit_index_set_result(Some(&mut ctx), root, kind, 0, 0, 200, 0);
                 ctx.owned_roots.release(root, kind).unwrap();
                 assert_ne!(
                     pointer(ctx.owned_roots.current_value_mut(updated, kind).unwrap()),
@@ -14154,21 +13542,13 @@ mod tests {
                 failures.push(format!("VM {seed:?}: {error}"));
             }
 
-            let mut ctx =
-                VMContext::new(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+            let mut ctx = VMContext::new(None, None, None);
             ctx.owned_roots.enter().unwrap();
             let snapshot = seed.clone();
             let (object, kind) = ctx.owned_roots.encode(seed).unwrap();
             let (value, value_kind) =
                 ctx.owned_roots.encode(levels.last().unwrap().clone()).unwrap();
-            // SAFETY:
-            // - Preconditions: ctx and both encoded roots remain live in the active
-            //   scope; over-deep data is an owned Value, not an invalid pointer.
-            // - Postconditions: depth failure records an error and leaves saved seed
-            //   unchanged; scope cleanup handles any consumed operand slots.
-            unsafe {
-                jit_index_set_result(&mut ctx, object, kind, 0, 0, value, value_kind);
-            }
+            jit_index_set_result(Some(&mut ctx), object, kind, 0, 0, value, value_kind);
             if !ctx
                 .runtime_error
                 .as_deref()
@@ -14208,8 +13588,8 @@ mod tests {
             _ => unreachable!(),
         };
         let mut stack = Vec::new();
-        let mut context = VMContext::new(&mut stack, std::ptr::null_mut(), std::ptr::null_mut());
-        context.local_slots_ptr = &mut slots;
+        let mut context = VMContext::new(Some(&mut stack), None, None);
+        context.local_slots = Some(&mut slots);
         // No name map: the generic write helper would fail. Success proves the
         // guarded native store ran, using an explicit C-layout data/length view.
         for _ in 0..1000 {
@@ -14221,20 +13601,16 @@ mod tests {
                 context.runtime_error
             );
             assert!(
-                matches!(&slots[0], Value::DenseIntDictIntFull(values) if values.as_ptr() == pointer && values.as_slice() == [1,99])
+                matches!(&context.local_slots.as_deref().unwrap()[0], Value::DenseIntDictIntFull(values) if values.as_ptr() == pointer && values.as_slice() == [1,99])
             );
             // The terminal ReturnNone belongs to VM frame cleanup.
             assert_eq!(context.loop_resume_ip, Some(4));
-            assert!(stack.is_empty());
+            assert!(context.stack.as_deref().unwrap().is_empty());
             assert_eq!(context.loop_dense_views.len(), 1);
             assert_eq!(context.owned_roots.storage_state(), (0, 0, 0, 0));
         }
-        let snapshot = slots[0].clone();
-        // SAFETY:
-        // - Preconditions: context and slot storage remain live; snapshot keeps the
-        //   vector shared, and no cached data pointer is dereferenced by this call.
-        // - Postconditions: helper rejects shared storage instead of exposing a view.
-        assert_eq!(unsafe { jit_loop_dense_view(&mut context, 0) }, 0);
+        let snapshot = context.local_slots.as_deref().unwrap()[0].clone();
+        assert_eq!(jit_loop_dense_view(Some(&mut context), 0), 0);
         assert!(
             matches!(snapshot, Value::DenseIntDictIntFull(values) if values.as_slice() == [1,99])
         );
@@ -14243,9 +13619,9 @@ mod tests {
         let readonly = readonly_compiler
             .compile_loop_with_int_dicts(&chunk, 0, 4, HashSet::from([0]))
             .unwrap();
-        let mut names =
+        let names =
             HashMap::from([(BytecodeTranslator::hash_var_name("mapping"), "mapping".to_owned())]);
-        context.var_names_ptr = &mut names;
+        context.var_names = Some(&names);
         assert_ne!(invoke_compiled_fn(readonly, &mut context), 0);
         assert_eq!(context.runtime_error.as_deref(), Some("Cannot mutate const binding: mapping"));
         assert!(
@@ -14256,10 +13632,9 @@ mod tests {
     #[test]
     fn native_indexed_writes_reuse_unique_storage_and_preserve_snapshots() {
         let hash = BytecodeTranslator::hash_var_name("local");
-        let mut names = HashMap::from([(hash, "local".into())]);
-        let mut context =
-            VMContext::new(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
-        context.var_names_ptr = &mut names;
+        let names = HashMap::from([(hash, "local".into())]);
+        let mut context = VMContext::new(None, None, None);
+        context.var_names = Some(&names);
         context.owned_roots.enter().unwrap();
         let (root, kind) =
             context.owned_roots.encode(Value::array(vec![Value::Int(0); 100])).unwrap();
@@ -14269,14 +13644,7 @@ mod tests {
         };
         for i in 0..1000 {
             assert_eq!(
-                // SAFETY:
-                // - Preconditions: context/name map remain live and exclusive during
-                //   each call; root belongs to the active scope and index is in bounds.
-                // - Postconditions: mutates through checked VM semantics; pointer is
-                //   compared only after the call, without retaining a borrowed Value.
-                unsafe {
-                    jit_indexed_write(&mut context, 1, root, kind, 0, hash as i64, 0, 0, i, 0)
-                },
+                jit_indexed_write(Some(&mut context), 1, root, kind, 0, hash as i64, 0, 0, i, 0),
                 0
             );
             assert!(
@@ -14285,22 +13653,14 @@ mod tests {
         }
         let snapshot = context.owned_roots.duplicate(root, kind).unwrap();
         assert_eq!(
-            // SAFETY:
-            // - Preconditions: context/name map and root remain live; the duplicate
-            //   snapshot is a separate root, with no active borrow across the write.
-            // - Postconditions: VM copy-on-write preserves the snapshot's old value.
-            unsafe { jit_indexed_write(&mut context, 1, root, kind, 0, hash as i64, 0, 0, 7, 0) },
+            jit_indexed_write(Some(&mut context), 1, root, kind, 0, hash as i64, 0, 0, 7, 0),
             0
         );
         assert!(
             matches!(context.owned_roots.clone_value(snapshot, kind).unwrap(), Value::Array(values) if matches!(values[0], Value::Int(999)))
         );
         assert_eq!(
-            // SAFETY:
-            // - Preconditions: context/name map and current root are live; binding
-            //   kind 1 deliberately exercises the immutable-binding check.
-            // - Postconditions: rejection records an error before destination mutation.
-            unsafe { jit_indexed_write(&mut context, 1, root, kind, 1, hash as i64, 0, 0, 9, 0) },
+            jit_indexed_write(Some(&mut context), 1, root, kind, 1, hash as i64, 0, 0, 9, 0),
             1
         );
         assert_eq!(
@@ -14339,15 +13699,15 @@ mod tests {
                 ("seed".into(), Value::Array(seed.clone())),
                 ("item".into(), Value::Str(Arc::new("value".into()))),
             ]);
-            let mut names = ["seed", "item", "local"]
+            let names = ["seed", "item", "local"]
                 .into_iter()
                 .map(|name| (BytecodeTranslator::hash_var_name(name), name.to_owned()))
                 .collect();
             let mut caller = vec![Value::Int(77)];
             let mut stack = Vec::new();
-            let mut context = VMContext::new(&mut stack, std::ptr::null_mut(), &mut globals);
-            context.var_names_ptr = &mut names;
-            context.local_slots_ptr = &mut caller;
+            let mut context = VMContext::new(Some(&mut stack), None, Some(&mut globals));
+            context.var_names = Some(&names);
+            context.local_slots = Some(&mut caller);
             assert_eq!(
                 invoke_compiled_fn(compiled, &mut context),
                 0,
@@ -14357,7 +13717,7 @@ mod tests {
             assert!(
                 matches!(context.take_return_value(context.return_value), Value::Array(values) if matches!(&values[0], Value::Str(text) if text.as_str() == "value"))
             );
-            assert!(matches!(caller.as_slice(), [Value::Int(77)]));
+            assert!(matches!(context.local_slots.as_deref().unwrap().as_slice(), [Value::Int(77)]));
             assert!(matches!(seed[0], Value::Int(0)));
             let (_, live, capacity, _) = context.owned_roots.storage_state();
             assert_eq!(live, 0);
@@ -14395,8 +13755,7 @@ mod tests {
 
     #[test]
     fn cached_indexed_reads_match_generic_reads_and_reject_released_handles() {
-        let mut context =
-            VMContext::new(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+        let mut context = VMContext::new(None, None, None);
         context.owned_roots.enter().unwrap();
         let mut cache = crate::native_owned::OwnedReadCache::default();
 
@@ -14486,8 +13845,7 @@ mod tests {
             Value::array(vec![Value::Int(9)]),
         ];
         let array = Value::array(elements);
-        let mut context =
-            VMContext::new(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+        let mut context = VMContext::new(None, None, None);
         context.owned_roots.enter().unwrap();
         let (object, object_kind) = context.owned_roots.encode(array.clone()).unwrap();
         // The source may belong to the caller's active frame.
@@ -14569,15 +13927,15 @@ mod tests {
             let compiled = compiler.compile_function(&chunk, "scalar_indexed").unwrap();
             let seed = Arc::new(vec![Value::Int(7)]);
             let mut globals = HashMap::from([("seed".into(), Value::Array(seed.clone()))]);
-            let mut names = ["seed", "local"]
+            let names = ["seed", "local"]
                 .into_iter()
                 .map(|name| (BytecodeTranslator::hash_var_name(name), name.to_owned()))
                 .collect();
             let mut caller = vec![Value::Int(77)];
             let mut stack = Vec::new();
-            let mut context = VMContext::new(&mut stack, std::ptr::null_mut(), &mut globals);
-            context.var_names_ptr = &mut names;
-            context.local_slots_ptr = &mut caller;
+            let mut context = VMContext::new(Some(&mut stack), None, Some(&mut globals));
+            context.var_names = Some(&names);
+            context.local_slots = Some(&mut caller);
             assert_eq!(
                 invoke_compiled_fn(compiled, &mut context),
                 0,
@@ -14586,10 +13944,10 @@ mod tests {
             );
             let returned = context.take_return_value(context.return_value);
             assert!(matches!(returned, Value::Int(7)), "reads={reads}: {returned:?}");
-            assert!(matches!(caller.as_slice(), [Value::Int(77)]));
+            assert!(matches!(context.local_slots.as_deref().unwrap().as_slice(), [Value::Int(77)]));
             assert!(matches!(seed[0], Value::Int(7)));
             assert_eq!(context.owned_roots.storage_state().1, 0);
-            assert!(stack.is_empty());
+            assert!(context.stack.as_deref().unwrap().is_empty());
             counts.push((reads + 1, context.owned_roots.issued_handles()));
         }
         assert!(counts.iter().all(|(_, issued)| *issued <= 2), "per-read root churn: {counts:?}");
@@ -14615,13 +13973,12 @@ mod tests {
             let compiled = compiler.compile_function(&chunk, "indexed").unwrap();
             let seed = Arc::new(vec![Value::Str(Arc::new("value".into()))]);
             let mut globals = HashMap::from([("seed".into(), Value::Array(seed.clone()))]);
-            let mut names =
-                HashMap::from([(BytecodeTranslator::hash_var_name("seed"), "seed".into())]);
+            let names = HashMap::from([(BytecodeTranslator::hash_var_name("seed"), "seed".into())]);
             let mut caller = vec![Value::Int(77)];
             let mut stack = Vec::new();
-            let mut context = VMContext::new(&mut stack, std::ptr::null_mut(), &mut globals);
-            context.var_names_ptr = &mut names;
-            context.local_slots_ptr = &mut caller;
+            let mut context = VMContext::new(Some(&mut stack), None, Some(&mut globals));
+            context.var_names = Some(&names);
+            context.local_slots = Some(&mut caller);
             assert_eq!(
                 invoke_compiled_fn(compiled, &mut context),
                 0,
@@ -14629,7 +13986,7 @@ mod tests {
                 context.runtime_error
             );
             assert!(matches!(context.take_return_value(context.return_value), Value::Int(0)));
-            assert!(matches!(caller.as_slice(), [Value::Int(77)]));
+            assert!(matches!(context.local_slots.as_deref().unwrap().as_slice(), [Value::Int(77)]));
             assert!(matches!(&seed[0], Value::Str(text) if text.as_str() == "value"));
             let (_, live, capacity, _) = context.owned_roots.storage_state();
             assert_eq!(live, 0);
@@ -14640,8 +13997,7 @@ mod tests {
 
     #[test]
     fn native_append_reuses_unique_storage_and_rejects_outer_roots() {
-        let mut context =
-            VMContext::new(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+        let mut context = VMContext::new(None, None, None);
         context.owned_roots.enter().unwrap();
         let mut text = String::with_capacity(4096);
         text.push('x');
@@ -14651,25 +14007,13 @@ mod tests {
             _ => unreachable!(),
         };
         for _ in 0..1000 {
-            assert_eq!(
-                // SAFETY:
-                // - Preconditions: context/current root are live and exclusive; length
-                //   -1 selects checked character mode, so suffix is not a pointer.
-                // - Postconditions: appends the character; pointer comparison occurs
-                //   afterward without retaining a borrow across the helper.
-                unsafe { jit_append_local(&mut context, 1, payload, kind, 'a' as i64, -1) },
-                0
-            );
+            assert_eq!(jit_append_local(Some(&mut context), 1, payload, kind, None, 'a' as i64), 0);
             assert!(
                 matches!(context.owned_roots.current_value_mut(payload, kind).unwrap(), Value::Str(text) if text.as_ptr() == pointer)
             );
         }
         let snapshot = context.owned_roots.duplicate(payload, kind).unwrap();
-        // SAFETY:
-        // - Preconditions: context and current root remain live; snapshot is a
-        //   separate root and the suffix uses checked character mode.
-        // - Postconditions: append detaches shared storage and preserves the snapshot.
-        assert_eq!(unsafe { jit_append_local(&mut context, 1, payload, kind, 'b' as i64, -1) }, 0);
+        assert_eq!(jit_append_local(Some(&mut context), 1, payload, kind, None, 'b' as i64), 0);
         assert!(
             matches!(context.owned_roots.clone_value(snapshot, kind).unwrap(), Value::Str(text) if text.len() == 1001 && text.ends_with('a'))
         );
@@ -14711,16 +14055,15 @@ mod tests {
             let compiled = compiler.compile_function(&chunk, "stack_index_lifetime").unwrap();
             let expected = Value::array(vec![Value::Int(7)]);
             let input = Value::array(vec![expected.clone()]);
-            let mut names =
-                HashMap::from([(BytecodeTranslator::hash_var_name("rows"), "rows".into())]);
+            let names = HashMap::from([(BytecodeTranslator::hash_var_name("rows"), "rows".into())]);
             for invalid in [false, true] {
                 let mut locals = HashMap::from([(
                     "rows".into(),
                     if invalid { Value::Int(7) } else { input.clone() },
                 )]);
                 let mut stack = Vec::new();
-                let mut context = VMContext::new(&mut stack, &mut locals, std::ptr::null_mut());
-                context.var_names_ptr = &mut names;
+                let mut context = VMContext::new(Some(&mut stack), Some(&mut locals), None);
+                context.var_names = Some(&names);
                 let status = invoke_compiled_fn(compiled, &mut context);
                 if invalid {
                     assert_ne!(status, 0);
@@ -14774,14 +14117,14 @@ mod tests {
                         compiler.compile_function_with_info(&chunk, "dead_locals")
                     }
                     .unwrap();
-                    let mut names = HashMap::from([(
+                    let names = HashMap::from([(
                         BytecodeTranslator::hash_var_name("scratch"),
                         "scratch".into(),
                     )]);
                     let mut locals = HashMap::new();
                     let mut stack = Vec::new();
-                    let mut context = VMContext::new(&mut stack, &mut locals, std::ptr::null_mut());
-                    context.var_names_ptr = &mut names;
+                    let mut context = VMContext::new(Some(&mut stack), Some(&mut locals), None);
+                    context.var_names = Some(&names);
                     let status = invoke_compiled_fn(info.fn_ptr, &mut context);
                     assert_eq!(status != 0, fail);
                     assert_eq!(context.runtime_error.is_some(), fail);
@@ -14816,33 +14159,21 @@ mod tests {
             _ => unreachable!(),
         };
         let mut locals = HashMap::from([("value".into(), value)]);
-        let mut names = HashMap::from([(hash, "value".into())]);
-        let mut context = VMContext::new(std::ptr::null_mut(), &mut locals, std::ptr::null_mut());
-        context.var_names_ptr = &mut names;
+        let names = HashMap::from([(hash, "value".into())]);
+        let mut context = VMContext::new(None, Some(&mut locals), None);
+        context.var_names = Some(&names);
         context.owned_roots.enter().unwrap();
-        // SAFETY:
-        // - Preconditions: context, immutable names and parameter map remain live;
-        //   an active root scope receives the binding, with no outstanding map borrow.
-        // - Postconditions: the named parameter moves into a root, preserving backing
-        //   storage; pointer is compared later and never dereferenced directly.
-        let root = unsafe { jit_take_parameter(&mut context, hash as i64, 0) };
+        let root = jit_take_parameter(Some(&mut context), hash as i64, 0);
         let kind = context.return_value_kind;
         assert!(context.runtime_error.is_none());
-        assert!(locals.is_empty());
+        assert!(context.locals.as_deref().unwrap().is_empty());
         match context.owned_roots.current_value_mut(root, kind).unwrap() {
             Value::Array(values) => assert_eq!(Arc::strong_count(values), 1),
             _ => panic!("parameter lost its array type"),
         }
         for i in 0..128 {
             assert_eq!(
-                // SAFETY:
-                // - Preconditions: transferred root is live/current, names remain
-                //   valid and binding metadata allows the checked in-bounds write.
-                // - Postconditions: VM mutation preserves unique backing storage;
-                //   no reference into the root store survives the call.
-                unsafe {
-                    jit_indexed_write(&mut context, 1, root, kind, 0, hash as i64, 0, 0, i, 0)
-                },
+                jit_indexed_write(Some(&mut context), 1, root, kind, 0, hash as i64, 0, 0, i, 0),
                 0
             );
             assert!(
@@ -14868,18 +14199,18 @@ mod tests {
         chunk.emit(OpCode::LoadLocal(0));
         chunk.emit(OpCode::Return);
         let compiled = compiler.compile_function(&chunk, "missing_parameter").unwrap();
-        let mut names = HashMap::from([
+        let names = HashMap::from([
             (BytecodeTranslator::hash_var_name("value"), "value".into()),
             (BytecodeTranslator::hash_var_name("effect"), "effect".into()),
         ]);
         let mut globals = HashMap::from([("effect".into(), Value::Int(0))]);
         let mut locals = HashMap::new();
         let mut stack = Vec::new();
-        let mut context = VMContext::new(&mut stack, &mut locals, &mut globals);
-        context.var_names_ptr = &mut names;
+        let mut context = VMContext::new(Some(&mut stack), Some(&mut locals), Some(&mut globals));
+        context.var_names = Some(&names);
         assert_ne!(invoke_compiled_fn(compiled, &mut context), 0);
         assert_eq!(context.runtime_error.as_deref(), Some("Missing native parameter"));
-        assert!(matches!(globals.get("effect"), Some(Value::Int(0))));
+        assert!(matches!(context.globals.as_deref().unwrap().get("effect"), Some(Value::Int(0))));
         assert_eq!(context.native_call_depth, 0);
         assert_eq!(context.owned_roots.storage_state().1, 0);
         assert!(stack.is_empty());
@@ -14907,8 +14238,7 @@ mod tests {
                 assert_eq!(compiler.literal_values.len(), 1);
                 drop(chunk);
                 let mut stack = Vec::new();
-                let mut context =
-                    VMContext::new(&mut stack, std::ptr::null_mut(), std::ptr::null_mut());
+                let mut context = VMContext::new(Some(&mut stack), None, None);
                 for _ in 0..10 {
                     assert_eq!(
                         invoke_compiled_fn(compiled, &mut context),
@@ -14928,7 +14258,7 @@ mod tests {
                     let (_, live, capacity, _) = context.owned_roots.storage_state();
                     assert_eq!(live, 0);
                     assert!(capacity <= 4, "{repetitions} loads retained {capacity} slots");
-                    assert!(stack.is_empty());
+                    assert!(context.stack.as_deref().unwrap().is_empty());
                 }
                 drop(compiler);
                 assert!(weak.upgrade().is_none());
@@ -14958,13 +14288,12 @@ mod tests {
             assert_eq!(weak.strong_count(), 1);
             let seed = Arc::new("seed".to_string());
             let mut globals = HashMap::from([("seed".into(), Value::Str(seed.clone()))]);
-            let mut names =
-                HashMap::from([(BytecodeTranslator::hash_var_name("seed"), "seed".into())]);
+            let names = HashMap::from([(BytecodeTranslator::hash_var_name("seed"), "seed".into())]);
             let mut caller_slots = vec![Value::Int(99)];
             let mut stack = Vec::new();
-            let mut context = VMContext::new(&mut stack, std::ptr::null_mut(), &mut globals);
-            context.var_names_ptr = &mut names;
-            context.local_slots_ptr = &mut caller_slots;
+            let mut context = VMContext::new(Some(&mut stack), None, Some(&mut globals));
+            context.var_names = Some(&names);
+            context.local_slots = Some(&mut caller_slots);
             assert_eq!(
                 invoke_compiled_fn(compiled, &mut context),
                 0,
@@ -14974,7 +14303,7 @@ mod tests {
             assert!(
                 matches!(context.take_return_value(context.return_value), Value::Str(text) if text.as_str() == format!("seed{}", "ab".repeat(repetitions)))
             );
-            assert!(matches!(caller_slots.as_slice(), [Value::Int(99)]));
+            assert!(matches!(context.local_slots.as_deref().unwrap().as_slice(), [Value::Int(99)]));
             assert_eq!(seed.as_str(), "seed");
             let (_, live, slots, _) = context.owned_roots.storage_state();
             assert_eq!(live, 0);
@@ -15002,13 +14331,15 @@ mod tests {
         let snapshot = Arc::new("seed".to_string());
         let mut slots = vec![Value::Str(snapshot.clone())];
         let mut stack = Vec::new();
-        let mut context = VMContext::new(&mut stack, std::ptr::null_mut(), std::ptr::null_mut());
-        context.local_slots_ptr = &mut slots;
+        let mut context = VMContext::new(Some(&mut stack), None, None);
+        context.local_slots = Some(&mut slots);
         assert_eq!(invoke_compiled_fn(compiled, &mut context), 0, "{:?}", context.runtime_error);
         assert!(
             matches!(context.take_return_value(context.return_value), Value::Str(text) if text.as_str() == "seed🙂")
         );
-        assert!(matches!(&slots[0], Value::Str(text) if text.as_str() == "seed🙂"));
+        assert!(
+            matches!(&context.local_slots.as_deref().unwrap()[0], Value::Str(text) if text.as_str() == "seed🙂")
+        );
         assert_eq!(snapshot.as_str(), "seed");
         assert_eq!(context.owned_roots.storage_state().1, 0);
     }
@@ -15078,15 +14409,15 @@ mod tests {
                 let mut globals = HashMap::from([("source".into(), Value::Array(source.clone()))]);
                 globals.insert("key".into(), Value::Str(Arc::new("key".into())));
                 globals.insert("text".into(), Value::Str(Arc::new("text".into())));
-                let mut names = ["source", "saved", "str", "key", "text"]
+                let names = ["source", "saved", "str", "key", "text"]
                     .into_iter()
                     .map(|name| (BytecodeTranslator::hash_var_name(name), name.to_owned()))
                     .collect();
                 let mut stack = Vec::new();
                 let mut vm = VM::new();
-                let mut context = VMContext::new(&mut stack, std::ptr::null_mut(), &mut globals);
-                context.var_names_ptr = &mut names;
-                context.vm_ptr = (&mut vm as *mut VM).cast();
+                let mut context = VMContext::new(Some(&mut stack), None, Some(&mut globals));
+                context.var_names = Some(&names);
+                context.vm = Some(&mut vm);
                 assert_eq!(
                     invoke_compiled_fn(compiled, &mut context),
                     0,
@@ -15124,7 +14455,7 @@ mod tests {
         drop(keys);
         assert_eq!(weak.strong_count(), 1);
         let mut stack = Vec::new();
-        let mut context = VMContext::new(&mut stack, std::ptr::null_mut(), std::ptr::null_mut());
+        let mut context = VMContext::new(Some(&mut stack), None, None);
         assert_eq!(invoke_compiled_fn(compiled, &mut context), 0);
         let result = context.take_return_value(context.return_value);
         assert!(matches!(&result, Value::FixedDict { keys, values }
@@ -15177,11 +14508,11 @@ mod tests {
                     |_| None,
                 );
                 let mut locals = HashMap::from([("item".into(), item)]);
-                let mut names =
+                let names =
                     HashMap::from([(BytecodeTranslator::hash_var_name("item"), "item".into())]);
                 let mut stack = vec![Value::Int(41)];
-                let mut context = VMContext::new(&mut stack, &mut locals, std::ptr::null_mut());
-                context.var_names_ptr = &mut names;
+                let mut context = VMContext::new(Some(&mut stack), Some(&mut locals), None);
+                context.var_names = Some(&names);
                 let status = invoke_compiled_fn(compiled, &mut context);
                 match expected {
                     Ok((value, _)) => {
@@ -15235,11 +14566,10 @@ mod tests {
             assert_eq!(weak.strong_count(), 1);
             let item = Value::array(vec![Value::Bool(true), Value::Int(7)]);
             let mut locals = HashMap::from([("item".into(), item.clone())]);
-            let mut names =
-                HashMap::from([(BytecodeTranslator::hash_var_name("item"), "item".into())]);
+            let names = HashMap::from([(BytecodeTranslator::hash_var_name("item"), "item".into())]);
             let mut stack = Vec::new();
-            let mut context = VMContext::new(&mut stack, &mut locals, std::ptr::null_mut());
-            context.var_names_ptr = &mut names;
+            let mut context = VMContext::new(Some(&mut stack), Some(&mut locals), None);
+            context.var_names = Some(&names);
             assert_eq!(
                 invoke_compiled_fn(compiled, &mut context),
                 0,
@@ -15264,25 +14594,25 @@ mod tests {
     #[test]
     fn struct_helper_preserves_vm_field_order_prefix_and_depth_errors() {
         let shape: Arc<NativeStructShape> = Arc::new(("Pair".into(), vec!["x".into(), "x".into()]));
-        let pointer = Arc::as_ptr(&shape) as i64;
+
         let mut stack = vec![Value::Int(99), Value::Int(1), Value::Int(2)];
-        let mut context = VMContext::new(&mut stack, std::ptr::null_mut(), std::ptr::null_mut());
-        assert_eq!(jit_make_struct(&mut context, pointer), 1);
+        let mut context = VMContext::new(Some(&mut stack), None, None);
+        assert_eq!(jit_make_struct(Some(&mut context), Some(&shape)), 1);
         assert!(
-            matches!(stack.pop().unwrap(), Value::Struct { name, fields } if name == "Pair" && matches!(fields["x"], Value::Int(1)))
+            matches!(context.stack.as_deref_mut().unwrap().pop().unwrap(), Value::Struct { name, fields } if name == "Pair" && matches!(fields["x"], Value::Int(1)))
         );
-        assert_eq!(jit_make_struct(&mut context, pointer), 0);
+        assert_eq!(jit_make_struct(Some(&mut context), Some(&shape)), 0);
         assert_eq!(context.runtime_error.take().as_deref(), Some("Stack underflow"));
-        assert_eq!(jit_make_struct(&mut context, 0), 0);
+        assert_eq!(jit_make_struct(Some(&mut context), None), 0);
         assert_eq!(context.runtime_error.take().as_deref(), Some("Missing native struct metadata"));
-        assert!(matches!(stack.as_slice(), [Value::Int(99)]));
+        assert!(matches!(context.stack.as_deref().unwrap().as_slice(), [Value::Int(99)]));
         let shape: Arc<NativeStructShape> = Arc::new(("Holder".into(), vec!["value".into()]));
         let mut levels = vec![Value::Int(7)];
         for _ in 0..crate::runtime_limits::DEFAULT_MAX_VALUE_NESTING_DEPTH {
             levels.push(Value::array(vec![levels.last().unwrap().clone()]));
         }
-        stack.push(levels.last().unwrap().clone());
-        assert_eq!(jit_make_struct(&mut context, Arc::as_ptr(&shape) as i64), 0);
+        context.stack.as_deref_mut().unwrap().push(levels.last().unwrap().clone());
+        assert_eq!(jit_make_struct(Some(&mut context), Some(&shape)), 0);
         assert!(context.runtime_error.take().unwrap().contains("building struct value"));
         assert!(matches!(stack.as_slice(), [Value::Int(99)]));
         while levels.pop().is_some() {}
@@ -15291,29 +14621,29 @@ mod tests {
     #[test]
     fn array_helper_checks_shape_depth_and_preserves_stack_prefix() {
         let mut stack = vec![Value::Int(99), Value::Bool(true), Value::Null];
-        let mut context = VMContext::new(&mut stack, std::ptr::null_mut(), std::ptr::null_mut());
-        assert_eq!(jit_make_array(&mut context, 2), 1);
-        let result = stack.pop().unwrap();
+        let mut context = VMContext::new(Some(&mut stack), None, None);
+        assert_eq!(jit_make_array(Some(&mut context), 2), 1);
+        let result = context.stack.as_deref_mut().unwrap().pop().unwrap();
         assert!(Value::equals(&result, &Value::array(vec![Value::Bool(true), Value::Null])));
         for count in [-1, 2] {
-            assert_eq!(jit_make_array(&mut context, count), 0);
+            assert_eq!(jit_make_array(Some(&mut context), count), 0);
             assert_eq!(
                 context.runtime_error.take().as_deref(),
                 Some("Stack underflow in MakeArray")
             );
-            assert!(matches!(stack.as_slice(), [Value::Int(99)]));
+            assert!(matches!(context.stack.as_deref().unwrap().as_slice(), [Value::Int(99)]));
         }
         // Retain every level so teardown never recursively drops a deep chain.
         let mut levels = vec![Value::Int(7)];
         for _ in 0..crate::runtime_limits::DEFAULT_MAX_VALUE_NESTING_DEPTH {
             levels.push(Value::array(vec![levels.last().unwrap().clone()]));
         }
-        stack.push(levels.last().unwrap().clone());
-        assert_eq!(jit_make_array(&mut context, 1), 0);
+        context.stack.as_deref_mut().unwrap().push(levels.last().unwrap().clone());
+        assert_eq!(jit_make_array(Some(&mut context), 1), 0);
         assert!(context.runtime_error.take().unwrap().contains("building array literal"));
-        assert!(matches!(stack.as_slice(), [Value::Int(99)]));
+        assert!(matches!(context.stack.as_deref().unwrap().as_slice(), [Value::Int(99)]));
         while levels.pop().is_some() {}
-        assert_eq!(jit_make_array(&mut context, 0), 1);
+        assert_eq!(jit_make_array(Some(&mut context), 0), 1);
         assert!(Value::equals(&stack.pop().unwrap(), &Value::array(vec![])));
     }
 
@@ -15337,11 +14667,10 @@ mod tests {
             let compiled = compiler.compile_function(&chunk, "array_lifetime").unwrap();
             let item = Value::array(vec![Value::Int(7)]);
             let mut locals = HashMap::from([("item".into(), item.clone())]);
-            let mut names =
-                HashMap::from([(BytecodeTranslator::hash_var_name("item"), "item".into())]);
+            let names = HashMap::from([(BytecodeTranslator::hash_var_name("item"), "item".into())]);
             let mut stack = Vec::new();
-            let mut context = VMContext::new(&mut stack, &mut locals, std::ptr::null_mut());
-            context.var_names_ptr = &mut names;
+            let mut context = VMContext::new(Some(&mut stack), Some(&mut locals), None);
+            context.var_names = Some(&names);
             assert_eq!(
                 invoke_compiled_fn(compiled, &mut context),
                 0,
@@ -15363,11 +14692,11 @@ mod tests {
     #[test]
     fn dictionary_helper_preserves_prefix_and_reports_invalid_keys() {
         let mut stack = vec![Value::Int(99), Value::Int(7), Value::Int(8)];
-        let mut context = VMContext::new(&mut stack, std::ptr::null_mut(), std::ptr::null_mut());
-        assert_eq!(jit_make_dict(&mut context, 1), 0);
+        let mut context = VMContext::new(Some(&mut stack), None, None);
+        assert_eq!(jit_make_dict(Some(&mut context), 1), 0);
         assert_eq!(context.runtime_error.take().as_deref(), Some("Dict keys must be strings"));
-        assert!(matches!(stack.as_slice(), [Value::Int(99)]));
-        assert_eq!(jit_make_dict(&mut context, -1), 0);
+        assert!(matches!(context.stack.as_deref().unwrap().as_slice(), [Value::Int(99)]));
+        assert_eq!(jit_make_dict(Some(&mut context), -1), 0);
         assert_eq!(context.runtime_error.take().as_deref(), Some("Stack underflow"));
         assert!(matches!(stack.as_slice(), [Value::Int(99)]));
     }
@@ -15386,13 +14715,13 @@ mod tests {
         let compiled = compiler.compile_function(&chunk, "release_null").unwrap();
         let mut globals =
             HashMap::from([("source".into(), Value::Array(Arc::new(vec![Value::Int(7)])))]);
-        let mut names = ["source", "dead"]
+        let names = ["source", "dead"]
             .into_iter()
             .map(|name| (BytecodeTranslator::hash_var_name(name), name.to_owned()))
             .collect();
         let mut stack = Vec::new();
-        let mut context = VMContext::new(&mut stack, std::ptr::null_mut(), &mut globals);
-        context.var_names_ptr = &mut names;
+        let mut context = VMContext::new(Some(&mut stack), None, Some(&mut globals));
+        context.var_names = Some(&names);
         assert_eq!(invoke_compiled_fn(compiled, &mut context), 0);
         assert!(context.runtime_error.is_none(), "{:?}", context.runtime_error);
         assert!(matches!(context.take_return_value(context.return_value), Value::Null));
@@ -15403,36 +14732,28 @@ mod tests {
     #[test]
     fn dead_local_helper_distinguishes_callee_bindings_from_caller_slots() {
         let hash = BytecodeTranslator::hash_var_name("dead");
-        let mut names = HashMap::from([(hash, "dead".to_owned())]);
+        let names = HashMap::from([(hash, "dead".to_owned())]);
         let mut locals = HashMap::from([("dead".into(), Value::Int(7))]);
         let mut slots = vec![Value::Int(99)];
-        let mut context = VMContext::new(std::ptr::null_mut(), &mut locals, std::ptr::null_mut());
-        context.var_names_ptr = &mut names;
-        context.local_slots_ptr = &mut slots;
-        // SAFETY:
-        // - Preconditions: context, names, locals and slots remain live; each
-        //   helper has exclusive access and assertions borrow only between calls.
-        // - Postconditions: checked removal distinguishes callee maps from physical
-        //   slots; the out-of-range slot fails before either binding is removed.
-        unsafe {
-            assert_eq!(jit_release_dead_local(&mut context, 0, hash, 0), 0);
-            assert!(!locals.contains_key("dead"));
-            assert!(matches!(slots[0], Value::Int(99)));
-            locals.insert("dead".into(), Value::Int(8));
-            assert_eq!(jit_release_dead_local(&mut context, 1, hash, 1), 1);
-            assert!(matches!(locals.get("dead"), Some(Value::Int(8))));
-            assert!(matches!(slots[0], Value::Int(99)));
-            context.runtime_error = None;
-            assert_eq!(jit_release_dead_local(&mut context, 0, hash, 1), 0);
-            assert!(matches!(slots[0], Value::Null));
-            assert!(!locals.contains_key("dead"));
-        }
+        let mut context = VMContext::new(None, Some(&mut locals), None);
+        context.var_names = Some(&names);
+        context.local_slots = Some(&mut slots);
+        assert_eq!(jit_release_dead_local(Some(&mut context), 0, hash, 0), 0);
+        assert!(!context.locals.as_deref().unwrap().contains_key("dead"));
+        assert!(matches!(context.local_slots.as_deref().unwrap()[0], Value::Int(99)));
+        context.locals.as_deref_mut().unwrap().insert("dead".into(), Value::Int(8));
+        assert_eq!(jit_release_dead_local(Some(&mut context), 1, hash, 1), 1);
+        assert!(matches!(context.locals.as_deref().unwrap().get("dead"), Some(Value::Int(8))));
+        assert!(matches!(context.local_slots.as_deref().unwrap()[0], Value::Int(99)));
+        context.runtime_error = None;
+        assert_eq!(jit_release_dead_local(Some(&mut context), 0, hash, 1), 0);
+        assert!(matches!(slots[0], Value::Null));
+        assert!(!locals.contains_key("dead"));
     }
 
     #[test]
     fn native_owned_truth_borrows_values_and_rejects_retired_roots() {
-        let mut context =
-            VMContext::new(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+        let mut context = VMContext::new(None, None, None);
         context.owned_roots.enter().unwrap();
         let values = [
             Value::Str(Arc::new(String::new())),
@@ -15460,61 +14781,42 @@ mod tests {
     #[test]
     fn consuming_stack_transfer_moves_current_roots_and_rejects_reuse() {
         let mut stack = Vec::with_capacity(8);
-        let mut context = VMContext::new(&mut stack, std::ptr::null_mut(), std::ptr::null_mut());
+        let mut context = VMContext::new(Some(&mut stack), None, None);
         context.owned_roots.enter().unwrap();
         let name = String::from("to_int");
         let pointer = name.as_ptr();
         let (payload, kind) = context.owned_roots.encode(Value::NativeFunction(name)).unwrap();
-        // SAFETY:
-        // - Preconditions: context and separate stack are live/exclusive during calls;
-        //   payload starts as a current-frame root. pointer is compared, never read.
-        // - Postconditions: transfer consumes the root; deliberate reuse/invalid kind
-        //   exercises checked errors without another push or raw payload dereference.
-        unsafe {
-            assert_eq!(jit_stack_take_scalar(&mut context, payload, kind), 0);
-            assert!(matches!(&stack[0], Value::NativeFunction(name) if name.as_ptr() == pointer));
-            assert_eq!(jit_stack_take_scalar(&mut context, payload, kind), 1);
-            assert_eq!(stack.len(), 1);
-            assert!(context.runtime_error.take().unwrap().contains("StaleHandle"));
-            assert_eq!(jit_stack_take_scalar(&mut context, 1, 99), 1);
-            assert_eq!(stack.len(), 1);
-            assert!(context.runtime_error.take().unwrap().contains("InvalidKind"));
-        }
+        assert_eq!(jit_stack_take_scalar(Some(&mut context), payload, kind), 0);
+        assert!(
+            matches!(&context.stack.as_deref().unwrap()[0], Value::NativeFunction(name) if name.as_ptr() == pointer)
+        );
+        assert_eq!(jit_stack_take_scalar(Some(&mut context), payload, kind), 1);
+        assert_eq!(context.stack.as_deref().unwrap().len(), 1);
+        assert!(context.runtime_error.take().unwrap().contains("StaleHandle"));
+        assert_eq!(jit_stack_take_scalar(Some(&mut context), 1, 99), 1);
+        assert_eq!(context.stack.as_deref().unwrap().len(), 1);
+        assert!(context.runtime_error.take().unwrap().contains("InvalidKind"));
         let saved = Arc::new(vec![Value::Int(7)]);
         let (payload, kind) = context.owned_roots.encode(Value::Array(saved.clone())).unwrap();
         context.owned_roots.enter().unwrap();
         // A callee with no physical roots must not take a caller's operand.
-        // SAFETY:
-        // - Preconditions: context/stack remain live; the outer-frame identity is
-        //   supplied deliberately to the helper's current-frame validation.
-        // - Postconditions: rejection leaves the root and stack unchanged.
-        assert_eq!(unsafe { jit_stack_take_scalar(&mut context, payload, kind) }, 1);
-        assert_eq!(stack.len(), 1);
+        assert_eq!(jit_stack_take_scalar(Some(&mut context), payload, kind), 1);
+        assert_eq!(context.stack.as_deref().unwrap().len(), 1);
         assert!(context.runtime_error.take().unwrap().contains("NotCurrentFrame"));
         // Also reject caller roots after the nested frame has physical storage.
         context.owned_roots.encode(Value::NativeFunction("len".into())).unwrap();
-        // SAFETY:
-        // - Preconditions: live context/stack are exclusive; payload still belongs
-        //   to the outer scope and the nested scope now has a distinct physical frame.
-        // - Postconditions: checked ownership rejection preserves the caller's root.
-        assert_eq!(unsafe { jit_stack_take_scalar(&mut context, payload, kind) }, 1);
-        assert_eq!(stack.len(), 1);
+        assert_eq!(jit_stack_take_scalar(Some(&mut context), payload, kind), 1);
+        assert_eq!(context.stack.as_deref().unwrap().len(), 1);
         assert!(context.runtime_error.take().unwrap().contains("NotCurrentFrame"));
         context.owned_roots.leave().unwrap();
-        context.stack_ptr = std::ptr::null_mut();
-        // SAFETY:
-        // - Preconditions: context remains live/exclusive; null stack is explicitly
-        //   supported by the helper and the root is current after the nested leave.
-        // - Postconditions: missing-stack failure precedes root consumption.
-        assert_eq!(unsafe { jit_stack_take_scalar(&mut context, payload, kind) }, 1);
+        let saved_stack = context.stack.take();
+        assert_eq!(jit_stack_take_scalar(Some(&mut context), payload, kind), 1);
         assert!(context.runtime_error.take().unwrap().contains("requires a stack"));
-        context.stack_ptr = &mut stack;
-        // SAFETY:
-        // - Preconditions: the restored pointer addresses the live separate stack;
-        //   the current-frame root survived all preceding rejected transfers.
-        // - Postconditions: ownership moves once into the stack; saved Arc remains valid.
-        assert_eq!(unsafe { jit_stack_take_scalar(&mut context, payload, kind) }, 0);
-        let Value::Array(mut changed) = stack.pop().unwrap() else { panic!("array lost") };
+        context.stack = saved_stack;
+        assert_eq!(jit_stack_take_scalar(Some(&mut context), payload, kind), 0);
+        let Value::Array(mut changed) = context.stack.as_deref_mut().unwrap().pop().unwrap() else {
+            panic!("array lost")
+        };
         assert!(Arc::ptr_eq(&changed, &saved));
         Arc::make_mut(&mut changed)[0] = Value::Int(9);
         assert!(matches!(saved[0], Value::Int(7)));
@@ -15526,7 +14828,7 @@ mod tests {
     #[test]
     fn consuming_stack_transfer_preserves_immediate_bits_without_roots() {
         let mut stack = Vec::with_capacity(8);
-        let mut context = VMContext::new(&mut stack, std::ptr::null_mut(), std::ptr::null_mut());
+        let mut context = VMContext::new(Some(&mut stack), None, None);
         for value in [
             Value::Int(i64::MIN),
             Value::Int(i64::MAX),
@@ -15536,12 +14838,8 @@ mod tests {
             Value::Float(f64::from_bits(0x7ff8_0000_0000_0123)),
         ] {
             let (payload, kind) = crate::native_scalar::encode(&value).unwrap();
-            // SAFETY:
-            // - Preconditions: context/stack are live and exclusive; the scalar codec
-            //   supplied valid immediate bits and kind, requiring no owned root frame.
-            // - Postconditions: decoded value is pushed without creating owned roots.
-            assert_eq!(unsafe { jit_stack_take_scalar(&mut context, payload, kind) }, 0);
-            let actual = stack.pop().unwrap();
+            assert_eq!(jit_stack_take_scalar(Some(&mut context), payload, kind), 0);
+            let actual = context.stack.as_deref_mut().unwrap().pop().unwrap();
             if let (Value::Float(a), Value::Float(b)) = (&value, &actual) {
                 assert_eq!(a.to_bits(), b.to_bits());
             } else {
@@ -15557,90 +14855,67 @@ mod tests {
     fn native_stack_boundary_preserves_owned_values_and_snapshots() {
         let original = Arc::new(vec![Value::Int(8)]);
         let mut stack = vec![Value::Array(original.clone())];
-        let mut context = VMContext::new(&mut stack, std::ptr::null_mut(), std::ptr::null_mut());
+        let mut context = VMContext::new(Some(&mut stack), None, None);
         context.owned_roots.enter().unwrap();
-        // SAFETY:
-        // - Preconditions: context and separate stack stay live, with exclusive access
-        //   during helpers; the entered root scope covers pop and both cloned pushes.
-        // - Postconditions: snapshots keep their backing values; the deliberate stale
-        //   push after scope exit fails validation without changing the stack.
-        unsafe {
-            let payload = jit_stack_pop(&mut context);
-            let kind = context.return_value_kind;
-            assert_eq!(kind, crate::native_owned::OWNED);
-            assert!(stack.is_empty());
-            jit_stack_push_scalar(&mut context, payload, kind);
-            jit_stack_push_scalar(&mut context, payload, kind);
-            let Value::Array(mut changed) = stack.pop().unwrap() else { panic!("array lost") };
-            Arc::make_mut(&mut changed)[0] = Value::Int(99);
-            assert!(matches!(&stack[0], Value::Array(a) if matches!(a[0], Value::Int(8))));
-            assert!(matches!(original[0], Value::Int(8)));
-            context.owned_roots.leave().unwrap();
-            let before = stack.len();
-            jit_stack_push_scalar(&mut context, payload, kind);
-            assert_eq!(stack.len(), before);
-            assert!(context.runtime_error.take().unwrap().contains("StaleHandle"));
-        }
+        let payload = jit_stack_pop(Some(&mut context));
+        let kind = context.return_value_kind;
+        assert_eq!(kind, crate::native_owned::OWNED);
+        assert!(context.stack.as_deref().unwrap().is_empty());
+        jit_stack_push_scalar(Some(&mut context), payload, kind);
+        jit_stack_push_scalar(Some(&mut context), payload, kind);
+        let Value::Array(mut changed) = context.stack.as_deref_mut().unwrap().pop().unwrap() else {
+            panic!("array lost")
+        };
+        Arc::make_mut(&mut changed)[0] = Value::Int(99);
+        assert!(
+            matches!(&context.stack.as_deref().unwrap()[0], Value::Array(a) if matches!(a[0], Value::Int(8)))
+        );
+        assert!(matches!(original[0], Value::Int(8)));
+        context.owned_roots.leave().unwrap();
+        let before = context.stack.as_deref().unwrap().len();
+        jit_stack_push_scalar(Some(&mut context), payload, kind);
+        assert_eq!(context.stack.as_deref().unwrap().len(), before);
+        assert!(context.runtime_error.take().unwrap().contains("StaleHandle"));
         assert_eq!(context.owned_roots.storage_state().1, 0);
     }
 
     #[test]
     fn native_stack_boundary_rejects_invalid_kinds() {
         let mut stack = Vec::new();
-        let mut context = VMContext::new(&mut stack, std::ptr::null_mut(), std::ptr::null_mut());
-        // SAFETY:
-        // - Preconditions: context and separate stack are live/exclusive; invalid
-        //   kind 99 is deliberately passed to the checked scalar/root codec.
-        // - Postconditions: helper records InvalidKind without pushing a value.
-        unsafe { jit_stack_push_scalar(&mut context, 123, 99) };
-        assert!(stack.is_empty());
+        let mut context = VMContext::new(Some(&mut stack), None, None);
+        jit_stack_push_scalar(Some(&mut context), 123, 99);
+        assert!(context.stack.as_deref().unwrap().is_empty());
         assert!(context.runtime_error.unwrap().contains("InvalidKind"));
     }
 
-    // SAFETY:
-    // - Preconditions: callers provide a live exclusive context and readable locals
-    //   containing input/scratch; enclosing invocation owns the outer root scope.
-    //   Nested pointers satisfy native entry's contract; locals remain live in recursion.
-    // - Postconditions: each successful entry has one leave; results promote through
-    //   nested scopes, failure retains a diagnostic, and no borrowed pointer escapes.
-    unsafe extern "C" fn owned_lifetime_probe(ctx: *mut VMContext, depth: i64) -> i64 {
-        if jit_enter_function(ctx) != 0 {
+    extern "C" fn owned_lifetime_probe(ctx: &mut VMContext, depth: i64) -> i64 {
+        if jit_enter_function(Some(ctx)) != 0 {
             return 1;
         }
-        let scratch = (&*(*ctx).locals_ptr)["scratch"].clone();
-        (*ctx).owned_roots.encode(scratch).unwrap();
+        let scratch = ctx.locals().unwrap()["scratch"].clone();
+        ctx.owned_roots.encode(scratch).unwrap();
         let status = if depth > 0 {
             owned_lifetime_probe(ctx, depth - 1)
-        } else if (*ctx).arg0 != 0 {
-            (*ctx).runtime_error = Some("owned probe failure".into());
+        } else if ctx.arg0 != 0 {
+            ctx.runtime_error = Some("owned probe failure".into());
             7
         } else {
-            let input = (&*(*ctx).locals_ptr)["input"].clone();
-            let (payload, kind) = (*ctx).owned_roots.encode(input).unwrap();
-            jit_set_return_scalar(ctx.as_mut(), payload, kind)
+            let input = ctx.locals().unwrap()["input"].clone();
+            let (payload, kind) = ctx.owned_roots.encode(input).unwrap();
+            jit_set_return_scalar(Some(ctx), payload, kind)
         };
-        jit_leave_function(ctx);
+        jit_leave_function(Some(ctx));
         status
     }
 
-    // SAFETY:
-    // - Preconditions: ctx satisfies owned_lifetime_probe's live context/local-map
-    //   and enclosing invocation requirements.
-    // - Postconditions: forwards the status after three recursive levels, retaining
-    //   the probe's balanced cleanup and owned-return promotion.
-    unsafe extern "C" fn owned_standard_probe(ctx: *mut VMContext) -> i64 {
+    extern "C" fn owned_standard_probe(ctx: &mut VMContext) -> i64 {
         owned_lifetime_probe(ctx, 3)
     }
 
-    // SAFETY:
-    // - Preconditions: non-null ctx satisfies owned_lifetime_probe's context/local
-    //   requirements and remains readable after the nested probe returns.
-    // - Postconditions: success returns the recorded payload for the direct ABI;
-    //   failure returns status. The probe owns cleanup and no reference escapes.
-    unsafe extern "C" fn owned_direct_probe(ctx: *mut VMContext, depth: i64) -> i64 {
+    extern "C" fn owned_direct_probe(ctx: &mut VMContext, depth: i64) -> i64 {
         let status = owned_lifetime_probe(ctx, depth);
         if status == 0 {
-            (*ctx).return_value
+            ctx.return_value
         } else {
             status
         }
@@ -15650,11 +14925,7 @@ mod tests {
     fn guarded_collection_helpers_reuse_storage_and_keep_snapshots() {
         for bytes in [false, true] {
             for count in [8, 128] {
-                let mut ctx = VMContext::new(
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                );
+                let mut ctx = VMContext::new(None, None, None);
                 ctx.owned_roots.enter().unwrap();
                 let initial = if bytes {
                     Value::Bytes(Arc::new(Vec::new()))
@@ -15685,26 +14956,19 @@ mod tests {
                     };
                     let (item, item_kind) = ctx.owned_roots.encode(item).unwrap();
                     assert_eq!(
-                        // SAFETY:
-                        // - Preconditions: ctx and distinct target/original/item roots
-                        //   remain live; builtin identity matches the array/byte fixture.
-                        // - Postconditions: guarded append consumes the operand snapshot,
-                        //   preserves saved values and leaves operand slots releasable.
-                        unsafe {
-                            jit_try_append(
-                                &mut ctx,
-                                1,
-                                target,
-                                kind,
-                                original,
-                                kind,
-                                item,
-                                item_kind,
-                                1,
-                                function,
-                                function_kind,
-                            )
-                        },
+                        jit_try_append(
+                            Some(&mut ctx),
+                            1,
+                            target,
+                            kind,
+                            original,
+                            kind,
+                            item,
+                            item_kind,
+                            1,
+                            function,
+                            function_kind,
+                        ),
                         1
                     );
                     assert!(ctx.runtime_error.is_none());
@@ -15737,8 +15001,7 @@ mod tests {
 
     #[test]
     fn guarded_rebind_release_drops_only_matching_mutable_local_snapshot() {
-        let mut ctx =
-            VMContext::new(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+        let mut ctx = VMContext::new(None, None, None);
         ctx.owned_roots.enter().unwrap();
         let (target, kind) =
             ctx.owned_roots.encode(Value::Array(Arc::new(vec![Value::Int(1)]))).unwrap();
@@ -15752,23 +15015,17 @@ mod tests {
             })
             .unwrap();
         assert_eq!(
-            // SAFETY:
-            // - Preconditions: ctx and current roots are live; immutable flag 0
-            //   exercises the helper's early checked rejection without a VM pointer.
-            // - Postconditions: no root is cleared or consumed.
-            unsafe {
-                jit_release_rebind(
-                    &mut ctx,
-                    1,
-                    target,
-                    kind,
-                    original,
-                    kind,
-                    0,
-                    function,
-                    function_kind,
-                )
-            },
+            jit_release_rebind(
+                Some(&mut ctx),
+                1,
+                target,
+                kind,
+                original,
+                kind,
+                0,
+                function,
+                function_kind,
+            ),
             0
         );
         assert!(
@@ -15777,23 +15034,17 @@ mod tests {
         let (different, _) =
             ctx.owned_roots.encode(Value::Array(Arc::new(vec![Value::Int(2)]))).unwrap();
         assert_eq!(
-            // SAFETY:
-            // - Preconditions: ctx/current roots remain live; different denotes a
-            //   distinct valid array allocation and the callable is ordinary bytecode.
-            // - Postconditions: storage mismatch leaves the target binding unchanged.
-            unsafe {
-                jit_release_rebind(
-                    &mut ctx,
-                    1,
-                    target,
-                    kind,
-                    different,
-                    kind,
-                    1,
-                    function,
-                    function_kind,
-                )
-            },
+            jit_release_rebind(
+                Some(&mut ctx),
+                1,
+                target,
+                kind,
+                different,
+                kind,
+                1,
+                function,
+                function_kind,
+            ),
             0
         );
         assert!(matches!(
@@ -15801,24 +15052,17 @@ mod tests {
             Value::Array(_)
         ));
         assert_eq!(
-            // SAFETY:
-            // - Preconditions: ctx/current target and matching original are live;
-            //   standalone fixture has no VM exception handler or outstanding borrow.
-            // - Postconditions: only the matching mutable target becomes Null;
-            //   original retains ownership of the array and remains readable.
-            unsafe {
-                jit_release_rebind(
-                    &mut ctx,
-                    1,
-                    target,
-                    kind,
-                    original,
-                    kind,
-                    1,
-                    function,
-                    function_kind,
-                )
-            },
+            jit_release_rebind(
+                Some(&mut ctx),
+                1,
+                target,
+                kind,
+                original,
+                kind,
+                1,
+                function,
+                function_kind,
+            ),
             0
         );
         assert!(matches!(ctx.owned_roots.current_value_mut(target, kind).unwrap(), Value::Null));
@@ -15831,8 +15075,7 @@ mod tests {
     #[test]
     fn native_iteration_distinguishes_null_from_exhaustion_and_bounds_roots() {
         for count in [8, 128] {
-            let mut ctx =
-                VMContext::new(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+            let mut ctx = VMContext::new(None, None, None);
             ctx.owned_roots.enter().unwrap();
             let (array, kind) = ctx
                 .owned_roots
@@ -15844,14 +15087,13 @@ mod tests {
             for _ in 0..count {
                 for index in 0..3 {
                     let original = ctx.owned_roots.duplicate(array, kind).unwrap();
-                    // SAFETY:
-                    // - Preconditions: ctx is live/exclusive and original is a valid
-                    //   array root in its active scope; index is an integer.
-                    // - Postconditions: returns an item or exhaustion without consuming
-                    //   original; the test releases every returned owned item separately.
-                    let result = unsafe {
-                        jit_for_next(&mut ctx, original, kind, index, crate::native_scalar::INTEGER)
-                    };
+                    let result = jit_for_next(
+                        Some(&mut ctx),
+                        original,
+                        kind,
+                        index,
+                        crate::native_scalar::INTEGER,
+                    );
                     assert!(ctx.runtime_error.is_none());
                     let result_kind = ctx.return_value_kind;
                     match index {
@@ -15918,39 +15160,30 @@ mod tests {
 
     #[test]
     fn native_iteration_keeps_byte_values_and_index_errors() {
-        let mut ctx =
-            VMContext::new(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+        let mut ctx = VMContext::new(None, None, None);
         ctx.owned_roots.enter().unwrap();
         let (bytes, kind) = ctx.owned_roots.encode(Value::Bytes(Arc::new(vec![0, 255]))).unwrap();
         assert_eq!(
-            // SAFETY:
-            // - Preconditions: ctx is live/exclusive with an active scope and valid byte
-            //   root; index 1 is within the initialized two-byte vector.
-            // - Postconditions: returns an immediate byte without consuming the root.
-            unsafe { jit_for_next(&mut ctx, bytes, kind, 1, crate::native_scalar::INTEGER) },
+            jit_for_next(Some(&mut ctx), bytes, kind, 1, crate::native_scalar::INTEGER),
             255
         );
         assert_eq!(ctx.return_value_kind, crate::native_scalar::INTEGER);
         for (index, index_kind) in
             [(-1, crate::native_scalar::INTEGER), (1, crate::native_scalar::BOOLEAN)]
         {
-            // SAFETY:
-            // - Preconditions: ctx and byte root remain live; malformed index values
-            //   are passed through the helper's checked kind and bounds contract.
-            // - Postconditions: invalid indexes record errors without raw indexing.
-            unsafe { jit_for_next(&mut ctx, bytes, kind, index, index_kind) };
+            jit_for_next(Some(&mut ctx), bytes, kind, index, index_kind);
             assert_eq!(
                 ctx.runtime_error.take().as_deref(),
                 Some("ForNext requires a nonnegative index")
             );
         }
-        // SAFETY:
-        // - Preconditions: ctx is live/exclusive; NULL is a valid immediate codec
-        //   kind deliberately used as an unsupported iterable, not an address.
-        // - Postconditions: helper reports a normalized-iterable error without access.
-        unsafe {
-            jit_for_next(&mut ctx, 0, crate::native_scalar::NULL, 0, crate::native_scalar::INTEGER)
-        };
+        jit_for_next(
+            Some(&mut ctx),
+            0,
+            crate::native_scalar::NULL,
+            0,
+            crate::native_scalar::INTEGER,
+        );
         assert_eq!(
             ctx.runtime_error.take().as_deref(),
             Some("ForNext requires a normalized iterable")
@@ -15966,7 +15199,7 @@ mod tests {
             ("input".into(), Value::Array(input.clone())),
             ("scratch".into(), Value::Str(scratch.clone())),
         ]);
-        let mut context = VMContext::new(std::ptr::null_mut(), &mut locals, std::ptr::null_mut());
+        let mut context = VMContext::new(None, Some(&mut locals), None);
         for _ in 0..1000 {
             context.arg0 = 0;
             assert_eq!(invoke_compiled_fn(owned_standard_probe, &mut context), 0);
@@ -16012,8 +15245,7 @@ mod tests {
         chunk.emit(OpCode::LoadConst(constant));
         chunk.emit(OpCode::Return);
         let compiled = compiler.compile_function(&chunk, "immediate_root_scope").unwrap();
-        let mut context =
-            VMContext::new(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+        let mut context = VMContext::new(None, None, None);
         for _ in 0..1000 {
             assert_eq!(invoke_compiled_fn(compiled, &mut context), 0);
             assert_eq!(context.return_value, 42);
@@ -16028,26 +15260,24 @@ mod tests {
         assert_eq!(invoke_compiled_fn(compiled, &mut context), 0);
     }
 
-    extern "C" fn dummy_compiled_fn(_ctx: *mut VMContext) -> i64 {
+    extern "C" fn dummy_compiled_fn(_ctx: &mut VMContext) -> i64 {
         0
     }
 
-    extern "C" fn dummy_compiled_fn_with_arg(_ctx: *mut VMContext, arg: i64) -> i64 {
+    extern "C" fn dummy_compiled_fn_with_arg(_ctx: &mut VMContext, arg: i64) -> i64 {
         arg + 7
     }
 
     #[test]
     fn invoke_compiled_fn_wrapper_calls_function_pointer() {
-        let mut ctx =
-            VMContext::new(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+        let mut ctx = VMContext::new(None, None, None);
         let result = invoke_compiled_fn(dummy_compiled_fn as CompiledFn, &mut ctx);
         assert_eq!(result, 0);
     }
 
     #[test]
     fn invoke_compiled_fn_with_arg_wrapper_forwards_argument() {
-        let mut ctx =
-            VMContext::new(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+        let mut ctx = VMContext::new(None, None, None);
         let result = invoke_compiled_fn_with_arg(
             dummy_compiled_fn_with_arg as CompiledFnWithArg,
             &mut ctx,
@@ -16197,66 +15427,55 @@ mod tests {
     #[test]
     fn jit_builtin_lookup_preserves_local_and_global_shadowing() {
         let hash = BytecodeTranslator::hash_var_name("bit_and");
-        let mut names = std::collections::HashMap::from([(hash, "bit_and".to_owned())]);
+        let names = std::collections::HashMap::from([(hash, "bit_and".to_owned())]);
         let mut stack = Vec::new();
         let mut locals = std::collections::HashMap::new();
         let mut globals = std::collections::HashMap::new();
-        let mut context = VMContext::new(&mut stack, &mut locals, &mut globals);
-        context.var_names_ptr = &mut names;
-        // SAFETY:
-        // - Preconditions: context, names and separate local/global/stack containers
-        //   remain live, with exclusive helper access and immutable name metadata.
-        // - Postconditions: builtin resolution pushes its callable without retaining
-        //   pointers or invoking it; subsequent assertions borrow after the call.
-        assert_eq!(unsafe { jit_load_variable(&mut context, hash as i64, 0) }, -1);
-        assert!(matches!(stack.pop(), Some(Value::NativeFunction(name)) if name == "bit_and"));
-        globals.insert("bit_and".into(), Value::Int(7));
-        // SAFETY:
-        // - Preconditions: all test containers remain live; global insertion ended
-        //   before this exclusive helper access and names remain unchanged.
-        // - Postconditions: global shadowing returns an immediate without a stack push.
-        assert_eq!(unsafe { jit_load_variable(&mut context, hash as i64, 0) }, 7);
-        locals.insert("bit_and".into(), Value::Int(9));
-        // SAFETY:
-        // - Preconditions: all test containers remain live; local insertion ended
-        //   before this exclusive helper access and names remain unchanged.
-        // - Postconditions: local shadowing returns an immediate without a stack push.
-        assert_eq!(unsafe { jit_load_variable(&mut context, hash as i64, 0) }, 9);
+        let mut context = VMContext::new(Some(&mut stack), Some(&mut locals), Some(&mut globals));
+        context.var_names = Some(&names);
+        assert_eq!(jit_load_variable(Some(&mut context), hash as i64, 0), -1);
+        assert!(
+            matches!(context.stack.as_deref_mut().unwrap().pop(), Some(Value::NativeFunction(name)) if name == "bit_and")
+        );
+        context.globals.as_deref_mut().unwrap().insert("bit_and".into(), Value::Int(7));
+        assert_eq!(jit_load_variable(Some(&mut context), hash as i64, 0), 7);
+        context.locals.as_deref_mut().unwrap().insert("bit_and".into(), Value::Int(9));
+        assert_eq!(jit_load_variable(Some(&mut context), hash as i64, 0), 9);
         assert!(stack.is_empty());
     }
 
     #[test]
     fn tagged_named_loads_preserve_shadowing_without_hidden_stack_values() {
         let hash = BytecodeTranslator::hash_var_name("len");
-        let mut names = HashMap::from([(hash, "len".to_owned())]);
+        let names = HashMap::from([(hash, "len".to_owned())]);
         let mut stack = vec![Value::Int(77)];
         let mut locals = HashMap::new();
         let mut globals = HashMap::new();
-        let mut context = VMContext::new(&mut stack, &mut locals, &mut globals);
-        context.var_names_ptr = &mut names;
+        let mut context = VMContext::new(Some(&mut stack), Some(&mut locals), Some(&mut globals));
+        context.var_names = Some(&names);
         context.owned_roots.enter().unwrap();
-        // SAFETY:
-        // - Preconditions: context, names and separate maps/stack remain live;
-        //   maps change only between helper calls and a root scope is active.
-        // - Postconditions: tagged loads transfer results through roots rather than
-        //   the physical stack; invalid name lookup is checked before map access.
-        unsafe {
-            let payload = jit_load_operand(&mut context, hash as i64, 0);
+        let payload = jit_load_operand(Some(&mut context), hash as i64, 0);
+        let value = context.owned_roots.take_value(payload, context.return_value_kind).unwrap();
+        assert!(matches!(value, Value::NativeFunction(name) if name == "len"));
+        context
+            .globals
+            .as_deref_mut()
+            .unwrap()
+            .insert("len".into(), Value::Str(Arc::new("global".into())));
+        context
+            .locals
+            .as_deref_mut()
+            .unwrap()
+            .insert("len".into(), Value::Str(Arc::new("local".into())));
+        for (global_only, expected) in [(0, "local"), (1, "global")] {
+            let payload = jit_load_operand(Some(&mut context), hash as i64, global_only);
             let value = context.owned_roots.take_value(payload, context.return_value_kind).unwrap();
-            assert!(matches!(value, Value::NativeFunction(name) if name == "len"));
-            globals.insert("len".into(), Value::Str(Arc::new("global".into())));
-            locals.insert("len".into(), Value::Str(Arc::new("local".into())));
-            for (global_only, expected) in [(0, "local"), (1, "global")] {
-                let payload = jit_load_operand(&mut context, hash as i64, global_only);
-                let value =
-                    context.owned_roots.take_value(payload, context.return_value_kind).unwrap();
-                assert!(matches!(value, Value::Str(text) if text.as_str() == expected));
-                assert_eq!(stack.len(), 1);
-                assert!(matches!(stack[0], Value::Int(77)));
-            }
-            jit_load_operand(&mut context, 0, 0);
-            assert!(context.runtime_error.take().unwrap().contains("no variable name"));
+            assert!(matches!(value, Value::Str(text) if text.as_str() == expected));
+            assert_eq!(context.stack.as_deref().unwrap().len(), 1);
+            assert!(matches!(context.stack.as_deref().unwrap()[0], Value::Int(77)));
         }
+        jit_load_operand(Some(&mut context), 0, 0);
+        assert!(context.runtime_error.take().unwrap().contains("no variable name"));
         context.owned_roots.leave().unwrap();
         assert_eq!(context.owned_roots.storage_state().1, 0);
     }
@@ -16321,8 +15540,7 @@ mod tests {
             let compiled = compiler
                 .compile_function(&chunk, &format!("mersenne_remainder_case_{case_index}"))
                 .expect("Mersenne remainder function should compile");
-            let mut context =
-                VMContext::new(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+            let mut context = VMContext::new(None, None, None);
             assert_eq!(invoke_compiled_fn(compiled, &mut context), 0);
             assert!(context.has_return_value);
             assert_eq!(context.return_value, expected, "dividend: {dividend}");
@@ -16466,8 +15684,7 @@ mod tests {
 
         // Execute the compiled function
         // For now, pass a null pointer since we don't need context for pure arithmetic
-        let mut ctx =
-            VMContext::new(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+        let mut ctx = VMContext::new(None, None, None);
         let result = invoke_compiled_fn(compiled_fn, &mut ctx);
 
         // Result should be 0 (success code)
@@ -16515,14 +15732,14 @@ mod tests {
         let compiled = compiler.compile(&chunk, 0).unwrap();
         let mut locals = HashMap::new();
         let mut globals = HashMap::new();
-        let mut names =
+        let names =
             HashMap::from([(BytecodeTranslator::hash_var_name("missing"), "missing".into())]);
         let mut context =
-            VMContext::with_var_names(std::ptr::null_mut(), &mut locals, &mut globals, &mut names);
+            VMContext::with_var_names(None, Some(&mut locals), Some(&mut globals), &names);
         assert_ne!(invoke_compiled_fn(compiled, &mut context), 0);
         assert_eq!(context.runtime_error.as_deref(), Some("Undefined variable: missing"));
-        assert!(locals.is_empty());
-        assert!(globals.is_empty());
+        assert!(context.locals.as_deref().unwrap().is_empty());
+        assert!(context.globals.as_deref().unwrap().is_empty());
         assert_eq!(context.owned_roots.storage_state().1, 0);
     }
 
@@ -16539,17 +15756,19 @@ mod tests {
         let seed = Arc::new("seed".to_string());
         let mut locals = HashMap::new();
         let mut globals = HashMap::from([("seed".into(), Value::Str(seed.clone()))]);
-        let mut names = ["seed", "copy"]
+        let names = ["seed", "copy"]
             .into_iter()
             .map(|name| (BytecodeTranslator::hash_var_name(name), name.to_string()))
             .collect();
         let mut context =
-            VMContext::with_var_names(std::ptr::null_mut(), &mut locals, &mut globals, &mut names);
+            VMContext::with_var_names(None, Some(&mut locals), Some(&mut globals), &names);
         assert_eq!(invoke_compiled_fn(compiled, &mut context), 0, "{:?}", context.runtime_error);
         assert!(
             matches!(context.take_return_value(context.return_value), Value::Str(text) if text.as_str() == "seed")
         );
-        assert!(matches!(locals.get("copy"), Some(Value::Str(text)) if Arc::ptr_eq(text, &seed)));
+        assert!(
+            matches!(context.locals.as_deref().unwrap().get("copy"), Some(Value::Str(text)) if Arc::ptr_eq(text, &seed))
+        );
         assert_eq!(context.owned_roots.storage_state().1, 0);
     }
 
@@ -16591,12 +15810,8 @@ mod tests {
         }
 
         // Create context
-        let mut ctx = VMContext::with_var_names(
-            std::ptr::null_mut(),
-            &mut locals as *mut _,
-            &mut globals as *mut _,
-            &mut var_names as *mut _,
-        );
+        let mut ctx =
+            VMContext::with_var_names(None, Some(&mut locals), Some(&mut globals), &var_names);
 
         // Execute compiled code
         let result = invoke_compiled_fn(compiled_fn, &mut ctx);
@@ -17342,8 +16557,7 @@ mod tests {
         assert_eq!(jit_duplicate_operand(None, 0, 0), 0);
         assert_eq!(jit_scalar_type_error(None, 0, 0, 0, 0, 0), 1);
         assert_eq!(jit_arithmetic_error(None, 0, 0, 0), 1);
-        let mut context =
-            VMContext::new(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+        let mut context = VMContext::new(None, None, None);
         assert_eq!(jit_load_literal(Some(&mut context), None), 0);
         assert_eq!(context.runtime_error.as_deref(), Some("Missing native literal"));
     }
@@ -17357,8 +16571,7 @@ mod tests {
         println!("\n=== Phase 7 Step 8: Return Value Optimization ===");
 
         // Test 1: Verify VMContext has the new fields
-        let mut vm_context =
-            VMContext::new(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+        let mut vm_context = VMContext::new(None, None, None);
 
         assert_eq!(vm_context.return_value, 0, "return_value should be initialized to 0");
         assert!(!vm_context.has_return_value, "has_return_value should be false initially");

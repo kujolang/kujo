@@ -52,8 +52,7 @@ fn main() {
 
             // Try to execute it
             println!("\nTest 3: Execute Compiled Code");
-            let mut ctx =
-                VMContext::new(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+            let mut ctx = VMContext::new(None, None, None);
             let result = invoke_compiled_fn(compiled_fn, &mut ctx);
             assert_eq!(result, 0, "{:?}", ctx.runtime_error);
             assert_eq!(ctx.return_value, 11);

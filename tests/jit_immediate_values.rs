@@ -178,8 +178,8 @@ fn native_loop_entry_and_exit_preserve_immediate_local_types() {
     let mut globals = HashMap::new();
     for initial in [Value::Int(1), Value::Float(1.0)] {
         let mut slots = vec![initial, Value::Int(3)];
-        let mut ctx = VMContext::new(&mut stack, &mut locals, &mut globals);
-        ctx.local_slots_ptr = &mut slots;
+        let mut ctx = VMContext::new(Some(&mut stack), Some(&mut locals), Some(&mut globals));
+        ctx.local_slots = Some(&mut slots);
         assert_eq!(kujo::jit::invoke_compiled_fn(compiled, &mut ctx), 0);
         assert!(ctx.runtime_error.is_none(), "{:?}", ctx.runtime_error);
         assert!(matches!(ctx.scalar_value(ctx.return_value), Value::Float(x) if x == 2.5));

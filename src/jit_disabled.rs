@@ -2,112 +2,28 @@ use crate::bytecode::{BytecodeChunk, OpCode};
 use crate::interpreter::Value;
 use std::collections::{HashMap, HashSet};
 
-#[repr(C)]
-pub struct VMContext {
-    pub stack_ptr: *mut Vec<Value>,
-    pub locals_ptr: *mut HashMap<String, Value>,
-    pub globals_ptr: *mut HashMap<String, Value>,
-    pub var_names_ptr: *mut HashMap<u64, String>,
-    pub local_slots_ptr: *mut Vec<Value>,
-    pub obj_stack_ptr: *mut Vec<Value>,
-    pub vm_ptr: *mut std::ffi::c_void,
-    pub return_value: i64,
-    pub has_return_value: bool,
-    pub return_value_kind: i64,
-    /// Runtime failure preserved across the native ABI; never replay failed work.
-    pub runtime_error: Option<String>,
-    /// Borrowed from the enclosing task; its owner outlives every native invocation.
-    pub(crate) task_cancellation: *const std::sync::atomic::AtomicBool,
-    pub call_name_ptr: *const u8,
-    pub call_name_len: usize,
-    pub native_call_depth: usize,
-    // Shared VM setup still constructs loop contexts when JIT is disabled.
-    // Compilation is unavailable, so these fields remain inert.
-    pub(crate) loop_dense_views: HashMap<usize, Box<LoopDenseView>>,
-    pub(crate) loop_environment_ptr: *mut crate::interpreter::Environment,
-    pub(crate) loop_resume_ip: Option<usize>,
-    pub(crate) loop_stack_base: usize,
-    pub arg_kinds: [i64; 4],
-    pub arg0: i64,
-    pub arg1: i64,
-    pub arg2: i64,
-    pub arg3: i64,
-    pub arg_count: i64,
-}
+#[path = "jit_context.rs"]
+mod context;
+pub use context::VMContext;
 
 pub(crate) struct LoopDenseView;
 
-impl VMContext {
+impl VMContext<'_> {
     pub(crate) fn take_return_value(&mut self, value: i64) -> Value {
         self.scalar_value(value)
     }
+
     pub fn scalar_value(&self, value: i64) -> Value {
         crate::native_scalar::decode(value, self.return_value_kind)
     }
-
-    pub fn new(
-        stack: *mut Vec<Value>,
-        locals: *mut HashMap<String, Value>,
-        globals: *mut HashMap<String, Value>,
-    ) -> Self {
-        Self {
-            stack_ptr: stack,
-            locals_ptr: locals,
-            globals_ptr: globals,
-            var_names_ptr: std::ptr::null_mut(),
-            local_slots_ptr: std::ptr::null_mut(),
-            obj_stack_ptr: std::ptr::null_mut(),
-            vm_ptr: std::ptr::null_mut(),
-            return_value: 0,
-            has_return_value: false,
-            return_value_kind: 0,
-            runtime_error: None,
-            task_cancellation: std::ptr::null(),
-            call_name_ptr: std::ptr::null(),
-            call_name_len: 0,
-            native_call_depth: 0,
-            loop_dense_views: HashMap::new(),
-            loop_environment_ptr: std::ptr::null_mut(),
-            loop_resume_ip: None,
-            loop_stack_base: 0,
-            arg_kinds: [0; 4],
-            arg0: 0,
-            arg1: 0,
-            arg2: 0,
-            arg3: 0,
-            arg_count: 0,
-        }
-    }
-
-    pub fn new_with_vm(
-        stack: *mut Vec<Value>,
-        locals: *mut HashMap<String, Value>,
-        globals: *mut HashMap<String, Value>,
-        vm: *mut std::ffi::c_void,
-    ) -> Self {
-        let mut ctx = Self::new(stack, locals, globals);
-        ctx.vm_ptr = vm;
-        ctx
-    }
-
-    pub fn with_var_names(
-        stack: *mut Vec<Value>,
-        locals: *mut HashMap<String, Value>,
-        globals: *mut HashMap<String, Value>,
-        var_names: *mut HashMap<u64, String>,
-    ) -> Self {
-        let mut ctx = Self::new(stack, locals, globals);
-        ctx.var_names_ptr = var_names;
-        ctx
-    }
 }
 
-pub type CompiledFn = extern "C" fn(*mut VMContext) -> i64;
-pub type CompiledFnWithArg = extern "C" fn(*mut VMContext, i64) -> i64;
+pub type CompiledFn = extern "C" fn(&mut VMContext) -> i64;
+pub type CompiledFnWithArg = extern "C" fn(&mut VMContext, i64) -> i64;
 
 #[inline]
 pub fn invoke_compiled_fn(compiled_fn: CompiledFn, ctx: &mut VMContext) -> i64 {
-    compiled_fn(ctx as *mut VMContext)
+    compiled_fn(ctx)
 }
 
 #[inline]
@@ -116,7 +32,7 @@ pub fn invoke_compiled_fn_with_arg(
     ctx: &mut VMContext,
     arg: i64,
 ) -> i64 {
-    compiled_fn(ctx as *mut VMContext, arg)
+    compiled_fn(ctx, arg)
 }
 
 #[derive(Debug, Clone, PartialEq)]

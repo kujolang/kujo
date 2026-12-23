@@ -13,34 +13,32 @@ fn main() {
     for consuming in [false, true] {
         for calls in [1, 128, 8192] {
             let mut stack = Vec::with_capacity(2);
-            let mut context =
-                VMContext::new(&mut stack, std::ptr::null_mut(), std::ptr::null_mut());
-            // SAFETY: independent live stack and context; calls are sequential.
-            assert_eq!(unsafe { jit_enter_function(&mut context) }, 0);
+            let mut context = VMContext::new(Some(&mut stack), None, None);
+            assert_eq!(jit_enter_function(Some(&mut context)), 0);
             let mut allocations = 0;
             let mut bytes = 0;
             for _ in 0..calls {
-                stack.push(Value::NativeFunction("to_int".into()));
-                let operand = unsafe { jit_stack_pop(&mut context) };
+                context.stack.as_deref_mut().unwrap().push(Value::NativeFunction("to_int".into()));
+                let operand = jit_stack_pop(Some(&mut context));
                 let kind = context.return_value_kind;
                 assert!(context.runtime_error.is_none());
                 let snapshot = allocation::Snapshot::start();
                 if consuming {
-                    assert_eq!(unsafe { jit_stack_take_scalar(&mut context, operand, kind) }, 0);
+                    assert_eq!(jit_stack_take_scalar(Some(&mut context), operand, kind), 0);
                 } else {
-                    unsafe { jit_stack_push_scalar(&mut context, operand, kind) };
+                    jit_stack_push_scalar(Some(&mut context), operand, kind);
                 }
                 let delta = snapshot.finish();
                 allocations += delta.0;
                 bytes += delta.1;
                 assert!(
-                    matches!(stack.pop(), Some(Value::NativeFunction(name)) if name == "to_int")
+                    matches!(context.stack.as_deref_mut().unwrap().pop(), Some(Value::NativeFunction(name)) if name == "to_int")
                 );
                 if !consuming {
                     // The borrowed API must remain reusable; the consuming API is separate.
-                    unsafe { jit_stack_push_scalar(&mut context, operand, kind) };
+                    jit_stack_push_scalar(Some(&mut context), operand, kind);
                     assert!(
-                        matches!(stack.pop(), Some(Value::NativeFunction(name)) if name == "to_int")
+                        matches!(context.stack.as_deref_mut().unwrap().pop(), Some(Value::NativeFunction(name)) if name == "to_int")
                     );
                     assert_eq!(jit_release_operand(Some(&mut context), operand, kind), 0);
                 }
@@ -54,7 +52,7 @@ fn main() {
                 assert_eq!(allocations, 0);
                 assert_eq!(bytes, 0);
             }
-            unsafe { jit_leave_function(&mut context) };
+            jit_leave_function(Some(&mut context));
             assert!(context.runtime_error.is_none());
             assert!(stack.is_empty());
         }

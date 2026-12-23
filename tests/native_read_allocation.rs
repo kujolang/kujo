@@ -14,42 +14,38 @@ mod allocation;
 fn fixed_dictionary_reads_do_not_clone_the_container() {
     for width in [8usize, 128, 1024] {
         for field in [false, true] {
-            // SAFETY: all pointers refer to live exclusively borrowed context storage;
-            // encoded roots stay live through the paired native activation.
-            unsafe {
-                let mut stack = Vec::new();
-                let mut globals = HashMap::new();
-                let mut ctx = VMContext::new(&mut stack, std::ptr::null_mut(), &mut globals);
-                assert_eq!(jit_enter_function(&mut ctx), 0);
-                let object = Value::FixedDict {
-                    keys: Arc::new((0..width).map(|n| Arc::<str>::from(format!("k{n}"))).collect()),
-                    values: vec![Value::Int(7); width].into(),
+            let mut stack = Vec::new();
+            let mut globals = HashMap::new();
+            let mut ctx = VMContext::new(Some(&mut stack), None, Some(&mut globals));
+            assert_eq!(jit_enter_function(Some(&mut ctx)), 0);
+            let object = Value::FixedDict {
+                keys: Arc::new((0..width).map(|n| Arc::<str>::from(format!("k{n}"))).collect()),
+                values: vec![Value::Int(7); width].into(),
+            };
+            let target = jit_load_literal(Some(&mut ctx), Some(&object));
+            let kind = ctx.return_value_kind;
+            drop(object);
+            let key = Value::Str(Arc::new("k0".into()));
+            let index = jit_load_literal(Some(&mut ctx), Some(&key));
+            let ikind = ctx.return_value_kind;
+            let name = String::from("k0");
+            let snapshot = allocation::Snapshot::start();
+            for _ in 0..128 {
+                let got = if field {
+                    jit_field_read(Some(&mut ctx), target, kind, Some(&name))
+                } else {
+                    jit_indexed_read(Some(&mut ctx), target, kind, index, ikind)
                 };
-                let target = jit_load_literal(Some(&mut ctx), Some(&object));
-                let kind = ctx.return_value_kind;
-                drop(object);
-                let key = Value::Str(Arc::new("k0".into()));
-                let index = jit_load_literal(Some(&mut ctx), Some(&key));
-                let ikind = ctx.return_value_kind;
-                let name = String::from("k0");
-                let snapshot = allocation::Snapshot::start();
-                for _ in 0..128 {
-                    let got = if field {
-                        jit_field_read(&mut ctx, target, kind, &name as *const String as i64)
-                    } else {
-                        jit_indexed_read(Some(&mut ctx), target, kind, index, ikind)
-                    };
-                    assert_eq!(got, 7);
-                    assert_eq!(ctx.return_value_kind, 0);
-                }
-                let measured = snapshot.finish();
-                assert_eq!(measured.0, 0, "width={width} field={field}");
-                assert_eq!(measured.1, 0);
-                assert!(ctx.runtime_error.is_none());
-                ctx.has_return_value = false;
-                jit_leave_function(&mut ctx);
-                assert!(ctx.runtime_error.is_none());
+                assert_eq!(got, 7);
+                assert_eq!(ctx.return_value_kind, 0);
             }
+            let measured = snapshot.finish();
+            assert_eq!(measured.0, 0, "width={width} field={field}");
+            assert_eq!(measured.1, 0);
+            assert!(ctx.runtime_error.is_none());
+            ctx.has_return_value = false;
+            jit_leave_function(Some(&mut ctx));
+            assert!(ctx.runtime_error.is_none());
         }
     }
 }
@@ -86,12 +82,12 @@ fn compiled_local_field_reads_do_not_copy_fixed_dictionary_storage() {
             let mut stack = Vec::new();
             let mut h = std::collections::hash_map::DefaultHasher::new();
             "item".hash(&mut h);
-            let mut names = HashMap::from([(h.finish(), "item".into())]);
-            let mut ctx = VMContext::new(&mut stack, &mut locals, std::ptr::null_mut());
-            ctx.var_names_ptr = &mut names;
+            let names = HashMap::from([(h.finish(), "item".into())]);
+            let mut ctx = VMContext::new(Some(&mut stack), Some(&mut locals), None);
+            ctx.var_names = Some(&names);
             assert_eq!(invoke_compiled_fn(compiled, &mut ctx), 0);
             assert_eq!(ctx.return_value, 7);
-            locals.insert("item".into(), value);
+            ctx.locals.as_deref_mut().unwrap().insert("item".into(), value);
             let snapshot = allocation::Snapshot::start();
             let status = invoke_compiled_fn(compiled, &mut ctx);
             let measured = snapshot.finish();

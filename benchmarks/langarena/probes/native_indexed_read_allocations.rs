@@ -34,66 +34,59 @@ fn main() {
         };
         let mut stack = Vec::new();
         let mut globals = HashMap::new();
-        let mut ctx = VMContext::new(&mut stack, std::ptr::null_mut(), &mut globals);
-        unsafe {
-            assert_eq!(jit_enter_function(&mut ctx), 0);
-            let object = jit_load_literal(Some(&mut ctx), Some(&object));
-            let object_kind = ctx.return_value_kind;
-            let index = jit_load_literal(Some(&mut ctx), Some(&index));
-            let index_kind = ctx.return_value_kind;
-            let reads = 100000u64;
+        let mut ctx = VMContext::new(Some(&mut stack), None, Some(&mut globals));
+        assert_eq!(jit_enter_function(Some(&mut ctx)), 0);
+        let object = jit_load_literal(Some(&mut ctx), Some(&object));
+        let object_kind = ctx.return_value_kind;
+        let index = jit_load_literal(Some(&mut ctx), Some(&index));
+        let index_kind = ctx.return_value_kind;
+        let reads = 100000u64;
+        #[cfg(cached)]
+        let mut cache = kujo::jit::OwnedReadCache::default();
+        let mut baseline = None;
+        let started = Instant::now();
+        let mut checksum = 0u64;
+        for iteration in 0..reads + 100 {
+            if iteration == 100 {
+                baseline = Some(alloc_count_global::global_stats());
+            }
+            #[cfg(not(cached))]
+            let value =
+                jit_indexed_read(Some(black_box(&mut ctx)), object, object_kind, index, index_kind);
             #[cfg(cached)]
-            let mut cache = kujo::jit::OwnedReadCache::default();
-            let mut baseline = None;
-            let started = Instant::now();
-            let mut checksum = 0u64;
-            for iteration in 0..reads + 100 {
-                if iteration == 100 {
-                    baseline = Some(alloc_count_global::global_stats());
+            let value = {
+                #[cfg(cold)]
+                {
+                    cache = kujo::jit::OwnedReadCache::default();
                 }
-                #[cfg(not(cached))]
-                let value = jit_indexed_read(
+                jit_indexed_read_cached(
                     Some(black_box(&mut ctx)),
                     object,
                     object_kind,
                     index,
                     index_kind,
-                );
-                #[cfg(cached)]
-                let value = {
-                    #[cfg(cold)]
-                    {
-                        cache = kujo::jit::OwnedReadCache::default();
-                    }
-                    jit_indexed_read_cached(
-                        Some(black_box(&mut ctx)),
-                        object,
-                        object_kind,
-                        index,
-                        index_kind,
-                        Some(&mut cache),
-                    )
-                };
-                assert_eq!(ctx.return_value_kind, kind);
-                if kind == 4 {
-                    assert_eq!(jit_release_operand(Some(&mut ctx), value, kind), 0);
-                } else {
-                    checksum = checksum.wrapping_add(black_box(value as u64));
-                }
+                    Some(&mut cache),
+                )
+            };
+            assert_eq!(ctx.return_value_kind, kind);
+            if kind == 4 {
+                assert_eq!(jit_release_operand(Some(&mut ctx), value, kind), 0);
+            } else {
+                checksum = checksum.wrapping_add(black_box(value as u64));
             }
-            let delta = alloc_count_global::global_stats().saturating_sub(baseline.unwrap());
-            let requests = delta.alloc_calls + delta.realloc_calls;
-            let bytes = delta.bytes_allocated;
-            let elapsed = started.elapsed().as_nanos();
-            assert!(ctx.runtime_error.is_none(), "{:?}", ctx.runtime_error);
-            if kind != 4 {
-                assert_eq!(checksum, (want as u64).wrapping_mul(reads + 100));
-            }
-            ctx.has_return_value = false;
-            jit_leave_function(&mut ctx);
-            assert!(ctx.runtime_error.is_none());
-            println!("{mode} reads={reads} requests={requests} requested_bytes={bytes} diagnostic_elapsed_ns={elapsed}");
         }
+        let delta = alloc_count_global::global_stats().saturating_sub(baseline.unwrap());
+        let requests = delta.alloc_calls + delta.realloc_calls;
+        let bytes = delta.bytes_allocated;
+        let elapsed = started.elapsed().as_nanos();
+        assert!(ctx.runtime_error.is_none(), "{:?}", ctx.runtime_error);
+        if kind != 4 {
+            assert_eq!(checksum, (want as u64).wrapping_mul(reads + 100));
+        }
+        ctx.has_return_value = false;
+        jit_leave_function(Some(&mut ctx));
+        assert!(ctx.runtime_error.is_none());
+        println!("{mode} reads={reads} requests={requests} requested_bytes={bytes} diagnostic_elapsed_ns={elapsed}");
     }
 }
 // Build against one identical Kujo library in three variants: no cfg (generic),

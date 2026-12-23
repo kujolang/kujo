@@ -63,17 +63,12 @@ fn native_call_transfer_has_bounded_allocations() {
             let snapshot = allocation::Snapshot::start();
             for mut stack in inputs {
                 let mut globals = HashMap::new();
-                let mut ctx =
-                    kujo::jit::VMContext::new(&mut stack, std::ptr::null_mut(), &mut globals);
-                ctx.vm_ptr = &mut vm as *mut _ as *mut std::ffi::c_void;
-                // SAFETY: caller-owned views and the exclusive VM remain live; the
-                // callback does not own this independent stack.
-                unsafe {
-                    assert_eq!(
-                        kujo::jit::jit_call_function(&mut ctx, std::ptr::null(), arity as i64),
-                        0
-                    );
-                }
+                let mut ctx = kujo::jit::VMContext::new(Some(&mut stack), None, Some(&mut globals));
+                ctx.vm = Some(&mut vm);
+                assert_eq!(
+                    kujo::jit::jit_call_function(Some(&mut ctx), std::ptr::null(), arity as i64),
+                    0
+                );
                 assert!(ctx.runtime_error.is_none());
                 assert_eq!(stack.len(), 1);
                 assert!(matches!(stack[0], Value::Int(7)));
@@ -98,10 +93,7 @@ fn native_call_transfer_has_bounded_allocations() {
 use kujo::jit::{jit_call_function, VMContext};
 #[test]
 fn malformed_native_calls_preserve_stack_contracts() {
-    // SAFETY: null context is explicitly rejected before any dereference.
-    unsafe {
-        assert_eq!(jit_call_function(std::ptr::null_mut(), std::ptr::null(), 0), 1);
-    }
+    assert_eq!(jit_call_function(None, std::ptr::null(), 0), 1);
     for (values, count, code, remaining) in [
         (vec![], 0, 3, vec![]),
         (vec![1], 2, 4, vec![]),
@@ -112,23 +104,16 @@ fn malformed_native_calls_preserve_stack_contracts() {
     ] {
         let mut stack: Vec<_> = values.into_iter().map(Value::Int).collect();
         let mut globals = HashMap::new();
-        let mut ctx = VMContext::new(&mut stack, std::ptr::null_mut(), &mut globals);
-        // SAFETY: initialized stack/context storage remains live and exclusive.
-        // Malformed counts exercise checked stack operations, not invalid pointers.
-        unsafe {
-            assert_eq!(jit_call_function(&mut ctx, std::ptr::null(), count), code);
-        }
+        let mut ctx = VMContext::new(Some(&mut stack), None, Some(&mut globals));
+        assert_eq!(jit_call_function(Some(&mut ctx), std::ptr::null(), count), code);
         assert_eq!(stack.len(), remaining.len());
         for (actual, want) in stack.iter().zip(remaining) {
             assert!(matches!(actual,Value::Int(n) if *n==want));
         }
         println!("PASS count={count} code={code}");
     }
-    let mut ctx = VMContext::new(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
-    // SAFETY: live context has a null stack, rejected before stack dereference.
-    unsafe {
-        assert_eq!(jit_call_function(&mut ctx, std::ptr::null(), 0), 2);
-    }
+    let mut ctx = VMContext::new(None, None, None);
+    assert_eq!(jit_call_function(Some(&mut ctx), std::ptr::null(), 0), 2);
 }
 
 #[test]
@@ -153,11 +138,9 @@ fn warmed_builtin_bridge_does_not_allocate_argument_vectors() {
             (0..128).map(|n| vec![Value::NativeFunction("to_int".into()), Value::Int(n)]).collect();
         let snapshot = allocation::Snapshot::start();
         for (n, mut stack) in inputs.into_iter().enumerate() {
-            let mut context =
-                VMContext::new(&mut stack, std::ptr::null_mut(), std::ptr::null_mut());
-            context.vm_ptr = (&mut vm as *mut kujo::vm::VM).cast();
-            // SAFETY: all context views and the exclusively borrowed VM remain live.
-            assert_eq!(unsafe { jit_call_function(&mut context, std::ptr::null(), 1) }, 0);
+            let mut context = VMContext::new(Some(&mut stack), None, None);
+            context.vm = Some(&mut vm);
+            assert_eq!(jit_call_function(Some(&mut context), std::ptr::null(), 1), 0);
             assert!(context.runtime_error.is_none());
             assert!(matches!(stack.as_slice(), [Value::Int(value)] if *value == n as i64));
         }
