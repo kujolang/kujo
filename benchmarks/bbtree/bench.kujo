@@ -1,0 +1,70 @@
+from bbtree import bb_new, bb_put, bb_get, bb_delete, bb_batch, bb_scan
+
+func report(op, started, count) {
+    print(op, (performance_now() - started) * 1000000 / count, "ns/op", count)
+}
+
+func run_case(n, strings) {
+    print("strings", strings, "size", n)
+    mut hits := []
+    mut misses := []
+    mut i := 0
+    while i < n {
+        let k := (i * 48271) % n
+        if strings {
+            hits = push(hits, "key-" + to_string(k * 2))
+            misses = push(misses, "key-" + to_string(k * 2 + 1))
+        } else {
+            hits = push(hits, k * 2)
+            misses = push(misses, k * 2 + 1)
+        }
+        i += 1
+    }
+    mut tree := bb_new()
+    mut t := performance_now()
+    i = 0
+    while i < n {
+        tree = bb_put(tree, hits[i], i)
+        i += 1
+    }
+    report("insert", t, n)
+    t = performance_now()
+    i = 0
+    while i < n {
+        if bb_get(tree, hits[i]) != i { assert(false, "hit") }
+        i += 1
+    }
+    report("hit", t, n)
+    t = performance_now()
+    for k in misses {
+        if bb_get(tree, k) != null { assert(false, "miss") }
+    }
+    report("miss", t, n)
+    t = performance_now()
+    i = 0
+    while i < n {
+        let batch := bb_batch(tree, slice(hits, i, i + 8))
+        if batch[0] != i || batch[7] != i + 7 { assert(false, "batch") }
+        i += 8
+    }
+    report("batch", t, n)
+    t = performance_now()
+    i = 0
+    while i < n {
+        let rows := bb_scan(tree, hits[i], 64)
+        if rows[0][1] != i || len(rows) > 64 { assert(false, "scan") }
+        i += 64
+    }
+    report("scan64", t, n / 64)
+    t = performance_now()
+    for k in hits {
+        tree = bb_delete(tree, k)
+    }
+    report("delete", t, n)
+    if tree != bb_new() { assert(false, "delete") }
+}
+
+let n := to_int(args()[0])
+assert(n >= 64 && n <= 1000000 && n % 64 == 0, "size must be a multiple of 64 in 64..1000000")
+run_case(n, false)
+run_case(n, true)
