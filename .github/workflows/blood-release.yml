@@ -9,7 +9,11 @@ permissions:
 jobs:
   benchmark:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [stable, tag]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -25,9 +29,9 @@ jobs:
           ref: 2d107f137191b2c89b36998034017627a48fbf34
           path: blood-src
           persist-credentials: false
-      - run: bash scripts/blood_release.sh
+      - run: bash scripts/blood_release.sh ${{ matrix.variant }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
-          name: release-results
+          name: release-results-${{ matrix.variant }}
           path: results/
