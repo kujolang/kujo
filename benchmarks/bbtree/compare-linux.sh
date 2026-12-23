@@ -25,7 +25,7 @@ cd "$results"
     date -u
     uname -smr
     grep -m1 'model name' /proc/cpuinfo
-    taskset -c "$cpu" taskset -pc 0
+    taskset -c "$cpu" grep Cpus_allowed_list /proc/self/status
     cat /proc/loadavg
     sha256sum "$old" "$new" "$rust" ./*.kujo
 } >host.txt
