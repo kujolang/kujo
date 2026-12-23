@@ -1,0 +1,307 @@
+{
+  "tool": "KUJO",
+  "kind": "release",
+  "music": "action",
+  "category": "VERSION 1.11.0",
+  "hook": [
+    "HOW FAST IS FAST ENOUGH",
+    "TO CHANGE THE ",
+    "DEFAULT?"
+  ],
+  "intro": "The pursuit of a faster language",
+  "detail": "ROBERT DEVORE   /   DEC 2026",
+  "closing": "V1.11.0",
+  "action": "kujo upgrade v1.11.0",
+  "url": "kujolang.ai",
+  "sources": [
+    "https://x.com/deviorobert/status/2135594507148075300",
+    "https://github.com/kujolang/kujo/blob/d489587b/docs/find/evidence/ordinary-runtime/round4/window-scores.md",
+    "https://github.com/kujolang/kujo/blob/d489587b/docs/audits/native-runtime-phase-12.md",
+    "https://github.com/kujolang/kujo/blob/d489587b/docs/audits/native-runtime-phase-18/README.md",
+    "https://github.com/kujolang/kujo/blob/d489587b/docs/RELEASE_NOTES_1_11_0.md",
+    "https://github.com/kujolang/kujo/blob/d489587b/CHANGELOG.md"
+  ],
+  "chapters": [
+    {
+      "section": "01 / FIND AND SEARCH",
+      "source": "https://github.com/kujolang/kujo/blob/d489587b/docs/RELEASE_NOTES_1_11_0.md",
+      "title": "Where does a coding agent start?",
+      "lines": [
+        "Find the files in a project.",
+        "kujo find --extension kujo . examples",
+        "Search inside them.",
+        "kujo grep 'func ' examples"
+      ],
+      "note": "Find ships in Kujo. Native grep is experimental."
+    },
+    {
+      "section": "01 / FIND AND SEARCH",
+      "source": "https://x.com/deviorobert/status/2135594507148075300",
+      "title": "Why build both into Kujo?",
+      "lines": [
+        "std.find discovers files.",
+        "std.search looks inside them.",
+        "Both respect the same ignore rules."
+      ],
+      "note": "Scripts can work with results directly."
+    },
+    {
+      "section": "01 / FIND AND SEARCH",
+      "source": "https://github.com/kujolang/kujo/blob/d489587b/docs/find/evidence/ordinary-runtime/round4/window-scores.md",
+      "title": "One million entries",
+      "bars": [
+        [
+          "Kujo Find",
+          "110.682"
+        ],
+        [
+          "Blood bfd",
+          "122.638"
+        ],
+        [
+          "Rust fd",
+          "216.046"
+        ]
+      ],
+      "note": "Linux  /  warm cache  /  one worker  /  default discovery  /  ms"
+    },
+    {
+      "section": "01 / FIND AND SEARCH",
+      "source": "https://github.com/kujolang/kujo/blob/d489587b/docs/find/evidence/ordinary-runtime/round4/window-scores.md",
+      "title": "What if we need file metadata?",
+      "bars": [
+        [
+          "Kujo Find",
+          "1.397"
+        ],
+        [
+          "Blood bfd",
+          "1.853"
+        ],
+        [
+          "Rust fd",
+          "5.720"
+        ]
+      ],
+      "note": "Linux  /  warm cache  /  eight workers  /  Kujo source tree  /  ms"
+    },
+    {
+      "section": "02 / THE COST OF SPEED",
+      "source": "https://github.com/kujolang/kujo/blob/d489587b/docs/audits/native-runtime-phase-18/README.md",
+      "title": "What happens before line one?",
+      "lines": [
+        "Simple VM scripts and checks",
+        "can skip starting a worker",
+        "thread on Linux and macOS."
+      ],
+      "note": "The runtime can use the protected stack it already has.",
+      "focus": "STARTUP"
+    },
+    {
+      "section": "02 / THE COST OF SPEED",
+      "source": "https://github.com/kujolang/kujo/blob/d489587b/docs/audits/native-runtime-phase-12.md",
+      "title": "Repeated arithmetic on wide logs",
+      "bars": [
+        [
+          "Earlier build",
+          "330.57"
+        ],
+        [
+          "Optimized",
+          "72.49"
+        ]
+      ],
+      "note": "Linux development builds  /  median of calls 2–12  /  µs"
+    },
+    {
+      "section": "02 / THE COST OF SPEED",
+      "source": "https://github.com/kujolang/kujo/blob/d489587b/docs/audits/native-runtime-phase-12.md",
+      "title": "How much did each workload gain?",
+      "bars": [
+        [
+          "Compact",
+          "3.09"
+        ],
+        [
+          "Wide",
+          "4.56"
+        ],
+        [
+          "Sparse",
+          "4.20"
+        ]
+      ],
+      "note": "Repeated calls  /  earlier time divided by optimized time"
+    },
+    {
+      "section": "02 / THE COST OF SPEED",
+      "source": "https://github.com/kujolang/kujo/blob/d489587b/docs/audits/native-runtime-phase-12.md",
+      "title": "The first two calls got slower.",
+      "lines": [
+        "The first identifies the input.",
+        "The second packs its fields.",
+        "Later calls reuse that work."
+      ],
+      "note": "A command that runs once may never see the payoff."
+    },
+    {
+      "section": "02 / THE COST OF SPEED",
+      "source": "https://github.com/kujolang/kujo/blob/d489587b/docs/audits/native-runtime-phase-18/README.md",
+      "title": "How close did native Kujo get to C?",
+      "bars": [
+        [
+          "Run A",
+          "39"
+        ],
+        [
+          "Run B",
+          "36"
+        ]
+      ],
+      "note": "Warm medians matching or beating sequential Clang  /  50 cases per run"
+    },
+    {
+      "section": "02 / THE COST OF SPEED",
+      "source": "https://github.com/kujolang/kujo/blob/d489587b/docs/audits/native-runtime-phase-18/README.md",
+      "title": "What those numbers leave out",
+      "lines": [
+        "Warm timings leave out setup.",
+        "Kujo can combine operations and do less work.",
+        "These tests cover specific workloads."
+      ],
+      "note": "The results cannot predict every application."
+    },
+    {
+      "section": "03 / THE DEFAULT",
+      "source": "https://github.com/kujolang/kujo/blob/d489587b/docs/audits/native-runtime-phase-18/README.md",
+      "title": "Would you make native the default?",
+      "lines": [
+        "Peak memory overhead limit",
+        "for a test that generates",
+        "one native worker."
+      ],
+      "note": "The comparison is against the VM.",
+      "focus": "15%"
+    },
+    {
+      "section": "03 / THE DEFAULT",
+      "source": "https://github.com/kujolang/kujo/blob/d489587b/docs/audits/native-runtime-phase-18/README.md",
+      "title": "Four of five hosts exceeded 15%",
+      "bars": [
+        [
+          "Linux x64",
+          "17.33"
+        ],
+        [
+          "Linux ARM64",
+          "19.59"
+        ],
+        [
+          "Apple Silicon",
+          "22.03"
+        ],
+        [
+          "Intel Mac",
+          "21.50"
+        ],
+        [
+          "Windows x64",
+          "9.91"
+        ]
+      ],
+      "note": "Cranelift  /  one generated worker  /  additional peak memory (%)"
+    },
+    {
+      "section": "03 / THE DEFAULT",
+      "source": "https://x.com/deviorobert/status/2135594507148075300",
+      "title": "The full qualification matrix",
+      "lines": [
+        "182 passed",
+        "14 failed",
+        "4 platform exclusions"
+      ],
+      "note": "The VM stays the default in v1.11.0.",
+      "focus": "200"
+    },
+    {
+      "section": "03 / THE DEFAULT",
+      "source": "https://x.com/deviorobert/status/2135594507148075300",
+      "title": "You can still try native execution.",
+      "lines": [
+        "Experimental automatic JIT",
+        "kujo run --auto-jit example.kujo",
+        "Explicit virtual machine",
+        "kujo run --vm example.kujo"
+      ],
+      "note": "Compare both on the work your application actually does."
+    },
+    {
+      "section": "04 / UNDER LOAD",
+      "source": "https://github.com/kujolang/kujo/blob/d489587b/docs/RELEASE_NOTES_1_11_0.md",
+      "title": "What if every connection is busy?",
+      "lines": [
+        "Limit how many requests can wait.",
+        "Set a deadline for getting a connection.",
+        "Tell a full queue from an expired wait."
+      ],
+      "note": "Optional stage timings show where the time went."
+    },
+    {
+      "section": "04 / UNDER LOAD",
+      "source": "https://github.com/kujolang/kujo/blob/d489587b/CHANGELOG.md",
+      "title": "PostgreSQL errors without raw details",
+      "lines": [
+        "Applications can opt into",
+        "redacted errors and keep",
+        "the code when available."
+      ],
+      "note": "Kujo also decodes scalar values by their PostgreSQL type.",
+      "focus": "SQLSTATE"
+    },
+    {
+      "section": "05 / TRUST THE OUTPUT",
+      "source": "https://x.com/deviorobert/status/2135594507148075300",
+      "title": "Replay an AI workflow locally",
+      "lines": [
+        "Record an interaction once.",
+        "Change the code around the model call.",
+        "Replay the saved response."
+      ],
+      "note": "Unreadable cassette paths now fail replay."
+    },
+    {
+      "section": "05 / TRUST THE OUTPUT",
+      "source": "https://x.com/deviorobert/status/2135594507148075300",
+      "title": "How many files changed?",
+      "lines": [
+        "An agent reads a Git preview.",
+        "The output gets cut off.",
+        "Counting visible rows gives a partial answer."
+      ],
+      "note": "Kujo no longer reports an exact total from a truncated preview."
+    },
+    {
+      "section": "06 / SHIPPING",
+      "source": "https://x.com/deviorobert/status/2135594507148075300",
+      "title": "Can you still follow the course?",
+      "lines": [
+        "Every lesson was rechecked",
+        "for this release.",
+        "Upgrade instructions changed too."
+      ],
+      "note": "The benchmark CLI also rejects failed or empty runs.",
+      "focus": "40"
+    },
+    {
+      "section": "06 / SHIPPING",
+      "source": "https://x.com/deviorobert/status/2135594507148075300",
+      "title": "Upgrades verified from v1.10.0",
+      "lines": [
+        "Linux     x64  /  ARM64",
+        "macOS     x64  /  ARM64",
+        "Windows   x64"
+      ],
+      "note": "Five platforms  /  signed artifacts  /  six npm packages"
+    }
+  ]
+}
