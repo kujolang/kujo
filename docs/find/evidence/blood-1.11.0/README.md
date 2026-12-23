@@ -1,5 +1,9 @@
 # Kujo 1.11.0 against Blood on December 22, 2026
 
+![Kujo wins against both Blood builds across search and file discovery](kujo-vs-blood.png)
+
+[Download the interactive chart](kujo-vs-blood.html) and open it locally to filter the 492 trial groups and compare median times.
+
 Kujo's standalone rg won 76 of 78 comparisons against published bgrep
 and 63 of 78 against bgrep built with Blood 0.0.19. Both Kujo search
 commands beat ripgrep in every measured case. Neither Find command
