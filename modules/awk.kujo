@@ -451,6 +451,10 @@ func aw_eval(s,node,d) {
         let r := aw_eval(s,node[3],d+1)
         return [aw_store(r[0],node[2],r[1],d+1),r[1]]
     }
+    if kind == "unary" && op == "$" && node[2][0] == "literal" && is_int(node[2][1]) {
+        if node[2][1] != 0 { s = aw_fields(s) }
+        return [s,aw_field(s,node[2][1])]
+    }
     let left := aw_eval(s,node[2],d+1)
     s = left[0]
     let a := left[1]
@@ -585,6 +589,50 @@ func aw_rules(s,stage) {
     return s
 }
 
+# Lower constant field references at compile time. Preserve lazy field splitting.
+func aw_field_number(node) {
+    if node[0] == "unary" && node[1] == "$" && node[2][0] == "literal" && is_int(node[2][1]) { return node[2][1] }
+    return -1
+}
+
+func aw_reduction(plan) {
+    if len(plan["rules"]) != 1 { return null }
+    let rule := plan["rules"][0]
+    if rule[0] != ["literal",1] || rule[1] != null || rule[2][0] != "block" || len(rule[2][1]) != 1 { return null }
+    let act := rule[2][1][0]
+    if act[0] != "eval" || act[1][0] != "binary" || act[1][1] != "+=" { return null }
+    let lhs := act[1][2]
+    let field := aw_field_number(act[1][3])
+    if field < 0 || lhs[0] != "index" { return null }
+    let key := aw_field_number(lhs[2])
+    if key < 0 || contains(["NR","NF","FNR","FILENAME","FS","RS","OFS","ORS"],lhs[1]) { return null }
+    return [lhs[1],key,field]
+}
+
+# Avoid copying the entire associative array on every state transition.
+# Each record updates one bucket. Materialize the AWK array once for END.
+func aw_reduce(s) {
+    let reduction := s["reduction"]
+    s = aw_fields(s)
+    let key := aw_field(s,reduction[1])
+    let amount := aw_num(aw_field(s,reduction[2]))
+    let bucket := substr(sha256(key),0,2)
+    mut group := {}
+    if has_key(s["groups"],bucket) == 1 { group = s["groups"][bucket] }
+    group[key] = aw_num(aw_fetch(group,key))+amount
+    s["groups"][bucket] = group
+    return s
+}
+
+func aw_merge_groups(groups) {
+    mut totals := {}
+    for bucket in keys(groups) {
+        let group := groups[bucket]
+        for key in keys(group) { totals[key] = group[key] }
+    }
+    return totals
+}
+
 func aw_record(s,line) {
     if !is_string(line) { throw("invalid UTF-8 record") }
     s["line"] = line
@@ -593,6 +641,7 @@ func aw_record(s,line) {
     s["v"]["NR"] += 1
     s["v"]["FNR"] += 1
     s["flow"] = ""
+    if s["reduction"] != null { return aw_reduce(s) }
     return aw_rules(s,"rules")
 }
 
@@ -632,8 +681,9 @@ func aw_options(argv) {
 
 export func visit_records(argv,visitor,events) {
     let options := aw_options(argv)
-    mut s := {"plan":options[0],"v":options[1],"visitor":visitor,"events":events,"range":{},"line":"","fields":[],"fs":" ","flow":"","exit":0,"stop":false,"count":0,"work":0}
+    mut s := {"groups":{},"plan":options[0],"reduction":aw_reduction(options[0]),"v":options[1],"visitor":visitor,"events":events,"range":{},"line":"","fields":[],"fs":" ","flow":"","exit":0,"stop":false,"count":0,"work":0}
     s = aw_rules(s,"BEGIN")
+    if s["reduction"] != null && has_key(s["v"],s["reduction"][0]) == 1 { s["reduction"] = null }
     if !s["stop"] && (len(s["plan"]["rules"]) > 0 || len(s["plan"]["END"]) > 0) {
         mut opened := false
         for file in options[2] {
@@ -650,6 +700,9 @@ export func visit_records(argv,visitor,events) {
             s["v"]["FILENAME"] = "-"
             s = io_record_fold(null,s["v"]["RS"],s,aw_record)
         }
+    }
+    if s["reduction"] != null && len(s["groups"]) > 0 {
+        s["v"][s["reduction"][0]] = aw_merge_groups(s["groups"])
     }
     if !s["stop"] || s["flow"] == "exit" {
         s["stop"] = false

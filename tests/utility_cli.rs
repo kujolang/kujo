@@ -161,3 +161,45 @@ print(visit_usage(["Cargo.toml","README.md"],stop_disk,false)["count"])
         assert_eq!(output.stdout, b"42\na\n\n1\n1\n", "{output:?}");
     }
 }
+
+#[test]
+fn projections_and_reductions() {
+    check(
+        &["jq", "-c", "{id,v:.payload.value}"],
+        br#"{"payload":{"value":3},"id":2} {}"#,
+        b"{\"id\":2,\"v\":3}\n{\"id\":null,\"v\":null}\n",
+    );
+    check(&["jq", "-Rs", "."], b"a\nb\n", b"\"a\\nb\\n\"\n");
+    check(
+        &["awk", r#"{totals[$2]+=$1} END{print totals["a"],totals["b"]}"#],
+        b"2 a\n3 b\n4 a\n",
+        b"6 3\n",
+    );
+    check(
+        &["awk", r#"BEGIN{totals["x"]=5} {totals[$1]+=$2} END{print totals["x"]}"#],
+        b"x 1\n",
+        b"6\n",
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn summary_counts_hidden_sparse_and_nested_files() {
+    use std::os::unix::fs::MetadataExt;
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let dir = root.join(".hidden");
+    std::fs::create_dir(&dir).unwrap();
+    let sparse = dir.join("sparse");
+    std::fs::File::create(&sparse).unwrap().set_len(1 << 20).unwrap();
+    let name = root.to_str().unwrap();
+    let units: u64 = [root, &dir, &sparse].iter().map(|p| p.metadata().unwrap().blocks()).sum();
+    let logical: u64 = if cfg!(target_os = "macos") {
+        1 << 20
+    } else {
+        (1 << 20) + root.metadata().unwrap().len() + dir.metadata().unwrap().len()
+    };
+    check(&["du", "-sB512", name], b"", format!("{units}\t{name}\n").as_bytes());
+    check(&["du", "-sb", name], b"", format!("{logical}\t{name}\n").as_bytes());
+    check(&["du", "-b", "--max-depth=0", name], b"", format!("{logical}\t{name}\n").as_bytes());
+}

@@ -410,6 +410,47 @@ func jq_output(value,o,events) {
     return true
 }
 
+# Collapse static indexing into a path. Keep dynamic indexes in the stream evaluator.
+func jq_path(node) {
+    mut path := []
+    while node[0] == "index" && node[2][0] == "literal" {
+        path = push(path,node[2][1])
+        node = node[1]
+        if len(path) > 64 { return null }
+    }
+    if node[0] != "identity" { return null }
+    return reverse(path)
+}
+
+func jq_projection(plan) {
+    if plan[0] != "object" {
+        let path := jq_path(plan)
+        if path == null { return null }
+        return ["get",path]
+    }
+    mut fields := []
+    for pair in plan[1] {
+        let path := jq_path(pair[1])
+        if path == null { return null }
+        fields = push(fields,[pair[0],path])
+    }
+    return ["build",fields]
+}
+
+func jq_project(projection,value) {
+    if projection[0] == "get" {
+        for k in projection[1] { value = jq_get(value,k) }
+        return value
+    }
+    mut row := {}
+    for pair in projection[1] {
+        mut child := value
+        for k in pair[1] { child = jq_get(child,k) }
+        row[pair[0]] = child
+    }
+    return row
+}
+
 func jq_record(s,value) {
     if s["collect"] {
         s["bytes"] += byte_length(to_json(value))+1
@@ -418,7 +459,10 @@ func jq_record(s,value) {
         return s
     }
     let visit := s["visitor"]
-    for item in filter_values(s["plan"],value,s["opts"]["vars"]) {
+    mut results := []
+    if s["projection"] != null { results = [jq_project(s["projection"],value)] }
+    else { results = filter_values(s["plan"],value,s["opts"]["vars"]) }
+    for item in results {
         s["count"] += 1
         s["status"] = 0
         if !jq_true(item) { s["status"] = 1 }
@@ -433,7 +477,7 @@ export func visit_json(argv,visitor,events) {
 }
 
 func jq_run(o,plan,visitor,events) {
-    mut s := {"plan":plan,"visitor":visitor,"opts":o,"events":events,"collect":o["s"],"bytes":0,"items":[],"stop":false,"count":0,"status":4}
+    mut s := {"plan":plan,"projection":jq_projection(plan),"visitor":visitor,"opts":o,"events":events,"collect":o["s"],"bytes":0,"items":[],"stop":false,"count":0,"status":4}
     if o["n"] { s["collect"] = false; s = jq_record(s,null) }
     else {
         mut sep := "json"
