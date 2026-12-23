@@ -1,67 +1,9 @@
 #![cfg(feature = "runtime-jit")]
 use kujo::interpreter::Value;
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::cell::Cell;
 use std::collections::HashMap;
 
-thread_local! {
-    static TRACK: Cell<bool> = const { Cell::new(false) };
-    static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
-    static REQUESTED_BYTES: Cell<usize> = const { Cell::new(0) };
-}
-
-struct CountingAllocator;
-fn record(bytes: usize) {
-    let _ = TRACK.try_with(|enabled| {
-        if enabled.get() {
-            ALLOCATIONS.with(|count| count.set(count.get().saturating_add(1)));
-            REQUESTED_BYTES.with(|count| count.set(count.get().saturating_add(bytes)));
-        }
-    });
-}
-
-// Allocator callbacks must not unwind, even when diagnostic counters fill.
-#[test]
-fn allocation_accounting_saturates_without_unwinding() {
-    ALLOCATIONS.with(|value| value.set(usize::MAX));
-    REQUESTED_BYTES.with(|value| value.set(usize::MAX - 1));
-    TRACK.with(|value| value.set(true));
-    record(2);
-    TRACK.with(|value| value.set(false));
-    let allocations = ALLOCATIONS.with(Cell::get);
-    let bytes = REQUESTED_BYTES.with(Cell::get);
-    ALLOCATIONS.with(|value| value.set(0));
-    REQUESTED_BYTES.with(|value| value.set(0));
-    assert_eq!(allocations, usize::MAX);
-    assert_eq!(bytes, usize::MAX);
-}
-
-// SAFETY: all allocation operations delegate unchanged to System. Accounting
-// uses allocation-free thread-local Cells and never dereferences allocation data.
-unsafe impl GlobalAlloc for CountingAllocator {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        record(layout.size());
-        // SAFETY: caller supplies a valid allocation layout.
-        unsafe { System.alloc(layout) }
-    }
-    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
-        record(layout.size());
-        // SAFETY: caller supplies a valid allocation layout.
-        unsafe { System.alloc_zeroed(layout) }
-    }
-    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        // SAFETY: ownership and layout requirements are inherited from the caller.
-        unsafe { System.dealloc(ptr, layout) }
-    }
-    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
-        record(size);
-        // SAFETY: pointer, original layout and new size are supplied by the caller.
-        unsafe { System.realloc(ptr, layout, size) }
-    }
-}
-
-#[global_allocator]
-static ALLOCATOR: CountingAllocator = CountingAllocator;
+#[path = "support/allocation.rs"]
+mod allocation;
 
 use kujo::bytecode::{BytecodeBindingKind, BytecodeChunk, OpCode};
 
@@ -102,14 +44,12 @@ fn native_call_transfer_has_bounded_allocations() {
         // exact-sized argument vector, regardless of the callee's own costs.
         let direct_function = function.clone();
         let direct_arguments = arguments();
-        ALLOCATIONS.with(|v| v.set(0));
-        REQUESTED_BYTES.with(|v| v.set(0));
-        TRACK.with(|v| v.set(true));
+        let snapshot = allocation::Snapshot::start();
         let direct_result = vm.call_function_from_jit(direct_function, direct_arguments);
-        TRACK.with(|v| v.set(false));
+        let measured = snapshot.finish();
         assert!(matches!(direct_result.unwrap(), Value::Int(7)));
-        let direct_allocations = ALLOCATIONS.with(Cell::get);
-        let direct_bytes = REQUESTED_BYTES.with(Cell::get);
+        let direct_allocations = measured.0;
+        let direct_bytes = measured.1;
         for calls in [1usize, 128] {
             let inputs: Vec<_> = (0..calls)
                 .map(|_| {
@@ -120,9 +60,7 @@ fn native_call_transfer_has_bounded_allocations() {
                 })
                 .collect();
 
-            ALLOCATIONS.with(|v| v.set(0));
-            REQUESTED_BYTES.with(|v| v.set(0));
-            TRACK.with(|v| v.set(true));
+            let snapshot = allocation::Snapshot::start();
             for mut stack in inputs {
                 let mut globals = HashMap::new();
                 let mut ctx =
@@ -141,23 +79,18 @@ fn native_call_transfer_has_bounded_allocations() {
                 assert!(matches!(stack[0], Value::Int(7)));
             }
 
-            TRACK.with(|v| v.set(false));
+            let measured = snapshot.finish();
             assert!(
-                ALLOCATIONS.with(Cell::get) <= (direct_allocations + 1) * calls,
+                measured.0 <= (direct_allocations + 1) * calls,
                 "arity={arity} allocations={}",
-                ALLOCATIONS.with(Cell::get)
+                measured.0
             );
             assert!(
-                REQUESTED_BYTES.with(Cell::get)
-                    <= (direct_bytes + arity * std::mem::size_of::<Value>()) * calls,
+                measured.1 <= (direct_bytes + arity * std::mem::size_of::<Value>()) * calls,
                 "arity={arity} requested bytes={}",
-                REQUESTED_BYTES.with(Cell::get)
+                measured.1
             );
-            println!(
-                "arity={arity} calls={calls} allocations={} bytes={}",
-                ALLOCATIONS.with(Cell::get),
-                REQUESTED_BYTES.with(Cell::get)
-            );
+            println!("arity={arity} calls={calls} allocations={} bytes={}", measured.0, measured.1);
         }
     }
 }
@@ -218,9 +151,7 @@ fn warmed_builtin_bridge_does_not_allocate_argument_vectors() {
     for pass in 0..2 {
         let inputs: Vec<_> =
             (0..128).map(|n| vec![Value::NativeFunction("to_int".into()), Value::Int(n)]).collect();
-        ALLOCATIONS.with(|v| v.set(0));
-        REQUESTED_BYTES.with(|v| v.set(0));
-        TRACK.with(|v| v.set(true));
+        let snapshot = allocation::Snapshot::start();
         for (n, mut stack) in inputs.into_iter().enumerate() {
             let mut context =
                 VMContext::new(&mut stack, std::ptr::null_mut(), std::ptr::null_mut());
@@ -230,10 +161,10 @@ fn warmed_builtin_bridge_does_not_allocate_argument_vectors() {
             assert!(context.runtime_error.is_none());
             assert!(matches!(stack.as_slice(), [Value::Int(value)] if *value == n as i64));
         }
-        TRACK.with(|v| v.set(false));
+        let measured = snapshot.finish();
         if pass == 1 {
-            assert_eq!(ALLOCATIONS.with(Cell::get), 0, "warmed builtin bridge allocated");
-            assert_eq!(REQUESTED_BYTES.with(Cell::get), 0);
+            assert_eq!(measured.0, 0, "warmed builtin bridge allocated");
+            assert_eq!(measured.1, 0);
         }
     }
 }
