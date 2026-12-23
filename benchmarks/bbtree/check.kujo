@@ -5,7 +5,7 @@ func inspect(node, depth) {
     let keys := node[1]
     let slots := node[2]
     let n := len(keys)
-    assert(n > 0 && n <= 32 && n == len(slots), "node width")
+    assert(n > 0 && n <= 127 && n == len(slots), "node width")
     mut i := 1
     while i < n {
         assert(keys[i - 1] < keys[i], "key order")
@@ -27,8 +27,8 @@ func inspect(node, depth) {
 mut tree := bb_new()
 assert(bb_get(tree, 0) == null && bb_scan(tree, 0, 64) == [], "empty")
 mut i := 0
-while i < 2048 {
-    let k := (i * 997) % 2048
+while i < 16384 {
+    let k := (i * 997) % 16384
     tree = bb_put(tree, k * 2, k)
     i += 1
 }
@@ -36,9 +36,9 @@ assert(inspect(tree, 0)[2] >= 2, "internal split")
 let snapshot := tree
 tree = bb_put(tree, 50, -1)
 assert(bb_get(snapshot, 50) == 25, "snapshot")
-assert(bb_batch(tree, [50, 51, 0, 50, 4096]) == [-1, null, 0, -1, null], "batch")
-assert(bb_scan(tree, 4093, 64) == [[4094, 2047]], "short tail")
-assert(bb_scan(tree, 0, 0) == [] && bb_scan(tree, 4095, 64) == [], "empty range")
+assert(bb_batch(tree, [50, 51, 0, 50, 32768]) == [-1, null, 0, -1, null], "batch")
+assert(bb_scan(tree, 32765, 64) == [[32766, 16383]], "short tail")
+assert(bb_scan(tree, 0, 0) == [] && bb_scan(tree, 32767, 64) == [], "empty range")
 let rows := bb_scan(tree, 1999, 64)
 assert(len(rows) == 64, "scan length")
 i = 0
@@ -49,10 +49,10 @@ while i < 64 {
 tree = bb_delete(tree, 51)
 assert(tree == bb_put(snapshot, 50, -1), "absent deletion")
 i = 0
-while i < 2048 {
+while i < 16384 {
     tree = bb_delete(tree, i * 2)
     assert(bb_get(tree, i * 2) == null, "deleted")
-    if i == 1023 { assert(inspect(tree, 0)[0] == 2048, "prune") }
+    if i == 8191 { assert(inspect(tree, 0)[0] == 16384, "prune") }
     i += 1
 }
 assert(tree == bb_new(), "collapse")
@@ -65,4 +65,21 @@ while i < 200 {
 inspect(words, 0)
 words = bb_delete(words, "x10")
 assert(bb_scan(words, "x1", 3) == [["x1", 1], ["x100", 100], ["x101", 101]], "prefix order")
+
+// Exercise both sides of each search-window transition with gaps.
+mut small := bb_new()
+mut size := 0
+while size < 128 {
+    small = bb_put(small, size * 2, size)
+    size += 1
+    if contains([2, 31, 32, 33, 63, 64, 65, 126, 127, 128], size) {
+        mut j := 0
+        while j < size {
+            assert(bb_scan(small, j * 2 - 1, 1) == [[j * 2, j]], "lower bound")
+            assert(bb_scan(small, j * 2, 1) == [[j * 2, j]], "inclusive")
+            j += 1
+        }
+        assert(bb_scan(small, size * 2, 1) == [], "past end")
+    }
+}
 print("BBTree checks passed")

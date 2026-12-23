@@ -4,31 +4,52 @@ export func bb_new() {
     return [true, [], []]
 }
 
+// With 64..127 entries a single probe selects a 63-key window
+// containing the lower bound (which can also be just past its end).
 func lower(keys, key) {
-    mut lo := 0
-    mut hi := len(keys)
-    while lo < hi {
-        let mid := (lo + hi) / 2
+    let n := len(keys)
+    mut i := 0
+    if n >= 32 {
+        if n >= 64 {
+            if keys[n - 64] < key { i = n - 63 }
+            if keys[i + 31] < key { i += 32 }
+        } else {
+            if keys[n - 32] < key { i = n - 31 }
+        }
+        if keys[i + 15] < key { i += 16 }
+        if keys[i + 7] < key { i += 8 }
+        if keys[i + 3] < key { i += 4 }
+        if keys[i + 1] < key { i += 2 }
+        if keys[i] < key { i += 1 }
+        return i
+    }
+    if n == 2 {
+        if keys[0] >= key { return 0 }
+        if keys[1] >= key { return 1 }
+        return 2
+    }
+    mut hi := n
+    while i < hi {
+        let mid := (i + hi) / 2
         if keys[mid] < key {
-            lo = mid + 1
+            i = mid + 1
         } else {
             hi = mid
         }
     }
-    return lo
+    return i
 }
 
 export func bb_get(tree, key) {
     mut node := tree
-    loop {
+    while !node[0] {
         let i := lower(node[1], key)
         if i == len(node[1]) { return null }
-        if node[0] {
-            if node[1][i] == key { return node[2][i] }
-            return null
-        }
         node = node[2][i]
     }
+    let i := index_of(node[1], key)
+    if i < 0 { return null }
+    return node[2][i]
 }
 
 export func bb_batch(tree, queries) {
@@ -58,7 +79,7 @@ func put_node(node, key, val) {
     } else {
         if i == len(keys) { i -= 1 }
         let parts := put_node(slots[i], key, val)
-        keys[i] = maximum(parts[0])
+        if parts[1] != null || key > keys[i] { keys[i] = maximum(parts[0]) }
         slots[i] = parts[0]
         if parts[1] != null {
             keys = insert(keys, i + 1, maximum(parts[1]))
@@ -66,10 +87,10 @@ func put_node(node, key, val) {
         }
     }
     let n := len(keys)
-    if n <= 32 { return [[node[0], keys, slots], null] }
+    if n < 128 { return [[node[0], keys, slots], null] }
     return [
-        [node[0], slice(keys, 0, 16), slice(slots, 0, 16)],
-        [node[0], slice(keys, 16, n), slice(slots, 16, n)]
+        [node[0], slice(keys, 0, 64), slice(slots, 0, 64)],
+        [node[0], slice(keys, 64, n), slice(slots, 64, n)]
     ]
 }
 
@@ -82,14 +103,16 @@ export func bb_put(tree, key, val) {
 func erase(node, key) {
     mut keys := node[1]
     mut slots := node[2]
-    let i := lower(keys, key)
-    if i == len(keys) { return node }
+    mut i := 0
     if node[0] {
-        if keys[i] != key { return node }
+        i = index_of(keys, key)
+        if i < 0 { return node }
     } else {
+        i = lower(keys, key)
+        if i == len(keys) { return node }
         let child := erase(slots[i], key)
         if len(child[1]) > 0 {
-            keys[i] = maximum(child)
+            if key == keys[i] { keys[i] = maximum(child) }
             slots[i] = child
             return [false, keys, slots]
         }
@@ -107,12 +130,13 @@ export func bb_delete(tree, key) {
 export func bb_scan(node, start, limit) {
     mut rows := []
     mut i := lower(node[1], start)
+    if limit <= 0 { return [] }
+    if node[0] {
+        let end := i + min(limit, len(node[1]) - i)
+        return zip(slice(node[1], i, end), slice(node[2], i, end))
+    }
     while i < len(node[1]) && len(rows) < limit {
-        if node[0] {
-            rows = push(rows, [node[1][i], node[2][i]])
-        } else {
-            rows = concat(rows, bb_scan(node[2][i], start, limit - len(rows)))
-        }
+        rows = concat(rows, bb_scan(node[2][i], start, limit - len(rows)))
         i += 1
     }
     return rows
