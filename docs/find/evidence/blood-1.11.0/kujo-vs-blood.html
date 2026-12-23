@@ -105,7 +105,7 @@ h1,h2,.mono,.label,.score,.name,.legend,th,td,small{font:normal 22px Departure,m
 header{display:flex;justify-content:space-between;align-items:center}
 header svg{width:100px}
 .label,small{font-size:17px;letter-spacing:.6px}
-.label:before{content:"";display:inline-block;background:#f4cd00;width:15px;height:15px;border-radius:3px;margin-right:12px}
+.label:before{content:"";display:inline-block;background:#000000;width:15px;height:15px;border-radius:3px;margin-right:12px}
 h1{font-size:55px;letter-spacing:-2px;margin:10px 0 8px}
 p{margin:0;line-height:1.4}
 .grid{display:grid;grid-template-columns:268px 1fr 1fr;gap:0 42px;align-items:center}
@@ -113,8 +113,8 @@ p{margin:0;line-height:1.4}
 h2{font-size:25px}
 .head p,.name p{font:18px Arial;color:#505050;margin-top:7px}
 .legend{font-size:17px;display:grid;gap:9px}
-.legend span:before{display:inline-block;content:"";width:22px;height:14px;background:#ffda00;margin-right:12px}
-.legend span+span:before{background:#171717}
+.legend span:before{display:inline-block;content:"";width:22px;height:14px;background:#000000;margin-right:12px}
+.legend span+span:before{background:#d71920}
 section{padding:22px 0 25px}
 section+section{border-top:1px solid #ccc}
 .test{display:flex;align-items:center;gap:20px;margin-bottom:17px}
@@ -123,8 +123,8 @@ section+section{border-top:1px solid #ccc}
 .name{font-size:24px}
 .name p{font-size:16px;margin-top:3px}
 .measure{display:flex;gap:16px;align-items:center}
-.bar{flex:1;background:#171717;height:29px;border-radius:4px;overflow:hidden}
-.bar div{height:100%;background:#ffda00;border-right:3px solid white}
+.bar{flex:1;background:#d71920;height:29px;border-radius:4px;overflow:hidden}
+.bar div{height:100%;background:#000000;border-right:3px solid white}
 .score{width:148px;white-space:nowrap;text-align:right;font-size:23px}
 .row+.row{margin-top:18px}
 footer{display:flex;align-items:center;gap:25px;border-top:1px solid #ccc;padding-top:20px}
@@ -139,7 +139,7 @@ table{border-collapse:collapse;width:100%}
 td,th{font-size:15px;padding:10px;text-align:right;border-bottom:1px solid #ddd;white-space:nowrap}
 th{background:#161616;color:white}
 td:nth-child(-n+2),th:nth-child(-n+2){text-align:left}
-.win{background:#fff3ad}
+.win{background:#000000;color:white}.loss{background:#d71920;color:white}
 @media(max-width:1000px){
  main,article{padding:24px 16px}header svg{width:50px;flex-shrink:0}h1{font-size:28px;letter-spacing:-1px}
  body,.test p,footer p,.head p{font-size:15px}.label,small,footer small,.legend{font-size:12px}
@@ -175,7 +175,7 @@ td:nth-child(-n+2),th:nth-child(-n+2){text-align:left}
 <small>VERIFY &nbsp; / &nbsp; <a href="https://github.com/kujolang/kujo/actions/runs/51221061158">github.com/kujolang/kujo/actions/runs/51221061158</a></small></div></footer>
 </main>
 <article><h2>Check the individual tests</h2>
-<p>Median wall time in milliseconds. Yellow cells beat Blood. CLI means kujo grep or kujo find. Standalone means Kujo rg or fd. The reference is ripgrep or fd. <a href="https://github.com/kujolang/kujo/tree/de761e709be98dda1b11ccaea5a70eed0e8e87ea/docs/find/evidence/blood-1.11.0/">Method and raw samples</a></p>
+<p>Median wall time in milliseconds. For each Kujo time, black marks a Kujo win and red marks a Blood win. CLI means kujo grep or kujo find. Standalone means Kujo rg or fd. The reference is ripgrep or fd. <a href="https://github.com/kujolang/kujo/tree/de761e709be98dda1b11ccaea5a70eed0e8e87ea/docs/find/evidence/blood-1.11.0/">Method and raw samples</a></p>
 <div class="filters"><select aria-label="Blood build" id="build"><option value="stable">Published tools</option><option value="tag">Built with Blood 0.0.19</option></select>
 <select id="suite" aria-label="Test suite"><option>Search</option><option>Find</option></select>
 <input id="query" type="search" placeholder="Filter by workload" aria-label="Filter by workload">
@@ -693,7 +693,7 @@ for(const [suite,cli,bin,rival] of [['Search','kujo grep','Kujo rg','bgrep'],['F
 function refresh(){
  const visible=rows.filter(r=>r[0]===get('build').value&&r[1]===get('suite').value&&r[2].toLowerCase().includes(get('query').value.toLowerCase())&&(!get('loss').checked||Math.max(r[4],r[5])>r[6]));
  document.querySelector('output').textContent=visible.length+' comparisons';
- document.querySelector('tbody').innerHTML=visible.map(r=>'<tr><td>'+r[2]+'</td><td>'+r[3]+'</td>'+r.slice(4).map((v,i)=>'<td class="'+(i<2&&v<r[6]?'win':'')+'">'+v.toFixed(6)+'</td>').join('')+'</tr>').join('');
+ document.querySelector('tbody').innerHTML=visible.map(r=>'<tr><td>'+r[2]+'</td><td>'+r[3]+'</td>'+r.slice(4).map((v,i)=>'<td class="'+(i<2?(v<r[6]?'win':'loss'):'')+'">'+v.toFixed(6)+'</td>').join('')+'</tr>').join('');
 }
 document.querySelector('.filters').oninput=refresh;
 refresh();
