@@ -16,3 +16,11 @@ Use a fresh copy of [Grid Rush assets](https://github.com/kujolang/kujo-skills/t
     node narrate.mjs --plan
 
 Reuse cached takes for Brian on Eleven v4. Generating missing takes with node narrate.mjs --allow-tts requires separate approval and provider access. Run bash render.sh to produce Grid-Rush.mp4. The shipped SRT has manually balanced line breaks. Keep the 45-entry catalog layout and narration in sync if refreshing the data.
+
+## Brand assets
+
+Use the complete [Kujo header SVG](https://kujolang.ai/assets/images/kujo-logomark.svg) on white, including its square and transparent cutout. The renderer supplies the SVG viewport dimensions and leaves all geometry intact. On dark surfaces a white border separates the mark from its surroundings. Use the site's [Departure Mono Regular](https://kujolang.ai/assets/sitekit/fonts/DepartureMono-Regular.woff2) without synthetic strokes. The [font license](DepartureMono-LICENSE.txt) is included.
+
+The revised master retains the first edition's AAC stream. Check the bundled assets from this directory with the following command.
+
+    shasum -a 256 -c brand.sha256

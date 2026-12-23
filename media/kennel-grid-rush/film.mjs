@@ -1,4 +1,4 @@
-import { createCanvas, GlobalFonts, Path2D } from "@napi-rs/canvas";
+import { createCanvas, GlobalFonts, Path2D, loadImage } from "@napi-rs/canvas";
 import { readFileSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
 import woff from "wawoff2";
@@ -11,17 +11,12 @@ if (
     Buffer.from(
       await woff.decompress(readFileSync("DepartureMono-Regular.woff2")),
     ),
-    "Departure",
+    "Departure Mono",
   )
 )
   throw Error("font unavailable");
-const K = new Path2D(
-  readFileSync("K.svg", "utf8")
-    .split(' d="')[1]
-    .split('"')[0]
-    .trim()
-    .replace(/^M0 0 H1527 V1536 H0 Z/, ""),
-);
+const K = await loadImage(Buffer.from(readFileSync("kujo-logomark.svg", "utf8").replace("<svg ", '<svg width="1527" height="1536" ')));
+if (K.width !== 1527 || K.height !== 1536) throw Error("Unexpected Kujo SVG dimensions");
 const canvas = createCanvas(1920, 1080),
   c = canvas.getContext("2d");
 const B = "#000",
@@ -34,12 +29,13 @@ function box(x, y, w, h, color = B) {
   c.fillStyle = color;
   c.fillRect(x, y, w, h);
 }
-function logo(ctx, x, y, size, color) {
+function logo(ctx, x, y, size, surround) {
+  const w = size * K.width / K.height;
+  const pad = surround === B ? size * 0.05 : 0;
   ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(size / 1527, size / 1536);
-  ctx.fillStyle = color;
-  ctx.fill(K, "evenodd");
+  ctx.fillStyle = W;
+  ctx.fillRect(x - pad, y - pad, w + 2 * pad, size + 2 * pad);
+  ctx.drawImage(K, x, y, w, size);
   ctx.restore();
 }
 function text(
@@ -50,24 +46,17 @@ function text(
   max = 1700,
   color = B,
   anchor = "center",
-  weight = 0,
 ) {
-  c.font = size + "px Departure";
+  c.font = size + "px 'Departure Mono'";
   const actual = Math.min(
     size,
     Math.floor((size * max) / Math.max(1, c.measureText(str).width)),
   );
   if (actual < 26 && str.length) throw Error("Shorten " + str);
-  c.font = actual + "px Departure";
+  c.font = actual + "px 'Departure Mono'";
   c.textBaseline = "middle";
   c.textAlign = anchor;
   c.fillStyle = color;
-  if (weight) {
-    c.lineWidth = actual * weight;
-    c.strokeStyle = color;
-    c.lineJoin = "round";
-    c.strokeText(str, x, y);
-  }
   c.fillText(str, x, y);
 }
 function parcel(style, size) {
@@ -98,7 +87,7 @@ function parcel(style, size) {
     for (const x of [7,12,20,24,28,36]) d.fillRect(x,91,x%3===0?5:2,32);
   }
   d.restore();
-  logo(d, 38, 88, 76, back);
+  logo(d, 32, 81, 88, front);
   return surface;
 }
 const sprites = [0, 1, 2, 3].map((i) => parcel(i, 240)),
@@ -170,7 +159,6 @@ function draw(t) {
       1660,
       B,
       "center",
-      0.026,
     );
   } else if (t < 7.5) {
     const q = t - 3.75;
@@ -185,7 +173,6 @@ function draw(t) {
       1560,
       B,
       "center",
-      0.04,
     );
     text(s.unit, 960, 660, 58);
     box(0, 930, 1920, 150);
@@ -238,7 +225,6 @@ function draw(t) {
           width - 42,
           B,
           "center",
-          0.038,
         );
         text(g.label, x, 285, 48, width - 38);
       });
@@ -249,7 +235,7 @@ function draw(t) {
   } else if (t < 18.75) {
     const q = t - 15,
       f = s.focus;
-    text(f.title, 110, 165, 98, 1700, B, "left", 0.03);
+    text(f.title, 110, 165, 98, 1700, B, "left");
     text(f.context, 110, 295, 43, 1700, B, "left");
     const max = Math.max(...f.rows.map((r) => +r[1]));
     f.rows.forEach(([name, val], j) => {
@@ -260,7 +246,7 @@ function draw(t) {
       box(550, y - 32, w, 64);
       if (j > 0)
         for (let x = 556; x < 540 + w; x += 12) box(x, y - 31, 3, 62, W);
-      text(val, 1800, y, 54, 275, B, "right", 0.02);
+      text(val, 1800, y, 54, 275, B, "right");
     });
     text(f.axis, 110, 940, 36, 1550, B, "left");
   } else if (t < 23.4375) {
@@ -288,7 +274,7 @@ function draw(t) {
   } else if (t < 26.25) {
     const q = t - 23.4375;
     box(0, 0, 1920, 1080);
-    logo(c, 889, 175, 142, W);
+    logo(c, 889, 175, 142, B);
     text(s.invitation, 960, 496, 78, 1640, W);
     const command = "$ " + s.command;
     text(
@@ -304,9 +290,8 @@ function draw(t) {
     c.drawImage(dust, -100 + q * 22, 185);
     const a = ease(q * 2.3);
     const size = 390 + 125 * (1 - a);
-    box(960 - size / 2, 455 - size / 2, size, size);
-    logo(c, 960 - size * 0.43, 455 - size * 0.43, size * 0.86, W);
-    text(s.product, 960, 800, 113, 1670, B, "center", 0.035);
+    logo(c, 960 - size * K.width / K.height / 2, 455 - size / 2, size, W);
+    text(s.product, 960, 800, 113, 1670, B, "center");
     text(s.url, 960, 950, 45);
   }
   for (const time of [3.75, 7.5, 15, 18.75, 23.4375, 26.25]) wipe(t, time);
