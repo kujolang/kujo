@@ -1,0 +1,27 @@
+// Controls for driver costs. These measurements are not subtracted.
+func identity(x) { return x }
+
+func controls(n) {
+    mut hits := []
+    mut i := 0
+    while i < n {
+        hits = push(hits, i)
+        i += 1
+    }
+    i = 0
+    mut start := performance_now()
+    while i < n {
+        if hits[i] != i { assert(false, "index") }
+        i += 1
+    }
+    print("indexed loop ns/op", (performance_now() - start) * 1000000 / n)
+    i = 0
+    start = performance_now()
+    while i < n {
+        if identity(hits[i]) != i { assert(false, "identity") }
+        i += 1
+    }
+    print("indexed loop with call ns/op", (performance_now() - start) * 1000000 / n)
+}
+
+controls(1000000)
