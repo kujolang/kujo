@@ -1,0 +1,19 @@
+{
+  "src/interpreter/native_functions/confined_write_windows.rs": [
+    [46,18,"block"],
+    [65,49,"block"]
+  ],
+  "src/jit.rs": [
+    [61,5,"block"],
+    [69,5,"block"],
+    [291,23,"function_type"],
+    [296,30,"function_type"],
+    [315,18,"block"],
+    [340,18,"block"],
+    [9216,16,"function"],
+    [9220,9,"block"]
+  ],
+  "src/vm.rs": [
+    [433,13,"block"]
+  ]
+}

@@ -7,6 +7,16 @@ on:
   pull_request:
 
 jobs:
+  unsafe-source-inventory:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked --manifest-path scripts/unsafe-inventory/Cargo.toml
+      - run: cargo run --locked --manifest-path scripts/unsafe-inventory/Cargo.toml -- --check
+
   native-search:
     strategy:
       fail-fast: false
