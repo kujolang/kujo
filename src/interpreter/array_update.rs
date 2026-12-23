@@ -17,7 +17,14 @@ pub(super) fn try_update(
 ) -> Option<Value> {
     // Concentrate on wrappers that call an array transformation then consume
     // its result. Leave arbitrary calls, task boundaries and reentry alone.
-    if !matches!(body.first(), Some(Stmt::Let { value: Expr::Call { .. }, .. }))
+    let eligible = match body.first() {
+        Some(Stmt::Let { value: Expr::Call { .. }, .. }) => true,
+        Some(Stmt::Let { value: Expr::ArrayLiteral(items), mutable: true, .. }) => {
+            items.is_empty() && matches!(body.get(1), Some(Stmt::For { .. }))
+        }
+        _ => false,
+    };
+    if !eligible
         || interp.task_cancellation.is_some()
         || interp.control_flow != ControlFlow::None
         || interp.return_value.is_some()
@@ -197,6 +204,27 @@ impl Run<'_> {
                         return Some(Some(v));
                     }
                 }
+                Stmt::For { var, iterable, body } => {
+                    // Retain the iterable snapshot even if its binding changes.
+                    let Value::Array(items) = self.expr(f, iterable, depth, 0)? else {
+                        return None;
+                    };
+                    if items.len() > 64 {
+                        return None;
+                    }
+                    for item in items.iter() {
+                        self.steps = self.steps.checked_sub(1)?;
+                        if !supported(item) {
+                            return None;
+                        }
+                        let base = f.locals.len();
+                        f.bind(var, false, item.clone())?;
+                        if let Some(v) = self.block(f, body, depth, nesting + 1)? {
+                            return Some(Some(v));
+                        }
+                        f.locals.truncate(base);
+                    }
+                }
                 Stmt::While { condition, body } => loop {
                     let Value::Bool(cond) = self.expr(f, condition, depth, 0)? else { return None };
                     if !cond {
@@ -302,6 +330,10 @@ impl Run<'_> {
         }
         let Value::Array(a) = args.first()? else { return None };
         match (name, args) {
+            ("push" | "append", [_, value]) => {
+                self.charge(a)?;
+                Some(Value::array(edited(a, a.len()..a.len(), Some(value.clone()))?))
+            }
             ("len", [_]) => Some(Value::Int(a.len() as i64)),
             ("index_of", [_, key]) => Some(Value::Int(crate::builtins::array_index_of(a, key))),
             ("insert", [_, Value::Int(i), v]) => {
@@ -349,7 +381,7 @@ mod tests {
 
     fn module() -> Arc<Mutex<Environment>> {
         let mut env = Environment::new();
-        for n in ["len", "insert", "slice", "remove_at", "index_of"] {
+        for n in ["len", "insert", "slice", "remove_at", "index_of", "push"] {
             env.define(n.into(), Value::NativeFunction(n.into()));
         }
         let code = parse(
@@ -377,6 +409,32 @@ mod tests {
         let reference = interp.call_user_function(&slow, &args);
         assert!(Value::equals(&result, &reference), "{result:?} vs {reference:?}");
         assert!(Value::equals(&args[0], &Value::array(vec![Value::Int(9)])));
+    }
+
+    #[test]
+    fn bounded_array_iteration_keeps_its_snapshot_and_discards_partial_results() {
+        let mut interp = Interpreter::new();
+        let env = module();
+        let names = vec!["a".to_string()];
+        let args = [Value::array(vec![Value::Int(5), Value::Int(8)])];
+        for source in [
+            "mut r := []\nfor x in a { let y := x + 1\nr = push(r,y) }\nreturn r",
+            "mut r := slice(a,0,2)\nfor x in r { r[1] = 0\nr = push(r,x) }\nreturn r",
+        ] {
+            let code = parse(source);
+            let fast = try_update(&interp, &env, None, &names, &args, &code).unwrap();
+            let slow = Value::Function(
+                names.clone(),
+                LeakyFunctionBody::new(vec![Stmt::Block(code)]),
+                Some(env.clone()),
+            );
+            assert!(Value::equals(&fast, &interp.call_user_function(&slow, &args)));
+        }
+        let code = parse("mut r := []\nfor x in a { r = push(r,x) }\nreturn r");
+        let long = [Value::array(vec![Value::Int(1); 65])];
+        assert!(try_update(&interp, &env, None, &names, &long, &code).is_none());
+        env.lock().unwrap().define("push".into(), Value::Int(0));
+        assert!(try_update(&interp, &env, None, &names, &args, &code).is_none());
     }
 
     #[test]
