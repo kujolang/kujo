@@ -1,0 +1,17 @@
+# The native library can access socket IO and the typed route table.
+func serve(server) {
+    let listener := open_listener(server)
+    while true {
+        let request := receive(listener)
+        mut index := 0
+        mut response := http_response(404, "")
+        while index < route_count(server) {
+            if matches_route(server, index, request) {
+                response = invoke_route(server, index, request)
+                break
+            }
+            index = index + 1
+        }
+        respond(request, response)
+    }
+}

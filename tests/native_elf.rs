@@ -15,17 +15,20 @@ fn compile(dir: &Path, source: &str, output: &str, code: i32) {
 }
 
 #[test]
-fn rejects_unsupported_programs_before_assembly() {
+fn rejects_unsupported_programs_before_codegen() {
     let dir = tempfile::tempdir().unwrap();
     for source in [
         PONG.replace("127.0.0.1", "0.0.0.0"),
         PONG.replace("8080", "65536"),
-        PONG.replace("200", "404"),
-        PONG.replace("GET", "POST"),
+        PONG.replace("200", "999"),
+        PONG.replace("route(", "missing("),
         PONG.replace("\"pong\"", "request"),
         PONG.replace("server.listen", "other.listen"),
         PONG.replace("pong)", "unknown)"),
-        format!("print(\"side effect\")\n{PONG}"),
+        "let x := 1\nx = 2".into(),
+        "func recurse(n) { return recurse(n) }\nprint(recurse(1))".into(),
+        "print(1 + true)".into(),
+        "print(open_listener(1))".into(),
     ] {
         compile(dir.path(), &source, "out", 4);
         assert!(!dir.path().join("out").exists());
@@ -34,7 +37,7 @@ fn rejects_unsupported_programs_before_assembly() {
 }
 
 #[test]
-#[ignore = "requires llvm-mc and llvm-objcopy on PATH"]
+#[ignore = "requires clang and ld.lld or rust-lld"]
 fn deterministic_freestanding_elf() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path();
@@ -43,23 +46,31 @@ fn deterministic_freestanding_elf() {
     compile(dir, "print(\"other\")", "one", 5);
     let bytes = fs::read(dir.join("one")).unwrap();
     assert_eq!(bytes, fs::read(dir.join("two")).unwrap());
-    assert!(bytes.len() < 512);
+    assert!(bytes.len() < 2048);
     assert_eq!(&bytes[..7], b"\x7fELF\x02\x01\x01");
     assert_eq!(&bytes[16..20], &[2, 0, 62, 0]); // ET_EXEC, EM_X86_64
     assert_eq!(&bytes[56..58], &[1, 0]); // one program header
     assert_eq!(&bytes[64..72], &[1, 0, 0, 0, 5, 0, 0, 0]); // PT_LOAD, R-X
     assert_eq!(&bytes[96..104], &(bytes.len() as u64).to_le_bytes());
-    assert!(bytes.ends_with(b"GET / HTTP/1.0 200 OK\r\nContent-Length: 4\r\n\r\npong"));
-
-    let other =
-        PONG.replace("8080", "12345").replace("\"/\"", "\"/ok\"").replace("\"pong\"", "\"café\"");
-    compile(dir, &other, "other", 0);
-    let variant = fs::read(dir.join("other")).unwrap();
-    assert!(variant.windows(6).any(|w| w == [0x30, 0x39, 127, 0, 0, 1]));
-    assert!(
-        variant.ends_with("GET /ok HTTP/1.0 200 OK\r\nContent-Length: 5\r\n\r\ncafé".as_bytes())
-    );
+    compile(dir, include_str!("fixtures/native/routes.kujo"), "routes", 0);
+    compile(dir, include_str!("fixtures/native/input.kujo"), "input", 0);
+    let input = fs::read(dir.join("input")).unwrap();
+    assert!(!input.windows(5).any(|w| w == b"HTTP/"));
     compile(dir, "print(\"hello\")", "hello", 0);
     #[cfg(all(target_arch = "x86_64", target_os = "linux"))]
-    assert_eq!(Command::new(dir.join("hello")).output().unwrap().stdout, b"hello\n");
+    {
+        use std::{io::Write, process::Stdio};
+        assert_eq!(Command::new(dir.join("hello")).output().unwrap().stdout, b"hello\n");
+        for (data, expected) in [("café", "26\n"), ("skip", "skipped\n"), ("abc", "10\n")] {
+            let mut child = Command::new(dir.join("input"))
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()
+                .unwrap();
+            child.stdin.take().unwrap().write_all(data.as_bytes()).unwrap();
+            let output = child.wait_with_output().unwrap();
+            assert!(output.status.success());
+            assert_eq!(output.stdout, expected.as_bytes());
+        }
+    }
 }

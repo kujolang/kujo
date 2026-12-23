@@ -207,7 +207,7 @@ enum Commands {
     /// Run a Kujo script file
     Run(RunCommandArgs),
 
-    /// Compile a restricted Kujo program to a freestanding Linux x86-64 executable (experimental)
+    /// Compile a typed subset of Kujo to a freestanding Linux x86-64 executable (experimental)
     Native {
         file: PathBuf,
         /// Create a new ELF executable at this path

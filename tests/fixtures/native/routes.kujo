@@ -1,0 +1,14 @@
+func choose(request) {
+    if request["path"] == "/one" {
+        return http_response(200, "first")
+    }
+    return http_response(200, request["method"])
+}
+func missing(request) {
+    return http_response(404, request["path"])
+}
+mut app := http_listen("127.0.0.1", 18000 + 89)
+app = app.route("GET", "/one", choose)
+app = app.route("GET", "/two", choose)
+app = app.route("GET", "/missing", missing)
+app.listen()

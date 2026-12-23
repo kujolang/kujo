@@ -1,38 +1,90 @@
-//! Closed, compile-time subset. Never run user code or fall back to the VM.
+//! Freestanding AOT backend. Lower typed Kujo to C, then use Clang for
+//! instruction selection and LLD for static linking. Never execute the input.
+mod lower;
 use super::CliExitCode;
-use crate::ast::{Expr, Pattern, Stmt};
-use std::{fmt::Write, fs, path::Path, process::Command};
+use crate::ast::Stmt;
+use std::{fs, path::Path, process::Command};
 
 type Failure = (String, CliExitCode);
-
 fn io(error: std::io::Error) -> Failure {
     (error.to_string(), CliExitCode::IoError)
 }
+fn run(tool: &mut Command) -> Result<String, Failure> {
+    let name = tool.get_program().to_string_lossy().into_owned();
+    let result = tool
+        .output()
+        .map_err(|e| (format!("Cannot run {name}: {e}"), CliExitCode::InternalError))?;
+    if !result.status.success() {
+        return Err((
+            format!("{name}: {}", String::from_utf8_lossy(&result.stderr)),
+            CliExitCode::InternalError,
+        ));
+    }
+    Ok(String::from_utf8_lossy(&result.stdout).trim().into())
+}
+
+fn linker() -> Result<Command, Failure> {
+    if Command::new("ld.lld").arg("--version").output().is_ok_and(|o| o.status.success()) {
+        return Ok(Command::new("ld.lld"));
+    }
+    let lib = run(Command::new("rustc").args(["--print", "target-libdir"]))?;
+    let mut cmd = Command::new(Path::new(&lib).join("../bin/rust-lld"));
+    cmd.args(["-flavor", "gnu"]);
+    Ok(cmd)
+}
 
 pub(super) fn compile(program: &[Stmt], output: &Path) -> Result<(), Failure> {
-    let assembly = lower(program).map_err(|e| (e.to_owned(), CliExitCode::RuntimeError))?;
+    let source = lower::translate(program).map_err(|e| (e, CliExitCode::RuntimeError))?;
     let dir = tempfile::tempdir().map_err(io)?;
-    fs::write(dir.path().join("program.s"), assembly).map_err(io)?;
-    for (tool, args) in [
-        (
-            "llvm-mc",
-            &["-triple=x86_64-linux-gnu", "-filetype=obj", "program.s", "-o", "program.o"][..],
-        ),
-        ("llvm-objcopy", &["-O", "binary", "-j", ".text", "program.o", "program"][..]),
-    ] {
-        let result = Command::new(tool)
-            .args(args)
-            .current_dir(dir.path())
-            .output()
-            .map_err(|e| (format!("Cannot run {tool}: {e}"), CliExitCode::InternalError))?;
-        if !result.status.success() {
-            return Err((
-                format!("{tool}: {}", String::from_utf8_lossy(&result.stderr)),
-                CliExitCode::InternalError,
-            ));
-        }
+    fs::write(dir.path().join("program.c"), source).map_err(io)?;
+    fs::write(dir.path().join("linux.ld"), include_str!("native/linux.ld")).map_err(io)?;
+    run(Command::new("clang").current_dir(dir.path()).args([
+        "--target=x86_64-linux-gnu",
+        "-std=c11",
+        "-Os",
+        "-ffreestanding",
+        "-fno-stack-protector",
+        "-ffunction-sections",
+        "-fdata-sections",
+        "-fno-asynchronous-unwind-tables",
+        "-fno-pic",
+        "-c",
+        "program.c",
+        "-o",
+        "program.o",
+    ]))?;
+    run(linker()?.current_dir(dir.path()).args([
+        "-m",
+        "elf_x86_64",
+        "-T",
+        "linux.ld",
+        "--gc-sections",
+        "-z",
+        "nosectionheader",
+        "-s",
+        "program.o",
+        "-o",
+        "program",
+    ]))?;
+    let mut bytes = fs::read(dir.path().join("program")).map_err(io)?;
+    // Some LLD builds retain a section-name table beyond the single LOAD
+    // segment even with section headers disabled. Drop only unmapped bytes.
+    if bytes.len() < 120
+        || &bytes[..6] != b"\x7fELF\x02\x01"
+        || bytes[56..58] != [1, 0]
+        || bytes[40..48] != [0; 8]
+        || bytes[64..72] != [1, 0, 0, 0, 5, 0, 0, 0]
+    {
+        return Err((
+            "Expected a single RX ELF segment (use recent LLD)".into(),
+            CliExitCode::InternalError,
+        ));
     }
-    let bytes = fs::read(dir.path().join("program")).map_err(io)?;
+    let size = u64::from_le_bytes(bytes[96..104].try_into().unwrap()) as usize;
+    if !(120..=bytes.len()).contains(&size) {
+        return Err(("Invalid ELF segment length".into(), CliExitCode::InternalError));
+    }
+    bytes.truncate(size);
     let parent = output.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let staged = tempfile::NamedTempFile::new_in(parent).map_err(io)?;
     std::io::Write::write_all(&mut staged.as_file(), &bytes).map_err(io)?;
@@ -43,102 +95,4 @@ pub(super) fn compile(program: &[Stmt], output: &Path) -> Result<(), Failure> {
     }
     staged.persist_noclobber(output).map_err(|e| io(e.error))?;
     Ok(())
-}
-
-// Only emit numeric bytes for source literals. Assembly syntax is compiler-owned.
-fn data(asm: &mut String, bytes: &[u8]) {
-    for chunk in bytes.chunks(32) {
-        write!(asm, ".byte {}", chunk[0]).unwrap();
-        for byte in &chunk[1..] {
-            write!(asm, ",{byte}").unwrap();
-        }
-        asm.push('\n');
-    }
-}
-
-fn lower(program: &[Stmt]) -> Result<String, &'static str> {
-    let mut asm = include_str!("elf.s").to_owned();
-    if let [Stmt::ExprStmt(Expr::Call { function, args })] = program {
-        if let (Expr::Identifier(name), [Expr::String(text)]) = (&**function, args.as_slice()) {
-            if name == "print" {
-                writeln!(asm, "mov ${}, %edx", text.len() + 1).unwrap();
-                asm.push_str(include_str!("print.s"));
-                data(&mut asm, text.as_bytes());
-                asm.push_str(".byte 10\nend:\n");
-                return Ok(asm);
-            }
-        }
-    }
-    let [Stmt::FuncDef {
-        name,
-        params,
-        param_types,
-        body,
-        return_type: None,
-        is_async: false,
-        is_generator: false,
-    }, Stmt::Let {
-        pattern: Pattern::Identifier(server),
-        mutable: true,
-        type_annotation: None,
-        value: Expr::Call { function, args },
-    }, Stmt::Assign {
-        target: Expr::Identifier(target),
-        value: Expr::MethodCall { object, method, args: route },
-    }, Stmt::ExprStmt(Expr::MethodCall { object: listener, method: listen, args: listen_args })] =
-        program
-    else {
-        return Err("native supports print(string literal) or one static HTTP route (see benchmarks/http-pong)");
-    };
-    let [Stmt::Return(Some(Expr::Call { function: response, args: values }))] = body.as_slice()
-    else {
-        return Err("native handler must return a literal HTTP response");
-    };
-    let (
-        Expr::Identifier(bind),
-        [Expr::String(host), Expr::Int(port)],
-        Expr::Identifier(reply),
-        [Expr::Int(200), Expr::String(text)],
-        [Expr::String(verb), Expr::String(path), Expr::Identifier(callback)],
-    ) = (&**function, args.as_slice(), &**response, values.as_slice(), route.as_slice())
-    else {
-        return Err("expected literal listen address, GET route and http_response(200, string)");
-    };
-    if bind != "http_listen" || host != "127.0.0.1" || !(1..=65535).contains(port) {
-        return Err("native requires http_listen on 127.0.0.1 with port 1..65535");
-    }
-    if method != "route"
-        || verb != "GET"
-        || !path.starts_with('/')
-        || path.len() > 4096
-        || !path.bytes().all(|b| b.is_ascii_graphic() && !matches!(b, b'?' | b'#'))
-        || listen != "listen"
-        || !listen_args.is_empty()
-        || target != server
-        || !matches!(object.as_ref(), Expr::Identifier(id) if id == server)
-        || !matches!(listener.as_ref(), Expr::Identifier(id) if id == server)
-    {
-        return Err("expected one GET path and listen() on the same server");
-    }
-    if reply != "http_response"
-        || callback != name
-        || params.len() != 1
-        || param_types.iter().any(Option::is_some)
-        || name == server
-        || [name, server, &params[0]].iter().any(|id| *id == bind || *id == reply)
-    {
-        return Err("expected an untyped single-argument callback with unshadowed HTTP builtins");
-    }
-    let prefix = format!("GET {path} ");
-    let response = format!("HTTP/1.0 200 OK\r\nContent-Length: {}\r\n\r\n{text}", text.len());
-    writeln!(asm, ".set prefix_len, {}\n.set reply_len, {}", prefix.len(), response.len()).unwrap();
-    asm.push_str(include_str!("http.s"));
-    data(&mut asm, &(*port as u16).to_be_bytes());
-    data(&mut asm, &[127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
-    asm.push_str("prefix:\n");
-    data(&mut asm, prefix.as_bytes());
-    asm.push_str("reply:\n");
-    data(&mut asm, response.as_bytes());
-    asm.push_str("end:\n");
-    Ok(asm)
 }
