@@ -1965,7 +1965,7 @@ impl Interpreter {
                     // Execute function body
                     if let Err(error) = self
                         .with_function_context(name.unwrap_or("<anonymous function>"), |interp| {
-                            interp.eval_stmts(&body_ref)
+                            interp.eval_function_body(&body_ref)
                         })
                     {
                         self.env.pop_scope();
@@ -1998,7 +1998,7 @@ impl Interpreter {
                     // Execute function body
                     if let Err(error) = self
                         .with_function_context(name.unwrap_or("<anonymous function>"), |interp| {
-                            interp.eval_stmts(&body_ref)
+                            interp.eval_function_body(&body_ref)
                         })
                     {
                         self.leave_global_call_environment(caller_scopes);
@@ -2051,7 +2051,7 @@ impl Interpreter {
         interpreter.env.push_scope();
         interpreter.env.define(params[0].clone(), arg);
         if let Err(error) = interpreter.with_function_context("<parallel async mapper>", |interp| {
-            interp.eval_stmts(&body.get())
+            interp.eval_function_body(&body.get())
         }) {
             return error;
         }
@@ -2139,7 +2139,7 @@ impl Interpreter {
                     // Execute method body
                     if let Err(error) = self
                         .with_operator_context(&format!("{}.{}", name, method_name), |interp| {
-                            interp.eval_stmts(&body.get())
+                            interp.eval_function_body(&body.get())
                         })
                     {
                         self.env.pop_scope();
@@ -2202,7 +2202,7 @@ impl Interpreter {
                     // Execute method body
                     if let Err(error) = self
                         .with_operator_context(&format!("{}.{}", name, method_name), |interp| {
-                            interp.eval_stmts(&body.get())
+                            interp.eval_function_body(&body.get())
                         })
                     {
                         self.env.pop_scope();
@@ -4177,17 +4177,32 @@ impl Interpreter {
                 }
             }
         }
-        self.eval_statements(&program, true);
+        self.eval_statements(&program, true, None);
     }
 
     /// Evaluates a list of statements sequentially, stopping on return/error
     pub fn eval_stmts(&mut self, stmts: &[Stmt]) {
-        self.eval_statements(stmts, false);
+        self.eval_statements(stmts, false, None);
     }
 
-    fn eval_statements(&mut self, stmts: &[Stmt], already_hoisted: bool) {
-        let entry = std::mem::take(&mut self.ownership_entry);
-        let initial_alias = if entry { assignment::initial_parameter_alias(stmts) } else { None };
+    fn eval_function_body(&mut self, body: &value::FunctionBodyRef) {
+        self.eval_statements(body, false, Some(body));
+    }
+
+    fn eval_statements(
+        &mut self,
+        stmts: &[Stmt],
+        already_hoisted: bool,
+        body: Option<&value::FunctionBodyRef>,
+    ) {
+        let initial_alias = if std::mem::take(&mut self.ownership_entry) {
+            match body {
+                Some(code) => code.initial_parameter_alias(),
+                None => assignment::initial_parameter_alias(stmts),
+            }
+        } else {
+            None
+        };
 
         if self.function_depth == 0 {
             self.error_call_stack.clear();
@@ -5703,7 +5718,7 @@ impl Interpreter {
                                 // Execute method body
                                 if let Err(error) = self.with_function_context(
                                     &format!("{}.{}", name, field),
-                                    |interp| interp.eval_stmts(&body.get()),
+                                    |interp| interp.eval_function_body(&body.get()),
                                 ) {
                                     self.env.pop_scope();
                                     return error;
@@ -5856,7 +5871,7 @@ impl Interpreter {
 
                             if let Err(error) = self
                                 .with_function_context(callable_name, |interp| {
-                                    interp.eval_stmts(&body_ref)
+                                    interp.eval_function_body(&body_ref)
                                 })
                             {
                                 self.env.pop_scope();
@@ -5896,7 +5911,7 @@ impl Interpreter {
 
                             if let Err(error) = self
                                 .with_function_context(callable_name, |interp| {
-                                    interp.eval_stmts(&body_ref)
+                                    interp.eval_function_body(&body_ref)
                                 })
                             {
                                 self.leave_global_call_environment(caller_scopes);
@@ -6040,7 +6055,7 @@ impl Interpreter {
 
                                 if let Err(error) = self
                                     .with_function_context(name.as_str(), |interp| {
-                                        interp.eval_stmts(&body_ref)
+                                        interp.eval_function_body(&body_ref)
                                     })
                                 {
                                     self.env.pop_scope();
@@ -6088,7 +6103,7 @@ impl Interpreter {
 
                                 if let Err(error) = self
                                     .with_function_context(name.as_str(), |interp| {
-                                        interp.eval_stmts(&body_ref)
+                                        interp.eval_function_body(&body_ref)
                                     })
                                 {
                                     self.leave_global_call_environment(caller_scopes);
@@ -7442,7 +7457,7 @@ impl Interpreter {
 
                                 if let Err(error) = self.with_function_context(
                                     &format!("{}.{}", name, method),
-                                    |interp| interp.eval_stmts(&body.get()),
+                                    |interp| interp.eval_function_body(&body.get()),
                                 ) {
                                     self.env.pop_scope();
                                     return error;

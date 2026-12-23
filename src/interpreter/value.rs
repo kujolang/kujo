@@ -127,6 +127,7 @@ pub struct LeakyFunctionBody {
 
 #[derive(Clone)]
 struct FunctionBodyStorage {
+    initial_alias: OnceLock<Option<String>>,
     array_reader: OnceLock<Option<super::array_local::Plan>>,
     body: Vec<Stmt>,
     capture_independence: OnceLock<Option<super::capture_independence::Proof>>,
@@ -222,6 +223,17 @@ pub(super) fn is_capture_primitive(value: &Value) -> bool {
 }
 
 impl FunctionBodyRef {
+    // The resolver inspects only the immutable statement sequence. Never cache
+    // the caller's binding or a decision about the current parameter value.
+    pub(super) fn initial_parameter_alias(&self) -> Option<&str> {
+        self.storage
+            .initial_alias
+            .get_or_init(|| {
+                super::assignment::initial_parameter_alias(&self.storage.body).map(str::to_owned)
+            })
+            .as_deref()
+    }
+
     pub(super) fn array_reader(&self, params: &[String]) -> Option<&super::array_local::Plan> {
         self.storage
             .array_reader
@@ -408,6 +420,7 @@ impl LeakyFunctionBody {
         let id = NEXT_FUNCTION_BODY_ID.fetch_add(1, Ordering::Relaxed);
         let storage = Arc::new(FunctionBodyStorage {
             body,
+            initial_alias: OnceLock::new(),
             array_reader: OnceLock::new(),
             capture_independence: OnceLock::new(),
         });
@@ -432,6 +445,7 @@ impl LeakyFunctionBody {
             FunctionBodyRef {
                 storage: Arc::new(FunctionBodyStorage {
                     body: Vec::new(),
+                    initial_alias: OnceLock::new(),
                     array_reader: OnceLock::new(),
                     capture_independence: OnceLock::new(),
                 }),
@@ -2872,6 +2886,27 @@ mod boxed_array_profitability_tests {
             "state.row = payload return n",
         ] {
             assert!(!eligible(source), "{source}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod alias_cache_tests {
+    use super::LeakyFunctionBody;
+
+    #[test]
+    fn cached_parameter_alias_tracks_code_and_rejects_later_reads() {
+        let body = |src: &str| {
+            let parsed = crate::parser::Parser::new(crate::lexer::tokenize(src).unwrap())
+                .parse_with_diagnostics();
+            assert!(parsed.diagnostics.is_empty());
+            LeakyFunctionBody::new(parsed.stmts)
+        };
+        let moved = body("mut copy := source\nreturn copy[0]");
+        let observed = body("mut copy := source\nreturn source[0]");
+        for _ in 0..3 {
+            assert_eq!(moved.get().initial_parameter_alias(), Some("source"));
+            assert_eq!(observed.get().initial_parameter_alias(), None);
         }
     }
 }
