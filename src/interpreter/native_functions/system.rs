@@ -21,7 +21,7 @@ use std::os::unix::fs::MetadataExt;
 #[cfg(not(unix))]
 use std::process::Child;
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::mpsc::{SyncSender, TrySendError};
 use std::sync::{Arc, Once};
 use std::thread;
@@ -82,30 +82,45 @@ pub(crate) struct ProcessExecutionResult {
     pub(crate) cancelled: bool,
 }
 
-static PROCESS_CANCEL_SIGNAL: AtomicUsize = AtomicUsize::new(0);
+static PROCESS_CANCEL_SIGNAL: AtomicI32 = AtomicI32::new(0);
 static PROCESS_SIGNAL_HANDLER: Once = Once::new();
 
-#[inline]
 pub(crate) fn process_cancel_signal() -> Option<i32> {
     let signal = PROCESS_CANCEL_SIGNAL.load(Ordering::SeqCst);
-    (signal != 0).then(|| remember_signal(signal as i32))
+    (signal != 0).then_some(signal)
 }
 
-#[cold]
-fn remember_signal(signal: i32) -> i32 {
-    // All callers, including the search supervisor, report the same exit
-    // status even if another signal arrives while the child is being reaped.
-    static FIRST_OBSERVED: std::sync::OnceLock<i32> = std::sync::OnceLock::new();
-    *FIRST_OBSERVED.get_or_init(|| signal)
+#[cfg(unix)]
+pub(crate) fn register_shutdown_signals(target: &'static AtomicI32) {
+    use channel_sender::{generic::Sender, SendError};
+    use signal_handler::register::{RegisterType, Registers};
+
+    // The sender runs in signal context. Keep it to one lock-free atomic
+    // operation so even two signals before the next poll retain the first.
+    #[derive(Clone)]
+    struct FirstSignal {
+        target: &'static AtomicI32,
+        signal: i32,
+    }
+    impl Sender<RegisterType> for FirstSignal {
+        fn send(&self, _: RegisterType) -> Result<(), SendError<RegisterType>> {
+            let _ =
+                self.target.compare_exchange(0, self.signal, Ordering::SeqCst, Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
+    for signal in [libc::SIGINT, libc::SIGTERM] {
+        let mut signals = Registers::new();
+        signals.insert(RegisterType::WaitForStop, vec![signal]);
+        let _ = signals.register(FirstSignal { target, signal });
+    }
 }
 
 pub(crate) fn install_process_signal_handler() {
     PROCESS_SIGNAL_HANDLER.call_once(|| {
         #[cfg(unix)]
-        for signal in [libc::SIGINT, libc::SIGTERM] {
-            let _ =
-                signal_hook::flag::register_usize(signal, &PROCESS_CANCEL_SIGNAL, signal as usize);
-        }
+        register_shutdown_signals(&PROCESS_CANCEL_SIGNAL);
     });
 }
 
@@ -2065,6 +2080,21 @@ mod tests {
                 assert_eq!(getsid(None).unwrap(), getpid());
                 assert_eq!(getpgrp(), getpid());
             }
+            #[cfg(unix)]
+            "interrupt-first" | "terminate-first" => {
+                use nix::sys::signal::{raise, Signal};
+                super::install_process_signal_handler();
+                crate::http_request_utils::install_routed_http_shutdown_handler();
+                let (first, second) = if mode == "interrupt-first" {
+                    (Signal::SIGINT, Signal::SIGTERM)
+                } else {
+                    (Signal::SIGTERM, Signal::SIGINT)
+                };
+                raise(first).unwrap();
+                raise(second).unwrap();
+                assert_eq!(super::process_cancel_signal(), Some(first as i32));
+                assert!(crate::http_request_utils::routed_http_shutdown_requested());
+            }
             "failure" => {
                 eprint!("converter rejected input");
                 std::process::exit(7);
@@ -2095,6 +2125,14 @@ mod tests {
     #[test]
     fn managed_command_leads_a_new_session_and_process_group() {
         assert!(matches!(super::run_gif_converter(gif_fixture("session")), Value::Bool(true)));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn first_shutdown_signal_survives_until_poll() {
+        for mode in ["interrupt-first", "terminate-first"] {
+            assert!(gif_fixture(mode).status().unwrap().success());
+        }
     }
 
     #[test]

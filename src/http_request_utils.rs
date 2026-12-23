@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
 use std::sync::{Arc, Once};
 use std::time::{Duration, Instant};
 use uuid::Uuid;
@@ -20,22 +20,21 @@ pub const MAX_ROUTED_HTTP_MAX_IN_FLIGHT: usize = 1024;
 pub const DEFAULT_ROUTED_HTTP_SHUTDOWN_GRACE_MS: u64 = 5_000;
 pub const MAX_ROUTED_HTTP_SHUTDOWN_GRACE_MS: u64 = 60_000;
 const ROUTED_HTTP_ACCEPT_POLL_MS: u64 = 50;
-static ROUTED_HTTP_SHUTDOWN_REQUESTED: AtomicBool = AtomicBool::new(false);
+static ROUTED_HTTP_SHUTDOWN_REQUESTED: AtomicI32 = AtomicI32::new(0);
 static ROUTED_HTTP_SIGNAL_HANDLER: Once = Once::new();
 
 pub fn install_routed_http_shutdown_handler() {
-    ROUTED_HTTP_SHUTDOWN_REQUESTED.store(false, Ordering::Release);
+    ROUTED_HTTP_SHUTDOWN_REQUESTED.store(0, Ordering::Release);
     ROUTED_HTTP_SIGNAL_HANDLER.call_once(|| {
         #[cfg(unix)]
-        for signal in [libc::SIGINT, libc::SIGTERM] {
-            // Register a flag so a server and a subprocess can both observe shutdown.
-            let _ = signal_hook::flag::register(signal, &ROUTED_HTTP_SHUTDOWN_REQUESTED);
-        }
+        crate::interpreter::native_functions::system::register_shutdown_signals(
+            &ROUTED_HTTP_SHUTDOWN_REQUESTED,
+        );
     });
 }
 
 pub fn routed_http_shutdown_requested() -> bool {
-    ROUTED_HTTP_SHUTDOWN_REQUESTED.load(Ordering::Acquire)
+    ROUTED_HTTP_SHUTDOWN_REQUESTED.load(Ordering::Acquire) != 0
 }
 
 pub fn routed_http_accept_poll_interval() -> Duration {
