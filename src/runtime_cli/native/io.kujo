@@ -1,0 +1,90 @@
+func write_all(text) {
+    mut p := pointer(text)
+    mut left := byte_count(text)
+    while left > 0 {
+        let n := syscall(1, 1, p, left)
+        if n <= 0 { terminate(4) }
+        p = p + n
+        left = left - n
+    }
+}
+
+func print_text(text) {
+    write_all(text)
+    write_all("\n")
+}
+
+func print_bool(value) {
+    if value { print_text("true") } else { print_text("false") }
+}
+
+func print_int(value) {
+    let end := buffer(21) + 21
+    mut p := end
+    mut n := value
+    if n < 0 { n = unsigned_negate(n) }
+    while true {
+        p = p - 1
+        store8(p, 48 + unsigned_remainder(n, 10))
+        n = unsigned_divide(n, 10)
+        if n == 0 { break }
+    }
+    if value < 0 {
+        p = p - 1
+        store8(p, 45)
+    }
+    print_text(slice(p, end - p))
+}
+
+func scalar_count(text) {
+    let n := byte_count(text)
+    mut i := 0
+    mut count := 0
+    while i < n {
+        if bits_and(load8(pointer(text) + i), 192) != 128 {
+            count = count + 1
+        }
+        i = i + 1
+    }
+    return count
+}
+
+func validate(buf, size) {
+    mut i := 0
+    while i < size {
+        let c := load8(buf + i)
+        i = i + 1
+        if c < 128 { continue }
+        if c < 194 { terminate(4) }
+        if c > 244 { terminate(4) }
+        if i == size { terminate(4) }
+        let d := load8(buf + i)
+        if c == 224 { if d < 160 { terminate(4) } }
+        if c == 237 { if d >= 160 { terminate(4) } }
+        if c == 240 { if d < 144 { terminate(4) } }
+        if c == 244 { if d >= 144 { terminate(4) } }
+        mut left := 1
+        if c >= 224 { left = 2 }
+        if c >= 240 { left = 3 }
+        while left > 0 {
+            if i == size { terminate(4) }
+            if bits_and(load8(buf + i), 192) != 128 { terminate(4) }
+            i = i + 1
+            left = left - 1
+        }
+    }
+}
+
+func input_text(limit) {
+    let buf := buffer(limit + 1)
+    mut n := 0
+    while true {
+        let r := syscall(0, 0, buf + n, limit + 1 - n)
+        if r < 0 { terminate(4) }
+        if r == 0 { break }
+        n = n + r
+        if n > limit { terminate(4) }
+    }
+    validate(buf, n)
+    return slice(buf, n)
+}

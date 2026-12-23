@@ -1,17 +1,100 @@
-# The native library can access socket IO and the typed route table.
-func serve(server) {
-    let listener := open_listener(server)
-    while true {
-        let request := receive(listener)
-        mut index := 0
-        mut response := http_response(404, "")
-        while index < route_count(server) {
-            if matches_route(server, index, request) {
-                response = invoke_route(server, index, request)
+# Private Linux x86-64 library. Only this module can use raw memory and
+# syscall intrinsics. Text slices borrow literals or bounded stack buffers.
+func open_listener(port) {
+    if port < 1 { terminate(4) }
+    if port > 65535 { terminate(4) }
+    let fd := syscall(41, 2, 1, 0)
+    if fd < 0 { terminate(1) }
+    let address := buffer(16)
+    store32(address, 1)
+    syscall(54, fd, 1, 2, address, 4)
+    let network := bits_or(shift_left(bits_and(port, 255), 24), shift_left(shift_right(port, 8), 16))
+    # sockaddr_in with AF_INET and 127.0.0.1, port in network byte order.
+    store64(address, bits_or(network, 72058139498774530))
+    store64(address + 8, 0)
+    if syscall(49, fd, address, 16) < 0 { terminate(1) }
+    if syscall(50, fd, 32) < 0 { terminate(1) }
+    return fd
+}
+
+func read_headers(fd, buf, poll) {
+    store32(poll, fd)
+    store32(poll + 4, 1)
+    mut used := 0
+    while used < 8192 {
+        if syscall(7, poll, 1, 2000) <= 0 { return 0 }
+        let n := syscall(0, fd, buf + used, 8192 - used)
+        if n <= 0 { return 0 }
+        let end := used + n
+        while used < end {
+            used = used + 1
+            if used >= 4 {
+                # CR LF CR LF as a little-endian word, including split reads.
+                if load32(buf + used - 4) == 168626701 { return used }
+            }
+        }
+    }
+    return 0
+}
+
+func send_text(fd, text) {
+    mut p := pointer(text)
+    mut left := byte_count(text)
+    while left > 0 {
+        let n := syscall(44, fd, p, left, 16384, 0, 0)
+        if n <= 0 { return }
+        left = left - n
+        p = p + n
+    }
+}
+
+func handle(server, fd, buf, size) {
+    mut i := 0
+    while i < size {
+        if load8(buf + i) == 32 { break }
+        i = i + 1
+    }
+    if i >= size { return }
+    let verb := slice(buf, i)
+    let start := i + 1
+    i = start
+    while i < size {
+        let c := load8(buf + i)
+        if c == 32 { break }
+        if c == 63 { break }
+        i = i + 1
+    }
+    if i >= size { return }
+    let path := slice(buf + start, i - start)
+    let request := make_request(verb, path)
+    mut response := http_response(404, "")
+    for route in server {
+        if verb == route_method(route) {
+            if path == route_path(route) {
+                response = invoke(route, request)
                 break
             }
-            index = index + 1
         }
-        respond(request, response)
+    }
+    mut part := "HTTP/1.0 404 Not Found\r\n\r\n"
+    if status(response) == 200 { part = "HTTP/1.0 200 OK\r\n\r\n" }
+    mut pending := body(response)
+    while byte_count(part) > 0 {
+        send_text(fd, part)
+        part = pending
+        pending = ""
+    }
+}
+
+func serve(server) {
+    let listener := open_listener(port_of(server))
+    let poll := buffer(8)
+    let buf := buffer(8192)
+    while true {
+        let fd := syscall(43, listener, 0, 0)
+        if fd < 0 { terminate(1) }
+        let size := read_headers(fd, buf, poll)
+        if size > 0 { handle(server, fd, buf, size) }
+        syscall(3, fd)
     }
 }

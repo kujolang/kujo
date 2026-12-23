@@ -1,247 +1,282 @@
-//! Specialize reachable functions by argument type. Every expression gets
-//! a temporary so C argument evaluation order cannot reorder Kujo effects.
+//! Inline reachable, nonrecursive functions into typed register IR. Each
+//! invocation has its own lexical scope, loop stack and return join.
+use super::ir::{Arg, Bin, Cond, Op, Program};
 use crate::{
     ast::{Expr, Pattern, Stmt},
     lexer, parser,
 };
-use std::{collections::BTreeMap, fmt::Write};
+use std::collections::BTreeMap;
+use Arg::Imm;
 
 type R<T> = Result<T, String>;
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum Ty {
     Int,
     Bool,
     Text,
+    Unit,
     Request,
     Response,
-    Server,
-    Unit,
+    // A server carries its port followed by method/path text pairs.
+    // Handler names are compile-time metadata and never enter the ELF.
+    Server(Vec<String>),
+    Route(String),
 }
 use Ty::*;
-impl Ty {
-    fn c(self) -> &'static str {
-        match self {
-            Int => "Int",
-            Bool => "Bool",
-            Text => "Text",
-            Request => "Request",
-            Response => "Response",
-            Server => "Server",
-            Unit => "void",
-        }
+#[derive(Clone, Debug)]
+struct Value(Ty, Vec<Arg>);
+impl Value {
+    fn int(a: Arg) -> Self {
+        Self(Int, vec![a])
+    }
+    fn unit() -> Self {
+        Self(Unit, vec![])
+    }
+    fn word(&self) -> Arg {
+        self.1[0]
     }
 }
-#[derive(Clone)]
-struct Value(Ty, String);
 
 #[derive(Default)]
 struct Frame {
     locals: Vec<(String, Value, bool)>,
-    code: String,
-    seq: usize,
-    result: Option<Ty>,
-    loops: usize,
-    depth: usize,
+    loops: Vec<(usize, usize)>,
+    result: Option<Value>,
+    end: usize,
     library: bool,
     entry: bool,
-    input_bytes: i64,
+    depth: usize,
 }
 impl Frame {
-    fn lookup(&self, name: &str) -> R<&(String, Value, bool)> {
-        self.locals
-            .iter()
-            .rev()
-            .find(|(n, _, _)| n == name)
-            .ok_or_else(|| format!("unbound native name: {name}"))
-    }
-    fn temp(&mut self, ty: Ty, expr: String) -> Value {
-        if ty == Unit {
-            writeln!(self.code, "{expr};").unwrap();
-            return Value(Unit, String::new());
-        }
-        self.seq += 1;
-        let id = format!("v{}", self.seq);
-        writeln!(self.code, "{} {id} = {expr};", ty.c()).unwrap();
-        Value(ty, id)
+    fn find(&self, name: &str) -> Option<usize> {
+        self.locals.iter().rposition(|(n, _, _)| n == name)
     }
 }
+type Functions<'a> = BTreeMap<&'a str, &'a Stmt>;
 struct Backend<'a> {
-    functions: BTreeMap<&'a str, &'a Stmt>,
-    library: &'a Stmt,
-    instances: BTreeMap<(bool, String, Vec<Ty>), Option<Value>>,
-    definitions: String,
+    user: Functions<'a>,
+    lib: Functions<'a>,
+    ir: Program,
+    active: Vec<(bool, String)>,
+    budget: usize,
 }
-
-pub(super) fn translate(program: &[Stmt]) -> R<String> {
-    let tokens = lexer::tokenize_with_file(include_str!("http.kujo"), Some("http.kujo"))
-        .map_err(|_| "invalid native library")?;
-    let parsed = parser::Parser::new(tokens).parse_without_ast_spans();
-    if !parsed.diagnostics.is_empty() || parsed.stmts.len() != 1 {
-        return Err("invalid native library".into());
-    }
-    let mut backend = Backend {
-        functions: BTreeMap::new(),
-        library: &parsed.stmts[0],
-        instances: BTreeMap::new(),
-        definitions: include_str!("linux.c").into(),
-    };
-    for stmt in program {
+fn functions(stmts: &[Stmt]) -> R<Functions<'_>> {
+    let mut out = BTreeMap::new();
+    for stmt in stmts {
         if let Stmt::FuncDef { name, .. } = stmt {
-            if backend.functions.insert(name, stmt).is_some() {
+            if out.insert(name.as_str(), stmt).is_some() {
                 return Err(format!("duplicate function {name}"));
             }
         }
     }
-    let mut main = Frame { entry: true, ..Frame::default() };
-    backend.block(&mut main, program)?;
-    writeln!(
-        backend.definitions,
-        "__attribute__((force_align_arg_pointer,noreturn)) void _start(void) {{\n{}finish(0);\n}}",
-        main.code
-    )
-    .unwrap();
-    Ok(backend.definitions)
+    Ok(out)
+}
+pub(super) fn translate(program: &[Stmt]) -> R<Program> {
+    let source = concat!(include_str!("io.kujo"), "\n", include_str!("http.kujo"));
+    let tokens = lexer::tokenize_with_file(source, Some("native library"))
+        .map_err(|_| "invalid native library")?;
+    let lib = parser::Parser::new(tokens).parse_without_ast_spans();
+    if !lib.diagnostics.is_empty() {
+        return Err("invalid native library".into());
+    }
+    let mut b = Backend {
+        user: functions(program)?,
+        lib: functions(&lib.stmts)?,
+        ir: Program::default(),
+        active: vec![],
+        budget: 50000,
+    };
+    let mut f = Frame { entry: true, ..Frame::default() };
+    b.block(&mut f, program)?;
+    b.ir.effect(Op::Exit, &[Imm(0)]);
+    b.ir.simplify();
+    b.ir.compact();
+    Ok(b.ir)
 }
 impl Backend<'_> {
-    fn function(&mut self, name: &str, types: &[Ty], library: bool) -> R<Value> {
-        let key = (library, name.to_owned(), types.to_vec());
-        if let Some(found) = self.instances.get(&key) {
-            return found.clone().ok_or_else(|| format!("recursive native call: {name}"));
+    fn fresh(&mut self, value: &Value) -> Value {
+        Value(value.0.clone(), value.1.iter().map(|_| self.ir.reg()).collect())
+    }
+    fn assign(&mut self, dst: &Value, src: &Value) -> R<()> {
+        if dst.0 != src.0 {
+            return Err("inconsistent native types".into());
         }
-        if self.instances.len() >= 256
-            || self.instances.values().filter(|x| x.is_none()).count() >= 32
-        {
-            return Err("native function specialization limit reached".into());
+        for (&d, &s) in dst.1.iter().zip(&src.1) {
+            self.ir.copy(d, s);
         }
-        let stmt = if library {
-            self.library
-        } else {
-            *self.functions.get(name).ok_or_else(|| format!("unknown native function {name}"))?
-        };
+        Ok(())
+    }
+    fn snapshot(&mut self, v: &Value) -> Value {
+        let mut out = v.clone();
+        for a in &mut out.1 {
+            if matches!(a, Arg::Reg(_)) {
+                let d = self.ir.reg();
+                self.ir.copy(d, *a);
+                *a = d;
+            }
+        }
+        out
+    }
+    fn call(&mut self, lib: bool, name: &str, args: Vec<Value>) -> R<Value> {
+        let functions = if lib { &self.lib } else { &self.user };
+        let stmt = *functions.get(name).ok_or_else(|| format!("unknown native function {name}"))?;
         let Stmt::FuncDef {
             params,
             param_types,
+            body,
             return_type: None,
             is_async: false,
             is_generator: false,
-            body,
             ..
         } = stmt
         else {
             return Err(format!("unsupported function {name}"));
         };
-        if params.len() != types.len() || param_types.iter().any(Option::is_some) {
+        if params.len() != args.len() || param_types.iter().any(Option::is_some) {
             return Err(format!("invalid signature for {name}"));
         }
-        let id = format!("fn{}", self.instances.len());
-        self.instances.insert(key.clone(), None);
-        let mut f = Frame { library, ..Frame::default() };
-        let mut args = Vec::new();
-        for (i, (param, ty)) in params.iter().zip(types).enumerate() {
-            if f.lookup(param).is_ok() {
+        let key = (lib, name.to_string());
+        if self.active.len() >= 32 || self.active.contains(&key) {
+            return Err(format!("recursive or too deep native call: {name}"));
+        }
+        self.active.push(key);
+        let mut f = Frame { library: lib, end: self.ir.label(), ..Frame::default() };
+        for (param, v) in params.iter().zip(args) {
+            if f.find(param).is_some() {
                 return Err("duplicate parameter".into());
             }
-            args.push(format!("{} p{i}", ty.c()));
-            f.locals.push((param.clone(), Value(*ty, format!("p{i}")), false));
+            f.locals.push((param.clone(), v, false));
         }
         let returns = self.block(&mut f, body)?;
-        let result = f.result.unwrap_or(Unit);
-        if !returns && result != Unit {
+        let v = f.result.unwrap_or_else(Value::unit);
+        if !returns && v.0 != Unit {
             return Err(format!("{name} may fall through without a value"));
         }
-        let qualifier = if library || types.contains(&Server) || result == Server {
-            "INLINE"
-        } else {
-            "static"
-        };
-        writeln!(
-            self.definitions,
-            "{qualifier} {} {id}({}) {{\n{}}}",
-            result.c(),
-            args.join(","),
-            f.code
-        )
-        .unwrap();
-        let v = Value(result, id);
-        self.instances.insert(key, Some(v.clone()));
+        self.ir.effect(Op::Label(f.end), &[]);
+        self.active.pop();
         Ok(v)
     }
-
-    fn block(&mut self, f: &mut Frame, body: &[Stmt]) -> R<bool> {
+    fn branch(&mut self, f: &mut Frame, e: &Expr, label: usize) -> R<()> {
+        let start = self.ir.code.len();
+        let v = self.value(f, e)?;
+        if v.0 != Bool {
+            return Err("expected a boolean condition".into());
+        }
+        self.ir.unless(v.word(), label, start);
+        Ok(())
+    }
+    fn block(&mut self, f: &mut Frame, stmts: &[Stmt]) -> R<bool> {
         let base = f.locals.len();
         f.depth += 1;
         let mut returns = false;
-        for stmt in body {
+        for stmt in stmts {
+            self.budget = self.budget.checked_sub(1).ok_or("native expansion limit exceeded")?;
             match stmt {
                 Stmt::FuncDef { .. } if f.entry && f.depth == 1 => (),
                 Stmt::Let {
                     pattern: Pattern::Identifier(name),
                     value,
-                    mutable: _,
                     type_annotation: None,
+                    ..
                 }
                 | Stmt::Const { name, value, type_annotation: None } => {
                     if f.locals[base..].iter().any(|(n, _, _)| n == name)
-                        || self.functions.contains_key(name.as_str())
+                        || (!f.library && self.user.contains_key(name.as_str()))
                     {
                         return Err(format!("duplicate native binding {name}"));
                     }
                     let v = self.value(f, value)?;
-                    let slot = f.temp(v.0, v.1);
-                    f.locals.push((
-                        name.clone(),
-                        slot,
-                        matches!(stmt, Stmt::Let { mutable: true, .. }),
-                    ));
+                    let mutable = matches!(stmt, Stmt::Let { mutable: true, .. });
+                    let slot = if mutable && !matches!(v.0, Server(_)) {
+                        let d = self.fresh(&v);
+                        self.assign(&d, &v)?;
+                        d
+                    } else {
+                        v
+                    };
+                    f.locals.push((name.clone(), slot, mutable));
                 }
                 Stmt::Assign { target: Expr::Identifier(name), value } => {
+                    let i = f.find(name).ok_or_else(|| format!("unknown native binding {name}"))?;
                     let v = self.value(f, value)?;
-                    let (_, slot, mutable) = f.lookup(name)?.clone();
-                    if !mutable || slot.0 != v.0 {
-                        return Err(format!("invalid assignment to {name}"));
+                    let (_, slot, mutable) = &mut f.locals[i];
+                    if !*mutable {
+                        return Err(format!("immutable binding {name}"));
                     }
-                    writeln!(f.code, "{} = {};", slot.1, v.1).unwrap();
+                    if matches!((&slot.0, &v.0), (Server(_), Server(_))) {
+                        if f.depth != 1 {
+                            return Err(
+                                "server routes must be configured outside branches and loops"
+                                    .into(),
+                            );
+                        }
+                        *slot = v;
+                    } else {
+                        self.assign(slot, &v)?;
+                    }
                 }
                 Stmt::ExprStmt(e) => {
                     self.expr(f, e)?;
                 }
-                Stmt::Return(value) if !f.entry => {
-                    let v = match value {
+                Stmt::Return(e) if !f.entry => {
+                    let v = match e {
                         Some(e) => self.value(f, e)?,
-                        None => Value(Unit, String::new()),
+                        None => Value::unit(),
                     };
-                    if f.result.replace(v.0).is_some_and(|t| t != v.0) {
-                        return Err("inconsistent return types".into());
-                    }
-                    writeln!(f.code, "return {};", v.1).unwrap();
+                    let dst = f.result.get_or_insert_with(|| self.fresh(&v));
+                    self.assign(dst, &v)?;
+                    self.ir.effect(Op::Jump(f.end), &[]);
                     returns = true;
                 }
                 Stmt::If { condition, then_branch, else_branch } => {
-                    let cond = self.value(f, condition)?;
-                    if cond.0 != Bool {
-                        return Err("native if expects a boolean".into());
+                    let no = self.ir.label();
+                    self.branch(f, condition, no)?;
+                    let yes_returns = self.block(f, then_branch)?;
+                    if let Some(other) = else_branch {
+                        let done = self.ir.label();
+                        if !yes_returns {
+                            self.ir.effect(Op::Jump(done), &[]);
+                        }
+                        self.ir.effect(Op::Label(no), &[]);
+                        let no_returns = self.block(f, other)?;
+                        self.ir.effect(Op::Label(done), &[]);
+                        returns |= yes_returns && no_returns;
+                    } else {
+                        self.ir.effect(Op::Label(no), &[]);
                     }
-                    writeln!(f.code, "if ({}) {{", cond.1).unwrap();
-                    let yes = self.block(f, then_branch)?;
-                    f.code.push_str("} else {\n");
-                    let no = self.block(f, else_branch.as_deref().unwrap_or_default())?;
-                    f.code.push_str("}\n");
-                    returns |= yes && no;
                 }
                 Stmt::While { condition, body } => {
-                    f.code.push_str("for (;;) {\n");
-                    let cond = self.value(f, condition)?;
-                    if cond.0 != Bool {
-                        return Err("native while expects a boolean".into());
-                    }
-                    writeln!(f.code, "if (!{}) break;", cond.1).unwrap();
-                    f.loops += 1;
+                    let top = self.ir.label();
+                    let end = self.ir.label();
+                    self.ir.effect(Op::Label(top), &[]);
+                    self.branch(f, condition, end)?;
+                    f.loops.push((top, end));
                     self.block(f, body)?;
-                    f.loops -= 1;
-                    f.code.push_str("}\n");
+                    f.loops.pop();
+                    self.ir.effect(Op::Jump(top), &[]);
+                    self.ir.effect(Op::Label(end), &[]);
                 }
-                Stmt::Break if f.loops > 0 => f.code.push_str("break;\n"),
-                Stmt::Continue if f.loops > 0 => f.code.push_str("continue;\n"),
+                Stmt::For { var, iterable, body } if f.library => {
+                    let Value(Server(names), words) = self.value(f, iterable)? else {
+                        return Err("expected server routes".into());
+                    };
+                    let done = self.ir.label();
+                    for (name, fields) in names.into_iter().zip(words[1..].chunks_exact(4)) {
+                        let next = self.ir.label();
+                        f.locals.push((var.clone(), Value(Route(name), fields.to_vec()), false));
+                        f.loops.push((next, done));
+                        self.block(f, body)?;
+                        f.loops.pop();
+                        f.locals.pop();
+                        self.ir.effect(Op::Label(next), &[]);
+                    }
+                    self.ir.effect(Op::Label(done), &[]);
+                }
+                Stmt::Break | Stmt::Continue => {
+                    let &(top, end) = f.loops.last().ok_or("loop control outside loop")?;
+                    self.ir
+                        .effect(Op::Jump(if matches!(stmt, Stmt::Break) { end } else { top }), &[]);
+                }
                 _ => return Err("unsupported native statement".into()),
             }
         }
@@ -257,136 +292,204 @@ impl Backend<'_> {
         Ok(v)
     }
     fn expr(&mut self, f: &mut Frame, e: &Expr) -> R<Value> {
-        let (ty, code) = match e {
-            Expr::Int(i) => (Int, format!("(Int){}UL", *i as u64)),
-            Expr::Bool(b) => (Bool, usize::from(*b).to_string()),
-            Expr::String(s) => {
-                let mut literal = String::new();
-                for byte in s.bytes() {
-                    write!(literal, "\\{byte:03o}").unwrap();
-                }
-                (Text, format!("LIT(\"{literal}\")"))
+        self.budget = self.budget.checked_sub(1).ok_or("native expansion limit exceeded")?;
+        match e {
+            Expr::Int(n) => Ok(Value::int(Imm(*n))),
+            Expr::Bool(b) => Ok(Value(Bool, vec![Imm(*b as i64)])),
+            Expr::String(s) => Ok(Value(Text, vec![self.ir.literal(s), Imm(s.len() as i64)])),
+            Expr::Identifier(n) => {
+                let (_, v, mutable) =
+                    &f.locals[f.find(n).ok_or_else(|| format!("unbound native name {n}"))?];
+                Ok(if *mutable && !matches!(v.0, Server(_)) { self.snapshot(v) } else { v.clone() })
             }
-            Expr::Identifier(name) => return Ok(f.lookup(name)?.1.clone()),
             Expr::UnaryOp { op, operand } => {
-                let v = self.value(f, operand)?;
-                match (op.as_str(), v.0) {
-                    ("!", Bool) => (Bool, format!("!{}", v.1)),
-                    ("-", Int) => (Int, format!("sub(0,{})", v.1)),
-                    _ => return Err("unsupported unary operation".into()),
-                }
+                let a = self.value(f, operand)?;
+                let inst = match (op.as_str(), &a.0) {
+                    ("-", Int) => Op::Binary(Bin::Sub),
+                    ("!", Bool) => Op::Compare(Cond::Eq),
+                    _ => return Err("invalid unary op".into()),
+                };
+                Ok(Value(a.0.clone(), vec![self.ir.emit(inst, &[Imm(0), a.word()])]))
             }
             Expr::BinaryOp { op, left, right } => {
-                let Value(ta, a) = self.value(f, left)?;
-                let Value(tb, b) = self.value(f, right)?;
-                match (ta, op.as_str(), tb) {
-                    (Int, "+", Int) => (Int, format!("add({a},{b})")),
-                    (Int, "-", Int) => (Int, format!("sub({a},{b})")),
-                    (Int, "*", Int) => (Int, format!("mul({a},{b})")),
-                    (Int, "==" | "!=" | "<" | "<=" | ">" | ">=", Int)
-                    | (Bool, "==" | "!=", Bool) => (Bool, format!("{a} {op} {b}")),
-                    (Text, "==", Text) => (Bool, format!("equal({a},{b})")),
-                    (Text, "!=", Text) => (Bool, format!("!equal({a},{b})")),
-                    _ => return Err(format!("unsupported {ta:?} {op} {tb:?}")),
+                let a = self.value(f, left)?;
+                let b = self.value(f, right)?;
+                if a.0 != b.0 {
+                    return Err("mixed types in native operation".into());
                 }
+                let args = [a.word(), b.word()];
+                if a.0 == Text && matches!(op.as_str(), "==" | "!=") {
+                    let eq = self.ir.emit(Op::EqualBytes, &[a.1[0], a.1[1], b.1[0], b.1[1]]);
+                    let result = if op == "==" {
+                        eq
+                    } else {
+                        self.ir.emit(Op::Compare(Cond::Eq), &[eq, Imm(0)])
+                    };
+                    return Ok(Value(Bool, vec![result]));
+                }
+                if a.0 == Int && matches!(op.as_str(), "+" | "-" | "*") {
+                    let kind = match op.as_str() {
+                        "+" if f.library => Bin::WrapAdd,
+                        "-" if f.library => Bin::WrapSub,
+                        "+" => Bin::Add,
+                        "-" => Bin::Sub,
+                        _ => Bin::Mul,
+                    };
+                    return Ok(Value::int(self.ir.emit(Op::Binary(kind), &args)));
+                }
+                let c = match (op.as_str(), a.0) {
+                    ("==", Int | Bool) => Cond::Eq,
+                    ("!=", Int | Bool) => Cond::Ne,
+                    ("<", Int) => Cond::Lt,
+                    ("<=", Int) => Cond::Le,
+                    (">", Int) => Cond::Gt,
+                    (">=", Int) => Cond::Ge,
+                    _ => return Err("unsupported native operation".into()),
+                };
+                Ok(Value(Bool, vec![self.ir.emit(Op::Compare(c), &args)]))
             }
             Expr::IndexAccess { object, index } => {
-                let req = self.value(f, object)?;
-                let Expr::String(key) = index.as_ref() else {
-                    return Err("expected a request field".into());
+                let v = self.value(f, object)?;
+                let Expr::String(k) = index.as_ref() else {
+                    return Err("expected request field".into());
                 };
-                if req.0 != Request || !matches!(key.as_str(), "method" | "path") {
-                    return Err("unknown native field".into());
+                match (&v.0, k.as_str()) {
+                    (Request, "method") => Ok(Value(Text, v.1[..2].to_vec())),
+                    (Request, "path") => Ok(Value(Text, v.1[2..].to_vec())),
+                    _ => Err("unsupported native field".into()),
                 }
-                (Text, format!("{}.{key}", req.1))
             }
             Expr::MethodCall { object, method, args } => {
-                let server = self.value(f, object)?;
-                if server.0 != Server {
+                let Value(Server(mut handlers), mut fields) = self.value(f, object)? else {
                     return Err("expected a server".into());
-                }
+                };
                 match (method.as_str(), args.as_slice()) {
                     ("listen", []) => {
-                        let func = self.function("serve", &[Server], true)?;
-                        (Unit, format!("{}({})", func.1, server.1))
+                        self.call(true, "serve", vec![Value(Server(handlers), fields)])
                     }
                     ("route", [verb, path, Expr::Identifier(name)]) => {
-                        if f.lookup(name).is_ok() {
-                            return Err("expected a named handler".into());
+                        if handlers.len() >= 8
+                            || f.find(name).is_some()
+                            || !self.user.contains_key(name.as_str())
+                        {
+                            return Err("expected named callback and at most eight routes".into());
                         }
-                        let v = self.value(f, verb)?;
-                        let p = self.value(f, path)?;
-                        let handler = self.function(name, &[Request], false)?;
-                        if (v.0, p.0, handler.0) != (Text, Text, Response) {
-                            return Err("invalid native route".into());
+                        for e in [verb, path] {
+                            let Value(Text, pair) = self.value(f, e)? else {
+                                return Err("expected route text".into());
+                            };
+                            fields.extend(pair);
                         }
-                        (Server, format!("add_route({},{},{},{})", server.1, v.1, p.1, handler.1))
+                        handlers.push(name.clone());
+                        Ok(Value(Server(handlers), fields))
                     }
-                    _ => return Err("unsupported native method".into()),
+                    _ => Err("unsupported native method".into()),
                 }
             }
             Expr::Call { function, args } => {
                 let Expr::Identifier(name) = function.as_ref() else {
-                    return Err("expected a named function".into());
+                    return Err("expected named function".into());
                 };
-                if f.lookup(name).is_ok() {
+                if f.find(name).is_some() {
                     return Err(format!("{name} is not callable"));
                 }
                 let values = args.iter().map(|e| self.value(f, e)).collect::<R<Vec<_>>>()?;
-                let types = values.iter().map(|v| v.0).collect::<Vec<_>>();
-                let args_c = values.iter().map(|v| v.1.as_str()).collect::<Vec<_>>().join(",");
-                let call = |ty, name: &str| (ty, format!("{name}({args_c})"));
-                if !f.library && self.functions.contains_key(name.as_str()) {
-                    let func = self.function(name, &types, false)?;
-                    call(func.0, &func.1)
-                } else {
-                    match (name.as_str(), types.as_slice()) {
-                        ("print", [Int]) => call(Unit, "print_int"),
-                        ("print", [Text]) => call(Unit, "print_text"),
-                        ("print", [Bool]) => call(Unit, "print_bool"),
-                        ("len", [Text]) => call(Int, "length"),
-                        ("read_stdin", [Int]) if f.entry && f.depth == 1 => {
-                            let Expr::Int(n @ 1..=65536) = args[0] else {
-                                return Err("expected a literal stdin limit 1..65536".into());
-                            };
-                            f.input_bytes += n + 1;
-                            if f.input_bytes > 131072 {
-                                return Err("native stdin storage limit exceeded".into());
-                            }
-                            writeln!(f.code, "char buf{}[{}];", f.seq, n + 1).unwrap();
-                            (Text, format!("read_input(buf{},{n})", f.seq))
-                        }
-                        ("http_listen", [Text, Int]) if matches!(&args[0],Expr::String(host) if host=="127.0.0.1") =>
-                        {
-                            if matches!(args[1],Expr::Int(n) if !(1..=65535).contains(&n)) {
-                                return Err("invalid native port".into());
-                            }
-                            (Server, format!("make_server({})", values[1].1))
-                        }
-                        ("http_response", [Int, Text])
-                            if matches!(args[0], Expr::Int(200 | 404)) =>
-                        {
-                            (Response, format!("(Response){{{args_c}}}"))
-                        }
-                        ("open_listener", [Server]) if f.library => call(Int, "open_listener"),
-                        ("receive", [Int]) if f.library => {
-                            f.code.push_str("char headers[8192];\n");
-                            (Request, format!("receive({args_c},headers)"))
-                        }
-                        ("route_count", [Server]) if f.library => call(Int, "route_count"),
-                        ("matches_route", [Server, Int, Request]) if f.library => {
-                            call(Bool, "matches_route")
-                        }
-                        ("invoke_route", [Server, Int, Request]) if f.library => {
-                            call(Response, "invoke_route")
-                        }
-                        ("respond", [Request, Response]) if f.library => call(Unit, "respond"),
-                        _ => return Err(format!("unsupported native call: {name}({types:?})")),
-                    }
+                if (if f.library { &self.lib } else { &self.user }).contains_key(name.as_str()) {
+                    return self.call(f.library, name, values);
                 }
+                self.builtin(f, name, args, values)
             }
-            _ => return Err("unsupported native expression".into()),
+            _ => Err("unsupported native expression".into()),
+        }
+    }
+    fn builtin(&mut self, f: &Frame, name: &str, args: &[Expr], v: Vec<Value>) -> R<Value> {
+        let types: Vec<_> = v.iter().map(|a| a.0.clone()).collect();
+        let words: Vec<_> = v.iter().flat_map(|a| a.1.iter().copied()).collect();
+        match (name, types.as_slice()) {
+            ("print", [Text]) => return self.call(true, "print_text", v),
+            ("print", [Int]) => return self.call(true, "print_int", v),
+            ("print", [Bool]) => return self.call(true, "print_bool", v),
+            ("len", [Text]) => return self.call(true, "scalar_count", v),
+            ("read_stdin", [Int])
+                if f.entry && f.depth == 1 && matches!(args[0], Expr::Int(1..=65536)) =>
+            {
+                return self.call(true, "input_text", v)
+            }
+            ("http_listen", [Text, Int]) if matches!(&args[0],Expr::String(host) if host=="127.0.0.1") =>
+            {
+                if matches!(words[2],Imm(port) if !(1..=65535).contains(&port)) {
+                    return Err("invalid native port".into());
+                }
+                return Ok(Value(Server(vec![]), vec![words[2]]));
+            }
+            ("http_response", [Int, Text]) if matches!(words[0], Imm(200 | 404)) => {
+                return Ok(Value(Response, words))
+            }
+            _ if !f.library => return Err(format!("unsupported native call: {name}({types:?})")),
+            _ => (),
+        }
+        // Only bundled Kujo source can reach these machine operations.
+        let op = match (name, types.as_slice()) {
+            ("syscall", _)
+                if (1..=7).contains(&words.len())
+                    && types.iter().all(|t| *t == Int)
+                    && matches!(words[0], Imm(_)) =>
+            {
+                Op::Syscall
+            }
+            ("terminate", [Int]) => {
+                self.ir.effect(Op::Exit, &words);
+                return Ok(Value::unit());
+            }
+            ("buffer", [Int]) => {
+                let Imm(n @ 1..=65537) = words[0] else {
+                    return Err("invalid native buffer".into());
+                };
+                if self.ir.stack + n as usize > 262144 {
+                    return Err("native stack buffer limit exceeded".into());
+                }
+                return Ok(Value::int(self.ir.buffer(n as usize)));
+            }
+            ("store8" | "store32" | "store64", [Int, Int]) => {
+                let width = match name {
+                    "store8" => 1,
+                    "store32" => 4,
+                    _ => 8,
+                };
+                self.ir.effect(Op::Store(width), &words);
+                return Ok(Value::unit());
+            }
+            ("load8", [Int]) => Op::Load(1),
+            ("load32", [Int]) => Op::Load(4),
+            ("bits_and", [Int, Int]) => Op::Binary(Bin::And),
+            ("bits_or", [Int, Int]) => Op::Binary(Bin::Or),
+            ("shift_left", [Int, Int]) if matches!(words[1], Imm(0..=63)) => Op::Binary(Bin::Shl),
+            ("shift_right", [Int, Int]) if matches!(words[1], Imm(0..=63)) => Op::Binary(Bin::Shr),
+            ("unsigned_divide", [Int, Int]) if matches!(words[1], Imm(1..)) => Op::Binary(Bin::Div),
+            ("unsigned_remainder", [Int, Int]) if matches!(words[1], Imm(1..)) => {
+                Op::Binary(Bin::Rem)
+            }
+            ("unsigned_negate", [Int]) => {
+                return Ok(Value::int(self.ir.emit(Op::Binary(Bin::WrapSub), &[Imm(0), words[0]])))
+            }
+            ("slice", [Int, Int]) => return Ok(Value(Text, words)),
+            ("pointer", [Text]) | ("port_of", [Server(_)]) | ("status", [Response]) => {
+                return Ok(Value::int(words[0]))
+            }
+            ("byte_count", [Text]) => return Ok(Value::int(words[1])),
+            ("make_request", [Text, Text]) => return Ok(Value(Request, words)),
+            ("route_method", [Route(_)]) => return Ok(Value(Text, words[..2].to_vec())),
+            ("route_path", [Route(_)]) => return Ok(Value(Text, words[2..].to_vec())),
+            ("body", [Response]) => return Ok(Value(Text, words[1..].to_vec())),
+            ("invoke", [Route(callback), Request]) => {
+                let value = self.call(false, callback, vec![v[1].clone()])?;
+                if value.0 != Response {
+                    return Err("native handler must return a response".into());
+                }
+                return Ok(value);
+            }
+            _ => return Err(format!("invalid native intrinsic {name}")),
         };
-        Ok(f.temp(ty, code))
+        Ok(Value::int(self.ir.emit(op, &words)))
     }
 }

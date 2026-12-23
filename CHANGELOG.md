@@ -6,7 +6,7 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
-- Add experimental `kujo native FILE -o OUTPUT` with typed functions, control flow, stdin and HTTP routes on Linux x86-64. See the [pong benchmark](benchmarks/http-pong/README.md).
+- Add experimental `kujo native FILE -o OUTPUT` with direct Linux x86-64 instruction and ELF emission, typed functions, control flow, stdin and HTTP routes. See the [pong benchmark](benchmarks/http-pong/README.md).
 
 ## [1.11.0] - 2026-12-21
 

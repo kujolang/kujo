@@ -8,6 +8,7 @@ fn compile(dir: &Path, source: &str, output: &str, code: i32) {
     fs::write(dir.join("input.kujo"), source).unwrap();
     let result = Command::new(env!("CARGO_BIN_EXE_kujo"))
         .current_dir(dir)
+        .env("PATH", dir)
         .args(["native", "input.kujo", "-o", output])
         .output()
         .unwrap();
@@ -29,6 +30,9 @@ fn rejects_unsupported_programs_before_codegen() {
         "func recurse(n) { return recurse(n) }\nprint(recurse(1))".into(),
         "print(1 + true)".into(),
         "print(open_listener(1))".into(),
+        "syscall(60, 0)".into(),
+        "print(load8(1))".into(),
+        "func foo(x) { return pointer(x) }\nprint(foo(\"abc\"))".into(),
     ] {
         compile(dir.path(), &source, "out", 4);
         assert!(!dir.path().join("out").exists());
@@ -37,7 +41,6 @@ fn rejects_unsupported_programs_before_codegen() {
 }
 
 #[test]
-#[ignore = "requires clang and ld.lld or rust-lld"]
 fn deterministic_freestanding_elf() {
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path();
@@ -46,7 +49,7 @@ fn deterministic_freestanding_elf() {
     compile(dir, "print(\"other\")", "one", 5);
     let bytes = fs::read(dir.join("one")).unwrap();
     assert_eq!(bytes, fs::read(dir.join("two")).unwrap());
-    assert!(bytes.len() < 2048);
+    assert!(bytes.len() < 1024);
     assert_eq!(&bytes[..7], b"\x7fELF\x02\x01\x01");
     assert_eq!(&bytes[16..20], &[2, 0, 62, 0]); // ET_EXEC, EM_X86_64
     assert_eq!(&bytes[56..58], &[1, 0]); // one program header
@@ -54,12 +57,21 @@ fn deterministic_freestanding_elf() {
     assert_eq!(&bytes[96..104], &(bytes.len() as u64).to_le_bytes());
     compile(dir, include_str!("fixtures/native/routes.kujo"), "routes", 0);
     compile(dir, include_str!("fixtures/native/input.kujo"), "input", 0);
+    compile(dir, include_str!("fixtures/native/pressure.kujo"), "pressure", 0);
+    compile(dir, "print(9223372036854775807 + 1)", "overflow", 0);
     let input = fs::read(dir.join("input")).unwrap();
     assert!(!input.windows(5).any(|w| w == b"HTTP/"));
     compile(dir, "print(\"hello\")", "hello", 0);
     #[cfg(all(target_arch = "x86_64", target_os = "linux"))]
     {
         use std::{io::Write, process::Stdio};
+        assert_eq!(Command::new(dir.join("overflow")).status().unwrap().code(), Some(4));
+        let pressure = Command::new(dir.join("pressure")).stdin(Stdio::null()).output().unwrap();
+        assert!(pressure.status.success());
+        assert_eq!(
+            pressure.stdout,
+            b"91\n171\n12\ntrue\ntrue\ntrue\n-9223372036854775808\n9223372036854775807\nx\n"
+        );
         assert_eq!(Command::new(dir.join("hello")).output().unwrap().stdout, b"hello\n");
         for (data, expected) in [("café", "26\n"), ("skip", "skipped\n"), ("abc", "10\n")] {
             let mut child = Command::new(dir.join("input"))
