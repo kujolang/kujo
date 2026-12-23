@@ -37,6 +37,8 @@ enum Op {
     Helper(usize),
     Len(usize),
     Read(usize, usize),
+    ReadOffset(usize, usize, i64),
+    AddImmediate(usize, i64),
     Binary(usize, Binary, usize),
     Branch(usize, usize),
     Jump(usize),
@@ -90,6 +92,31 @@ impl<'a> Builder<'a> {
         self.locals.iter().position(|(n, _)| *n == name)
     }
 
+    // Locals occupy slots strictly below all temporary destinations. Read
+    // them directly instead of generating a Copy for every operand.
+    fn operand(&mut self, expr: &Expr, dest: usize, depth: usize) -> Option<usize> {
+        if let Expr::Identifier(name) = expr {
+            if let Some(slot) = self.slot(name) {
+                return Some(slot);
+            }
+        }
+        self.expr(expr, dest, depth)?;
+        Some(dest)
+    }
+
+    fn offset(&self, expr: &Expr) -> Option<(usize, i64)> {
+        let Expr::BinaryOp { left, op, right } = expr else { return None };
+        let (Expr::Identifier(name), Expr::Int(n)) = (left.as_ref(), right.as_ref()) else {
+            return None;
+        };
+        let delta = match op.as_str() {
+            "+" => *n,
+            "-" => n.checked_neg()?,
+            _ => return None,
+        };
+        Some((self.slot(name)?, delta))
+    }
+
     fn expr(&mut self, expr: &Expr, dest: usize, depth: usize) -> Option<()> {
         if depth > 24 || dest >= SLOTS || self.code.len() >= 512 {
             return None;
@@ -104,16 +131,18 @@ impl<'a> Builder<'a> {
             Expr::Int(i) => Op::Int(*i),
             Expr::IndexAccess { object, index } => {
                 self.reads_array = true;
-                self.expr(object, dest, depth + 1)?;
-                self.expr(index, dest + 1, depth + 1)?;
-                Op::Read(dest, dest + 1)
+                let source = self.operand(object, dest, depth + 1)?;
+                if let Some((slot, offset)) = self.offset(index) {
+                    Op::ReadOffset(source, slot, offset)
+                } else {
+                    Op::Read(source, self.operand(index, dest + 1, depth + 1)?)
+                }
             }
             Expr::Call { function, args } if matches!(function.as_ref(), Expr::Identifier(n) if n == "len") =>
             {
                 let [arg] = args.as_slice() else { return None };
                 self.needs_len = true;
-                self.expr(arg, dest, depth + 1)?;
-                Op::Len(dest)
+                Op::Len(self.operand(arg, dest, depth + 1)?)
             }
             Expr::Call { function, args } => {
                 let Expr::Identifier(name) = function.as_ref() else { return None };
@@ -146,9 +175,13 @@ impl<'a> Builder<'a> {
                     ">" => Binary::Gt,
                     _ => return None,
                 };
-                self.expr(left, dest, depth + 1)?;
-                self.expr(right, dest + 1, depth + 1)?;
-                Op::Binary(dest, binary, dest + 1)
+                if let Some((slot, delta)) = self.offset(expr) {
+                    Op::AddImmediate(slot, delta)
+                } else {
+                    let a = self.operand(left, dest, depth + 1)?;
+                    let b = self.operand(right, dest + 1, depth + 1)?;
+                    Op::Binary(a, binary, b)
+                }
             }
             _ => return None,
         };
@@ -178,8 +211,12 @@ impl<'a> Builder<'a> {
                     if !self.locals[slot].1 {
                         return None;
                     }
-                    self.expr(value, tmp, depth + 1)?;
-                    self.code.push((slot, Op::Copy(tmp)));
+                    if let Some((from, delta)) = self.offset(value) {
+                        self.code.push((slot, Op::AddImmediate(from, delta)));
+                    } else {
+                        let from = self.operand(value, tmp, depth + 1)?;
+                        self.code.push((slot, Op::Copy(from)));
+                    }
                 }
                 Stmt::If { condition, then_branch: body, .. } | Stmt::While { condition, body } => {
                     let start = self.code.len();
@@ -202,8 +239,8 @@ impl<'a> Builder<'a> {
                     self.code[branch].1 = Op::Branch(tmp, self.code.len());
                 }
                 Stmt::Return(Some(expr)) => {
-                    self.expr(expr, tmp, depth + 1)?;
-                    self.code.push((0, Op::Return(tmp)));
+                    let from = self.operand(expr, tmp, depth + 1)?;
+                    self.code.push((0, Op::Return(from)));
                 }
                 _ => return None,
             }
@@ -327,6 +364,27 @@ impl Plan {
                 return None;
             }
         }
+        // The environment stays borrowed throughout execution. Resolve an
+        // immutable callee once per frame, never across calls or snapshots.
+        let helper = if let Some(name) = &self.helper {
+            let (params, body) = env.module_helper(name)?;
+            if params.len() != 2 {
+                return None;
+            }
+            Some((params, body.get()))
+        } else {
+            None
+        };
+        let helper = match &helper {
+            Some((params, body)) => {
+                let plan = body.array_reader(params)?;
+                if plan.helper.is_some() || plan.params != **params {
+                    return None;
+                }
+                Some(plan)
+            }
+            None => None,
+        };
         let mut pc = 0;
         // Bound speculative work, including loops that do not terminate.
         while *budget > 0 {
@@ -350,14 +408,7 @@ impl Plan {
                     Int(crate::builtins::array_index_of(a, &key))
                 }
                 Op::Helper(i) => {
-                    let (params, body) = env.module_helper(self.helper.as_deref()?)?;
-                    let code = body.get();
-                    let plan = code.array_reader(params)?;
-                    // No further user calls, including recursion. Share the
-                    // instruction budget across all invocations in this frame.
-                    if plan.helper.is_some() || params.len() != 2 || plan.params != *params {
-                        return None;
-                    }
+                    let plan = helper?;
                     let mut nested = [Int(0); SLOTS];
                     nested[..2].copy_from_slice(&slots[i..i + 2]);
                     plan.execute(env, nested, budget)?
@@ -366,6 +417,14 @@ impl Plan {
                 Op::Len(s) => {
                     let Array(a) = slots[s] else { return None };
                     Int(a.len() as i64)
+                }
+                Op::AddImmediate(s, delta) => {
+                    let Int(n) = slots[s] else { return None };
+                    Int(n.checked_add(delta)?)
+                }
+                Op::ReadOffset(s, i, delta) => {
+                    let (Array(a), Int(n)) = (slots[s], slots[i]) else { return None };
+                    Cell::read(a.get(usize::try_from(n.checked_add(delta)?).ok()?)?)?
                 }
                 Op::Read(s, i) => {
                     let (Array(a), Int(index)) = (slots[s], slots[i]) else { return None };
@@ -440,6 +499,27 @@ mod tests {
         assert!(code.run(&interp, &["x".into(), "a".into()], &args).is_none());
         interp.env.define("len".into(), Value::NativeFunction("print".into()));
         assert!(code.run(&interp, &names, &args).is_none());
+    }
+
+    #[test]
+    fn direct_operands_preserve_order_and_checked_offsets() {
+        let interp = Interpreter::new();
+        let names = ["a".into(), "x".into()];
+        let run = |src: &str, x| {
+            plan(src).unwrap().run(
+                &interp,
+                &names,
+                &[Value::array(vec![Value::Int(7), Value::Int(4)]), Value::Int(x)],
+            )
+        };
+        let src = "mut i := x\ni += 1\nreturn (a[i - 1] - a[i]) + (a[x + 1] + x)";
+        assert!(matches!(run(src, 0), Some(Value::Int(7))));
+        for x in [i64::MAX, i64::MIN, -1, 1] {
+            assert!(run(src, x).is_none());
+        }
+        assert!(run("return a[x + 1]", i64::MAX).is_none());
+        assert!(run("return a[x - 1]", i64::MIN).is_none());
+        assert!(run("return a[x] + 1", 2).is_none());
     }
 
     #[test]
