@@ -429,7 +429,8 @@ metadata. A cleanup failure after successful no-replace publication is explicitl
 reported as `cleanup_failed_after_publish`; callers must inspect before retrying.
 
 Windows uses NtCreateFile with RootDirectory and OPEN_REPARSE_POINT, and
-NtSetInformationFile for rename/deletion by handle; it deliberately avoids
+NtSetInformationFile for rename and SetFileInformationByHandle for cleanup. Both
+keep the original temporary file handle. Kujo deliberately avoids
 cap-std Windows rename/link/remove helpers that reconstruct ambient paths.
 ABI reference: [Microsoft FILE_RENAME_INFORMATION](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information)
 and [NtCreateFile](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntcreatefile).
