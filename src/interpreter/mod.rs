@@ -4878,9 +4878,9 @@ impl Interpreter {
                             }
                         }
                         Value::Array(arr) => {
-                            // Array iteration: for item in [1, 2, 3] { ... }
-                            let arr_clone = arr.as_ref().clone();
-                            for item in arr_clone {
+                            // The iterable Arc already pins the snapshot. Clone only
+                            // visited elements, so early exits skip the unused tail.
+                            for item in arr.iter().cloned() {
                                 // Create new scope for loop iteration
                                 // Push new scope
                                 interp.env.push_scope();
@@ -8283,4 +8283,23 @@ fn captured_array_batch_capacity_keeps_owner_bound_when_dictionary_proof_also_ma
         assert_eq!(frame.array_batch_capacity(), expected_array);
         assert_eq!(frame.insertion_bound, expected_bound);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn interpreted_array_loop_retains_snapshot_across_writes_and_early_exit() {
+    let source = "mut a := [1, 2, 3, 4]
+        mut total := 0
+        for x in a {
+            a[1] = 99
+            if x == 3 { break }
+            total += x
+        }
+        return [total, a[1]]";
+    let parsed = crate::parser::Parser::new(crate::lexer::tokenize(source).unwrap())
+        .parse_with_diagnostics();
+    assert!(parsed.diagnostics.is_empty());
+    let func = Value::Function(vec![], LeakyFunctionBody::new(parsed.stmts), None);
+    let actual = Interpreter::new().call_user_function(&func, &[]);
+    assert!(Value::equals(&actual, &Value::array(vec![Value::Int(3), Value::Int(99)])));
 }
