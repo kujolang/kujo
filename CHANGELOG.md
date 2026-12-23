@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Windows builds now require Rust 1.100.1 for handle-relative file publication with arcforge-platform-fs. Linux and macOS retain the Rust 1.89 minimum.
+
 - Change low-level Rust JIT contexts and helpers to use borrowed values, explicit symbol registration and opaque entries invoked through their compiler. See [Rust integration changes](docs/NATIVE_OWNERSHIP.md#rust-jit-integration).
 - Use owned platform handles and safe allocation observers. Track remaining native code boundaries in the [Rust inventory](docs/audits/ZERO_UNSAFE_MIGRATION.md).
 

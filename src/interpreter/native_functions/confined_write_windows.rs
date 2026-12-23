@@ -1,25 +1,26 @@
 //! Windows NT handle-relative publication. Every component is resolved by the
 //! kernel relative to a directory handle, including the destination of a rename.
 
+#![forbid(unsafe_code)]
+
+use arcforge_platform_fs::{publish_open_file, replace_open_file};
 use cap_std::{ambient_authority, fs::Dir};
 use fs_at::os::windows::{FileExt, OpenOptionsExt};
 use fs_at::OpenOptions;
 use std::ffi::OsStr;
 use std::fs::File;
 use std::io;
-use std::os::windows::{ffi::OsStrExt, fs::MetadataExt, io::AsRawHandle};
+use std::os::windows::fs::MetadataExt;
 use windows_sys::{
     Wdk::Storage::FileSystem::{
-        FileRenameInformation, NtSetInformationFile, FILE_DIRECTORY_FILE, FILE_NON_DIRECTORY_FILE,
-        FILE_OPEN_REPARSE_POINT, FILE_RENAME_INFORMATION,
+        FILE_DIRECTORY_FILE, FILE_NON_DIRECTORY_FILE, FILE_OPEN_REPARSE_POINT,
     },
     Win32::{
-        Foundation::{RtlNtStatusToDosError, GENERIC_WRITE, OBJ_CASE_INSENSITIVE},
+        Foundation::{GENERIC_WRITE, OBJ_CASE_INSENSITIVE},
         Storage::FileSystem::{
             DELETE, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT, FILE_LIST_DIRECTORY,
             FILE_READ_ATTRIBUTES, FILE_TRAVERSE,
         },
-        System::IO::IO_STATUS_BLOCK,
     },
 };
 
@@ -35,36 +36,16 @@ fn entry_options(access: u32, kind: u32) -> OpenOptions {
 }
 
 fn publish(file: &File, directory: &File, name: &OsStr, overwrite: bool) -> io::Result<()> {
-    let wide: Vec<u16> = name.encode_wide().collect();
-    let length = size_of::<FILE_RENAME_INFORMATION>() + size_of_val(wide.as_slice());
-    let mut storage = vec![0usize; length.div_ceil(size_of::<usize>())];
-    let info = storage.as_mut_ptr().cast::<FILE_RENAME_INFORMATION>();
-    let mut status = IO_STATUS_BLOCK::default();
-    // SAFETY: the synchronous operation borrows both handles. The zeroed
-    // usize storage is aligned for FILE_RENAME_INFORMATION and includes the
-    // entire UTF-16 component after its variable-length FileName offset.
-    let result = unsafe {
-        (*info).Anonymous.ReplaceIfExists = overwrite;
-        (*info).RootDirectory = directory.as_raw_handle();
-        (*info).FileNameLength = size_of_val(wide.as_slice()) as u32;
-        std::ptr::copy_nonoverlapping(
-            wide.as_ptr(),
-            std::ptr::addr_of_mut!((*info).FileName).cast::<u16>(),
-            wide.len(),
-        );
-        NtSetInformationFile(
-            file.as_raw_handle(),
-            &mut status,
-            info.cast(),
-            length as u32,
-            FileRenameInformation,
-        )
-    };
-    if result < 0 {
-        // SAFETY: status conversion accepts any NTSTATUS without dereferencing pointers.
-        return Err(io::Error::from_raw_os_error(unsafe { RtlNtStatusToDosError(result) } as i32));
+    // Preserve object identity even if a concurrent rename has replaced the
+    // staging name. The Kujo entry point receives a UTF-8 relative path.
+    if overwrite {
+        let name = name.to_str().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "expected a UTF-8 filename")
+        })?;
+        replace_open_file(file, directory, name)
+    } else {
+        publish_open_file(file, directory, name)
     }
-    Ok(())
 }
 
 pub(super) fn write(
@@ -136,7 +117,8 @@ mod tests {
 
     #[test]
     fn publication_and_cleanup_follow_the_original_temporary_handle() {
-        for fail in [false, true] {
+        for (overwrite, collision) in [(false, false), (false, true), (true, true)] {
+            let fail = collision && !overwrite;
             let root = tempfile::tempdir().unwrap();
             let result = root.path().join("result");
             let moved = root.path().join("moved");
@@ -144,7 +126,7 @@ mod tests {
             let outcome = write(
                 root.path().to_str().unwrap(),
                 &[OsStr::new("result")],
-                false,
+                overwrite,
                 |stage| {
                     if stage == "before_publish" {
                         let temporary =
@@ -152,7 +134,7 @@ mod tests {
                         fs::rename(&temporary, &moved).unwrap();
                         fs::write(&temporary, b"replacement").unwrap();
                         replacement = Some(temporary);
-                        if fail {
+                        if collision {
                             fs::write(&result, b"existing").unwrap();
                         }
                     }
