@@ -22,34 +22,34 @@ fn measure(round: usize, live: usize, rotating: bool, cached: bool, row: bool) {
         assert_eq!(jit_enter_function(&mut ctx), 0);
         let roots: Vec<_> = (0..live)
             .map(|_| {
-                let root = jit_load_literal(&mut ctx, &object as *const Value as i64);
+                let root = jit_load_literal(Some(&mut ctx), Some(&object));
                 assert_eq!(ctx.return_value_kind, 4);
                 assert!(ctx.runtime_error.is_none());
                 root
             })
             .collect();
-        let mut cache = [0u64; 2];
+        let mut cache = kujo::jit::OwnedReadCache::default();
         let mut read = |ctx: &mut VMContext, i: usize| -> u64 {
             let root = roots[if rotating { i % live } else { 0 }];
             let result = if cached {
                 jit_indexed_read_cached(
-                    black_box(&mut *ctx),
+                    Some(black_box(&mut *ctx)),
                     black_box(root),
                     4,
                     17,
                     0,
-                    cache.as_mut_ptr() as i64,
+                    Some(&mut cache),
                 )
             } else {
-                jit_indexed_read(black_box(&mut *ctx), black_box(root), 4, 17, 0)
+                jit_indexed_read(Some(black_box(&mut *ctx)), black_box(root), 4, 17, 0)
             };
             assert_eq!(ctx.return_value_kind, if row { 4 } else { 0 });
             assert!(ctx.runtime_error.is_none(), "{:?}", ctx.runtime_error);
             if row {
-                let value = jit_indexed_read(ctx, result, 4, 0, 0);
+                let value = jit_indexed_read(Some(ctx), result, 4, 0, 0);
                 assert_eq!(ctx.return_value_kind, 0);
                 assert_eq!(value, 9);
-                assert_eq!(jit_release_operand(ctx, result, 4), 0);
+                assert_eq!(jit_release_operand(Some(ctx), result, 4), 0);
                 assert!(ctx.runtime_error.is_none());
                 value as u64
             } else {

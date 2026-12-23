@@ -8,6 +8,7 @@ use crate::bytecode::{BytecodeBindingKind, BytecodeChunk, Constant, OpCode};
 use crate::interpreter::{
     DenseIntDict, DenseIntDictInt, DenseIntDictIntFull, DictMap, IntDictMap, Value,
 };
+pub use crate::native_owned::OwnedReadCache;
 use crate::vm::VM; // For calling back into VM from JIT
 use cranelift::codegen::ir::stackslot::{StackSlotData, StackSlotKind};
 use cranelift::codegen::ir::FuncRef;
@@ -627,11 +628,11 @@ impl SpecializationInfo {
     }
 }
 
-// Runtime helper functions that JIT code can call
-// These are marked #[no_mangle] so JIT code can find them by name
+// JITBuilder registers each helper by address, so the linker need not export
+// process-wide symbols. Nullable references preserve the native pointer ABI.
+// Helpers that only access typed borrows can be called directly from Rust.
 
 /// Push a value onto the VM stack (called from JIT code)
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_stack_push is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
 //   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
@@ -650,7 +651,6 @@ pub unsafe extern "C" fn jit_stack_push(ctx: *mut VMContext, value: i64) {
 }
 
 /// Pop a value from the VM stack (called from JIT code)
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_stack_pop is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
 //   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
@@ -678,7 +678,6 @@ pub unsafe extern "C" fn jit_stack_pop(ctx: *mut VMContext) -> i64 {
 
 /// Push a string constant onto the JIT object stack
 /// Returns a negative handle on success, 0 on error
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_obj_push_string is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
 //   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
@@ -706,7 +705,6 @@ pub unsafe extern "C" fn jit_obj_push_string(ctx: *mut VMContext, ptr: i64, len:
 
 /// Push a JIT object handle onto the VM stack
 /// Returns 1 on success, 0 on error
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_obj_to_vm_stack is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
 //   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
@@ -739,7 +737,6 @@ pub unsafe extern "C" fn jit_obj_to_vm_stack(ctx: *mut VMContext, handle: i64) -
 /// name_hash resolves through the context name table; global_only skips locals.
 /// Scalar results carry their kind in context metadata. Opaque values retain the
 /// existing VM-stack marker protocol; missing names still use the legacy sentinel.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_load_variable is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
 //   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
@@ -873,14 +870,8 @@ pub unsafe extern "C" fn jit_load_variable(
     0
 }
 
-#[no_mangle]
-// SAFETY:
-// - Preconditions: ctx is null or aligned, live and exclusively accessible;
-//   its root store belongs to the current native activation.
-// - Postconditions: validated owned operands receive a distinct root; immediate
-//   payloads retain their codec semantics. Invalid roots set runtime_error.
-pub unsafe extern "C" fn jit_duplicate_operand(ctx: *mut VMContext, value: i64, kind: i64) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 0 };
+pub extern "C" fn jit_duplicate_operand(ctx: Option<&mut VMContext>, value: i64, kind: i64) -> i64 {
+    let Some(ctx) = ctx else { return 0 };
     match ctx.owned_roots.duplicate(value, kind) {
         Ok(value) => value,
         Err(error) => {
@@ -890,14 +881,8 @@ pub unsafe extern "C" fn jit_duplicate_operand(ctx: *mut VMContext, value: i64, 
     }
 }
 
-#[no_mangle]
-// SAFETY:
-// - Preconditions: ctx is null or aligned, live and exclusively accessible;
-//   its root store belongs to the current native activation.
-// - Postconditions: the codec releases validated owned roots without interpreting
-//   payloads as pointers; errors set runtime_error and return a failure status.
-pub unsafe extern "C" fn jit_release_operand(ctx: *mut VMContext, value: i64, kind: i64) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 1 };
+pub extern "C" fn jit_release_operand(ctx: Option<&mut VMContext>, value: i64, kind: i64) -> i64 {
+    let Some(ctx) = ctx else { return 1 };
     match ctx.owned_roots.release(value, kind) {
         Ok(()) => 0,
         Err(error) => {
@@ -909,7 +894,6 @@ pub unsafe extern "C" fn jit_release_operand(ctx: *mut VMContext, value: i64, ki
 
 /// Remove a dead binding. Whole-function contexts borrow the caller's slot
 /// vector, so only loop contexts may clear a physical VM local slot.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx and non-null map/slot pointers are aligned and live;
 //   mutated maps/slots are exclusive, and the name map remains immutable.
@@ -941,7 +925,6 @@ pub unsafe extern "C" fn jit_release_dead_local(
 }
 
 /// Transfer a named parameter into the active native frame.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx and non-null local/name maps are aligned and live;
 //   locals and roots are exclusive, names immutable, and native frame entry
@@ -989,16 +972,10 @@ pub unsafe extern "C" fn jit_take_parameter(
 }
 
 /// Load a retained immutable literal through the ordinary owned-value codec.
-#[no_mangle]
-// SAFETY:
-// - Preconditions: ctx is null or aligned, live and exclusive; nonzero pointer
-//   addresses an aligned immutable Value retained by JitCompiler for this call.
-// - Postconditions: the literal is cloned into the active frame's codec without
-//   transferring its allocation; missing literals/codec failures record an error.
-pub unsafe extern "C" fn jit_load_literal(ctx: *mut VMContext, pointer: i64) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 0 };
+pub extern "C" fn jit_load_literal(ctx: Option<&mut VMContext>, literal: Option<&Value>) -> i64 {
+    let Some(ctx) = ctx else { return 0 };
     ctx.return_value_kind = 0;
-    let Some(value) = (pointer as *const Value).as_ref() else {
+    let Some(value) = literal else {
         ctx.runtime_error = Some("Missing native literal".into());
         return 0;
     };
@@ -1016,7 +993,6 @@ pub unsafe extern "C" fn jit_load_literal(ctx: *mut VMContext, pointer: i64) -> 
 
 /// Borrow a local root for a direct len(local) call. A negative result
 /// requests ordinary lowering with the original operands still intact.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx is null or live, aligned and exclusive. Non-null
 //   name and binding maps are readable and the VM environment is exclusive.
@@ -1052,7 +1028,6 @@ pub unsafe extern "C" fn jit_try_sequence_len(
 }
 
 /// Load a named operand without leaving hidden values on the VM stack.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx is null or aligned, live and exclusive; non-null name,
 //   local and global maps are aligned, live and immutable during lookup.
@@ -1099,7 +1074,6 @@ pub unsafe extern "C" fn jit_load_operand(
 }
 
 /// Resolve a native field through the VM contract, preserving legacy receivers.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx is null or live, aligned and exclusive; non-null name_ptr
 //   addresses compiler-retained immutable String metadata. Global maps are live
@@ -1172,7 +1146,6 @@ pub unsafe extern "C" fn jit_field_read(
 }
 
 /// Consume a field-write operand through the canonical VM contract.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx is null or live, aligned and exclusive; non-null name_ptr
 //   addresses immutable String metadata retained by the compiler for this call.
@@ -1225,7 +1198,6 @@ pub unsafe extern "C" fn jit_field_write(
 }
 
 /// Consume generic indexed replacement operands using the VM's exact contract.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx is null or live, aligned and exclusive; non-null vm_ptr
 //   addresses its live VM, exclusively accessible during integer-key caching.
@@ -1288,7 +1260,6 @@ pub unsafe extern "C" fn jit_index_set_result(
 }
 
 /// Match Call's argument suffix after an immediately preceding FieldGet.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx is null or live, aligned and exclusive; non-null stack_ptr
 //   addresses a live exclusive Vec<Value>. Generated callers supply Call's
@@ -1321,7 +1292,6 @@ pub unsafe extern "C" fn jit_prepare_field_call(ctx: *mut VMContext, count: i64)
 }
 
 /// One normalized iteration step. Kind -4 denotes exhaustion, never a language value.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx is null or live, aligned and exclusive; generator execution
 //   requires a live exclusive VM and no environment lock or VM/root borrow across
@@ -1390,50 +1360,28 @@ pub unsafe extern "C" fn jit_for_next(
 }
 
 /// Read tagged operands using the VM's indexing and error contracts.
-#[no_mangle]
-// SAFETY:
-// - Preconditions: ctx is null or live, aligned and exclusive, with an active
-//   root store. Tagged operands use that store's codec, not raw object pointers.
-// - Postconditions: success returns an immediate or independently rooted value;
-//   input roots are preserved. Invalid handles/indexes set runtime_error;
-//   no borrowed reference escapes and no user callback runs.
-pub unsafe extern "C" fn jit_indexed_read(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_indexed_read(
+    ctx: Option<&mut VMContext>,
     object: i64,
     object_kind: i64,
     index: i64,
     index_kind: i64,
 ) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 0 };
+    let Some(ctx) = ctx else { return 0 };
     indexed_read(ctx, object, object_kind, index, index_kind, None)
 }
 
 /// Read with a stack-local root-slot hint. The hint never bypasses handle checks.
-#[no_mangle]
-// SAFETY:
-// - Preconditions: ctx is null or live, aligned and exclusive; nonzero cache
-//   addresses an initialized, exclusive OwnedReadCache in the active generated
-//   stack frame, disjoint from ctx and its root store.
-// - Postconditions: cache hints are updated only after validating handle/liveness;
-//   success returns a tagged value, errors set runtime_error. Input roots survive;
-//   no cache pointer or borrowed value escapes and no user callback runs.
-pub unsafe extern "C" fn jit_indexed_read_cached(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_indexed_read_cached(
+    ctx: Option<&mut VMContext>,
     object: i64,
     object_kind: i64,
     index: i64,
     index_kind: i64,
-    cache: i64,
+    cache: Option<&mut OwnedReadCache>,
 ) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 0 };
-    indexed_read(
-        ctx,
-        object,
-        object_kind,
-        index,
-        index_kind,
-        (cache as *mut crate::native_owned::OwnedReadCache).as_mut(),
-    )
+    let Some(ctx) = ctx else { return 0 };
+    indexed_read(ctx, object, object_kind, index, index_kind, cache)
 }
 
 #[inline]
@@ -1443,7 +1391,7 @@ fn indexed_read(
     object_kind: i64,
     index: i64,
     index_kind: i64,
-    cache: Option<&mut crate::native_owned::OwnedReadCache>,
+    cache: Option<&mut OwnedReadCache>,
 ) -> i64 {
     let result = (|| {
         // Owned objects are borrowed once, including fallback cases. Construct
@@ -1507,7 +1455,6 @@ fn indexed_read(
 }
 
 /// Expose unique dense integer storage through an explicit native ABI.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx and non-null physical slots are live, aligned and exclusive.
 //   Generated users bounds-check accesses and refresh/discard cached views after
@@ -1532,7 +1479,6 @@ pub unsafe extern "C" fn jit_loop_dense_view(ctx: *mut VMContext, slot: i64) -> 
     &mut **view as *mut LoopDenseView as i64
 }
 
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx is null or live, aligned and exclusive; non-null physical
 //   local_slots_ptr addresses the current loop's live, readable Vec<Value>.
@@ -1575,7 +1521,6 @@ pub unsafe extern "C" fn jit_loop_indexed_read(
 }
 
 /// Mutate the callee binding through the VM's indexed-write contract.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx is null or live, aligned and exclusive; non-null name,
 //   local-map and slot pointers remain live. Names are immutable and destination
@@ -1652,7 +1597,6 @@ pub unsafe extern "C" fn jit_indexed_write(
 }
 
 /// Conditional pop/remove rebinding. A fallback preserves evaluated call operands.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx/backing maps, slots and VM are live, aligned and exclusive;
 //   names/shape are immutable. For argc 1/2, operands spans 2*(dynamic indices+argc+1)
@@ -1857,14 +1801,8 @@ pub unsafe extern "C" fn jit_try_pop_rebind(
 }
 
 /// Inspect builtin identity and operand types without retaining artificial aliases.
-#[no_mangle]
-// SAFETY:
-// - Preconditions: ctx is null or live, aligned and exclusive; operand identities
-//   use its native root codec, with current-frame operands for mutable inspection.
-// - Postconditions: reports eligible builtin/type combinations without retaining
-//   aliases or mutating values; invalid identities record an error. No callback runs.
-pub unsafe extern "C" fn jit_guard_append_path(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_guard_append_path(
+    ctx: Option<&mut VMContext>,
     original: i64,
     original_kind: i64,
     item: i64,
@@ -1872,7 +1810,7 @@ pub unsafe extern "C" fn jit_guard_append_path(
     function: i64,
     function_kind: i64,
 ) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 0 };
+    let Some(ctx) = ctx else { return 0 };
     let result: Result<bool, crate::native_owned::OwnershipError> = (|| {
         let concat = match ctx.owned_roots.native_function_name(function, function_kind)? {
             Some("push" | "append") => false,
@@ -1903,7 +1841,6 @@ pub unsafe extern "C" fn jit_guard_append_path(
 }
 
 /// Checked nested mutation uses retained path metadata and a tagged operand array.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx, backing maps/slots/VM and shape satisfy jit_mutate_binding_path;
 //   operands is aligned initialized storage for every dynamic-index payload/kind
@@ -1933,7 +1870,6 @@ pub unsafe extern "C" fn jit_update_binding_path(
     )
 }
 
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx, backing maps/slots/VM and shape satisfy jit_mutate_binding_path;
 //   aligned initialized operands contain dynamic-index pairs followed by original,
@@ -2132,14 +2068,8 @@ unsafe fn jit_mutate_binding_path(
 }
 
 /// A locked loop must return to bytecode before invoking user callbacks.
-#[no_mangle]
-// SAFETY:
-// - Preconditions: ctx is null or live, aligned and exclusive; tagged operands
-//   use this activation's root codec and loop_environment_ptr marks locked loops.
-// - Postconditions: returns whether bytecode resumption is required; invalid
-//   roots record an error. No environment pointer is dereferenced or user code run.
-pub unsafe extern "C" fn jit_loop_resume_guard(ctx: *mut VMContext, value: i64, kind: i64) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 0 };
+pub extern "C" fn jit_loop_resume_guard(ctx: Option<&mut VMContext>, value: i64, kind: i64) -> i64 {
+    let Some(ctx) = ctx else { return 0 };
     if ctx.loop_environment_ptr.is_null() {
         return 0;
     }
@@ -2197,7 +2127,6 @@ pub unsafe extern "C" fn jit_loop_resume_guard(ctx: *mut VMContext, value: i64, 
     }
 }
 
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx is null or live, aligned and exclusive; non-null stack_ptr
 //   is a live exclusive Vec<Value>. loop_stack_base preserves the enclosing VM
@@ -2214,7 +2143,6 @@ pub unsafe extern "C" fn jit_loop_resume_prepare(ctx: *mut VMContext, pc: i64) -
 }
 
 /// Execute owned operators through the reference VM, including method dispatch.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx is null or live, aligned and exclusive; non-null vm_ptr
 //   addresses its live exclusive VM. No environment lock or VM/root borrow may
@@ -2272,7 +2200,6 @@ pub unsafe extern "C" fn jit_owned_operator(
 }
 
 /// Load an immediate value and publish its kind from the active VM local slots.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx is null or live, aligned and exclusive; non-null
 //   local_slots_ptr addresses the active VM frame's live readable Vec<Value>.
@@ -2304,7 +2231,6 @@ pub unsafe extern "C" fn jit_load_local_slot(ctx: *mut VMContext, slot: i64) -> 
 }
 
 /// Persist a tagged value without consuming its live SSA root.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx is null or live, aligned and exclusive; non-null
 //   local_slots_ptr addresses the active VM frame's live exclusive Vec<Value>.
@@ -2341,7 +2267,6 @@ pub unsafe extern "C" fn jit_store_local_slot(
 
 /// Store a variable to locals (called from JIT code)
 /// name_hash: hash of the variable name
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_store_variable is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
 //   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
@@ -2388,20 +2313,15 @@ pub unsafe extern "C" fn jit_store_variable(
 }
 
 /// Raise a scalar operand type error on the cold side of a native type guard.
-#[no_mangle]
-// SAFETY:
-// - Preconditions: ctx is null or points to a live, aligned, exclusive context.
-// - Postconditions: a non-null context receives a scalar-type diagnostic;
-//   operation and kind tags are checked, no payload is dereferenced, and 1 returns.
-pub unsafe extern "C" fn jit_scalar_type_error(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_scalar_type_error(
+    ctx: Option<&mut VMContext>,
     operation: i64,
     left: i64,
     right: i64,
     left_kind: i64,
     right_kind: i64,
 ) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 1 };
+    let Some(ctx) = ctx else { return 1 };
     let left = crate::native_scalar::decode(left, left_kind);
     let right = crate::native_scalar::decode(right, right_kind);
     let error = match operation {
@@ -2424,18 +2344,13 @@ pub unsafe extern "C" fn jit_scalar_type_error(
 }
 
 /// Construct the canonical arithmetic error only on a failed native guard.
-#[no_mangle]
-// SAFETY:
-// - Preconditions: ctx is null or points to a live, aligned, exclusive context.
-// - Postconditions: a non-null context receives the checked arithmetic error or
-//   invalid-guard diagnostic; operands remain integers, and failure status 1 returns.
-pub unsafe extern "C" fn jit_arithmetic_error(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_arithmetic_error(
+    ctx: Option<&mut VMContext>,
     operation: i64,
     left: i64,
     right: i64,
 ) -> i64 {
-    if let Some(ctx) = ctx.as_mut() {
+    if let Some(ctx) = ctx {
         let error = if operation == 5 {
             left.checked_neg().map(|_| ()).ok_or_else(|| format!("Integer overflow: -({left})"))
         } else if let Some(operator) = ["+", "-", "*", "/", "%"].get(operation as usize) {
@@ -2450,7 +2365,6 @@ pub unsafe extern "C" fn jit_arithmetic_error(
 }
 
 /// Read/update physical loop-local initialization, or construct a readonly error.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx is null or live, aligned and exclusive; non-null names are
 //   live immutable metadata. Physical flag access requires a live exclusive VM
@@ -2494,7 +2408,6 @@ pub unsafe extern "C" fn jit_local_initialization(
 }
 
 /// Report a pending error or task cancellation across a native boundary.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx is null or live, aligned and exclusive; non-null
 //   task_cancellation points to an aligned AtomicBool retained by the task's Arc
@@ -2515,7 +2428,6 @@ pub unsafe extern "C" fn jit_runtime_failed(ctx: *mut VMContext) -> i64 {
 
 /// Assign a named scalar binding from a compiled function (0 success, 1 error).
 /// Declared locals use slots; unresolved names must retain runtime global lookup.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx and non-null backing maps/VM are live and aligned; ctx and
 //   mutated maps are exclusive, names immutable. Loop environment access owns its
@@ -2595,7 +2507,6 @@ pub unsafe extern "C" fn jit_assign_variable(
 /// name_hash: hash of the variable name
 /// Pops one Value from VM stack and stores it into locals/globals
 /// Returns 1 on success, 0 on error
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_store_variable_from_stack is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
 //   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
@@ -2648,7 +2559,6 @@ pub unsafe extern "C" fn jit_store_variable_from_stack(ctx: *mut VMContext, name
 /// Append to the actual local binding: current-scope SSA root, named callee
 /// local, or physical loop slot. Returns zero on success, one on error, or two
 /// when a locked loop must resume in the VM before invoking a struct operator.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx and backing maps/slots/VM satisfy jit_append_target; for
 //   nonnegative length, suffix spans that many immutable initialized bytes in one
@@ -2751,14 +2661,8 @@ pub unsafe extern "C" fn jit_append_local(
     }
 }
 
-#[no_mangle]
-// SAFETY:
-// - Preconditions: ctx is null or live, aligned and readable; callers read this
-//   field only after successful append publication, without concurrent mutation.
-// - Postconditions: returns the recorded payload (zero for null) without decoding,
-//   dereferencing the payload or transferring ownership.
-pub unsafe extern "C" fn jit_append_result(ctx: *mut VMContext) -> i64 {
-    ctx.as_ref().map_or(0, |ctx| ctx.return_value)
+pub extern "C" fn jit_append_result(ctx: Option<&VMContext>) -> i64 {
+    ctx.map_or(0, |ctx| ctx.return_value)
 }
 
 // SAFETY:
@@ -2791,7 +2695,6 @@ unsafe fn jit_append_target(
 }
 
 /// Release only a local snapshot invisible to a same-invocation exception handler.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx and non-null backing maps/slots/VM are live and aligned;
 //   ctx/destinations are exclusive, names immutable, VM readable without overlap.
@@ -2868,7 +2771,6 @@ pub unsafe extern "C" fn jit_release_rebind(
 }
 
 /// Conditional rebinding returns 1 on success, 0 for the original bytecode fallback.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx and non-null backing maps/slots/VM are live and aligned;
 //   ctx/destinations are exclusive, names immutable and roots use this activation.
@@ -2963,7 +2865,6 @@ pub unsafe extern "C" fn jit_try_string_append(
 }
 
 /// Conditional rebinding returns 1 on success, 0 for the original bytecode fallback.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx and non-null backing maps/slots/VM are live and aligned;
 //   ctx/destinations are exclusive, names immutable and roots use this activation.
@@ -3080,7 +2981,6 @@ pub unsafe extern "C" fn jit_try_append(
 
 /// Append a constant string to a local slot string in-place.
 /// Returns 1 on success, 0 on error.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_append_const_string_in_place is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
 //   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
@@ -3137,7 +3037,6 @@ pub unsafe extern "C" fn jit_append_const_string_in_place(
 
 /// Append a constant character to a local slot string in-place.
 /// Returns 1 on success, 0 on error.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_append_const_char_in_place is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
 //   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
@@ -3197,7 +3096,6 @@ pub unsafe extern "C" fn jit_append_const_char_in_place(
 
 /// Get int value from a dict/array stored in a local slot (called from loop JIT)
 /// Returns the int value or 0 on error/missing/non-int
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_local_slot_dict_get is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
 //   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
@@ -3360,7 +3258,6 @@ pub unsafe extern "C" fn jit_local_slot_dict_get(
 
 /// Set int value in a dict/array stored in a local slot (called from loop JIT)
 /// Returns 1 on success, 0 on error
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_local_slot_dict_set is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
 //   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
@@ -3635,7 +3532,6 @@ pub unsafe extern "C" fn jit_local_slot_dict_set(
 
 /// Get int value from an IntDict stored in a local slot (loop JIT fast path)
 /// Returns the int value or 0 on missing/non-int
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_local_slot_int_dict_get is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
 //   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
@@ -3718,7 +3614,6 @@ pub unsafe extern "C" fn jit_local_slot_int_dict_get(
 
 /// Set int value into an IntDict stored in a local slot (loop JIT fast path)
 /// Returns 1 on success, 0 on error
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_local_slot_int_dict_set is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
 //   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
@@ -3866,7 +3761,6 @@ pub unsafe extern "C" fn jit_local_slot_int_dict_set(
 
 /// Get a unique IntDict pointer for a local slot (loop JIT fast path)
 /// Returns pointer as i64, or 0 if not a unique IntDict/empty Dict
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_int_dict_unique_ptr is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
 //   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
@@ -3947,7 +3841,6 @@ pub unsafe extern "C" fn jit_int_dict_unique_ptr(ctx: *mut VMContext, slot_index
 
 /// Get int value from a unique IntDict pointer (loop JIT fast path)
 /// Returns int value or 0 on missing/non-int
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_int_dict_get_ptr is invoked from JIT-compiled code with C ABI-compatible arguments; raw
 //   handle/pointer arguments encode valid, live VM-owned structures for the duration of this call and
@@ -4006,7 +3899,6 @@ pub unsafe extern "C" fn jit_int_dict_get_ptr(dict_ptr: i64, key: i64) -> i64 {
 
 /// Get int value from a DenseIntDictInt pointer (loop JIT fast path)
 /// Returns int value or 0 on missing/non-int
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_dense_int_dict_int_get_ptr is invoked from JIT-compiled code with C ABI-compatible arguments; raw
 //   handle/pointer arguments encode valid, live VM-owned structures for the duration of this call and
@@ -4036,7 +3928,6 @@ pub unsafe extern "C" fn jit_dense_int_dict_int_get_ptr(dict_ptr: i64, key: i64)
 
 /// Get int value from a DenseIntDictIntFull pointer (loop JIT fast path)
 /// Returns int value or 0 on missing/non-int
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_dense_int_dict_int_full_get_ptr is invoked from JIT-compiled code with C ABI-compatible arguments; raw
 //   handle/pointer arguments encode valid, live VM-owned structures for the duration of this call and
@@ -4063,7 +3954,6 @@ pub unsafe extern "C" fn jit_dense_int_dict_int_full_get_ptr(dict_ptr: i64, key:
 
 /// Set int value via unique IntDict pointer (loop JIT fast path)
 /// Returns 1 on success, 0 on error
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_int_dict_set_ptr is invoked from JIT-compiled code with C ABI-compatible arguments; raw
 //   handle/pointer arguments encode valid, live VM-owned structures for the duration of this call and
@@ -4134,7 +4024,6 @@ pub unsafe extern "C" fn jit_int_dict_set_ptr(dict_ptr: i64, key: i64, value: i6
 
 /// Set int value via DenseIntDictInt pointer (loop JIT fast path)
 /// Returns 1 on success, 0 on error
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_dense_int_dict_int_set_ptr is invoked from JIT-compiled code with C ABI-compatible arguments; raw
 //   handle/pointer arguments encode valid, live VM-owned structures for the duration of this call and
@@ -4170,7 +4059,6 @@ pub unsafe extern "C" fn jit_dense_int_dict_int_set_ptr(
 
 /// Set int value via DenseIntDictIntFull pointer (loop JIT fast path)
 /// Returns 1 on success, 0 on error
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_dense_int_dict_int_full_set_ptr is invoked from JIT-compiled code with C ABI-compatible arguments; raw
 //   handle/pointer arguments encode valid, live VM-owned structures for the duration of this call and
@@ -4205,7 +4093,6 @@ pub unsafe extern "C" fn jit_dense_int_dict_int_full_set_ptr(
 }
 
 /// Load a variable as float from locals or globals (called from JIT code)
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_load_variable_float is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
 //   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
@@ -4251,7 +4138,6 @@ pub unsafe extern "C" fn jit_load_variable_float(ctx: *mut VMContext, name_hash:
 }
 
 /// Store a float variable to locals (called from JIT code)
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_store_variable_float is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
 //   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
@@ -4286,7 +4172,6 @@ pub unsafe extern "C" fn jit_store_variable_float(ctx: *mut VMContext, name_hash
 
 /// Check if a variable is an Int (called from JIT code for guards)
 /// Returns 1 if Int, 0 otherwise
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_check_type_int is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
 //   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
@@ -4332,7 +4217,6 @@ pub unsafe extern "C" fn jit_check_type_int(ctx: *mut VMContext, name_hash: i64)
 
 /// Check if a variable is a Float (called from JIT code for guards)
 /// Returns 1 if Float, 0 otherwise
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_check_type_float is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
 //   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
@@ -4378,7 +4262,6 @@ pub unsafe extern "C" fn jit_check_type_float(ctx: *mut VMContext, name_hash: i6
 
 /// Runtime helper: Push an integer value to the VM stack as Value::Int
 /// Used by Return opcode to return integer results
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_push_int is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
 //   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
@@ -4400,7 +4283,6 @@ pub unsafe extern "C" fn jit_push_int(ctx: *mut VMContext, value: i64) -> i64 {
     0 // Success
 }
 
-#[no_mangle]
 pub extern "C" fn jit_float_remainder(left: f64, right: f64) -> f64 {
     left % right
 }
@@ -4414,58 +4296,25 @@ pub extern "C" fn jit_float_remainder(left: f64, right: f64) -> f64 {
 ///
 /// The VM checks has_return_value first; if true, it reads return_value directly
 /// instead of popping from the stack.
-#[no_mangle]
-// SAFETY:
-// - Preconditions: jit_set_return_int is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-//   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-//   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-// - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-//   and invalid inputs are handled via sentinel returns/early exits without transferring ownership.
-pub unsafe extern "C" fn jit_set_return_int(ctx: *mut VMContext, value: i64) -> i64 {
-    if ctx.is_null() {
-        return 1; // Error
-    }
-
-    let ctx_ref = &mut *ctx;
-    ctx_ref.return_value = value;
-    ctx_ref.has_return_value = true;
-    ctx_ref.return_value_kind = 0;
-    0 // Success
+pub extern "C" fn jit_set_return_int(ctx: Option<&mut VMContext>, value: i64) -> i64 {
+    jit_set_return_scalar(ctx, value, crate::native_scalar::INTEGER)
 }
 
 /// Preserve scalar type information across the native calling convention.
-#[no_mangle]
-// SAFETY:
-// - Preconditions: ctx is null or points to a live, aligned, exclusive context;
-//   callers supply the native return ABI's payload and matching kind.
-// - Postconditions: non-null ctx records the payload/kind and marks a return;
-//   no payload is dereferenced or root transferred. Null returns failure status 1.
-pub unsafe extern "C" fn jit_set_return_scalar(ctx: *mut VMContext, value: i64, kind: i64) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 1 };
+pub extern "C" fn jit_set_return_scalar(ctx: Option<&mut VMContext>, value: i64, kind: i64) -> i64 {
+    let Some(ctx) = ctx else { return 1 };
     ctx.return_value = value;
     ctx.has_return_value = true;
     ctx.return_value_kind = kind;
     0
 }
 
-#[no_mangle]
-// SAFETY:
-// - Preconditions: ctx is null or live, aligned and readable without concurrent
-//   mutation for this call.
-// - Postconditions: returns the recorded kind (zero for null) without mutation,
-//   decoding, ownership transfer or escaping references.
-pub unsafe extern "C" fn jit_return_scalar_kind(ctx: *mut VMContext) -> i64 {
-    ctx.as_ref().map_or(0, |ctx| ctx.return_value_kind)
+pub extern "C" fn jit_return_scalar_kind(ctx: Option<&VMContext>) -> i64 {
+    ctx.map_or(0, |ctx| ctx.return_value_kind)
 }
 
-#[no_mangle]
-// SAFETY:
-// - Preconditions: ctx is null or live, aligned and exclusive, with its root store
-//   accessible for this call. The payload denotes a root identity, not an address.
-// - Postconditions: a validated value is inspected without consuming its root;
-//   invalid handles set runtime_error. Returns truth as 0/1; no reference escapes.
-pub unsafe extern "C" fn jit_owned_truth(ctx: *mut VMContext, payload: i64) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 0 };
+pub extern "C" fn jit_owned_truth(ctx: Option<&mut VMContext>, payload: i64) -> i64 {
+    let Some(ctx) = ctx else { return 0 };
     match ctx.owned_roots.owned_truth(payload) {
         Ok(truth) => i64::from(truth),
         Err(error) => {
@@ -4475,20 +4324,14 @@ pub unsafe extern "C" fn jit_owned_truth(ctx: *mut VMContext, payload: i64) -> i
     }
 }
 
-#[no_mangle]
-// SAFETY:
-// - Preconditions: ctx is null or live, aligned and exclusive; tagged operands
-//   use this context's root identities or immediate scalar encoding.
-// - Postconditions: validated operands are compared without consuming roots;
-//   invalid kinds/handles set runtime_error. No reference escapes or callback runs.
-pub unsafe extern "C" fn jit_owned_equal(
-    ctx: *mut VMContext,
+pub extern "C" fn jit_owned_equal(
+    ctx: Option<&mut VMContext>,
     left: i64,
     left_kind: i64,
     right: i64,
     right_kind: i64,
 ) -> i64 {
-    let Some(ctx) = ctx.as_mut() else { return 0 };
+    let Some(ctx) = ctx else { return 0 };
     match ctx.owned_roots.values_equal(left, left_kind, right, right_kind) {
         Ok(equal) => i64::from(equal),
         Err(error) => {
@@ -4498,7 +4341,6 @@ pub unsafe extern "C" fn jit_owned_equal(
     }
 }
 
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx is null or live, aligned and exclusive; non-null stack_ptr
 //   addresses a live exclusive Vec<Value>, disjoint from the context/root store.
@@ -4521,7 +4363,6 @@ pub unsafe extern "C" fn jit_stack_push_scalar(ctx: *mut VMContext, value: i64, 
 
 /// Transfer a consumed operand into the VM stack. Borrowed/peek operations
 /// continue using jit_stack_push_scalar; this helper invalidates an owned root.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx is null or live, aligned and exclusive; non-null stack_ptr
 //   addresses a live exclusive Vec<Value>, disjoint from the context/root store.
@@ -4546,45 +4387,23 @@ pub unsafe extern "C" fn jit_stack_take_scalar(ctx: *mut VMContext, value: i64, 
     }
 }
 
-/// Safe wrapper around `jit_set_return_int` for internal Rust callsites that
-/// already hold a valid mutable VM context reference.
+/// Publish an integer result from an internal Rust caller.
 #[inline]
-#[allow(dead_code)]
 pub fn set_return_int(ctx: &mut VMContext, value: i64) -> i64 {
-    // SAFETY:
-    // - Preconditions: `ctx` is a unique, live mutable reference and can be converted to `*mut VMContext`.
-    // - Postconditions: return fields are updated in-place through the same context, with no leaked raw pointer.
-    unsafe { jit_set_return_int(ctx as *mut VMContext, value) }
+    jit_set_return_int(Some(ctx), value)
 }
 
 /// Runtime helper: Get return value from VMContext after a JIT recursive call
 /// This retrieves the value stored by jit_set_return_int from a recursive call.
 /// Returns the return_value if has_return_value is true, otherwise 0.
-#[no_mangle]
-// SAFETY:
-// - Preconditions: jit_get_return_int is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-//   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-//   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-// - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-//   and invalid inputs are handled via sentinel returns/early exits without transferring ownership.
-pub unsafe extern "C" fn jit_get_return_int(ctx: *mut VMContext) -> i64 {
-    if ctx.is_null() {
-        return 0; // Return 0 on error
-    }
-
-    let ctx_ref = &*ctx;
-    if ctx_ref.has_return_value {
-        ctx_ref.return_value
-    } else {
-        0 // No return value set
-    }
+pub extern "C" fn jit_get_return_int(ctx: Option<&VMContext>) -> i64 {
+    ctx.filter(|ctx| ctx.has_return_value).map_or(0, |ctx| ctx.return_value)
 }
 
 /// Runtime helper: Get argument value from VMContext.argN field
 /// This enables fast parameter passing without HashMap lookups.
 /// Returns the argument value at the specified index (0-3).
 /// If this invocation uses named parameters, transfer that parameter instead.
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_get_arg is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
 //   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
@@ -4604,7 +4423,6 @@ pub unsafe extern "C" fn jit_get_arg(ctx: *mut VMContext, index: i64, name_hash:
     [ctx.arg0, ctx.arg1, ctx.arg2, ctx.arg3][index as usize]
 }
 
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx and non-null VM/stack pointers are live and aligned;
 //   ctx/VM are exclusive, stack readable, cancellation satisfies jit_runtime_failed.
@@ -4653,7 +4471,6 @@ pub unsafe extern "C" fn jit_enter_function(ctx: *mut VMContext) -> i64 {
     0
 }
 
-#[no_mangle]
 // SAFETY:
 // - Preconditions: ctx and non-null VM/stack pointers are live, aligned and
 //   exclusively accessible; no VM borrow overlaps VM access. Each call pairs
@@ -4694,7 +4511,6 @@ pub unsafe extern "C" fn jit_leave_function(ctx: *mut VMContext) {
 /// func_value_ptr: Unused (function is on stack)
 /// arg_count: Number of arguments to pass to the function
 /// Returns 0 on success, non-zero on error
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_call_function is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
 //   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
@@ -4815,7 +4631,6 @@ pub unsafe extern "C" fn jit_call_function(
 /// Get value from dict by key (called from JIT code)
 /// Stack layout: [dict, key] -> [value]
 /// Returns 1 on success, 0 on error
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_dict_get is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
 //   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
@@ -4946,7 +4761,6 @@ pub unsafe extern "C" fn jit_dict_get(ctx: *mut VMContext) -> i64 {
 /// Set value in dict by key (called from JIT code)
 /// Stack layout: [dict, key, value] -> [dict]
 /// Returns 1 on success, 0 on error
-#[no_mangle]
 // SAFETY:
 // - Preconditions: jit_dict_set is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
 //   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
@@ -5365,7 +5179,6 @@ pub unsafe extern "C" fn jit_dict_set(ctx: *mut VMContext) -> i64 {
 ///
 /// # Returns
 /// 1 on success (dict pushed to stack), 0 on error
-#[no_mangle]
 pub extern "C" fn jit_make_dict(ctx: *mut VMContext, num_pairs: i64) -> i64 {
     with_vm_stack_mut(ctx, |vm_ctx, stack| {
         let Some(count) = usize::try_from(num_pairs).ok().and_then(|n| n.checked_mul(2)) else {
@@ -5402,7 +5215,6 @@ pub extern "C" fn jit_make_dict(ctx: *mut VMContext, num_pairs: i64) -> i64 {
 
 /// Build an array from typed values marshaled in source order. Spread markers
 /// remain VM-only bytecode and cannot enter a compiled region.
-#[no_mangle]
 pub extern "C" fn jit_make_array(ctx: *mut VMContext, count: i64) -> i64 {
     with_vm_stack_mut(ctx, |vm_ctx, stack| {
         let Some(start) = usize::try_from(count).ok().and_then(|n| stack.len().checked_sub(n))
@@ -5424,7 +5236,6 @@ pub extern "C" fn jit_make_array(ctx: *mut VMContext, count: i64) -> i64 {
 type NativeStructShape = (String, Vec<String>);
 
 /// Construct a struct using immutable metadata retained by JitCompiler.
-#[no_mangle]
 pub extern "C" fn jit_make_struct(ctx: *mut VMContext, shape_ptr: i64) -> i64 {
     with_vm_stack_mut(ctx, |vm_ctx, stack| {
         if shape_ptr == 0 {
@@ -5460,7 +5271,6 @@ pub extern "C" fn jit_make_struct(ctx: *mut VMContext, shape_ptr: i64) -> i64 {
 /// Build a fixed-key dictionary. `keys_ptr` is Arc::as_ptr of a key vector
 /// retained by the JIT compiler for the entire lifetime of the generated code.
 /// Returns 1 after pushing the dictionary, or 0 with a runtime error.
-#[no_mangle]
 pub extern "C" fn jit_make_dict_with_keys(
     ctx: *mut VMContext,
     keys_ptr: i64,
@@ -13733,22 +13543,15 @@ mod tests {
                     let item = if bytes { Value::Bytes(Arc::new(vec![1])) } else { Value::Int(1) };
                     let (item, item_kind) = ctx.owned_roots.encode(item).unwrap();
                     assert_eq!(
-                        // SAFETY:
-                        // - Preconditions: ctx and all current roots are live; callable
-                        //   is the builtin matching the array/byte fixture.
-                        // - Postconditions: guard checks identity/types without aliases
-                        //   or mutation, leaving every root available for the append.
-                        unsafe {
-                            jit_guard_append_path(
-                                &mut ctx,
-                                original,
-                                original_kind,
-                                item,
-                                item_kind,
-                                function,
-                                function_kind,
-                            )
-                        },
+                        jit_guard_append_path(
+                            Some(&mut ctx),
+                            original,
+                            original_kind,
+                            item,
+                            item_kind,
+                            function,
+                            function_kind,
+                        ),
                         1
                     );
                     let operands =
@@ -14596,7 +14399,7 @@ mod tests {
             VMContext::new(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
         context.owned_roots.enter().unwrap();
         let mut cache = crate::native_owned::OwnedReadCache::default();
-        let pointer = &mut cache as *mut _ as i64;
+
         let objects = vec![
             Value::array(vec![
                 Value::Float(-0.0),
@@ -14626,13 +14429,14 @@ mod tests {
                 let expected = VM::get_indexed_value(&object, &index);
                 let (i, ik) = context.owned_roots.encode(index).unwrap();
                 context.runtime_error = None;
-                let result =
-                    // SAFETY:
-                    // - Preconditions: context and initialized stack-local cache are
-                    //   live, aligned and disjoint; operand identities remain rooted.
-                    // - Postconditions: cached reads validate identities and return
-                    //   checked values/errors without consuming the operand roots.
-                    unsafe { jit_indexed_read_cached(&mut context, root, kind, i, ik, pointer) };
+                let result = jit_indexed_read_cached(
+                    Some(&mut context),
+                    root,
+                    kind,
+                    i,
+                    ik,
+                    Some(&mut cache),
+                );
                 match expected {
                     Ok(value) => {
                         assert!(context.runtime_error.is_none());
@@ -14655,13 +14459,7 @@ mod tests {
             }
             context.owned_roots.release(root, kind).unwrap();
             context.runtime_error = None;
-            // SAFETY:
-            // - Preconditions: context/cache remain live and disjoint; the retired
-            //   root identity deliberately exercises cached lookup validation.
-            // - Postconditions: stale lookup fails before accessing the retired Value.
-            unsafe {
-                jit_indexed_read_cached(&mut context, root, kind, 0, 0, pointer);
-            }
+            jit_indexed_read_cached(Some(&mut context), root, kind, 0, 0, Some(&mut cache));
             assert!(context
                 .runtime_error
                 .as_deref()
@@ -14709,14 +14507,13 @@ mod tests {
             let expected = VM::get_indexed_value(&array, &index);
             let (index_payload, index_kind) = context.owned_roots.encode(index.clone()).unwrap();
             context.runtime_error = None;
-            // SAFETY:
-            // - Preconditions: ctx is exclusive; source root remains live in its
-            //   parent scope and index operands remain live in the nested scope.
-            // - Postconditions: checked read preserves input roots and returns a
-            //   separately rooted result or the canonical index diagnostic.
-            let result = unsafe {
-                jit_indexed_read(&mut context, object, object_kind, index_payload, index_kind)
-            };
+            let result = jit_indexed_read(
+                Some(&mut context),
+                object,
+                object_kind,
+                index_payload,
+                index_kind,
+            );
             match expected {
                 Ok(value) => {
                     assert!(
@@ -14744,13 +14541,7 @@ mod tests {
         context.owned_roots.leave().unwrap();
         context.owned_roots.release(object, object_kind).unwrap();
         context.runtime_error = None;
-        // SAFETY:
-        // - Preconditions: ctx remains live/exclusive; retired object is a codec
-        //   identity deliberately passed to validated lookup, not a raw address.
-        // - Postconditions: stale lookup records an error before Value access.
-        unsafe {
-            jit_indexed_read(&mut context, object, object_kind, 0, 0);
-        }
+        jit_indexed_read(Some(&mut context), object, object_kind, 0, 0);
         assert!(context.runtime_error.as_deref().unwrap().starts_with("Native ownership error:"));
         context.owned_roots.leave().unwrap();
     }
@@ -15656,19 +15447,11 @@ mod tests {
             let (payload, kind) = context.owned_roots.encode(value).unwrap();
             let state = context.owned_roots.storage_state();
             for _ in 0..1000 {
-                // SAFETY:
-                // - Preconditions: context is exclusive and the encoded root stays
-                //   live in the entered scope for every inspection.
-                // - Postconditions: truth inspection does not consume or duplicate roots.
-                assert_eq!(unsafe { jit_owned_truth(&mut context, payload) }, expected);
+                assert_eq!(jit_owned_truth(Some(&mut context), payload), expected);
                 assert_eq!(context.owned_roots.storage_state(), state);
             }
             context.owned_roots.take_value(payload, kind).unwrap();
-            // SAFETY:
-            // - Preconditions: context is live/exclusive; payload is a retired codec
-            //   identity deliberately supplied to the validating lookup helper.
-            // - Postconditions: stale identity reports an error without pointer access.
-            assert_eq!(unsafe { jit_owned_truth(&mut context, payload) }, 0);
+            assert_eq!(jit_owned_truth(Some(&mut context), payload), 0);
             assert!(context.runtime_error.take().unwrap().contains("StaleHandle"));
         }
         context.owned_roots.leave().unwrap();
@@ -15834,7 +15617,7 @@ mod tests {
         } else {
             let input = (&*(*ctx).locals_ptr)["input"].clone();
             let (payload, kind) = (*ctx).owned_roots.encode(input).unwrap();
-            jit_set_return_scalar(ctx, payload, kind)
+            jit_set_return_scalar(ctx.as_mut(), payload, kind)
         };
         jit_leave_function(ctx);
         status
@@ -16245,23 +16028,11 @@ mod tests {
         assert_eq!(invoke_compiled_fn(compiled, &mut context), 0);
     }
 
-    // SAFETY:
-    // - Preconditions: dummy_compiled_fn is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-    //   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-    //   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-    // - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-    //   and invalid inputs are handled via sentinel returns/early exits without transferring ownership.
-    unsafe extern "C" fn dummy_compiled_fn(_ctx: *mut VMContext) -> i64 {
+    extern "C" fn dummy_compiled_fn(_ctx: *mut VMContext) -> i64 {
         0
     }
 
-    // SAFETY:
-    // - Preconditions: dummy_compiled_fn_with_arg is invoked from JIT-compiled code using the C ABI, and `ctx` points to a live
-    //   `VMContext` whose nested pointers (`stack_ptr`, `locals_ptr`, `globals_ptr`, etc.) satisfy this
-    //   function's null/shape checks for the full call duration with no concurrent mutable aliasing.
-    // - Postconditions: all reads/writes stay within VM-owned structures reachable from validated pointers,
-    //   and invalid inputs are handled via sentinel returns/early exits without transferring ownership.
-    unsafe extern "C" fn dummy_compiled_fn_with_arg(_ctx: *mut VMContext, arg: i64) -> i64 {
+    extern "C" fn dummy_compiled_fn_with_arg(_ctx: *mut VMContext, arg: i64) -> i64 {
         arg + 7
     }
 
@@ -17560,6 +17331,24 @@ mod tests {
     }
 
     #[test]
+    fn nullable_helpers_preserve_native_sentinels() {
+        assert_eq!(jit_set_return_scalar(None, 1, crate::native_scalar::BOOLEAN), 1);
+        assert_eq!(jit_get_return_int(None), 0);
+        assert_eq!(jit_return_scalar_kind(None), 0);
+        assert_eq!(jit_append_result(None), 0);
+        assert_eq!(jit_indexed_read(None, 0, 0, 0, 0), 0);
+        assert_eq!(jit_indexed_read_cached(None, 0, 0, 0, 0, None), 0);
+        assert_eq!(jit_release_operand(None, 0, 0), 1);
+        assert_eq!(jit_duplicate_operand(None, 0, 0), 0);
+        assert_eq!(jit_scalar_type_error(None, 0, 0, 0, 0, 0), 1);
+        assert_eq!(jit_arithmetic_error(None, 0, 0, 0), 1);
+        let mut context =
+            VMContext::new(std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
+        assert_eq!(jit_load_literal(Some(&mut context), None), 0);
+        assert_eq!(context.runtime_error.as_deref(), Some("Missing native literal"));
+    }
+
+    #[test]
     fn test_return_value_optimization() {
         // This test validates Phase 7 Step 8: Return Value Optimization
         // The optimization stores return values in VMContext.return_value
@@ -17591,14 +17380,7 @@ mod tests {
         assert_eq!(result, 0, "jit_set_return_int should handle large values");
         assert_eq!(vm_context.return_value, large_value, "return_value should be i64::MAX");
 
-        // Test 5: Verify null context returns error
-        // SAFETY:
-        // - Preconditions: this test intentionally passes null to assert defensive error handling path.
-        // - Postconditions: call must return sentinel error code and avoid dereferencing null.
-        unsafe {
-            let result = jit_set_return_int(std::ptr::null_mut(), 42);
-            assert_eq!(result, 1, "jit_set_return_int should return error for null context");
-        }
+        assert_eq!(jit_set_return_int(None, 42), 1, "missing context must report failure");
 
         println!("✅ VMContext.return_value field working");
         println!("✅ jit_set_return_int() function working");

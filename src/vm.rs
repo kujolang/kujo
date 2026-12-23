@@ -12903,63 +12903,14 @@ mod code_owner_lifetime_tests {
             );
             return;
         }
-        #[cfg(target_os = "linux")]
+        // Query protection flags without reading or invoking a retired entry.
+        // The system allocator may keep the pages mapped after deallocation.
         fn executable(pointer: usize) -> bool {
-            // Read mapping metadata only. Never dereference a retired native entry.
-            let maps = std::fs::read_to_string("/proc/self/maps").unwrap();
-            maps.lines().any(|line| {
-                let mut fields = line.split_whitespace();
-                let (start, end) = fields.next().unwrap().split_once('-').unwrap();
-                let start = usize::from_str_radix(start, 16).unwrap();
-                let end = usize::from_str_radix(end, 16).unwrap();
-                let permissions = fields.next().unwrap();
-                start <= pointer && pointer < end && permissions.contains('x')
-            })
-        }
-        #[cfg(target_os = "macos")]
-        fn executable(pointer: usize) -> bool {
-            unsafe extern "C" {
-                static mach_task_self_: u32;
-                fn mach_vm_region(
-                    task: u32,
-                    address: *mut u64,
-                    size: *mut u64,
-                    flavor: i32,
-                    info: *mut i32,
-                    count: *mut u32,
-                    object: *mut u32,
-                ) -> i32;
-                fn mach_port_deallocate(task: u32, name: u32) -> i32;
+            match region::query(pointer as *const u8) {
+                Ok(mapping) => mapping.protection().contains(region::Protection::EXECUTE),
+                Err(region::Error::UnmappedRegion) => false,
+                Err(error) => panic!("cannot query executable mapping: {error}"),
             }
-            let mut address = pointer as u64;
-            let mut size = 0u64;
-            let mut info = [0i32; 32];
-            let mut count = 32u32;
-            let mut object = 0u32;
-            // SAFETY: query current task into valid initialized output buffers;
-            // never invoke or dereference the recorded native entry address.
-            let status = unsafe {
-                mach_vm_region(
-                    mach_task_self_,
-                    &mut address,
-                    &mut size,
-                    9,
-                    info.as_mut_ptr(),
-                    &mut count,
-                    &mut object,
-                )
-            };
-            if object != 0 {
-                // SAFETY: release exactly the send right returned by this query.
-                assert_eq!(unsafe { mach_port_deallocate(mach_task_self_, object) }, 0);
-            }
-            assert!(status == 0 || status == 1);
-            // The system allocator may retain the mapped pages after deallocation.
-            // Cranelift revokes execute permission before returning that storage.
-            status == 0
-                && address <= pointer as u64
-                && (pointer as u64) - address < size
-                && info[0] & 4 != 0
         }
         for _ in 0..8 {
             let mut vm = VM::new();

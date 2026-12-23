@@ -49,7 +49,7 @@ pub(crate) enum OwnershipError {
 /// current slot's handle and liveness; released/recycled slots cannot match.
 #[repr(C)]
 #[derive(Default)]
-pub(crate) struct OwnedReadCache {
+pub struct OwnedReadCache {
     handle: u64,
     index: usize,
 }

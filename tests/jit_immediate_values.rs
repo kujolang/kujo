@@ -180,8 +180,7 @@ fn native_loop_entry_and_exit_preserve_immediate_local_types() {
         let mut slots = vec![initial, Value::Int(3)];
         let mut ctx = VMContext::new(&mut stack, &mut locals, &mut globals);
         ctx.local_slots_ptr = &mut slots;
-        // SAFETY: compiled code and all context storage remain live and exclusive.
-        assert_eq!(unsafe { compiled(&mut ctx) }, 0);
+        assert_eq!(kujo::jit::invoke_compiled_fn(compiled, &mut ctx), 0);
         assert!(ctx.runtime_error.is_none(), "{:?}", ctx.runtime_error);
         assert!(matches!(ctx.scalar_value(ctx.return_value), Value::Float(x) if x == 2.5));
         assert!(matches!(slots[0], Value::Float(x) if x == 2.5), "{:?}", slots[0]);

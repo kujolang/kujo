@@ -39,13 +39,13 @@ fn main() {
                 // come from the runtime and owned results are released once.
                 unsafe {
                     assert_eq!(jit_enter_function(&mut ctx), 0);
-                    let root = jit_load_literal(&mut ctx, &object as *const Value as i64);
+                    let root = jit_load_literal(Some(&mut ctx), Some(&object));
                     let root_kind = ctx.return_value_kind;
                     let read = |ctx: &mut VMContext| {
                         if field {
                             jit_field_read(ctx, root, root_kind, &name as *const String as i64)
                         } else {
-                            jit_indexed_read(ctx, root, root_kind, 0, 0)
+                            jit_indexed_read(Some(ctx), root, root_kind, 0, 0)
                         }
                     };
                     for _ in 0..100 {
@@ -53,9 +53,9 @@ fn main() {
                         assert_eq!(ctx.return_value_kind, expected_kind);
                         assert!(ctx.runtime_error.is_none(), "{:?}", ctx.runtime_error);
                         if expected_kind == 4 {
-                            assert_eq!(jit_indexed_read(&mut ctx, result, 4, 0, 0), 9);
+                            assert_eq!(jit_indexed_read(Some(&mut ctx), result, 4, 0, 0), 9);
                             assert_eq!(ctx.return_value_kind, 0);
-                            assert_eq!(jit_release_operand(&mut ctx, result, 4), 0);
+                            assert_eq!(jit_release_operand(Some(&mut ctx), result, 4), 0);
                         } else {
                             assert_eq!(result, expected);
                         }
@@ -67,7 +67,7 @@ fn main() {
                         let result = read(black_box(&mut ctx));
                         assert_eq!(ctx.return_value_kind, expected_kind);
                         if expected_kind == 4 {
-                            assert_eq!(jit_release_operand(&mut ctx, result, 4), 0);
+                            assert_eq!(jit_release_operand(Some(&mut ctx), result, 4), 0);
                         } else {
                             checksum = checksum.wrapping_add(black_box(result as u64));
                         }

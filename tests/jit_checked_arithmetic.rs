@@ -112,11 +112,9 @@ fn direct_native_arithmetic_preserves_exact_errors_and_can_be_reused() {
         let mut globals = HashMap::new();
         let mut ctx = VMContext::new(&mut stack, &mut locals, &mut globals);
         for _ in 0..3 {
-            // SAFETY: compiled code and all exclusively borrowed context data remain live.
-            assert_eq!(unsafe { compiled(&mut ctx, valid) }, expected);
+            assert_eq!(kujo::jit::invoke_compiled_fn_with_arg(compiled, &mut ctx, valid), expected);
             assert!(ctx.runtime_error.is_none());
-            // SAFETY: identical ownership/lifetime guarantees to the valid call.
-            unsafe { compiled(&mut ctx, bad) };
+            kujo::jit::invoke_compiled_fn_with_arg(compiled, &mut ctx, bad);
             assert_eq!(ctx.runtime_error.take().as_deref(), Some(error), "{expr}");
         }
     }
@@ -205,8 +203,7 @@ fn loop_compiler_error_exit_preserves_completed_local_writes() {
     let mut globals = HashMap::new();
     let mut ctx = VMContext::new(&mut stack, &mut locals, &mut globals);
     ctx.local_slots_ptr = &mut slots;
-    // SAFETY: the compiler and context storage stay live and are exclusively used.
-    assert_ne!(unsafe { compiled(&mut ctx) }, 0);
+    assert_ne!(kujo::jit::invoke_compiled_fn(compiled, &mut ctx), 0);
     assert_eq!(ctx.runtime_error.as_deref(), Some("Integer overflow: 9223372036854775807 + 1"));
     assert!(matches!(slots[0], Value::Int(41)));
     assert!(matches!(slots[1], Value::Int(99)));
@@ -264,9 +261,7 @@ fn native_failure_edges_save_loop_progress_and_owned_local_kinds() {
         let mut stack = Vec::new();
         let mut ctx = VMContext::new(&mut stack, &mut locals, std::ptr::null_mut());
         ctx.var_names_ptr = &mut names;
-        // SAFETY: compiler, stack, binding and name maps live throughout the
-        // call and are exclusively accessible through this context.
-        assert_ne!(unsafe { code(&mut ctx) }, 0);
+        assert_ne!(kujo::jit::invoke_compiled_fn(code, &mut ctx), 0);
         let index = if n == 3 { 4 } else { n };
         assert_eq!(ctx.runtime_error, Some(format!("Index out of bounds: {index}")));
         assert_eq!(ctx.native_call_depth, 0);

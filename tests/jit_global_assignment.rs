@@ -134,9 +134,7 @@ fn direct_native_assignment_reads_the_argument_and_updates_the_global() {
     let mut ctx = VMContext::new(&mut stack, &mut locals, &mut globals);
     ctx.var_names_ptr = &mut names;
     for value in [17, 42, -5] {
-        // SAFETY: the compiler and all context-owned structures remain live, and
-        // this call has exclusive access to the context and its pointed-to maps.
-        let result = unsafe { compiled(&mut ctx, value) };
+        let result = kujo::jit::invoke_compiled_fn_with_arg(compiled, &mut ctx, value);
         assert!(ctx.runtime_error.is_none());
         assert_eq!(result, value);
         assert!(matches!(globals.get("count"), Some(Value::Int(actual)) if *actual == value));

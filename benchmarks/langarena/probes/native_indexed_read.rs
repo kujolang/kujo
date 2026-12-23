@@ -29,19 +29,24 @@ fn main() {
         let mut ctx = VMContext::new(&mut stack, std::ptr::null_mut(), &mut globals);
         unsafe {
             assert_eq!(jit_enter_function(&mut ctx), 0);
-            let object = jit_load_literal(&mut ctx, &object as *const Value as i64);
+            let object = jit_load_literal(Some(&mut ctx), Some(&object));
             let object_kind = ctx.return_value_kind;
-            let index = jit_load_literal(&mut ctx, &index as *const Value as i64);
+            let index = jit_load_literal(Some(&mut ctx), Some(&index));
             let index_kind = ctx.return_value_kind;
             let reads = 100000u64;
             let started = Instant::now();
             let mut checksum = 0u64;
             for _ in 0..reads {
-                let value =
-                    jit_indexed_read(black_box(&mut ctx), object, object_kind, index, index_kind);
+                let value = jit_indexed_read(
+                    Some(black_box(&mut ctx)),
+                    object,
+                    object_kind,
+                    index,
+                    index_kind,
+                );
                 assert_eq!(ctx.return_value_kind, kind);
                 if kind == 4 {
-                    assert_eq!(jit_release_operand(&mut ctx, value, kind), 0);
+                    assert_eq!(jit_release_operand(Some(&mut ctx), value, kind), 0);
                 } else {
                     checksum = checksum.wrapping_add(black_box(value as u64));
                 }

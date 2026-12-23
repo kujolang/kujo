@@ -42,14 +42,13 @@ fn main() {
                     assert!(
                         matches!(stack.pop(), Some(Value::NativeFunction(name)) if name == "to_int")
                     );
-                    assert_eq!(unsafe { jit_release_operand(&mut context, operand, kind) }, 0);
+                    assert_eq!(jit_release_operand(Some(&mut context), operand, kind), 0);
                 }
                 assert!(context.runtime_error.is_none());
             }
             println!(
                 "consuming={consuming} calls={calls} allocations={} requested_bytes={}",
-                allocations,
-                bytes
+                allocations, bytes
             );
             if consuming {
                 assert_eq!(allocations, 0);

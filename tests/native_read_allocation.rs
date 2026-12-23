@@ -25,11 +25,11 @@ fn fixed_dictionary_reads_do_not_clone_the_container() {
                     keys: Arc::new((0..width).map(|n| Arc::<str>::from(format!("k{n}"))).collect()),
                     values: vec![Value::Int(7); width].into(),
                 };
-                let target = jit_load_literal(&mut ctx, &object as *const Value as i64);
+                let target = jit_load_literal(Some(&mut ctx), Some(&object));
                 let kind = ctx.return_value_kind;
                 drop(object);
                 let key = Value::Str(Arc::new("k0".into()));
-                let index = jit_load_literal(&mut ctx, &key as *const Value as i64);
+                let index = jit_load_literal(Some(&mut ctx), Some(&key));
                 let ikind = ctx.return_value_kind;
                 let name = String::from("k0");
                 let snapshot = allocation::Snapshot::start();
@@ -37,7 +37,7 @@ fn fixed_dictionary_reads_do_not_clone_the_container() {
                     let got = if field {
                         jit_field_read(&mut ctx, target, kind, &name as *const String as i64)
                     } else {
-                        jit_indexed_read(&mut ctx, target, kind, index, ikind)
+                        jit_indexed_read(Some(&mut ctx), target, kind, index, ikind)
                     };
                     assert_eq!(got, 7);
                     assert_eq!(ctx.return_value_kind, 0);
