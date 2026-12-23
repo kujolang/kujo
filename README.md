@@ -142,6 +142,9 @@ kujo serve [dir]                  # preview a static directory
 kujo lsp                          # start the language server
 ```
 
+Source builds also include [experimental native compilation](benchmarks/http-pong/README.md)
+for a small subset of Kujo targeting Linux x86-64.
+
 Use `--` before script arguments that could be mistaken for Kujo options:
 
 ```bash

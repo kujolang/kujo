@@ -1,3 +1,5 @@
+mod native;
+
 use crate::interpreter::RuntimeCapabilityPolicy;
 use crate::runtime_limits;
 use crate::{
@@ -204,6 +206,14 @@ enum Commands {
     },
     /// Run a Kujo script file
     Run(RunCommandArgs),
+
+    /// Compile a restricted Kujo program to a freestanding Linux x86-64 executable (experimental)
+    Native {
+        file: PathBuf,
+        /// Create a new ELF executable at this path
+        #[arg(short, long)]
+        output: PathBuf,
+    },
 
     /// Validate Kujo source (lex/parse/compile) without executing the program
     Check {
@@ -1256,6 +1266,7 @@ fn is_known_cli_subcommand(name: &str) -> bool {
             | "upgrade"
             | "mcp"
             | "check"
+            | "native"
             | "serve"
             | "repl"
             | "test"
@@ -1805,6 +1816,12 @@ async fn async_main(cli: Cli) {
             }
         }
         Commands::Run(_) => unreachable!("run is dispatched before entering an executor"),
+        Commands::Native { file, output } => {
+            let (_, _, program) = parse_kujo_program(&file);
+            if let Err((message, code)) = native::compile(&program, &output) {
+                report_cli_error_and_exit(message, code);
+            }
+        }
         Commands::Check { file, quiet, verbose, json } => {
             let (_code, filename, stmts) = parse_kujo_program(&file);
             let mut compiler = compiler::Compiler::new();

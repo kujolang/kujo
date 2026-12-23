@@ -142,6 +142,14 @@ Top-level array of issue objects. Per item fields:
 - `message` (string)
 - `fix` (object or null)
 
+### `kujo native FILE -o OUTPUT` (experimental)
+
+Creates a new Linux x86-64 ELF file. Successful compilation is silent (0).
+Usage errors return 2, parse errors 3, unsupported programs 4, file errors
+including existing output paths 5, and LLVM tool failures 6. Errors go to
+stderr. There is no JSON mode or VM fallback. See the
+[native subset and dependencies](../benchmarks/http-pong/README.md).
+
 ### `kujo check --json`
 
 Top-level object fields:
