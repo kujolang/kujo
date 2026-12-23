@@ -1,6 +1,12 @@
 # Kujo 1.11.0 · The pursuit of a faster programming language
 
-[Watch the 2m12s film](Kujo-1.11.mp4) · [Read Robert DeVore’s article on X](https://x.com/deviorobert/status/2135594507148075300)
+[Watch the narrated cut](Kujo-1.11-narrated.mp4) · [Transcript](transcript.txt) · [Captions](captions.srt)
+
+The 2m12s narrated edition uses ElevenLabs Brian on Eleven v4. The 22 cues in [voice.json](voice.json) include separate pronunciation text. The score fades down ahead of each line and returns between phrases. The slide count, progress bar and clock are absent throughout.
+
+To rebuild this edition, use the [narration template](https://github.com/kujolang/kujo-skills/tree/dd2a4bbb5653533b81c083f1044c6aade134b087/skills/kujo-video-styles/assets/dither-proof) in a fresh directory with story.json, voice.json and the decoded feature-action.wav. Run npm ci and `node narrate.mjs --plan`. Restore the matching local takes directory for an offline build. With authorization, `node narrate.mjs --allow-tts` generates missing takes using provider credits. New performances can vary in timing. Run `bash render.sh` and save film.mp4 as Kujo-1.11-narrated.mp4.
+
+[Watch the instrumental cut](Kujo-1.11.mp4) · [Read Robert DeVore’s article on X](https://x.com/deviorobert/status/2135594507148075300)
 
 This is a condensed, text-led adaptation. The opening question is why faster native execution in selected workloads did not change the default runtime. The film uses 20 scenes across six sections. Each scene in [story.json](story.json) links to the article or the underlying release evidence.
 

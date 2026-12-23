@@ -1,0 +1,109 @@
+1
+00:00:00,350 --> 00:00:05,576
+Four times faster on one test. Would you
+make it the default? We didn’t.
+
+2
+00:00:07,700 --> 00:00:12,375
+In Kujo one eleven, your agent can find
+files and search inside them.
+
+3
+00:00:13,650 --> 00:00:18,028
+Same ignore rules. So your script skips
+the same junk you do.
+
+4
+00:00:19,750 --> 00:00:23,471
+A million entries in about a hundred and
+eleven milliseconds.
+
+5
+00:00:25,650 --> 00:00:31,058
+Different job. Eight workers checking file
+metadata. Under a millisecond and a half.
+
+6
+00:00:31,900 --> 00:00:36,782
+Sometimes the fastest move is skipping
+work. Like starting an extra thread.
+
+7
+00:00:37,750 --> 00:00:43,296
+On wide logs, repeated calls went from
+three hundred thirty microseconds to
+seventy-two.
+
+8
+00:00:43,750 --> 00:00:47,667
+That’s over four and a half times as fast.
+Here’s the catch.
+
+9
+00:00:49,800 --> 00:00:55,205
+The first two calls got slower. Run it
+once, and you pay for setup you never use.
+
+10
+00:00:55,650 --> 00:01:01,004
+So we put native Kujo up against C. Fifty
+tests. Two runs.
+
+11
+00:01:01,650 --> 00:01:05,121
+Those runs were warmed up. Your app starts
+cold.
+
+12
+00:01:08,700 --> 00:01:12,065
+And speed was only half the story. What
+about memory?
+
+13
+00:01:13,800 --> 00:01:18,389
+One generated worker pushed four machines
+over our fifteen percent limit.
+
+14
+00:01:19,750 --> 00:01:24,383
+Fourteen checks failed. That’s why the
+virtual machine stays the default.
+
+15
+00:01:25,750 --> 00:01:29,877
+Want to try the experimental JIT? Run both
+against your own code.
+
+16
+00:01:31,750 --> 00:01:36,254
+When every database connection’s busy, you
+set the queue size and the timeout.
+
+17
+00:01:37,800 --> 00:01:42,718
+With Postgres, keep the error code and
+leave private details out of the logs.
+
+18
+00:01:43,700 --> 00:01:48,753
+Testing an AI workflow? Record the
+response once. Replay it while you work.
+
+19
+00:01:49,650 --> 00:01:54,165
+If Git output gets cut off, your agent
+shouldn’t get a made-up file count.
+
+20
+00:01:56,050 --> 00:02:00,034
+We went back through all forty lessons and
+checked them against this release.
+
+21
+00:02:01,850 --> 00:02:05,789
+Five platforms. Every upgrade tested from
+one ten.
+
+22
+00:02:07,550 --> 00:02:10,261
+Kujo one eleven. Try it on your code.

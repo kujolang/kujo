@@ -1,0 +1,127 @@
+{
+  "voice_id": "nPczCjzI2devNBz1zQrb",
+  "model_id": "eleven_v4",
+  "settings": {
+    "stability": 0.5
+  },
+  "cues": [
+    {
+      "start": 0.35,
+      "end": 7.25,
+      "text": "Four times faster on one test. Would you make it the default? We didn’t."
+    },
+    {
+      "start": 7.7,
+      "end": 13.4,
+      "text": "In Kujo one eleven, your agent can find files and search inside them.",
+      "spoken": "In Koo-joe one eleven, your agent can find files and search inside them."
+    },
+    {
+      "start": 13.65,
+      "end": 19.2,
+      "text": "Same ignore rules. So your script skips the same junk you do."
+    },
+    {
+      "start": 19.75,
+      "end": 25.3,
+      "text": "A million entries in about a hundred and eleven milliseconds."
+    },
+    {
+      "start": 25.65,
+      "end": 31.1,
+      "text": "Different job. Eight workers checking file metadata. Under a millisecond and a half."
+    },
+    {
+      "start": 31.9,
+      "end": 37.3,
+      "text": "Sometimes the fastest move is skipping work. Like starting an extra thread."
+    },
+    {
+      "start": 37.75,
+      "end": 43.35,
+      "text": "On wide logs, repeated calls went from three hundred thirty microseconds to seventy-two."
+    },
+    {
+      "start": 43.75,
+      "end": 49.3,
+      "text": "That’s over four and a half times as fast. Here’s the catch."
+    },
+    {
+      "start": 49.8,
+      "end": 55.25,
+      "text": "The first two calls got slower. Run it once, and you pay for setup you never use."
+    },
+    {
+      "start": 55.65,
+      "end": 61.3,
+      "text": "So we put native Kujo up against C. Fifty tests. Two runs.",
+      "spoken": "So we put native Koo-joe up against C. Fifty tests. Two runs."
+    },
+    {
+      "start": 61.65,
+      "end": 67.25,
+      "text": "Those runs were warmed up. Your app starts cold."
+    },
+    {
+      "start": 68.7,
+      "end": 73.3,
+      "text": "And speed was only half the story. What about memory?"
+    },
+    {
+      "start": 73.8,
+      "end": 79.3,
+      "text": "One generated worker pushed four machines over our fifteen percent limit."
+    },
+    {
+      "start": 79.75,
+      "end": 85.25,
+      "text": "Fourteen checks failed. That’s why the virtual machine stays the default."
+    },
+    {
+      "start": 85.75,
+      "end": 91.15,
+      "text": "Want to try the experimental JIT? Run both against your own code.",
+      "spoken": "Want to try the experimental jit? Run both against your own code."
+    },
+    {
+      "start": 91.75,
+      "end": 97.3,
+      "text": "When every database connection’s busy, you set the queue size and the timeout."
+    },
+    {
+      "start": 97.8,
+      "end": 103.2,
+      "text": "With Postgres, keep the error code and leave private details out of the logs."
+    },
+    {
+      "start": 103.7,
+      "end": 109.3,
+      "text": "Testing an AI workflow? Record the response once. Replay it while you work."
+    },
+    {
+      "start": 109.65,
+      "end": 115.3,
+      "text": "If Git output gets cut off, your agent shouldn’t get a made-up file count."
+    },
+    {
+      "start": 116.05,
+      "end": 121.3,
+      "text": "We went back through all forty lessons and checked them against this release."
+    },
+    {
+      "start": 121.85,
+      "end": 127.1,
+      "text": "Five platforms. Every upgrade tested from one ten."
+    },
+    {
+      "start": 127.55,
+      "end": 131.6,
+      "text": "Kujo one eleven. Try it on your code.",
+      "spoken": "Koo-joe one eleven. Try it on your code."
+    }
+  ],
+  "bed_db": -4,
+  "duck_db": 13,
+  "attack_ms": 240,
+  "release_ms": 700
+}

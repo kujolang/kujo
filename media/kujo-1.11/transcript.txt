@@ -1,0 +1,43 @@
+Four times faster on one test. Would you make it the default? We didn’t.
+
+In Kujo one eleven, your agent can find files and search inside them.
+
+Same ignore rules. So your script skips the same junk you do.
+
+A million entries in about a hundred and eleven milliseconds.
+
+Different job. Eight workers checking file metadata. Under a millisecond and a half.
+
+Sometimes the fastest move is skipping work. Like starting an extra thread.
+
+On wide logs, repeated calls went from three hundred thirty microseconds to seventy-two.
+
+That’s over four and a half times as fast. Here’s the catch.
+
+The first two calls got slower. Run it once, and you pay for setup you never use.
+
+So we put native Kujo up against C. Fifty tests. Two runs.
+
+Those runs were warmed up. Your app starts cold.
+
+And speed was only half the story. What about memory?
+
+One generated worker pushed four machines over our fifteen percent limit.
+
+Fourteen checks failed. That’s why the virtual machine stays the default.
+
+Want to try the experimental JIT? Run both against your own code.
+
+When every database connection’s busy, you set the queue size and the timeout.
+
+With Postgres, keep the error code and leave private details out of the logs.
+
+Testing an AI workflow? Record the response once. Replay it while you work.
+
+If Git output gets cut off, your agent shouldn’t get a made-up file count.
+
+We went back through all forty lessons and checked them against this release.
+
+Five platforms. Every upgrade tested from one ten.
+
+Kujo one eleven. Try it on your code.
