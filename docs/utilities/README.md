@@ -1,5 +1,110 @@
 # Experimental utilities
 
+## Quick start
+
+These development commands are experimental. They implement subsets of the
+reference languages. Check the matrix before replacing a production pipeline.
+
+```sh
+kujo du -sh .
+kujo du -ak src | kujo awk '$1 >= 1024 {print $0}'
+printf 'a,2\nb,5\na,3\n' | kujo awk -F, '{sum[$1]+=$2} END {print sum["a"]}'
+printf '%s\n' '{"items":[{"ready":true,"name":"ok"}]}' | kujo jq -r '.items[] | select(.ready) | .name'
+kujo find -e kujo | kujo awk 'END {print NR}'
+kujo find -0 -e kujo | kujo du -b0 --files0-from=-
+kujo jq --kujo-untrusted --kujo-events '.id' < records.jsonl
+```
+
+Use `--help` on each command for samples. Use `--kujo-capabilities` or
+`--kujo-events` before ordinary arguments for [machine output](../CLI_MACHINE_READABLE_CONTRACTS.md#experimental-utility-events-v1).
+Consume each event in order, require a final complete event with
+`truncated == false`, and check both status and process exit. Raw NUL paths
+preserve tabs and newlines. In du output split only the first tab.
+On Unix the path can be arbitrary native bytes. Event mode uses base64
+for paths that cannot be represented as UTF-8.
+
+### Optional names
+
+Build standalone tools alongside Kujo. This example puts them first on
+PATH only in a subshell. Leaving that shell restores the original PATH.
+Never install over system binaries.
+
+```sh
+cargo build --release --features utility-tools --bin kujo --bin du --bin awk --bin jq
+(
+  export PATH="$PWD/target/release:$PATH"
+  du -sh .
+  printf 'a b\n' | awk '{print $2}'
+  printf '{"ok":true}\n' | jq -e .ok
+)
+```
+
+### Script API
+
+```kujo
+from std.jq import compile_filter, filter_values
+let plan := compile_filter(".items[] | select(.ready) | .name")
+print(filter_values(plan,{"items":[{"ready":true,"name":"ok"}]},{}))
+
+from std.awk import visit_records
+func first(text, record, events) {
+    io_emit(text)
+    return false
+}
+let summary := visit_records(["{print $1}", "Cargo.toml"],first,false)
+print(summary["stopped"])
+```
+
+`std.du.visit_usage(argv, visitor, events)` invokes
+`visitor(path, bytes, problem, options, events)`. `std.jq.visit_json`
+uses `visitor(value, options, events)`. `std.awk.visit_records` uses
+`visitor(text, record_number, events)` once per print or printf.
+All three return a dictionary with count, status and stopped. Returning
+false requests early termination. The final argument is forwarded to the
+visitor. `std.awk.compile_rules` and `std.jq.compile_filter` return internal
+plans whose representation may change. `filter_values` collects one input's
+results. Use the visitor APIs to avoid collecting a whole input stream.
+
+### Runtime boundaries
+
+The program parsers, expression evaluators, option parsing, traversal,
+aggregation, rendering and policy live in modules/du.kujo, modules/awk.kujo
+and modules/jq.kujo. The Rust launcher passes values directly into an
+embedded VM without interpolating argv into source. File operands and
+program files require filesystem-read. Restrict the subcommands with
+`--kujo-untrusted` or `--kujo-allow-fs-read`. Standalone names use trusted
+defaults. These tools do not provide OS isolation.
+
+The runtime adds three reusable primitives because the prior APIs followed
+links without exposing inode and block data, buffered entire stdin, or
+appended a newline to output.
+
+- `io_entry(path, follow, children)` reads metadata and optionally sorted
+  native child paths. Directory listing budget is 8 MiB of path bytes plus
+  64 bytes per entry. Unix provides device, inode identity, link count
+  indicator and allocated 512-byte blocks.
+- `io_record_fold(path, separator, state, callback)` reads stdin when path
+  is null and otherwise requires filesystem-read. The separator is a single
+  byte, "json" for successive JSON values or "raw" for one UTF-8 input.
+  Each call to callback(state, record) returns the next state. A dictionary
+  with stop set to true cancels. Records over 8 MiB fail. Text records
+  exclude the delimiter. Invalid UTF-8 produces bytes for delimited input.
+- `io_emit(value)` writes a string or bytes with no implicit newline, up to
+  8 MiB per call. Writers apply synchronous backpressure.
+
+### Compatibility boundaries
+
+| Tool | Implemented | Partial or unsupported |
+|---|---|---|
+| du | -a -s -c -h -k -m -b -B -d -l -x -H -L -P -0, --files0-from, --apparent-size, --max-depth, --block-size, --exclude, multiple roots, cycle diagnostics | Unix metadata required. Windows cannot report allocation with this implementation. Sorted siblings can choose a different name for hard links. No locale or block-size environment overrides. Pattern matching is limited to UTF-8. Traversal stops at depth 256. |
+| awk | -F -v -f, inline programs, patterns and ranges, BEGIN/END, fields, arrays, functions, if/while/for, next, exit, arithmetic, comparisons, print/printf, split, sub/gsub, match, substr, index, length, case conversion and basic math | UTF-8 and Rust regex semantics. Single-byte RS sampled per operand. Numeric coercion, printf, escapes, array parameters, implicit concatenation, multidimensional arrays and POSIX grammar are incomplete. No shell, redirection, getline or extension loading. |
+| jq | -r -c -s -R -n -e -S -f, --arg, --argjson, paths, slices, iteration, select, map, sort_by, group_by, reduce, basic interpolation, object and array construction, direct updates, multiple top-level inputs | Sorted object keys even without -S. No --stream, user functions, imports or recursive descent. Some multi-result, numeric, mixed-type, nested update and error semantics differ. Slurp buffers up to 100000 records and 8 MiB of encoded values. |
+
+AWK programs have a 64 KiB source limit, 4096 tokens and a million loop
+iterations per invocation. jq limits filters to 512 tokens and evaluation
+depth 64. A jq document, intermediate result arrays, awk variables and
+du identity tables consume memory. These limits do not bound total process
+memory or time. Apply external resource controls for untrusted workloads.
 ## Qualification matrix
 
 Primary references on Intel macOS are GNU du 9.4, One True Awk 20200816
