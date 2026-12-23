@@ -259,13 +259,13 @@ fn environment_snapshots_do_not_duplicate_permission_names() {
         environment.define(format!("binding_{index}"), Value::Int(index as i64));
     }
     let snapshot = allocation::Snapshot::start();
-    let snapshot = environment.clone();
+    let cloned = environment.clone();
     let measured = snapshot.finish();
     let count = measured.0;
     // Value-map keys still need copying. A second per-binding allocation slope
     // means the immutable permission metadata is being copied again.
     assert!(count < width + 32, "snapshot allocations={count}, bindings={width}");
-    assert!(matches!(snapshot.get("binding_1023"), Some(Value::Int(1023))));
+    assert!(matches!(cloned.get("binding_1023"), Some(Value::Int(1023))));
 }
 
 #[test]
