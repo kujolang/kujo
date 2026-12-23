@@ -1,3 +1,6 @@
+#[cfg(feature = "unsync")]
+use bbtree::unsync::BBTreeMap;
+#[cfg(not(feature = "unsync"))]
 use bbtree::BBTreeMap;
 use std::{hint::black_box, time::Instant};
 
@@ -15,24 +18,43 @@ fn run_case<K: Ord + Clone + 'static>(n: usize, strings: bool, key: impl Fn(usiz
         hits.push(key(k * 2));
         misses.push(key(k * 2 + 1));
     }
+    #[cfg(not(feature = "unsync"))]
     let tree = BBTreeMap::new();
+    #[cfg(feature = "unsync")]
+    let mut tree = BBTreeMap::new();
     let t = Instant::now();
     for (i, k) in hits.iter().enumerate() {
+        #[cfg(feature = "unsync")]
+        assert!(tree.insert(k.clone(), i).is_none());
+        #[cfg(not(feature = "unsync"))]
         assert!(tree.insert(k.clone(), i).is_ok());
     }
     report("insert", t, n);
     let t = Instant::now();
     for (i, k) in hits.iter().enumerate() {
-        assert_eq!(tree.get_copied(k), Some(i));
+        #[cfg(feature = "unsync")]
+        let result = tree.get(k).copied();
+        #[cfg(not(feature = "unsync"))]
+        let result = tree.get_copied(k);
+        assert_eq!(result, Some(i));
     }
     report("hit", t, n);
     let t = Instant::now();
     for k in &misses {
-        assert_eq!(tree.get_copied(k), None);
+        #[cfg(feature = "unsync")]
+        let result = tree.get(k).copied();
+        #[cfg(not(feature = "unsync"))]
+        let result = tree.get_copied(k);
+        assert_eq!(result, None);
     }
     report("miss", t, n);
     let t = Instant::now();
     for i in (0..n).step_by(8) {
+        #[cfg(feature = "unsync")]
+        let batch = black_box(
+            tree.get_many(std::array::from_fn::<_, 8, _>(|j| &hits[i + j])).map(|v| v.copied()),
+        );
+        #[cfg(not(feature = "unsync"))]
         let batch =
             black_box(tree.get_many_copied(std::array::from_fn::<_, 8, _>(|j| &hits[i + j])));
         assert_eq!((batch[0], batch[7]), (Some(i), Some(i + 7)));
@@ -40,6 +62,10 @@ fn run_case<K: Ord + Clone + 'static>(n: usize, strings: bool, key: impl Fn(usiz
     report("batch", t, n);
     let t = Instant::now();
     for i in (0..n).step_by(64) {
+        #[cfg(feature = "unsync")]
+        let rows: Vec<_> =
+            tree.range::<K, _>(&hits[i]..).take(64).map(|(k, v)| (k.clone(), *v)).collect();
+        #[cfg(not(feature = "unsync"))]
         let rows: Vec<_> = tree.range_cloned::<K, _>(&hits[i]..).take(64).collect();
         assert_eq!(black_box(&rows)[0].1, i);
         assert!(rows.len() <= 64);

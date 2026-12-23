@@ -122,3 +122,19 @@ the whole implementation, including VM execution and copy-on-write updates.
 It cannot isolate each cost or establish a language-wide speed ratio.
 
 [Raw phase timings](timings.csv) include each measured run used above.
+
+### Single-threaded Rust control
+
+The original Rust driver runs the concurrent map on one thread. For an
+additional control, build the same driver with
+`cargo build --release --locked --manifest-path rust/Cargo.toml --features unsync`.
+Save the default binary separately first. Pass the unsync binary as the
+optional fifth argument to compare-linux.sh. Each round then measures both Rust
+variants together, reversing their order in round two. Both Rust builds still
+clone string keys on insertion, batch eight keys and materialize owned scan rows.
+
+[Richard Artoul's published Rust reference](https://github.com/richardartoul/bbtree-go/blob/262b0b294d30c16d1b0fe00a02d9dd0312bc9000/bench/reference.rs)
+uses the unsynchronized map for single-thread mode, different keys, batches
+of 64 and borrowed scans. It accompanies a Go port. We found no BBTree port in
+[Anomaly's Blood checkout](https://github.com/anomalyco/blood/tree/1a3457c62683cbca691a85193c8aa70c725d9a29).
+Neither repository establishes the exact workload behind the screenshot.

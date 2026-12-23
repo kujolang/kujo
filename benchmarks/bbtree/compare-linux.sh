@@ -2,14 +2,16 @@
 # Run against existing binaries. No installation, network access or host tuning.
 set -euo pipefail
 export LC_ALL=C
-if [[ $# != 4 ]]; then
-    echo 'Usage: compare-linux.sh OLD_KUJO_RUN NEW_KUJO_RUN RUST_BASELINE NEW_RESULTS_DIR' >&2
+if [[ $# != 4 && $# != 5 ]]; then
+    echo 'Usage: compare-linux.sh OLD_KUJO_RUN NEW_KUJO_RUN RUST_BASELINE NEW_RESULTS_DIR [RUST_UNSYNC]' >&2
     exit 2
 fi
 old=$(realpath "$1")
 new=$(realpath "$2")
 rust=$(realpath "$3")
 results=$(realpath -m "$4")
+unsync=
+if [[ $# == 5 ]]; then unsync=$(realpath "$5"); fi
 cpu=${CPU:-1}
 [[ $cpu =~ ^[0-9]+$ ]]
 mkdir "$results"
@@ -28,6 +30,7 @@ cd "$results"
     taskset -c "$cpu" grep Cpus_allowed_list /proc/self/status
     cat /proc/loadavg
     sha256sum "$old" "$new" "$rust" ./*.kujo
+    if [[ -n $unsync ]]; then sha256sum "$unsync"; fi
 } >host.txt
 ! cmp -s "$old" "$new" || { echo 'Identical runtime binaries' >&2; exit 1; }
 for bin in "$old" "$new"; do
@@ -35,6 +38,7 @@ for bin in "$old" "$new"; do
     taskset -c "$cpu" "$bin" 16384.kujo >/dev/null
 done
 taskset -c "$cpu" "$rust" 16384 >/dev/null
+if [[ -n $unsync ]]; then taskset -c "$cpu" "$unsync" 16384 >/dev/null; fi
 
 snapshot() {
     # Linux fields through steal, excluding guest ticks already in user/nice.
@@ -51,6 +55,7 @@ measure() {
         old) command=("$old" 1000000.kujo) ;;
         new) command=("$new" 1000000.kujo) ;;
         rust) command=("$rust" 1000000) ;;
+        unsync) command=("$unsync" 1000000) ;;
     esac
     echo "$stem $(date -u +%FT%TZ)"
     snapshot >"$stem.before"
@@ -81,6 +86,11 @@ for round in 1 2 3; do
         2) order='old new rust' ;;
         3) order='rust old new' ;;
     esac
-    for build in $order; do measure "$round" "$build"; done
+    # Keep the three original slots, pairing both Rust implementations.
+    for build in $order; do
+        if [[ $build == rust && -n $unsync && $round == 2 ]]; then measure "$round" unsync; fi
+        measure "$round" "$build"
+        if [[ $build == rust && -n $unsync && $round != 2 ]]; then measure "$round" unsync; fi
+    done
 done
 echo complete

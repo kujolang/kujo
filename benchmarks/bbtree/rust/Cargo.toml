@@ -8,3 +8,6 @@ publish = false
 
 [dependencies]
 bbtree = "=0.2.2"
+
+[features]
+unsync = []
