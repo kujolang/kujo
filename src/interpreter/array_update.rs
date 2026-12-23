@@ -74,6 +74,39 @@ fn supported(v: &Value) -> bool {
     matches!(v, Value::Int(_) | Value::Str(_) | Value::Bool(_) | Value::Null | Value::Array(_))
 }
 
+// Value also stores large runtime-only variants. Reconstruct the small
+// admissible variants directly into the destination, without calling the
+// general Clone implementation or doing a separate validation pass.
+fn extend_supported(out: &mut Vec<Value>, values: &[Value]) -> Option<()> {
+    for value in values {
+        match value {
+            Value::Int(n) => out.push(Value::Int(*n)),
+            Value::Str(s) => out.push(Value::Str(Arc::clone(s))),
+            Value::Bool(b) => out.push(Value::Bool(*b)),
+            Value::Null => out.push(Value::Null),
+            Value::Array(a) => out.push(Value::Array(Arc::clone(a))),
+            _ => return None,
+        }
+    }
+    Some(())
+}
+
+// Copy a single edited path. Never increment and immediately decrement
+// the reference count of the item being replaced or removed.
+fn edited(
+    values: &[Value],
+    range: std::ops::Range<usize>,
+    item: Option<Value>,
+) -> Option<Vec<Value>> {
+    let mut out = Vec::with_capacity(values.len() - range.len() + usize::from(item.is_some()));
+    extend_supported(&mut out, &values[..range.start])?;
+    if let Some(v) = item {
+        out.push(v);
+    }
+    extend_supported(&mut out, &values[range.end..])?;
+    Some(out)
+}
+
 impl Run<'_> {
     fn call(
         &mut self,
@@ -100,10 +133,6 @@ impl Run<'_> {
     fn charge(&mut self, array: &[Value]) -> Option<()> {
         self.arrays = self.arrays.checked_sub(1)?;
         self.copies = self.copies.checked_sub(array.len() + 1)?;
-        // Avoid copying host resources or invoking custom clone behavior.
-        if !array.iter().all(supported) {
-            return None;
-        }
         Some(())
     }
 
@@ -145,7 +174,14 @@ impl Run<'_> {
                     if let Some(i) = index {
                         let Value::Array(a) = current else { return None };
                         self.charge(a)?;
-                        *Arc::make_mut(a).get_mut(i)? = v;
+                        if !supported(a.get(i)?) {
+                            return None;
+                        }
+                        if let Some(data) = Arc::get_mut(a) {
+                            data[i] = v;
+                        } else {
+                            *a = Arc::new(edited(a, i..i + 1, Some(v))?);
+                        }
                     } else {
                         *current = v;
                     }
@@ -271,15 +307,16 @@ impl Run<'_> {
             ("insert", [_, Value::Int(i), v]) => {
                 self.charge(a)?;
                 let i = crate::builtins::array_insert_index(a.len(), *i).ok()?;
-                let mut out = Vec::with_capacity(a.len() + 1);
-                out.extend_from_slice(&a[..i]);
-                out.push(v.clone());
-                out.extend_from_slice(&a[i..]);
-                Some(Value::array(out))
+                Some(Value::array(edited(a, i..i, Some(v.clone()))?))
             }
             ("remove_at", [_, Value::Int(i)]) => {
                 self.charge(a)?;
-                let (out, v) = crate::builtins::array_remove_at(a.as_ref().clone(), *i).ok()?;
+                let i = crate::builtins::array_remove_index(a.len(), *i).ok()?;
+                if !supported(&a[i]) {
+                    return None;
+                }
+                let v = a[i].clone();
+                let out = edited(a, i..i + 1, None)?;
                 Some(Value::array(vec![Value::array(out), v]))
             }
             ("slice", [_, Value::Int(start), Value::Int(end)]) => {
@@ -289,7 +326,9 @@ impl Run<'_> {
                     *start,
                     *end,
                 );
-                Some(Value::array(a[lo..hi].to_vec()))
+                let mut out = Vec::with_capacity(hi - lo);
+                extend_supported(&mut out, &a[lo..hi])?;
+                Some(Value::array(out))
             }
             _ => None,
         }
@@ -338,6 +377,21 @@ mod tests {
         let reference = interp.call_user_function(&slow, &args);
         assert!(Value::equals(&result, &reference), "{result:?} vs {reference:?}");
         assert!(Value::equals(&args[0], &Value::array(vec![Value::Int(9)])));
+    }
+
+    #[test]
+    fn edited_paths_share_nested_arrays_and_refuse_unsupported_copies() {
+        let child = Arc::new(vec![Value::Null]);
+        let input =
+            [Value::Array(child.clone()), Value::Bool(true), Value::Str(Arc::new("z".into()))];
+        let out = edited(&input, 1..2, Some(Value::Int(3))).unwrap();
+        assert!(matches!(&out[0], Value::Array(a) if Arc::ptr_eq(a,&child)));
+        assert!(matches!(out[1], Value::Int(3)));
+        assert!(matches!(input[1], Value::Bool(true)));
+        assert!(matches!(&out[2], Value::Str(s) if **s=="z"));
+        assert_eq!(edited(&input, 0..1, None).unwrap().len(), 2);
+        assert_eq!(edited(&input, 3..3, Some(Value::Null)).unwrap().len(), 4);
+        assert!(edited(&[Value::Int(0), Value::Float(1.0)], 0..0, None).is_none());
     }
 
     #[test]
