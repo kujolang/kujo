@@ -1,50 +1,89 @@
 # Localhost HTTP pong
 
-## Experimental native output
+## Measured result
 
-The same [pong.kujo](pong.kujo) compiles to **487 bytes** on Linux x86-64.
-That is the entire ELF file measured with `wc -c`, including 120 bytes of
-ELF and program headers, 277 bytes of instructions and 90 bytes of data.
-Filesystem blocks and process memory are separate measurements.
+**888 bytes** for the entire executable, including 120 bytes of ELF
+headers, 711 bytes of machine code and 57 bytes of read-only data.
+This is file length, independent of filesystem allocation. The linker map
+attributes 660 bytes to `_start` and 51 to `send_text`. Apple Clang 17.0.0
+and rust-lld 22.1.2 produced identical files on repeated builds. Other
+toolchain versions can change the size.
 
-The full file is 497 bytes smaller than the user-reported Zerolang figure
-of 984 bytes of code alone. We did not inspect that executable, reproduce
-its proof or establish equivalent HTTP behavior. Kujo specializes this
-small program using handwritten assembly templates.
+The earlier 487-byte result used an assembly template that this backend
+removes. The reported Zerolang figure was 984 bytes of code before headers
+and padding. We have no independent verification of that binary, its
+proof or equivalent HTTP behavior.
 
-Build the compiler from this branch. Put LLVM's `llvm-mc` and
-`llvm-objcopy` on PATH on the build machine (tested with LLVM 23.1.0).
-The compiler emits the same assembly regardless of Cargo optimization
-level. The output path must be new.
+## Native compilation
+
+This branch compiles the unchanged [pong.kujo](pong.kujo) to a Linux x86-64
+ELF executable. It needs only the Linux kernel to run. The compiler runs
+on the build machine and uses Clang with the x86-64 target and a recent
+LLD supporting `-z nosectionheader`. If `ld.lld` is absent, Kujo looks for
+`rust-lld` in the active Rust toolchain.
 
 ```sh
 cargo build --locked --no-default-features --features runtime-network --bin kujo
 target/debug/kujo native benchmarks/http-pong/pong.kujo -o target/pong-native
 wc -c target/pong-native
-llvm-readelf -l -d target/pong-native
+llvm-readelf -hl -d target/pong-native
 cargo test --locked --no-default-features --features runtime-network --test native_elf -- --include-ignored
 ```
 
-Run on Linux x86-64. The executable uses Linux system calls directly.
-It has a single read/execute load segment and no interpreter or dynamic
-section. It needs neither Kujo, libc, LLVM nor the source file. Only the
-verification script needs a shell and curl.
+Choose a new output path for each invocation. On Linux x86-64, verify the
+result with port 8080 free and curl installed.
 
 ```sh
 benchmarks/http-pong/verify-native.sh ./target/pong-native
 ```
 
-The compiler accepts a single `print("literal")` or the four statements
-in this benchmark. It checks the parsed syntax tree, including the route's
-callback and server bindings. You can change names, the loopback port,
-the exact GET path and the UTF-8 response literal. The assembler receives
-literal data as numeric bytes. Unsupported programs fail without VM fallback.
+### How it works
 
-The server handles one connection at a time, matches the request prefix,
-returns HTTP/1.0 200 or 404 and closes the connection. It buffers up to
-8 KiB of headers with a two-second idle timeout per read. It has no full
-HTTP validation, query parsing, body handling, TLS or runtime capability
-checks. Use it for local size experiments only.
+The [backend](../../src/runtime_cli/native/lower.rs) lowers the parsed Kujo
+syntax tree to typed C. It compiles reachable functions for each combination
+of argument types, checks return types and mutable bindings, and preserves
+expression evaluation order. The same lowering handles the user's callback
+and the [Kujo server loop](../../src/runtime_cli/native/http.kujo). There
+is no source-shape match for the benchmark.
+
+[Freestanding primitives](../../src/runtime_cli/native/linux.c) implement
+string operations, checked arithmetic, route storage and Linux I/O.
+The only inline assembly issues Linux syscalls. Clang optimizes at `-Os`
+and LLD discards unreachable sections. The linker produces one read/execute
+segment containing code and constants. Kujo trims unmapped trailing bytes.
+No startup objects, dynamic loader, libc, VM or compiler ship in the ELF.
+
+### What compiles
+
+- Named nonrecursive functions with inferred, stable types. Local `let`,
+  `mut`, `const`, assignment, `if`/`else`, `while`, `break`, `continue`
+  and returns. Calls cannot capture outer variables.
+- Signed 64-bit integers with checked addition, subtraction and multiplication,
+  comparisons, booleans, literal strings, string equality, Unicode scalar
+  length, single-value printing and top-level `read_stdin` with a literal
+  limit of 1 to 65,536 bytes.
+- IPv4 loopback HTTP with up to eight exact routes, named handlers,
+  request method and path, and string responses with literal status 200 or
+  404. Connections are sequential. Headers are limited to 8 KiB with a
+  two-second read idle timeout. HTTP/1.0 responses end at connection close.
+  This local benchmark omits full HTTP validation, request bodies, TLS
+  and VM capability checks.
+
+Other language features such as modules, arrays, closures, floats and async
+are outside this experimental subset. Unsupported reachable operations
+fail compilation. There is no VM fallback.
+
+### Independent programs
+
+These fixtures use the same compiler. Run the binaries on Linux x86-64.
+
+```sh
+target/debug/kujo native tests/fixtures/native/input.kujo -o target/input-native
+printf 'café' | target/input-native  # 26
+printf 'skip' | target/input-native  # skipped
+target/debug/kujo native tests/fixtures/native/routes.kujo -o target/routes-native
+benchmarks/http-pong/verify-programs.sh target/input-native target/routes-native
+```
 
 ## Stock VM baseline
 
