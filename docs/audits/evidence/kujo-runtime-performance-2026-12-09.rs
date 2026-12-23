@@ -1,44 +1,21 @@
 use kujo::formatter::{format_source, FormatterOptions};
 use kujo::interpreter::{DictMap, Interpreter, Value};
-use std::alloc::{GlobalAlloc, Layout, System};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
-use std::sync::{
-    atomic::{AtomicUsize, Ordering::Relaxed},
-    Arc,
-};
+use std::sync::Arc;
 use std::time::Instant;
 
-struct Count;
-static ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
-static BYTES: AtomicUsize = AtomicUsize::new(0);
-unsafe impl GlobalAlloc for Count {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        ALLOCATIONS.fetch_add(1, Relaxed);
-        BYTES.fetch_add(layout.size(), Relaxed);
-        unsafe { System.alloc(layout) }
-    }
-
-    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
-        ALLOCATIONS.fetch_add(1, Relaxed);
-        BYTES.fetch_add(size, Relaxed);
-        unsafe { System.realloc(ptr, layout, size) }
-    }
-
-    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        unsafe { System.dealloc(ptr, layout) }
-    }
-}
-#[global_allocator]
-static ALLOCATOR: Count = Count;
+// Original process-wide instrumentation and published data are preserved at 8cf4158f.
+// This single-threaded driver reports allocation requests on its calling thread.
+#[path = "../../../tests/support/allocation.rs"]
+mod allocation;
 
 fn measure<T>(work: impl FnOnce() -> T, digest: impl FnOnce(T) -> String) {
-    let before = (ALLOCATIONS.load(Relaxed), BYTES.load(Relaxed));
+    let before = allocation::Snapshot::start();
     let start = Instant::now();
     let result = work();
     let elapsed = start.elapsed().as_secs_f64() * 1_000.0;
-    let allocations = ALLOCATIONS.load(Relaxed) - before.0;
-    let bytes = BYTES.load(Relaxed) - before.1;
+    let (allocations, bytes) = before.finish();
     let mut hasher = DefaultHasher::new();
     digest(result).hash(&mut hasher);
     println!("{elapsed:.3},{allocations},{bytes},{:016x}", hasher.finish());
