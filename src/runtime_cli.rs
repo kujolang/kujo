@@ -181,6 +181,12 @@ enum Commands {
     Grep,
     /// Discover files and directories using the native Kujo discovery engine
     Find,
+    /// Summarize disk usage (experimental)
+    Du,
+    /// Process text records (experimental)
+    Awk,
+    /// Filter JSON streams (experimental)
+    Jq,
     /// Upgrade the standalone runtime from official stable GitHub releases
     Upgrade {
         #[arg(value_parser = upgrade::parse_version)]
@@ -1253,6 +1259,9 @@ fn is_known_cli_subcommand(name: &str) -> bool {
         "run"
             | "find"
             | "grep"
+            | "du"
+            | "awk"
+            | "jq"
             | "upgrade"
             | "mcp"
             | "check"
@@ -1758,6 +1767,18 @@ async fn async_main(cli: Cli) {
     let command = cli.command.unwrap();
 
     match command {
+        Commands::Du | Commands::Awk | Commands::Jq => {
+            let tool = match command {
+                Commands::Du => "du",
+                Commands::Awk => "awk",
+                _ => "jq",
+            };
+            if crate::utility::cli(tool, std::iter::empty(), false)
+                != std::process::ExitCode::SUCCESS
+            {
+                std::process::exit(2);
+            }
+        }
         Commands::Find => {
             let code = find::cli(std::iter::empty(), "kujo find");
             if code != std::process::ExitCode::SUCCESS {

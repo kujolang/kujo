@@ -152,6 +152,8 @@ Discover files with `kujo find -e kujo` or use `std.find` from a script.
 The [Native Find guide](docs/find/README.md) covers filters, root confinement,
 resource limits and the optional `fd` executable.
 
+Development builds include experimental [disk usage, record processing and JSON filtering](docs/utilities/README.md) through `kujo du`, `kujo awk` and `kujo jq`.
+
 Search a directory with `kujo grep "TODO" .`. The [native search guide](docs/search/usage.md)
 covers CLI options, the optional standalone executable, and `std.search`.
 

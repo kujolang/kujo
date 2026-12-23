@@ -39,3 +39,125 @@ fn first_run() {
     let name = file.to_str().unwrap();
     check(&["du", "-b", name], b"", format!("3\t{name}\n").as_bytes());
 }
+
+#[test]
+fn record_programs() {
+    check(
+        &[
+            "awk",
+            "-v",
+            "n=2",
+            r#"function twice(x){return x*2} BEGIN{OFS=":"} /x/{next} { $2=twice($2)+n; print NR,$0 } END {print NR}"#,
+        ],
+        b"x 1\ny 2\nz 3",
+        b"2:y:6\n3:z:8\n3\n",
+    );
+    check(&["awk", r#"BEGIN{for(i=0;i<3;i++) printf "%02d ",i}"#], b"", b"00 01 02 ");
+    check(&["awk", r#"NR==2,NR==3 {gsub(/a/,"b");print $NF}"#], b"1\n2 a\n3 aa\n4 a\n", b"b\nbb\n");
+    let output = run(&["awk", "BEGIN {exit 7} END {print 4}"], b"");
+    assert_eq!(output.status.code(), Some(7));
+    assert_eq!(output.stdout, b"4\n");
+}
+
+#[test]
+fn json_streams() {
+    check(&["jq", "-c", "map(.v) | add"], br#"[{"v":1},{"v":2}] [{"v":4}]"#, b"3\n4\n");
+    check(
+        &["jq", "-r", "--arg", "fallback", "other", ".k // $fallback"],
+        br#"{"k":"text"} {}"#,
+        b"text\nother\n",
+    );
+    check(&["jq", "-sc", "reduce .[] as $v (0; .+$v)"], b"1\n2\n3", b"6\n");
+    check(&["jq", "-cn", "--argjson", "a", "[1,2]", "$a | map(. * 2)"], b"", b"[2,4]\n");
+    check(&["jq", "-c", ".a |= . + 1"], br#"{"a":41}"#, b"{\"a\":42}\n");
+    for (filter, code) in [("false", 1), ("null", 1), ("empty", 4), ("0", 0), ("if", 3)] {
+        let output = run(&["jq", "-ne", filter], b"");
+        assert_eq!(output.status.code(), Some(code), "{filter}: {output:?}");
+    }
+}
+
+#[test]
+fn machine_contracts_and_failures() {
+    for name in ["du", "awk", "jq"] {
+        let output = run(&[name, "--kujo-capabilities"], b"");
+        let data: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(data["tool"], name);
+        assert_eq!(data["version"], 1);
+    }
+    for args in [
+        vec!["du", "--kujo-untrusted", "Cargo.toml"],
+        vec!["awk", "--kujo-untrusted", "-f", "Cargo.toml"],
+        vec!["jq", "--kujo-untrusted", ".", "Cargo.toml"],
+        vec!["awk", r#"BEGIN {print "bad" > "x"}"#],
+        vec!["awk", r#"BEGIN {system("true")}"#],
+    ] {
+        let output = run(&args, b"");
+        assert!(!output.status.success(), "{args:?}");
+        assert!(output.stdout.is_empty(), "{args:?}");
+    }
+    check(&["awk", "--kujo-untrusted", "END{print NR}"], b"x\ny", b"2\n");
+    let output = run(&["jq", "--kujo-untrusted", "--kujo-events", ".a"], br#"{"a":1} {"#);
+    assert_eq!(output.status.code(), Some(4), "{output:?}");
+    let lines: Vec<serde_json::Value> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|s| serde_json::from_str(s).unwrap())
+        .collect();
+    assert_eq!(lines[0]["value"], 1);
+    assert_eq!(lines[1]["kind"], "diagnostic");
+    assert_eq!(lines[2]["kind"], "complete");
+    assert_eq!(lines[2]["truncated"], true);
+}
+
+#[cfg(unix)]
+#[test]
+fn filesystem_identity_and_raw_paths() {
+    use std::os::unix::{ffi::OsStrExt, fs::symlink};
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let file = root.join(".a");
+    std::fs::write(&file, b"abc").unwrap();
+    let alias = root.join("b");
+    std::fs::hard_link(&file, &alias).unwrap();
+    let (a, b) = (file.to_str().unwrap(), alias.to_str().unwrap());
+    check(&["du", "-bc", a, b], b"", format!("3\t{a}\n3\ttotal\n").as_bytes());
+    check(&["du", "-blc", a, b], b"", format!("3\t{a}\n3\t{b}\n6\ttotal\n").as_bytes());
+    #[cfg(target_os = "macos")]
+    let raw = root.join("line\nname");
+    #[cfg(not(target_os = "macos"))]
+    let raw = root.join(std::ffi::OsStr::from_bytes(b"line\n\xff"));
+    std::fs::write(&raw, b"x").unwrap();
+    let mut bytes = raw.as_os_str().as_bytes().to_vec();
+    bytes.push(0);
+    let mut expected = b"1\t".to_vec();
+    expected.extend_from_slice(&bytes);
+    check(&["du", "-b0", "--files0-from=-"], &bytes, &expected);
+    symlink(root, root.join("cycle")).unwrap();
+    let output = run(&["du", "-L", root.to_str().unwrap()], b"");
+    assert!(!output.status.success());
+}
+
+#[test]
+fn embedded_and_cancelled() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("test modules.kujo");
+    std::fs::write(
+        &path,
+        r#"
+from std.jq import compile_filter, filter_values
+from std.awk import visit_records
+from std.du import visit_usage
+func stop_text(text,n,events) { print(text); return false }
+func stop_disk(path,n,problem,o,events) { return false }
+print(filter_values(compile_filter(".a"), {"a":42}, {})[0])
+print(visit_records(["{print $1}"],stop_text,false)["count"])
+print(visit_usage(["Cargo.toml","README.md"],stop_disk,false)["count"])
+"#,
+    )
+    .unwrap();
+    for mode in ["--vm", "--interpreter"] {
+        let output = run(&["run", mode, path.to_str().unwrap()], b"a\nb\n");
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(output.stdout, b"42\na\n\n1\n1\n", "{output:?}");
+    }
+}

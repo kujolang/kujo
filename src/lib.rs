@@ -63,6 +63,7 @@ pub mod serve_http;
 pub mod type_checker;
 #[cfg(feature = "runtime-network")]
 mod upgrade;
+pub mod utility;
 pub mod vm;
 pub mod workflow_pack;
 #[cfg(feature = "runtime-archive")]

@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add experimental Kujo-written `du`, `awk` and `jq` utilities, embedded modules, opt-in launchers and versioned event streams. Document the [compatibility and performance limits](docs/utilities/README.md).
+
 ## [1.11.0] - 2026-12-21
 
 - Improve ARM64 array traversal and checked arithmetic workers in the optional native runtime. Simple VM scripts and checks on Linux and macOS can run on a protected stack without starting a worker thread. The VM remains the default. See [performance qualification](docs/audits/native-runtime-phase-18/README.md).
