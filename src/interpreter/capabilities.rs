@@ -180,6 +180,7 @@ pub fn capability_for_native_function(name: &str) -> Option<NativeCapability> {
         | "io_read_at"
         | "io_seek_read"
         | "path_owned"
+        | "io_entry"
         | "io_file_metadata"
         | "load_image"
         | "md5_file"

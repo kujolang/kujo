@@ -2927,6 +2927,13 @@ impl TypeChecker {
             },
         );
 
+        for (name, count) in [("io_entry", 3), ("io_emit", 1), ("io_record_fold", 4)] {
+            self.functions.insert(
+                name.to_string(),
+                FunctionSignature { param_types: vec![None; count], return_type: None },
+            );
+        }
+
         self.functions.insert(
             "io_file_metadata".to_string(),
             FunctionSignature {

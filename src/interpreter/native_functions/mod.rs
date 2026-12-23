@@ -6,6 +6,7 @@
 
 pub mod async_ops;
 mod callbacks;
+mod records;
 pub(crate) use callbacks::Callback;
 pub mod collections;
 pub mod compression;
@@ -337,6 +338,9 @@ pub fn call_native_function(interp: &mut Interpreter, name: &str, arg_values: &[
         return result;
     }
     // Try each category in order
+    if let Some(result) = records::handle(interp, canonical_name, arg_values) {
+        return result;
+    }
     if let Some(result) = io::handle(interp, canonical_name, arg_values) {
         return result;
     }
