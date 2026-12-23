@@ -1,6 +1,6 @@
 # Rust source migration on December 23, 2026
 
-**8 explicit blocks remain out of 620.** The [site ledger](evidence/zero-unsafe/sites.csv)
+**5 explicit blocks remain out of 620.** The [site ledger](evidence/zero-unsafe/sites.csv)
 tracks every baseline block by file, line and column at `8cf4158f`, along with
 the relevant commits for its file. Review priority estimates the consequence
 of a mistake in that area. It does not establish a defect. Effort applies to
@@ -9,7 +9,7 @@ a platform or dependency migration (L) or a new interface contract (XL).
 
 | Source group | [Baseline](ZERO_UNSAFE_BASELINE.md) | Remaining | Change |
 | --- | ---: | ---: | --- |
-| Runtime | 51 | 8 | Borrow VM state, resolve frames after callbacks, use owned platform handles |
+| Runtime | 51 | 5 | Borrow VM state, resolve frames after callbacks, use owned platform handles |
 | Unit and integration tests | 108 | 0 | Use borrowed contexts, typed system APIs and allocator observers |
 | Checker inputs | 5 | 0 | Pass positive and negative Rust snippets to the checker on stdin |
 | Probes, examples and historical drivers | 87 | 0 | Use allocator counters, mapping queries and JIT invocation helpers |
@@ -19,24 +19,32 @@ a platform or dependency migration (L) or a new interface contract (XL).
 
 | Ledger IDs | Current location | Contract to preserve | Review priority | Effort |
 | --- | --- | --- | --- | --- |
-| 121–122 | src/jit.rs 61, 69 | Convert finalized Cranelift addresses to the correct ABI for each entry | High | XL |
-| 124–125 | src/jit.rs 315, 340 | Call generated code while its context, literals and compiler remain live | High | XL |
-| 130, 190 | src/jit.rs 9220 and src/vm.rs 433 | Retire private code only after all VM users finish | High | XL |
+| 121, 124 | src/jit.rs 343 | Convert and call a finalized normal entry with live metadata | High | XL |
+| 122, 125 | src/jit.rs 366 | Convert and call a direct integer entry with live metadata | High | XL |
+| 130, 190 | src/vm.rs 434 | Release the private module after all VM users finish | High | XL |
 | 92, 89 | src/interpreter/native_functions/confined_write_windows.rs 46, 65 | Rename the original open file into an open directory and preserve NT errors | High | XL |
 
-The two function pointer types and one release function declaration add three
-more sites to the [token inventory](../generated/UNSAFE_INVENTORY.json).
+Three ledger rows marked consolidated share their current line with another
+row. The JIT no longer stores callable pointers. Conversion occurs only at
+the matching call, and the VM releases the module directly without an unsafe
+forwarding function. These operations still run. Two local function pointer
+types add two sites to the [token inventory](../generated/UNSAFE_INVENTORY.json).
+
 The current Cranelift interface returns raw addresses and requires explicit
 proof that nobody can still execute retired code. A replacement needs typed
 entries tied to a live owner, both calling conventions and reliable page
 reclamation. Simply dropping the release operation retains executable pages.
 Windows needs a safe API for both original handles. Reopening the source by
-name could publish a different object. No such replacement was verified here.
+name could publish a different object. The arcforge-platform-fs 0.1.0
+publish and replace APIs accept both handles, but require Rust 1.100.1,
+above Kujo’s 1.89 minimum. They also apply Windows filename checks and
+require Windows tests for collisions, cleanup and path replacement.
 
 Rust integrations must migrate raw context constructors, helper pointers
 and cache calls. See [native ownership](../NATIVE_OWNERSHIP.md#rust-jit-integration)
-for borrowed arguments and the removal of unmangled helper names. The public
-callers still have to respect compiler lifetimes.
+for borrowed arguments and the removal of unmangled helper names. Public invocation now
+requires the originating compiler and rejects foreign entries before calling
+generated code.
 
 ## Checks and scope
 
@@ -58,8 +66,8 @@ dependencies. A separate macOS x64 default Cargo metadata survey counted
 packages, including inactive paths. This is a source count across packages,
 not a measurement of code linked or run.
 
-Two source counts agreed on the eight blocks. Scanner, inventory, freshness,
-gate and JIT checker tests passed. Rust metadata checks covered the integrated
+The token scan now reports five blocks. Scanner, inventory, freshness,
+gate and JIT checker tests passed. At the earlier eight-block revision, Rust metadata checks covered the integrated
 library, JIT tests, the JIT-disabled library, affected callers and standalone
 Windows modules. Isolated Unix lifecycle and file tests and both codec builds
 passed targeted checks. Full runtime execution, Windows execution and

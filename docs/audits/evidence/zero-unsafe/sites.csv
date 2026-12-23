@@ -119,16 +119,16 @@ id,baseline_path,baseline_line,baseline_column,status,current_line,review_priori
 118,src/interpreter/native_functions/web_data.rs,1349,12,removed,,high,L,Platform APIs,1f3dac06
 119,src/jit.rs,62,18,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
 120,src/jit.rs,79,21,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
-121,src/jit.rs,90,5,remaining,61,high,XL,Native execution,84d62944 f655bc82 3e5a9911
-122,src/jit.rs,98,5,remaining,69,high,XL,Native execution,84d62944 f655bc82 3e5a9911
+121,src/jit.rs,90,5,consolidated,343,high,XL,Native execution,ef4feef3 84d62944 f655bc82 3e5a9911
+122,src/jit.rs,98,5,consolidated,366,high,XL,Native execution,ef4feef3 84d62944 f655bc82 3e5a9911
 123,src/jit.rs,378,22,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
-124,src/jit.rs,456,18,remaining,315,high,XL,Native execution,84d62944 f655bc82 3e5a9911
-125,src/jit.rs,481,18,remaining,340,high,XL,Native execution,84d62944 f655bc82 3e5a9911
+124,src/jit.rs,456,18,remaining,343,high,XL,Native execution,ef4feef3 84d62944 f655bc82 3e5a9911
+125,src/jit.rs,481,18,remaining,366,high,XL,Native execution,ef4feef3 84d62944 f655bc82 3e5a9911
 126,src/jit.rs,4557,5,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
 127,src/jit.rs,5439,29,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
 128,src/jit.rs,5483,20,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
 129,src/jit.rs,5493,26,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
-130,src/jit.rs,10340,9,remaining,9220,high,XL,Native execution,84d62944 f655bc82 3e5a9911
+130,src/jit.rs,10340,9,consolidated,434,high,XL,Native execution,ef4feef3 84d62944 f655bc82 3e5a9911
 131,src/jit.rs,13455,20,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
 132,src/jit.rs,13463,20,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
 133,src/jit.rs,13472,20,removed,,high,XL,VM and JIT,84d62944 f655bc82 3e5a9911
@@ -188,7 +188,7 @@ id,baseline_path,baseline_line,baseline_column,status,current_line,review_priori
 187,src/search/command.rs,470,20,removed,,high,L,Platform APIs,c87cca48
 188,src/search/presentation.rs,398,19,removed,,high,L,Platform APIs,c87cca48
 189,src/upgrade/tests.rs,317,8,removed,,high,L,Platform APIs,1f3dac06
-190,src/vm.rs,427,13,remaining,433,high,XL,Native execution,f655bc82 3e5a9911
+190,src/vm.rs,427,13,remaining,434,high,XL,Native execution,ef4feef3 f655bc82 3e5a9911
 191,src/vm.rs,2662,19,removed,,high,XL,VM and JIT,f655bc82 3e5a9911
 192,src/vm.rs,8760,20,removed,,high,XL,VM and JIT,f655bc82 3e5a9911
 193,src/vm.rs,8795,9,removed,,high,XL,VM and JIT,f655bc82 3e5a9911

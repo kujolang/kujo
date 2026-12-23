@@ -6,7 +6,7 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
-- Change low-level Rust JIT contexts and helpers to use borrowed values and explicit symbol registration. See [Rust integration changes](docs/NATIVE_OWNERSHIP.md#rust-jit-integration).
+- Change low-level Rust JIT contexts and helpers to use borrowed values, explicit symbol registration and opaque entries invoked through their compiler. See [Rust integration changes](docs/NATIVE_OWNERSHIP.md#rust-jit-integration).
 - Use owned platform handles and safe allocation observers. Track remaining native code boundaries in the [Rust inventory](docs/audits/ZERO_UNSAFE_MIGRATION.md).
 
 - Upgrade OpenEXR to 1.74.3 and keep its parallel decoding enabled directly. This removes the local SIMD and AV1 encoder patches while retaining Kujo’s image formats.

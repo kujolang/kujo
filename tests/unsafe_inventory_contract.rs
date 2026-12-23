@@ -131,7 +131,7 @@ fn unsafe_inventory_enforces_current_executable_budget() {
     }
     let reviewed = std::collections::BTreeMap::from([
         ("src/interpreter/native_functions/confined_write_windows.rs", 2),
-        ("src/jit.rs", 8),
+        ("src/jit.rs", 4),
         ("src/vm.rs", 1),
     ]);
     assert_eq!(counts, reviewed, "review each changed Rust boundary");
