@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Upgrade OpenEXR to 1.74.3 and keep its parallel decoding enabled directly. This removes the local SIMD and AV1 encoder patches while retaining Kujo’s image formats.
+
 - Add search color styles and hyperlinks, generated help and shell completions, debug and trace diagnostics, and the remaining pattern, context and output flag families.
 - Bound external search helper diagnostics and preserve match output on early helper failure. Reduce repeated record scans and writes during plain dense-output searches.
 
