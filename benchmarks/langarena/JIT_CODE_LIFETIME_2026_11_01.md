@@ -3,9 +3,10 @@
 Accepted runtime `782c712d`, macOS x64. The diagnostic links the frozen accepted
 release library; source, library and executable identities are retained in
 [jit-code-lifetime-2026-11-01.json](jit-code-lifetime-2026-11-01.json).
-The [probe](probes/jit_code_lifetime.rs) uses `mach_vm_region` with containing-region
-bounds, releases returned Mach port rights, and never calls or dereferences code
-after its compiler is dropped.
+The original probe at `8cf4158f` used `mach_vm_region` with containing-region
+bounds and released returned Mach port rights. The [current probe](probes/jit_code_lifetime.rs)
+uses the region crate for mapping queries and owns its control mapping until
+drop. Neither version calls code through a released compiler.
 
 Two fresh-process repetitions at each size passed both mapped/unmapped controls
 and result accounting:
@@ -41,6 +42,7 @@ Reproduction (macOS, use a release library whose source identity is recorded):
 
 ```sh
 rustc --edition=2021 -O -C lto=thin benchmarks/langarena/probes/jit_code_lifetime.rs \
+  --extern region=/path/to/recorded/libregion.rlib \
   --extern kujo=/path/to/recorded/libkujo.rlib -L dependency=target/release/deps \
   -o /tmp/jit-code-lifetime
 /tmp/jit-code-lifetime 1
