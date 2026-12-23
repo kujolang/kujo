@@ -5,9 +5,7 @@
 
 use crate::benchmarks::profiler::runtime::{self as measurement, Metric};
 use crate::bytecode::{BytecodeBindingKind, BytecodeChunk, Constant, OpCode};
-use crate::interpreter::{
-    DenseIntDict, DenseIntDictInt, DenseIntDictIntFull, DictMap, IntDictMap, Value,
-};
+use crate::interpreter::{DictMap, IntDictMap, Value};
 pub use crate::native_owned::OwnedReadCache;
 use crate::vm::VM; // For calling back into VM from JIT
 use cranelift::codegen::ir::stackslot::{StackSlotData, StackSlotKind};
@@ -42,12 +40,6 @@ const MIN_TYPE_SAMPLES: usize = 50;
 fn dense_int_dict_int_with_len(len: usize) -> Vec<Option<i64>> {
     let mut values = Vec::with_capacity(len.max(DENSE_INT_DICT_MIN_CAPACITY));
     values.resize(len, None);
-    values
-}
-
-fn dense_int_dict_int_full_with_len(len: usize) -> Vec<i64> {
-    let mut values = Vec::with_capacity(len.max(DENSE_INT_DICT_MIN_CAPACITY));
-    values.resize(len, 0);
     values
 }
 
@@ -308,8 +300,7 @@ pub type CompiledFnWithArg = unsafe extern "C" fn(&mut VMContext, i64) -> i64;
 /// # Safety contract
 ///
 /// - `compiled_fn` must be a valid function pointer produced by this JIT.
-/// - `ctx` must point to a live `VMContext` whose internal raw pointers are valid
-///   for the full duration of the call.
+/// - The originating compiler must still own all metadata referenced by the code.
 /// - The called function must not outlive or stash pointers derived from `ctx`.
 #[inline]
 pub fn invoke_compiled_fn(compiled_fn: CompiledFn, ctx: &mut VMContext) -> i64 {
@@ -1347,13 +1338,25 @@ pub extern "C" fn jit_indexed_write(
     }
 }
 
+/// The compiler emits one stack record per tagged value. Each record refers
+/// only to the next one in the same synchronous callback. No operand count
+/// inferred from path metadata is used to manufacture a slice.
+#[repr(C)]
+struct PathOperand<'a> {
+    payload: i64,
+    kind: i64,
+    next: Option<&'a PathOperand<'a>>,
+}
+
+impl<'a> PathOperand<'a> {
+    #[inline]
+    fn iter(head: Option<&'a Self>) -> impl Iterator<Item = &'a Self> + Clone {
+        std::iter::successors(head, |operand| operand.next)
+    }
+}
+
 /// Conditional pop/remove rebinding. A fallback preserves evaluated call operands.
-// SAFETY:
-// - Preconditions: for argc 1/2, operands addresses two initialized i64s per
-//   dynamic index, argument and callable in a single aligned allocation.
-// - Postconditions: guards preserve fallback operands, success roots the pair;
-//   cache is restored and errors record. Consumed slots stay releasable; no callback runs.
-pub unsafe extern "C" fn jit_try_pop_rebind(
+extern "C" fn jit_try_pop_rebind(
     ctx: Option<&mut VMContext>,
     location: i64,
     target: i64,
@@ -1365,7 +1368,7 @@ pub unsafe extern "C" fn jit_try_pop_rebind(
     pair_kind: i64,
     shape: Option<&Vec<Option<String>>>,
     argc: i64,
-    operands: *const i64,
+    operands: Option<&PathOperand<'_>>,
 ) -> i64 {
     let Some(ctx) = ctx else { return 0 };
     let mut cache = if ctx.vm.is_none() {
@@ -1378,17 +1381,15 @@ pub unsafe extern "C" fn jit_try_pop_rebind(
             return Ok(None);
         }
         let shape = shape.ok_or("Missing native pop path")?;
-        if operands.is_null() {
-            return Err("Missing native pop operands".into());
-        }
-        let count = shape.iter().filter(|step| step.is_none()).count();
-        let operands = std::slice::from_raw_parts(operands, (count + argc as usize + 1) * 2);
-        let original = operands[count * 2];
-        let original_kind = operands[count * 2 + 1];
-        let function_offset = (count + argc as usize) * 2;
+        let mut indices = PathOperand::iter(operands);
+        let mut calls = indices.clone().skip(shape.iter().filter(|step| step.is_none()).count());
+        let original_operand = calls.next().ok_or("Missing native pop operands")?;
+        let (original, original_kind) = (original_operand.payload, original_operand.kind);
+        let key = if argc == 2 { calls.next() } else { None };
+        let function = calls.next().ok_or("Missing native pop operands")?;
         let native = ctx
             .owned_roots
-            .native_function_name(operands[function_offset], operands[function_offset + 1])
+            .native_function_name(function.payload, function.kind)
             .map_err(|e| format!("Native ownership error: {e:?}"))?;
         if !matches!((native, argc), (Some("pop"), 1) | (Some("remove"), 2)) {
             return Ok(None);
@@ -1420,25 +1421,24 @@ pub unsafe extern "C" fn jit_try_pop_rebind(
         if mutable == 0 || original_kind != crate::native_owned::OWNED {
             return Ok(None);
         }
-        let mut offset = 0;
         let mut path = crate::interpreter::assignment::ResolvedPath::new(shape.len());
         for (slot, step) in path.as_mut_slice().iter_mut().zip(shape) {
             *slot = match step {
                 Some(field) => crate::interpreter::assignment::Access::Field(field.clone()),
                 None => {
+                    let operand = indices.next().ok_or("Missing native pop operands")?;
                     let index = ctx
                         .owned_roots
-                        .clone_value(operands[offset], operands[offset + 1])
+                        .clone_value(operand.payload, operand.kind)
                         .map_err(|e| format!("Native ownership error: {e:?}"))?;
-                    offset += 2;
                     crate::interpreter::assignment::Access::Index(index)
                 }
             };
         }
-        let key = if argc == 2 {
+        let key = if let Some(key) = key {
             Some(
                 ctx.owned_roots
-                    .clone_value(operands[count * 2 + 2], operands[count * 2 + 3])
+                    .clone_value(key.payload, key.kind)
                     .map_err(|e| format!("Native ownership error: {e:?}"))?,
             )
         } else {
@@ -1581,13 +1581,8 @@ pub extern "C" fn jit_guard_append_path(
     }
 }
 
-/// Checked nested mutation uses retained path metadata and a tagged operand array.
-// SAFETY:
-// - Preconditions: operands addresses two initialized i64s per dynamic
-//   index and one value pair in a single aligned allocation.
-// - Postconditions: forwards the non-append mutation; synchronous borrows do not
-//   escape and errors are recorded under the shared mutation contract.
-pub unsafe extern "C" fn jit_update_binding_path(
+/// Checked nested mutation uses retained path metadata and tagged operands.
+extern "C" fn jit_update_binding_path(
     ctx: Option<&mut VMContext>,
     location: i64,
     target: i64,
@@ -1595,7 +1590,7 @@ pub unsafe extern "C" fn jit_update_binding_path(
     binding_kind: i64,
     name_hash: i64,
     shape: Option<&Vec<Option<String>>>,
-    operands: *const i64,
+    operands: Option<&PathOperand<'_>>,
 ) -> i64 {
     jit_mutate_binding_path(
         ctx,
@@ -1610,12 +1605,7 @@ pub unsafe extern "C" fn jit_update_binding_path(
     )
 }
 
-// SAFETY:
-// - Preconditions: operands addresses two initialized i64s per dynamic
-//   index and three append pairs in a single aligned allocation.
-// - Postconditions: forwards append mutation; original/item may be consumed into
-//   the update while their root slots remain releasable, including on error.
-pub unsafe extern "C" fn jit_append_binding_path(
+extern "C" fn jit_append_binding_path(
     ctx: Option<&mut VMContext>,
     location: i64,
     target: i64,
@@ -1623,7 +1613,7 @@ pub unsafe extern "C" fn jit_append_binding_path(
     binding_kind: i64,
     name_hash: i64,
     shape: Option<&Vec<Option<String>>>,
-    operands: *const i64,
+    operands: Option<&PathOperand<'_>>,
 ) -> i64 {
     jit_mutate_binding_path(
         ctx,
@@ -1638,12 +1628,7 @@ pub unsafe extern "C" fn jit_append_binding_path(
     )
 }
 
-// SAFETY:
-// - Preconditions: operands addresses two initialized i64s per dynamic
-//   index and one or three value pairs in one aligned allocation.
-// - Postconditions: checked destination mutation restores the depth cache; errors
-//   record. No callback or pointer escape occurs; consumed root slots stay releasable.
-unsafe fn jit_mutate_binding_path(
+fn jit_mutate_binding_path(
     ctx: Option<&mut VMContext>,
     location: i64,
     target: i64,
@@ -1651,7 +1636,7 @@ unsafe fn jit_mutate_binding_path(
     binding_kind: i64,
     name_hash: i64,
     shape: Option<&Vec<Option<String>>>,
-    operands: *const i64,
+    operands: Option<&PathOperand<'_>>,
     append: bool,
 ) -> i64 {
     let Some(ctx) = ctx else { return 1 };
@@ -1677,37 +1662,38 @@ unsafe fn jit_mutate_binding_path(
             return Err(VM::local_mutation_error(kind, name));
         }
         let shape = shape.ok_or("Missing native path metadata")?;
-        if operands.is_null() {
-            return Err("Missing native path operands".into());
-        }
-        let count = shape.iter().filter(|step| step.is_none()).count();
-        let operands =
-            std::slice::from_raw_parts(operands, (count + if append { 3 } else { 1 }) * 2);
+        let mut operands = PathOperand::iter(operands);
         let mut path = crate::interpreter::assignment::ResolvedPath::new(shape.len());
-        let mut offset = 0;
         for (slot, step) in path.as_mut_slice().iter_mut().zip(shape) {
             *slot = match step {
                 Some(field) => crate::interpreter::assignment::Access::Field(field.clone()),
                 None => {
+                    let operand = operands.next().ok_or("Missing native path operands")?;
                     let value = ctx
                         .owned_roots
-                        .clone_value(operands[offset], operands[offset + 1])
+                        .clone_value(operand.payload, operand.kind)
                         .map_err(|error| format!("Native ownership error: {error:?}"))?;
-                    offset += 2;
                     crate::interpreter::assignment::Access::Index(value)
                 }
             };
         }
-        let concat = append
-            && matches!(
+        let mut next = || operands.next().ok_or("Missing native path operands");
+        let original = if append { Some(next()?) } else { None };
+        let value = next()?;
+        let concat = if append {
+            let function = next()?;
+            matches!(
                 ctx.owned_roots
-                    .native_function_name(operands[offset + 4], operands[offset + 5])
+                    .native_function_name(function.payload, function.kind)
                     .map_err(|error| format!("Native ownership error: {error:?}"))?,
                 Some("concat")
-            );
-        let mut decode = |index: usize, consume: bool| -> Result<Value, String> {
-            let payload = operands[index];
-            let kind = operands[index + 1];
+            )
+        } else {
+            false
+        };
+        let mut decode = |operand: &PathOperand<'_>, consume: bool| -> Result<Value, String> {
+            let payload = operand.payload;
+            let kind = operand.kind;
             if consume && kind == crate::native_owned::OWNED {
                 Ok(std::mem::replace(
                     ctx.owned_roots
@@ -1721,8 +1707,8 @@ unsafe fn jit_mutate_binding_path(
                     .map_err(|error| format!("Native ownership error: {error:?}"))
             }
         };
-        let original = if append { Some(decode(offset, true)?) } else { None };
-        let value = decode(offset + if append { 2 } else { 0 }, append)?;
+        let original = original.map(|operand| decode(operand, true)).transpose()?;
+        let value = decode(value, append)?;
         let operation = |root: &mut Value| {
             if let Some(original) = original {
                 if concat {
@@ -3292,318 +3278,6 @@ pub extern "C" fn jit_local_slot_int_dict_set(
     }
 }
 
-/// Get a unique IntDict pointer for a local slot (loop JIT fast path)
-/// Returns pointer as i64, or 0 if not a unique IntDict/empty Dict
-pub extern "C" fn jit_int_dict_unique_ptr(ctx: Option<&mut VMContext>, slot_index: i64) -> i64 {
-    let Some(ctx_ref) = ctx else { return 0 };
-
-    let slot = match usize::try_from(slot_index) {
-        Ok(slot) => slot,
-        Err(_) => return 0,
-    };
-
-    let Some(local_slots) = ctx_ref.slots_mut() else { return 0 };
-    let object = match local_slots.get_mut(slot) {
-        Some(value) => value,
-        None => return 0,
-    };
-
-    match object {
-        Value::IntDict(dict) => {
-            if Arc::strong_count(dict) == 1 {
-                Arc::as_ptr(dict) as i64
-            } else {
-                0
-            }
-        }
-        Value::DenseIntDict(values) => {
-            if Arc::strong_count(values) == 1 {
-                (Arc::as_ptr(values) as i64) | 1
-            } else {
-                0
-            }
-        }
-        Value::DenseIntDictInt(values) => {
-            if Arc::strong_count(values) == 1 {
-                (Arc::as_ptr(values) as i64) | 4
-            } else {
-                0
-            }
-        }
-        Value::DenseIntDictIntFull(values) => {
-            if Arc::strong_count(values) == 1 {
-                (Arc::as_ptr(values) as i64) | 2
-            } else {
-                0
-            }
-        }
-        Value::Dict(dict) => {
-            if dict.is_empty() {
-                let values = Arc::new(dense_int_dict_int_full_with_len(0));
-                let ptr = (Arc::as_ptr(&values) as i64) | 2;
-                *object = Value::DenseIntDictIntFull(values);
-                ptr
-            } else {
-                0
-            }
-        }
-        _ => 0,
-    }
-}
-
-/// Get int value from a unique IntDict pointer (loop JIT fast path)
-/// Returns int value or 0 on missing/non-int
-// SAFETY:
-// - Preconditions: jit_int_dict_get_ptr is invoked from JIT-compiled code with C ABI-compatible arguments; raw
-//   handle/pointer arguments encode valid, live VM-owned structures for the duration of this call and
-//   are not concurrently mutated through aliased mutable references.
-// - Postconditions: the function only mutates the referenced VM-owned structures associated with the
-//   provided handles/pointers and returns sentinel values on validation failure.
-pub unsafe extern "C" fn jit_int_dict_get_ptr(dict_ptr: i64, key: i64) -> i64 {
-    if dict_ptr == 0 {
-        return 0;
-    }
-
-    let tag = dict_ptr & 7;
-
-    if tag == 1 {
-        if key < 0 {
-            return 0;
-        }
-        let values = &*((dict_ptr & !7) as *const DenseIntDict);
-        match values.get(key as usize) {
-            Some(Value::Int(v)) => *v,
-            _ => 0,
-        }
-    } else if tag == 2 {
-        if key < 0 {
-            return 0;
-        }
-        let values = &*((dict_ptr & !7) as *const DenseIntDictIntFull);
-        let index = key as usize;
-        if index < values.len() {
-            values[index]
-        } else {
-            0
-        }
-    } else if tag == 4 {
-        if key < 0 {
-            return 0;
-        }
-        let values = &*((dict_ptr & !7) as *const DenseIntDictInt);
-        let index = key as usize;
-        if index < values.len() {
-            match values[index] {
-                Some(v) => v,
-                None => 0,
-            }
-        } else {
-            0
-        }
-    } else {
-        let dict = &*(dict_ptr as *const IntDictMap);
-        match dict.get(&key) {
-            Some(Value::Int(v)) => *v,
-            _ => 0,
-        }
-    }
-}
-
-/// Get int value from a DenseIntDictInt pointer (loop JIT fast path)
-/// Returns int value or 0 on missing/non-int
-// SAFETY:
-// - Preconditions: jit_dense_int_dict_int_get_ptr is invoked from JIT-compiled code with C ABI-compatible arguments; raw
-//   handle/pointer arguments encode valid, live VM-owned structures for the duration of this call and
-//   are not concurrently mutated through aliased mutable references.
-// - Postconditions: the function only mutates the referenced VM-owned structures associated with the
-//   provided handles/pointers and returns sentinel values on validation failure.
-pub unsafe extern "C" fn jit_dense_int_dict_int_get_ptr(dict_ptr: i64, key: i64) -> i64 {
-    if dict_ptr == 0 {
-        return 0;
-    }
-
-    if key < 0 {
-        return 0;
-    }
-
-    let values = &*((dict_ptr & !7) as *const DenseIntDictInt);
-    let index = key as usize;
-    if index < values.len() {
-        match values[index] {
-            Some(v) => v,
-            None => 0,
-        }
-    } else {
-        0
-    }
-}
-
-/// Get int value from a DenseIntDictIntFull pointer (loop JIT fast path)
-/// Returns int value or 0 on missing/non-int
-// SAFETY:
-// - Preconditions: jit_dense_int_dict_int_full_get_ptr is invoked from JIT-compiled code with C ABI-compatible arguments; raw
-//   handle/pointer arguments encode valid, live VM-owned structures for the duration of this call and
-//   are not concurrently mutated through aliased mutable references.
-// - Postconditions: the function only mutates the referenced VM-owned structures associated with the
-//   provided handles/pointers and returns sentinel values on validation failure.
-pub unsafe extern "C" fn jit_dense_int_dict_int_full_get_ptr(dict_ptr: i64, key: i64) -> i64 {
-    if dict_ptr == 0 {
-        return 0;
-    }
-
-    if key < 0 {
-        return 0;
-    }
-
-    let values = &*((dict_ptr & !7) as *const DenseIntDictIntFull);
-    let index = key as usize;
-    if index < values.len() {
-        values[index]
-    } else {
-        0
-    }
-}
-
-/// Set int value via unique IntDict pointer (loop JIT fast path)
-/// Returns 1 on success, 0 on error
-// SAFETY:
-// - Preconditions: jit_int_dict_set_ptr is invoked from JIT-compiled code with C ABI-compatible arguments; raw
-//   handle/pointer arguments encode valid, live VM-owned structures for the duration of this call and
-//   are not concurrently mutated through aliased mutable references.
-// - Postconditions: the function only mutates the referenced VM-owned structures associated with the
-//   provided handles/pointers and returns sentinel values on validation failure.
-pub unsafe extern "C" fn jit_int_dict_set_ptr(dict_ptr: i64, key: i64, value: i64) -> i64 {
-    if dict_ptr == 0 {
-        return 0;
-    }
-
-    let tag = dict_ptr & 7;
-
-    if tag == 1 {
-        if key < 0 {
-            return 0;
-        }
-        let values = &mut *((dict_ptr & !7) as *mut DenseIntDict);
-        let index = key as usize;
-        let len = values.len();
-        if index == len {
-            values.push(Value::Int(value));
-        } else if index < len {
-            values[index] = Value::Int(value);
-        } else {
-            values.resize(index + 1, Value::Null);
-            values[index] = Value::Int(value);
-        }
-        1
-    } else if tag == 2 {
-        if key < 0 {
-            return 0;
-        }
-        let values = &mut *((dict_ptr & !7) as *mut DenseIntDictIntFull);
-        let index = key as usize;
-        let len = values.len();
-        if index == len {
-            values.push(value);
-        } else if index < len {
-            values[index] = value;
-        } else {
-            values.resize(index + 1, 0);
-            values[index] = value;
-        }
-        1
-    } else if tag == 4 {
-        if key < 0 {
-            return 0;
-        }
-        let values = &mut *((dict_ptr & !7) as *mut DenseIntDictInt);
-        let index = key as usize;
-        let len = values.len();
-        if index == len {
-            values.push(Some(value));
-        } else if index < len {
-            values[index] = Some(value);
-        } else {
-            values.resize(index + 1, None);
-            values[index] = Some(value);
-        }
-        1
-    } else {
-        let dict = &mut *(dict_ptr as *mut IntDictMap);
-        dict.insert(key, Value::Int(value));
-        1
-    }
-}
-
-/// Set int value via DenseIntDictInt pointer (loop JIT fast path)
-/// Returns 1 on success, 0 on error
-// SAFETY:
-// - Preconditions: jit_dense_int_dict_int_set_ptr is invoked from JIT-compiled code with C ABI-compatible arguments; raw
-//   handle/pointer arguments encode valid, live VM-owned structures for the duration of this call and
-//   are not concurrently mutated through aliased mutable references.
-// - Postconditions: the function only mutates the referenced VM-owned structures associated with the
-//   provided handles/pointers and returns sentinel values on validation failure.
-pub unsafe extern "C" fn jit_dense_int_dict_int_set_ptr(
-    dict_ptr: i64,
-    key: i64,
-    value: i64,
-) -> i64 {
-    if dict_ptr == 0 {
-        return 0;
-    }
-
-    if key < 0 {
-        return 0;
-    }
-
-    let values = &mut *((dict_ptr & !7) as *mut DenseIntDictInt);
-    let index = key as usize;
-    let len = values.len();
-    if index == len {
-        values.push(Some(value));
-    } else if index < len {
-        values[index] = Some(value);
-    } else {
-        values.resize(index + 1, None);
-        values[index] = Some(value);
-    }
-    1
-}
-
-/// Set int value via DenseIntDictIntFull pointer (loop JIT fast path)
-/// Returns 1 on success, 0 on error
-// SAFETY:
-// - Preconditions: jit_dense_int_dict_int_full_set_ptr is invoked from JIT-compiled code with C ABI-compatible arguments; raw
-//   handle/pointer arguments encode valid, live VM-owned structures for the duration of this call and
-//   are not concurrently mutated through aliased mutable references.
-// - Postconditions: the function only mutates the referenced VM-owned structures associated with the
-//   provided handles/pointers and returns sentinel values on validation failure.
-pub unsafe extern "C" fn jit_dense_int_dict_int_full_set_ptr(
-    dict_ptr: i64,
-    key: i64,
-    value: i64,
-) -> i64 {
-    if dict_ptr == 0 {
-        return 0;
-    }
-
-    if key < 0 {
-        return 0;
-    }
-
-    let values = &mut *((dict_ptr & !7) as *mut DenseIntDictIntFull);
-    let index = key as usize;
-    let len = values.len();
-    if index == len {
-        values.push(value);
-    } else if index < len {
-        values[index] = value;
-    } else {
-        values.resize(index + 1, 0);
-        values[index] = value;
-    }
-    1
-}
-
 /// Load a variable as float from locals or globals (called from JIT code)
 pub extern "C" fn jit_load_variable_float(ctx: Option<&mut VMContext>, name_hash: i64) -> f64 {
     let Some(ctx) = ctx else { return 0.0 };
@@ -4023,14 +3697,12 @@ pub extern "C" fn jit_call_function(
         eprintln!("jit_call_function: function={:?}, args={:?}", function, args);
     }
 
-    // Check if we have VM pointer
     if !has_vm {
-        // No VM pointer - can't execute. Push placeholder and return error
+        // Detached calls without a VM preserve the placeholder/error contract.
         stack.push(Value::Int(0));
         return 5; // Error: no VM pointer
     }
 
-    // Cast VM pointer back to VM
     let vm = ctx_ref.vm.as_deref_mut().unwrap();
 
     // Call the function through VM
@@ -4043,7 +3715,7 @@ pub extern "C" fn jit_call_function(
                 eprintln!("jit_call_function: result={:?}", result);
             }
             // Reborrow after the VM callback; it can mutate or grow this stack.
-            (ctx_ref.stack_mut().unwrap()).push(result);
+            ctx_ref.stack_mut().unwrap().push(result);
             0 // Success
         }
         Err(err) => {
@@ -4886,20 +4558,6 @@ struct BytecodeTranslator {
     local_slot_int_dict_set_func: Option<FuncRef>,
     /// Active VM frame local-slot helpers (loop JIT scalar state)
     vm_local_slot_set_func: Option<FuncRef>,
-    /// Unique int-dict pointer helper (loop JIT fast path)
-    int_dict_unique_ptr_func: Option<FuncRef>,
-    /// Int-dict get via pointer helper (loop JIT fast path)
-    int_dict_get_ptr_func: Option<FuncRef>,
-    /// DenseIntDictInt get via pointer helper (loop JIT fast path)
-    int_dict_get_ptr_dense_int_func: Option<FuncRef>,
-    /// DenseIntDictIntFull get via pointer helper (loop JIT fast path)
-    int_dict_get_ptr_dense_int_full_func: Option<FuncRef>,
-    /// Int-dict set via pointer helper (loop JIT fast path)
-    int_dict_set_ptr_func: Option<FuncRef>,
-    /// DenseIntDictInt set via pointer helper (loop JIT fast path)
-    int_dict_set_ptr_dense_int_func: Option<FuncRef>,
-    /// DenseIntDictIntFull set via pointer helper (loop JIT fast path)
-    int_dict_set_ptr_dense_int_full_func: Option<FuncRef>,
     /// Specialization information for this compilation
     specialization: Option<SpecializationInfo>,
     /// Storage keys indexed by physical slot. Loop SSA uses distinct keys even
@@ -5072,13 +4730,6 @@ impl BytecodeTranslator {
             local_slot_int_dict_get_func: None,
             local_slot_int_dict_set_func: None,
             vm_local_slot_set_func: None,
-            int_dict_unique_ptr_func: None,
-            int_dict_get_ptr_func: None,
-            int_dict_get_ptr_dense_int_func: None,
-            int_dict_get_ptr_dense_int_full_func: None,
-            int_dict_set_ptr_func: None,
-            int_dict_set_ptr_dense_int_func: None,
-            int_dict_set_ptr_dense_int_full_func: None,
             persist_locals_on_return: true,
             persist_successful_return_locals: true,
             body_failure: None,
@@ -6144,25 +5795,6 @@ impl BytecodeTranslator {
 
     fn set_vm_local_slot_store_function(&mut self, set_func: FuncRef) {
         self.vm_local_slot_set_func = Some(set_func);
-    }
-
-    fn set_int_dict_ptr_functions(
-        &mut self,
-        unique_ptr_func: FuncRef,
-        get_ptr_func: FuncRef,
-        get_ptr_dense_int_func: FuncRef,
-        get_ptr_dense_int_full_func: FuncRef,
-        set_ptr_func: FuncRef,
-        set_ptr_dense_int_func: FuncRef,
-        set_ptr_dense_int_full_func: FuncRef,
-    ) {
-        self.int_dict_unique_ptr_func = Some(unique_ptr_func);
-        self.int_dict_get_ptr_func = Some(get_ptr_func);
-        self.int_dict_get_ptr_dense_int_func = Some(get_ptr_dense_int_func);
-        self.int_dict_get_ptr_dense_int_full_func = Some(get_ptr_dense_int_full_func);
-        self.int_dict_set_ptr_func = Some(set_ptr_func);
-        self.int_dict_set_ptr_dense_int_func = Some(set_ptr_dense_int_func);
-        self.int_dict_set_ptr_dense_int_full_func = Some(set_ptr_dense_int_full_func);
     }
 
     fn set_int_dict_slots(&mut self, slots: std::collections::HashSet<usize>) {
@@ -7294,20 +6926,8 @@ impl BytecodeTranslator {
                     };
                 let retained = self.path_shapes.get(shape).ok_or("Missing pop path metadata")?;
                 let shape = builder.ins().iconst(types::I64, Arc::as_ptr(retained) as i64);
-                let values = indices.iter().chain(calls.iter()).copied().collect::<Vec<_>>();
-                let size = u32::try_from(values.len().checked_mul(16).ok_or("Pop path too large")?)
-                    .map_err(|_| "Pop path too large")?;
-                let slot = builder.create_sized_stack_slot(StackSlotData::new(
-                    StackSlotKind::ExplicitSlot,
-                    size,
-                    3,
-                ));
-                for (i, value) in values.iter().enumerate() {
-                    let kind = self.scalar_kind(builder, *value);
-                    builder.ins().stack_store(*value, slot, (i * 16) as i32);
-                    builder.ins().stack_store(kind, slot, (i * 16 + 8) as i32);
-                }
-                let operands = builder.ins().stack_addr(types::I64, slot, 0);
+                indices.extend(calls.iter().copied());
+                let operands = self.path_operands(builder, &indices)?;
                 let location = builder.ins().iconst(types::I64, location);
                 let mutable = builder.ins().iconst(types::I64, i64::from(mutable));
                 let name_hash =
@@ -7449,21 +7069,8 @@ impl BytecodeTranslator {
                 };
                 let retained = self.path_shapes.get(shape).ok_or("Missing retained path shape")?;
                 let shape = builder.ins().iconst(types::I64, Arc::as_ptr(retained) as i64);
-                let size =
-                    u32::try_from((count + values.len()).checked_mul(16).ok_or("Path too large")?)
-                        .map_err(|_| "Path too large")?;
-                let slot = builder.create_sized_stack_slot(StackSlotData::new(
-                    StackSlotKind::ExplicitSlot,
-                    size,
-                    3,
-                ));
                 indices.extend(values);
-                for (index, operand) in indices.iter().enumerate() {
-                    let kind = self.scalar_kind(builder, *operand);
-                    builder.ins().stack_store(*operand, slot, (index * 16) as i32);
-                    builder.ins().stack_store(kind, slot, (index * 16 + 8) as i32);
-                }
-                let operands = builder.ins().stack_addr(types::I64, slot, 0);
+                let operands = self.path_operands(builder, &indices)?;
                 let location = builder.ins().iconst(types::I64, location);
                 let binding_kind = builder.ins().iconst(types::I64, binding_kind);
                 let hash = builder.ins().iconst(types::I64, self.hash_binding_name(&name) as i64);
@@ -9395,6 +9002,44 @@ impl BytecodeTranslator {
         hasher.finish()
     }
 
+    /// Build a borrowed chain in the current native activation, from tail
+    /// to head. Store every field before passing the first node to Rust.
+    fn path_operands(
+        &self,
+        builder: &mut FunctionBuilder,
+        values: &[cranelift::prelude::Value],
+    ) -> Result<cranelift::prelude::Value, String> {
+        const STRIDE: usize = std::mem::size_of::<PathOperand<'_>>();
+        let size = values
+            .len()
+            .checked_mul(STRIDE)
+            .and_then(|n| i32::try_from(n).ok())
+            .ok_or("Path too large")?;
+        let slot = builder.create_sized_stack_slot(StackSlotData::new(
+            StackSlotKind::ExplicitSlot,
+            size as u32,
+            3,
+        ));
+        let mut next = builder.ins().iconst(types::I64, 0);
+        for (i, &value) in values.iter().enumerate().rev() {
+            let base = (i * STRIDE) as i32;
+            let kind = self.scalar_kind(builder, value);
+            builder.ins().stack_store(value, slot, base);
+            builder.ins().stack_store(
+                kind,
+                slot,
+                base + std::mem::offset_of!(PathOperand<'_>, kind) as i32,
+            );
+            builder.ins().stack_store(
+                next,
+                slot,
+                base + std::mem::offset_of!(PathOperand<'_>, next) as i32,
+            );
+            next = builder.ins().stack_addr(types::I64, slot, base);
+        }
+        Ok(next)
+    }
+
     fn scalar_kind(
         &self,
         builder: &mut FunctionBuilder,
@@ -9909,21 +9554,6 @@ impl JitCompiler {
         builder.symbol("jit_local_slot_dict_set", jit_local_slot_dict_set as *const u8);
         builder.symbol("jit_local_slot_int_dict_get", jit_local_slot_int_dict_get as *const u8);
         builder.symbol("jit_local_slot_int_dict_set", jit_local_slot_int_dict_set as *const u8);
-        builder.symbol("jit_int_dict_unique_ptr", jit_int_dict_unique_ptr as *const u8);
-        builder.symbol("jit_int_dict_get_ptr", jit_int_dict_get_ptr as *const u8);
-        builder.symbol("jit_int_dict_set_ptr", jit_int_dict_set_ptr as *const u8);
-        builder
-            .symbol("jit_dense_int_dict_int_get_ptr", jit_dense_int_dict_int_get_ptr as *const u8);
-        builder
-            .symbol("jit_dense_int_dict_int_set_ptr", jit_dense_int_dict_int_set_ptr as *const u8);
-        builder.symbol(
-            "jit_dense_int_dict_int_full_get_ptr",
-            jit_dense_int_dict_int_full_get_ptr as *const u8,
-        );
-        builder.symbol(
-            "jit_dense_int_dict_int_full_set_ptr",
-            jit_dense_int_dict_int_full_set_ptr as *const u8,
-        );
         builder.symbol("jit_prepare_field_call", jit_prepare_field_call as *const u8);
         builder.symbol("jit_field_read", jit_field_read as *const u8);
         builder.symbol("jit_field_write", jit_field_write as *const u8);
@@ -10350,73 +9980,6 @@ impl JitCompiler {
             )
             .map_err(|e| format!("Failed to declare jit_local_slot_int_dict_set: {}", e))?;
 
-        let mut int_dict_unique_ptr_sig = self.module.make_signature();
-        int_dict_unique_ptr_sig.params.push(AbiParam::new(types::I64)); // ctx pointer
-        int_dict_unique_ptr_sig.params.push(AbiParam::new(types::I64)); // slot index
-        int_dict_unique_ptr_sig.returns.push(AbiParam::new(types::I64)); // dict ptr
-
-        let int_dict_unique_ptr_func_id = self
-            .module
-            .declare_function("jit_int_dict_unique_ptr", Linkage::Import, &int_dict_unique_ptr_sig)
-            .map_err(|e| format!("Failed to declare jit_int_dict_unique_ptr: {}", e))?;
-
-        let mut int_dict_get_ptr_sig = self.module.make_signature();
-        int_dict_get_ptr_sig.params.push(AbiParam::new(types::I64)); // dict ptr
-        int_dict_get_ptr_sig.params.push(AbiParam::new(types::I64)); // key
-        int_dict_get_ptr_sig.returns.push(AbiParam::new(types::I64)); // value
-
-        let int_dict_get_ptr_func_id = self
-            .module
-            .declare_function("jit_int_dict_get_ptr", Linkage::Import, &int_dict_get_ptr_sig)
-            .map_err(|e| format!("Failed to declare jit_int_dict_get_ptr: {}", e))?;
-
-        let dense_int_dict_int_get_ptr_func_id = self
-            .module
-            .declare_function(
-                "jit_dense_int_dict_int_get_ptr",
-                Linkage::Import,
-                &int_dict_get_ptr_sig,
-            )
-            .map_err(|e| format!("Failed to declare jit_dense_int_dict_int_get_ptr: {}", e))?;
-
-        let dense_int_dict_int_full_get_ptr_func_id = self
-            .module
-            .declare_function(
-                "jit_dense_int_dict_int_full_get_ptr",
-                Linkage::Import,
-                &int_dict_get_ptr_sig,
-            )
-            .map_err(|e| format!("Failed to declare jit_dense_int_dict_int_full_get_ptr: {}", e))?;
-
-        let mut int_dict_set_ptr_sig = self.module.make_signature();
-        int_dict_set_ptr_sig.params.push(AbiParam::new(types::I64)); // dict ptr
-        int_dict_set_ptr_sig.params.push(AbiParam::new(types::I64)); // key
-        int_dict_set_ptr_sig.params.push(AbiParam::new(types::I64)); // value
-        int_dict_set_ptr_sig.returns.push(AbiParam::new(types::I64)); // success
-
-        let int_dict_set_ptr_func_id = self
-            .module
-            .declare_function("jit_int_dict_set_ptr", Linkage::Import, &int_dict_set_ptr_sig)
-            .map_err(|e| format!("Failed to declare jit_int_dict_set_ptr: {}", e))?;
-
-        let dense_int_dict_int_set_ptr_func_id = self
-            .module
-            .declare_function(
-                "jit_dense_int_dict_int_set_ptr",
-                Linkage::Import,
-                &int_dict_set_ptr_sig,
-            )
-            .map_err(|e| format!("Failed to declare jit_dense_int_dict_int_set_ptr: {}", e))?;
-
-        let dense_int_dict_int_full_set_ptr_func_id = self
-            .module
-            .declare_function(
-                "jit_dense_int_dict_int_full_set_ptr",
-                Linkage::Import,
-                &int_dict_set_ptr_sig,
-            )
-            .map_err(|e| format!("Failed to declare jit_dense_int_dict_int_full_set_ptr: {}", e))?;
-
         // jit_load_variable_float: fn(*mut VMContext, i64) -> f64
         let mut load_var_float_sig = self.module.make_signature();
         load_var_float_sig.params.push(AbiParam::new(types::I64)); // ctx pointer
@@ -10558,22 +10121,6 @@ impl JitCompiler {
                 self.module.declare_func_in_func(local_int_dict_get_func_id, builder.func);
             let local_int_dict_set_func_ref =
                 self.module.declare_func_in_func(local_int_dict_set_func_id, builder.func);
-            let int_dict_unique_ptr_func_ref =
-                self.module.declare_func_in_func(int_dict_unique_ptr_func_id, builder.func);
-            let int_dict_get_ptr_func_ref =
-                self.module.declare_func_in_func(int_dict_get_ptr_func_id, builder.func);
-            let dense_int_dict_int_get_ptr_func_ref =
-                self.module.declare_func_in_func(dense_int_dict_int_get_ptr_func_id, builder.func);
-            let dense_int_dict_int_full_get_ptr_func_ref = self
-                .module
-                .declare_func_in_func(dense_int_dict_int_full_get_ptr_func_id, builder.func);
-            let int_dict_set_ptr_func_ref =
-                self.module.declare_func_in_func(int_dict_set_ptr_func_id, builder.func);
-            let dense_int_dict_int_set_ptr_func_ref =
-                self.module.declare_func_in_func(dense_int_dict_int_set_ptr_func_id, builder.func);
-            let dense_int_dict_int_full_set_ptr_func_ref = self
-                .module
-                .declare_func_in_func(dense_int_dict_int_full_set_ptr_func_id, builder.func);
             let load_var_float_func_ref =
                 self.module.declare_func_in_func(load_var_float_func_id, builder.func);
             let store_var_float_func_ref =
@@ -10640,15 +10187,6 @@ impl JitCompiler {
             translator.set_local_slot_int_dict_functions(
                 local_int_dict_get_func_ref,
                 local_int_dict_set_func_ref,
-            );
-            translator.set_int_dict_ptr_functions(
-                int_dict_unique_ptr_func_ref,
-                int_dict_get_ptr_func_ref,
-                dense_int_dict_int_get_ptr_func_ref,
-                dense_int_dict_int_full_get_ptr_func_ref,
-                int_dict_set_ptr_func_ref,
-                dense_int_dict_int_set_ptr_func_ref,
-                dense_int_dict_int_full_set_ptr_func_ref,
             );
             translator.set_float_functions(load_var_float_func_ref, store_var_float_func_ref);
             translator.set_guard_functions(check_int_func_ref, check_float_func_ref);
@@ -11166,97 +10704,6 @@ impl JitCompiler {
             let local_slot_int_dict_set_ref =
                 self.module.declare_func_in_func(local_slot_int_dict_set_id, &mut builder.func);
 
-            let mut int_dict_unique_ptr_sig = self.module.make_signature();
-            int_dict_unique_ptr_sig.params.push(AbiParam::new(types::I64)); // ctx pointer
-            int_dict_unique_ptr_sig.params.push(AbiParam::new(types::I64)); // slot index
-            int_dict_unique_ptr_sig.returns.push(AbiParam::new(types::I64)); // dict ptr
-
-            let int_dict_unique_ptr_id = self
-                .module
-                .declare_function(
-                    "jit_int_dict_unique_ptr",
-                    Linkage::Import,
-                    &int_dict_unique_ptr_sig,
-                )
-                .map_err(|e| format!("Failed to declare jit_int_dict_unique_ptr: {}", e))?;
-            let int_dict_unique_ptr_ref =
-                self.module.declare_func_in_func(int_dict_unique_ptr_id, &mut builder.func);
-
-            let mut int_dict_get_ptr_sig = self.module.make_signature();
-            int_dict_get_ptr_sig.params.push(AbiParam::new(types::I64)); // dict ptr
-            int_dict_get_ptr_sig.params.push(AbiParam::new(types::I64)); // key
-            int_dict_get_ptr_sig.returns.push(AbiParam::new(types::I64)); // value
-
-            let int_dict_get_ptr_id = self
-                .module
-                .declare_function("jit_int_dict_get_ptr", Linkage::Import, &int_dict_get_ptr_sig)
-                .map_err(|e| format!("Failed to declare jit_int_dict_get_ptr: {}", e))?;
-            let int_dict_get_ptr_ref =
-                self.module.declare_func_in_func(int_dict_get_ptr_id, &mut builder.func);
-
-            let dense_int_dict_int_get_ptr_id = self
-                .module
-                .declare_function(
-                    "jit_dense_int_dict_int_get_ptr",
-                    Linkage::Import,
-                    &int_dict_get_ptr_sig,
-                )
-                .map_err(|e| format!("Failed to declare jit_dense_int_dict_int_get_ptr: {}", e))?;
-            let dense_int_dict_int_get_ptr_ref =
-                self.module.declare_func_in_func(dense_int_dict_int_get_ptr_id, &mut builder.func);
-
-            let dense_int_dict_int_full_get_ptr_id = self
-                .module
-                .declare_function(
-                    "jit_dense_int_dict_int_full_get_ptr",
-                    Linkage::Import,
-                    &int_dict_get_ptr_sig,
-                )
-                .map_err(|e| {
-                    format!("Failed to declare jit_dense_int_dict_int_full_get_ptr: {}", e)
-                })?;
-            let dense_int_dict_int_full_get_ptr_ref = self
-                .module
-                .declare_func_in_func(dense_int_dict_int_full_get_ptr_id, &mut builder.func);
-
-            let mut int_dict_set_ptr_sig = self.module.make_signature();
-            int_dict_set_ptr_sig.params.push(AbiParam::new(types::I64)); // dict ptr
-            int_dict_set_ptr_sig.params.push(AbiParam::new(types::I64)); // key
-            int_dict_set_ptr_sig.params.push(AbiParam::new(types::I64)); // value
-            int_dict_set_ptr_sig.returns.push(AbiParam::new(types::I64)); // status
-
-            let int_dict_set_ptr_id = self
-                .module
-                .declare_function("jit_int_dict_set_ptr", Linkage::Import, &int_dict_set_ptr_sig)
-                .map_err(|e| format!("Failed to declare jit_int_dict_set_ptr: {}", e))?;
-            let int_dict_set_ptr_ref =
-                self.module.declare_func_in_func(int_dict_set_ptr_id, &mut builder.func);
-
-            let dense_int_dict_int_set_ptr_id = self
-                .module
-                .declare_function(
-                    "jit_dense_int_dict_int_set_ptr",
-                    Linkage::Import,
-                    &int_dict_set_ptr_sig,
-                )
-                .map_err(|e| format!("Failed to declare jit_dense_int_dict_int_set_ptr: {}", e))?;
-            let dense_int_dict_int_set_ptr_ref =
-                self.module.declare_func_in_func(dense_int_dict_int_set_ptr_id, &mut builder.func);
-
-            let dense_int_dict_int_full_set_ptr_id = self
-                .module
-                .declare_function(
-                    "jit_dense_int_dict_int_full_set_ptr",
-                    Linkage::Import,
-                    &int_dict_set_ptr_sig,
-                )
-                .map_err(|e| {
-                    format!("Failed to declare jit_dense_int_dict_int_full_set_ptr: {}", e)
-                })?;
-            let dense_int_dict_int_full_set_ptr_ref = self
-                .module
-                .declare_func_in_func(dense_int_dict_int_full_set_ptr_id, &mut builder.func);
-
             // Declare jit_make_dict for dictionary creation
             // jit_make_dict: fn(*mut VMContext, i64) -> i64
             let mut make_dict_sig = self.module.make_signature();
@@ -11431,15 +10878,6 @@ impl JitCompiler {
             translator.set_local_slot_int_dict_functions(
                 local_slot_int_dict_get_ref,
                 local_slot_int_dict_set_ref,
-            );
-            translator.set_int_dict_ptr_functions(
-                int_dict_unique_ptr_ref,
-                int_dict_get_ptr_ref,
-                dense_int_dict_int_get_ptr_ref,
-                dense_int_dict_int_full_get_ptr_ref,
-                int_dict_set_ptr_ref,
-                dense_int_dict_int_set_ptr_ref,
-                dense_int_dict_int_full_set_ptr_ref,
             );
 
             // OPTIMIZATION: Enable direct self-recursion (Phase 7 Step 10)
@@ -12856,33 +12294,32 @@ mod tests {
                                 .encode(Value::Str(Arc::new((count - step).to_string())))
                                 .unwrap()
                         });
-                        let mut operands = vec![original, original_kind];
-                        if let Some((key, key_kind)) = key {
-                            operands.extend([key, key_kind]);
-                        }
-                        operands.extend([function, function_kind]);
-                        // SAFETY:
-                        // - Preconditions: ctx/names/shape and initialized operand
-                        //   buffer stay live; arity matches its pairs, roots are current,
-                        //   and old_pair is deliberately dead before the fresh result.
-                        // - Postconditions: success roots the pair and preserves saved
-                        //   snapshots; consumed operand slots remain releasable.
-                        let pair = unsafe {
-                            jit_try_pop_rebind(
-                                Some(&mut ctx),
-                                1,
-                                root,
-                                kind,
-                                1,
-                                hash as i64,
-                                1,
-                                old_pair,
-                                old_kind,
-                                Some(&shape),
-                                if remove { 2 } else { 1 },
-                                operands.as_ptr(),
-                            )
+                        let function_operand =
+                            PathOperand { payload: function, kind: function_kind, next: None };
+                        let key_operand = key.map(|(payload, kind)| PathOperand {
+                            payload,
+                            kind,
+                            next: Some(&function_operand),
+                        });
+                        let operands = PathOperand {
+                            payload: original,
+                            kind: original_kind,
+                            next: key_operand.as_ref().or(Some(&function_operand)),
                         };
+                        let pair = jit_try_pop_rebind(
+                            Some(&mut ctx),
+                            1,
+                            root,
+                            kind,
+                            1,
+                            hash as i64,
+                            1,
+                            old_pair,
+                            old_kind,
+                            Some(&shape),
+                            if remove { 2 } else { 1 },
+                            Some(&operands),
+                        );
                         assert!(ctx.runtime_error.is_none(), "{:?}", ctx.runtime_error);
                         assert_eq!(ctx.return_value_kind, crate::native_owned::OWNED);
                         // Deliberately keep the prior result live until the helper has run.
@@ -12970,26 +12407,29 @@ mod tests {
                         ),
                         1
                     );
-                    let operands =
-                        [original, original_kind, item, item_kind, function, function_kind];
+                    let function_operand =
+                        PathOperand { payload: function, kind: function_kind, next: None };
+                    let item_operand = PathOperand {
+                        payload: item,
+                        kind: item_kind,
+                        next: Some(&function_operand),
+                    };
+                    let operands = PathOperand {
+                        payload: original,
+                        kind: original_kind,
+                        next: Some(&item_operand),
+                    };
                     assert_eq!(
-                        // SAFETY:
-                        // - Preconditions: immutable one-field shape/names and six-i64
-                        //   operand buffer remain live; ctx/current roots are exclusive.
-                        // - Postconditions: checked append preserves the saved snapshot
-                        //   and leaves consumed operand slots valid for release.
-                        unsafe {
-                            jit_append_binding_path(
-                                Some(&mut ctx),
-                                1,
-                                root,
-                                kind,
-                                0,
-                                hash as i64,
-                                Some(&shape),
-                                operands.as_ptr(),
-                            )
-                        },
+                        jit_append_binding_path(
+                            Some(&mut ctx),
+                            1,
+                            root,
+                            kind,
+                            0,
+                            hash as i64,
+                            Some(&shape),
+                            Some(&operands),
+                        ),
                         0,
                         "{:?}",
                         ctx.runtime_error
@@ -13080,25 +12520,20 @@ mod tests {
             context.owned_roots.enter().unwrap();
             let (payload, kind) = context.owned_roots.encode(root).unwrap();
             let shape = vec![None, None];
-            let operands = [0, 0, 0, 0, value, 0];
+            let end = PathOperand { payload: value, kind: 0, next: None };
+            let second = PathOperand { payload: 0, kind: 0, next: Some(&end) };
+            let operands = PathOperand { payload: 0, kind: 0, next: Some(&second) };
             assert_eq!(
-                // SAFETY:
-                // - Preconditions: VM/cache and ctx are exclusive; names/shape remain
-                //   live, with two dynamic indices plus value in six aligned i64s.
-                // - Postconditions: synchronous mutation restores the VM depth cache;
-                //   immutable binding metadata rejects the write without mutation.
-                unsafe {
-                    jit_update_binding_path(
-                        Some(&mut context),
-                        1,
-                        payload,
-                        kind,
-                        binding_kind,
-                        hash as i64,
-                        Some(&shape),
-                        operands.as_ptr(),
-                    )
-                },
+                jit_update_binding_path(
+                    Some(&mut context),
+                    1,
+                    payload,
+                    kind,
+                    binding_kind,
+                    hash as i64,
+                    Some(&shape),
+                    Some(&operands),
+                ),
                 i64::from(binding_kind != 0),
                 "{:?}",
                 context.runtime_error
@@ -13232,25 +12667,20 @@ mod tests {
             let before = pointers(context.owned_roots.current_value_mut(root, kind).unwrap());
             let shape = vec![None, None];
             for i in 0..repetitions {
-                let operands = [0, 0, 0, 0, i, 0];
+                let end = PathOperand { payload: i, kind: 0, next: None };
+                let second = PathOperand { payload: 0, kind: 0, next: Some(&end) };
+                let operands = PathOperand { payload: 0, kind: 0, next: Some(&second) };
                 assert_eq!(
-                    // SAFETY:
-                    // - Preconditions: ctx/names/current root and two-index shape
-                    //   stay live; six aligned i64s initialize both indices and value.
-                    // - Postconditions: checked nested write retains valid root slots;
-                    //   pointer comparisons occur only after helper borrows end.
-                    unsafe {
-                        jit_update_binding_path(
-                            Some(&mut context),
-                            1,
-                            root,
-                            kind,
-                            0,
-                            hash as i64,
-                            Some(&shape),
-                            operands.as_ptr(),
-                        )
-                    },
+                    jit_update_binding_path(
+                        Some(&mut context),
+                        1,
+                        root,
+                        kind,
+                        0,
+                        hash as i64,
+                        Some(&shape),
+                        Some(&operands),
+                    ),
                     0,
                     "{:?}",
                     context.runtime_error
@@ -13261,24 +12691,20 @@ mod tests {
                 );
             }
             let snapshot = context.owned_roots.duplicate(root, kind).unwrap();
-            let operands = [0, 0, 0, 0, 999, 0];
+            let end = PathOperand { payload: 999, kind: 0, next: None };
+            let second = PathOperand { payload: 0, kind: 0, next: Some(&end) };
+            let operands = PathOperand { payload: 0, kind: 0, next: Some(&second) };
             assert_eq!(
-                // SAFETY:
-                // - Preconditions: same live ctx/shape/six-i64 buffer, with a separate
-                //   snapshot root and no outstanding destination borrow.
-                // - Postconditions: checked write detaches shared rows for isolation.
-                unsafe {
-                    jit_update_binding_path(
-                        Some(&mut context),
-                        1,
-                        root,
-                        kind,
-                        0,
-                        hash as i64,
-                        Some(&shape),
-                        operands.as_ptr(),
-                    )
-                },
+                jit_update_binding_path(
+                    Some(&mut context),
+                    1,
+                    root,
+                    kind,
+                    0,
+                    hash as i64,
+                    Some(&shape),
+                    Some(&operands),
+                ),
                 0
             );
             assert_ne!(
@@ -13290,22 +12716,16 @@ mod tests {
             let Value::Array(row) = &rows[0] else { panic!() };
             assert!(matches!(row[0],Value::Int(n) if n == repetitions - 1));
             assert_eq!(
-                // SAFETY:
-                // - Preconditions: all backing storage remains live; binding kind 1
-                //   deliberately requests the checked immutable-binding rejection.
-                // - Postconditions: error is recorded before destination mutation.
-                unsafe {
-                    jit_update_binding_path(
-                        Some(&mut context),
-                        1,
-                        root,
-                        kind,
-                        1,
-                        hash as i64,
-                        Some(&shape),
-                        operands.as_ptr(),
-                    )
-                },
+                jit_update_binding_path(
+                    Some(&mut context),
+                    1,
+                    root,
+                    kind,
+                    1,
+                    hash as i64,
+                    Some(&shape),
+                    Some(&operands),
+                ),
                 1
             );
             assert_eq!(

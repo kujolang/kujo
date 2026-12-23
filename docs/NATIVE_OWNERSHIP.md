@@ -344,20 +344,11 @@ locals before the VM performs function-frame cleanup. Both immediate and owned
 return values are covered, including the pre-existing hot `while` return case.
 
 VM callbacks may restore cloned call frames or relocate the global-scope vector.
-After generator steps, ordinary function callbacks and overloaded operators,
-`VMContext::refresh_vm_views` refreshes the VM-owned global-map and caller-slot
-pointers on both success and error. It does not replace the native function's own
-named-local map. Locked loops never take this path: they resume the VM before
-callbacks. New callback helpers must preserve this pointer-refresh contract.
-
-`vm_owned_views` records whether those pointers belong to the attached VM.
-VM-created contexts set it; standalone contexts retain their supplied maps and
-slots. Refreshing after callbacks must not silently replace external context
-storage. The relocation regression forces a new scope-vector allocation and
-checks frame replacement on generator success and failure without dereferencing
-stale pointers.
-If a VM-owned context uses the global map as its local map, both aliases refresh
-together. Independently owned native locals remain untouched.
+A VM-backed `VMContext` borrows the VM and resolves its current stack, caller
+slots and global scope on demand. A locked loop borrows its environment guard
+for the invocation and resumes the VM before callbacks. Named function locals
+and detached maps stay independent of VM relocation. The generator regression
+forces a new scope allocation on both success and error.
 
 Native checked path writes reuse the attached VM's depth cache across ephemeral
 callback contexts. The synchronous helper temporarily transfers only that field
@@ -394,3 +385,31 @@ append operations while leaving handles live for generated cleanup. It shares
 the VM-lifetime validation cache with UpdateBindingPath. Dynamic indexes execute
 after the guard, preserving RHS effects and destination replacement. Captured
 named loop destinations remain VM-only until frame-cell mutation is supported.
+
+## Rust JIT integration
+
+Kujo programs keep the same call and value semantics. Low-level Rust callers
+construct `VMContext::new(Some(&mut stack), Some(&mut locals), Some(&mut globals))`
+for detached storage. Use `None` for missing storage. A VM-backed call instead
+uses `VMContext::new_with_vm(&mut vm, locals, names, call_name)`. Access borrowed
+storage through the context until its last use. Native helpers take nullable
+Rust references. For example, `jit_load_literal(Some(&mut ctx), Some(&value))`
+borrows the literal for the call. A cached read takes a mutable
+`kujo::jit::OwnedReadCache` created with `Default::default()`.
+
+Generated code resolves helpers through Cranelift's explicit symbol table.
+Process-wide unmangled helper names and obsolete tagged dictionary-pointer
+callbacks are gone. The active dense loop implementation uses its guarded
+view. Checked path updates use a chain of tagged stack records, one per
+operand, scoped to a single callback.
+
+The native backend still contains unsafe Rust. Cranelift produces an untyped
+machine address for each entry. The compiler converts it to the corresponding
+normal or direct-argument calling convention. Only pass entries returned by
+the matching compiler to `invoke_compiled_fn` or `invoke_compiled_fn_with_arg`.
+Keep that compiler alive during every invocation because its storage backs
+literal and path metadata. The function pointer types do not enforce these
+conditions. A VM releases its private executable pages after the final
+synchronous call returns. The compiler must guarantee that generated code
+provides valid aligned references, uses the matching ABI and never retains
+a borrowed callback argument after return.
