@@ -2,36 +2,38 @@
 
 ## Measured result
 
-**888 bytes** for the entire executable, including 120 bytes of ELF
-headers, 711 bytes of machine code and 57 bytes of read-only data.
-This is file length, independent of filesystem allocation. The linker map
-attributes 660 bytes to `_start` and 51 to `send_text`. Apple Clang 17.0.0
-and rust-lld 22.1.2 produced identical files on repeated builds. Other
-toolchain versions can change the size.
+The unchanged [server](pong.kujo) compiles to **783 bytes** on disk.
+This is the entire Linux x86-64 executable, measured by file length.
 
-The earlier 487-byte result used an assembly template that this backend
-removes. The reported Zerolang figure was 984 bytes of code before headers
-and padding. We have no independent verification of that binary, its
-proof or equivalent HTTP behavior.
+| Contents | Bytes |
+| --- | ---: |
+| ELF and program headers | 120 |
+| x86-64 instructions | 610 |
+| Read-only literals | 53 |
 
-## Native compilation
+SHA-256 `6580c2877db01005444987bd50d659ba9e7a4cd4895dcf6ce7565f2800ccdc48`.
 
-This branch compiles the unchanged [pong.kujo](pong.kujo) to a Linux x86-64
-ELF executable. It needs only the Linux kernel to run. The compiler runs
-on the build machine and uses Clang with the x86-64 target and a recent
-LLD supporting `-z nosectionheader`. If `ld.lld` is absent, Kujo looks for
-`rust-lld` in the active Rust toolchain.
+The reported Zerolang figure was 984 bytes of code before headers and
+padding. We have no independent verification of that binary, its proof
+or equivalent HTTP behavior. Earlier Kujo measurements of 487 bytes
+(assembly template) and 888 bytes (C backend) describe retired prototypes.
+
+## Direct native compilation
+
+Build the Kujo CLI once from this branch with Cargo. The Rust toolchain
+builds the compiler itself. After that, `kujo native` requires no other
+tools. This example uses an empty executable search path to demonstrate
+the distinction. Choose a new output path for each compilation.
 
 ```sh
 cargo build --locked --no-default-features --features runtime-network --bin kujo
-target/debug/kujo native benchmarks/http-pong/pong.kujo -o target/pong-native
+PATH='' ./target/debug/kujo native benchmarks/http-pong/pong.kujo -o target/pong-native
 wc -c target/pong-native
-llvm-readelf -hl -d target/pong-native
-cargo test --locked --no-default-features --features runtime-network --test native_elf -- --include-ignored
+cargo test --locked --no-default-features --features runtime-network --test native_elf
 ```
 
-Choose a new output path for each invocation. On Linux x86-64, verify the
-result with port 8080 free and curl installed.
+Run the file on Linux x86-64. Only the verification script requires a shell
+and curl. Port 8080 must be free.
 
 ```sh
 benchmarks/http-pong/verify-native.sh ./target/pong-native
@@ -39,19 +41,21 @@ benchmarks/http-pong/verify-native.sh ./target/pong-native
 
 ### How it works
 
-The [backend](../../src/runtime_cli/native/lower.rs) lowers the parsed Kujo
-syntax tree to typed C. It compiles reachable functions for each combination
-of argument types, checks return types and mutable bindings, and preserves
-expression evaluation order. The same lowering handles the user's callback
-and the [Kujo server loop](../../src/runtime_cli/native/http.kujo). There
-is no source-shape match for the benchmark.
+The [lowering pass](../../src/runtime_cli/native/lower.rs) inlines reachable
+nonrecursive functions, checks types and produces [register IR](../../src/runtime_cli/native/ir.rs).
+It folds constants, eliminates unreachable blocks, propagates copies,
+calculates which values are live across branches and loops, and assigns
+registers or stack slots. The [encoder](../../src/runtime_cli/native/x64.rs)
+writes x86-64 instruction bytes, shortens branches, resolves data addresses
+and creates a single read/execute ELF segment. There is no external
+assembler, linker, C or LLVM stage.
 
-[Freestanding primitives](../../src/runtime_cli/native/linux.c) implement
-string operations, checked arithmetic, route storage and Linux I/O.
-The only inline assembly issues Linux syscalls. Clang optimizes at `-Os`
-and LLD discards unreachable sections. The linker produces one read/execute
-segment containing code and constants. Kujo trims unmapped trailing bytes.
-No startup objects, dynamic loader, libc, VM or compiler ship in the ELF.
+The [HTTP library](../../src/runtime_cli/native/http.kujo) and
+[text I/O library](../../src/runtime_cli/native/io.kujo) are Kujo source.
+They compile through the same backend as the user's functions. Only these
+bundled modules can use private memory and Linux syscall primitives.
+The executable contains the operations it needs and calls the kernel
+directly. It loads no libc, Kujo VM or compiler.
 
 ### What compiles
 
@@ -62,8 +66,9 @@ No startup objects, dynamic loader, libc, VM or compiler ship in the ELF.
   comparisons, booleans, literal strings, string equality, Unicode scalar
   length, single-value printing and top-level `read_stdin` with a literal
   limit of 1 to 65,536 bytes.
-- IPv4 loopback HTTP with up to eight exact routes, named handlers,
-  request method and path, and string responses with literal status 200 or
+- IPv4 loopback HTTP with up to eight exact routes configured outside
+  branches and loops. Named handlers can use the
+  request method and path and return string responses with status 200 or
   404. Connections are sequential. Headers are limited to 8 KiB with a
   two-second read idle timeout. HTTP/1.0 responses end at connection close.
   This local benchmark omits full HTTP validation, request bodies, TLS
