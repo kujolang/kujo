@@ -150,3 +150,67 @@ copying path arrays to preserve earlier tree versions. To isolate copying,
 measure allocations and bytes cloned per insert on the optimized runtime
 before considering any change to array ownership. A faster mutable tree
 would still need to pass the saved-version checks to replace this port.
+
+## Second Rig comparison
+
+At 07:42 UTC on December 23 the previous optimized build (d6bbb3aa)
+ran again against b8285bae on the same Rig VM. This comparison uses its
+own baseline. Median process time including setup fell from 204.568 to
+173.599 seconds (15.1% less time). Rust took 4.212 seconds and the
+unsynchronized Rust control took 3.889. Integer insertion still cost
+120.4× the original Rust reference and 123.0× the unsynchronized one.
+
+The tree and timed Kujo driver stayed identical. Changes in this pass:
+
+* Private indexed edits copy retained elements directly into their new
+  positions. Removed values no longer require a clone of the entire array
+  followed by a shift. Reading nested subscripts can borrow intermediate arrays.
+* Scalar readers operate on local slots and combine checked constant offsets
+  with indexing. A helper is resolved once per frame under the module lock.
+* Small array loops can accumulate results privately. Unsupported cases
+  still fall back. Ordinary interpreted array loops now retain their existing
+  snapshot and clone only elements they visit.
+
+The results measure the changes together. For each key type and operation,
+these are medians of three runs in ns/op. Time saved is relative to the
+previous Kujo median. The last column uses the original Rust implementation.
+
+| Keys | Operation | Previous Kujo | New Kujo | Time saved | Rust | Rust unsync | New / Rust |
+|---|---|---:|---:|---:|---:|---:|---:|
+| integer | insert | 34481.70 | 28953.02 | 16.0% | 240.48 | 235.34 | 120.4× |
+| integer | hit | 5240.93 | 4297.23 | 18.0% | 209.78 | 223.83 | 20.5× |
+| integer | miss | 5649.33 | 4622.16 | 18.2% | 152.38 | 146.76 | 30.3× |
+| integer | batch | 7019.83 | 4506.49 | 35.8% | 154.60 | 143.53 | 29.1× |
+| integer | scan64 | 77195.89 | 75107.80 | 2.7% | 3286.67 | 1173.81 | 22.9× |
+| integer | delete | 32428.12 | 27304.79 | 15.8% | 269.86 | 245.36 | 101.2× |
+| string | insert | 45189.08 | 38198.36 | 15.5% | 657.29 | 606.31 | 58.1× |
+| string | hit | 9054.04 | 7932.76 | 12.4% | 445.80 | 440.75 | 17.8× |
+| string | miss | 11656.04 | 10590.00 | 9.1% | 373.72 | 407.87 | 28.3× |
+| string | batch | 11014.71 | 8191.22 | 25.6% | 380.08 | 351.63 | 21.6× |
+| string | scan64 | 89882.18 | 88901.36 | 1.1% | 16570.55 | 11526.25 | 5.4× |
+| string | delete | 38281.77 | 33502.45 | 12.5% | 697.39 | 624.78 | 48.0× |
+
+All twelve medians decreased. Both scan differences are small enough to
+treat as inconclusive. String scans took 0.5% longer in the first pair.
+Integer inserts ranged from 28,744 to 29,259 ns on the candidate and
+34,458 to 35,541 on the previous build. Peak reported steal was 0.015%.
+[All timings](rig2-timings.csv) and [process statistics](rig2-noise.csv)
+include all twelve processes with no exclusions.
+
+The old Kujo and original Rust binaries came from the first Rig comparison,
+verified by SHA-256. Use the same toolchain and profile settings as above
+and the [additional Rust control](README.md#single-threaded-rust-control).
+Run the driver from b8285bae as follows.
+
+```sh
+CPU=1 bash benchmarks/bbtree/compare-linux.sh /path/to/previous/kujo-run \
+  /path/to/candidate/kujo-run /path/to/bbtree-baseline results2 /path/to/unsync
+```
+
+Both Kujo builds passed check.kujo and the separate mixed.kujo model check
+(0cd2f44e), which verifies every batch position and full scans across 6,144
+mixed writes and deletes, including earlier snapshots. The candidate's
+release library tests without default features passed 1,393 with one ignored.
+The initial read-only checkout prevented fixture writes in 21 tests. Running
+the same test executable in a disposable writable copy resolved all 21.
+This coverage excludes the full default-feature and integration suites.

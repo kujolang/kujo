@@ -11,6 +11,7 @@ Run from this directory with Kujo 1.10.0.
 
 ```sh
 kujo run check.kujo
+kujo run mixed.kujo
 kujo run --interpreter check.kujo
 kujo run bench.kujo 1024
 kujo run --scheduler-no-timeout bench.kujo 1000000
