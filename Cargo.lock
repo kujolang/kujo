@@ -117,6 +117,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "alloc_count"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cb22ae2576021670442683facfddb5fa517d0027e97b9f78509c41d00db3e34b"
+
+[[package]]
 name = "allocator-api2"
 version = "0.2.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2777,6 +2783,7 @@ dependencies = [
  "aes-gcm",
  "ahash",
  "aho-corasick",
+ "alloc_count",
  "apple-native-keyring-store",
  "base64 0.21.7",
  "bcrypt",
@@ -2828,6 +2835,7 @@ dependencies = [
  "regex",
  "regex-automata",
  "regex-syntax",
+ "region",
  "reqwest",
  "rpassword",
  "rusqlite",

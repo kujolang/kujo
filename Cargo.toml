@@ -170,6 +170,8 @@ tiny_http = { path = "vendor/tiny_http-0.12.0" }
 hyphenation = { path = "vendor/hyphenation-0.8.4" }
 
 [dev-dependencies]
+alloc_count = "=0.3.0"
+region = "=3.0.2"
 criterion = "0.5"
 jsonschema = { version = "0.18", default-features = false, features = ["draft202012"] }
 
