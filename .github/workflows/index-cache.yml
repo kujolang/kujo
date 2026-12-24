@@ -1,0 +1,56 @@
+name: index-cache
+on:
+  workflow_dispatch:
+  push:
+    branches: [perf/index-bytecode-cache]
+    paths:
+      - .github/workflows/index-cache.yml
+      - src/runtime_cli.rs
+      - src/runtime_cli/cache/**
+      - benchmarks/language-index/paired.py
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ParkerrDev/language-index
+          ref: b17ba1b1cd7c8157bf80695a66cea4156b93a5c3
+          path: index
+          persist-credentials: false
+      - name: Prepare control or candidate
+        run: |
+          if test -d src/runtime_cli/cache; then
+            cargo build --release --locked --bin kujo
+            echo "PROGRAM=$PWD/target/release/kujo" >> "$GITHUB_ENV"
+          else
+            archive=kujo-v1.11.0-linux-x64.tar.gz
+            curl -fsSLO "https://github.com/kujolang/kujo/releases/download/v1.11.0/$archive"
+            echo "f9d517b45cfcfb97248002f9564f69300898079f5d79149c9dd31d06827dd3d4  $archive" | sha256sum -c -
+            mkdir control
+            tar xzf "$archive" -C control
+            program=$(find "$PWD/control" -type f -name kujo -print -quit)
+            echo "PROGRAM=$program" >> "$GITHUB_ENV"
+            echo "MODE=--control" >> "$GITHUB_ENV"
+          fi
+      - name: Pin and measure
+        working-directory: index
+        run: |
+          cpu=$(python3 -c 'import os; print(max(os.sched_getaffinity(0)))')
+          (lscpu; uname -a; rustc -Vv; gcc --version; free -m; cat /proc/pressure/*) | tee ../host.txt
+          PYTHONPATH=. python3 -B ../benchmarks/language-index/paired.py "$PROGRAM" ../receipt --cpu "$cpu" ${MODE:-}
+          cat /proc/pressure/* >> ../host.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: index-cache-evidence
+          path: |
+            host.txt
+            receipt/*.json
+            receipt/*.jsonl

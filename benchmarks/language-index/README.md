@@ -1,0 +1,23 @@
+# Edition 12 paired trials
+
+The [runbook](../../docs/LANGUAGE_INDEX_BENCHMARKS.md) step 1 prepares the
+pinned checkout. From that checkout run the following with absolute paths.
+Use a new output directory for each invocation.
+
+```sh
+PYTHONPATH=. python3 -B "$KUJO_REPO/benchmarks/language-index/paired.py" "$KUJO_BIN" "$LAB/receipt" --cpu 3 --control
+```
+
+Choose an available CPU on Linux. Omit --cpu on macOS. Omit --control
+for the candidate. Use --smoke for a single block of all 96 programs
+and ten startup probes per mode. This maintenance script uses Python to
+call the index's existing Python generator, meter, oracle and aggregation
+code directly. No new language adapter is involved. The A/A control labels
+both sides off and warm for comparison but disables caching on both sides.
+
+The collector compares fresh processes within pairs, writes raw rows
+(kind, mode, then upstream fields), and uses one Linux RSS repeat per batch.
+The --volume panel uses the larger size for throughput. Report medians in
+wall ms, CPU ms and peak KiB. Smoke mode reports simple task medians.
+Treat hosted runner results as development evidence until exclusive CPU
+reservation, throttle telemetry and repeatability are independently verified.

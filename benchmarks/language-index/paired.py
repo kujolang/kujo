@@ -1,0 +1,157 @@
+"""Maintenance driver for the pinned upstream Python measurement API, edition 12."""
+import argparse
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import platform
+import statistics
+import subprocess
+import sys
+
+from evaluation.matched import analysis, run, startup, volume
+from evaluation.matched.catalogue.kujo import files
+
+parser = argparse.ArgumentParser()
+parser.add_argument("binary", type=Path)
+parser.add_argument("output", type=Path)
+parser.add_argument("--cpu", type=int)
+parser.add_argument("--smoke", action="store_true")
+parser.add_argument("--control", action="store_true", help="repeat disabled as A/A")
+args = parser.parse_args()
+exe = args.binary.resolve()
+out = args.output.resolve()
+out.mkdir()
+cache = out / "warm"
+cache.mkdir(mode=0o700)
+os.environ.pop("KUJO_BYTECODE_CACHE", None)
+if args.cpu is not None:
+    os.sched_setaffinity(0, {args.cpu})
+suite = out / "suite.kujo"
+suite.write_text(files()[suite.name])
+digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
+if digest(suite) != "47ef09b4cb339fe8c52e42b5fd6cdaba26560041b80642eccf310a2cda2df20a":
+    sys.exit("unexpected suite")
+meter = out / "meter"
+subprocess.run(["gcc", "-O2", run.TIMER, "-o", meter], check=True)
+peak = run.launcher(out) if sys.platform == "linux" else None
+command = [str(exe), "run", str(suite)]
+manifest = dict(binary=digest(exe), suite=digest(suite), host=platform.platform(),
+                cpu=args.cpu, control=args.control, smoke=args.smoke,
+                version=subprocess.check_output([exe, "--version"], text=True).strip())
+print(manifest, flush=True)
+(out / "manifest.json").write_text(json.dumps(manifest))
+
+
+def select(mode):
+    if mode == "off" or args.control:
+        os.environ.pop("KUJO_BYTECODE_CACHE", None)
+    else:
+        os.environ["KUJO_BYTECODE_CACHE"] = str(cache)
+
+
+def timed(argv, expected, rss=False):
+    return startup.measure(meter, command, out, argv, expected, peak=peak if rss else None)
+
+
+def profile(mode):
+    select(mode)
+    path = out / (mode + ".json")
+    p = subprocess.run([exe, "run", "--measurements", path, suite, *startup.ARGS],
+                       capture_output=True, check=True)
+    if p.stdout != startup.ANSWER or p.stderr:
+        sys.exit("invalid startup")
+    c = json.loads(path.read_text())["counters"]
+    print(mode, {k: v for k, v in c.items() if k.endswith("_wall_ns")}, flush=True)
+    if (c["bytecode_compile_wall_ns"] == 0) != (mode == "warm" and not args.control):
+        sys.exit("unexpected compilation state")
+
+
+def summary(rows):
+    tasks = analysis.session_costs(rows)
+    families = {}
+    for family, members in analysis.FAMILIES.items():
+        costs = [list(map(statistics.median, zip(tasks[1, t, "Kujo"], tasks[2, t, "Kujo"])))
+                 for t in members]
+        families[family] = list(map(statistics.geometric_mean, zip(*costs)))
+    return list(map(statistics.median, zip(*families.values()))), families
+
+
+def p95(values):
+    return sorted(values)[math.ceil(len(values)*0.95)-1]
+
+
+profile("off")
+profile("fill")
+profile("warm")
+results = []
+for pair in range(1 if args.smoke else 3):
+    order = ["off", "warm"][::(-1 if pair % 2 else 1)]
+    rows = {m: [] for m in order}
+    starts = {m: [] for m in order}
+    fills = []
+    with (out / f"trial-{pair}.jsonl").open("x") as log:
+        def record(kind, m, values):
+            print(json.dumps([kind, m, *values]), file=log)
+
+        for s, task, block, _, argv, expected in run.schedule():
+            if args.smoke and (s != 1 or block != 0):
+                continue
+            for m in order:
+                select(m)
+                row = [s, task, block, "Kujo", *timed(argv, expected, True)]
+                rows[m].append(row)
+                record("batch", m, row)
+        for s, block, _ in startup.schedule(["Kujo"], blocks=5 if args.smoke else 300):
+            for m in order:
+                select(m)
+                v = timed(startup.ARGS, startup.ANSWER)
+                record("startup", m, [s, block, *v])
+                if block >= 0:
+                    starts[m].append(v[0]/1e6)
+            if block >= 0 and block < 50 and not args.control:
+                cold = out / f"fill-{pair}-{s}-{block}"
+                cold.mkdir(mode=0o700)
+                os.environ["KUJO_BYTECODE_CACHE"] = str(cold)
+                v = timed(startup.ARGS, startup.ANSWER)
+                record("fill", "cold", [s, block, *v])
+                fills.append(v[0]/1e6)
+        volumes = {m: [] for m in order}
+        for s, task, block, _, size in volume.plan(["Kujo"]):
+            if args.smoke or size != 1280:
+                continue
+            argv, expected = volume.fixture(s, task, block, size)
+            for m in order:
+                select(m)
+                v = timed(argv, expected)
+                record("volume", m, [s, task, block, size, *v])
+                if block >= 0:
+                    volumes[m].append(1280e9/v[0])
+    trial = {}
+    for m in order:
+        measured = [r for r in rows[m] if r[2] >= 0]
+        if len(measured) != (96 if args.smoke else 768):
+            sys.exit("incomplete trial")
+        if args.smoke:
+            stats = [statistics.median(r[i] for r in measured)/d
+                     for i,d in [(4,1e6),(5,1e3),(6,1)]]
+            families = {}
+        else:
+            stats, families = summary(rows[m])
+        values = starts[m]
+        half = len(values)//2
+        result = dict(cost=stats, startup=statistics.mean(map(statistics.median,
+                      [values[:half], values[half:]])), startup_p95=p95(values),
+                      batch_p95=p95([r[4]/1e6 for r in measured]),
+                      volume=statistics.median(volumes[m]) if volumes[m] else None)
+        print("pair", pair, m, json.dumps(result), flush=True)
+        trial[m] = dict(result, families=families)
+    if fills:
+        trial["fill_p95"] = p95(fills)
+        print("fill p95", trial["fill_p95"], flush=True)
+    results.append(trial)
+    (out / "results.json").write_text(json.dumps(results, indent=2))
+for key in (0, 1):
+    costs = [t["off"]["cost"][key] for t in results]
+    print("baseline spread", key, max(costs)/min(costs)-1)
