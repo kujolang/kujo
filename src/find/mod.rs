@@ -328,6 +328,7 @@ enum Pattern {
     All,
     Fixed(memchr::memmem::Finder<'static>),
     FoldedAscii(Box<[u8]>),
+    FoldedWithVariants(Box<[u8]>),
     Exact(String),
     Suffix(regex_suffix::Suffix),
     Regex(meta::Regex),
@@ -364,9 +365,10 @@ impl Pattern {
             if sensitive {
                 return Ok(Self::Fixed(memchr::memmem::Finder::new(bytes).into_owned()));
             }
-            // K and S have non-ASCII Unicode simple folds. Keep those on the
-            // Unicode matcher, even when the query itself is written in ASCII.
-            if bytes.iter().all(|byte| byte.is_ascii() && !matches!(byte | 0x20, b'k' | b's')) {
+            if bytes.is_ascii() {
+                if bytes.iter().any(|b| matches!(b | 0x20, b'k' | b's')) {
+                    return Ok(Self::FoldedWithVariants(bytes.into()));
+                }
                 return Ok(Self::FoldedAscii(bytes.into()));
             }
         }
@@ -440,7 +442,10 @@ impl Pattern {
             }
             Self::All => true,
             Self::Fixed(needle) => needle.find(path.as_encoded_bytes()).is_some(),
-            Self::FoldedAscii(needle) => {
+            Self::FoldedWithVariants(needle) if !path.as_encoded_bytes().is_ascii() => {
+                folded_variants(path.as_encoded_bytes(), needle)
+            }
+            Self::FoldedAscii(needle) | Self::FoldedWithVariants(needle) => {
                 let haystack = path.as_encoded_bytes();
                 let Some(last) = haystack.len().checked_sub(needle.len()) else { return false };
                 let head = needle[0];
@@ -457,6 +462,27 @@ impl Pattern {
             Self::Glob(glob) => glob.is_match(Path::new(path)),
         }
     }
+}
+
+// The Kelvin sign and long s are the only non-ASCII simple folds of
+// ASCII letters. Scan raw starts so invalid filename bytes outside the
+// match do not make the rest of the path unsearchable.
+fn folded_variants(path: &[u8], needle: &[u8]) -> bool {
+    (0..path.len()).any(|start| {
+        let mut rest = &path[start..];
+        for b in needle {
+            if rest.first().is_some_and(|c| c.eq_ignore_ascii_case(b)) {
+                rest = &rest[1..];
+            } else if b.eq_ignore_ascii_case(&b'k') && rest.starts_with("K".as_bytes()) {
+                rest = &rest[3..];
+            } else if b.eq_ignore_ascii_case(&b's') && rest.starts_with("ſ".as_bytes()) {
+                rest = &rest[2..];
+            } else {
+                return false;
+            }
+        }
+        true
+    })
 }
 
 fn regex_diagnostic(error: meta::BuildError) -> Diagnostic {
@@ -1465,6 +1491,8 @@ mod tests {
             b"\xffAbC",
             b"\xff",
             "Kſ ABC".as_bytes(),
+            "xſKſy".as_bytes(),
+            b"\xffk\xc5\xbf\xff",
             "CAFÉ".as_bytes(),
             b".ABC",
             b"AABBCCDD",
@@ -1476,7 +1504,9 @@ mod tests {
             assert!(!has_uppercase(source, PatternKind::Regex), "{source}");
         }
         for kind in [PatternKind::Regex, PatternKind::Fixed] {
-            for source in ["abc", "AbC", "ABC", "k", "S", "café", ".ABC", "a+b", "abc/"] {
+            for source in
+                ["abc", "AbC", "ABC", "k", "S", "sks", "ks", "café", ".ABC", "a+b", "abc/"]
+            {
                 let expression = if kind == PatternKind::Fixed {
                     regex::escape(source)
                 } else {

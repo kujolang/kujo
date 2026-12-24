@@ -202,6 +202,11 @@ cranelift-native = { version = "0.113.1", optional = true }
 target-lexicon = { version = "0.12", optional = true }
 stacker = "0.1.25"
 
+[target.'cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))'.dependencies]
+# A static PIE needs a strong getauxval reference for linux_execfn without procfs.
+nix = { version = "0.31.3", features = ["process"] }
+rustix = { version = "1.1.6", features = ["param", "use-libc-auxv", "runtime"] }
+
 [target.'cfg(target_os = "linux")'.dependencies]
 io-uring = { version = "=0.7.16", optional = true }
 

@@ -182,7 +182,12 @@ jobs:
       - name: Verify native upgrade and running executable replacement
         run: cargo test --locked --lib upgrade::tests
 
+      - name: Build Linux x64 release binary
+        if: matrix.platform == 'linux-x64'
+        run: bash scripts/build_linux_release.sh
+
       - name: Build release binary
+        if: matrix.platform != 'linux-x64'
         run: cargo build --release --locked
 
       - name: Validate binary commands

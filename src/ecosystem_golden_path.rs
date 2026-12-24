@@ -105,7 +105,7 @@ pub fn run(
         }
     };
 
-    let current_exe = match std::env::current_exe() {
+    let current_exe = match crate::installed_exe() {
         Ok(path) => path,
         Err(error) => {
             eprintln!("golden path: cannot locate Kujo executable: {error}");

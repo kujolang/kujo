@@ -13,6 +13,8 @@ SECTIONS {
     /* The linked CPU initializer otherwise sits next to decompression code. */
     *(.text.OPENSSL_cpuid_setup .text.ossl_* .text.*___rust_alloc* .text.*___rust_realloc*)
     *(.text .text.main .text.*4main17h* .text.*3std3env* .text.*3std3sys4args*)
+    /* Keep the no-follow walk and its output conversions on adjacent pages. */
+    *(.text.*utility_entry*disk* .text.*rustix*RawDir* .text.*itoa*Buffer*)
     /* Keep argument decoding and cleanup beside the process entry. */
     *(.text.*4find3cli21cli_from_process_args* .text.*4find3cli13print_version*)
     *(.text.*from_utf8* .text.*memrchr* .text.*revswap*)

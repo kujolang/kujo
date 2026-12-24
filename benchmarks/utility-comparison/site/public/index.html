@@ -4,35 +4,34 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kujo CLI Benchmarks · Kujo vs Blood and the originals</title>
-<meta name="description" content="Compare du, awk and jq across Kujo, Blood and the original tools on Linux.">
+<meta name="description" content="Compare du, awk, jq, find and grep across Kujo, Blood and the original tools on Linux.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://kujo-utility-benchmarks.devio-digital.workers.dev/">
-<meta property="og:title" content="Kujo CLI Benchmarks · 36 of 36 median wins">
-<meta property="og:description" content="Compare Kujo, Blood and the originals across 2,592 timed launches of du, awk and jq on Linux x64.">
+<meta property="og:title" content="Kujo CLI Benchmarks · Five tools on Linux x64">
+<meta property="og:description" content="Compare Kujo, Blood and the originals across 4,320 timed launches of du, awk, jq, find and grep on Linux x64.">
 <meta property="og:image" content="https://kujo-utility-benchmarks.devio-digital.workers.dev/share/preview.png">
-<meta property="og:image:alt" content="Kujo CLI Benchmarks. 36 of 36 median wins, 1.76× vs Blood and 3.56× vs the originals.">
+<meta property="og:image:alt" content="Kujo CLI Benchmarks. Five tools on Linux x64 compared with Blood and the originals.">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="k.svg">
 <link rel="preload" href="DepartureMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
-<script src="baseline.js" defer></script>
 <script src="data.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
 <header><div class="wrap nav">
 <a class="brand" href="https://kujolang.ai"><img src="k.svg" width="34" height="34" alt="">Kujo</a><span class="slash">/</span><span class="section">Benchmarks</span>
-<nav><a href="#share">Charts</a><a href="#method">Method</a><a class="source" href="https://github.com/kujolang/kujo/tree/5b23173650e03a31c5a96dde368b9ad1e199bd27/benchmarks/utility-comparison"><svg viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>Source ↗</a></nav>
+<nav><a href="#share">Charts</a><a href="#method">Method</a><a class="source" href="https://github.com/kujolang/kujo/tree/main/benchmarks/utility-comparison/restricted-linux-x64"><svg viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></svg>Source ↗</a></nav>
 </div></header>
 <main class="wrap">
 <section class="hero">
   <div class="intro">
-    <div class="label"><i></i>Experimental <b>/</b> <span id="batch">Batch 02</span></div>
+    <div class="label"><i></i>Release candidate <b>/</b> <span id="batch">Run 1</span></div>
     <h1>CLI Benchmarks<span>.</span></h1>
-    <p id="headline">Compare Kujo’s optimized Linux utilities with Blood and the originals across three input sizes.</p>
-    <div class="spec"><span>Linux x64</span><span>36 cases</span><span>2,592 timed runs</span></div>
+    <p id="headline">Compare Kujo’s packaged Linux utilities with Blood and the originals across three input sizes.</p>
+    <div class="spec"><span>Linux x64</span><span>60 cases</span><span>4,320 launches per run</span></div>
   </div>
   <div class="chip" aria-hidden="true"></div>
 </section>
@@ -49,8 +48,8 @@
     <a download="utility-comparison.csv" id="csv">↓ CSV</a>
   </div>
   <div id="controls">
-    <label>Batch<select id="snapshot"><option value="latest">02 · New</option><option value="baseline">01 · First</option></select></label>
-    <label>Tool<select id="tool"><option value="">All tools</option><option>du</option><option>awk</option><option>jq</option></select></label>
+    <label>Runner<select id="snapshot"><option value="0">Run 1</option><option value="1">Run 2</option><option value="2">Run 3</option></select></label>
+    <label>Tool<select id="tool"><option value="">All tools</option><option>du</option><option>awk</option><option>jq</option><option>find</option><option>grep</option></select></label>
     <label>Input<select id="size"><option value="">All sizes</option><option>1</option><option value="1000">1,000</option><option value="100000">100,000</option></select></label>
     <label>Output<select id="sink"><option value="">Both</option><option value="null">/dev/null</option><option value="file">File</option></select></label>
     <button id="reset">Reset ↺</button>
@@ -62,28 +61,28 @@
   <div id="charts"></div>
 </section>
 <section id="changes">
-  <div class="label"><i></i>Batch 01 → 02</div>
-  <h2>The seven large-input cases</h2>
-  <p>Blood led these cases in Batch 01. Each column shows Kujo’s speed relative to Blood in that batch. A value above 1× means Kujo was faster.</p>
+  <div class="label"><i></i>GitHub Actions</div>
+  <h2>Three independent runs</h2>
+  <p>Each runner used the same packaged executable. These speedups compare median times across all 60 cases on that runner. Choose a run above to explore individual timings.</p>
   <table>
-    <thead><tr><th scope="col">100,000 inputs</th><th scope="col">Batch 01</th><th scope="col">Batch 02</th></tr></thead>
+    <thead><tr><th scope="col">Runner</th><th scope="col">vs original</th><th scope="col">vs Blood</th></tr></thead>
     <tbody id="comparison"></tbody>
   </table>
 </section>
 <section id="share">
-  <div class="label"><i></i>Share <b>/</b> Batch 02</div>
+  <div class="label"><i></i>Share <b>/</b> Run 1</div>
   <div class="title"><h2>Share the charts</h2>
-    <a class="bundle" href="share/kujo-utilities.zip" download="kujo-utilities.zip">Download all 12 PNGs ↓</a>
+    <a class="bundle" href="share/kujo-utilities.zip" download="kujo-utilities.zip">Download all 18 PNGs ↓</a>
   </div>
   <p>Open a chart at full size or download it below. The portrait charts are 1080 × 1350. The wide preview is 1200 × 630.</p>
   <div class="gallery">
     <div>
-      <a class="thumb" href="share/overview.png"><img loading="lazy" src="share/overview.png" alt="Open 36 / 36 wins chart"></a>
-      <a class="save" href="share/overview.png" download="overview.png" aria-label="Download 36 / 36 wins PNG">36 / 36 wins<span>PNG ↓</span></a>
+      <a class="thumb" href="share/overview.png"><img loading="lazy" src="share/overview.png" alt="Open Five-tool overview chart"></a>
+      <a class="save" href="share/overview.png" download="overview.png" aria-label="Download Five-tool overview PNG">Five-tool overview<span>PNG ↓</span></a>
     </div>
     <div>
-      <a class="thumb" href="share/progress.png"><img loading="lazy" src="share/progress.png" alt="Open 29 → 36 wins chart"></a>
-      <a class="save" href="share/progress.png" download="progress.png" aria-label="Download 29 → 36 wins PNG">29 → 36 wins<span>PNG ↓</span></a>
+      <a class="thumb" href="share/progress.png"><img loading="lazy" src="share/progress.png" alt="Open Runner comparison chart"></a>
+      <a class="save" href="share/progress.png" download="progress.png" aria-label="Download Runner comparison PNG">Runner comparison<span>PNG ↓</span></a>
     </div>
     <div>
       <a class="thumb" href="share/preview.png"><img loading="lazy" src="share/preview.png" alt="Open Wide preview chart"></a>
@@ -125,6 +124,30 @@
       <a class="thumb" href="share/jq-1.png"><img loading="lazy" src="share/jq-1.png" alt="Open jq · 1 row chart"></a>
       <a class="save" href="share/jq-1.png" download="jq-1.png" aria-label="Download jq · 1 row PNG">jq · 1 row<span>PNG ↓</span></a>
     </div>
+    <div>
+      <a class="thumb" href="share/find-100000.png"><img loading="lazy" src="share/find-100000.png" alt="Open find · 100,000 files chart"></a>
+      <a class="save" href="share/find-100000.png" download="find-100000.png">find · 100,000 files<span>PNG ↓</span></a>
+    </div>
+    <div>
+      <a class="thumb" href="share/find-1000.png"><img loading="lazy" src="share/find-1000.png" alt="Open find · 1,000 files chart"></a>
+      <a class="save" href="share/find-1000.png" download="find-1000.png">find · 1,000 files<span>PNG ↓</span></a>
+    </div>
+    <div>
+      <a class="thumb" href="share/find-1.png"><img loading="lazy" src="share/find-1.png" alt="Open find · 1 file chart"></a>
+      <a class="save" href="share/find-1.png" download="find-1.png">find · 1 file<span>PNG ↓</span></a>
+    </div>
+    <div>
+      <a class="thumb" href="share/grep-100000.png"><img loading="lazy" src="share/grep-100000.png" alt="Open grep · 100,000 rows chart"></a>
+      <a class="save" href="share/grep-100000.png" download="grep-100000.png">grep · 100,000 rows<span>PNG ↓</span></a>
+    </div>
+    <div>
+      <a class="thumb" href="share/grep-1000.png"><img loading="lazy" src="share/grep-1000.png" alt="Open grep · 1,000 rows chart"></a>
+      <a class="save" href="share/grep-1000.png" download="grep-1000.png">grep · 1,000 rows<span>PNG ↓</span></a>
+    </div>
+    <div>
+      <a class="thumb" href="share/grep-1.png"><img loading="lazy" src="share/grep-1.png" alt="Open grep · 1 row chart"></a>
+      <a class="save" href="share/grep-1.png" download="grep-1.png">grep · 1 row<span>PNG ↓</span></a>
+    </div>
   </div>
 </section>
 <section id="method">
@@ -135,19 +158,23 @@
     <p>Median and P95 show elapsed time including startup. P95 is the second slowest of 24 runs. Peak RSS measures resident memory once per input with output discarded. The CSV repeats this reading for both outputs.</p>
   </details>
   <details><summary>Commands and inputs</summary>
-    <p>Each case uses 1, 1,000 or 100,000 files or rows. All three implementations receive the same arguments. Kujo uses the optimized <code>kujo TOOL</code> launcher. Blood uses <code>bdu</code>, <code>bawk</code> and <code>bjq</code>.</p>
+    <p>Each case uses 1, 1,000 or 100,000 files or rows. The Linux x64 release candidate runs as <code>kujo TOOL</code>. Blood uses bdu, bawk, bjq, bfd and bgrep. GNU find uses equivalent type and name predicates.</p>
     <pre>du -sk tree
 du -k tree
 awk -F, '$1 % 2 == 0 {print $0}' data.csv
 awk -F, '{s[$1]+=$2} END{print s[NR-1]}' data.csv
 jq -c '.id' data.jsonl
-jq -c '{id,v:.payload.value}' data.jsonl</pre>
+jq -c '{id,v:.payload.value}' data.jsonl
+find -t f . tree
+find -t f alias tree
+grep -F id data.jsonl
+grep -F :0, data.jsonl</pre>
     <p>Directories contain up to 100 files of 16 bytes and one extra hard link. CSV rows contain a unique numeric key and 2. JSON lines store the row number in both id and payload.value. Blood assigns a different meaning to <code>du -a</code>, so the listing covers directories only.</p>
   </details>
   <details><summary>Machine, binaries and checks</summary>
-    <p>Rig · Ubuntu 26.04.1 · Intel Xeon Cascade Lake · 2 vCPUs · 4 GB RAM · C locale. Kujo utility builds 01566fd0 (01) and 304463bb (02), GNU du 9.7, GNU Awk 5.3.2, jq 1.8.1, bdu and bawk 0.1.3, bjq 0.1.2.</p>
-    <p>Before timing, the harness checks success, empty stderr and matching output, sorting du lines to allow directory order differences. Four cycles of all six launch orders use warm inputs and either a file or /dev/null. File opening happens before timing. No disk flush is requested.</p>
-    <p>Each batch measures six commands on the same host. Compare competitors within one batch because system load can vary between runs. Other inputs, cold caches and the standard Kujo build can give different results.</p>
+    <p>GitHub Actions · Ubuntu 26.04 container · C locale. Kujo candidate cbc4dcae, GNU find 4.10.0, GNU grep 3.12, bfd 0.1.5, bgrep 0.1.9, GNU du 9.7, GNU Awk 5.3.2, jq 1.8.1, bdu and bawk 0.1.3, bjq 0.1.2.</p>
+    <p>Before timing, the harness checks success, empty stderr and matching output, sorting du and find lines to allow directory order differences. Four cycles of all six launch orders use warm inputs and either a file or /dev/null. File opening happens before timing. No disk flush is requested.</p>
+    <p>Grep may stop early on /dev/null. Select File to compare full output. Warm results apply to this candidate and these workloads. Cold caches and other inputs can change the rankings.</p>
   </details>
 </section>
 <footer><span>Kujo / CLI Benchmarks</span><a href="#">Back to top ↑</a></footer>

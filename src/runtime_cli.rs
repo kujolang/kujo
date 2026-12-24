@@ -2834,7 +2834,7 @@ async fn async_main(cli: Cli) {
         Commands::BenchCross { kujo_script, python_script, python } => {
             use benchmarks::run_process_pool_comparison;
 
-            let kujo_binary = match std::env::current_exe() {
+            let kujo_binary = match crate::installed_exe() {
                 Ok(path) => path,
                 Err(e) => {
                     eprintln!("Failed to determine Kujo binary path: {}", e);
@@ -2906,7 +2906,7 @@ async fn async_main(cli: Cli) {
             };
             use benchmarks::{aggregate_ssg_results, run_ssg_benchmark_series};
 
-            let kujo_binary = match std::env::current_exe() {
+            let kujo_binary = match crate::installed_exe() {
                 Ok(path) => path,
                 Err(e) => {
                     eprintln!("Failed to determine Kujo binary path: {}", e);
