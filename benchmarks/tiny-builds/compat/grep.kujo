@@ -68,14 +68,18 @@ func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf) 
     mut history := 0
     mut mem := 4095
     native_put_word(stack, 4095, start)
+    mut longest := -1
     mut steps := 0
     while true {
         steps = steps + 1
         if steps > 1000000 { native_exit(2) }
         mut fail := false
         if j == size {
-            if !whole { return i }
             if i == limit { return i }
+            if !whole {
+                if perl { return i }
+                if i > longest { longest = i }
+            }
             fail = true
         }
         if !fail {
@@ -459,7 +463,7 @@ func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf) 
             }
         }
         if fail {
-            if top == 0 { return -1 }
+            if top == 0 { return longest }
             history = native_get_word(stack, top - 1)
             active = native_get_word(stack, top - 2)
             mem = native_get_word(stack, top - 3)
@@ -757,6 +761,7 @@ mut color := false
 mut count := false
 mut only := false
 mut text := false
+mut ignore_binary := false
 mut silent := false
 mut listing := 0
 mut names := 0
@@ -785,6 +790,9 @@ while a <= native_argc() {
             operand = false
             flags = native_span(s, 1, native_size(s))
             if native_byte(s, 1) == 45 {
+                if s == "--binary-files=without-match" { ignore_binary = true text = false continue }
+                if s == "--binary-files=text" { ignore_binary = false text = true continue }
+                if s == "--binary-files=binary" { ignore_binary = false text = false continue }
                 if s == "--line-buffered" { continue }
                 if s == "--color=never" { continue }
                 if s == "--color=always" { color = true continue }
@@ -839,7 +847,8 @@ while a <= native_argc() {
         if f == "w" { words = true continue }
         if f == "x" { whole = true continue }
         if f == "o" { only = true continue }
-        if f == "a" { text = true continue }
+        if f == "a" { text = true ignore_binary = false continue }
+        if f == "I" { text = false ignore_binary = true continue }
         if f == "Z" { name_end = nul continue }
         if f == "z" { sep = nul continue }
         if f == "H" { names = 1 continue }
@@ -1041,6 +1050,7 @@ while true {
         } else { data = native_next(reader, sep) }
         if native_size(data) == 0 { break }
         if !text { if sep != nul { if native_find(data, 0, nul) >= 0 { binary = true } } }
+        if binary { if ignore_binary { break } }
         mut printed := 0
         mut pos := 0
         while pos < native_size(data) {

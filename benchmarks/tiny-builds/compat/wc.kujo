@@ -29,6 +29,8 @@ func columns(c) {
     if c >= 127 { if c < 160 { return 0 } }
     if c >= 768 { if c < 880 { return 0 } }
     if c >= 8203 { if c <= 8207 { return 0 } }
+    if c >= 8288 { if c <= 8292 { return 0 } }
+    if c >= 8294 { if c <= 8303 { return 0 } }
     if c >= 11904 { if c <= 42191 { return 2 } }
     if c >= 44032 { if c <= 55203 { return 2 } }
     if c >= 65281 { if c <= 65376 { return 2 } }

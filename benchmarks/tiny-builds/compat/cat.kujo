@@ -141,9 +141,12 @@ while a < native_argc() + 1 {
         let path := native_arg(a)
         mut quote := native_find(path, 0, " ") >= 0
         if path == "" { quote = true }
-        if quote { native_warn("'") }
+        mut delimiter := ""
+        if quote { delimiter = "'" }
+        if native_find(path, 0, "'") >= 0 { delimiter = "\"" }
+        native_warn(delimiter)
         native_warn(path)
-        if quote { native_warn("'") }
+        native_warn(delimiter)
         mut message := ": No such file or directory\n"
         if error == -1 { message = ": input file is output file\n" }
         if error == 21 { message = ": Is a directory\n" }
