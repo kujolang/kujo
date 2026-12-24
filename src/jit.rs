@@ -1227,6 +1227,40 @@ fn indexed_read(
                 .map_err(|error| format!("Native ownership error: {error:?}"))?
         };
         if index_kind == crate::native_scalar::INTEGER {
+            // A successful integer lookup needs neither a boxed index nor
+            // a cloned Value. Misses still take the VM's diagnostic path.
+            let immediate = match object.as_ref() {
+                Value::DenseIntDictIntFull(values) if index >= 0 => {
+                    values.get(index as usize).map(|&n| {
+                        crate::vm::hashmap_profile_bump_get_dense_int();
+                        (n, crate::native_scalar::INTEGER)
+                    })
+                }
+                Value::DenseIntDictInt(values) if index >= 0 => {
+                    values.get(index as usize).map(|n| {
+                        crate::vm::hashmap_profile_bump_get_dense_int();
+                        n.map_or((0, crate::native_scalar::NULL), |n| {
+                            (n, crate::native_scalar::INTEGER)
+                        })
+                    })
+                }
+                Value::DenseIntDict(values) if index >= 0 => values
+                    .get(index as usize)
+                    .and_then(crate::native_scalar::encode)
+                    .inspect(|_| crate::vm::hashmap_profile_bump_get_dense()),
+                Value::IntDict(values) => values
+                    .get(&index)
+                    .and_then(crate::native_scalar::encode)
+                    .inspect(|_| crate::vm::hashmap_profile_bump_get_intdict()),
+                Value::Dict(values) => values
+                    .get(itoa::Buffer::new().format(index))
+                    .and_then(crate::native_scalar::encode)
+                    .inspect(|_| crate::vm::hashmap_profile_bump_get_dict_intkey()),
+                _ => None,
+            };
+            if let Some(value) = immediate {
+                return Ok(value);
+            }
             if let Value::Bytes(bytes) = object.as_ref() {
                 if let Some(byte) = usize::try_from(index).ok().and_then(|i| bytes.get(i)) {
                     return Ok((i64::from(*byte), crate::native_scalar::INTEGER));
@@ -13351,6 +13385,9 @@ mod tests {
             ]),
             Value::Str(Arc::new("é🙂".into())),
             Value::Bytes(Arc::new(vec![0, 255])),
+            Value::DenseIntDictIntFull(Arc::new(vec![0, -3])),
+            Value::DenseIntDictInt(Arc::new(vec![None, Some(42)])),
+            Value::DenseIntDict(Arc::new(vec![Value::Bool(true), Value::array(vec![])])),
             Value::array(vec![]),
         ];
         for object in objects {
