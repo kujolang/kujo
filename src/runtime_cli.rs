@@ -1847,6 +1847,20 @@ async fn async_main(cli: Cli) {
         #[cfg(feature = "experimental-aot")]
         Commands::Native { file, output, target } => {
             debug_assert_eq!(target, "linux-x86_64");
+            if file.is_dir()
+                || matches!(
+                    file.file_name().and_then(|n| n.to_str()),
+                    Some("kujo.toml" | "kujo.lock")
+                )
+            {
+                report_cli_error_and_exit(
+                    format!(
+                        "{}: native compilation requires a single source file, not a package input",
+                        file.display()
+                    ),
+                    CliExitCode::RuntimeError,
+                );
+            }
             let code = read_kujo_source_for_parse(&file);
             let filename = file.to_string_lossy();
             let tokens = lexer::tokenize_with_file(&code, Some(&filename))

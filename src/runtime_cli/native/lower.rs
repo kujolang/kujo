@@ -197,6 +197,9 @@ impl Backend<'_> {
             }
             limits::charge(&mut self.budget, 1, "expansion")?;
             match stmt {
+                Stmt::Import { .. } | Stmt::Export { .. } => {
+                    return Err("native compilation excludes imports and exports".into());
+                }
                 Stmt::FuncDef { .. } if f.entry && f.depth == 1 => (),
                 Stmt::Let {
                     pattern: Pattern::Identifier(name),

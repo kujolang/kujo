@@ -86,6 +86,77 @@ mod preview {
     }
 
     #[test]
+    fn native_compilation_never_resolves_modules_or_packages() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path();
+        for name in ["kujo.toml", "kujo.lock", "dependency.kujo"] {
+            fs::write(dir.join(name), "print(42)").unwrap();
+        }
+        for form in [
+            "import dependency",
+            "from dependency import value",
+            "from src.util import value",
+            "export func identity(x) { return x }",
+        ] {
+            let message = compile(dir, form, "out", 4);
+            assert!(message.contains("excludes imports and exports"), "{form}: {message}");
+            assert!(!dir.join("out").exists());
+        }
+        for name in [".", "kujo.toml", "kujo.lock"] {
+            let result = Command::new(env!("CARGO_BIN_EXE_kujo"))
+                .current_dir(dir)
+                .args(["native", name, "-o", "out"])
+                .output()
+                .unwrap();
+            assert_eq!(result.status.code(), Some(4), "{result:?}");
+            assert!(String::from_utf8_lossy(&result.stderr).contains("package input"));
+            assert!(result.stdout.is_empty());
+            assert!(!dir.join("out").exists());
+        }
+        // Ambient package metadata is irrelevant to a standalone source.
+        compile(dir, "print(1)", "out", 0);
+        for name in ["kujo.toml", "kujo.lock", "dependency.kujo"] {
+            assert_eq!(fs::read(dir.join(name)).unwrap(), b"print(42)");
+        }
+    }
+
+    #[test]
+    fn rejected_families_parse_but_never_publish() {
+        let d = tempfile::tempdir().unwrap();
+        let cases = [
+            ("array", "let a := [1, 2]"),
+            ("dictionary", r#"let d := {"key": 1}"#),
+            ("allocation", "let a := buffer(8)"),
+            ("owned text", r#"print("a" + "b")"#),
+            ("closure", "let f := func(x) { return x }\nprint(f(1))"),
+            ("recursion", "func a() {return b()} func b() {return a()} a()"),
+            ("float", "print(1.5)"),
+            ("exception", "try { throw(1) } except err { print(err) }"),
+            ("async", "async func f() { return 1 } f()"),
+            ("generator", "func* gen() { yield 7 } gen()"),
+            ("dynamic", "print(null)"),
+            ("let", "let x := 1\nx = 2"),
+            ("const", "const x := 1\nx = 2"),
+            ("type change", "mut x := 1\nif true { x = false }"),
+            ("arity", "func f(x) {return x} f()"),
+            ("capture", "let x := 1\nfunc f() {return x} print(f())"),
+            ("returns", "func f(b) {if b {return 1} else {return false}} print(f(true))"),
+            ("fallthrough", "func f(b) {if b {return 1}} print(f(false))"),
+            ("truthiness", "if 1 {print(1)}"),
+            ("implicit binding", "x := 1"),
+            ("dynamic callee", "func f() {return 1} let g := f\ng()"),
+            ("unreachable effect", "if false { write_file(\"sentinel\", \"bad\") }"),
+        ];
+        for (family, source) in cases {
+            let message = compile(d.path(), source, "out", 4);
+            assert!(message.contains("input.kujo:"), "{family}: {message}");
+            assert!(!d.path().join("out").exists(), "{family}");
+            assert!(!d.path().join("sentinel").exists());
+        }
+        println!("{} excluded cases rejected before publication", cases.len());
+    }
+
+    #[test]
     fn output_conflicts_are_non_destructive() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path();
