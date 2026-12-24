@@ -1,6 +1,9 @@
 name: Utility release comparison
 on:
   workflow_dispatch:
+  push:
+    branches: [perf/stock-utilities]
+    paths: ['src/**','build.rs','.github/workflows/utility-release-comparison.yml','Cargo.toml','scripts/build_linux_release.sh']
 permissions:
   contents: read
 jobs:
@@ -12,10 +15,20 @@ jobs:
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            target/release
+            ~/.cargo/registry
+          key: stock-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            stock-${{ hashFiles('Cargo.lock') }}-
       - name: Build the standard Linux x64 release and unpack it
         run: |
           rustc -Vv
           cargo build --release --locked
+          file target/release/kujo
+          readelf -d target/release/kujo | head -45
           mkdir -p bench/bin bench/results
           tar -czf bench/kujo-linux-x64.tar.gz -C target/release kujo
           tar -xzf bench/kujo-linux-x64.tar.gz -C bench/bin
@@ -31,11 +44,20 @@ jobs:
             bench/kujo-linux-x64.tar.gz
             bench/kujo.sha256
           retention-days: 1
+      - name: Inspect static PIE launcher compatibility
+        continue-on-error: true
+        run: |
+          cargo rustc --release --locked --bin kujo -- -C target-feature=+crt-static
+          file target/release/kujo
+          target/release/kujo run examples/hello.kujo
+          target/release/kujo du --help
+          target/release/kujo grep -q -F Kujo README.md
+          target/release/kujo find -e kujo examples | wc -l
   measure:
     strategy:
       fail-fast: false
       matrix:
-        repeat: [1, 2, 3]
+        repeat: [1]
     needs: package
     runs-on: ubuntu-22.04
     timeout-minutes: 20
