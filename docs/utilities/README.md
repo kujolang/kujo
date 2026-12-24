@@ -67,13 +67,44 @@ results. Use the visitor APIs to avoid collecting a whole input stream.
 
 ### Runtime boundaries
 
-The program parsers, expression evaluators, option parsing, traversal,
-aggregation, rendering and policy live in modules/du.kujo, modules/awk.kujo
-and modules/jq.kujo. The Rust launcher passes values directly into an
-embedded VM without interpolating argv into source. File operands and
+The full parsers, evaluators and visitor APIs live in modules/du.kujo,
+modules/awk.kujo and modules/jq.kujo. The shared launcher in
+src/utility_entry recognizes the static plans below before loading the VM.
+For other programs it passes values to the VM without interpolating argv
+into source. File operands and
 program files require filesystem-read. Restrict the subcommands with
 `--kujo-untrusted` or `--kujo-allow-fs-read`. Standalone names use trusted
 defaults. These tools do not provide OS isolation.
+
+#### Static plans
+
+Parsing and compiling the modules on each launch cost several milliseconds
+even on empty inputs. The CLI can now lower a small grammar directly into
+native operations. These accelerators are shared by both CLI entry points.
+Imported programs still use the Kujo modules. Capability flags, events and
+help use the full VM. No utility executes an external reference program.
+
+- On Linux, one no-follow du root with the default options or combinations
+  of `-a -s -k -m -b -0 -l -P` uses directory-relative metadata reads. When
+  a directory has at least four subdirectories, one extra worker can read
+  alternate siblings ahead. The caller accounts for hard links and writes
+  buffered output in sorted postorder. The size limit and depth limit still
+  apply. Other modes use the Kujo walker.
+- An awk single-field print with an optional integer comparison and optional
+  remainder, or a grouped integer sum with a single END lookup by literal key
+  or NR minus a constant, can borrow fields from a UTF-8 file. A single
+  ASCII separator or default whitespace is supported.
+- Compact jq projections can select named object paths or build an object
+  from those paths. The launcher validates the JSON stream and serializes
+  scalar values with sorted destination keys.
+- For awk and jq the speculative path requires a single regular file of at
+  most 8 MiB and buffers up to 8 MiB of output before writing. The file
+  should be stable during execution. Unsupported data, conversions or
+  syntax revert to the module, which may reopen the file. Stdin, larger
+  files and general filters use the streaming VM path. Timing results for
+  these plans do not generalize to arbitrary filters or pipes.
+
+#### VM primitives
 
 The runtime adds three reusable primitives because the prior APIs followed
 links without exposing inode and block data, buffered entire stdin, or
@@ -186,3 +217,44 @@ The Kujo modules recognize static projections and reductions. The runtime
 can scan and emit or accumulate those records without a separate VM callback
 per row. Dynamic programs use the Kujo evaluator. The initial numbers do
 not qualify a performance claim.
+
+## Linux utility package
+
+On x86_64 GNU/Linux, this opt-in release profile keeps the small static
+entry points and the dynamic Kujo runtime in one relocatable directory.
+Use a trusted build directory. The script builds with runtime-network and
+utility-tools, runs utility_cli and checks that each command can reach
+its help. It requires a GNU toolchain with static libc archives and a
+linker supporting packed relative relocations. It refuses to overwrite an
+existing package. With the default Cargo target directory run
+
+```sh
+scripts/build_utility_launchers.sh
+bin="$PWD/target/utility-tools/bin"
+"$bin/kujo" du -sk src
+scripts/utility_parity.sh "$bin" /usr/bin/du /usr/bin/awk /usr/bin/jq
+target/utility-bench "$bin" /usr/bin/du /usr/bin/awk /usr/bin/jq > target/paired-linux.csv
+"$bin/kujo" run scripts/utility_gate.kujo -- target/paired-linux.csv
+```
+
+Build the benchmark executable as shown above. To try standalone names
+use the earlier subshell with this bin directory. Keep bin and
+libexec/kujolang together. Move the whole prefix or symlink its commands.
+For non-native plans and other subcommands the entry point replaces its
+process with the corresponding bundled Kujo engine using the original
+arguments and streams. It resolves the engine relative to the installed
+binary and never searches PATH for another utility. Keep the normal
+installation for general Kujo use. Replace the entire prefix to update
+it and remove it from PATH to roll back. This layout trades installation
+size and extra VM dispatch time for lower native startup cost.
+
+The gate takes one combined raw CSV or three size-specific CSVs. Each
+tool must have 24 groups of 20 ordered pairs. The geometric mean uses
+the unrounded median paired ratio from each group. For a conservative
+simultaneous interval, the checker takes geometric means of the third
+and eighteenth order statistics. Assuming independent pairs within each
+group, the two-sided miss probability for each population median is at
+most 422 / 2^20. A union bound for 24 groups gives over 99% coverage
+under those assumptions. Shared-host interference can correlate samples.
+A pass requires a mean of at least 1.2, a lower bound above 1, and no
+group slower by more than 10%. Check the wins count for individual losses.

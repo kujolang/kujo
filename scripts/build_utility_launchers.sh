@@ -13,7 +13,7 @@ if [[ -e "$dest" ]]; then
     exit 1
 fi
 common=(--locked --release -j 2 --no-default-features --features runtime-network,utility-tools)
-cargo build "${common[@]}" --bin kujo --bin du --bin awk --bin jq
+cargo test "${common[@]}" --test utility_cli
 cargo rustc "${common[@]}" --example utility_launcher -- \
     -C target-feature=+crt-static -C link-arg=-Wl,-z,pack-relative-relocs
 mkdir -p "$target"
