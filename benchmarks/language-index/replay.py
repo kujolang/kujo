@@ -117,3 +117,26 @@ if "artifact" in manifest:
     for i, r in enumerate(pairs, 1):
         print("pair", i, "startup ratio", r["warm"]["startup"]/r["off"]["startup"],
               "RSS ratio", r["warm"]["cost"][2]/r["off"]["cost"][2])
+
+    def ratio(row, key):
+        if key == "startup":
+            return row["warm"][key] / row["off"][key]
+        return row["warm"]["cost"][key] / row["off"]["cost"][key]
+
+    failures = []
+    for key, limit, name in (("startup", 0.80, "startup"), (2, 0.90, "RSS")):
+        gains = [ratio(r, key) for r in pairs]
+        if median(gains) > limit or sum(v < 1 for v in gains) < 2:
+            failures.append(name)
+    for i, name in enumerate(("wall", "CPU", "RSS")):
+        control = [row["off"]["cost"][i] for row in pairs]
+        if i < 2 and max(control)/min(control) > 1.05:
+            failures.append(name + " spread")
+        for family in analysis.FAMILIES:
+            values = [r["warm"]["families"][family][i] / r["off"]["families"][family][i]
+                      for r in pairs]
+            if median(values) > 1.05:
+                failures.append(f"{family} {name} regression")
+    print("Phase 2 numeric gates:", ", ".join(failures) if failures else "pass")
+    if "--require-gates" in sys.argv[2:] and failures:
+        sys.exit(1)

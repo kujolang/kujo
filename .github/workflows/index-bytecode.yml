@@ -1,8 +1,12 @@
 name: index-bytecode
 on:
-  push:
-    branches: [perf/index-precompiled-bytecode]
   workflow_dispatch:
+    inputs:
+      layout:
+        description: Standalone runner link layout
+        type: choice
+        options: [standard, packed]
+        default: standard
 permissions:
   contents: read
 jobs:
@@ -16,7 +20,7 @@ jobs:
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
       CARGO_INCREMENTAL: "0"
       KUJO_DIRECT_RUNTIME: "1"
-      KUJO_BYTECODE_LAYOUT: "1"
+      KUJO_BYTECODE_LAYOUT: ${{ inputs.layout == 'packed' && '1' || '0' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -47,7 +51,7 @@ jobs:
     timeout-minutes: 60
     env:
       KUJO_DIRECT_RUNTIME: "1"
-      KUJO_BYTECODE_LAYOUT: "1"
+      KUJO_BYTECODE_LAYOUT: ${{ inputs.layout == 'packed' && '1' || '0' }}
       CARGO_PROFILE_RELEASE_LTO: "false"
       CARGO_PROFILE_RELEASE_OPT_LEVEL: "2"
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
@@ -64,6 +68,7 @@ jobs:
       - name: Build the VM and artifact runner
         run: cargo build --release --locked --no-default-features --features runtime-network --bin kujo --bin kujo-bytecode
       - name: Verify packed relative relocations
+        if: inputs.layout == 'packed'
         run: readelf -d target/release/kujo-bytecode | grep "(RELR)"
       - name: Pin and measure
         working-directory: index
