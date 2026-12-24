@@ -71,8 +71,10 @@ documenting the original result and rationale.
 - [x] Verify one measured block per program with Kujo 1.11.0 on macOS.
   All 15,360 answers matched. Suite SHA-256
   `47ef09b4cb339fe8c52e42b5fd6cdaba26560041b80642eccf310a2cda2df20a`.
-- [ ] Reserve Linux x86-64, pin the release and main builds separately and
-  collect three control pairs. Require baseline spread ≤5% before tuning.
+- [x] Pin release and main separately on Linux x86-64. All three control
+  pairs per build passed the ≤5% spread gate. [Results](LANGUAGE_INDEX_PHASE_0_1.md#linux-controls).
+- [ ] Verify exclusive CPU reservation and throttling telemetry on the
+  qualification host. Hosted runs pinned CPU 3 without physical exclusivity.
 - [x] Record startup (one checked input), batch (160), and the upstream
   --volume panel (160 and 1,280 inputs, one program per family). Report
   verified answers per second including startup.

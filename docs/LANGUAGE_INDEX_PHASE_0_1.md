@@ -104,3 +104,39 @@ The three Linux workflows use separate hosted VMs. CPU affinity constrains
 the benchmark processes but cannot prove an exclusive physical core, an idle
 SMT sibling or an absence of host throttling. Use these trials as engineering
 evidence only. Compare paired arms on the same runner.
+
+The [pinned main build](https://github.com/kujolang/kujo/actions/runs/51596805394)
+ran on an AMD EPYC 9V74, CPU 3. First-arm wall times were 27.478, 27.473
+and 27.384 ms. Wall and CPU spread were 0.34% and 0.36%. The median
+second/first wall ratio was 1.0005. [Main rows and results](../benchmarks/language-index/evidence/linux/main)
+also replayed exactly against the oracle. Both control builds meet the
+5% spread requirement. Main and the release differ in hardware and features.
+
+## First Linux cache trial
+
+[Run 51596333688](https://github.com/kujolang/kujo/actions/runs/51596333688)
+used an Intel Xeon Platinum 8370C on CPU 3 with the regular GNU/Linux
+launcher and the VM build above. [Archived rows](../benchmarks/language-index/evidence/linux/candidate)
+replayed successfully. All pairs used the same candidate on both sides.
+
+| Pair | Startup off → warm ms | Batch wall off → warm ms | CPU off → warm ms | RSS off → warm KiB | Fill p95 / disabled p95 ms |
+|---|---|---|---|---|---|
+| 1 | 19.235 → 16.566 | 24.374 → 21.649 | 23.489 → 20.786 | 16,476 → 14,509 | 21.055 / 19.965 |
+| 2 | 19.274 → 16.609 | 24.490 → 21.811 | 23.597 → 20.933 | 16,464 → 14,502 | 20.921 / 20.083 |
+| 3 | 19.435 → 16.743 | 24.553 → 21.773 | 23.661 → 20.902 | 16,448 → 14,502 | 20.664 / 20.122 |
+
+Median paired reductions were 13.85% startup, 11.18% wall, 11.51% CPU
+and 11.92% RSS. First-fill p95 cost 104.17% of disabled. Batch p95 rose
+2.22%. Larger-panel throughput increased 5.74%. Both baseline spreads
+were below 0.74%. All family median wall, CPU and RSS ratios improved.
+The narrowest wall improvement was 6.8% in Ordering.
+
+**Keep the cache opt-in and retry.** The ordinary launcher missed the
+30% startup and 15% batch targets. Its disabled probe recorded 1.206 ms
+for read/parse and 1.806 ms for compilation. The warm probe spent 0.641 ms
+reading and validating and skipped compilation. In src/runtime_image.rs,
+the launcher copies the runtime before src/runtime_cli.rs can consult
+the cache. Test a separately labeled, directly linked profile, keeping both
+arms identical within that trial. Also validate compiler output directly at
+first fill instead of building a duplicate in-memory tree. The new profile
+cannot establish the cost of either change in isolation across machines.
