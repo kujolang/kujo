@@ -138,7 +138,7 @@ appended a newline to output.
 
 | Tool | Implemented | Partial or unsupported |
 |---|---|---|
-| du | -a -s -c -h -k -m -b -B -d -l -x -H -L -P -0, --files0-from, --apparent-size, --max-depth, --block-size, --exclude, multiple roots, cycle diagnostics | Unix metadata required. Windows cannot report allocation with this implementation. Sorted siblings can choose a different name for hard links. No locale or block-size environment overrides. Pattern matching is limited to UTF-8. Traversal stops at depth 256. |
+| du | -a -s -c -h -k -m -b -B -d -l -x -H -L -P -0, --files0-from, --apparent-size, --max-depth, --block-size, --exclude, multiple roots, cycle diagnostics | Without Unix metadata, Windows supports apparent size for one non-directory operand or multiple such operands with -l. Allocation, directory traversal and link deduplication require Unix metadata. Sorted siblings can choose a different name for hard links. No locale or block-size environment overrides. Pattern matching is limited to UTF-8. Traversal stops at depth 256. |
 | awk | -F -v -f, inline programs, patterns and ranges, BEGIN/END, fields, arrays, functions, if/while/for, next, exit, arithmetic, comparisons, print/printf, split, sub/gsub, match, substr, index, length, case conversion and basic math | UTF-8 and Rust regex semantics. Single-byte RS sampled per operand. Numeric coercion, printf, escapes, array parameters, implicit concatenation, multidimensional arrays and POSIX grammar are incomplete. No shell, redirection, getline or extension loading. |
 | jq | -r -c -s -R -n -e -S -f, --arg, --argjson, paths, slices, iteration, select, map, sort_by, group_by, reduce, basic interpolation, object and array construction, direct updates, multiple top-level inputs | Sorted object keys even without -S. No --stream, user functions, imports or recursive descent. Some multi-result, numeric, mixed-type, nested update and error semantics differ. Slurp buffers up to 100000 records and 8 MiB of encoded values. |
 
@@ -164,7 +164,7 @@ The separate utility_cli suite checks raw paths, sparse files, imports,
 cancellation, restricted mode, input limits and events. An earlier Intel
 macOS build passed 94 comparisons against GNU du 9.4, One True Awk 20200816
 and Apple jq 1.7.1 under LC_ALL=C, before the native record plans and
-directory batching changes. Windows remains unverified. A separate
+directory batching changes. The CI platform matrix also exercises the utility CLI. A separate
 [three-way benchmark](../../benchmarks/utility-comparison/README.md) covers
 six commands shared with Blood on Linux x64.
 
