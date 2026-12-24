@@ -1,0 +1,119 @@
+{
+  "release": "Kujo 1.11.0",
+  "date": "2026-12-22",
+  "platform": "Ubuntu 24.04 x64",
+  "subtitle": "Warm cache   /   1 thread   /   Blood stable",
+  "source": "https://github.com/kujolang/kujo/blob/4912b50864377d5169cd7be9298d668b5d385b51/docs/find/evidence/blood-1.11.0/README.md",
+  "url": "kujolang.ai",
+  "focus": "Kujo",
+  "rival": "Blood",
+  "races": [
+    {
+      "title": "Count matching lines",
+      "detail": "320,000 matching lines  /  17.28 MB",
+      "method": "3 passes × 11 runs   /   median of medians",
+      "lanes": [
+        {
+          "name": "Kujo",
+          "tool": "kujo grep",
+          "ms": 2.215994
+        },
+        {
+          "name": "Blood",
+          "tool": "bgrep",
+          "ms": 6.333562
+        },
+        {
+          "name": "Rust",
+          "tool": "ripgrep",
+          "ms": 10.79335
+        },
+        {
+          "name": "GNU",
+          "tool": "grep",
+          "ms": 7.76493
+        }
+      ]
+    },
+    {
+      "title": "10,000 fixed patterns",
+      "detail": "64-byte input  /  1 matching line",
+      "method": "3 passes × 11 runs   /   median of medians",
+      "lanes": [
+        {
+          "name": "Kujo",
+          "tool": "kujo grep",
+          "ms": 2.032463
+        },
+        {
+          "name": "Blood",
+          "tool": "bgrep",
+          "ms": 9.498198
+        },
+        {
+          "name": "Rust",
+          "tool": "ripgrep",
+          "ms": 21.826114
+        },
+        {
+          "name": "GNU",
+          "tool": "grep",
+          "ms": 6.977952
+        }
+      ]
+    },
+    {
+      "title": "Find one million files",
+      "detail": "List all files  /  generated tree",
+      "method": "3 warm runs   /   median wall time",
+      "lanes": [
+        {
+          "name": "Kujo",
+          "tool": "kujo find",
+          "ms": 242.160418
+        },
+        {
+          "name": "Blood",
+          "tool": "bfd",
+          "ms": 345.915288
+        },
+        {
+          "name": "Rust",
+          "tool": "fd",
+          "ms": 535.663551
+        },
+        {
+          "name": "GNU",
+          "tool": "find",
+          "ms": 343.136078
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "title": "Kujo wins vs Blood",
+    "note": "All comparisons   /   lower median wins",
+    "rows": [
+      {
+        "label": "Published  /  grep",
+        "wins": 75,
+        "total": 78
+      },
+      {
+        "label": "Published  /  find",
+        "wins": 129,
+        "total": 168
+      },
+      {
+        "label": "Blood 0.0.19  /  grep",
+        "wins": 60,
+        "total": 78
+      },
+      {
+        "label": "Blood 0.0.19  /  find",
+        "wins": 110,
+        "total": 168
+      }
+    ]
+  }
+}
