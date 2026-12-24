@@ -1,0 +1,242 @@
+func output(text, code) {
+    let err := native_try_write(text)
+    if err == 0 { return }
+    mut message := "cat: write error\n"
+    if err == 28 { message = "cat: write error: No space left on device\n" }
+    native_warn(message)
+    native_exit(code)
+}
+
+func prefix(full, short) {
+    if native_size(short) > native_size(full) { return false }
+    return native_span(full, 0, native_size(short)) == short
+}
+
+// Option scan before the file pass lets GNU-style options follow operands.
+func option(s) {
+    if native_size(s) < 2 { return false }
+    return native_byte(s, 0) == 45
+}
+
+mut number := false
+mut nonblank := false
+mut squeeze := false
+mut tabs := false
+mut ends := false
+mut visible := false
+mut stop := native_argc() + 1
+mut files := 0
+mut a := 1
+while a <= native_argc() {
+    mut s := native_arg(a)
+    if s == "--version" { print("cat (Kujo Tiny Builds) experimental") native_exit(0) }
+    if s == "--help" {
+        print("Usage: cat [-AbeEnstTuv] [FILE]...")
+        print("Concatenate files to standard output. Use - for standard input.")
+        native_exit(0)
+    }
+    if s == "--" {
+        stop = a
+        files = files + native_argc() - a
+        break
+    }
+    if !option(s) {
+        files = files + 1
+        a = a + 1
+        continue
+    }
+    if native_byte(s, 1) == 45 {
+        let equals := native_find(s, 2, "=")
+        if equals >= 0 {
+            native_warn("cat: option '")
+            native_warn(native_span(s, 0, equals))
+            native_warn("' doesn't allow an argument\nTry 'cat --help' for more information.\n")
+            native_exit(1)
+        }
+        if s == "--s" {
+            native_warn("cat: option '--s' is ambiguous; possibilities: '--squeeze-blank' '--show-nonprinting' '--show-ends' '--show-tabs' '--show-all'\nTry 'cat --help' for more information.\n")
+            native_exit(1)
+        }
+        if s != "--number" {
+            if prefix("--number", s) {
+                native_warn("cat: option '")
+                native_warn(s)
+                native_warn("' is ambiguous; possibilities: '--number-nonblank' '--number'\nTry 'cat --help' for more information.\n")
+                native_exit(1)
+            }
+        }
+        if prefix("--show-", s) {
+            if native_size(s) >= 4 {
+                native_warn("cat: option '")
+                native_warn(s)
+                native_warn("' is ambiguous; possibilities: '--show-nonprinting' '--show-ends' '--show-tabs' '--show-all'\nTry 'cat --help' for more information.\n")
+                native_exit(1)
+            }
+        }
+        if s == "--number" { s = "-n" }
+        if prefix("--show-all", s) { s = "-A" }
+        if prefix("--number-nonblank", s) { s = "-b" }
+        if prefix("--show-ends", s) { s = "-E" }
+        if prefix("--squeeze-blank", s) { s = "-s" }
+        if prefix("--show-tabs", s) { s = "-T" }
+        if prefix("--show-nonprinting", s) { s = "-v" }
+    }
+    mut j := 1
+    while j < native_size(s) {
+        let c := native_byte(s, j)
+        if c == 45 {
+            native_warn("cat: unrecognized option '")
+            native_warn(s)
+            native_warn("'\nTry 'cat --help' for more information.\n")
+            native_exit(1)
+        }
+        if native_find("AbeEnstTuv", 0, native_span(s, j, j + 1)) < 0 {
+            native_warn("cat: invalid option -- '")
+            native_warn(native_span(s, j, j + 1))
+            native_warn("'\nTry 'cat --help' for more information.\n")
+            native_exit(1)
+        }
+        if c == 65 { visible = true tabs = true ends = true }
+        if c == 98 { nonblank = true number = true }
+        if c == 101 { visible = true ends = true }
+        if c == 69 { ends = true }
+        if c == 110 { number = true }
+        if c == 115 { squeeze = true }
+        if c == 116 { visible = true tabs = true }
+        if c == 84 { tabs = true }
+        if c == 118 { visible = true }
+        j = j + 1
+    }
+    a = a + 1
+}
+
+mut raw := true
+if number { raw = false }
+if squeeze { raw = false }
+if tabs { raw = false }
+if ends { raw = false }
+if visible { raw = false }
+let buf := native_bytes(32768)
+mut used := 0
+mut line := 0
+mut start := true
+mut blank := false
+mut cr := false
+mut status := 0
+a = 0
+while a < native_argc() + 1 {
+    a = a + 1
+    if files == 0 { a = native_argc() + 1 }
+    if files > 0 {
+        if a > native_argc() { break }
+        if a == stop { continue }
+        if a < stop { if option(native_arg(a)) { continue } }
+    }
+    let input := native_open(a)
+    mut error := native_error(input)
+    if error == 0 { if native_same_output(input) { if native_length(input) > 0 { error = -1 } } }
+    if error != 0 {
+        status = 1
+        native_warn("cat: ")
+        let path := native_arg(a)
+        mut quote := native_find(path, 0, " ") >= 0
+        if path == "" { quote = true }
+        if quote { native_warn("'") }
+        native_warn(path)
+        if quote { native_warn("'") }
+        mut message := ": No such file or directory\n"
+        if error == -1 { message = ": input file is output file\n" }
+        if error == 21 { message = ": Is a directory\n" }
+        if error == 13 { message = ": Permission denied\n" }
+        if error == 20 { message = ": Not a directory\n" }
+        native_warn(message)
+        native_close(input)
+        continue
+    }
+    while true {
+        let chunk := native_read(input)
+        let n := native_size(chunk)
+        if n == 0 { break }
+        if raw {
+            output(chunk, 1)
+            continue
+        }
+        mut i := 0
+        while i < n {
+            let b := native_byte(chunk, i)
+            i = i + 1
+            if used > 32728 {
+                output(native_view(buf, used), 1)
+                used = 0
+            }
+            if cr {
+                if b == 10 {
+                    native_set(buf, used, 94)
+                    used = used + 1
+                    native_set(buf, used, 77)
+                } else { native_set(buf, used, 13) }
+                used = used + 1
+                cr = false
+            }
+            if start {
+                mut mark := number
+                if b == 10 {
+                    if squeeze { if blank { continue } }
+                    blank = true
+                    if nonblank { mark = false }
+                } else { blank = false }
+                if mark {
+                    line = line + 1
+                    let label := native_number(line, 6)
+                    mut j := 0
+                    while j < native_size(label) {
+                        native_set(buf, used, native_byte(label, j))
+                        used = used + 1
+                        j = j + 1
+                    }
+                    native_set(buf, used, 9)
+                    used = used + 1
+                }
+            }
+            start = b == 10
+            mut c := b
+            if b == 10 {
+                if ends {
+                    native_set(buf, used, 36)
+                    used = used + 1
+                }
+            } else {
+                mut escape := visible
+                if b == 9 { escape = tabs }
+                if b == 13 {
+                    if ends { if !visible { cr = true continue } }
+                }
+                if escape {
+                    if c >= 128 {
+                        native_set(buf, used, 77)
+                        native_set(buf, used + 1, 45)
+                        used = used + 2
+                        c = c - 128
+                    }
+                    if c < 32 {
+                        native_set(buf, used, 94)
+                        used = used + 1
+                        c = c + 64
+                    }
+                    if c == 127 {
+                        native_set(buf, used, 94)
+                        used = used + 1
+                        c = 63
+                    }
+                }
+            }
+            native_set(buf, used, c)
+            used = used + 1
+        }
+        output(native_view(buf, used), 1)
+        used = 0
+    }
+    native_close(input)
+}
+if cr { output("\r", 1) }
+native_exit(status)

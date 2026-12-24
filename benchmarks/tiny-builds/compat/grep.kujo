@@ -1,0 +1,1240 @@
+func output(text, code) {
+    let err := native_try_write(text)
+    if err == 0 { return }
+    mut message := "grep: write error\n"
+    if err == 28 { message = "grep: write error: No space left on device\n" }
+    native_warn(message)
+    native_exit(code)
+}
+
+// Byte-oriented search. Each candidate returns the exclusive end or -1.
+func digit(c) {
+    if c < 48 { return false }
+    return c <= 57
+}
+
+func word(c) {
+    if digit(c) { return true }
+    if c == 95 { return true }
+    if c >= 65 { if c <= 90 { return true } }
+    if c >= 97 { if c <= 122 { return true } }
+    return false
+}
+
+func fold(c, insensitive) {
+    if insensitive {
+        if c >= 65 { if c <= 90 { return c + 32 } }
+    }
+    return c
+}
+
+func number(s) {
+    mut v := 0
+    mut i := 0
+    while i < native_size(s) {
+        let c := native_byte(s, i)
+        if !digit(c) { native_exit(2) }
+        v = v * 10 + c - 48
+        i = i + 1
+    }
+    return v
+}
+
+func invalid() {
+    native_warn("grep: Invalid regular expression\n")
+    native_exit(2)
+}
+
+func choice(stack, top, j, i, floor, stride, mem, active, history) {
+    if top + 7 > mem { native_exit(2) }
+    native_put_word(stack, top, j)
+    native_put_word(stack, top + 1, i)
+    native_put_word(stack, top + 2, floor)
+    native_put_word(stack, top + 3, stride)
+    native_put_word(stack, top + 4, mem)
+    native_put_word(stack, top + 5, active)
+    native_put_word(stack, top + 6, history)
+    return top + 7
+}
+
+// Greedy byte atoms with explicit backtracking frames. No host regex library.
+func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf) {
+    let limit := native_size(line)
+    let size := native_size(pat)
+    mut i := start
+    mut j := 0
+    mut top := 0
+    mut active := 0
+    mut history := 0
+    mut mem := 4095
+    native_put_word(stack, 4095, start)
+    mut steps := 0
+    while true {
+        steps = steps + 1
+        if steps > 1000000 { native_exit(2) }
+        mut fail := false
+        if j == size {
+            if !whole { return i }
+            if i == limit { return i }
+            fail = true
+        }
+        if !fail {
+            mut atom := native_byte(pat, j)
+            j = j + 1
+            if atom == 94 {
+                if i == 0 { continue }
+                fail = true
+            }
+            if atom == 36 {
+                if i == limit { continue }
+                fail = true
+            }
+            mut kind := 0
+            mut stride := 1
+            mut token := ""
+            if extended {
+                if atom == 40 {
+                    let close := native_find(pat, j, ")")
+                    if close < 0 { invalid() }
+                    mut behind := false
+                    if perl {
+                        if close - j >= 2 {
+                            let ahead := native_span(pat, j, j + 2)
+                            mut assertion := ahead == "?="
+                            if ahead == "?!" { assertion = true }
+                            if assertion {
+                                let width := close - j - 2
+                                mut found := false
+                                if i + width <= limit {
+                                    found = native_span(line, i, i + width) == native_span(pat, j + 2, close)
+                                }
+                                if found != (ahead == "?=") { return -1 }
+                                j = close + 1
+                                continue
+                            }
+                        }
+                        if close - j >= 3 {
+                            let assertion := native_span(pat, j, j + 3)
+                            if assertion == "?<=" { behind = true }
+                            if assertion == "?<!" { behind = true }
+                            if behind {
+                                let width := close - j - 3
+                                mut found := false
+                                if i >= width {
+                                    found = native_span(line, i - width, i) == native_span(pat, j + 3, close)
+                                }
+                                if found != (assertion == "?<=") { return -1 }
+                                j = close + 1
+                                continue
+                            }
+                        }
+                    }
+                    // Group starts grow downwards. Backtracking states grow up.
+                    // Both are persistent until the containing choice is popped.
+                    mut group_id := 1
+                    mut k := 0
+                    mut bracket := false
+                    while k < j - 1 {
+                        let b := native_byte(pat, k)
+                        if b == 92 { k = k + 2 continue }
+                        if b == 91 { bracket = true }
+                        if b == 93 { bracket = false }
+                        if !bracket { if b == 40 { group_id = group_id + 1 } }
+                        k = k + 1
+                    }
+                    k = j
+                    mut depth := 0
+                    while k < size {
+                        let b := native_byte(pat, k)
+                        if b == 92 { k = k + 2 continue }
+                        if b == 91 { bracket = true }
+                        if b == 93 { bracket = false }
+                        if !bracket {
+                            if b == 40 { depth = depth + 1 }
+                            if b == 41 {
+                                if depth == 0 { break }
+                                depth = depth - 1
+                            }
+                        }
+                        k = k + 1
+                    }
+                    if k == size { invalid() }
+                    mut q := 0
+                    if k + 1 < size { q = native_byte(pat, k + 1) }
+                    if q == 123 {
+                        let end := native_find(pat, k + 2, "}")
+                        if end < 0 { invalid() }
+                        let bounds := native_span(pat, k + 2, end)
+                        let comma := native_find(bounds, 0, ",")
+                        mut low := 0
+                        mut high := 0
+                        if comma < 0 {
+                            low = number(bounds)
+                            high = low
+                        } else {
+                            low = number(native_span(bounds, 0, comma))
+                            high = 32767
+                            if comma + 1 < native_size(bounds) {
+                                high = number(native_span(bounds, comma + 1, native_size(bounds)))
+                            }
+                        }
+                        mut times := 0
+                        mut node := history
+                        while node != 0 {
+                            if native_get_word(stack, node + 1) != group_id { break }
+                            times = times + 1
+                            node = native_get_word(stack, node)
+                        }
+                        if times >= high { j = end + 1 continue }
+                        if times >= low { top = choice(stack, top, end + 1, i, i, 0, mem, active, history) }
+                    }
+                    if q == 42 { top = choice(stack, top, k + 2, i, i, 0, mem, active, history) }
+                    if q == 63 { top = choice(stack, top, k + 2, i, i, 0, mem, active, history) }
+                    mem = mem - 5
+                    if mem < top { native_exit(2) }
+                    native_put_word(stack, mem, active)
+                    native_put_word(stack, mem + 1, i)
+                    native_put_word(stack, mem + 2, j - 1)
+                    native_put_word(stack, mem + 3, k)
+                    native_put_word(stack, mem + 4, group_id)
+                    active = mem
+                    mut scan := j
+                    depth = 0
+                    while scan < k {
+                        let b := native_byte(pat, scan)
+                        if b == 92 { scan = scan + 2 continue }
+                        if b == 91 { bracket = true }
+                        if b == 93 { bracket = false }
+                        if !bracket {
+                            if b == 40 { depth = depth + 1 }
+                            if b == 41 { depth = depth - 1 }
+                            if b == 124 {
+                                if depth == 0 {
+                                    top = choice(stack, top, scan + 1, i, i, 0, mem, active, history)
+                                }
+                            }
+                        }
+                        scan = scan + 1
+                    }
+                    if perl {
+                        if j + 2 <= size {
+                            if native_span(pat, j, j + 2) == "?:" { j = j + 2 }
+                        }
+                    }
+                    continue
+                }
+                if atom == 124 { atom = 41 }
+                if atom == 41 {
+                    if active == 0 { invalid() }
+                    let start_at := native_get_word(stack, active + 1)
+                    let restart := native_get_word(stack, active + 2)
+                    j = native_get_word(stack, active + 3) + 1
+                    mem = mem - 4
+                    if mem < top { native_exit(2) }
+                    native_put_word(stack, mem, history)
+                    native_put_word(stack, mem + 1, native_get_word(stack, active + 4))
+                    native_put_word(stack, mem + 2, start_at)
+                    native_put_word(stack, mem + 3, i)
+                    history = mem
+                    active = native_get_word(stack, active)
+                    if j < size {
+                        let q := native_byte(pat, j)
+                        if q == 123 {
+                            if i > start_at { j = restart } else { j = native_find(pat, j, "}") + 1 }
+                            continue
+                        }
+                        if q == 63 { j = j + 1 continue }
+                        mut repeat := q == 43
+                        if q == 42 { repeat = true }
+                        if repeat {
+                            j = j + 1
+                            if i > start_at {
+                                if q == 43 {
+                                    top = choice(stack, top, j, i, i, 0, mem, active, history)
+                                }
+                                j = restart
+                            }
+                        }
+                    }
+                    continue
+                }
+            }
+            mut negate := false
+            mut lo := 0
+            mut hi := 0
+            if atom == 46 { kind = 1 }
+            if atom == 91 {
+                kind = 2
+                if j == size { invalid() }
+                if native_byte(pat, j) == 94 { negate = true j = j + 1 }
+                lo = j
+                if native_byte(pat, j) == 93 { j = j + 1 }
+                if j + 1 < size {
+                    if native_span(pat, j, j + 2) == "[:" {
+                        let close := native_find(pat, j + 2, ":]")
+                        if close < 0 { invalid() }
+                        let class := native_span(pat, j + 2, close)
+                        if class == "punct" { kind = 13 }
+                        if class == "print" { kind = 14 }
+                        if class == "graph" { kind = 15 }
+                        if class == "cntrl" { kind = 16 }
+                        if class == "blank" { kind = 17 }
+                        if class == "xdigit" { kind = 12 }
+                        if class == "digit" { kind = 5 }
+                        if class == "space" { kind = 4 }
+                        if class == "alnum" { kind = 7 }
+                        if class == "alpha" { kind = 8 }
+                        if class == "lower" { kind = 9 }
+                        if class == "upper" { kind = 10 }
+                        j = close + 2
+                    }
+                }
+                while j < size {
+                    if native_byte(pat, j) == 93 { break }
+                    j = j + 1
+                }
+                if j == size { invalid() }
+                hi = j
+                j = j + 1
+            }
+            if atom == 92 {
+                if j == size { invalid() }
+                atom = native_byte(pat, j)
+                if atom >= 49 {
+                    if atom <= 57 {
+                        mut node := history
+                        while node != 0 {
+                            if native_get_word(stack, node + 1) == atom - 48 { break }
+                            node = native_get_word(stack, node)
+                        }
+                        if node == 0 { fail = true } else {
+                            token = native_span(line, native_get_word(stack, node + 2), native_get_word(stack, node + 3))
+                            stride = native_size(token)
+                            kind = 11
+                            if stride == 0 { j = j + 1 continue }
+                        }
+                    }
+                }
+                if perl {
+                    if atom == 75 {
+                        native_put_word(stack, 4095, i)
+                        j = j + 1
+                        continue
+                    }
+                    if atom == 100 { kind = 5 }
+                    if atom == 68 { kind = 6 }
+                }
+                if atom == 119 { kind = 3 }
+                if atom == 115 { kind = 4 }
+                j = j + 1
+            }
+            mut minimum := 1
+            mut maximum := 1
+            if j < size {
+                mut q := native_byte(pat, j)
+                mut skip := 1
+                mut special := extended
+                if !extended {
+                    if q == 92 {
+                        if j + 1 < size {
+                            q = native_byte(pat, j + 1)
+                            skip = 2
+                            special = true
+                        }
+                    }
+                }
+                if q == 42 {
+                    if skip == 1 { minimum = 0 maximum = limit j = j + 1 }
+                }
+                if special {
+                    if q == 43 { maximum = limit j = j + skip }
+                    if q == 63 { minimum = 0 j = j + skip }
+                    if q == 123 {
+                        j = j + skip
+                        let begin := j
+                        while j < size {
+                            if !digit(native_byte(pat, j)) { break }
+                            j = j + 1
+                        }
+                        minimum = number(native_span(pat, begin, j))
+                        maximum = minimum
+                        if j < size {
+                            if native_byte(pat, j) == 44 {
+                                j = j + 1
+                                let next := j
+                                while j < size {
+                                    if !digit(native_byte(pat, j)) { break }
+                                    j = j + 1
+                                }
+                                maximum = limit
+                                if next < j { maximum = number(native_span(pat, next, j)) }
+                            }
+                        }
+                        if !extended { j = j + 1 }
+                        if j >= size { invalid() }
+                        if native_byte(pat, j) != 125 { invalid() }
+                        j = j + 1
+                    }
+                }
+            }
+            if kind == 11 {
+                maximum = maximum * stride
+                minimum = minimum * stride
+            }
+            let base := i
+            while i < limit {
+                if i - base >= maximum { break }
+                let c := fold(native_byte(line, i), insensitive)
+                mut ok := c == fold(atom, insensitive)
+                if kind == 1 { ok = true }
+                if kind == 2 {
+                    ok = false
+                    mut r := lo
+                    while r < hi {
+                        let first := fold(native_byte(pat, r), insensitive)
+                        r = r + 1
+                        if r + 1 < hi {
+                            if native_byte(pat, r) == 45 {
+                                let last := fold(native_byte(pat, r + 1), insensitive)
+                                if c >= first { if c <= last { ok = true } }
+                                r = r + 2
+                                continue
+                            }
+                        }
+                        if c == first { ok = true }
+                    }
+                    if negate { ok = !ok }
+                }
+                if kind == 5 { ok = digit(c) }
+                if kind == 6 { ok = !digit(c) }
+                if kind == 3 { ok = word(c) }
+                if kind == 11 {
+                    if i + stride > limit { break }
+                    if native_span(line, i, i + stride) != token { break }
+                    i = i + stride
+                    continue
+                }
+                if kind >= 7 {
+                    ok = false
+                    if c >= 65 { if c <= 90 { ok = kind != 9 } }
+                    if c >= 97 { if c <= 122 { ok = kind != 10 } }
+                    if kind == 7 { if digit(c) { ok = true } }
+                }
+                if kind == 4 {
+                    ok = c == 32
+                    if c >= 9 { if c <= 13 { ok = true } }
+                }
+                if kind == 12 {
+                    ok = digit(c)
+                    let letter := fold(c, true)
+                    if letter >= 97 { if letter <= 102 { ok = true } }
+                }
+                if kind >= 13 {
+                    ok = false
+                    if c >= 33 { if c <= 126 { ok = true } }
+                    if kind == 13 {
+                        if word(c) { ok = c == 95 }
+                    }
+                    if kind == 14 { if c == 32 { ok = true } }
+                    if kind == 16 { ok = c < 32 if c == 127 { ok = true } }
+                    if kind == 17 { ok = c == 9 if c == 32 { ok = true } }
+                }
+                if kind > 2 { if negate { ok = !ok } }
+                if !ok { break }
+                i = i + 1
+                if utf {
+                    if kind == 1 {
+                        while i < limit {
+                            if native_and(native_byte(line, i), 192) != 128 { break }
+                            i = i + 1
+                        }
+                    }
+                }
+            }
+            if i - base < minimum { fail = true }
+            if !fail {
+                if i - base > minimum {
+                    top = choice(stack, top, j, i, base + minimum, stride, mem, active, history)
+                }
+            }
+        }
+        if fail {
+            if top == 0 { return -1 }
+            history = native_get_word(stack, top - 1)
+            active = native_get_word(stack, top - 2)
+            mem = native_get_word(stack, top - 3)
+            j = native_get_word(stack, top - 7)
+            i = native_get_word(stack, top - 6) - native_get_word(stack, top - 4)
+            if i <= native_get_word(stack, top - 5) { top = top - 7 }
+            else { native_put_word(stack, top - 6, i) }
+        }
+    }
+    return -1
+}
+
+func usage() {
+    native_warn("Usage: grep [OPTION]... PATTERNS [FILE]...\nTry 'grep --help' for more information.\n")
+    native_exit(2)
+}
+
+func opt(s) {
+    if native_size(s) < 2 { return false }
+    return native_byte(s, 0) == 45
+}
+
+func glob(pattern, name) {
+    mut j := 0
+    mut i := 0
+    mut star := -1
+    mut mark := 0
+    while i < native_size(name) {
+        if j < native_size(pattern) {
+            let c := native_byte(pattern, j)
+            if c == 42 { star = j mark = i j = j + 1 continue }
+            mut accept := c == 63
+            if c == native_byte(name, i) { accept = true }
+            if accept { i = i + 1 j = j + 1 continue }
+        }
+        if star < 0 { return false }
+        mark = mark + 1
+        i = mark
+        j = star + 1
+    }
+    while j < native_size(pattern) {
+        if native_byte(pattern, j) != 42 { return false }
+        j = j + 1
+    }
+    return true
+}
+
+func aliases(s) {
+    let names := "mmax-count eregexp ffile Aafter-context Bbefore-context Ccontext rrecursive Pperl-regexp Ffixed-strings Eextended-regexp Gbasic-regexp iignore-case vinvert-match nline-number ccount qquiet qsilent wword-regexp xline-regexp oonly-matching bbyte-offset Hwith-filename hno-filename lfiles-with-matches Lfiles-without-match atext znull-data sno-messages "
+    mut p := 0
+    while p < native_size(names) {
+        let stop := native_find(names, p, " ")
+        if native_span(names, p + 1, stop) == s { return native_span(names, p, p + 1) }
+        p = stop + 1
+    }
+    return ""
+}
+
+// Expand one unquantified group or a top-level alternation into independent
+// branches. Preserve prefixes and suffixes on both sides of the group.
+func append_part(out, at, text, start, stop) {
+    if at + stop - start >= 32768 { native_exit(2) }
+    mut i := start
+    mut n := at
+    while i < stop {
+        native_set(out, n, native_byte(text, i))
+        n = n + 1
+        i = i + 1
+    }
+    return n
+}
+
+// Translate BRE quoting to ERE and validate operators before opening input.
+func regex_error(message) {
+    native_warn(message)
+    native_exit(2)
+}
+
+func normalize(source, basic, dest) {
+    let n := native_size(source)
+    mut i := 0
+    mut used := 0
+    mut depth := 0
+    mut beginning := true
+    while i < n {
+        if used >= 32766 { native_exit(2) }
+        mut c := native_byte(source, i)
+        i = i + 1
+        if c == 10 {
+            if depth != 0 { regex_error("grep: Unmatched ( or \\(\n") }
+            native_set(dest, used, c)
+            used = used + 1
+            beginning = true
+            continue
+        }
+        if c == 91 {
+            let start := i - 1
+            if native_byte(source, i) == 94 { i = i + 1 }
+            if native_byte(source, i) == 93 { i = i + 1 }
+            while i < n {
+                let b := native_byte(source, i)
+                if b == 93 { break }
+                if b == 10 {
+                    if i == start + 1 { invalid() }
+                    regex_error("grep: Unmatched [, [^, [:, [., or [=\n")
+                }
+                if b == 91 {
+                    if native_byte(source, i + 1) == 58 {
+                        let end := native_find(source, i + 2, ":]")
+                        if end < 0 { regex_error("grep: Unmatched [, [^, [:, [., or [=\n") }
+                        let class := native_span(source, i, end + 2)
+                        if native_find("[:digit:][:alpha:][:alnum:][:space:][:xdigit:][:upper:][:lower:][:blank:][:print:][:graph:][:cntrl:][:punct:]", 0, class) < 0 {
+                            regex_error("grep: Invalid character class name\n")
+                        }
+                        i = end + 2
+                        continue
+                    }
+                }
+                i = i + 1
+            }
+            used = append_part(dest, used, source, start, i + 1)
+            i = i + 1
+            beginning = false
+            continue
+        }
+        mut quote := c == 92
+        if quote {
+            c = native_byte(source, i)
+            if c == 10 { regex_error("grep: Trailing backslash\n") }
+            i = i + 1
+        }
+        if basic {
+            if native_find("()+?|{}", 0, native_span(source, i - 1, i)) >= 0 { quote = !quote }
+            if c == 94 { if !beginning { quote = true } }
+            if c == 36 {
+                if native_byte(source, i) != 10 {
+                    quote = true
+                    if i + 1 < n {
+                        let next := native_span(source, i, i + 2)
+                        if next == "\\)" { quote = false }
+                        if next == "\\|" { quote = false }
+                    }
+                }
+            }
+        }
+        if !quote {
+            if c == 40 { depth = depth + 1 }
+            if c == 41 {
+                if depth == 0 {
+                    if basic { regex_error("grep: Unmatched ) or \\)\n") }
+                    quote = true
+                } else { depth = depth - 1 }
+            }
+            if c == 123 {
+                mut k := i
+                mut low := 0
+                mut high := 0
+                mut comma := false
+                mut valid := true
+                mut closed := false
+                while k < n {
+                    let b := native_byte(source, k)
+                    if b == 10 { break }
+                    if basic {
+                        if b == 92 { if native_byte(source, k + 1) == 125 { closed = true break } }
+                    } else { if b == 125 { closed = true break } }
+                    k = k + 1
+                    if b == 44 {
+                        if comma { valid = false }
+                        comma = true
+                        continue
+                    }
+                    if !digit(b) { valid = false continue }
+                    if comma {
+                        if high < 32768 { high = high * 10 + b - 48 }
+                    } else {
+                        if low < 32768 { low = low * 10 + b - 48 }
+                    }
+                }
+                if !closed {
+                    if basic { regex_error("grep: Unmatched \\{\n") }
+                    valid = false
+                }
+                if valid {
+                    if k == i { regex_error("grep: Invalid content of \\{\\}\n") }
+                    if comma {
+                        if native_byte(source, k - 1) != 44 {
+                            if high < low { regex_error("grep: Invalid content of \\{\\}\n") }
+                        }
+                    }
+                    if low > 32767 { regex_error("grep: Regular expression too big\n") }
+                    if high > 32767 { regex_error("grep: Regular expression too big\n") }
+                    native_set(dest, used, 123)
+                    used = append_part(dest, used + 1, source, i, k)
+                    c = 125
+                    i = k + 1
+                    if basic { i = i + 1 }
+                } else {
+                    if basic { regex_error("grep: Invalid content of \\{\\}\n") }
+                    quote = true
+                }
+            }
+        }
+        beginning = false
+        if quote { native_set(dest, used, 92) used = used + 1 } else {
+            if c == 40 { beginning = true }
+            if c == 124 { beginning = true }
+        }
+        native_set(dest, used, c)
+        used = used + 1
+    }
+    return native_view(dest, used)
+}
+
+// Split alternatives at their own nesting level. Queue new expressions until
+// no unescaped branch operators remain, then compact the final alternatives.
+func branches(source, out) {
+    mut n := append_part(out, 0, source, 0, native_size(source))
+    mut cursor := 0
+    mut used := 0
+    while cursor < n {
+        let all := native_view(out, n)
+        let stop := native_find(all, cursor, "\n")
+        let item := native_span(all, cursor, stop)
+        cursor = stop + 1
+        let size := native_size(item)
+        mut scan := 0
+        mut left := 0
+        mut right := size
+        mut split := -1
+        mut bracket := false
+        mut depth := 0
+        mut level := 0
+        while scan < size {
+            let c := native_byte(item, scan)
+            if c == 92 { scan = scan + 2 continue }
+            if c == 91 { bracket = true }
+            if c == 93 { bracket = false }
+            if !bracket {
+                if c == 40 {
+                    depth = depth + 1
+                    if split < 0 { left = scan + 1 }
+                }
+                if c == 41 {
+                    depth = depth - 1
+                    if split >= 0 { if depth < level { right = scan break } }
+                }
+                if c == 124 { if depth == 0 { if split < 0 { split = scan level = depth } } }
+            }
+            scan = scan + 1
+        }
+        if split < 0 {
+            used = append_part(out, used, all, stop - size, stop + 1)
+            continue
+        }
+        if level == 0 { left = 0 }
+        n = append_part(out, n, item, 0, split)
+        n = append_part(out, n, item, right, size)
+        native_set(out, n, 10)
+        n = append_part(out, n + 1, item, 0, left)
+        n = append_part(out, n, item, split + 1, size)
+        native_set(out, n, 10)
+        n = n + 1
+    }
+    return native_view(out, used)
+}
+
+let patterns := native_bytes(65536)
+let operands := native_bytes(32768)
+let stack := native_bytes(32768)
+let nul := native_view(native_bytes(1), 1)
+mut length := 0
+mut files := 0
+mut supplied := false
+mut options := true
+mut fixed := false
+mut extended := false
+mut perl := false
+mut recursive := false
+let utf := native_utf8()
+let queue := native_bytes(49152)
+mut read_at := 0
+mut queued := 0
+mut insensitive := false
+mut whole := false
+mut words := false
+mut invert := false
+mut numbered := false
+mut offset := false
+mut quiet := false
+mut exclude := ""
+mut include := ""
+mut name_end := "\n"
+mut color := false
+mut count := false
+mut only := false
+mut text := false
+mut silent := false
+mut listing := 0
+mut names := 0
+mut max := 9223372036854775807
+mut sep := "\n"
+mut before := 0
+mut after := 0
+mut a := 1
+while a <= native_argc() {
+    let s := native_arg(a)
+    let index := a
+    a = a + 1
+    mut flags := ""
+    mut inline := false
+    mut argument := ""
+    mut operand := true
+    if options {
+        if s == "--version" { print("grep (Kujo Tiny Builds) experimental") native_exit(0) }
+        if s == "--help" {
+            print("Usage: grep [-EFGPivnwcxbHhlLaoqszr] PATTERNS [FILE]...")
+            print("Select matching records. The native regex engine implements a subset of GNU syntax.")
+            native_exit(0)
+        }
+        if s == "--" { options = false continue }
+        if opt(s) {
+            operand = false
+            flags = native_span(s, 1, native_size(s))
+            if native_byte(s, 1) == 45 {
+                if s == "--line-buffered" { continue }
+                if s == "--color=never" { continue }
+                if s == "--color=always" { color = true continue }
+                if s == "--color=auto" { continue }
+                let eq := native_find(s, 2, "=")
+                mut key := native_span(s, 2, native_size(s))
+                if eq >= 0 {
+                    key = native_span(s, 2, eq)
+                    argument = native_span(s, eq + 1, native_size(s))
+                    inline = true
+                }
+                if key == "include" { include = argument continue }
+                if key == "exclude" { exclude = argument continue }
+                flags = aliases(key)
+                if flags == "" {
+                    native_warn("grep: unrecognized option '")
+                    native_warn(s)
+                    native_warn("'\n")
+                    usage()
+                }
+            }
+        }
+    }
+    mut pattern := ""
+    mut add := false
+    if operand {
+        if supplied {
+            if files >= 4096 { native_exit(2) }
+            native_put_word(operands, files, index)
+            files = files + 1
+            continue
+        }
+        add = true
+        pattern = s
+    }
+    mut j := 0
+    while j < native_size(flags) {
+        let f := native_span(flags, j, j + 1)
+        j = j + 1
+        if f == "F" { fixed = true continue }
+        if f == "G" { extended = false continue }
+        if f == "P" { perl = true extended = true continue }
+        if f == "r" { recursive = true continue }
+        if f == "E" { extended = true continue }
+        if f == "i" { insensitive = true continue }
+        if f == "v" { invert = true continue }
+        if f == "n" { numbered = true continue }
+        if f == "b" { offset = true continue }
+        if f == "q" { quiet = true continue }
+        if f == "s" { silent = true continue }
+        if f == "c" { count = true continue }
+        if f == "w" { words = true continue }
+        if f == "x" { whole = true continue }
+        if f == "o" { only = true continue }
+        if f == "a" { text = true continue }
+        if f == "Z" { name_end = nul continue }
+        if f == "z" { sep = nul continue }
+        if f == "H" { names = 1 continue }
+        if f == "h" { names = -1 continue }
+        if f == "l" { listing = 1 continue }
+        if f == "L" { listing = -1 continue }
+        if native_find("efmABC", 0, f) >= 0 {
+            mut value := native_span(flags, j, native_size(flags))
+            if inline { value = argument } else { if value == "" {
+                if a > native_argc() { usage() }
+                value = native_arg(a)
+                a = a + 1
+            }
+            }
+            if f == "e" { add = true pattern = value }
+            if f == "f" {
+                let input := native_open_path(value)
+                if native_error(input) != 0 {
+                    native_warn("grep: ")
+                    native_warn(value)
+                    native_warn(": No such file or directory\n")
+                    native_exit(2)
+                }
+                pattern = native_collect(input)
+                native_close(input)
+                supplied = true
+                if native_size(pattern) > 0 {
+                    add = true
+                    if native_byte(pattern, native_size(pattern) - 1) == 10 {
+                        pattern = native_span(pattern, 0, native_size(pattern) - 1)
+                    }
+                }
+            }
+            if f == "m" { max = number(value) }
+            if f == "A" { after = number(value) }
+            if f == "B" { before = number(value) }
+            if f == "C" { before = number(value) after = before }
+            break
+        }
+        native_warn("grep: invalid option -- '")
+        native_warn(f)
+        native_warn("'\n")
+        usage()
+    }
+    if add {
+        if native_find(pattern, 0, "(?i)") == 0 {
+            if perl {
+                insensitive = true
+                pattern = native_span(pattern, 4, native_size(pattern))
+            }
+        }
+        supplied = true
+        mut i := 0
+        if length + native_size(pattern) >= 65536 { native_exit(2) }
+        while i < native_size(pattern) {
+            native_set(patterns, length, native_byte(pattern, i))
+            length = length + 1
+            i = i + 1
+        }
+        native_set(patterns, length, 10)
+        length = length + 1
+    }
+}
+if !supplied { usage() }
+if max == 0 { native_exit(1) }
+mut pats := native_view(patterns, length)
+if !fixed {
+    let normalized := normalize(pats, !extended, native_bytes(32768))
+    pats = branches(normalized, patterns)
+    length = native_size(pats)
+    extended = true
+}
+// If one case-sensitive literal is required by every match, skip entire
+// runs of nonmatching records. The normal matcher still checks each hit.
+mut required := ""
+mut skip_rows := true
+if insensitive { skip_rows = false }
+if invert { skip_rows = false }
+if before != 0 { skip_rows = false }
+if after != 0 { skip_rows = false }
+if numbered { skip_rows = false }
+if skip_rows {
+    if length > 1 {
+        if native_find(pats, 0, "\n") == length - 1 {
+            required = native_span(pats, 0, length - 1)
+            if !fixed {
+                if native_byte(required, 0) == 94 {
+                    required = native_span(required, 1, native_size(required))
+                }
+                mut k := 0
+                while k < native_size(required) {
+                    if native_find("^$.*[\\+?{|(", 0, native_span(required, k, k + 1)) >= 0 {
+                        required = ""
+                        break
+                    }
+                    k = k + 1
+                }
+            }
+        }
+    }
+}
+if names == 0 { if files > 1 { names = 1 } }
+mut status := 1
+mut file := 0
+while true {
+    mut path := "-"
+    if read_at < queued {
+        let paths := native_view(queue, queued)
+        let end := native_find(paths, read_at, nul)
+        path = native_span(paths, read_at, end)
+        read_at = end + 1
+    } else {
+        queued = 0
+        read_at = 0
+    if files == 0 {
+        if file > 0 { break }
+        if recursive { path = "." }
+    } else {
+        if file == files { break }
+        path = native_arg(native_get_word(operands, file))
+    }
+    file = file + 1
+    }
+    let input := native_open_path(path)
+    mut error := native_error(input)
+    if error == 0 { if native_same_output(input) { error = -1 } }
+    if path == "-" { path = "(standard input)" }
+    if recursive {
+        if error == 21 {
+            if names == 0 { names = 1 }
+            while true {
+                let entries := native_entries(input)
+                if native_size(entries) == 0 { break }
+                mut at := 0
+                while at < native_size(entries) {
+                    let stride := native_byte(entries, at + 16) + 256 * native_byte(entries, at + 17)
+                    let kind := native_byte(entries, at + 18)
+                    let first := at + 19
+                    if stride < 20 { native_exit(2) }
+                    at = at + stride
+                    if kind != 4 { if kind != 8 { continue } }
+                    let name := native_span(entries, first, native_find(entries, first, nul))
+                    if kind == 8 {
+                        if include != "" { if !glob(include, name) { continue } }
+                        if exclude != "" { if glob(exclude, name) { continue } }
+                    }
+                    if name == "." { continue }
+                    if name == ".." { continue }
+                    if queued + native_size(path) + native_size(name) + 2 > 49152 { native_exit(2) }
+                    if path != "." {
+                        mut k := 0
+                        while k < native_size(path) {
+                            native_set(queue, queued, native_byte(path, k))
+                            queued = queued + 1
+                            k = k + 1
+                        }
+                        native_set(queue, queued, 47)
+                        queued = queued + 1
+                    }
+                    mut k := 0
+                    while k < native_size(name) {
+                        native_set(queue, queued, native_byte(name, k))
+                        queued = queued + 1
+                        k = k + 1
+                    }
+                    native_set(queue, queued, 0)
+                    queued = queued + 1
+                }
+            }
+            native_close(input)
+            continue
+        }
+    }
+    if error != 0 {
+        if !silent {
+            native_warn("grep: ")
+            native_warn(path)
+            mut message := ": No such file or directory\n"
+            if error == -1 { message = ": input file is also the output\n" }
+            if error == 21 { message = ": Is a directory\n" }
+            if error == 20 { message = ": Not a directory\n" }
+            if error == 13 { message = ": Permission denied\n" }
+            native_warn(message)
+        }
+        status = 2
+        native_close(input)
+        continue
+    }
+    let reader := native_reader(input)
+    mut binary := false
+    mut matches := 0
+    mut row := 0
+    mut until := 0
+    mut consumed := 0
+    while true {
+        mut data := ""
+        if before > 0 {
+            data = native_collect(input)
+        } else { data = native_next(reader, sep) }
+        if native_size(data) == 0 { break }
+        if !text { if sep != nul { if native_find(data, 0, nul) >= 0 { binary = true } } }
+        mut printed := 0
+        mut pos := 0
+        while pos < native_size(data) {
+            if native_size(required) > 0 {
+                let hit := native_find(data, pos, required)
+                if hit < 0 { break }
+                mut start_of_line := hit
+                while start_of_line > pos {
+                    if native_byte(data, start_of_line - 1) == native_byte(sep, 0) { break }
+                    start_of_line = start_of_line - 1
+                }
+                pos = start_of_line
+            }
+            row = row + 1
+            let base := pos
+            mut end := native_find(data, pos, sep)
+            if end < 0 { end = native_size(data) }
+            let line := native_span(data, base, end)
+            pos = end + 1
+            let n := native_size(line)
+            mut search_start := 0
+            while search_start <= n {
+                mut best := -1
+                mut finish := -1
+                mut p := 0
+                while p < length {
+                    let next := native_find(pats, p, "\n")
+                    let pat := native_span(pats, p, next)
+                    p = next + 1
+                    mut literal := fixed
+                    if !fixed {
+                        literal = true
+                        mut r := 0
+                        while r < native_size(pat) {
+                            if native_find("^$.*[\\+?{|(", 0, native_span(pat, r, r + 1)) >= 0 { literal = false break }
+                            r = r + 1
+                        }
+                    }
+                    mut i := search_start
+                    while i <= n {
+                        if whole { if i > 0 { break } }
+                        mut hit := -1
+                        if literal {
+                            if !insensitive {
+                                i = native_find(line, i, pat)
+                                if i < 0 { break }
+                                hit = i + native_size(pat)
+                            } else {
+                                mut k := 0
+                                while k < native_size(pat) {
+                                    if i + k >= n { break }
+                                    mut x := fold(native_byte(line, i + k), true)
+                                    mut y := fold(native_byte(pat, k), true)
+                                    if utf {
+                                        if k > 0 {
+                                            if native_byte(pat, k - 1) == 208 {
+                                                if x >= 144 { if x <= 159 { x = x + 32 } }
+                                                if y >= 144 { if y <= 159 { y = y + 32 } }
+                                            }
+                                            if native_byte(pat, k - 1) == 206 {
+                                                if x >= 145 { if x <= 159 { x = x + 32 } }
+                                                if y >= 145 { if y <= 159 { y = y + 32 } }
+                                            }
+                                            if native_byte(pat, k - 1) == 195 {
+                                                if x >= 128 { if x <= 158 { if x != 151 { x = x + 32 } } }
+                                                if y >= 128 { if y <= 158 { if y != 151 { y = y + 32 } } }
+                                            }
+                                        }
+                                    }
+                                    if x != y { break }
+                                    k = k + 1
+                                }
+                                if k == native_size(pat) { hit = i + k }
+                            }
+                        } else {
+                            hit = match_at(line, i, pat, extended, perl, insensitive, whole, stack, utf)
+                            if hit >= 0 { if perl { i = native_get_word(stack, 4095) } }
+                        }
+                        if whole { if i != 0 { hit = -1 } if hit != n { hit = -1 } }
+                        if hit >= 0 {
+                            if words {
+                                if i > 0 { if word(native_byte(line, i - 1)) { hit = -1 } }
+                                if hit >= 0 { if hit < n { if word(native_byte(line, hit)) { hit = -1 } } }
+                            }
+                        }
+                        if hit >= 0 {
+                            if best < 0 { best = i finish = hit }
+                            if i < best { best = i finish = hit }
+                            if i == best { if hit > finish { finish = hit } }
+                            break
+                        }
+                        i = i + 1
+                    }
+                }
+                mut selected := best >= 0
+                if invert { selected = !selected }
+                if selected {
+                    if search_start == 0 { matches = matches + 1 }
+                    if status != 2 { status = 0 }
+                    if quiet { native_exit(0) }
+                    if listing != 0 { break }
+                    if count { break }
+                    if binary { break }
+                    until = row + after
+                } else {
+                    if only { break }
+                    if row > until { break }
+                }
+                if only {
+                    if invert { break }
+                    if best == finish { search_start = best + 1 continue }
+                }
+                if selected {
+                    if before > 0 {
+                        mut back := base
+                        mut steps := 0
+                        while steps < before {
+                            if back <= printed { break }
+                            back = back - 1
+                            while back > printed {
+                                if native_byte(data, back - 1) == native_byte(sep, 0) { break }
+                                back = back - 1
+                            }
+                            steps = steps + 1
+                        }
+                        if printed > 0 { if back > printed { output("--\n", 2) } }
+                        while back < base {
+                            if names == 1 { output(path, 2) output("-", 2) }
+                            if numbered { output(native_number(row - steps, 1), 2) output("-", 2) }
+                            if offset { output(native_number(back, 1), 2) output("-", 2) }
+                            let next := native_find(data, back, sep) + 1
+                            output(native_span(data, back, next), 2)
+                            back = next
+                            steps = steps - 1
+                        }
+                    } else {
+                        if after > 0 { if printed > 0 { if base > printed { output("--\n", 2) } } }
+                    }
+                }
+                mut delimiter := ":"
+                if !selected { delimiter = "-" }
+                if names == 1 { output(path, 2) output(delimiter, 2) }
+                if numbered { output(native_number(row, 1), 2) output(delimiter, 2) }
+                if offset {
+                    mut index := base + consumed
+                    if only { index = index + best }
+                    output(native_number(index, 1), 2)
+                    output(delimiter, 2)
+                }
+                mut result := line
+                if only { result = native_span(line, best, finish) }
+                mut highlight := color
+                if best < 0 { highlight = false }
+                if best == finish { highlight = false }
+                if highlight {
+                    if !only { output(native_span(line, 0, best), 2) }
+                    output("[01;31m[K", 2)
+                    output(native_span(line, best, finish), 2)
+                    output("[m[K", 2)
+                    if !only { output(native_span(line, finish, n), 2) }
+                } else { output(result, 2) }
+                output(sep, 2)
+                printed = pos
+                if !only { break }
+                search_start = finish
+            }
+            if matches >= max { break }
+            if listing != 0 { if matches > 0 { break } }
+        }
+        consumed = consumed + native_size(data)
+        if matches >= max { break }
+        if listing != 0 { if matches > 0 { break } }
+        if before > 0 { break }
+    }
+    native_close(input)
+    if listing != 0 {
+        if (listing == 1) == (matches > 0) {
+            output(path, 2)
+            output(name_end, 2)
+        }
+    } else {
+        if count {
+            if names == 1 { output(path, 2) output(":", 2) }
+            output(native_number(matches, 1), 2)
+            output("\n", 2)
+        } else {
+            if binary {
+                if matches > 0 {
+                    native_warn("grep: ")
+                    native_warn(path)
+                    native_warn(": binary file matches\n")
+                }
+            }
+        }
+    }
+}
+native_exit(status)

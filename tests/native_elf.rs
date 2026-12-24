@@ -32,6 +32,9 @@ fn rejects_unsupported_programs_before_codegen() {
         "print(open_listener(1))".into(),
         "syscall(60, 0)".into(),
         "native_input(1, 1)".into(),
+        "native_open(1)".into(),
+        "native_open_path(\"input\")".into(),
+        "native_set(1, 0, 0)".into(),
         "print(initial_stack())".into(),
         "print(load64(1))".into(),
         "print(mask16(1, 2))".into(),
@@ -133,5 +136,23 @@ fn stream_programs_use_the_same_freestanding_backend() {
         if std::is_x86_feature_detected!("popcnt") {
             assert_eq!(run("wc", &[]), b"     1      2 131080 sample\n");
         }
+    }
+}
+
+#[test]
+fn native_compat_candidates_compile_without_host_tools() {
+    let dir = tempfile::tempdir().unwrap();
+    for tool in ["cat", "wc", "grep"] {
+        let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join(format!("benchmarks/tiny-builds/compat/{tool}.kujo"));
+        let output = Command::new(env!("CARGO_BIN_EXE_kujo"))
+            .current_dir(dir.path())
+            .env("PATH", dir.path())
+            .args(["native", "--allow-fs-read"])
+            .arg(source)
+            .args(["-o", tool])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
     }
 }
