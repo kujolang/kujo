@@ -153,3 +153,32 @@ node /audit/suites.mjs > suites.json
 [upstream.sh](../upstream.sh) collects outcomes even when make check exits
 2. Inspect package logs and totals to distinguish test failures from build
 failures.
+
+## Supplemental replay of the 210 shared skips
+
+All 210 had skipped under both GNU and Kujo. No direct tests/cat or tests/wc
+cases skipped. coverage.json pairs GNU with the original de182097 binaries
+whose hashes were verified against suites.json. The new cat measurements
+and checks live separately in [cat](cat/README.md).
+
+[First replay](https://github.com/kujolang/kujo/actions/runs/51488354782)
+at cdf51de5 exercised 173 entries with locales, helpers, a pseudo-terminal
+and a disposable ext4 filesystem. The 37 deferred factor tests belong to
+another utility. [Prerequisite retry](https://github.com/kujolang/kujo/actions/runs/51489943622)
+at 9c10efa9 selected 17 remaining skips with additional locales, debugging
+symbols, inotify, Perl Expect and a full tmpfs. The first field preserves
+their previous pair. These workflow jobs collect Automake outcomes. A job
+can upload successfully even when individual tests fail.
+
+- 83 paired passes include 65 from coreutils and 18 from the grep package,
+  including supporting libraries.
+- GNU passed big-hole, sjis-mb and false-match-mb-non-utf8 where Kujo failed.
+  many-regex-performance passed on GNU and was the only missing Kujo result
+  at the 480-second group timeout (exit 124). No standalone duration inferred.
+- 86 shared skips remain. 56 target Windows. The other 30 include SELinux,
+  SMACK, GNU/Hurd, mount and filesystem features, login state, build options,
+  locale separators, debugger hooks, disabled tests and two PCRE2 checks
+  requiring a newer library than the host's 10.42.
+
+The original two version-related differences remain in suites.json.
+The additional grep failures affect functionality independently of branding.
