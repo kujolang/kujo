@@ -10,6 +10,10 @@ uses the bytecode VM by default; a tree-walking interpreter remains available fo
 compatibility and debugging.
 
 
+The [standalone compiler experiment](docs/EXPERIMENTAL_AOT.md) adds
+`kujo native` only when built with `--features experimental-aot`. It targets
+bounded stdin filters and computation on Linux x86-64.
+
 Native filesystem discovery is available in development builds through [`kujo find` and `std.find`](docs/find/README.md). See the
 [workspace discovery example](examples/native_find_workspace.kujo).
 
