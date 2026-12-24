@@ -1,5 +1,5 @@
 // Release comparison harness. Node observes wall time outside both Kujo builds.
-// Usage: node paired.cjs BASELINE_DIR CANDIDATE_DIR OUTPUT.json [pairs]
+// Usage: node paired.cjs BASELINE_DIR CANDIDATE_DIR OUTPUT.json [pairs] [--launcher-only]
 'use strict';
 const fs = require('node:fs');
 const os = require('node:os');
@@ -8,12 +8,14 @@ const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const [base, candidate, output, count = '20'] = process.argv.slice(2);
 const pairs = Number(count);
+const launcherOnly = process.argv[6] === '--launcher-only';
+const binaries = launcherOnly ? ['kujo-run'] : ['kujo-run', 'kujo', 'codec'];
 if (!output || !Number.isSafeInteger(pairs) || pairs < 1) throw Error('missing output or invalid count');
 if (fs.existsSync(output)) throw Error('choose a fresh output file');
 const env = { ...process.env, RAYON_NUM_THREADS: '4' };
 delete env.DISABLE_JIT;
 delete env.DEBUG_JIT;
-const builds = [base, candidate].map(dir => Object.fromEntries(['kujo-run', 'kujo', 'codec'].map(name =>
+const builds = [base, candidate].map(dir => Object.fromEntries(binaries.map(name =>
     [name, path.resolve(dir, name)])));
 const hashes = builds.map(build => Object.fromEntries(Object.entries(build).map(([name, file]) =>
     [name, crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex')])));
@@ -58,6 +60,7 @@ function measure(build, mode, input) {
     return input === 'startup' ? { wall_ns } : { wall_ns, kernel_ns: Number(text) };
 }
 for (const [mode, input] of cases) {
+    if (launcherOnly && mode !== 'vm' && mode !== 'jit') continue;
     const name = mode + '/' + input;
     const results = [];
     for (let i = -2; i < pairs; i++) {
