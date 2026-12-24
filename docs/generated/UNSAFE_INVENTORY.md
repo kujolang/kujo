@@ -1,6 +1,6 @@
 # Unsafe Inventory
 
-Generated: 2026-12-21
+Generated: 2026-12-24
 Command: grep -RInE --include='*.rs' --exclude-dir=target --exclude='unsafe_inventory_contract.rs' '\<unsafe\>' src tests benches fuzz
 
 ## Summary
@@ -232,12 +232,12 @@ Command: grep -RInE --include='*.rs' --exclude-dir=target --exclude='unsafe_inve
 | src/jit.rs | 16671 | executable | jit_executable |         assert_eq!(unsafe { jit_load_variable(&mut context, hash as i64, 0) }, 9); |
 | src/jit.rs | 16690 | executable | jit_executable |         unsafe { |
 | src/jit.rs | 17816 | executable | jit_executable |         unsafe { |
-| src/module.rs | 1108 | non_executable | src_comment_or_string |             ""expected unsafe traversal error, got: {}"", |
+| src/module.rs | 1120 | non_executable | src_comment_or_string |             ""expected unsafe traversal error, got: {}"", |
 | src/process_lifetime.rs | 29 | executable | src_executable_other |     let job = unsafe { CreateJobObjectW(ptr::null(), ptr::null()) }; |
 | src/process_lifetime.rs | 37 | executable | src_executable_other |     let configured = unsafe { |
 | src/process_lifetime.rs | 47 | executable | src_executable_other |     if configured == 0 \|\| unsafe { AssignProcessToJobObject(job, GetCurrentProcess()) } == 0 { |
 | src/process_lifetime.rs | 51 | executable | src_executable_other |         unsafe { CloseHandle(job) }; |
-| src/runtime_image.rs | 31 | executable | src_executable_other |     let entry = unsafe { std::mem::transmute::<*mut c_void, extern ""C"" fn() -> u8>(entry) }; |
+| src/runtime_image.rs | 31 | executable | src_executable_other |     let entry = unsafe { std::mem::transmute::<*mut c_void, extern ""C"" fn(u8) -> u8>(entry) }; |
 | src/runtime_image.rs | 37 | executable | src_executable_other |     let page_size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) }; |
 | src/runtime_image.rs | 56 | executable | src_executable_other |             unsafe { |
 | src/runtime_image.rs | 135 | executable | src_executable_other |     unsafe { |

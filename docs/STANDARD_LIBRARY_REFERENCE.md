@@ -419,6 +419,9 @@ flags (`--allow-fs-read`, `--allow-fs-write`, and/or `--allow-fs-delete`).
 | `io_read_at` | preview | `chunk := io_read_at("in.bin", 0, 16)` |
 | `io_write_at` | preview | `io_write_at("out.bin", 0, blob)` |
 | `io_seek_read` | preview | `chunk := io_seek_read("in.bin", 128, 32)` |
+| `io_entry` | preview | `io_entry(".", false, true)` |
+| `io_emit` | preview | `io_emit("ok")` |
+| `io_record_fold` | preview | `io_record_fold(null, "json", 0, count_record)` |
 | `io_file_metadata` | preview | `meta := io_file_metadata("in.bin")` |
 | `io_set_permissions` | preview | `io_set_permissions("secret.txt", 384)` |
 | `io_write_private_file` | preview | `io_write_private_file("secret.txt", text)` |

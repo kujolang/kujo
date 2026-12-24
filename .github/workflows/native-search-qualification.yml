@@ -200,12 +200,12 @@ jobs:
           for binary in "$before_rg" "$CARGO_TARGET_DIR/release/rg"; do
             readelf -Wr "$binary" | awk -v file="$binary" '$3 == "R_X86_64_RELATIVE" { n++ } END { print file, n+0 }'
           done > target/native-search-relocations.txt
-          bgrep="$RUNNER_TEMP/bgrep-0.1.7"
+          bgrep="$RUNNER_TEMP/bgrep-0.1.9"
           mkdir "$bgrep"
           curl --fail --silent --show-error --location --retry 3 --max-time 90 \
             --output "$bgrep/release.tar.gz" \
-            https://blood-lang.org/releases/bgrep/v0.1.7/bgrep-0.1.7-linux-x86_64.tar.gz
-          printf '%s  %s\n' '586cddd2dbc54117ced66a79bc00991a5af8ebf37966ae2d01c52ecd222769fe' \
+            https://anoma.ly/release/bgrep/files/329abdc0d96467cb97d56cbfdc4f8c64dff051c97ae284deccbf1e81ac6d37fb/bgrep-0.1.9-linux-x64.tar.gz
+          printf '%s  %s\n' '329abdc0d96467cb97d56cbfdc4f8c64dff051c97ae284deccbf1e81ac6d37fb' \
             "$bgrep/release.tar.gz" | sha256sum --check
           tar -xzf "$bgrep/release.tar.gz" -C "$bgrep" bgrep
           printf 'gzip helper: %s\nzstd helper: %s\n' "$(command -v gzip)" "$(command -v zstd)"
@@ -249,7 +249,7 @@ jobs:
           python3 scripts/native_search_verify.py benchmark --standard-walk \
             --upstream "$oracle" --kujo "$release/kujo" --kujo-rg "$release/rg" \
             --before-kujo "$release/kujo" --before-rg "$release/rg" \
-            --rgrep "$(command -v grep)" --bgrep "$RUNNER_TEMP/bgrep-0.1.7/bgrep" \
+            --rgrep "$(command -v grep)" --bgrep "$RUNNER_TEMP/bgrep-0.1.9/bgrep" \
             --repeat 11 --warmup 2 \
             --candidate-profile 'Rust 1.96.0 Linux general traversal versus same binary' \
             --report target/search-raw-walk/benchmark.json
@@ -264,7 +264,7 @@ jobs:
           fi
           export LC_ALL=C
           unset RIPGREP_CONFIG_PATH
-          bgrep="$RUNNER_TEMP/bgrep-0.1.7/bgrep"
+          bgrep="$RUNNER_TEMP/bgrep-0.1.9/bgrep"
           mkdir -p target/search-profile/{prior,current}
           python3 scripts/native_search_profile.py --allocator \
             "$RUNNER_TEMP/kujo-before-target/release/kujo" \
@@ -284,7 +284,7 @@ jobs:
           python3 scripts/native_search_worker_eof.py \
             "$RUNNER_TEMP/kujo-search-release/release/rg" \
             "$RUNNER_TEMP/kujo-search-release/release/kujo" \
-            "$RUNNER_TEMP/bgrep-0.1.7/bgrep" \
+            "$RUNNER_TEMP/bgrep-0.1.9/bgrep" \
             "$RUNNER_TEMP/ripgrep-oracle/target/release/rg" "$hook" target/search-worker-eof
 
       - name: Compare batched EOF reads with the ordinary reader
@@ -305,7 +305,7 @@ jobs:
             "$RUNNER_TEMP/kujo-search-release/release/rg" \
             "$RUNNER_TEMP/kujo-search-release/release/kujo" \
             "$RUNNER_TEMP/ripgrep-oracle/target/release/rg" \
-            "$RUNNER_TEMP/bgrep-0.1.7/bgrep" "$(command -v grep)" \
+            "$RUNNER_TEMP/bgrep-0.1.9/bgrep" "$(command -v grep)" \
             "$experiment/probe.so" "$experiment/append-test" target/search-eof-profile
 
       - name: Preserve differential evidence

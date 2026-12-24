@@ -251,7 +251,7 @@ fn prepare(pattern: &Value, terminator: Option<u8>) -> Result<(Arc<Matcher>, Mat
     Ok((matcher, settings))
 }
 
-fn path_value(path: &Path) -> Result<Value> {
+pub(super) fn path_value(path: &Path) -> Result<Value> {
     if let Some(path) = path.to_str() {
         return Ok(Value::str_ref(path));
     }
@@ -266,7 +266,7 @@ fn path_value(path: &Path) -> Result<Value> {
     }
 }
 
-fn path_from_value(value: &Value) -> Result<PathBuf> {
+pub(super) fn path_from_value(value: &Value) -> Result<PathBuf> {
     match value {
         Value::Str(path) => Ok(PathBuf::from(path.as_str())),
         #[cfg(unix)]

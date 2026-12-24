@@ -10,11 +10,11 @@ git -C "$oracle" fetch --quiet --depth 1 https://github.com/BurntSushi/ripgrep.g
 git -C "$oracle" checkout -q --detach FETCH_HEAD
 test "$(git -C "$oracle" rev-parse HEAD)" = "$revision"
 cargo +1.96.0 build --locked --release --features pcre2 --manifest-path "$oracle/Cargo.toml" --target-dir "$oracle/target"
-bgrep="$RUNNER_TEMP/bgrep-0.1.7"
+bgrep="$RUNNER_TEMP/bgrep-0.1.9"
 mkdir -p "$bgrep"
 curl -fsSL --retry 3 --max-time 90 -o "$bgrep/release.tar.gz" \
-  https://blood-lang.org/releases/bgrep/v0.1.7/bgrep-0.1.7-linux-x86_64.tar.gz
-printf '%s  %s\n' 586cddd2dbc54117ced66a79bc00991a5af8ebf37966ae2d01c52ecd222769fe "$bgrep/release.tar.gz" | sha256sum -c
+  https://anoma.ly/release/bgrep/files/329abdc0d96467cb97d56cbfdc4f8c64dff051c97ae284deccbf1e81ac6d37fb/bgrep-0.1.9-linux-x64.tar.gz
+printf '%s  %s\n' 329abdc0d96467cb97d56cbfdc4f8c64dff051c97ae284deccbf1e81ac6d37fb "$bgrep/release.tar.gz" | sha256sum -c
 tar xzf "$bgrep/release.tar.gz" -C "$bgrep" bgrep
 (cd "$candidate" && sha256sum -c "$GITHUB_WORKSPACE/qualification/candidate.sha256")
 args=(--upstream "$oracle/target/release/rg" --kujo "$candidate/kujo" --kujo-rg "$candidate/rg"

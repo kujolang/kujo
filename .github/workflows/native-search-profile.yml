@@ -40,8 +40,8 @@ jobs:
           mkdir -p "$work"
           curl --fail --silent --show-error --location --retry 3 --max-time 90 \
             --output "$work/bgrep.tar.gz" \
-            https://blood-lang.org/releases/bgrep/v0.1.7/bgrep-0.1.7-linux-x86_64.tar.gz
-          printf '%s  %s\n' '586cddd2dbc54117ced66a79bc00991a5af8ebf37966ae2d01c52ecd222769fe' \
+            https://anoma.ly/release/bgrep/files/329abdc0d96467cb97d56cbfdc4f8c64dff051c97ae284deccbf1e81ac6d37fb/bgrep-0.1.9-linux-x64.tar.gz
+          printf '%s  %s\n' '329abdc0d96467cb97d56cbfdc4f8c64dff051c97ae284deccbf1e81ac6d37fb' \
             "$work/bgrep.tar.gz" | sha256sum --check
           tar -xzf "$work/bgrep.tar.gz" -C "$work" bgrep
           mkdir profile

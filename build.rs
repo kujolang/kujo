@@ -122,6 +122,11 @@ fn main() {
     )
     .expect("write the Kujo runtime image section layout");
     println!("cargo:rustc-link-arg-bin=kujo=-T{}", layout.display());
+    if env::var_os("CARGO_FEATURE_UTILITY_TOOLS").is_some() {
+        for tool in ["du", "awk", "jq"] {
+            println!("cargo:rustc-link-arg-bin={tool}=-T{}", layout.display());
+        }
+    }
     println!("cargo:rustc-env=KUJO_RUNTIME_IMAGE={}", image.display());
     println!("cargo:rustc-cfg=kujo_deferred_cli");
 }

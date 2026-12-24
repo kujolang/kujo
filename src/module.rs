@@ -58,12 +58,24 @@ const FIND_MODULE_PATH: &str = "<stdlib>/std.find.kujo";
 pub(crate) fn embedded_module_path(name: &str) -> Option<PathBuf> {
     match name {
         "std.search" => Some(PathBuf::from(SEARCH_MODULE_PATH)),
+        "std.du" => Some(PathBuf::from("<stdlib>/std.du.kujo")),
+        "std.awk" => Some(PathBuf::from("<stdlib>/std.awk.kujo")),
+        "std.jq" => Some(PathBuf::from("<stdlib>/std.jq.kujo")),
         "std.find" => Some(PathBuf::from(FIND_MODULE_PATH)),
         _ => None,
     }
 }
 
 fn embedded_module_source(path: &Path) -> Option<&'static str> {
+    if path == Path::new("<stdlib>/std.du.kujo") {
+        return Some(include_str!("../modules/du.kujo"));
+    }
+    if path == Path::new("<stdlib>/std.awk.kujo") {
+        return Some(include_str!("../modules/awk.kujo"));
+    }
+    if path == Path::new("<stdlib>/std.jq.kujo") {
+        return Some(include_str!("../modules/jq.kujo"));
+    }
     if path == Path::new(SEARCH_MODULE_PATH) {
         Some(include_str!("../modules/search.kujo"))
     } else if path == Path::new(FIND_MODULE_PATH) {

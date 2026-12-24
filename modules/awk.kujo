@@ -1,0 +1,800 @@
+# Parse AWK into reusable expression and statement trees. No host language eval.
+func aw_lex(source) {
+    mut tokens := []
+    mut i := 0
+    mut prev := ";"
+    if byte_length(source) > 65536 { throw("program exceeds 64 KiB") }
+    while i < len(source) {
+        let start := i
+        let c := source[i]
+        i += 1
+        if c == " " || c == "\t" || c == "\r" { continue }
+        if c == "#" { while i < len(source) && source[i] != "\n" { i += 1 }; continue }
+        mut word := c
+        if c == "\n" {
+            if contains([";","{",",","&&","||"],prev) { continue }
+            word = ";"
+        } else if c == "\"" || (c == "/" && contains([";","{","}",",","(","=","~","!~","!","&&","||","?",":"],prev)) {
+            while i < len(source) && source[i] != c {
+                if source[i] == "\\" { i += 1 }
+                i += 1
+            }
+            if i >= len(source) { throw("unterminated literal") }
+            i += 1
+            word = substr(source,start,i)
+        } else if regex_match(c,"[a-zA-Z_]") {
+            while i < len(source) && regex_match(source[i],"[a-zA-Z_0-9]") { i += 1 }
+            word = substr(source,start,i)
+        } else if regex_match(c,"[0-9.]") {
+            while i < len(source) && regex_match(source[i],"[0-9.]") { i += 1 }
+            word = substr(source,start,i)
+        } else if i < len(source) && contains(["+=","-=","*=","/=","%=","==","!=","<=",">=","++","--","!~","&&","||",">>"],c+source[i]) {
+            word = c+source[i]
+            i += 1
+        }
+        if contains(["system","getline","close","fflush"],word) || word == "|" || word == ">>" { throw("unsupported I/O expression") }
+        tokens = push(tokens,word)
+        if len(tokens) > 4096 { throw("program token limit") }
+        prev = word
+    }
+    return [...tokens,"","",""]
+}
+
+func aw_need(t,i,expected) {
+    if t[i] != expected { throw("expected " + expected + " at token " + to_string(i)) }
+    return i+1
+}
+func aw_name(s) { return regex_match(s,"^[A-Za-z_][A-Za-z_0-9]*$") }
+func aw_start(s) { return aw_name(s) || regex_match(s,"^[0-9.\"$(]") }
+func aw_end(s) { return contains(["",";","}"],s) }
+func aw_args(t,i,depth,printing) {
+    mut args := []
+    while !aw_end(t[i]) && t[i] != ")" {
+        let a := aw_expr(t,i,1,depth+1,printing)
+        args = push(args,a[0])
+        i = a[1]
+        if t[i] != "," { break }
+        i += 1
+    }
+    return [args,i]
+}
+
+func aw_expr(t,i,minprec,depth,printing) {
+    if depth > 64 { throw("expression depth exceeded") }
+    let token := t[i]
+    i += 1
+    mut node := []
+    if token == "(" {
+        let e := aw_expr(t,i,1,depth+1,false)
+        node = e[0]
+        i = aw_need(t,e[1],")")
+    } else if contains(["$","!","-","+","++","--"],token) {
+        let e := aw_expr(t,i,12,depth+1,printing)
+        node = ["unary",token,e[0]]
+        i = e[1]
+    } else if starts_with(token,"\"") { node = ["literal",parse_json(token)] }
+    else if starts_with(token,"/") && len(token) > 1 {
+        let pattern := replace(substr(token,1,len(token)-1),"\\/","/")
+        regex_match("",pattern)
+        node = ["regex",pattern]
+    } else if regex_match(token,"^[0-9.]") {
+        if contains(token,".") == 1 { node = ["literal",parse_float(token)] }
+        else { node = ["literal",parse_int(token)] }
+    } else if aw_name(token) {
+        node = ["var",token]
+        if t[i] == "[" {
+            let idx := aw_expr(t,i+1,1,depth+1,false)
+            node = ["index",token,idx[0]]
+            i = aw_need(t,idx[1],"]")
+        } else if t[i] == "(" {
+            let call := aw_args(t,i+1,depth+1,false)
+            node = ["call",token,call[0]]
+            i = aw_need(t,call[1],")")
+        }
+    } else { throw("unexpected expression token " + token) }
+    let prec := {"=":1,"+=":1,"-=":1,"*=":1,"/=":1,"%=":1,"?":2,"||":3,"&&":4,"in":5,"~":6,"!~":6,"==":7,"!=":7,"<":7,">":7,"<=":7,">=":7,"cat":8,"+":9,"-":9,"*":10,"/":10,"%":10,"^":11}
+    while true {
+        mut op := t[i]
+        if contains(["++","--"],op) && minprec < 12 { node = ["post",op,node]; i += 1; continue }
+        if op == "else" || (printing && op == ">") { break }
+        if has_key(prec,op) == 0 && aw_start(op) { op = "cat" }
+        if has_key(prec,op) == 0 || prec[op] < minprec { break }
+        if op != "cat" { i += 1 }
+        mut priority := prec[op]+1
+        if priority == 2 || op == "^" { priority -= 1 }
+        let r := aw_expr(t,i,priority,depth+1,printing)
+        i = r[1]
+        if op == "?" {
+            let other := aw_expr(t,aw_need(t,i,":"),2,depth+1,printing)
+            node = ["ternary",node,r[0],other[0]]
+            i = other[1]
+        } else { node = ["binary",op,node,r[0]] }
+    }
+    return [node,i]
+}
+
+func aw_stmt(t,i,depth) {
+    if depth > 48 { throw("statement depth exceeded") }
+    let word := t[i]
+    i += 1
+    if word == "{" {
+        mut body := []
+        while t[i] != "}" {
+            if t[i] == ";" { i += 1; continue }
+            let statement := aw_stmt(t,i,depth+1)
+            body = push(body,statement[0])
+            i = statement[1]
+            if !aw_end(t[i]) && t[i-1] != "}" { throw("expected statement separator at " + t[i]) }
+        }
+        return [["block",body],i+1]
+    }
+    if word == "print" || word == "printf" {
+        let args := aw_args(t,i,depth,true)
+        if t[args[1]] == ">" { throw("redirection unsupported") }
+        return [[word,args[0]],args[1]]
+    }
+    if contains(["if","while","for"],word) {
+        i = aw_need(t,i,"(")
+        let first := aw_expr(t,i,1,depth,false)
+        i = first[1]
+        mut cond := first[0]
+        if word == "for" && t[i] == ";" {
+            let testpart := aw_expr(t,i+1,1,depth,false)
+            let step := aw_expr(t,aw_need(t,testpart[1],";"),1,depth,false)
+            i = step[1]
+            cond = ["counter",first[0],testpart[0],step[0]]
+        }
+        i = aw_need(t,i,")")
+        if t[i] == ";" { i += 1 }
+        let body := aw_stmt(t,i,depth+1)
+        i = body[1]
+        mut other := ["block",[]]
+        if word == "if" {
+            if t[i] == ";" && t[i+1] == "else" { i += 1 }
+            if t[i] == "else" {
+                let branch := aw_stmt(t,i+1,depth+1)
+                other = branch[0]
+                i = branch[1]
+            }
+        }
+        return [[word,cond,body[0],other],i]
+    }
+    if contains(["next","continue","break"],word) { return [[word],i] }
+    if contains(["exit","return","delete"],word) {
+        if aw_end(t[i]) { return [[word,["literal",0]],i] }
+        let e := aw_expr(t,i,1,depth,false)
+        return [[word,e[0]],e[1]]
+    }
+    let expr := aw_expr(t,i-1,1,depth,false)
+    return [["eval",expr[0]],expr[1]]
+}
+
+export func compile_rules(source) {
+    let t := aw_lex(source)
+    mut plan := {"BEGIN":[],"END":[],"rules":[],"functions":{}}
+    mut i := 0
+    while t[i] != "" {
+        if t[i] == ";" { i += 1; continue }
+        if t[i] == "function" {
+            let name := t[i+1]
+            i = aw_need(t,i+2,"(")
+            mut params := []
+            while t[i] != ")" {
+                if !aw_name(t[i]) { throw("invalid parameter") }
+                params = push(params,t[i])
+                i += 1
+                if t[i] != "," { break }
+                i += 1
+            }
+            i = aw_need(t,i,")")
+            if t[i] != "{" { throw("expected function block") }
+            let body := aw_stmt(t,i,0)
+            plan["functions"][name] = [params,body[0]]
+            i = body[1]
+            continue
+        }
+        mut stage := "rules"
+        mut first := ["literal",1]
+        mut last := null
+        if t[i] == "BEGIN" || t[i] == "END" { stage = t[i]; i += 1 }
+        else if t[i] != "{" {
+            let pattern := aw_expr(t,i,1,0,false)
+            first = pattern[0]
+            i = pattern[1]
+            if t[i] == "," {
+                let endpart := aw_expr(t,i+1,1,0,false)
+                last = endpart[0]
+                i = endpart[1]
+            }
+        }
+        mut action := ["print",[]]
+        if t[i] == "{" {
+            let block := aw_stmt(t,i,0)
+            action = block[0]
+            i = block[1]
+        } else if stage != "rules" || !aw_end(t[i]) || t[i] == "}" { throw("expected action") }
+        plan[stage] = push(plan[stage],[first,last,action])
+    }
+    return plan
+}
+
+func aw_numeric(v) {
+    return !is_string(v) || regex_match(v,"^\\s*[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)([Ee][+-]?[0-9]+)?\\s*$")
+}
+func aw_num(v) {
+    if !is_string(v) { return v }
+    let nums := regex_find_all(trim(v),"^[+-]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)([Ee][+-]?[0-9]+)?")
+    if len(nums) == 0 { return 0 }
+    if regex_match(nums[0],"^[+-]?[0-9]{1,18}$") { return parse_int(nums[0]) }
+    return parse_float(nums[0])
+}
+func aw_truth(v) { if is_string(v) && !aw_numeric(v) { return v != "" }; return aw_num(v) != 0 }
+func aw_bool(v) { if v { return 1 }; return 0 }
+func aw_fetch(dict,key) { if has_key(dict,key) == 1 { return dict[key] }; return "" }
+func aw_split(text,fs) {
+    if text == "" { return [] }
+    if fs == " " { return regex_find_all(text,"\\S+") }
+    if fs == "" { return regex_find_all(text,"(?s).") }
+    if len(fs) == 1 { return split(text,fs) }
+    return regex_split(text,fs)
+}
+func aw_fields(s) {
+    if s["fields"] == null {
+        s["fields"] = aw_split(s["line"],s["fs"])
+        s["v"]["NF"] = len(s["fields"])
+    }
+    return s
+}
+func aw_field(s,n) {
+    if n == 0 { return s["line"] }
+    if n < 0 { throw("negative field") }
+    if n > len(s["fields"]) { return "" }
+    return s["fields"][n-1]
+}
+func aw_store(s,node,v,d) {
+    if node[0] == "index" {
+        let idx := aw_eval(s,node[2],d+1)
+        s = idx[0]
+        if has_key(s["v"],node[1]) == 0 { s["v"][node[1]] = {} }
+        s["v"][node[1]][to_string(idx[1])] = v
+    } else if (node[0] == "unary" && node[1] == "$") || (node[0] == "var" && node[1] == "NF") {
+        mut n := 0
+        if node[0] == "var" { n = to_int(aw_num(v)) }
+        else {
+            let pos := aw_eval(s,node[2],d+1)
+            s = pos[0]
+            n = to_int(aw_num(pos[1]))
+            if n == 0 { s["line"] = to_string(v); s["fields"] = null; s["fs"] = s["v"]["FS"]; return s }
+        }
+        if n < 0 || n > 100000 { throw("invalid field number") }
+        s = aw_fields(s)
+        mut fields := s["fields"]
+        while len(fields) < n { fields = push(fields,"") }
+        if node[0] == "var" { fields = slice(fields,0,n) } else { fields[n-1] = to_string(v) }
+        s["v"]["NF"] = len(fields)
+        s["fields"] = fields
+        s["line"] = join(fields,s["v"]["OFS"])
+    } else if node[0] == "var" { s["v"][node[1]] = v }
+    else { throw("invalid assignment target") }
+    return s
+}
+
+func aw_op(op,a,b) {
+    if op == "cat" { return to_string(a)+to_string(b) }
+    if op == "~" || op == "!~" { return aw_bool(regex_match(to_string(a),to_string(b)) == (op == "~")) }
+    if op == "in" { if !is_dict(b) { return 0 }; return has_key(b,to_string(a)) }
+    if op == "&&" || op == "||" { return aw_bool(aw_truth(b)) }
+    if contains(["==","!=","<",">","<=",">="],op) {
+        if aw_numeric(a) && aw_numeric(b) { a = aw_num(a); b = aw_num(b) }
+        else { a = to_string(a); b = to_string(b) }
+        if op == "==" { return aw_bool(a == b) }
+        if op == "!=" { return aw_bool(a != b) }
+        if op == ">" { return aw_bool(a > b) }
+        if op == "<" { return aw_bool(a < b) }
+        if op == ">=" { return aw_bool(a >= b) }
+        return aw_bool(a <= b)
+    }
+    a = aw_num(a)
+    b = aw_num(b)
+    if op == "+" { return a+b }
+    if op == "-" { return a-b }
+    if op == "*" { return a*b }
+    if op == "/" { return to_float(a)/b }
+    if op == "%" { return a%b }
+    if op == "^" { return pow(a,b) }
+    throw("invalid operator")
+}
+
+func aw_format(args) {
+    let formatstr := to_string(args[0])
+    mut result := ""
+    mut j := 1
+    for part in regex_find_all(formatstr,"[^%]+|%%|%-?0?[0-9]*(\\.[0-9]+)?[dsifg]|%") {
+        if part == "%%" { result += "%" }
+        else if !starts_with(part,"%") { result += part }
+        else {
+            if part == "%" || j >= len(args) { throw("invalid printf format or arity") }
+            let spec := part[len(part)-1]
+            let fields := split(substr(part,1,len(part)-1),".")
+            mut width := 0
+            if fields[0] != "" && fields[0] != "-" { width = parse_int(fields[0]) }
+            if abs(width) > 65536 { throw("format width limit") }
+            mut precision := 6
+            if len(fields) > 1 { precision = parse_int(fields[1]) }
+            mut text := to_string(args[j])
+            if spec == "f" { text = format_fixed(aw_num(args[j]),precision) }
+            else if spec == "d" || spec == "i" { text = to_string(to_int(aw_num(args[j]))) }
+            else if spec == "g" { text = to_string(aw_num(args[j])) }
+            else if len(fields) > 1 && len(text) > precision { text = substr(text,0,precision) }
+            if abs(width) > len(text) {
+                mut pad := " "
+                if starts_with(fields[0],"0") { pad = "0" }
+                pad = repeat(pad,abs(width)-len(text))
+                if width < 0 { text += pad } else { text = pad+text }
+            }
+            result += text
+            j += 1
+        }
+        if byte_length(result) > 8388608 { throw("formatted output limit") }
+    }
+    return result
+}
+
+func aw_call(s,name,nodes,d) {
+    mut args := []
+    mut i := 0
+    for n in nodes {
+        if name == "split" && i == 1 { args = push(args,n[1]) }
+        else if n[0] == "regex" && contains(["split","match","sub","gsub"],name) { args = push(args,n[1]) }
+        else {
+            let item := aw_eval(s,n,d+1)
+            s = item[0]
+            args = push(args,item[1])
+        }
+        i += 1
+    }
+    if has_key(s["plan"]["functions"],name) == 1 {
+        let def := s["plan"]["functions"][name]
+        mut saved := {}
+        i = 0
+        for param in def[0] {
+            saved[param] = aw_fetch(s["v"],param)
+            s["v"][param] = ""
+            if i < len(args) { s["v"][param] = args[i] }
+            i += 1
+        }
+        s = aw_exec(s,def[1],d+1)
+        for param in def[0] { s["v"][param] = saved[param] }
+        mut result := ""
+        if s["flow"] == "return" { s["flow"] = ""; result = s["return"] }
+        return [s,result]
+    }
+    if name == "length" && len(args) == 0 { return [s,len(s["line"])] }
+    if name == "sprintf" { return [s,aw_format(args)] }
+    let text := to_string(args[0])
+    if name == "length" { if is_dict(args[0]) { return [s,len(args[0])] }; return [s,len(text)] }
+    if name == "int" { return [s,to_int(aw_num(text))] }
+    if name == "sqrt" { return [s,sqrt(aw_num(text))] }
+    if name == "sin" { return [s,sin(aw_num(text))] }
+    if name == "cos" { return [s,cos(aw_num(text))] }
+    if name == "tolower" { return [s,lower(text)] }
+    if name == "toupper" { return [s,upper(text)] }
+    if name == "index" { return [s,index_of(text,to_string(args[1]))+1] }
+    if name == "substr" {
+        mut start := to_int(aw_num(args[1]))-1
+        if start < 0 { start = 0 }
+        mut finish := len(text)
+        if len(args) > 2 && start+aw_num(args[2]) < finish { finish = start+to_int(aw_num(args[2])) }
+        if start >= finish { return [s,""] }
+        return [s,substr(text,start,finish)]
+    }
+    if name == "split" {
+        mut fs := s["v"]["FS"]
+        if len(args) > 2 { fs = args[2] }
+        mut values := {}
+        for field in aw_split(text,fs) { values[to_string(len(values)+1)] = field }
+        s["v"][args[1]] = values
+        return [s,len(values)]
+    }
+    if name == "match" {
+        let hits := regex_find_all(text,args[1])
+        s["v"]["RSTART"] = 0
+        s["v"]["RLENGTH"] = -1
+        if len(hits) > 0 {
+            s["v"]["RSTART"] = index_of(text,hits[0])+1
+            s["v"]["RLENGTH"] = len(hits[0])
+        }
+        return [s,s["v"]["RSTART"]]
+    }
+    if name == "sub" || name == "gsub" {
+        mut target := ["unary","$",["literal",0]]
+        mut inputtext := s["line"]
+        if len(args) > 2 { target = nodes[2]; inputtext = to_string(args[2]) }
+        let hits := regex_find_all(inputtext,text)
+        if len(hits) == 0 { return [s,0] }
+        mut count := len(hits)
+        mut changed := ""
+        if name == "sub" {
+            count = 1
+            let pos := index_of(inputtext,hits[0])
+            changed = substr(inputtext,0,pos)+replace(args[1],"&",hits[0])+substr(inputtext,pos+len(hits[0]),len(inputtext))
+        } else { changed = regex_replace(inputtext,text,replace(args[1],"&","$0")) }
+        return [aw_store(s,target,changed,d),count]
+    }
+    throw("unsupported function " + name)
+}
+
+func aw_eval(s,node,d) {
+    if d > 96 { throw("evaluation depth exceeded") }
+    let kind := node[0]
+    let op := node[1]
+    if kind == "literal" { return [s,op] }
+    if kind == "var" {
+        if op == "NF" { s = aw_fields(s) }
+        if op == "length" { return [s,len(s["line"])] }
+        return [s,aw_fetch(s["v"],op)]
+    }
+    if kind == "regex" { return [s,aw_bool(regex_match(s["line"],op))] }
+    if kind == "call" { return aw_call(s,op,node[2],d+1) }
+    if kind == "index" {
+        let key := aw_eval(s,node[2],d+1)
+        s = key[0]
+        if has_key(s["v"],op) == 0 { return [s,""] }
+        return [s,aw_fetch(s["v"][op],to_string(key[1]))]
+    }
+    if kind == "ternary" {
+        let testval := aw_eval(s,node[1],d+1)
+        if aw_truth(testval[1]) { return aw_eval(testval[0],node[2],d+1) }
+        return aw_eval(testval[0],node[3],d+1)
+    }
+    if kind == "binary" && op == "=" {
+        let r := aw_eval(s,node[3],d+1)
+        return [aw_store(r[0],node[2],r[1],d+1),r[1]]
+    }
+    if kind == "unary" && op == "$" && node[2][0] == "literal" && is_int(node[2][1]) {
+        if node[2][1] != 0 { s = aw_fields(s) }
+        return [s,aw_field(s,node[2][1])]
+    }
+    let left := aw_eval(s,node[2],d+1)
+    s = left[0]
+    let a := left[1]
+    if kind == "unary" || kind == "post" {
+        if op == "$" {
+            let n := to_int(aw_num(a))
+            if n != 0 { s = aw_fields(s) }
+            return [s,aw_field(s,n)]
+        }
+        if op == "!" { return [s,aw_bool(!aw_truth(a))] }
+        if op == "-" { return [s,-aw_num(a)] }
+        if op == "+" { return [s,aw_num(a)] }
+        let v := aw_op(op[0],a,1)
+        s = aw_store(s,node[2],v,d+1)
+        if kind == "post" { return [s,aw_num(a)] }
+        return [s,v]
+    }
+    if op == "&&" && !aw_truth(a) { return [s,0] }
+    if op == "||" && aw_truth(a) { return [s,1] }
+    if (op == "~" || op == "!~") && node[3][0] == "regex" { return [s,aw_op(op,a,node[3][1])] }
+    let right := aw_eval(s,node[3],d+1)
+    if contains(["+=","-=","*=","/=","%="],op) {
+        let v := aw_op(op[0],a,right[1])
+        return [aw_store(right[0],node[2],v,d+1),v]
+    }
+    return [right[0],aw_op(op,a,right[1])]
+}
+
+func aw_exec(s,node,d) {
+    if d > 96 { throw("statement nesting limit") }
+    let kind := node[0]
+    if kind == "block" {
+        for statement in node[1] {
+            s = aw_exec(s,statement,d+1)
+            if s["flow"] != "" || s["stop"] { break }
+        }
+    } else if kind == "eval" { s = aw_eval(s,node[1],d+1)[0] }
+    else if kind == "delete" {
+        let target := node[1]
+        if target[0] == "var" { s["v"][target[1]] = {} }
+        else if target[0] == "index" {
+            let idx := aw_eval(s,target[2],d+1)
+            s = idx[0]
+            if has_key(s["v"],target[1]) == 1 {
+                s["v"][target[1]] = remove(s["v"][target[1]],to_string(idx[1]))[0]
+            }
+        } else { throw("delete needs an array") }
+    } else if kind == "print" || kind == "printf" {
+        mut items := []
+        for arg in node[1] {
+            let item := aw_eval(s,arg,d+1)
+            s = item[0]
+            items = push(items,to_string(item[1]))
+        }
+        mut output := ""
+        if kind == "printf" { output = aw_format(items) }
+        else {
+            if len(items) == 0 { items = [s["line"]] }
+            output = join(items,s["v"]["OFS"])+s["v"]["ORS"]
+        }
+        let visit := s["visitor"]
+        s["count"] += 1
+        if visit(output,s["v"]["NR"],s["events"]) == false { s["stop"] = true }
+    } else if kind == "if" {
+        let cond := aw_eval(s,node[1],d+1)
+        if aw_truth(cond[1]) { return aw_exec(cond[0],node[2],d+1) }
+        return aw_exec(cond[0],node[3],d+1)
+    } else if kind == "while" || kind == "for" {
+        let cond := node[1]
+        mut indices := []
+        if kind == "for" {
+            if cond[0] == "counter" { s = aw_eval(s,cond[1],d+1)[0] }
+            else if cond[0] == "binary" && cond[1] == "in" {
+                let arr := aw_eval(s,cond[3],d+1)
+                if is_dict(arr[1]) { indices = keys(arr[1]) }
+            } else { throw("invalid for loop") }
+        }
+        mut i := 0
+        while !s["stop"] {
+            s["work"] += 1
+            if s["work"] > 1000000 { throw("loop budget exceeded") }
+            if kind == "for" && cond[0] != "counter" {
+                if i >= len(indices) { break }
+                s = aw_store(s,cond[2],indices[i],d+1)
+                i += 1
+            } else {
+                mut predicate := cond
+                if kind == "for" { predicate = cond[2] }
+                let value := aw_eval(s,predicate,d+1)
+                s = value[0]
+                if !aw_truth(value[1]) { break }
+            }
+            s = aw_exec(s,node[2],d+1)
+            if s["flow"] == "break" { s["flow"] = ""; break }
+            if s["flow"] == "continue" { s["flow"] = "" }
+            if s["flow"] != "" { break }
+            if kind == "for" && cond[0] == "counter" { s = aw_eval(s,cond[3],d+1)[0] }
+        }
+    } else {
+        if kind == "return" || kind == "exit" {
+            let value := aw_eval(s,node[1],d+1)
+            s = value[0]
+            s[kind] = value[1]
+            if kind == "exit" { s["stop"] = true }
+        }
+        s["flow"] = kind
+    }
+    return s
+}
+
+func aw_rules(s,stage) {
+    mut i := 0
+    for rule in s["plan"][stage] {
+        let key := to_string(i)
+        i += 1
+        mut active := aw_fetch(s["range"],key) == true
+        if !active {
+            let cond := aw_eval(s,rule[0],0)
+            s = cond[0]
+            active = aw_truth(cond[1])
+        }
+        if active {
+            if rule[1] != null {
+                let endval := aw_eval(s,rule[1],0)
+                s = endval[0]
+                s["range"][key] = !aw_truth(endval[1])
+            }
+            s = aw_exec(s,rule[2],0)
+        }
+        if s["flow"] != "" || s["stop"] { break }
+    }
+    return s
+}
+
+# Lower constant field references at compile time. Preserve lazy field splitting.
+func aw_field_number(node) {
+    if node[0] == "unary" && node[1] == "$" && node[2][0] == "literal" && is_int(node[2][1]) { return node[2][1] }
+    return -1
+}
+
+func aw_reduction(plan) {
+    if len(plan["rules"]) != 1 { return null }
+    let rule := plan["rules"][0]
+    if rule[0] != ["literal",1] || rule[1] != null || rule[2][0] != "block" || len(rule[2][1]) != 1 { return null }
+    let act := rule[2][1][0]
+    if act[0] != "eval" || act[1][0] != "binary" || act[1][1] != "+=" { return null }
+    let lhs := act[1][2]
+    let field := aw_field_number(act[1][3])
+    if field < 0 || lhs[0] != "index" { return null }
+    let key := aw_field_number(lhs[2])
+    if key < 0 || contains(["NR","NF","FNR","FILENAME","FS","RS","OFS","ORS"],lhs[1]) { return null }
+    return [lhs[1],key,field]
+}
+
+# Avoid copying the entire associative array on every state transition.
+# Each record updates one bucket. Materialize the AWK array once for END.
+func aw_reduce(s) {
+    let reduction := s["reduction"]
+    s = aw_fields(s)
+    let key := aw_field(s,reduction[1])
+    let amount := aw_num(aw_field(s,reduction[2]))
+    let bucket := substr(sha256(key),0,2)
+    mut group := {}
+    if has_key(s["groups"],bucket) == 1 { group = s["groups"][bucket] }
+    group[key] = aw_num(aw_fetch(group,key))+amount
+    s["groups"][bucket] = group
+    return s
+}
+
+func aw_merge_groups(groups) {
+    mut totals := {}
+    for bucket in keys(groups) {
+        let group := groups[bucket]
+        for key in keys(group) { totals[key] = group[key] }
+    }
+    return totals
+}
+
+func aw_record(s,line) {
+    if !is_string(line) { throw("invalid UTF-8 record") }
+    s["line"] = line
+    s["fields"] = null
+    s["fs"] = s["v"]["FS"]
+    s["v"]["NR"] += 1
+    s["v"]["FNR"] += 1
+    s["flow"] = ""
+    if s["reduction"] != null { return aw_reduce(s) }
+    return aw_rules(s,"rules")
+}
+
+func aw_assign(vars,word) {
+    if !regex_match(word,"^[a-zA-Z_][a-zA-Z_0-9]*=") { throw("expected name=value") }
+    let pos := index_of(word,"=")
+    vars[substr(word,0,pos)] = replace(replace(substr(word,pos+1,len(word)),"\\t","\t"),"\\n","\n")
+    return vars
+}
+
+func aw_options(argv) {
+    mut v := {"FS":" ","OFS":" ","RS":"\n","ORS":"\n","NR":0,"FNR":0,"NF":0,"FILENAME":""}
+    mut i := 0
+    mut source := null
+    while i < len(argv) {
+        let a := argv[i]
+        i += 1
+        if a == "--" { break }
+        if !is_string(a) || !starts_with(a,"-") { i -= 1; break }
+        if len(a) < 2 || !contains(["F","v","f"],a[1]) { throw("unknown option " + a) }
+        mut arg := substr(a,2,len(a))
+        if arg == "" { if i >= len(argv) { throw("missing argument") }; arg = argv[i]; i += 1 }
+        if a[1] == "F" { v["FS"] = replace(arg,"\\t","\t") }
+        if a[1] == "v" { v = aw_assign(v,arg) }
+        if a[1] == "f" {
+            if source == null { source = "" }
+            source += read_file(arg)+"\n"
+        }
+    }
+    if source == null {
+        if i >= len(argv) { throw("expected AWK program") }
+        source = argv[i]
+        i += 1
+    }
+    return [compile_rules(source),v,slice(argv,i,len(argv))]
+}
+
+# Only lower rules whose output and state changes are fully described by
+# a field projection. Coercion of non-integer text stays in the evaluator.
+func aw_predicate(token,modulus,op,target) {
+    if modulus != 0 { token = aw_op("%",token,modulus) }
+    return aw_truth(aw_op(op,token,target))
+}
+func aw_projection(plan,fs) {
+    if len(plan["rules"]) != 1 { return null }
+    let rule := plan["rules"][0]
+    if rule[1] != null { return null }
+    mut action := rule[2]
+    if action[0] == "block" {
+        if len(action[1]) != 1 { return null }
+        action = action[1][0]
+    }
+    if action[0] != "print" || len(action[1]) > 1 { return null }
+    mut output := 0
+    if len(action[1]) == 1 { output = aw_field_number(action[1][0]) }
+    if output < 0 { return null }
+    let testnode := rule[0]
+    if testnode == ["literal",1] { return ["emit_field",fs,0,0,"all",0,output,aw_predicate] }
+    if testnode[0] != "binary" || !contains(["==","!=",">",">=","<","<="],testnode[1]) { return null }
+    if testnode[3][0] != "literal" || !is_int(testnode[3][1]) { return null }
+    mut lhs := testnode[2]
+    mut divisor := 0
+    if lhs[0] == "binary" && lhs[1] == "%" && lhs[3][0] == "literal" && is_int(lhs[3][1]) {
+        divisor = lhs[3][1]
+        if divisor == 0 { return null }
+        lhs = lhs[2]
+    }
+    let column := aw_field_number(lhs)
+    if column < 0 { return null }
+    return ["emit_field",fs,column,divisor,testnode[1],testnode[3][1],output,aw_predicate]
+}
+
+func aw_read(s,path,direct,single) {
+    let fs := s["v"]["FS"]
+    let rs := s["v"]["RS"]
+    let reduction := s["reduction"]
+    mut op := null
+    if len(s["plan"]["rules"]) == 0 { op = ["count"] }
+    else if len(fs) == 1 {
+        if single && reduction != null { op = ["sum_fields",fs,reduction[1],reduction[2],aw_num] }
+        else if direct && s["v"]["ORS"] == "\n" { op = aw_projection(s["plan"],fs) }
+    }
+    if op == null { return io_record_fold(path,rs,s,aw_record) }
+    let result := io_record_fold(path,rs,null,op)
+    s["count"] += result["emitted"]
+    s["v"]["NR"] += result["count"]
+    s["v"]["FNR"] += result["count"]
+    if result["count"] > 0 {
+        s["line"] = result["last"]
+        s["fields"] = null
+        s["fs"] = fs
+        if op[0] == "sum_fields" { s["v"][reduction[0]] = result["totals"] }
+    }
+    return s
+}
+
+export func visit_records(argv,visitor,events) {
+    return aw_run(argv,visitor,events,false)
+}
+
+func aw_run(argv,visitor,events,direct) {
+    let options := aw_options(argv)
+    mut s := {"groups":{},"plan":options[0],"reduction":aw_reduction(options[0]),"v":options[1],"visitor":visitor,"events":events,"range":{},"line":"","fields":[],"fs":" ","flow":"","exit":0,"stop":false,"count":0,"work":0}
+    s = aw_rules(s,"BEGIN")
+    if s["reduction"] != null && has_key(s["v"],s["reduction"][0]) == 1 { s["reduction"] = null }
+    if !s["stop"] && (len(s["plan"]["rules"]) > 0 || len(s["plan"]["END"]) > 0) {
+        mut opened := false
+        for file in options[2] {
+            if is_string(file) && regex_match(file,"^[a-zA-Z_][a-zA-Z_0-9]*=") { s["v"] = aw_assign(s["v"],file); continue }
+            mut path := file
+            if file == "-" { path = null }
+            opened = true
+            s["v"]["FILENAME"] = file
+            s["v"]["FNR"] = 0
+            s = aw_read(s,path,direct,len(options[2]) == 1)
+            if s["stop"] { break }
+        }
+        if !opened {
+            s["v"]["FILENAME"] = "-"
+            s = aw_read(s,null,direct,true)
+        }
+    }
+    if s["reduction"] != null && len(s["groups"]) > 0 {
+        s["v"][s["reduction"][0]] = aw_merge_groups(s["groups"])
+    }
+    if !s["stop"] || s["flow"] == "exit" {
+        s["stop"] = false
+        s["flow"] = ""
+        s = aw_rules(s,"END")
+    }
+    return {"status":to_int(aw_num(s["exit"])),"count":s["count"],"stopped":s["stop"]}
+}
+
+func aw_output(text,n,events) {
+    if events { io_emit(to_json({"version":1,"kind":"data","record":n,"text":text})+"\n") }
+    else { io_emit(text) }
+    return true
+}
+
+export func utility_main(argv,events) {
+    if argv == ["--help"] {
+        print("Usage: kujo awk [-F SEP] [-v NAME=VALUE] PROGRAM [FILE...]\nkujo awk '{print $1}'\nkujo awk -F, '{print $NF}'\nkujo awk 'END {print NR}'")
+        return 0
+    }
+    try {
+        let result := aw_run(argv,aw_output,events,!events)
+        if events { io_emit(to_json({"version":1,"kind":"complete","status":result["status"],"count":result["count"],"truncated":false})+"\n") }
+        return result["status"]
+    } except err {
+        if events {
+            io_emit(to_json({"version":1,"kind":"diagnostic","code":"awk","message":to_string(err)})+"\n")
+            io_emit(to_json({"version":1,"kind":"complete","status":2,"count":null,"truncated":true})+"\n")
+        } else { eprint("awk:",err) }
+        return 2
+    }
+}

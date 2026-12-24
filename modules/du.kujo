@@ -1,0 +1,219 @@
+# Disk usage. State crosses the visitor boundary explicitly so callers can stop.
+func du_units(text) {
+    if !regex_match(text, "^[0-9]*[kKMGTPE]?(i?B)?$") || text == "" { throw("invalid block size") }
+    let digits := regex_find_all(text, "^[0-9]+")
+    mut n := 1
+    if len(digits) > 0 { n = parse_int(digits[0]) }
+    if n < 1 { throw("block size must be positive") }
+    mut base := 1024
+    if ends_with(text,"B") && !ends_with(text,"iB") { base = 1000 }
+    let units := regex_find_all(text,"[kKMGTPE]")
+    if len(units) > 0 {
+        for u in ["K","M","G","T","P","E"] {
+            n *= base
+            if u == units[0] || units[0] == "k" { break }
+        }
+    }
+    return n
+}
+
+func du_options(argv) {
+    mut o := {"unit":1024,"all":false,"summary":false,"total":false,"apparent":false,"links":false,"one":false,"follow":"P","end":"\n","depth":256,"exclude":[],"roots":[],"list":null}
+    mut flags := true
+    mut i := 0
+    while i < len(argv) {
+        let a := argv[i]
+        i += 1
+        if !flags || !is_string(a) || !starts_with(a,"-") || a == "-" {
+            o["roots"] = push(o["roots"],a)
+            continue
+        }
+        if a == "--" { flags = false; continue }
+        if a == "--apparent-size" { o["apparent"] = true; continue }
+        if starts_with(a,"--") {
+            let key := split(a,"=")[0]
+            if !contains(["--max-depth","--block-size","--exclude","--files0-from"],key) { throw("unknown option " + key) }
+            mut arg := ""
+            if len(a) > len(key) { arg = substr(a,len(key)+1,len(a)) }
+            else { if i >= len(argv) { throw("missing argument") }; arg = argv[i]; i += 1 }
+            if key == "--exclude" {
+                mut pattern := ""
+                for ch in split(arg,"") {
+                    if ch == "*" { pattern += ".*" }
+                    else if ch == "?" { pattern += "." }
+                    else if contains([".","+","(",")","{","}","^","$","|","\\"],ch) { pattern += "\\" + ch }
+                    else { pattern += ch }
+                }
+                o["exclude"] = push(o["exclude"],"^" + pattern + "$")
+            } else if key == "--files0-from" { o["list"] = arg }
+            else if key == "--max-depth" { o["depth"] = parse_int(arg) }
+            else { o["unit"] = du_units(arg) }
+            continue
+        }
+        mut j := 1
+        while j < len(a) {
+            let f := a[j]
+            j += 1
+            if f == "a" { o["all"] = true }
+            else if f == "s" { o["summary"] = true }
+            else if f == "c" { o["total"] = true }
+            else if f == "h" { o["unit"] = 0 }
+            else if f == "k" { o["unit"] = 1024 }
+            else if f == "m" { o["unit"] = 1048576 }
+            else if f == "b" { o["unit"] = 1; o["apparent"] = true }
+            else if f == "l" { o["links"] = true }
+            else if f == "x" { o["one"] = true }
+            else if f == "0" { o["end"] = utf8_decode(bytes([0])) }
+            else if contains(["H","L","P"],f) { o["follow"] = f }
+            else if f == "B" || f == "d" {
+                mut arg := substr(a,j,len(a))
+                if arg == "" { if i >= len(argv) { throw("missing argument") }; arg = argv[i]; i += 1 }
+                if f == "B" { o["unit"] = du_units(arg) } else { o["depth"] = parse_int(arg) }
+                break
+            } else { throw("unknown option -" + f) }
+        }
+    }
+    if o["depth"] < 0 { throw("negative depth") }
+    if o["summary"] {
+        if o["all"] || (o["depth"] != 256 && o["depth"] != 0) { throw("conflicting summary options") }
+        o["depth"] = 0
+    }
+    if o["list"] != null && len(o["roots"]) > 0 { throw("file list conflicts with operands") }
+    if len(o["roots"]) == 0 { o["roots"] = ["."] }
+    return o
+}
+
+func du_format(n,unit) {
+    if n == 0 { return "0" }
+    if unit > 0 { return to_string(1 + (n-1)/unit) }
+    mut scale := 1
+    mut suffix := ""
+    for u in ["K","M","G","T","P","E"] {
+        if n / scale < 1024 { break }
+        scale *= 1024
+        suffix = u
+    }
+    if scale == 1 { return to_string(n) }
+    if n / scale < 10 {
+        let tenths := to_int(ceil(to_float(n) / scale * 10))
+        if tenths < 100 { return format_fixed(tenths / 10.0,1) + suffix }
+    }
+    return to_string(1 + (n-1)/scale) + suffix
+}
+
+func du_notify(s,path,n,problem) {
+    let visit := s["visitor"]
+    if problem != null { s["status"] = 1 } else { s["count"] += 1 }
+    if visit(path,n,problem,s["opts"],s["events"]) == false { s["stop"] = true }
+    return s
+}
+
+func du_walk(s,path,depth,device,ancestors) {
+    let o := s["opts"]
+    s["amount"] = 0
+    if depth > 256 { return du_notify(s,path,0,"directory depth exceeded") }
+    if is_string(path) {
+        for pattern in o["exclude"] {
+            if regex_match(basename(path),pattern) || regex_match(path,pattern) { return s }
+        }
+    }
+    let follow := o["follow"] == "L" || (o["follow"] == "H" && depth == 0)
+    mut m := {}
+    try { m = io_entry(path,follow,false) } except err { return du_notify(s,path,0,to_string(err)) }
+    if has_key(m,"id") == 0 {
+        # A single leaf or explicit link counting needs no identity for apparent size.
+        let single := o["list"] == null && len(o["roots"]) == 1
+        if !o["apparent"] || m["directory"] || (!single && !o["links"]) {
+            return du_notify(s,path,0,"filesystem identity unavailable")
+        }
+        s["amount"] = m["size"]
+        return du_notify(s,path,m["size"],null)
+    }
+    if o["one"] && depth > 0 && m["device"] != device { return s }
+    let id := m["id"]
+    if has_key(ancestors,id) == 1 { return du_notify(s,path,0,"directory cycle") }
+    if !o["links"] && (o["follow"] != "P" || (m["links"] && !m["directory"])) {
+        if has_key(s["seen"],id) == 1 { return s }
+        s["seen"][id] = true
+    }
+    mut amount := m["size"]
+    if m["directory"] { amount = 0 }
+    if !o["apparent"] { amount = m["blocks"] * 512 }
+    if m["directory"] {
+        ancestors[id] = true
+        mut children := []
+        # Collapse single-link leaves only when none can require an individual visit.
+        let summarize := !o["all"] && o["follow"] == "P" && !o["one"] && len(o["exclude"]) == 0 && depth < 256
+        try {
+            if summarize {
+                let listing := io_entry(path,false,"leaves")
+                children = listing["children"]
+                if o["apparent"] { amount += listing["leaf_size"] }
+                else { amount += listing["leaf_blocks"]*512 }
+            } else { children = io_entry(path,follow,true)["children"] }
+        } except err { s = du_notify(s,path,0,to_string(err)) }
+        for child in children {
+            if s["stop"] { break }
+            s = du_walk(s,child,depth+1,m["device"],ancestors)
+            amount += s["amount"]
+        }
+    }
+    if !s["stop"] && depth <= o["depth"] && (depth == 0 || m["directory"] || o["all"]) {
+        s = du_notify(s,path,amount,null)
+    }
+    s["amount"] = amount
+    return s
+}
+
+func du_root(s,path) {
+    s = du_walk(s,path,0,null,{})
+    s["total"] += s["amount"]
+    return s
+}
+
+export func visit_usage(argv,visitor,events) {
+    let o := du_options(argv)
+    mut s := {"opts":o,"visitor":visitor,"seen":{},"total":0,"count":0,"status":0,"stop":false,"events":events}
+    if o["list"] != null {
+        mut file := o["list"]
+        if file == "-" { file = null }
+        s = io_record_fold(file,utf8_decode(bytes([0])),s,du_root)
+    } else {
+        for path in o["roots"] {
+            s = du_root(s,path)
+            if s["stop"] { break }
+        }
+    }
+    if !s["stop"] && o["total"] { s = du_notify(s,"total",s["total"],null) }
+    return {"status":s["status"],"count":s["count"],"bytes":s["total"],"stopped":s["stop"]}
+}
+
+func du_output(path,n,problem,o,events) {
+    if events {
+        mut row := {"version":1,"kind":"data","bytes":n}
+        if is_string(path) { row["path"] = path } else { row["path_base64"] = encode_base64(path) }
+        if problem != null { row["kind"] = "diagnostic"; row["code"] = "entry"; row["message"] = problem }
+        io_emit(to_json(row)+"\n")
+    } else if problem != null { eprint("du:",path,problem) }
+    else {
+        io_emit(du_format(n,o["unit"])+"\t")
+        io_emit(path)
+        io_emit(o["end"])
+    }
+    return true
+}
+
+export func utility_main(argv,events) {
+    if argv == ["--help"] {
+        print("Usage: kujo du [-aschkmblxHLP0] [-d DEPTH] [-B SIZE] [PATH...]\nkujo du -sh .\nkujo du -ak src\nkujo du -b Cargo.toml")
+        return 0
+    }
+    mut result := {"status":1,"count":0,"stopped":false}
+    try { result = visit_usage(argv,du_output,events) }
+    except err {
+        if events { io_emit(to_json({"version":1,"kind":"diagnostic","code":"du","message":to_string(err)})+"\n") }
+        else { eprint("du:",err) }
+    }
+    if events { io_emit(to_json({"version":1,"kind":"complete","status":result["status"],"count":result["count"],"truncated":result["status"] != 0})+"\n") }
+    return result["status"]
+}
