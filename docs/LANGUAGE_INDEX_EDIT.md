@@ -35,13 +35,13 @@ fast path was added. The changes apply to experimental batch compilation.
 
 For one ordered set of 40 upstream edit cases, the Phase 5 inner loop
 repeated shifts, pointer additions, stack spills and conditional loads.
-The final steady loop carries the last value in a register. An untimed
+The optimized steady loop carries the last value in a register. An untimed
 Unicorn 2.1.4 block trace weighted by Capstone 5.0.9 instruction counts
 gave 7,311,547 instructions for Phase 5, 4,220,497 after step 1,
-2,947,039 after step 2 and 2,220,485 after step 3. These estimates
+2,947,039 after step 2 and 2,393,426 with inline negative-index handling. These estimates
 include the driver and exclude kernel work. Use the Linux trials for timing.
 
-The macOS cross-build matched 3,220 held-out answers. Another 60 inputs
+The corrected macOS cross-build matched 3,220 held-out answers. Another 60 inputs
 compared the debug VM and both native builds, including empty, odd and
 even lengths through 512, repeated bytes, alternating bytes and seeded
 random text. This checked numerical output and success status. The timed
@@ -65,3 +65,19 @@ are excluded from qualification. The correction in f35dad0e resolves
 negative vector reads and writes and negative byte reads relative to the
 length. Too-negative and past-end accesses still trap. This keeps the
 first read checked before the loop can reuse a previous store.
+
+[Linux tests for f35dad0e](https://github.com/kujolang/kujo/actions/runs/51635990876/job/159606687171)
+passed formatting and 1,752 targeted Rust tests with two ignored, excluding
+a nested subprocess result. VM and dual each passed all 150 runnable cases.
+The native differentials cover initial and carried reads, negative indexes,
+a skipped loop, later out-of-bounds access, non-unit stride, extra writes,
+arithmetic overflow and calls with side effects.
+
+The [inline correction](../benchmarks/language-index/evidence/linux/edit-inline/)
+beat C on edit in every pair. It also put a taken branch into every
+positive array access. Against Phase 5, partition wall rose 11.44% and
+CPU rose 12.66%. Bigrams CPU rose 6.88%. The aggregate improvement hid
+those regressions. Build 619f46c0 moves negative-index normalization into
+separate code reached only when the unsigned bounds check fails. Both
+paths rejoin after the same memory and spill operations. This keeps the
+common case in the loop and preserves the corrected semantics.
