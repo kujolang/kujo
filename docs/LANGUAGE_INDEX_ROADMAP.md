@@ -146,7 +146,8 @@ its source tree. This artifact still needs a compatible VM.
   break-even if savings are nonpositive. The standard runner passed 96/96,
   with a 34,043-byte artifact and a 20-launch break-even.
 - [ ] Enforce the phase table. Standard runner startup fell 13.86% (target
-  ≥20%) and peak RSS fell 14.87% (target ≥10%).
+  ≥20%) and peak RSS fell 14.87% (target ≥10%). Packed Linux layout
+  reduced startup 10.05% and RSS 23.84%. Keep the startup gate open.
 - [x] Test rollback by running the original source with an empty cache.
   Publish the format version and rebuild policy before distribution.
 

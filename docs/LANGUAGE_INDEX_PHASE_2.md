@@ -139,3 +139,46 @@ directory name for `artifact` as needed.
 ```sh
 PYTHONPATH=. python3 -B "$panel/replay.py" "$panel/evidence/linux/artifact"
 ```
+
+## Packed Linux layout · a561a85c
+
+The [layout experiment](https://github.com/kujolang/kujo/actions/runs/51607296178/job/159510508319)
+used the same build commands with `KUJO_BYTECODE_LAYOUT=1`. The linker
+clustered startup code and packed relative relocations only for the runner.
+The workflow checked the ELF RELR tag. The artifact SHA-256 matched the
+standard run. The controls were remeasured on this host, also a Xeon
+6975P-C pinned to logical CPU 3. [Replay data](../benchmarks/language-index/evidence/linux/artifact-layout/).
+
+| Pair | Startup | Ratio | Batch wall | CPU | RSS | Ratio |
+|---|---|---|---|---|---|---|
+| 1 | 1.857 → 1.671 | 0.900 | 5.413 → 5.145 | 4.882 → 4.604 | 14,625 → 11,151 | 0.762 |
+| 2 | 1.845 → 1.660 | 0.899 | 5.330 → 5.110 | 4.800 → 4.567 | 14,623 → 11,136 | 0.762 |
+| 3 | 1.862 → 1.675 | 0.900 | 5.364 → 5.122 | 4.827 → 4.581 | 14,642 → 11,144 | 0.761 |
+
+Startup decreased **10.05%**, RSS **23.84%**, batch wall 4.50% and CPU
+5.09%. Startup p95 fell 10.02%, batch p95 rose 4.90% and throughput
+increased 2.20%. Baseline wall and CPU spreads were 1.55% and 1.71%.
+Smallest family gains were Ordering wall 0.33%, Graphs CPU 0.30% and
+Checksums RSS 23.41%. Median build wall was 5.039 ms and peak was
+14,896 KiB for 34,043 bytes. Break-even was 28 launches. All three
+pairs replayed successfully. [Release contracts](https://github.com/kujolang/kujo/actions/runs/51607296178/job/159510508889)
+passed again.
+
+**Decision** Keep the standard runner as the reference for further work.
+Both layouts met memory targets and missed startup. Neither qualifies for
+promotion. Isolate loader, decode, validation, VM setup and teardown costs
+before changing the runner again. Investigate the batch p95 increase on
+the slowest tasks. Recheck the original threshold on the same pinned panel.
+
+Use the workflow's standard or packed choice to repeat either trial.
+Append `--require-gates` to the replay command to make the numerical
+checks fail the process on missed thresholds. Both corrected builds exit
+1 for startup. The first trial also fails the spread checks.
+
+## Local cross-check
+
+On macOS x86-64, the runtime-network debug build passed the seven artifact
+tests, cache bypass test, docs snippet parser and both README contracts.
+The documented hello example compiled and printed the same greeting with
+both artifact launchers under `--untrusted`. Formatting and diff checks
+passed. These checks do not mix macOS timings into the Linux comparisons.
