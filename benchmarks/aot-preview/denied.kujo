@@ -1,0 +1,3 @@
+// Build with --allow-stdin alone. Compilation must fail before publication.
+let text := read_stdin(64)
+print(text)

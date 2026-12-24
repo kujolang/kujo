@@ -1,0 +1,4 @@
+workload	max_elf_bytes	max_compile_ms	max_compile_rss_kib	max_elf_rss_kib	max_cold_ms	min_launches_per_second
+filter	2048	50	65536	8192	25	100
+spills	6144	75	65536	8192	25	100
+quote	3072	50	65536	8192	25	100

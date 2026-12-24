@@ -1,0 +1,16 @@
+// Price a message in 160-scalar blocks. The first block costs 5 cents.
+func blocks(n) {
+    mut remaining := n
+    mut count := 0
+    while remaining > 0 {
+        remaining -= 160
+        count += 1
+    }
+    return count
+}
+func cents(count) {
+    if count == 0 { return 0 }
+    return 5 + (count - 1) * 3
+}
+let text := read_stdin(4096)
+print(cents(blocks(len(text))))

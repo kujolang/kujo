@@ -1,0 +1,7 @@
+// Accept a short UTF-8 label. Preserve the input exactly on success.
+let label := read_stdin(256)
+if len(label) == 0 {
+    print("empty")
+} else {
+    if len(label) > 32 { print("too long") } else { print(label) }
+}
