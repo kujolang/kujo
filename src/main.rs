@@ -16,7 +16,13 @@ fn main() -> ExitCode {
         Some(command) if command == "du" => return utility_entry::cli("du", args, false),
         Some(command) if command == "awk" => return utility_entry::cli("awk", args, false),
         Some(command) if command == "jq" => return utility_entry::cli("jq", args, false),
-        Some(command) if command == "grep" => return kujo::search::cli(args, "kujo grep"),
+        Some(command) if command == "grep" => {
+            #[cfg(target_os = "linux")]
+            if let Some(status) = kujo::search::try_literal_file(std::env::args_os().skip(2)) {
+                return status;
+            }
+            return kujo::search::cli(args, "kujo grep");
+        }
         Some(command) if command == "find" => {
             #[cfg(kujo_exec_launcher)]
             if let Some(status) = kujo::find::try_simple_cli(args, "kujo find") {

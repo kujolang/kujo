@@ -2976,8 +2976,6 @@ fn pcre_version(_: &mut impl Write) -> io::Result<u8> {
 fn for_sink(config: Config, out: &SearchStdout) -> Config {
     #[cfg(target_os = "linux")]
     {
-        use rustix::fs::{fcntl_getfl, fstat, makedev, FileType, OFlags};
-
         if !out.regular
             && config.action == Action::Search
             && config.fixed
@@ -2989,11 +2987,7 @@ fn for_sink(config: Config, out: &SearchStdout) -> Config {
             && config.encoding.is_none()
             && config.preprocessor.is_none()
             && config.max_bytes.is_none()
-            && fstat(&out.stdout).is_ok_and(|s| {
-                FileType::from_raw_mode(s.st_mode) == FileType::CharacterDevice
-                    && s.st_rdev == makedev(1, 3)
-            })
-            && fcntl_getfl(&out.stdout).is_ok_and(|f| f.intersects(OFlags::WRONLY | OFlags::RDWR))
+            && super::literal_file::discard(&out.stdout)
             && matches!(config.roots.as_slice(), [p] if p.as_os_str() != "-" && p.is_file())
         {
             return Config { quiet: true, ..config };
