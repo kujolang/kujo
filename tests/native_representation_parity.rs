@@ -387,3 +387,36 @@ fn local_length_is_recomputed_after_container_replacement() {
         "4",
     );
 }
+
+#[test]
+fn computed_indices_preserve_negative_reads_and_caught_errors() {
+    success(
+        r#"func read(items, index, divisor) {
+    try { return items[index % divisor] } except err { return "caught" }
+}
+print(read([11, 17], -1, 3))
+print(read([11, 17], 5, 3))
+print(read([11, 17], 1, 0))
+mut d := {}
+d[1] = 23
+print(read(d, 5, 2))
+print(read(d, 2, 2))"#,
+        "17\ncaught\ncaught\n23\ncaught",
+    );
+}
+
+#[test]
+fn nested_updates_and_native_lengths_preserve_snapshots() {
+    success(
+        r#"func change(input) {
+    mut item := input
+    item["a"][0] += 1
+    return item["a"][0] + len(item["a"])
+}
+let original := {"a": [40, 1]}
+print(change(original))
+print(original["a"][0])
+print(len("α🌱"))"#,
+        "43\n40\n2",
+    );
+}

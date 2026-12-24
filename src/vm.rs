@@ -3056,10 +3056,10 @@ impl VM {
     /// scalar accumulator. Each pair is pure and has zero net stack effect.
     /// On unsupported types or arithmetic failure leave the pair untouched
     /// for ordinary dispatch, including its precise error/handler state.
-    fn try_local_numeric(&mut self, slot: usize) -> bool {
-        let Some(frame) = self.call_frames.last_mut() else { return false };
+    fn try_local_numeric(&mut self, slot: usize) -> Result<bool, String> {
+        let Some(frame) = self.call_frames.last_mut() else { return Ok(false) };
         let Some(mut left) = frame.local_slots.get(slot).and_then(LocalNumber::read) else {
-            return false;
+            return Ok(false);
         };
         let code = &self.chunk.instructions;
         let mut next = self.ip + 1;
@@ -3116,7 +3116,7 @@ impl VM {
                     } else {
                         self.stack.push(Value::Bool(condition));
                     }
-                    return true;
+                    return Ok(true);
                 }
                 _ => break,
             };
@@ -3149,9 +3149,19 @@ impl VM {
             next += 2;
         }
         if next == self.ip + 1 {
-            return false;
+            return Ok(false);
         }
         self.ip = next;
+        // Consume a computed index without an intermediate stack push/pop.
+        // Advance before reporting a miss, just like IndexGetInPlace.
+        if let Some(OpCode::IndexGetInPlace(container)) = code.get(next) {
+            if let Some(object) = frame.local_slots.get(*container) {
+                let result = Self::get_indexed_value(object, &left.value());
+                self.ip += 1;
+                self.push_arithmetic_result(result)?;
+                return Ok(true);
+            }
+        }
         // Only bypass the general store for an initialized, mutable slot.
         if let [OpCode::StoreLocal(dest), OpCode::Pop, ..] = &code[next..] {
             if frame.local_slot_initialized.get(*dest) == Some(&true)
@@ -3160,12 +3170,12 @@ impl VM {
                 if let Some(target) = frame.local_slots.get_mut(*dest) {
                     *target = left.value();
                     self.ip += 2;
-                    return true;
+                    return Ok(true);
                 }
             }
         }
         self.stack.push(left.value());
-        true
+        Ok(true)
     }
 
     fn execute_named_load(&mut self, debug_vm: bool) -> Result<(), String> {
@@ -3894,7 +3904,7 @@ impl VM {
                                 | OpCode::LessEqual
                                 | OpCode::GreaterEqual,
                             ) if !matches!(&self.chunk.instructions[self.ip+1..], [OpCode::LoadConst(_), OpCode::Add | OpCode::Sub, OpCode::StoreLocal(dest), OpCode::Pop, ..] if *dest == slot) => {
-                                self.try_local_numeric(slot)
+                                self.try_local_numeric(slot)?
                             }
                             _ => false,
                         };
@@ -11537,20 +11547,20 @@ mod tests {
             captured_binding_kinds: HashMap::new(),
         };
         vm.call_bytecode_function(function, vec![], vec![Value::Int(7)]).unwrap();
-        assert!(vm.try_local_numeric(0));
+        assert!(vm.try_local_numeric(0).unwrap());
         assert_eq!(vm.ip, 3);
         assert!(matches!(vm.stack.as_slice(), [Value::Int(14)]));
         assert!(matches!(vm.call_frames[0].local_slots[0], Value::Int(7)));
         vm.chunk.constants[1] = Constant::Int(2);
         vm.ip = 0;
         vm.stack.clear();
-        assert!(vm.try_local_numeric(0));
+        assert!(vm.try_local_numeric(0).unwrap());
         assert_eq!(vm.ip, 7);
         assert!(vm.stack.is_empty());
         assert!(matches!(vm.call_frames[0].local_slots[0], Value::Int(7)));
         vm.ip = 0;
         vm.call_frames[0].local_slots[0] = Value::Int(i64::MAX);
-        assert!(!vm.try_local_numeric(0));
+        assert!(!vm.try_local_numeric(0).unwrap());
         assert_eq!(vm.ip, 0);
         assert!(vm.stack.is_empty());
     }
