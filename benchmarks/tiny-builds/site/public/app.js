@@ -16,15 +16,42 @@ async function load(name) {
   return name.endsWith('.jsonl') ? data.split('\n').map(line => JSON.parse(line)) : JSON.parse(data)
 }
 
-function start([cli, regex, [header, ...times], refs, hosted, local, suites, mappedHosted, mappedLocal, smallHosted, smallLocal, previousHosted, previousLocal, previousSuites,catHosted,catLocal,repeatHosted,repeatLocal,coverage]) {
+function start([cli, regex, [header, ...times], refs, hosted, local, suites, mappedHosted, mappedLocal, smallHosted, smallLocal, previousHosted, previousLocal, previousSuites,catHosted,catLocal,repeatHosted,repeatLocal,coverage,latest]) {
+  const {series,manifest}=latest
+  suites=latest.full
+  cli=latest.parityRows
+  regex=latest.regexRows
+  const scores=host=>[1,2,3].map(i=>leads(series[host+i])+'/10').join(' · ')
   const leads = run => run.rows.filter(r => r.median_ns[1] < r.median_ns[2]).length
   const outcomes = suites.flatMap(s => Object.values(s.tests))
   const failures = outcomes.filter(r => r[1] === 'FAIL').length
   const errors = outcomes.filter(r => r[1] === 'ERROR').length
   const skipped = outcomes.filter(r => r[1] === 'SKIP').length
-  $('.intro p').textContent = 'Cat lab · Kujo led ' + leads(catHosted) + '/14 medians on GitHub and ' + leads(catLocal) + '/14 locally. The original ten workloads yielded ' + leads(repeatHosted) + '/10 and ' + leads(repeatLocal) + '/10 on rerun. GNU won four hosted grep comparisons. Compatibility remains experimental.'
+  $('.intro p').textContent = 'Lower Kujo medians on the original ten workloads. GitHub Actions '+scores('hosted')+'. Lima '+scores('local')+'. Experimental Linux x86-64 builds.'
   let view = 'time'
   const machine = $('#machine')
+  for(const lab of [true,false]){
+    for(const host of ['local','hosted']){
+      for(const i of [3,2,1]){
+        const label=(host==='hosted'?'GitHub':'Lima')+(lab?' · Cat lab':'')+' · '+i
+        machine.prepend(new Option(label,(lab?'cat':'')+host+i))
+      }
+    }
+  }
+  for(const host of ['local','hosted']){
+    const key=host+'Pooled'
+    const rows=series[host+1].rows.map((r,index)=>{
+      const samples=[1,2,3].flatMap(i=>series[host+i].rows[index].samples)
+      const median_ns=[0,1,2].map(k=>{
+        const ns=samples.map(s=>s[k]).sort((a,b)=>a-b)
+        return (ns[26]+ns[27])/2
+      })
+      return {...r,samples,median_ns}
+    })
+    series[key]={rows}
+    machine.prepend(new Option((host==='hosted'?'GitHub':'Lima')+' · Pooled',key))
+  }
+  machine.value='hosted1'
   const revision = $('#revision')
   machine.onchange = () => {
     if (machine.value !== 'published' && revision.disabled) revision.value = '1'
@@ -71,13 +98,14 @@ function start([cli, regex, [header, ...times], refs, hosted, local, suites, map
     add(chart,'p','identity',fixed+' of '+regressions.length+' previous failures or errors now pass in both runs.')
     const tests = coverage.tests
     const count = value => tests.filter(t=>t.pair[1]===value).length
-    add(chart,'h3','','Replay of '+skipped+' shared skips')
+    add(chart,'p','identity','All four targeted GNU grep tests passed on both implementations, including the many-pattern test that previously timed out.')
+    add(chart,'h3','','Earlier build · 210 shared skips')
     add(chart,'p','',count('PASS')+' passed with Kujo, '+count('FAIL')+' failed, '+count('TIMEOUT')+' timed out, '+count('SKIP')+' still skipped and '+count('DEFERRED')+' factor cases were deferred. Windows accounts for 56 skips. No direct cat or wc tests were skipped.')
     const replay=add(chart,'details')
     add(replay,'summary','','Supplemental results · GNU → Kujo')
     add(replay,'pre','',tests.map(t=>t.pair.join(' → ')+'  '+t.pkg+'/'+t.name).join('\n'))
     add(chart,'p','',tests.filter(t=>t.pair[0]!==t.pair[1]).map(t=>t.name+' · '+t.pair[1]).join(' / '))
-    add(chart,'h3','','Original runs · '+failures+' failures and '+errors+' errors with Kujo')
+    add(chart,'h3','','Current full suites · '+failures+' failures, '+errors+' errors, '+skipped+' skips with Kujo')
     for (const suite of suites) {
       const results = Object.entries(suite.tests)
       add(chart,'h3','',suite.name)
@@ -115,7 +143,7 @@ function start([cli, regex, [header, ...times], refs, hosted, local, suites, map
     const index = Number(revision.value)
     const lab = !size && machine.value.startsWith('cat')
     revision.options[0].textContent = lab ? 'Prior' : 'Original'
-    const data = {catHosted,catLocal,repeatHosted,repeatLocal,hosted,local,mappedHosted,mappedLocal,smallHosted,smallLocal,previousHosted,previousLocal}[machine.value] || local
+    const data = series[machine.value] || {catHosted,catLocal,repeatHosted,repeatLocal,hosted,local,mappedHosted,mappedLocal,smallHosted,smallLocal,previousHosted,previousLocal}[machine.value] || local
     const trialRows = published ? times : data.rows.map(r=>({
       mode:r.mode,commands:lab ? [['cat',r.flag,(r.size<1048576?r.size/1024+'K':r.size/1048576+'M'),...(r.mode==='file'?['input']:[])]] : [[r.tool,...r.args]],
       median_ns:[r.median_ns[index],r.median_ns[2]],
@@ -123,6 +151,7 @@ function start([cli, regex, [header, ...times], refs, hosted, local, suites, map
       gnu:[null,...r.samples.map(values=>[values[2]])],
       wins:r.samples.filter(s=>s[index]<s[2]).length
     }))
+    const trials=published?10:data.rows[0].samples.length
     const wins=trialRows.filter(r=>r.median_ns[0]<r.median_ns[1]).length
     $('#wins').textContent=wins+' / '+trialRows.length+' lower Kujo medians'
     const matching = trialRows.filter(r => r.mode === (other?'stdin':'file'))
@@ -134,7 +163,7 @@ function start([cli, regex, [header, ...times], refs, hosted, local, suites, map
       })
     $('#heading').textContent = size ? 'Executable size' : 'Median run time'
     $('#subtitle').textContent = size ? 'Full file, including headers and data' :
-      (lab?'KiB / MiB':header.bytes/1048576 + ' MiB')+' · '+(published?10:18)+' trials · each pair scaled from zero'
+      (lab?'KiB / MiB':header.bytes/1048576 + ' MiB')+' · '+trials+' trials · each pair scaled from zero'
     const fmt = n => size ? (other ? (n/1024).toFixed(2)+' KiB' : number(n)+' B') : (n/1e6).toFixed(2)+' ms'
     const max = Math.max(...rows.flatMap(r=>r.slice(2)))
     for (const [rowIndex,[name,flags,k,g]] of rows.entries()) {
@@ -151,7 +180,7 @@ function start([cli, regex, [header, ...times], refs, hosted, local, suites, map
       const pct = 100 * Math.abs(k-g) / Math.max(k,g)
       const delta = add(row,'div','delta',k===g?'Tie':(pct<0.1?'<0.1':pct.toFixed(1))+'%')
       if (k!==g) add(delta,'small','',(k<g?'Kujo':'GNU')+(size?' smaller':' less time'))
-      if (!size && !published) add(delta,'small','',matching[rowIndex].wins+'/18 Kujo wins')
+      if (!size && !published) add(delta,'small','',matching[rowIndex].wins+'/'+trials+' Kujo wins')
     }
     if (!size) {
       const details = add(chart,'details')
@@ -162,12 +191,13 @@ function start([cli, regex, [header, ...times], refs, hosted, local, suites, map
           return fmt(Math.min(...ns)) + ' – ' + fmt(Math.max(...ns))
         }
         const line = add(details,'p')
-        line.textContent = rows[i].slice(0,2).join(' ') + ' · Kujo ' + range(run.kujo) + ' · GNU ' + range(run.gnu) + (published?'':' · Kujo faster in '+run.wins+'/18 pairs')
+        line.textContent = rows[i].slice(0,2).join(' ') + ' · Kujo ' + range(run.kujo) + ' · GNU ' + range(run.gnu) + (published?'':' · Kujo faster in '+run.wins+'/'+trials+' pairs')
       }
     }
     $('#note').textContent = size ?
-      'Suite build · de182097. GNU sizes exclude shared libraries. Kujo grep includes its Unicode tables. Full GNU compatibility remains unverified.' :
-      lab ? '18 trials per workload against GNU. Prior selects de182097. Updated selects 5e40da84. Plain copies showed no consistent gain over prior Kujo. The largest improvements came from processing tabs, blank lines and line numbers.' :
+      'Current local binaries · '+manifest.commit.slice(0,8)+'. GNU sizes exclude shared libraries. Kujo grep includes its Unicode tables. Full GNU compatibility remains unverified.' :
+      lab ? '18 trials per workload against GNU. Prior selects de182097. The updated cat binary is identical across the lab and current runs.' :
+      (machine.value.endsWith('Pooled')?'Three runs pooled, 54 trials per workload. Compare individual runs to see host variation. ':series[machine.value]?manifest.commit.slice(0,8)+' · '+manifest.cpus[machine.value]+' · ':'') +
       (published?'Historical result. ':'Wins count individual pairs. ') +
       'A lower median can occur with fewer pair wins. Small gaps can reflect host load.' +
       (!published && data.rows.some(r=>!r.same_gnu)?' This runner used the same GNU versions but different coreutils binary hashes.':'')
@@ -194,5 +224,5 @@ function start([cli, regex, [header, ...times], refs, hosted, local, suites, map
   for (const button of document.querySelectorAll('[data-view]')) button.onclick = () => select(button.dataset.view)
   select(view)
 }
-Promise.all(['verification/new.jsonl','verification/regex.jsonl','sample.jsonl','verification/references.json','verification/hosted.json','verification/local.json','verification/suites.json','verification/mapped-hosted.json','verification/mapped-local.json','verification/small-hosted.json','verification/small-local.json','verification/previous-hosted.json','verification/previous-local.json','verification/previous-suites.json','verification/cat/hosted.json','verification/cat/local.json','verification/cat/original-hosted.json','verification/cat/original-local.json','verification/coverage.json'].map(load))
+Promise.all(['verification/new.jsonl','verification/regex.jsonl','sample.jsonl','verification/references.json','verification/hosted.json','verification/local.json','verification/suites.json','verification/mapped-hosted.json','verification/mapped-local.json','verification/small-hosted.json','verification/small-local.json','verification/previous-hosted.json','verification/previous-local.json','verification/previous-suites.json','verification/cat/hosted.json','verification/cat/local.json','verification/cat/original-hosted.json','verification/cat/original-local.json','verification/coverage.json','verification/repeated.json'].map(load))
   .then(start).catch(() => { chart.textContent = 'Could not load the comparison. Download the raw results below.' })

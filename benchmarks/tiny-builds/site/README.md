@@ -24,3 +24,15 @@ The Cat lab and New run selectors read verification/cat. The suite build
 remains the source for sizes, CLI results and the full upstream comparison.
 Use verification/coverage.json for the two supplemental passes on the
 suite binaries. The replay reports failed and unfinished tests separately.
+
+## Current verification and social cards
+
+Run `node prepare.mjs` before serving. The repeat directory supplies the
+six current runs, the strategy comparisons and the latest suite ledgers.
+It includes the unfiltered first round of hosted comparisons separately.
+
+With Playwright on the Node module path, run `node share.cjs`. Set
+CHROME_BIN for a system Chromium executable. The renderer embeds the site's
+Departure Mono font and the K mark from https://kujolang.ai/assets/images/kujo-logomark.svg.
+Each PNG is a 1080 × 1350 chart of pooled raw medians on the indicated
+runner group. Repack from public/share with `zip -X kujo-charts.zip *.png`.

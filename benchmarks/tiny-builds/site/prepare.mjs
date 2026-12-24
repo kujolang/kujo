@@ -1,4 +1,4 @@
-import {readFileSync, copyFileSync, mkdirSync} from 'node:fs'
+import {writeFileSync,readFileSync, copyFileSync, mkdirSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
@@ -162,3 +162,76 @@ for(const host of ['hosted','local']){
     copyFileSync(dir+file,'public/verification/'+file)
   }
 }
+
+// Latest repeated trials and full GNU check. Keep earlier ledgers immutable.
+const latest = dir+'repeat/'
+const verified = name => JSON.parse(readFileSync(latest+name+'.json'))
+const manifest = verified('manifest')
+const parityRows = parse('repeat/parity.jsonl')
+const regexRows = parse('repeat/regex.jsonl')
+const full = verified('suites')
+assert.equal(parityRows.length,6)
+assert.equal(regexRows.length,4)
+const digest = Object.fromEntries(parityRows.map(r=>[r.tool,r.sha256]))
+for(const row of parityRows){
+  assert.equal(row.sha256,digest[row.tool])
+  assert.equal(row.cases,row.passed)
+  assert(row.identity.every(x=>x.passed))
+}
+for(const row of regexRows){
+  assert.equal(row.binary,digest.grep)
+  assert.equal(row.cases,row.passed)
+}
+assert.equal(full.length,2)
+for(const s of full){
+  assert.deepEqual(Object.keys(s.tests).sort(),Object.keys(suites.find(p=>p.name===s.name).tests).sort())
+  for(const [key,hash] of Object.entries(s.hashes))assert.equal(hash,digest[key])
+  for(const p of Object.values(s.tests))assert(!p.includes('MISSING'))
+}
+for(const mode of ['control','kujo']){
+  const passed=readFileSync(latest+mode+'.final','utf8').match(/^PASS: .+$/gm)
+  assert.deepEqual(passed.sort(),['big-hole','false-match-mb-non-utf8','many-regex-performance','sjis-mb'].map(n=>'PASS: '+n))
+}
+const series={}
+for(const host of ['hosted','local']){
+  for(let i=1;i<=3;i++){
+    const run=verified(host+'-'+i)
+    assert.equal(run.rows.length,10)
+    assert.equal(run.sha256,header.sha256)
+    for(const [index,r] of run.rows.entries()){
+      assert.equal(r.hashes[1],digest[r.tool])
+      assert.equal(r.hashes[0],times[index].binaries[0])
+      assert.equal(r.mode,times[index].mode)
+      assert.deepEqual(['/usr/bin/'+r.tool,...r.args],times[index].commands[1])
+      assert.equal(r.stdout_sha256,times[index].stdout_sha256)
+    }
+    const lab=verified(host+'-cat-'+i)
+    const io=verified(host+'-io-'+i)
+    assert.equal(lab.hashes[1],digest.cat)
+    assert.equal(lab.rows.length,14)
+    assert.equal(io.rows.length,4)
+    for(const [index,r] of io.rows.entries()){
+      assert.equal(r.stdout_sha256,run.rows[6+index].stdout_sha256)
+      assert.equal(r.hashes[2],run.rows[6+index].hashes[2])
+    }
+    for(const [index,r] of lab.rows.entries()){
+      const prior=JSON.parse(readFileSync(dir+'cat/local.json')).rows[index]
+      for(const k of ['size','flag','mode','sha256','stdout_sha256'])assert.equal(r[k],prior[k])
+    }
+    for(const r of [...run.rows,...lab.rows,...io.rows]){
+      assert.equal(r.samples.length,18)
+      for(const key of ['012','021','102','120','201','210'])
+        assert.equal(r.order.filter(x=>x.join('')===key).length,3)
+      for(let k=0;k<3;k++){
+        const sorted=r.samples.map(s=>s[k]).sort((a,b)=>a-b)
+        assert(sorted[0]>0)
+        assert.equal(r.median_ns[k],(sorted[8]+sorted[9])/2)
+      }
+    }
+    series[host+i]=run
+    series['cat'+host+i]=lab
+    series['io'+host+i]=io
+  }
+}
+const pack={manifest,series,full,parityRows,regexRows}
+writeFileSync('public/verification/repeated.json',JSON.stringify(pack))
