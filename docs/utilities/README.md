@@ -109,19 +109,24 @@ iterations per invocation. jq limits filters to 512 tokens and evaluation
 depth 64. A jq document, intermediate result arrays, awk variables and
 du identity tables consume memory. These limits do not bound total process
 memory or time. Apply external resource controls for untrusted workloads.
+
 ## Qualification matrix
 
-Primary references on Intel macOS are GNU du 9.4, One True Awk 20200816
-and Apple jq 1.7.1 under LC_ALL=C. BSD du is a secondary comparison.
-Blood, mawk and gawk are unverified on this host. Baseline installed Kujo
-1.11.0 ran find and grep successfully before changes.
+Each fixture runs twice, once as a subcommand and once through a standalone
+launcher. These counts cover only the fixtures in scripts/utility_parity.sh.
+See [Linux results](RESULTS.md) for the tested revision and timing data.
 
-| Surface | Required cases | Initial status |
-|---|---|---|
-| du | postorder, units, links, depth, sparse allocation, exclusions, multiple roots, partial errors, raw names | unverified |
-| awk | patterns, actions, fields, arithmetic, arrays, BEGIN/END, functions, flow, multiple operands | unverified |
-| jq | streams, selection, construction, iteration, updates, reduction, diagnostics, status | unverified |
-| all | subcommand, launcher, import, restricted mode, machine output, cancellation | unverified |
+| Tool | Comparisons | Examples |
+|---|---:|---|
+| du | 22 | units, links, depth, exclusions, multiple roots, partial errors |
+| awk | 24 | patterns, fields, arithmetic, arrays, BEGIN/END, functions, multiple operands |
+| jq | 48 | streams, selection, construction, iteration, updates, reduction, diagnostics, status |
+
+The separate utility_cli suite checks raw paths, sparse files, imports,
+cancellation, restricted mode, input limits and events. An earlier Intel
+macOS build passed 94 comparisons against GNU du 9.4, One True Awk 20200816
+and Apple jq 1.7.1 under LC_ALL=C, before the native record plans and
+directory batching changes. Windows and Blood comparisons remain unverified.
 
 ## Frozen performance protocol
 
