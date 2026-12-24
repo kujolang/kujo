@@ -198,3 +198,16 @@ instruction counts and printed one line per answer for all 96 tasks.
 Requested bytes measure cumulative allocation traffic. A process can
 allocate much less over its lifetime and still touch roughly the same
 number of pages at peak.
+
+### Supplemental macOS diagnostic
+
+The [macOS x86-64 panel](../benchmarks/language-index/evidence/macos/vm-local/)
+is excluded from qualification. It used dynamically linked binaries,
+a shared temporary library build containing the controls and the same
+meter without CPU pinning. The Mac's wall and CPU baseline spreads were
+29.85% and 28.35%, both over the 5% ceiling. Observed wall and CPU changes
+were −6.62% and −7.93%, with 1.52× throughput. Median startup was 13.12 ms
+against 13.76 ms batch wall for Phase 4. Josephus declined from 56.06 to
+23.11 ms. These observations do not establish a Mac performance guarantee.
+Replay with `evidence/macos/vm-local` in place of `evidence/linux/vm-final`.
+Expect a failed timing gate.
