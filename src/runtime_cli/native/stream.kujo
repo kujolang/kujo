@@ -131,6 +131,27 @@ func native_span(text, start, stop) {
 }
 
 // Find candidate first bytes in parallel, then check the whole needle.
+// Search complete cache lines for a single byte. Finish scalar so a
+// match in the last partial line never needs an out-of-bounds load.
+func native_find_byte(text, start, key) {
+    let n := byte_count(text)
+    if start < 0 { terminate(4) }
+    if key < 0 { return -1 }
+    if key > 255 { return -1 }
+    let p := pointer(text)
+    mut i := start
+    while n - i >= 64 {
+        let mask := mask64(p + i, key)
+        if mask != 0 { return i + first_bit(mask) }
+        i = i + 64
+    }
+    while i < n {
+        if load8(p + i) == key { return i }
+        i = i + 1
+    }
+    return -1
+}
+
 func native_find(text, start, needle) {
     let n := byte_count(needle)
     let last := byte_count(text) - n

@@ -559,6 +559,7 @@ impl Backend<'_> {
             | ("native_transfer", [Input])
             | ("native_prefer_mapping", [])
             | ("native_wide_bytes", [])
+            | ("native_find_byte", [Text, Int, Int])
             | ("native_scan_until", [Text, Int, Text, Int, Bool])
             | ("native_map", [Input])
             | ("native_tally", [Text, Int])

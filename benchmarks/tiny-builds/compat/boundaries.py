@@ -31,6 +31,18 @@ with tempfile.TemporaryDirectory() as tmp:
                 if run(candidate, "grep", args, source, destination) != reference:
                     raise RuntimeError(("search boundary", offset, args))
                 checks += 1
+    # Exercise batching, duplicate hits, anchored misses, full output
+    # buffers, a long line, and a final record with no terminator.
+    for sep in [b"\n", b"\0"]:
+        records = [b"-MATCH", b"MATCH MATCH", b"skip", b"MATCH" + b"x" * 16380]
+        source.write_bytes(sep.join(records * 12 + [b"MATCH"]))
+        for args in [["-F", "MATCH"], ["-E", "^MATCH"], ["-c", "MATCH"], ["-m3", "MATCH"]]:
+            if sep == b"\0":
+                args = ["-z", *args]
+            reference = run(Path("/usr/bin"), "grep", args, source, destination)
+            if run(candidate, "grep", args, source, destination) != reference:
+                raise RuntimeError(("batch output", args))
+            checks += 1
     for tool in ["cat", "wc", "grep"]:
         for flag in ["--version", "--help"]:
             for directory in [Path("/usr/bin"), candidate]:

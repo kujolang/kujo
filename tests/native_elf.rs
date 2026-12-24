@@ -185,6 +185,11 @@ fn native_vector_boundaries() {
         print(native_search_until(long, 0, "xy", 33))
         print(native_search_until(long, 1, "no", 121))
         print(native_search_until(long, 0, "no", 33))
+        print(native_find_byte(s, 0, 120))
+        print(native_find_byte(s, 2, 121))
+        print(native_find_byte(s, 64, 120))
+        print(native_find_byte(long, 256, 120))
+        print(native_find_byte(long, 0, 256))
     "#;
     compile(temp.path(), source, "scan", 0);
     #[cfg(all(target_arch = "x86_64", target_os = "linux"))]
@@ -193,7 +198,7 @@ fn native_vector_boundaries() {
         assert!(output.status.success());
         assert_eq!(
             output.stdout,
-            b"63\n64\n-1\n-1\n69\n257\n4294967295\n4294967295\n64\n63\n254\n255\n-1\n"
+            b"63\n64\n-1\n-1\n69\n257\n4294967295\n4294967295\n64\n63\n254\n255\n-1\n63\n64\n-1\n-1\n-1\n"
         );
     }
 }

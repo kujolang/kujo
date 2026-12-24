@@ -653,8 +653,11 @@ pub fn emit(ir: &Program) -> Result<Vec<u8>, String> {
         code.colors.iter().max().map_or(0, |c| (c + 1).saturating_sub(POOL.len()) * 8);
     let frame = ir.stack + code.spill_bytes;
     code.frame = frame;
+    // The two-key vector scan uses ymm2..7 as scratch, including their
+    // lower halves. Do not keep constants in them across scans or calls.
+    let cache_masks = !ir.code.iter().any(|ins| ins.op == Op::SkipEither32);
     for ins in &ir.code {
-        if matches!(ins.op, Op::Mask16 | Op::Greater16) {
+        if cache_masks && matches!(ins.op, Op::Mask16 | Op::Greater16) {
             if let Imm(value @ 0..=255) = ins.args[1] {
                 if code.broadcasts.len() < 6 && !code.broadcasts.contains(&value) {
                     code.broadcasts.push(value);

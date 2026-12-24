@@ -1769,6 +1769,14 @@ while true {
     if tabs { digits = native_width(input) }
     if after > 0 { batch = false }
     if line_buffered { batch = false }
+    // Only plain, unlimited literal output can bypass match decoration.
+    // Retain ordinary handling for locale checks, counts and binary input.
+    mut plain := batch
+    if !direct { plain = false }
+    if count { plain = false }
+    if utf { plain = false }
+    if before > 0 { plain = false }
+    let terminator := native_byte(sep, 0)
     mut buffered := 0
     let reader := native_reader(input)
     mut invalid_output := false
@@ -1859,11 +1867,25 @@ while true {
             }
             row = row + 1
             let base := pos
-            mut end := native_find(data, pos, sep)
+            mut end := native_find_byte(data, pos, terminator)
             if end < 0 { end = native_size(data) }
             let line := native_span(data, base, end)
             pos = end + 1
             let n := native_size(line)
+            if plain { if !binary { if end < native_size(data) {
+                if anchored { if first_match != 0 { continue } }
+                if n < 16384 {
+                    if buffered + n + 1 > 16384 {
+                        output(native_view(staging, buffered), 2)
+                        buffered = 0
+                    }
+                    native_copy_into(staging, buffered, native_span(data, base, pos))
+                    buffered = buffered + n + 1
+                    matches = matches + 1
+                    if status != 2 { status = 0 }
+                    continue
+                }
+            } } }
             mut painted := 0
             mut search_start := 0
             while search_start <= n {
