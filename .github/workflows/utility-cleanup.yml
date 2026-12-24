@@ -1,0 +1,25 @@
+name: Retire utility trial outputs
+on:
+  push:
+    branches: [perf/stock-utilities]
+    paths: [.github/workflows/utility-cleanup.yml]
+permissions:
+  actions: write
+jobs:
+  retire:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Remove only this branch's completed trial caches and temporary archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY/actions"
+          for id in 12703407153 12703324935 12702408419 12701190629 12700897897; do
+            entry=$(gh api "$api/caches?ref=refs%2Fheads%2Fperf%2Fstock-utilities" --jq ".actions_caches[] | select(.id==$id) | .key")
+            if [[ $entry == stock-* ]]; then gh api -X DELETE "$api/caches/$id"; fi
+          done
+          for id in 17782453274 17782027402 17783361741 17780853977 17785010677 17782349843 17785472364 17784809573 17786765463 17784529952 17787680602 17787033535 17786582177 17786293980; do
+            gh api "$api/artifacts/$id" | jq -e '.workflow_run.head_branch=="perf/stock-utilities" and (.name=="kujo-linux-x64-candidate" or (.name|startswith("utility-release-timings-")))'
+            gh api -X DELETE "$api/artifacts/$id"
+          done
