@@ -40,3 +40,22 @@ for mode in disabled fill warm; do
     cmp deny.expected diagnostics
     echo "$mode controls passed"
 done
+if test -n "${2:-}"; then
+    unset KUJO_BYTECODE_CACHE
+    for name in empty hello json imports deny; do
+        "$program" build-bytecode "$name.kujo" -o "$name.kujobc"
+    done
+    mkdir deploy
+    mv ./*.kujobc deploy/
+    for name in empty hello json imports; do
+        "$2" "deploy/$name.kujobc" >actual 2>diagnostics
+        cmp "$name.expected" actual
+        test ! -s diagnostics
+    done
+    status=0
+    "$2" --untrusted deploy/deny.kujobc >actual 2>diagnostics || status=$?
+    test "$status" = 4
+    test ! -s actual
+    cmp deny.expected diagnostics
+    echo "artifact controls passed"
+fi

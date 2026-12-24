@@ -136,8 +136,13 @@ if args.artifact_runner:
         if session == 1 and block == 0:
             timed(argv, expected)
     suite.with_name("entry.saved").rename(suite)
-    os.environ.pop("KUJO_BYTECODE_CACHE", None)
+    rollback = out / "rollback"
+    rollback.mkdir(mode=0o700)
+    os.environ["KUJO_BYTECODE_CACHE"] = str(rollback)
     startup.measure(meter, [str(exe), "run", str(suite)], out, startup.ARGS, startup.ANSWER)
+    if not list(rollback.glob("kujo-bc-*.bin")):
+        sys.exit("source did not refill the empty rollback cache")
+    print("Validated source-free tasks and empty cache rollback", flush=True)
 else:
     profile("off")
     profile("fill")

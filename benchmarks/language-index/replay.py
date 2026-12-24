@@ -104,3 +104,16 @@ for key in ("startup", "startup_p95", "batch_p95", "volume"):
     print(key, median(r["warm"][key]/r["off"][key] for r in pairs))
 if not manifest["control"] and "artifact" not in manifest:
     print("first-fill p95 ratio", median(r["fill_p95"]/r["off"]["startup_p95"] for r in pairs))
+
+if "artifact" in manifest:
+    samples = manifest["artifact"]["builds"]
+    if len(samples) != 11 or any(len(s) != 3 or min(s) <= 0 for s in samples):
+        sys.exit("expected eleven successful artifact builds")
+    build_ms = median(s[0] for s in samples)/1e6
+    print("artifact bytes", manifest["artifact"]["bytes"], "build ms", build_ms,
+          "build peak KiB", median(s[2] for s in samples))
+    saved = median(r["off"]["startup"] - r["warm"]["startup"] for r in pairs)
+    print("break-even launches", math.ceil(build_ms/saved) if saved > 0 else "none")
+    for i, r in enumerate(pairs, 1):
+        print("pair", i, "startup ratio", r["warm"]["startup"]/r["off"]["startup"],
+              "RSS ratio", r["warm"]["cost"][2]/r["off"]["cost"][2])
