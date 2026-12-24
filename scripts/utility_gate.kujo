@@ -35,7 +35,7 @@ func qualify(groups,tool,cases) {
             for entry in ["kujo",tool] {
                 for sink in ["null","file"] {
                     let key := join([tool,workload,size,entry,sink],",")
-                    if !has_key(groups,key) || len(groups[key]) != 20 { throw("missing pairs for " + key) }
+                    if has_key(groups,key) == 0 || len(groups[key]) != 20 { throw("missing pairs for " + key) }
                     let ratios := sort(groups[key])
                     let speed := (ratios[9]+ratios[10])/2.0
                     if speed > 1.0 { wins += 1 }
