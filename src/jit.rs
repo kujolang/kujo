@@ -2729,87 +2729,10 @@ pub extern "C" fn jit_local_slot_dict_get(
         Err(_) => return 0,
     };
 
-    if ctx_ref.local_slots.is_some() {
-        let local_slots = ctx_ref.local_slots.as_deref().unwrap();
-        let object = match local_slots.get(slot) {
-            Some(value) => value,
-            None => return 0,
-        };
-
-        return match object {
-            Value::IntDict(dict) => {
-                crate::vm::hashmap_profile_bump_get_intdict();
-                match dict.get(&key) {
-                    Some(Value::Int(v)) => *v,
-                    _ => 0,
-                }
-            }
-            Value::DenseIntDict(values) => {
-                crate::vm::hashmap_profile_bump_get_dense();
-                if key < 0 {
-                    0
-                } else {
-                    match values.get(key as usize) {
-                        Some(Value::Int(v)) => *v,
-                        _ => 0,
-                    }
-                }
-            }
-            Value::DenseIntDictInt(values) => {
-                crate::vm::hashmap_profile_bump_get_dense_int();
-                if key < 0 {
-                    0
-                } else {
-                    let index = key as usize;
-                    if index < values.len() {
-                        match values[index] {
-                            Some(v) => v,
-                            None => 0,
-                        }
-                    } else {
-                        0
-                    }
-                }
-            }
-            Value::DenseIntDictIntFull(values) => {
-                crate::vm::hashmap_profile_bump_get_dense_int();
-                if key < 0 {
-                    0
-                } else {
-                    values.get(key as usize).copied().unwrap_or(0)
-                }
-            }
-            Value::Dict(dict) => {
-                crate::vm::hashmap_profile_bump_get_dict_intkey();
-                let key_str = if ctx_ref.vm.is_some() {
-                    let vm = ctx_ref.vm.as_deref_mut().unwrap();
-                    vm.int_key_string(key)
-                } else {
-                    Arc::from(key.to_string())
-                };
-                match dict.get(key_str.as_ref()) {
-                    Some(Value::Int(v)) => *v,
-                    _ => 0,
-                }
-            }
-            _ => 0,
-        };
-    }
-
-    let vm = ctx_ref.vm.as_deref_mut().unwrap();
-    let object = {
-        let frame = match vm.call_frames.last() {
-            Some(frame) => frame,
-            None => return 0,
-        };
-
-        match frame.local_slots.get(slot) {
-            Some(value) => value.clone(),
-            None => return 0,
-        }
-    };
-
-    match &object {
+    // Borrow either the detached slot or the current frame for this read.
+    // No callback can run while the lookup is in progress.
+    let Some(object) = ctx_ref.slots().and_then(|slots| slots.get(slot)) else { return 0 };
+    match object {
         Value::IntDict(dict) => {
             crate::vm::hashmap_profile_bump_get_intdict();
             match dict.get(&key) {
@@ -2854,8 +2777,8 @@ pub extern "C" fn jit_local_slot_dict_get(
         }
         Value::Dict(dict) => {
             crate::vm::hashmap_profile_bump_get_dict_intkey();
-            let key_str = vm.int_key_string(key);
-            match dict.get(key_str.as_ref()) {
+            let mut digits = itoa::Buffer::new();
+            match dict.get(digits.format(key)) {
                 Some(Value::Int(v)) => *v,
                 _ => 0,
             }
@@ -14001,6 +13924,24 @@ mod tests {
         );
         assert_eq!(snapshot.as_str(), "seed");
         assert_eq!(context.owned_roots.storage_state().1, 0);
+    }
+
+    #[test]
+    fn integer_slot_reads_borrow_the_dictionary_and_handle_signed_keys() {
+        let mut vm = VM::new();
+        let dense = Arc::new(vec![7_i64, 11]);
+        let mut slots = vec![
+            Value::DenseIntDictIntFull(dense.clone()),
+            Value::dict([(i64::MIN.to_string().into(), Value::Int(19))].into_iter().collect()),
+        ];
+        let mut ctx = VMContext::new_with_vm(&mut vm, None, None, None);
+        ctx.local_slots = Some(&mut slots);
+        assert_eq!(jit_local_slot_dict_get(Some(&mut ctx), 0, 1), 11);
+        assert_eq!(jit_local_slot_dict_get(Some(&mut ctx), 0, -1), 0);
+        assert_eq!(jit_local_slot_dict_get(Some(&mut ctx), 1, i64::MIN), 19);
+        assert_eq!(jit_local_slot_dict_get(Some(&mut ctx), 1, i64::MAX), 0);
+        assert_eq!(jit_local_slot_dict_get(Some(&mut ctx), -1, 0), 0);
+        assert_eq!(Arc::strong_count(&dense), 2);
     }
 
     #[test]

@@ -5,14 +5,7 @@ use super::*;
 
 pub(super) fn evaluate(chunk: &BytecodeChunk, args: &[Value]) -> Option<i64> {
     use OpCode::*;
-    if chunk.instructions.len() > 32
-        || chunk.call_metadata().requires_closure_vm
-        || !chunk.exception_handlers.is_empty()
-        || chunk.local_names != chunk.params
-        || args.len() > 4
-        || chunk.params.len() != args.len()
-        || !chunk.parameter_bindings().iter().enumerate().all(|(i, b)| *b == (Some(i), false))
-    {
+    if chunk.instructions.len() > 32 || args.len() > 4 || chunk.params.len() != args.len() {
         return None;
     }
     let code = chunk.instructions.strip_suffix(&[ReturnNone]).unwrap_or(&chunk.instructions);
@@ -37,6 +30,19 @@ pub(super) fn evaluate(chunk: &BytecodeChunk, args: &[Value]) -> Option<i64> {
     } else {
         code.strip_suffix(&[Return])?
     };
+    // A guard miss already declined this call. Only pay for the binding
+    // proof if a candidate expression survived, before using any result.
+    if chunk.call_metadata().requires_closure_vm
+        || !chunk.exception_handlers.is_empty()
+        || chunk.local_names != chunk.params
+        || !chunk.parameter_bindings().iter().enumerate().all(|(i, b)| *b == (Some(i), false))
+    {
+        return None;
+    }
+    if let [LoadLocal(slot)] = expr {
+        let Value::Int(n) = args.get(*slot)? else { return None };
+        return Some(*n);
+    }
     let mut stack = [0i64; 16];
     let mut depth = 0;
     for op in expr {
