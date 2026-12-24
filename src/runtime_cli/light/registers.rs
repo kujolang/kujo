@@ -400,9 +400,9 @@ impl Plan {
                 Const(t, n) => reg!(t) = n,
                 Copy(t, a) => reg!(t) = reg!(a),
                 Size(t) => reg!(t) = bytes.len() as i64,
-                Byte(t, i) => reg!(t) = *bytes.get(reg!(i) as usize)? as i64,
-                Read(t, i) => reg!(t) = *scratch.get(reg!(i) as usize)?,
-                Write(i, v) => *scratch.get_mut(reg!(i) as usize)? = reg!(v),
+                Byte(t, i) => reg!(t) = *bytes.get(usize::try_from(reg!(i)).ok()?)? as i64,
+                Read(t, i) => reg!(t) = *scratch.get(usize::try_from(reg!(i)).ok()?)?,
+                Write(i, v) => *scratch.get_mut(usize::try_from(reg!(i)).ok()?)? = reg!(v),
                 Clear => scratch.clear(),
                 Build(a) => {
                     self.builder.as_ref()?.execute(reg!(a), &[], scratch, fuel, budget)?;
@@ -464,5 +464,65 @@ impl Batch<'_> {
     }
     pub(super) fn invalidate(&mut self) {
         self.cache.key = None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{compiler::Compiler, runtime_cli::parse_source};
+
+    fn function(source: &str) -> Chunk {
+        let c = Compiler::new().compile(&parse_source(source, "probe.kujo")).unwrap();
+        c.constants
+            .iter()
+            .find_map(|v| match v {
+                Constant::Function(f) => Some((**f).clone()),
+                _ => None,
+            })
+            .unwrap()
+    }
+
+    fn batch<'a>() -> Batch<'a> {
+        Batch {
+            args: Item::Empty,
+            globals: Default::default(),
+            output: String::new(),
+            fuel: 100000,
+            array_budget: 1000,
+            cache: Cache::default(),
+        }
+    }
+
+    #[test]
+    fn register_dispatch_charges_original_instructions() {
+        let f = function(
+            "func sum(n) { mut v := 0\nmut i := 1\nwhile i <= n { v += i\ni += 1 }\nreturn v }",
+        );
+        for n in [-1, 0, 1, 11, 100] {
+            let mut plain = batch();
+            let mut fast = batch();
+            let expected = plain.run(&f, vec![Item::Int(n)], 1).unwrap().int();
+            assert_eq!(fast.register_call(&f, &Item::Int(n)), Some(expected));
+            assert_eq!(fast.fuel, plain.fuel);
+            fast.fuel = 99999 - plain.fuel;
+            assert_eq!(fast.register_call(&f, &Item::Int(n)), None);
+        }
+    }
+
+    #[test]
+    fn private_storage_resets_and_rebinding_invalidates_lookup() {
+        let make = function("func make(n) { mut a := []\nmut i := 0\nwhile i < n { a = push(a,i)\ni += 1 }\nreturn a }");
+        let read = function("func read(n) { mut a := make(n)\nlet first := a[0]\na[0] = 91\nreturn first + a[n-1] }");
+        let mut b = batch();
+        b.globals.insert("make", (Item::Function(&make), Kind::Mutable));
+        assert_eq!(b.register_call(&read, &Item::Int(8)), Some(Some(7)));
+        let capacity = b.cache.scratch.capacity();
+        assert_eq!(b.register_call(&read, &Item::Int(3)), Some(Some(2)));
+        assert_eq!(b.cache.scratch.capacity(), capacity);
+        assert_eq!(b.array_budget, 989);
+        let rebind = Compiler::new().compile(&parse_source("make = 3", "probe.kujo")).unwrap();
+        b.run(&rebind, vec![], 0).unwrap();
+        assert_eq!(b.register_call(&read, &Item::Int(3)), Some(None));
     }
 }

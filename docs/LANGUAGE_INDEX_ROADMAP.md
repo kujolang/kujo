@@ -183,11 +183,15 @@ medians. See [paired evidence](LANGUAGE_INDEX_PHASE_3.md#phase-3-qualification).
 
 ## 4. VM execution and allocation
 
+The register VM runs inside the Phase 3 launcher. Local debug verification
+passed 207 integration tests, all 96 first batches and 3,220 source-free
+held-out inputs. Timing and allocation gates use independent Linux builds.
+
 - [ ] Rank families by lost index points and sampled CPU. Start with
   combinatorics, dynamic programming and ordering, then re-profile. Measure
   instructions, call dispatch, allocations, copies and output operations per
   verified answer in diagnostic builds.
-- [ ] Inspect src/vm.rs, src/compiler.rs and native collection helpers.
+- [x] Inspect src/vm.rs, src/compiler.rs and native collection helpers.
   Prioritize checked integer loops, local loads, byte indexing, length,
   function calls and scratch-array growth. Preserve aliasing, immutable
   bindings, captures, dynamic rebinding, overflow and bounds errors.
