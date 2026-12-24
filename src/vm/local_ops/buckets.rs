@@ -352,6 +352,7 @@ mod tests {
             local_slot_initialized: vec![true; chunk.local_names.len()],
             captured: Default::default(),
             captured_binding_kinds: Default::default(),
+            packed: Default::default(),
             captured_slots: vec![],
             prev_chunk: None,
         };

@@ -463,6 +463,7 @@ fn builtin_proofs_are_private_and_do_not_escape_dispatch() {
         local_slot_initialized: vec![],
         captured: Default::default(),
         captured_binding_kinds: Default::default(),
+        packed: Default::default(),
         captured_slots: vec![],
         prev_chunk: None,
     };
