@@ -24,6 +24,8 @@ pub enum Bin {
     Shr,
     Div,
     Rem,
+    SignedDiv,
+    SignedRem,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,6 +67,8 @@ pub enum Op {
     Binary(Bin),
     Compare(Cond),
     EqualBytes,
+    ArgCount,
+    Argument,
     Load(u8),
     Store(u8),
     Syscall,
@@ -209,7 +213,10 @@ impl Program {
                 if ins.dst.is_some_and(|d| !used[d]) {
                     match ins.op {
                         Op::Syscall => ins.dst = None,
-                        Op::Binary(Bin::Add | Bin::Sub | Bin::Mul) => (),
+                        Op::Argument
+                        | Op::Binary(
+                            Bin::Add | Bin::Sub | Bin::Mul | Bin::SignedDiv | Bin::SignedRem,
+                        ) => (),
                         _ => return false,
                     }
                 }
@@ -289,6 +296,8 @@ impl Program {
                             Bin::Shl => Some(a << b),
                             Bin::Div => Some(((*a as u64) / (*b as u64)) as i64),
                             Bin::Rem => Some(((*a as u64) % (*b as u64)) as i64),
+                            Bin::SignedDiv => a.checked_div(*b),
+                            Bin::SignedRem => a.checked_rem(*b),
                         };
                         if let Some(v) = v {
                             return Imm(v);

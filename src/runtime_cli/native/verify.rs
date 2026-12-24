@@ -69,6 +69,8 @@ impl Program {
             let shape = match inst.op {
                 Label(_) | Jump(_) => args.is_empty(),
                 Copy | Exit => args.len() == 1,
+                ArgCount => args.is_empty(),
+                Argument => args.len() == 1,
                 Load(1 | 4 | 8) => args.len() == 1,
                 Store(1 | 4 | 8) => args.len() == 2,
                 Load(_) | Store(_) => false,
@@ -132,6 +134,8 @@ impl Program {
                 let [a, b, c, d] = kinds;
                 let result = match ins.op {
                     Copy => a,
+                    ArgCount => Word,
+                    Argument if a == Word => Address,
                     Binary(Bin::WrapAdd | Bin::WrapSub) if a != Word && b == Word => a,
                     Binary(Bin::WrapSub) if a != Word && b != Word => Word,
                     Binary(_) if a == Word && b == Word => Word,

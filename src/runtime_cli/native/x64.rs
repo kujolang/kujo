@@ -35,6 +35,7 @@ struct Code {
     data: Vec<(usize, usize)>,
     short: Vec<bool>,
     spill_bytes: usize,
+    frame: usize,
     colors: Vec<usize>,
     overflow: usize,
 }
@@ -217,6 +218,22 @@ impl Code {
     }
     fn binary(&mut self, bin: Bin, d: u8, a: Arg, b: Arg) -> u8 {
         use Bin::*;
+        if matches!(bin, SignedDiv | SignedRem) {
+            self.load(AX, a);
+            self.load(CX, b);
+            self.rr(0x85, CX, CX);
+            self.jump(Some(4), self.overflow);
+            // IDIV also faults on MIN / -1, even for the remainder.
+            self.alu(0x39, CX, Imm(-1));
+            self.bytes.extend([0x75, 0]); // jne safe
+            let end = self.bytes.len();
+            self.mov(DX, AX);
+            self.bytes.extend([0x48, 0xf7, 0xda]); // neg rdx
+            self.jump(Some(0), self.overflow);
+            self.bytes[end - 1] = (self.bytes.len() - end) as u8;
+            self.bytes.extend([0x48, 0x99, 0x48, 0xf7, 0xf9]); // cqo; idiv rcx
+            return if bin == SignedDiv { AX } else { DX };
+        }
         if matches!(bin, Div | Rem) {
             self.load(AX, a);
             self.imm(DX, 0);
@@ -336,6 +353,23 @@ impl Code {
                 self.boolean(cc(c));
                 AX
             }
+            Op::ArgCount | Op::Argument => {
+                // The entry stack holds argc, argv[0] (the executable), then
+                // the user's arguments. The fixed frame includes all spills.
+                self.memory(0x8b, true, CX, SP, self.frame as i32);
+                self.alu(0x29, CX, Imm(1));
+                self.jump(Some(12), self.overflow);
+                if ins.op == Op::Argument {
+                    self.load(AX, a[0]);
+                    self.rr(0x39, AX, CX);
+                    self.jump(Some(3), self.overflow); // unsigned >=, including negatives
+                    self.bytes.extend([0x48, 0x8b, 0x84, 0xc4]); // mov rax,[rsp+rax*8+disp32]
+                    self.word(self.frame as i32 + 16);
+                    AX
+                } else {
+                    CX
+                }
+            }
             Op::EqualBytes => {
                 self.compare_bytes(a);
                 self.boolean(4);
@@ -381,6 +415,7 @@ pub fn emit(ir: &Program) -> Result<Vec<u8>, String> {
     code.spill_bytes =
         code.colors.iter().max().map_or(0, |c| (c + 1).saturating_sub(POOL.len()) * 8);
     let frame = ir.stack + code.spill_bytes;
+    code.frame = frame;
     limits::check(frame, limits::FRAME, "frame")?;
     let mut passes = limits::PASSES;
     loop {

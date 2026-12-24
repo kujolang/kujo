@@ -1,5 +1,6 @@
 //! Inline reachable, nonrecursive functions into typed register IR. Each
 //! invocation has its own lexical scope, loop stack and return join.
+mod batch;
 use super::ir::{Arg, Bin, Cond, Op, Program};
 use super::limits;
 use crate::{
@@ -16,6 +17,12 @@ enum Ty {
     Bool,
     Text,
     Unit,
+    Arguments,
+    Bytes,
+    Vector,
+    Integers(Vec<i64>),
+    Functions(Vec<String>),
+    Selected(Vec<String>),
 }
 use Ty::*;
 #[derive(Clone, Debug)]
@@ -49,6 +56,7 @@ impl Frame {
 }
 type Functions<'a> = BTreeMap<&'a str, &'a Stmt>;
 struct Backend<'a> {
+    batch: bool,
     user: Functions<'a>,
     lib: Functions<'a>,
     ir: Program,
@@ -76,7 +84,22 @@ pub(super) fn translate_mode(
     position: &std::cell::Cell<usize>,
     optimize: bool,
 ) -> R<Program> {
-    let source = include_str!("io.kujo");
+    translate_profile(program, position, optimize, false)
+}
+pub(super) fn translate_batch(program: &[Stmt], position: &std::cell::Cell<usize>) -> R<Program> {
+    translate_profile(program, position, true, true)
+}
+fn translate_profile(
+    program: &[Stmt],
+    position: &std::cell::Cell<usize>,
+    optimize: bool,
+    batch: bool,
+) -> R<Program> {
+    let source = if batch {
+        concat!(include_str!("io.kujo"), "\n", include_str!("batch.kujo"))
+    } else {
+        include_str!("io.kujo")
+    };
     let tokens = lexer::tokenize_with_file(source, Some("native library"))
         .map_err(|_| "invalid native library")?;
     let lib = parser::Parser::new(tokens).parse_without_ast_spans();
@@ -84,6 +107,7 @@ pub(super) fn translate_mode(
         return Err("invalid native library".into());
     }
     let mut b = Backend {
+        batch,
         user: functions(program)?,
         lib: functions(&lib.stmts)?,
         ir: Program::default(),
@@ -221,8 +245,17 @@ impl Backend<'_> {
                     };
                     f.locals.push((name.clone(), slot, mutable));
                 }
+                Stmt::Assign { target: Expr::IndexAccess { object, index }, value }
+                    if self.batch =>
+                {
+                    self.store(f, object, index, value)?;
+                }
                 Stmt::Assign { target: Expr::Identifier(name), value } => {
                     let i = f.find(name).ok_or_else(|| format!("unknown native binding {name}"))?;
+                    if f.locals[i].1 .0 == Vector {
+                        self.append(f, i, value)?;
+                        continue;
+                    }
                     let v = self.value(f, value)?;
                     let (_, slot, mutable) = &mut f.locals[i];
                     if !*mutable {
@@ -235,6 +268,11 @@ impl Backend<'_> {
                 }
                 Stmt::Return(e) if !f.entry => {
                     let v = match e {
+                        Some(Expr::Identifier(n))
+                            if f.find(n).is_some_and(|i| f.locals[i].1 .0 == Vector) =>
+                        {
+                            f.locals[f.find(n).unwrap()].1.clone()
+                        }
                         Some(e) => self.value(f, e)?,
                         None => Value::unit(),
                     };
@@ -296,9 +334,14 @@ impl Backend<'_> {
             Expr::Int(n) => Ok(Value::int(Imm(*n))),
             Expr::Bool(b) => Ok(Value(Bool, vec![Imm(*b as i64)])),
             Expr::String(s) => Ok(Value(Text, vec![self.ir.literal(s), Imm(s.len() as i64)])),
+            Expr::ArrayLiteral(items) if self.batch => self.array(f, items),
+            Expr::IndexAccess { object, index } if self.batch => self.index(f, object, index),
             Expr::Identifier(n) => {
                 let (_, v, mutable) =
                     &f.locals[f.find(n).ok_or_else(|| format!("unbound native name {n}"))?];
+                if v.0 == Vector {
+                    return Err("native vectors cannot be aliased".into());
+                }
                 Ok(if *mutable { self.snapshot(v) } else { v.clone() })
             }
             Expr::UnaryOp { op, operand } => {
@@ -312,6 +355,22 @@ impl Backend<'_> {
             }
             Expr::BinaryOp { op, left, right } => {
                 let a = self.value(f, left)?;
+                if self.batch && matches!(op.as_str(), "&&" | "||") && a.0 == Bool {
+                    let result = self.ir.reg();
+                    let end = self.ir.label();
+                    self.ir.copy(result, a.word());
+                    self.ir.effect(
+                        Op::Branch(if op == "&&" { Cond::Eq } else { Cond::Ne }, end),
+                        &[result, Imm(0)],
+                    );
+                    let b = self.value(f, right)?;
+                    if b.0 != Bool {
+                        return Err("expected boolean operand".into());
+                    }
+                    self.ir.copy(result, b.word());
+                    self.ir.effect(Op::Label(end), &[]);
+                    return Ok(Value(Bool, vec![result]));
+                }
                 let b = self.value(f, right)?;
                 if a.0 != b.0 {
                     return Err("mixed types in native operation".into());
@@ -325,6 +384,10 @@ impl Backend<'_> {
                         self.ir.emit(Op::Compare(Cond::Eq), &[eq, Imm(0)])
                     };
                     return Ok(Value(Bool, vec![result]));
+                }
+                if self.batch && a.0 == Int && matches!(op.as_str(), "/" | "%") {
+                    let kind = if op == "/" { Bin::SignedDiv } else { Bin::SignedRem };
+                    return Ok(Value::int(self.ir.emit(Op::Binary(kind), &args)));
                 }
                 if a.0 == Int && matches!(op.as_str(), "+" | "-" | "*") {
                     let kind = match op.as_str() {
@@ -351,7 +414,13 @@ impl Backend<'_> {
                 let Expr::Identifier(name) = function.as_ref() else {
                     return Err("expected named function".into());
                 };
-                if f.find(name).is_some() {
+                if let Some(i) = f.find(name) {
+                    if let Value(Selected(names), _) = f.locals[i].1.clone() {
+                        let index = f.locals[i].1.word();
+                        let values =
+                            args.iter().map(|e| self.value(f, e)).collect::<R<Vec<_>>>()?;
+                        return self.dispatch(&names, index, values);
+                    }
                     return Err(format!("{name} is not callable"));
                 }
                 let values = args.iter().map(|e| self.value(f, e)).collect::<R<Vec<_>>>()?;
@@ -368,6 +437,15 @@ impl Backend<'_> {
         let words: Vec<_> = v.iter().flat_map(|a| a.1.iter().copied()).collect();
         match (name, types.as_slice()) {
             ("print", [Text]) => return self.call(true, "print_text", v),
+            ("args", []) if self.batch => {
+                return Ok(Value(Arguments, vec![self.ir.emit(Op::ArgCount, &[])]))
+            }
+            ("utf8_encode", [Text]) if self.batch => return Ok(Value(Bytes, words)),
+            ("len", [Arguments]) => return Ok(Value::int(words[0])),
+            ("len", [Bytes]) => return Ok(Value::int(words[1])),
+            ("parse_int", [Text]) if self.batch => return self.call(true, "decimal", v),
+            ("contains", [Integers(ns), Int]) => return Ok(self.contains(ns, words[1])),
+            ("print", [Int]) if self.batch => return self.call(true, "print_line", v),
             ("print", [Int]) => return self.call(true, "print_int", v),
             ("print", [Bool]) => return self.call(true, "print_bool", v),
             ("len", [Text]) => return self.call(true, "scalar_count", v),
@@ -414,6 +492,7 @@ impl Backend<'_> {
             ("unsigned_remainder", [Int, Int]) if matches!(words[1], Imm(1..)) => {
                 Op::Binary(Bin::Rem)
             }
+            ("checked_subtract", [Int, Int]) => Op::Binary(Bin::Sub),
             ("unsigned_negate", [Int]) => {
                 return Ok(Value::int(self.ir.emit(Op::Binary(Bin::WrapSub), &[Imm(0), words[0]])))
             }

@@ -18,7 +18,12 @@ use std::{
 
 type Failure = (String, CliExitCode);
 
-pub(super) fn compile(parsed: &ParseOutput, filename: &str, output: &Path) -> Result<(), Failure> {
+pub(super) fn compile(
+    parsed: &ParseOutput,
+    filename: &str,
+    output: &Path,
+    batch: bool,
+) -> Result<(), Failure> {
     // Parser spans are emitted in postorder. Retain the outer statement
     // for each diagnostic, including the call site of an inlined function.
     let mut starts = Vec::new();
@@ -35,7 +40,12 @@ pub(super) fn compile(parsed: &ParseOutput, filename: &str, output: &Path) -> Re
         let (line, column) = starts.get(position.get()).map_or((1, 1), |s| (s.line, s.column));
         (format!("{filename}:{line}:{column}: {e}"), CliExitCode::RuntimeError)
     };
-    let ir = lower::translate(&parsed.stmts, &position).map_err(diagnostic)?;
+    let ir = if batch {
+        lower::translate_batch(&parsed.stmts, &position)
+    } else {
+        lower::translate(&parsed.stmts, &position)
+    }
+    .map_err(diagnostic)?;
     // Apply the same lexical checks as 'kujo check' after excluding imports
     // and unsupported effects. Discard the chunk without constructing a VM.
     // Avoid optimizing discarded bytecode or emitting debug optimizer stats.

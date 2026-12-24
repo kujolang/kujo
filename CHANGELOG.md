@@ -6,6 +6,8 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Add opt-in [native batch compilation](docs/EXPERIMENTAL_AOT.md) for Linux x86-64.
+
 - Reduce checked loop dispatch and reuse private integer vector storage in
   the opt-in batch launcher. See the [Phase 4 evidence](docs/LANGUAGE_INDEX_PHASE_4.md).
 

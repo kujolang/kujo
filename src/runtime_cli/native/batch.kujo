@@ -1,0 +1,82 @@
+// Private helpers. Linux supplies a NUL-terminated byte string for each
+// argument. Only the checked argument instruction produces a start address.
+func argument_text(p) {
+    mut n := 0
+    while load8(p + n) != 0 {
+        n += 1
+    }
+    validate(p, n)
+    return slice(p, n)
+}
+
+// Return the width of a Unicode White_Space character, or zero.
+// The argument is already validated UTF-8.
+func space_width(p, left) {
+    let a := load8(p)
+    if a == 32 || (a >= 9 && a <= 13) { return 1 }
+    if left >= 2 && a == 194 {
+        let b := load8(p + 1)
+        if b == 133 || b == 160 { return 2 }
+    }
+    if left >= 3 && (a == 225 || a == 226 || a == 227) {
+        let b := load8(p + 1)
+        let c := load8(p + 2)
+        if a == 225 && b == 154 && c == 128 { return 3 }
+        if a == 226 && b == 128 {
+            if (c >= 128 && c <= 138) || c == 168 || c == 169 || c == 175 { return 3 }
+        }
+        if a == 226 && b == 129 && c == 159 { return 3 }
+        if a == 227 && b == 128 && c == 128 { return 3 }
+    }
+    return 0
+}
+
+func decimal(text) {
+    let p := pointer(text)
+    let n := byte_count(text)
+    mut i := 0
+    while i < n {
+        let width := space_width(p + i, n - i)
+        if width == 0 { break }
+        i += width
+    }
+    if i == n { terminate(4) }
+    let sign := load8(p + i)
+    if sign == 45 || sign == 43 { i += 1 }
+    let start := i
+    mut result := 0
+    while i < n {
+        let digit := load8(p + i) - 48
+        if digit < 0 || digit > 9 { break }
+        // Negative accumulation also represents the minimum signed integer.
+        result = checked_subtract(result * 10, digit)
+        i += 1
+    }
+    if i == start { terminate(4) }
+    while i < n {
+        let width := space_width(p + i, n - i)
+        if width == 0 { terminate(4) }
+        i += width
+    }
+    if sign == 45 { return result }
+    return checked_subtract(0, result)
+}
+
+func print_line(value) {
+    let end := buffer(21) + 21
+    mut p := end - 1
+    store8(p, 10)
+    mut n := value
+    if n < 0 { n = unsigned_negate(n) }
+    while true {
+        p = p - 1
+        store8(p, 48 + unsigned_remainder(n, 10))
+        n = unsigned_divide(n, 10)
+        if n == 0 { break }
+    }
+    if value < 0 {
+        p = p - 1
+        store8(p, 45)
+    }
+    write_all(slice(p, end - p))
+}

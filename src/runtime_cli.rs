@@ -229,6 +229,9 @@ enum Commands {
     #[cfg(feature = "experimental-aot")]
     Native {
         file: PathBuf,
+        /// Enable the experimental bounded argument and integer-vector subset
+        #[arg(long)]
+        batch: bool,
         /// Create a new executable without overwriting any existing path
         #[arg(short, long)]
         output: PathBuf,
@@ -1941,7 +1944,7 @@ async fn async_main(cli: Cli) {
             unreachable!("run is dispatched before entering an executor")
         }
         #[cfg(feature = "experimental-aot")]
-        Commands::Native { file, output, target } => {
+        Commands::Native { file, output, target, batch } => {
             debug_assert_eq!(target, "linux-x86_64");
             let code = read_kujo_source_for_parse(&file);
             let filename = file.to_string_lossy();
@@ -1951,7 +1954,7 @@ async fn async_main(cli: Cli) {
             if !parsed.diagnostics.is_empty() {
                 report_parser_diagnostics_and_exit(&filename, &parsed.diagnostics);
             }
-            if let Err((message, code)) = native::compile(&parsed, &filename, &output) {
+            if let Err((message, code)) = native::compile(&parsed, &filename, &output, batch) {
                 report_cli_error_and_exit(message, code);
             }
         }
