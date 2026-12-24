@@ -2,7 +2,7 @@ name: Standalone compiler gates
 on:
   workflow_dispatch:
   push:
-    branches: [feat/native-aot-preview, feat/aot-backend-verification]
+    branches: [feat/native-aot-preview, feat/aot-backend-verification, feat/aot-subset-parity]
   pull_request:
     paths:
       - .github/workflows/experimental-aot.yml
@@ -12,6 +12,8 @@ on:
       - src/reserved_names.rs
       - src/runtime_cli/native/**
       - tests/experimental_aot.rs
+      - tests/native_subset.rs
+      - examples/*.kujo
       - scripts/check_aot_corpus.sh
       - tests/fixtures/native/**
 permissions:
@@ -30,7 +32,7 @@ jobs:
         with:
           persist-credentials: false
       - run: cargo fmt --check
-      - run: cargo test --locked --features experimental-aot --lib --test experimental_aot --test cli_contracts --test cli_json_contracts --test diagnostics_golden --test vm_interpreter_parity_surfaces
+      - run: cargo test --locked --features experimental-aot --lib --test experimental_aot --test native_subset --test cli_contracts --test cli_json_contracts --test diagnostics_golden --test vm_interpreter_parity_surfaces
       - name: Inspect standalone artifact
         run: |
           target/debug/kujo native tests/fixtures/native/input.kujo --target linux-x86_64 -o target/filter
