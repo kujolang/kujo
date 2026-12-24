@@ -187,7 +187,7 @@ fn cache_abi() {
                     name,
                     "TARGET" | "PROFILE" | "CARGO_ENCODED_RUSTFLAGS" | "KUJO_DIRECT_RUNTIME"
                 ))
-            .then(|| (k, v))
+            .then_some((k, v))
         })
         .collect();
     flags.sort_unstable();
