@@ -23,6 +23,7 @@ inject(light, 'writeln!(self.output, "{n}")', 'self.lines+=1; writeln!(self.outp
 # Count argument slots copied into a new frame. Register calls borrow their inputs.
 p = Path(light)
 text = p.read_text()
-assert text.count("stack.split_off(base), depth") in (1, 2)
-p.write_text(text.replace("stack.split_off(base), depth",
-                          "{self.copies+=*n; stack.split_off(base)}, depth"))
+call = "self.run(f, stack.split_off(base), depth + 1)?"
+if text.count(call) not in (1, 2):
+    raise ValueError("changed call frame setup")
+p.write_text(text.replace(call, "{ self.copies += *n; " + call + " }"))

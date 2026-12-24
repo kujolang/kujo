@@ -143,6 +143,8 @@ if "artifact" in manifest:
 
     failures = []
     if "phase4" in manifest:
+        from vm_report import diagnostics
+        failures.extend(diagnostics(root, manifest, pairs))
         for key, limit, label in ((0, .70, "wall"), (1, .70, "CPU"), ("volume", .5, "inverse throughput")):
             gains = [r["off"]["volume"]/r["warm"]["volume"] if key == "volume"
                      else ratio(r, key) for r in pairs]
@@ -167,9 +169,8 @@ if "artifact" in manifest:
             failures.append("Phase 2 startup")
         if median(r["warm"]["batch_p95"]/r["source"]["batch_p95"] for r in pairs) > 1:
             failures.append("batch p95")
-    for key, limit, name in (("startup", 0.80, "startup"), (2, 0.90, "RSS")):
-        if "phase4" in manifest:
-            break
+    bounds = () if "phase4" in manifest else (("startup", 0.80, "startup"), (2, 0.90, "RSS"))
+    for key, limit, name in bounds:
         if "light" in manifest:
             limit = .5
         gains = [ratio(r, key) for r in pairs]
