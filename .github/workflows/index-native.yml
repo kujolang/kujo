@@ -1,11 +1,14 @@
 name: index-native
 on:
-  push:
-    branches: [perf/index-native]
   workflow_dispatch:
     inputs:
+      baseline:
+        description: Trusted reference artifact
+        type: choice
+        options: [isolated-native, phase4]
+        required: true
       build_run:
-        description: Successful launcher build run ID
+        description: Trusted reference build run ID
         required: true
 permissions:
   contents: read
@@ -47,8 +50,8 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build_run || '51629974070' }}
-          name: isolated-native
+          run-id: ${{ inputs.build_run }}
+          name: ${{ inputs.baseline }}
           path: baseline
       - run: cargo build --locked --release --no-default-features --features experimental-aot --bin kujo
       - working-directory: index

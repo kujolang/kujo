@@ -46,3 +46,22 @@ compared the debug VM and both native builds, including empty, odd and
 even lengths through 512, repeated bytes, alternating bytes and seeded
 random text. This checked numerical output and success status. The timed
 Linux panel separately requires exact stdout and empty stderr.
+
+## Intermediate decisions
+
+The [register allocation trials](../benchmarks/language-index/evidence/linux/edit-registers/)
+on a second EPYC 7763 measured 4.047 ms for Phase 5, 1.010 ms for step 2
+and 1.008 ms for C on edit distance. Partition became the slowest relative
+to C. These runs compare each candidate with its own simultaneous Phase 5
+control. Do not subtract timings across machines to estimate individual
+optimization effects.
+
+**Rejected build 5b891892.** The index fixtures passed but the [expanded
+VM differential](https://github.com/kujolang/kujo/actions/runs/51635191451/job/159604021729)
+caught a pre-existing native limitation when a loop starting at zero
+read the previous element. The VM resolved index -1 to the final element.
+The native profile exited with status 4. The [rejected receipts](../benchmarks/language-index/evidence/linux/edit-rejected/)
+are excluded from qualification. The correction in f35dad0e resolves
+negative vector reads and writes and negative byte reads relative to the
+length. Too-negative and past-end accesses still trap. This keeps the
+first read checked before the loop can reuse a previous store.
