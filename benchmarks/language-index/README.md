@@ -1,5 +1,7 @@
 # Edition 12 paired trials
 
+Explore all 96 programs in the [Speed Lab dashboard](site/README.md) or download the [six share charts](site/public/share/kujo-speed-lab.zip).
+
 The [runbook](../../docs/LANGUAGE_INDEX_BENCHMARKS.md) step 1 prepares the
 pinned checkout. From that checkout run the following with absolute paths.
 Use a new output directory for each invocation.
