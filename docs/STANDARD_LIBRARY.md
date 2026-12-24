@@ -931,3 +931,25 @@ exclude cloning an individual compound element when returning it. See
 PostgreSQL db_query and db_execute also accept an explicit params array followed by "diagnostics" for [structured statement outcomes](POSTGRES_TLS_POOL.md#structured-statement-outcomes). Check ok before consuming value.
 
 The [embedded std.find module](find/README.md#standard-library) exports these discovery operations as `open`, `next`, `close`, `visit` and `collect`.
+
+### Experimental record plans
+
+With null initial state, `io_record_fold` also accepts a declarative operator
+in place of the callback. All operators share the file permission check,
+record limits and cancellation behavior. The result has count, emitted and
+last (null on empty input). These operators avoid a VM callback per record
+for static paths or field positions. Language parsing stays in Kujo.
+
+- `["count"]` counts text records and preserves the last.
+- `["emit_json", ["get", path]]` emits a compact JSON line per value. Path
+  is an array of string keys or integer indices. `["build", pairs]` instead
+  builds an object from [name, path] pairs. Last is the final projection.
+- `["sum_fields", delimiter, key, value, convert]` returns totals keyed
+  by a field, charging 64 bytes plus key size per group against 8 MiB.
+  Short decimal integers add directly. Other text uses convert(text).
+- `["emit_field", delimiter, column, divisor, comparison, target, output, fallback]`
+  selects a field for output with a newline. Fields are one-based, with
+  zero selecting the whole record. A space splits on whitespace. A nonzero
+  divisor takes the integer remainder before comparison. Use all, ==, !=,
+  >, >=, < or <=. For other than short integer input, the supplied
+  fallback(text, divisor, comparison, target) decides inclusion.

@@ -203,3 +203,44 @@ fn summary_counts_hidden_sparse_and_nested_files() {
     check(&["du", "-sb", name], b"", format!("{logical}\t{name}\n").as_bytes());
     check(&["du", "-b", "--max-depth=0", name], b"", format!("{logical}\t{name}\n").as_bytes());
 }
+
+#[test]
+fn selected_rows_match_event_mode() {
+    let input = b"1,a\n2,b\n3.0,c\n4,d\n";
+    for (rule, expected) in [
+        ("$1%2==0 { print $2 }", "b\nd\n"),
+        ("$1>1 { print $2 }", "b\nc\nd\n"),
+        ("{ print $2 }", "a\nb\nc\nd\n"),
+    ] {
+        check(&["awk", "-F,", rule], input, expected.as_bytes());
+        let output = run(&["awk", "--kujo-events", "-F,", rule], input);
+        assert!(output.status.success(), "{output:?}");
+        let events: Vec<serde_json::Value> = String::from_utf8(output.stdout)
+            .unwrap()
+            .lines()
+            .map(|s| serde_json::from_str(s).unwrap())
+            .collect();
+        let actual: String = events.iter().filter_map(|e| e["text"].as_str()).collect();
+        assert_eq!(actual, expected);
+        assert_eq!(events.last().unwrap()["count"], expected.lines().count());
+    }
+    check(
+        &["awk", "-F,", r#"{s[$1]+=$2} END{print s["x"],NR,$0}"#],
+        b"x,1.5\nx,3.25",
+        b"4.75 2 x,3.25\n",
+    );
+    check(&["jq", "-c", ".x[0].id"], br#"{"x":[{"id":2}]} {"x":[]}"#, b"2\nnull\n");
+    assert_eq!(run(&["jq", "-ce", ".x"], br#"{"x":true} {}"#).status.code(), Some(1));
+}
+
+#[test]
+fn stdin_limit_is_not_eof() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("large");
+    std::fs::write(&path, vec![b'x'; 8 * 1024 * 1024 + 1]).unwrap();
+    let output = run(&["awk", "--kujo-events", "END {print NR}", path.to_str().unwrap()], b"");
+    assert!(!output.status.success());
+    let last = String::from_utf8(output.stdout).unwrap();
+    let event: serde_json::Value = serde_json::from_str(last.lines().last().unwrap()).unwrap();
+    assert_eq!(event["truncated"], true);
+}

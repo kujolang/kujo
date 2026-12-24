@@ -7,8 +7,8 @@ use std::{
     sync::{atomic::Ordering, Arc},
 };
 
-const LIMIT: usize = 8 * 1024 * 1024;
-fn error(e: impl std::fmt::Display) -> Value {
+pub(super) const LIMIT: usize = 8 * 1024 * 1024;
+pub(super) fn error(e: impl std::fmt::Display) -> Value {
     Value::Error(e.to_string())
 }
 
@@ -72,9 +72,13 @@ fn fold(
     initial: &Value,
     visitor: &Value,
 ) -> Result<Value, Value> {
-    if !callbacks::callable(visitor) {
-        return Err(error("expected a record callback"));
-    }
+    let mut plan = match visitor {
+        Value::Array(spec) if matches!(initial, Value::Null) => {
+            Some(super::record_plan::Plan::new(spec)?)
+        }
+        f if callbacks::callable(f) => None,
+        _ => return Err(error("expected a record callback or plan with null initial state")),
+    };
     if !matches!(separator, "json" | "raw") && separator.len() != 1 {
         return Err(error("expected json, raw or one separator byte"));
     }
@@ -91,6 +95,9 @@ fn fold(
     let mut apply = |record: Value| -> Result<bool, Value> {
         if interp.task_cancellation.as_ref().is_some_and(|c| c.load(Ordering::Relaxed)) {
             return Err(error("cancelled"));
+        }
+        if let Some(plan) = &mut plan {
+            return plan.apply(interp, record);
         }
         state = callback.invoke(interp, &[std::mem::replace(&mut state, Value::Null), record]);
         match &state {
@@ -141,10 +148,13 @@ fn fold(
             }
         }
     }
-    Ok(state)
+    Ok(match plan {
+        Some(plan) => plan.finish(),
+        None => state,
+    })
 }
 
-fn emit(interp: &Interpreter, value: &Value) -> Result<Value, Value> {
+pub(super) fn emit(interp: &Interpreter, value: &Value) -> Result<Value, Value> {
     let data: &[u8] = match value {
         Value::Str(s) => s.as_bytes(),
         Value::Bytes(b) => b,

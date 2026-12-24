@@ -679,7 +679,70 @@ func aw_options(argv) {
     return [compile_rules(source),v,slice(argv,i,len(argv))]
 }
 
+# Only lower rules whose output and state changes are fully described by
+# a field projection. Coercion of non-integer text stays in the evaluator.
+func aw_predicate(token,modulus,op,target) {
+    if modulus != 0 { token = aw_op("%",token,modulus) }
+    return aw_truth(aw_op(op,token,target))
+}
+func aw_projection(plan,fs) {
+    if len(plan["rules"]) != 1 { return null }
+    let rule := plan["rules"][0]
+    if rule[1] != null { return null }
+    mut action := rule[2]
+    if action[0] == "block" {
+        if len(action[1]) != 1 { return null }
+        action = action[1][0]
+    }
+    if action[0] != "print" || len(action[1]) > 1 { return null }
+    mut output := 0
+    if len(action[1]) == 1 { output = aw_field_number(action[1][0]) }
+    if output < 0 { return null }
+    let testnode := rule[0]
+    if testnode == ["literal",1] { return ["emit_field",fs,0,0,"all",0,output,aw_predicate] }
+    if testnode[0] != "binary" || !contains(["==","!=",">",">=","<","<="],testnode[1]) { return null }
+    if testnode[3][0] != "literal" || !is_int(testnode[3][1]) { return null }
+    mut lhs := testnode[2]
+    mut divisor := 0
+    if lhs[0] == "binary" && lhs[1] == "%" && lhs[3][0] == "literal" && is_int(lhs[3][1]) {
+        divisor = lhs[3][1]
+        if divisor == 0 { return null }
+        lhs = lhs[2]
+    }
+    let column := aw_field_number(lhs)
+    if column < 0 { return null }
+    return ["emit_field",fs,column,divisor,testnode[1],testnode[3][1],output,aw_predicate]
+}
+
+func aw_read(s,path,direct,single) {
+    let fs := s["v"]["FS"]
+    let rs := s["v"]["RS"]
+    let reduction := s["reduction"]
+    mut op := null
+    if len(s["plan"]["rules"]) == 0 { op = ["count"] }
+    else if len(fs) == 1 {
+        if single && reduction != null { op = ["sum_fields",fs,reduction[1],reduction[2],aw_num] }
+        else if direct && s["v"]["ORS"] == "\n" { op = aw_projection(s["plan"],fs) }
+    }
+    if op == null { return io_record_fold(path,rs,s,aw_record) }
+    let result := io_record_fold(path,rs,null,op)
+    s["count"] += result["emitted"]
+    s["v"]["NR"] += result["count"]
+    s["v"]["FNR"] += result["count"]
+    if result["count"] > 0 {
+        s["line"] = result["last"]
+        s["fields"] = null
+        s["fs"] = fs
+        if op[0] == "sum_fields" { s["v"][reduction[0]] = result["totals"] }
+    }
+    return s
+}
+
 export func visit_records(argv,visitor,events) {
+    return aw_run(argv,visitor,events,false)
+}
+
+func aw_run(argv,visitor,events,direct) {
     let options := aw_options(argv)
     mut s := {"groups":{},"plan":options[0],"reduction":aw_reduction(options[0]),"v":options[1],"visitor":visitor,"events":events,"range":{},"line":"","fields":[],"fs":" ","flow":"","exit":0,"stop":false,"count":0,"work":0}
     s = aw_rules(s,"BEGIN")
@@ -693,12 +756,12 @@ export func visit_records(argv,visitor,events) {
             opened = true
             s["v"]["FILENAME"] = file
             s["v"]["FNR"] = 0
-            s = io_record_fold(path,s["v"]["RS"],s,aw_record)
+            s = aw_read(s,path,direct,len(options[2]) == 1)
             if s["stop"] { break }
         }
         if !opened {
             s["v"]["FILENAME"] = "-"
-            s = io_record_fold(null,s["v"]["RS"],s,aw_record)
+            s = aw_read(s,null,direct,true)
         }
     }
     if s["reduction"] != null && len(s["groups"]) > 0 {
@@ -724,7 +787,7 @@ export func utility_main(argv,events) {
         return 0
     }
     try {
-        let result := visit_records(argv,aw_output,events)
+        let result := aw_run(argv,aw_output,events,!events)
         if events { io_emit(to_json({"version":1,"kind":"complete","status":result["status"],"count":result["count"],"truncated":false})+"\n") }
         return result["status"]
     } except err {

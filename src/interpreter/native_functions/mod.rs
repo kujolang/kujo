@@ -6,6 +6,7 @@
 
 pub mod async_ops;
 mod callbacks;
+mod record_plan;
 mod records;
 pub(crate) use callbacks::Callback;
 pub mod collections;

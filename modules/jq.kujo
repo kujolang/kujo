@@ -473,10 +473,10 @@ func jq_record(s,value) {
 
 export func visit_json(argv,visitor,events) {
     let o := jq_options(argv)
-    return jq_run(o,compile_filter(o["source"]),visitor,events)
+    return jq_run(o,compile_filter(o["source"]),visitor,events,false)
 }
 
-func jq_run(o,plan,visitor,events) {
+func jq_run(o,plan,visitor,events,direct) {
     mut s := {"plan":plan,"projection":jq_projection(plan),"visitor":visitor,"opts":o,"events":events,"collect":o["s"],"bytes":0,"items":[],"stop":false,"count":0,"status":4}
     if o["n"] { s["collect"] = false; s = jq_record(s,null) }
     else {
@@ -485,7 +485,14 @@ func jq_run(o,plan,visitor,events) {
         for file in o["files"] {
             mut path := file
             if file == "-" { path = null }
-            s = io_record_fold(path,sep,s,jq_record)
+            if direct && o["c"] && !o["s"] && !o["r"] && !o["R"] && s["projection"] != null {
+                let result := io_record_fold(path,sep,null,["emit_json",s["projection"]])
+                s["count"] += result["emitted"]
+                if result["count"] > 0 {
+                    s["status"] = 0
+                    if !jq_true(result["last"]) { s["status"] = 1 }
+                }
+            } else { s = io_record_fold(path,sep,s,jq_record) }
             if s["stop"] { break }
         }
         if o["s"] {
@@ -510,7 +517,7 @@ export func utility_main(argv,events) {
         status = 3
         let plan := compile_filter(o["source"])
         status = 5
-        let result := jq_run(o,plan,jq_output,events)
+        let result := jq_run(o,plan,jq_output,events,!events)
         if events { io_emit(to_json({"version":1,"kind":"complete","status":result["status"],"count":result["count"],"truncated":false})+"\n") }
         return result["status"]
     } except err {
