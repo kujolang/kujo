@@ -90,3 +90,52 @@ still misses. These pairs are excluded from the decision.
 | 1 | 1.903 → 1.638 | 0.861 | 14,149 → 12,596 | 0.890 |
 | 2 | 1.960 → 1.681 | 0.858 | 14,161 → 12,615 | 0.891 |
 | 3 | 1.940 → 1.665 | 0.858 | 14,167 → 12,613 | 0.890 |
+
+## Standard runner · 3d9cb1cc
+
+The [paired rerun](https://github.com/kujolang/kujo/actions/runs/51606286097/job/159507095326)
+on Linux x86-64, Xeon 6975P-C, CPU 3 passed the spread and RSS gates.
+Startup improved in every pair but missed the 20% threshold.
+[Receipt and raw logs](../benchmarks/language-index/evidence/linux/artifact/)
+include both executable digests, build samples, frontend counters and
+answers as digests. The labels `off` and `warm` denote warm source and
+artifact respectively, as recorded in the manifest. All tables show warm
+source first. Timings are milliseconds, peak memory is KiB.
+
+| Pair | Startup | Ratio | Batch wall | CPU | RSS | Ratio |
+|---|---|---|---|---|---|---|
+| 1 | 1.844 → 1.589 | 0.861 | 5.377 → 5.076 | 4.840 → 4.546 | 14,799 → 12,599 | 0.851 |
+| 2 | 1.885 → 1.621 | 0.860 | 5.445 → 5.116 | 4.908 → 4.584 | 14,820 → 12,622 | 0.852 |
+| 3 | 1.838 → 1.587 | 0.863 | 5.498 → 5.159 | 4.965 → 4.622 | 14,819 → 12,615 | 0.851 |
+
+- Median paired startup decreased **13.86%** and RSS **14.87%**.
+  Batch wall decreased 6.04%, CPU 6.60% and startup p95 13.35%.
+  Large-batch throughput increased 2.40%. Baseline wall and CPU spread
+  were 2.26% and 2.57%. The smallest family gains were Strings (0.67%
+  wall, 0.77% CPU) and Filtering (14.47% RSS).
+- Batch p95 rose **8.34%**. Across the 24 measured rows per task,
+  Fibonacci and common had slower wall times despite the favorable
+  family medians. Retest with clustered startup code and packed relative
+  relocations. Retain the original thresholds.
+- The 34,043-byte deployment cost 4.886 ms and 14,848 KiB median build
+  peak across 11 identical outputs. Break-even was **20 launches**.
+  The warm source profile recorded 412,583 ns for source and lookup,
+  zero compilation. Both artifact frontend counters were zero.
+- Replay verified all 737,280 timed batch answers across both arms,
+  plus startup, warmups and volume. The collector checked the independent
+  RSS repeats, relocated suite, and rollback through an empty cache.
+  A [separate machine](https://github.com/kujolang/kujo/actions/runs/51606286097/job/159511518849)
+  verified the same digest, startup and **3,220 held-out answers across
+  96/96 programs** without the source tree.
+- [Release contracts](https://github.com/kujolang/kujo/actions/runs/51606286097/job/159507095434)
+  passed one wire unit test, 176 integration tests, empty/hello/import/JSON
+  and denied-effect controls. Both VM and dual ran 150/150 with 11 skipped
+  and zero fallback. Hosted runs pin one logical CPU. Physical reservation
+  and throttle telemetry remain unverified.
+
+Replay any archived trial from the pinned index checkout, substituting its
+directory name for `artifact` as needed.
+
+```sh
+PYTHONPATH=. python3 -B "$panel/replay.py" "$panel/evidence/linux/artifact"
+```

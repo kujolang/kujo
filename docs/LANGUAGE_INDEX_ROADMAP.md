@@ -139,12 +139,15 @@ its source tree. This artifact still needs a compatible VM.
   argv, working directory, relative imports, error locations and exit codes.
   Reject truncated, incompatible and unsupported artifacts before execution.
   Never silently rebuild explicit artifacts from neighboring source.
-- [ ] Compare the same suite from warm source and a read-only artifact on a
+- [x] Compare the same suite from warm source and a read-only artifact on a
   clean host without source. Require zero frontend calls and 96/96 parity.
   Record artifact bytes, build time, build RSS and break-even launches
   (ceil of build time divided by positive per-launch savings). Report no
-  break-even if savings are nonpositive. Enforce the phase table.
-- [ ] Test rollback by running the original source with an empty cache.
+  break-even if savings are nonpositive. The standard runner passed 96/96,
+  with a 34,043-byte artifact and a 20-launch break-even.
+- [ ] Enforce the phase table. Standard runner startup fell 13.86% (target
+  ≥20%) and peak RSS fell 14.87% (target ≥10%).
+- [x] Test rollback by running the original source with an empty cache.
   Publish the format version and rebuild policy before distribution.
 
 ## 3. Lightweight runtime initialization
