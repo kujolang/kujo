@@ -133,7 +133,7 @@ fn concurrent_publication_and_bounded_slots() {
         }
     });
     f.measure(&[], true, b"42\n");
-    for i in 0..70 {
+    for i in 100..170 {
         fs::write(&f.script, format!("print({i})\n")).unwrap();
         f.measure(&[], false, format!("{i}\n").as_bytes());
     }
