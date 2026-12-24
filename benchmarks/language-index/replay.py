@@ -36,6 +36,8 @@ def replay(pair, expected):
     path = root / f"trial-{pair}.jsonl"
     stream = path.open() if path.exists() else gzip.open(str(path)+".gz", "rt")
     batch = {"off": [], "warm": []}
+    if "light" in manifest:
+        batch.update(source=[], cached=[])
     starts = {m: {1: [], 2: []} for m in batch}
     large = {m: [] for m in batch}
     fills = []
@@ -124,7 +126,22 @@ if "artifact" in manifest:
         return row["warm"]["cost"][key] / row["off"]["cost"][key]
 
     failures = []
+    if "light" in manifest:
+        for before, after in [("source", "warm"), ("source", "cached"), ("off", "warm")]:
+            print(before, after, "startup and batch p95 ratios",
+                  *(median(r[after][k]/r[before][k] for r in pairs)
+                    for k in ("startup", "batch_p95")))
+        for key, limit, name in (("startup", 3, "absolute startup"), (2, 4096, "absolute RSS")):
+            values = [r["warm"]["startup"] if key == "startup" else r["warm"]["cost"][key] for r in pairs]
+            if median(values) > limit:
+                failures.append(name)
+        if median(r["warm"]["startup"]/r["source"]["startup"] for r in pairs) > .8:
+            failures.append("Phase 2 startup")
+        if median(r["warm"]["batch_p95"]/r["source"]["batch_p95"] for r in pairs) > 1:
+            failures.append("batch p95")
     for key, limit, name in (("startup", 0.80, "startup"), (2, 0.90, "RSS")):
+        if "light" in manifest:
+            limit = .5
         gains = [ratio(r, key) for r in pairs]
         if median(gains) > limit or sum(v < 1 for v in gains) < 2:
             failures.append(name)
@@ -137,6 +154,6 @@ if "artifact" in manifest:
                       for r in pairs]
             if median(values) > 1.05:
                 failures.append(f"{family} {name} regression")
-    print("Phase 2 numeric gates:", ", ".join(failures) if failures else "pass")
+    print("Phase 3 numeric gates:" if "light" in manifest else "Phase 2 numeric gates:", ", ".join(failures) if failures else "pass")
     if "--require-gates" in sys.argv[2:] and failures:
         sys.exit(1)

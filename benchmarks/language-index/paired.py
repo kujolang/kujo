@@ -20,7 +20,11 @@ parser.add_argument("--cpu", type=int)
 parser.add_argument("--smoke", action="store_true")
 parser.add_argument("--control", action="store_true", help="repeat disabled as A/A")
 parser.add_argument("--artifact-runner", type=Path, help="compare warm source and precompiled VM")
+parser.add_argument("--light", type=Path, help="add lightweight batch launchers")
 args = parser.parse_args()
+if args.light and not args.artifact_runner:
+    parser.error("--light needs --artifact-runner")
+os.environ.pop("KUJO_EAGER_RUNTIME", None)
 if args.artifact_runner and args.control:
     parser.error("select one comparison")
 exe = args.binary.resolve()
@@ -48,7 +52,7 @@ if args.artifact_runner:
     runner = args.artifact_runner.resolve()
     deploy = out / "deploy"
     deploy.mkdir()
-    binary = deploy / runner.name
+    binary = (out if args.light else deploy) / runner.name
     shutil.copy2(runner, binary)
     artifact = deploy / "suite.kujobc"
     build = [str(exe), "build-bytecode", str(suite), "-o"]
@@ -68,6 +72,11 @@ if args.artifact_runner:
     manifest["artifact"] = dict(binary=digest(binary), sha256=digest(artifact),
                                 bytes=artifact.stat().st_size, builds=costs,
                                 arms={"off": "phase1_warm", "warm": "artifact"})
+    if args.light:
+        light = deploy / "kujo-light"
+        shutil.copy2(args.light.resolve(), light)
+        manifest["light"] = digest(light)
+        manifest["artifact"]["arms"] = dict(off="phase2", warm="light", source="phase1", cached="light_source")
 print(manifest, flush=True)
 (out / "manifest.json").write_text(json.dumps(manifest))
 
@@ -88,6 +97,21 @@ def select(mode):
         os.environ.pop("KUJO_BYTECODE_CACHE", None)
     else:
         os.environ["KUJO_BYTECODE_CACHE"] = str(cache)
+
+
+def trial_mode(mode):
+    global command, cwd
+    if not args.light:
+        select(mode)
+        return
+    if mode in ("source", "cached"):
+        select("off")
+        if mode == "cached":
+            command = [str(light), "run", str(suite), "--"]
+    else:
+        select("warm")
+        if mode == "warm":
+            command = [str(light), "run-bytecode", str(artifact), "--"]
 
 
 def timed(argv, expected, rss=False):
@@ -131,7 +155,7 @@ if args.artifact_runner:
     profile("off")
     # Relocate the source during a full 96-task validation in a clean deployment.
     suite.rename(out / "entry.saved")
-    select("warm")
+    trial_mode("warm")
     for session, task, block, _, argv, expected in run.schedule():
         if session == 1 and block == 0:
             timed(argv, expected)
@@ -149,7 +173,8 @@ else:
 profile("warm")
 results = []
 for pair in range(1 if args.smoke else 3):
-    order = ["off", "warm"][::(-1 if pair % 2 else 1)]
+    arms = ["off", "warm", "source", "cached"] if args.light else ["off", "warm"]
+    order = arms[::(-1 if pair % 2 else 1)]
     rows = {m: [] for m in order}
     starts = {m: [] for m in order}
     fills = []
@@ -161,13 +186,13 @@ for pair in range(1 if args.smoke else 3):
             if args.smoke and (s != 1 or block != 0):
                 continue
             for m in order:
-                select(m)
+                trial_mode(m)
                 row = [s, task, block, "Kujo", *timed(argv, expected, True)]
                 rows[m].append(row)
                 record("batch", m, row)
         for s, block, _ in startup.schedule(["Kujo"], blocks=5 if args.smoke else 300):
             for m in order:
-                select(m)
+                trial_mode(m)
                 v = timed(startup.ARGS, startup.ANSWER)
                 record("startup", m, [s, block, *v])
                 if block >= 0:
@@ -185,7 +210,7 @@ for pair in range(1 if args.smoke else 3):
                 continue
             argv, expected = volume.fixture(s, task, block, size)
             for m in order:
-                select(m)
+                trial_mode(m)
                 v = timed(argv, expected)
                 record("volume", m, [s, task, block, size, *v])
                 if block >= 0:
