@@ -1,6 +1,7 @@
 //! Linux x86-64 instruction encoder. No assembler or object files.
 use super::elf::{BASE, HEADER};
 use super::ir::{Arg, Bin, Cond, Inst, Op, Program};
+use super::limits;
 use Arg::*;
 const AX: u8 = 0;
 const CX: u8 = 1;
@@ -370,6 +371,7 @@ impl Code {
 }
 
 pub fn emit(ir: &Program) -> Result<Vec<u8>, String> {
+    ir.verify()?;
     let mut code = Code {
         colors: ir.allocate()?,
         overflow: ir.labels,
@@ -379,7 +381,10 @@ pub fn emit(ir: &Program) -> Result<Vec<u8>, String> {
     code.spill_bytes =
         code.colors.iter().max().map_or(0, |c| (c + 1).saturating_sub(POOL.len()) * 8);
     let frame = ir.stack + code.spill_bytes;
+    limits::check(frame, limits::FRAME, "frame")?;
+    let mut passes = limits::PASSES;
     loop {
+        limits::charge(&mut passes, 1, "branch relaxation")?;
         code.bytes.clear();
         code.fixes.clear();
         code.data.clear();
@@ -388,16 +393,18 @@ pub fn emit(ir: &Program) -> Result<Vec<u8>, String> {
         }
         for ins in &ir.code {
             code.instruction(ins);
+            limits::check(code.bytes.len(), limits::CODE, "code size")?;
         }
         code.labels[ir.labels] = code.bytes.len();
         if code.fixes.iter().any(|f| f.target == ir.labels) {
             code.syscall(&[Imm(60), Imm(4)]);
         }
+        limits::check(code.bytes.len(), limits::CODE, "code size")?;
         let mut changed = false;
         code.short.resize(code.fixes.len(), false);
         for (i, f) in code.fixes.iter().enumerate() {
             let delta = (code.labels[f.target] as i64) - (f.end as i64);
-            if !f.short && i8::try_from(delta).is_ok() {
+            if !ir.unoptimized && !f.short && i8::try_from(delta).is_ok() {
                 code.short[i] = true;
                 changed = true;
             }
@@ -421,4 +428,101 @@ pub fn emit(ir: &Program) -> Result<Vec<u8>, String> {
         );
     }
     Ok(super::elf::image(&code.bytes, &ir.data))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overlapping_live_values_require_distinct_spill_slots() {
+        let mut p = Program::default();
+        let values: Vec<_> = (0..16).map(|i| p.emit(Op::Copy, &[Imm(i)])).collect();
+        let mut sum = values[0];
+        for &arg in &values[1..] {
+            sum = p.emit(Op::Binary(Bin::Add), &[sum, arg]);
+        }
+        p.effect(Op::Exit, &[sum]);
+        p.verify().unwrap();
+        let colors = p.allocate().unwrap();
+        let occupied = colors[..16].iter().collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(occupied.len(), 16);
+        assert!(colors.iter().any(|&c| c >= POOL.len()));
+        emit(&p).unwrap();
+    }
+
+    // GNU binutils is a test oracle only. It never supplies instructions.
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    #[test]
+    fn binutils_decodes_operand_widths_registers_and_branches() {
+        let mut c = Code::default();
+        c.imm(12, -129);
+        c.imm(13, -128);
+        c.imm(14, 127);
+        c.imm(15, 128);
+        c.imm(9, 1i64 << 32);
+        c.memory(0x88, false, 5, SP, 127);
+        c.memory(0x89, false, 12, 13, 128);
+        c.memory(0x8b, true, 13, 12, -129);
+        c.memory(0xb6, false, 8, 5, 0);
+        c.short = vec![true, false];
+        c.jump(None, 0);
+        c.jump(Some(5), 0);
+        c.syscall(&[Imm(1), Imm(1), Imm(4096), Imm(32)]);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("code");
+        std::fs::write(&path, &c.bytes).unwrap();
+        let decoded = std::process::Command::new("objdump")
+            .args(["-D", "-b", "binary", "-m", "i386:x86-64", "-Mintel", "--no-show-raw-insn"])
+            .arg(path)
+            .env("LC_ALL", "C")
+            .output()
+            .unwrap();
+        assert!(decoded.status.success());
+        let text = String::from_utf8(decoded.stdout).unwrap();
+        let rows: Vec<_> = text
+            .lines()
+            .filter_map(|line| {
+                let (address, op) = line.split_once(':')?;
+                Some((
+                    usize::from_str_radix(address.trim(), 16).ok()?,
+                    op.split_whitespace().collect::<String>(),
+                ))
+            })
+            .collect();
+        let expected = [
+            "movabsr12,0xffffffffffffff7f",
+            "push0xffffffffffffff80",
+            "popr13",
+            "push0x7f",
+            "popr14",
+            "movr15d,0x80",
+            "movabsr9,0x100000000",
+            "movBYTEPTR[rsp+0x7f],bpl",
+            "movDWORDPTR[r13+0x80],r12d",
+            "movr13,QWORDPTR[r12-0x81]",
+            "movzxr8d,BYTEPTR[rbp+0x0]",
+        ];
+        for (i, op) in expected.iter().enumerate() {
+            assert_eq!(&rows[i].1, op, "{text}");
+        }
+        for (i, mnemonic, width) in [(11, "jmp", 2), (12, "jne", 6)] {
+            assert_eq!(rows[i + 1].0 - rows[i].0, width);
+            assert_eq!(rows[i].1, format!("{mnemonic}0x{:x}", rows[i + 1].0));
+        }
+        assert_eq!(
+            rows[13..].iter().map(|(_, op)| op.as_str()).collect::<Vec<_>>(),
+            [
+                "push0x1",
+                "poprdi",
+                "movesi,0x1000",
+                "push0x20",
+                "poprdx",
+                "push0x1",
+                "poprax",
+                "syscall"
+            ],
+            "{text}"
+        );
+    }
 }

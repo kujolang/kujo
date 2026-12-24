@@ -1,0 +1,16 @@
+let text := read_stdin(4096)
+mut count := len(text)
+mut result := 0
+while count > 0 {
+    result = result + count * 3
+    count = count - 1
+}
+print(result)
+print(result - 128)
+print(result + 127)
+print(result + 128)
+print(result + 2147483648)
+print(result - 2147483649)
+print(result + 4294967296)
+print(text == "")
+print(text)

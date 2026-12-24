@@ -1,7 +1,9 @@
 //! Experimental standalone compiler. No user program is run during compilation.
 mod elf;
 mod ir;
+mod limits;
 mod lower;
+mod verify;
 mod x64;
 use super::CliExitCode;
 use crate::{
@@ -40,7 +42,6 @@ pub(super) fn compile(parsed: &ParseOutput, filename: &str, output: &Path) -> Re
     compiler::Compiler::new()
         .compile_with_optimization(&parsed.stmts, false)
         .map_err(diagnostic)?;
-    ir.check_effects().map_err(diagnostic)?;
     let bytes = x64::emit(&ir).map_err(|e| {
         if e.contains("limit exceeded") {
             diagnostic(e)
@@ -81,6 +82,31 @@ fn publish(
 mod tests {
     use super::*;
     #[test]
+    fn expansion_and_storage_limits() {
+        let check = |source: &str| {
+            let tokens = crate::lexer::tokenize_with_file(source, None).unwrap();
+            let parsed = crate::parser::Parser::new(tokens).parse_with_diagnostics();
+            assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+            lower::translate(&parsed.stmts, &Cell::new(0)).map(|_| ())
+        };
+        for depth in [31, 32, 33] {
+            let mut source = String::from("func f0() { return 1 }\n");
+            for i in 1..depth {
+                source.push_str(&format!("func f{i}() {{ return f{}() }}\n", i - 1));
+            }
+            source.push_str(&format!("let n := f{}()\n", depth - 1));
+            let result = check(&source);
+            assert_eq!(result.is_ok(), depth <= 32, "{result:?}");
+        }
+        for n in [65534, 65535, 65536] {
+            let mut source = String::from("let a := read_stdin(65535)\nlet b := read_stdin(65535)\nlet c := read_stdin(65535)\n");
+            source.push_str(&format!("let d := read_stdin({n})\n"));
+            let result = check(&source);
+            assert_eq!(result.is_ok(), n <= 65535, "{result:?}");
+        }
+    }
+
+    #[test]
     fn aborts_before_publication() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("out");
@@ -96,5 +122,71 @@ mod tests {
         assert!(publish(&path, &bytes, |f| f.write_all(&bytes[..8])).is_err());
         assert!(publish(&path, b"bad", |f| f.write_all(b"bad")).is_err());
         assert_eq!(dir.path().read_dir().unwrap().count(), 0);
+    }
+}
+
+#[cfg(all(test, target_os = "linux", target_arch = "x86_64"))]
+mod execution {
+    use super::*;
+    use std::{
+        os::unix::fs::PermissionsExt,
+        process::{Command, Stdio},
+    };
+
+    fn compare(source: &str, input: &[u8], expected: &[u8], status: i32, short_write: bool) {
+        let tokens = crate::lexer::tokenize_with_file(source, None).unwrap();
+        let parsed = crate::parser::Parser::new(tokens).parse_with_diagnostics();
+        assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
+        let dir = tempfile::tempdir().unwrap();
+        for optimized in [false, true] {
+            let ir = lower::translate_mode(&parsed.stmts, &Cell::new(0), optimized).unwrap();
+            let bytes = x64::emit(&ir).unwrap();
+            let file = dir.path().join(format!("case-{optimized}"));
+            publish(&file, &bytes, |f| f.write_all(&bytes)).unwrap();
+            assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o700);
+            let mut cmd = if short_write {
+                // The first write stops at 1024 bytes. With SIGXFSZ ignored the
+                // next write returns EFBIG, exercising the real retry path.
+                let mut shell = Command::new("/bin/bash");
+                shell.args(["-c", "trap '' XFSZ; ulimit -f 1; exec \"$1\"", "case"]).arg(&file);
+                shell.stdout(std::fs::File::create(dir.path().join("output")).unwrap());
+                shell
+            } else {
+                let mut direct = Command::new(&file);
+                direct.stdout(Stdio::piped());
+                direct
+            };
+            let mut child = cmd.stdin(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+            child.stdin.take().unwrap().write_all(input).unwrap();
+            let out = child.wait_with_output().unwrap();
+            assert_eq!(out.status.code(), Some(status), "optimized={optimized}: {out:?}");
+            assert!(out.stderr.is_empty());
+            let actual = if short_write {
+                std::fs::read(dir.path().join("output")).unwrap()
+            } else {
+                out.stdout
+            };
+            assert_eq!(actual, expected, "optimized={optimized}");
+        }
+    }
+
+    #[test]
+    fn optimized_and_reference_paths_agree() {
+        let read = include_str!("../../tests/fixtures/native/input.kujo");
+        compare(read, "café".as_bytes(), b"26\n", 0, false);
+        compare(read, b"skip", b"skipped\n", 0, false);
+        compare(read, &[0xff], b"", 4, false);
+        compare(read, &[0; 257], b"", 4, false);
+        compare(
+            include_str!("../../tests/fixtures/native/pressure.kujo"),
+            b"",
+            b"91\n171\n12\ntrue\ntrue\ntrue\n-9223372036854775808\n9223372036854775807\nx\n",
+            0,
+            false,
+        );
+        compare("print(\"\")\nprint(\"ok\")", b"", b"\nok\n", 0, false);
+        compare("print(1)\nlet unused := 9223372036854775807 + 1\nprint(2)", b"", b"1\n", 4, false);
+        compare("mut n := 1\nlet old := n\nn = 7\nprint(old)\nprint(n)", b"", b"1\n7\n", 0, false);
+        compare("print(read_stdin(4096))", &[b'x'; 2048], &[b'x'; 1024], 4, true);
     }
 }

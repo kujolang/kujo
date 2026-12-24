@@ -75,8 +75,8 @@ func validate(buf, size) {
     }
 }
 
-func input_text(limit) {
-    let buf := buffer(limit + 1)
+func input_text(limit, capacity) {
+    let buf := buffer(capacity)
     mut n := 0
     while true {
         let r := syscall(0, 0, buf + n, limit + 1 - n)

@@ -1,6 +1,7 @@
 //! Inline reachable, nonrecursive functions into typed register IR. Each
 //! invocation has its own lexical scope, loop stack and return join.
 use super::ir::{Arg, Bin, Cond, Op, Program};
+use super::limits;
 use crate::{
     ast::{Expr, Pattern, Stmt},
     lexer, parser,
@@ -68,6 +69,13 @@ fn functions(stmts: &[Stmt]) -> R<Functions<'_>> {
     Ok(out)
 }
 pub(super) fn translate(program: &[Stmt], position: &std::cell::Cell<usize>) -> R<Program> {
+    translate_mode(program, position, true)
+}
+pub(super) fn translate_mode(
+    program: &[Stmt],
+    position: &std::cell::Cell<usize>,
+    optimize: bool,
+) -> R<Program> {
     let source = include_str!("io.kujo");
     let tokens = lexer::tokenize_with_file(source, Some("native library"))
         .map_err(|_| "invalid native library")?;
@@ -80,10 +88,11 @@ pub(super) fn translate(program: &[Stmt], position: &std::cell::Cell<usize>) -> 
         lib: functions(&lib.stmts)?,
         ir: Program::default(),
         active: vec![],
-        budget: 50000,
+        budget: limits::EXPANSION,
         position,
         called: Default::default(),
     };
+    b.ir.unoptimized = !optimize;
     let mut f = Frame { entry: true, ..Frame::default() };
     b.block(&mut f, program)?;
     for (index, stmt) in program.iter().enumerate() {
@@ -95,8 +104,11 @@ pub(super) fn translate(program: &[Stmt], position: &std::cell::Cell<usize>) -> 
         }
     }
     b.ir.effect(Op::Exit, &[Imm(0)]);
-    b.ir.simplify();
-    b.ir.compact();
+    b.ir.verify()?;
+    if optimize {
+        b.ir.simplify();
+        b.ir.compact();
+    }
     Ok(b.ir)
 }
 impl Backend<'_> {
@@ -145,9 +157,10 @@ impl Backend<'_> {
             return Err(format!("invalid signature for {name}"));
         }
         let key = (lib, name.to_string());
-        if self.active.len() >= 32 || self.active.contains(&key) {
+        if self.active.contains(&key) {
             return Err(format!("recursive or too deep native call: {name}"));
         }
+        limits::check(self.active.len() + 1, limits::CALLS, "call depth")?;
         self.active.push(key);
         let mut f = Frame { library: lib, end: self.ir.label(), ..Frame::default() };
         for (param, v) in params.iter().zip(args) {
@@ -182,7 +195,7 @@ impl Backend<'_> {
             if f.entry && f.depth == 1 {
                 self.position.set(index);
             }
-            self.budget = self.budget.checked_sub(1).ok_or("native expansion limit exceeded")?;
+            limits::charge(&mut self.budget, 1, "expansion")?;
             match stmt {
                 Stmt::FuncDef { .. } if f.entry && f.depth == 1 => (),
                 Stmt::Let {
@@ -278,7 +291,7 @@ impl Backend<'_> {
         Ok(v)
     }
     fn expr(&mut self, f: &mut Frame, e: &Expr) -> R<Value> {
-        self.budget = self.budget.checked_sub(1).ok_or("native expansion limit exceeded")?;
+        limits::charge(&mut self.budget, 1, "expansion")?;
         match e {
             Expr::Int(n) => Ok(Value::int(Imm(*n))),
             Expr::Bool(b) => Ok(Value(Bool, vec![Imm(*b as i64)])),
@@ -361,7 +374,8 @@ impl Backend<'_> {
             ("read_stdin", [Int])
                 if f.entry && f.depth == 1 && matches!(args[0], Expr::Int(1..=65536)) =>
             {
-                return self.call(true, "input_text", v)
+                let Expr::Int(n) = args[0] else { unreachable!() };
+                return self.call(true, "input_text", vec![v[0].clone(), Value::int(Imm(n + 1))]);
             }
             _ if !f.library => return Err(format!("unsupported native call: {name}({types:?})")),
             _ => (),
@@ -383,9 +397,7 @@ impl Backend<'_> {
                 let Imm(n @ 1..=65537) = words[0] else {
                     return Err("invalid native buffer".into());
                 };
-                if self.ir.stack + n as usize > 262144 {
-                    return Err("native stack buffer limit exceeded".into());
-                }
+                limits::check(self.ir.stack + n as usize, limits::BUFFERS, "stack buffer")?;
                 return Ok(Value::int(self.ir.buffer(n as usize)));
             }
             ("store8", [Int, Int]) => {

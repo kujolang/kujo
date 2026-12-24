@@ -1,5 +1,6 @@
 //! Integer register IR. Text and records are flattened into machine words.
 //! Branch targets are symbolic until the final instruction sizing pass.
+use super::limits;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,6 +83,7 @@ pub struct Inst {
 #[derive(Default)]
 pub struct Program {
     pub code: Vec<Inst>,
+    pub unoptimized: bool,
     pub data: Vec<u8>,
     pub stack: usize,
     pub labels: usize,
@@ -229,10 +231,8 @@ impl Program {
         self.code.retain(|ins| !matches!(ins.op,Op::Label(l) if !targets.contains(&l)));
     }
     pub fn literal(&mut self, s: &str) -> Arg {
-        if s.is_empty() {
-            return Arg::Imm(0);
-        }
-        let key = s.as_bytes();
+        // Even empty text has a typed address. Its length remains zero.
+        let key = if s.is_empty() { &b"\0"[..] } else { s.as_bytes() };
         let offset = *self.constants.entry(key.to_vec()).or_insert_with(|| {
             let i = self.data.len();
             self.data.extend_from_slice(key);
@@ -266,33 +266,36 @@ impl Program {
     }
     pub fn emit(&mut self, op: Op, args: &[Arg]) -> Arg {
         use Arg::Imm;
-        if let (Op::Binary(Bin::WrapAdd), [Arg::Stack(off), Imm(n)]) = (op, args) {
-            if let Some(end) = off.checked_add_signed(*n as isize).filter(|p| *p <= self.stack) {
-                return Arg::Stack(end);
-            }
-        }
-        if let [Imm(a), Imm(b)] = args {
-            match op {
-                Op::Compare(c) => return Imm(c.test(*a, *b) as i64),
-                Op::Binary(bin) => {
-                    let v = match bin {
-                        Bin::WrapAdd => Some(a.wrapping_add(*b)),
-                        Bin::WrapSub => Some(a.wrapping_sub(*b)),
-                        Bin::Add => a.checked_add(*b),
-                        Bin::Sub => a.checked_sub(*b),
-                        Bin::Mul => a.checked_mul(*b),
-                        Bin::And => Some(a & b),
-                        Bin::Or => Some(a | b),
-                        Bin::Shr => Some(((*a as u64) >> b) as i64),
-                        Bin::Shl => Some(a << b),
-                        Bin::Div => Some(((*a as u64) / (*b as u64)) as i64),
-                        Bin::Rem => Some(((*a as u64) % (*b as u64)) as i64),
-                    };
-                    if let Some(v) = v {
-                        return Imm(v);
-                    }
+        if !self.unoptimized {
+            if let (Op::Binary(Bin::WrapAdd), [Arg::Stack(off), Imm(n)]) = (op, args) {
+                if let Some(end) = off.checked_add_signed(*n as isize).filter(|p| *p <= self.stack)
+                {
+                    return Arg::Stack(end);
                 }
-                _ => (),
+            }
+            if let [Imm(a), Imm(b)] = args {
+                match op {
+                    Op::Compare(c) => return Imm(c.test(*a, *b) as i64),
+                    Op::Binary(bin) => {
+                        let v = match bin {
+                            Bin::WrapAdd => Some(a.wrapping_add(*b)),
+                            Bin::WrapSub => Some(a.wrapping_sub(*b)),
+                            Bin::Add => a.checked_add(*b),
+                            Bin::Sub => a.checked_sub(*b),
+                            Bin::Mul => a.checked_mul(*b),
+                            Bin::And => Some(a & b),
+                            Bin::Or => Some(a | b),
+                            Bin::Shr => Some(((*a as u64) >> b) as i64),
+                            Bin::Shl => Some(a << b),
+                            Bin::Div => Some(((*a as u64) / (*b as u64)) as i64),
+                            Bin::Rem => Some(((*a as u64) % (*b as u64)) as i64),
+                        };
+                        if let Some(v) = v {
+                            return Imm(v);
+                        }
+                    }
+                    _ => (),
+                }
             }
         }
         let dst = self.regs;
@@ -301,6 +304,10 @@ impl Program {
         Arg::Reg(dst)
     }
     pub fn unless(&mut self, cond: Arg, label: usize, start: usize) {
+        if self.unoptimized {
+            self.effect(Op::Branch(Cond::Eq, label), &[cond, Arg::Imm(0)]);
+            return;
+        }
         if let Arg::Imm(n) = cond {
             if n == 0 {
                 self.effect(Op::Jump(label), &[]);
@@ -340,7 +347,7 @@ impl Program {
         let mut weights = vec![0usize; self.regs];
         let mut across = vec![false; self.regs];
         let mut pref = vec![None; self.regs];
-        let mut budget = 4_000_000usize;
+        let mut budget = limits::WORK;
         loop {
             let mut changed = false;
             for (i, ins) in self.code.iter().enumerate().rev() {
@@ -351,8 +358,7 @@ impl Program {
                 if let Op::Jump(l) | Op::Branch(_, l) = ins.op {
                     next.extend(live[labels[l]].iter().copied());
                 }
-                budget =
-                    budget.checked_sub(next.len() + 1).ok_or("native dataflow limit exceeded")?;
+                limits::charge(&mut budget, next.len() + 1, "dataflow")?;
                 if let Some(d) = ins.dst {
                     next.remove(&d);
                     for &r in &next {
@@ -391,7 +397,7 @@ impl Program {
         for r in order {
             let used: BTreeSet<_> = edges[r].iter().map(|&s| colors[s]).collect();
             // Colors 6..9 are caller-clobbered by six-argument Linux syscalls.
-            let allowed = |c: &usize| !used.contains(c) && !(across[r] && (6..9).contains(c));
+            let allowed = |c: &usize| !(used.contains(c) || across[r] && (6..9).contains(c));
             colors[r] = pref[r]
                 .map(|s| colors[s])
                 .filter(|c| *c != usize::MAX)

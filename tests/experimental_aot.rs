@@ -131,7 +131,7 @@ mod preview {
         assert!(bytes.len() < 1024);
         assert_eq!(&bytes[..7], b"\x7fELF\x02\x01\x01");
         assert_eq!(&bytes[16..20], &[2, 0, 62, 0]); // ET_EXEC, EM_X86_64
-        assert_eq!(&bytes[56..58], &[1, 0]); // one program header
+        assert_eq!(&bytes[56..58], &[2, 0]); // LOAD and GNU_STACK
         assert_eq!(&bytes[64..72], &[1, 0, 0, 0, 5, 0, 0, 0]); // PT_LOAD, R-X
         assert_eq!(&bytes[96..104], &(bytes.len() as u64).to_le_bytes());
         compile(dir, include_str!("fixtures/native/input.kujo"), "input", 0);
