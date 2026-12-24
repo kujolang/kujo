@@ -98,7 +98,7 @@ impl Walk {
         out.write_all(if self.zero { b"\0" } else { b"\n" })
     }
     fn leaf(&mut self, m: &Stat) -> u64 {
-        if !self.links && m.st_nlink > 1 && !self.seen.insert((m.st_dev as u64, m.st_ino as u64)) {
+        if !self.links && m.st_nlink > 1 && !self.seen.insert((m.st_dev, m.st_ino)) {
             return 0;
         }
         self.size(m)
@@ -148,9 +148,7 @@ impl Walk {
                 }
                 Ok(n)
             } else {
-                if !this.links
-                    && meta.st_nlink > 1
-                    && !this.seen.insert((meta.st_dev as u64, meta.st_ino as u64))
+                if !this.links && meta.st_nlink > 1 && !this.seen.insert((meta.st_dev, meta.st_ino))
                 {
                     return Ok(0);
                 }
