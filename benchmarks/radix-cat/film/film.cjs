@@ -5,7 +5,8 @@ const { once } = require("node:events");
 const { createCanvas, GlobalFonts, loadImage } = require("@napi-rs/canvas");
 const { decompress } = require("wawoff2");
 const sharp = require("sharp");
-const local = process.argv.includes("--local");
+const dog = process.argv.includes("--retriever");
+const local = dog || process.argv.includes("--local");
 const results = require("../results.json");
 const W = 1800,
   H = 1080,
@@ -31,7 +32,7 @@ function box(x, y, w, h, color = black) {
 function mark(x, y, h) {
   ctx.drawImage(logo, x, y, (h * 1527) / 1536, h);
 }
-const source = fs.readFileSync("../cat.gray");
+const source = fs.readFileSync(dog ? "../retriever/dog.gray" : "../cat.gray");
 // Downsample using the actual area coverage to retain the halftone at video scale.
 async function bitmap(values, side) {
   const raw = await sharp(values, {
@@ -98,7 +99,7 @@ order.forEach((v, i) => {
   columns[count[x]++ * 1000 + x] = source[v];
 });
 const tiles = shuffled(100);
-const packed = process.argv.includes("--packed");
+const packed = dog || process.argv.includes("--packed");
 const data = require("../packed-results.json");
 function mean(key) {
   const runs = [data.default_first, data.serial_first].flatMap((set) => {
@@ -109,15 +110,21 @@ function mean(key) {
   });
   return runs.reduce((a, b) => a + b, 0) / runs.length;
 }
-if (packed) {
+if (packed && !dog) {
   assert.equal(data.unit, "ms");
   assert.equal(
     require("node:crypto").createHash("sha256").update(source).digest("hex"),
     data.image_sha256,
   );
 }
-const lanes =
-  packed && local
+const single = dog && require("../retriever/report.cjs");
+const lanes = dog
+  ? [
+      ["Kujo VM", single.kujo, "1 worker"],
+      ["Blood", single.blood, "1 worker"],
+      ["Rust", single.rust, "1 worker"],
+    ]
+  : packed && local
     ? [
         ["Kujo VM", mean("kujo"), "Up to 6 workers"],
         ["Kujo VM", mean("serial"), "1 worker"],
@@ -134,6 +141,10 @@ const lanes =
           ["Rust", 10.67],
           ["Kujo VM", packed ? mean("kujo") : results.kujo.mean],
         ];
+const winner = lanes.reduce(
+  (best, lane, i) => (lane[1] < lanes[best][1] ? i : best),
+  0,
+);
 const side = packed && local ? 530 : local ? 610 : 406,
   gap = packed && local ? 48 : local ? 70 : 30;
 const left = (W - lanes.length * (side + gap) + gap) / 2;
@@ -145,11 +156,13 @@ const endFrame = packed
   ? introFrames + Math.ceil(Math.max(...lanes.map((lane) => lane[1])) * 144)
   : switchFrame + 186;
 const frames = packed ? (local ? endFrame + 204 : 2040) : endFrame + 150;
-const runLabel = packed
-  ? local
-    ? "2 × 108 runs"
-    : "108 runs per set"
-  : "108 runs";
+const runLabel = dog
+  ? "3 × 108 runs"
+  : packed
+    ? local
+      ? "2 × 108 runs"
+      : "108 runs per set"
+    : "108 runs";
 let portrait, scrambled, middle, restored;
 
 function intro(t) {
@@ -274,7 +287,8 @@ function race(f) {
       mid = x + side / 2;
     const p = clamp(ms / time);
     const finished = f >= endFrame || ms >= time;
-    const highlight = packed && finished && i === (local ? 0 : 3);
+    const highlight =
+      packed && finished && i === (dog ? winner : local ? 0 : 3);
     text(name, mid, top - (label ? 90 : 51), local ? 47 : 54, "center");
     if (label) text(label, mid, top - 38, 29, "center");
     ctx.save();
@@ -314,25 +328,28 @@ function race(f) {
       highlight ? white : black,
     );
   });
-  const note = packed
-    ? f >= endFrame
-      ? local
-        ? "Kujo  " +
-          (mean("rust") / mean("kujo")).toFixed(2) +
-          "× Rust speed   /   " +
-          (mean("rust") / mean("serial")).toFixed(2) +
-          "× with one worker"
-        : "Kujo VM  /  Up to 6 workers  /  Intel i7-9750H"
-      : "2,400× slow motion   /   Illustrated replay"
-    : f >= endFrame
-      ? local
-        ? "Local means  /  Intel i7-9750H"
-        : "Different setups  /  Quoted times for context"
-      : fast
-        ? "Kujo VM  /  " +
-          ((3.1 * 1000) / (results.kujo.mean - switchMs)).toFixed(2) +
-          "× slow motion"
-        : "2,400× slow motion   /   Illustrated replay";
+  const note =
+    dog && f >= endFrame
+      ? lanes[winner][0] + " finished first   /   Single-worker means"
+      : packed
+        ? f >= endFrame
+          ? local
+            ? "Kujo  " +
+              (mean("rust") / mean("kujo")).toFixed(2) +
+              "× Rust speed   /   " +
+              (mean("rust") / mean("serial")).toFixed(2) +
+              "× with one worker"
+            : "Kujo VM  /  Up to 6 workers  /  Intel i7-9750H"
+          : "2,400× slow motion   /   Illustrated replay"
+        : f >= endFrame
+          ? local
+            ? "Local means  /  Intel i7-9750H"
+            : "Different setups  /  Quoted times for context"
+          : fast
+            ? "Kujo VM  /  " +
+              ((3.1 * 1000) / (results.kujo.mean - switchMs)).toFixed(2) +
+              "× slow motion"
+            : "2,400× slow motion   /   Illustrated replay";
   box(0, 974, W, 106);
   text(note, 54, 1026, 33, "left", white);
   text(
