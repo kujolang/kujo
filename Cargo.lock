@@ -2775,6 +2775,7 @@ dependencies = [
  "memchr",
  "mime_guess",
  "mysql_async",
+ "nix 0.31.3",
  "nohash-hasher",
  "once_cell",
  "openssl",
