@@ -1,4 +1,6 @@
-# Verification against Kujo v1.11.0
+# Pre-port verification against Kujo v1.11.0
+
+For the subsequent fixes and new measurements, see [port verification](ZERO_UNSAFE_PORT.md).
 
 **Hold the merge.** The migration introduced seven distinct runtime test
 failures relative to its starting point. Sustained calls and version startup

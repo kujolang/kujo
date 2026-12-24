@@ -19,9 +19,9 @@ a platform or dependency migration (L) or a new interface contract (XL).
 
 | Ledger IDs | Current location | Contract to preserve | Review priority | Effort |
 | --- | --- | --- | --- | --- |
-| 121, 124 | src/jit.rs 343 | Convert and call a finalized normal entry with live metadata | High | XL |
-| 122, 125 | src/jit.rs 366 | Convert and call a direct integer entry with live metadata | High | XL |
-| 130, 190 | src/vm.rs 434 | Release the private module after all VM users finish | High | XL |
+| 121, 124 | src/jit.rs 369 | Convert and call a finalized normal entry with live metadata | High | XL |
+| 122, 125 | src/jit.rs 392 | Convert and call a direct integer entry with live metadata | High | XL |
+| 130, 190 | src/vm.rs 487 | Release the private module after all VM users finish | High | XL |
 
 Three ledger rows marked consolidated share their current line with another
 row. The JIT no longer stores callable pointers. Conversion occurs only at
@@ -70,7 +70,7 @@ cargo run --locked --manifest-path scripts/unsafe-inventory/Cargo.toml -- --zero
 ```
 
 CI checks the reviewed positions and kinds. The last command fails today.
-The scan tokenizes 559 tracked Rust files plus nonignored untracked Rust files,
+The scan tokenizes 596 tracked Rust files plus nonignored untracked Rust files,
 including inactive targets and macro bodies. It excludes strings and comments
 from the executable count. It cannot see expansions, build output or external
 dependencies. At revision 9bee4901 a separate macOS x64 default Cargo metadata survey counted
@@ -89,6 +89,6 @@ its tests passed a separate x86_64-pc-windows-msvc type check with Rust
 
 At the earlier eight-block revision, isolated Unix lifecycle and file tests
 and both codec builds passed targeted checks. The [integrated regression and performance runs](ZERO_UNSAFE_V111_VERIFICATION.md)
-found seven distinct runtime regressions and repeated slowdowns. Hold the merge.
+found seven distinct runtime regressions. All seven passed after the [VM and JIT port](ZERO_UNSAFE_PORT.md).
 Changed Rust files pass formatting. Repository-wide checks previously
 reproduced existing differences in search command, scan and walk files.

@@ -1,8 +1,8 @@
 # Performance checks
 
-The [integrated comparison](ZERO_UNSAFE_V111_VERIFICATION.md) found speed
-regressions. The earlier diagnostics below predate those runs. The checklist
-also covers broader profiling for follow-up after correctness fixes.
+See the [VM and JIT port](ZERO_UNSAFE_PORT.md) for current results. The
+[initial comparison](ZERO_UNSAFE_V111_VERIFICATION.md) and diagnostics
+below predate the fixes.
 
 ## Partial observations
 
