@@ -45,3 +45,19 @@ covers synchronous functions, captures, primitive literals, arithmetic,
 branches, local mutations, arrays and imports. Unsupported opcodes, async
 functions, generators and exception handlers run from source. There is no
 public bytecode interchange format. See the [phase gates](LANGUAGE_INDEX_ROADMAP.md).
+
+## Script-heavy GNU/Linux builds
+
+The usual GNU/Linux release embeds a runtime image to keep native utility
+startup light. The launcher copies that image before it can check the
+bytecode cache. To use the linked CLI path for a script-heavy installation,
+set `KUJO_DIRECT_RUNTIME=1` **at build time**. This is an experimental
+packaging choice. It does not switch caching on or change the VM policy.
+
+```sh
+KUJO_DIRECT_RUNTIME=1 cargo build --release --locked --bin kujo
+```
+
+Unset the build variable and rebuild to restore the ordinary launcher.
+Measure utility startup separately before deploying this profile for
+mixed workloads. This switch is unnecessary on macOS and Windows.

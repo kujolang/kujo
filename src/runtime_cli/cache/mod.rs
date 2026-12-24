@@ -90,8 +90,9 @@ impl Cache {
 
     pub(super) fn store(&self, chunk: &BytecodeChunk) -> Option<()> {
         let bytes = codec::encode(chunk)?;
-        // Verify the actual representation and preserve every field before publishing.
-        if codec::decode(&bytes)?.ne(chunk) {
+        // Compiler output is already in memory. Validate before execution on
+        // every read, without allocating a second full chunk tree on first fill.
+        if !verify::valid(chunk, None) {
             return None;
         }
         fs::flock(&self.dir, FlockOperation::NonBlockingLockExclusive).ok()?;

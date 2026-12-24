@@ -46,6 +46,14 @@ fn main() {
         return;
     }
 
+    // Script-heavy builds can use the normal linked CLI instead of extracting
+    // the embedded runtime before each launch. Native utility builds keep
+    // their existing layout unless the builder explicitly opts in.
+    println!("cargo:rerun-if-env-changed=KUJO_DIRECT_RUNTIME");
+    if env::var("KUJO_DIRECT_RUNTIME").as_deref() == Ok("1") {
+        return;
+    }
+
     let static_crt = env::var("CARGO_CFG_TARGET_FEATURE")
         .is_ok_and(|features| features.split(',').any(|feature| feature == "crt-static"));
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("linux")
@@ -159,7 +167,10 @@ fn cache_abi() {
         .filter_map(|(k, v)| {
             let name = k.to_str()?;
             (name.starts_with("CARGO_FEATURE_")
-                || matches!(name, "TARGET" | "PROFILE" | "CARGO_ENCODED_RUSTFLAGS"))
+                || matches!(
+                    name,
+                    "TARGET" | "PROFILE" | "CARGO_ENCODED_RUSTFLAGS" | "KUJO_DIRECT_RUNTIME"
+                ))
             .then(|| (k, v))
         })
         .collect();

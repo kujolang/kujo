@@ -1,10 +1,13 @@
 name: index-cache
 on:
+  push:
+    branches: [perf/index-bytecode-cache]
+    paths: [build.rs]
   workflow_dispatch:
     inputs:
       mode:
         type: choice
-        options: [candidate, main, release]
+        options: [candidate, direct, main, release]
         default: candidate
 permissions:
   contents: read
@@ -13,7 +16,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      TRIAL: ${{ inputs.mode }}
+      TRIAL: ${{ inputs.mode || 'direct' }}
       CARGO_PROFILE_RELEASE_LTO: "false"
       CARGO_PROFILE_RELEASE_OPT_LEVEL: "2"
       CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
@@ -43,6 +46,7 @@ jobs:
             tar xzf "$archive" -C control
             program=$(find "$PWD/control" -type f -name kujo -print -quit)
           else
+            if test "$TRIAL" = direct; then export KUJO_DIRECT_RUNTIME=1; fi
             root=$PWD
             if test "$TRIAL" = main; then root=$PWD/control; fi
             (cd "$root" && cargo build --release --locked --no-default-features --features runtime-network --bin kujo)
@@ -56,7 +60,7 @@ jobs:
           cpu=$(python3 -c 'import os; print(max(os.sched_getaffinity(0)))')
           (lscpu; uname -a; rustc -Vv; gcc --version; free -m; cat /proc/pressure/*) | tee ../host.txt
           mode=()
-          if test "$TRIAL" != candidate; then mode+=(--control); fi
+          if test "$TRIAL" = main || test "$TRIAL" = release; then mode+=(--control); fi
           PYTHONPATH=. python3 -B ../benchmarks/language-index/paired.py "$PROGRAM" ../receipt --cpu "$cpu" "${mode[@]}"
           cat /proc/pressure/* >> ../host.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
