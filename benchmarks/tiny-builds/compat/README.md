@@ -118,3 +118,13 @@ Several ranges overlap, especially cat. Small differences can reverse on a share
 | `grep -F ERROR` | stdin | 13.25 (10.43–16.56) | 16.20 (13.98–22.75) |
 | `grep -E ^ERROR` | file | 17.01 (9.20–73.09) | 18.35 (12.68–54.71) |
 | `grep -E ^ERROR` | stdin | 9.77 (7.79–14.68) | 14.88 (12.29–17.90) |
+
+### Additional GNU grep cases
+
+Run `bash grep_edges.sh /path/to/bin` on sparse-capable Linux with Shift JIS,
+GB18030 and Big5-HKSCS locales installed. Binary rejection can terminate
+an unterminated record at NUL. Legacy multibyte support covers character
+boundaries and dot stepping, with incomplete locale-specific classes and
+collation. Large pattern sets index provable full-record matches, retaining
+ordinary regex evaluation on a miss. The native liveness work cap increased
+from 8M to 12M set elements to accommodate the inlined checks.

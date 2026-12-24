@@ -369,7 +369,8 @@ impl Program {
                 }
             }
         }
-        let mut budget = 8_000_000usize;
+        // Allow larger inlined stream programs while bounding total set work.
+        let mut budget = 12_000_000usize;
         while let Some(i) = dirty.pop_last() {
             let ins = &self.code[i];
             let mut next = match ins.op {

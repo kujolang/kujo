@@ -219,7 +219,7 @@ func named_id(pat, name) {
     return 0
 }
 
-func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf, path, turkic) {
+func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf, path, turkic, encoding) {
     let limit := native_size(line)
     let size := native_size(pat)
     mut i := start
@@ -622,6 +622,7 @@ func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf, 
             if kind == 2 { scalar = true }
             if kind >= 3 { if kind != 11 { scalar = true } }
             if !utf { scalar = false }
+            if encoding != 0 { if kind == 1 { scalar = true } }
             mut units := 0
             mut floor := base
             while i < limit {
@@ -735,12 +736,15 @@ func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf, 
                 }
                 if kind > 2 { if negate { ok = !ok } }
                 if !ok { break }
+                if scalar { if encoding != 0 { i = legacy_step(line, i, encoding) - 1 } }
                 i = i + 1
                 if scalar {
+                    if encoding == 0 {
                         while i < limit {
                             if native_and(native_byte(line, i), 192) != 128 { break }
                             i = i + 1
                         }
+                    }
                     units = units + 1
                     if units == minimum { floor = i }
                 }
@@ -767,11 +771,13 @@ func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf, 
             i = native_get_word(stack, top - 6)
             if step == -1 {
                 i = i - 1
-                while i > 0 {
+                if encoding != 0 {
+                    while !legacy_boundary(line, i, encoding) { i = i - 1 }
+                } else { while i > 0 {
                     if native_and(native_byte(line, i), 192) != 128 { break }
                     i = i - 1
                 }
-            } else { i = i - step }
+            } } else { i = i - step }
             if i <= native_get_word(stack, top - 5) { top = top - 7 }
             else { native_put_word(stack, top - 6, i) }
         }
@@ -799,15 +805,51 @@ func looped(input, path, root) {
     return false
 }
 
-func euc_boundary(line, pos) {
-    mut i := 0
-    while i < pos {
-        let c := native_byte(line, i)
-        i = i + 1
-        if c >= 128 { i = i + 1 }
-        if c == 143 { i = i + 1 }
+// Encoding 1 EUC-JP, 2 Shift JIS, 3 GB18030, 4 Big5-HKSCS.
+func legacy_step(line, i, encoding) {
+    let c := native_byte(line, i)
+    if c < 128 { return i + 1 }
+    if i + 1 >= native_size(line) { return i + 1 }
+    let b := native_byte(line, i + 1)
+    if encoding == 1 {
+        if c == 143 { if i + 2 < native_size(line) { return i + 3 } }
+        return i + 2
     }
+    if c < 129 { return i + 1 }
+    if c > 254 { return i + 1 }
+    if encoding == 2 {
+        if c > 159 { if c < 224 { return i + 1 } }
+        if c > 252 { return i + 1 }
+        if b > 252 { return i + 1 }
+    }
+    if encoding == 3 { if digit(b) { if i + 3 < native_size(line) {
+        let d := native_byte(line, i + 2)
+        if d >= 129 { if d <= 254 { if digit(native_byte(line, i + 3)) { return i + 4 } } }
+    } } }
+    if encoding == 4 { if b > 126 { if b < 161 { return i + 1 } } }
+    if b < 64 { return i + 1 }
+    if b == 127 { return i + 1 }
+    if b == 255 { return i + 1 }
+    return i + 2
+}
+
+func legacy_boundary(line, pos, encoding) {
+    mut i := 0
+    while i < pos { i = legacy_step(line, i, encoding) }
     return i == pos
+}
+
+// A full record equal to a literal (or to the spelling of a simple
+// dot pattern in the byte locale) proves a match. Probe collisions by
+// comparing bytes. Misses still need substring and regex evaluation.
+func bucket(s, mask) {
+    mut h := 0
+    mut i := 0
+    while i < native_size(s) {
+        h = native_and(h * 131 + native_byte(s, i), mask)
+        i = i + 1
+    }
+    return h
 }
 
 func match_color() {
@@ -1279,8 +1321,11 @@ while a <= native_argc() {
             operand = false
             flags = native_span(s, 1, native_size(s))
             if native_byte(s, 1) == 45 {
+                if s == "--binary-file=without-match" { ignore_binary = true text = false continue }
                 if s == "--binary-files=without-match" { ignore_binary = true text = false continue }
+                if s == "--binary-file=text" { ignore_binary = false text = true continue }
                 if s == "--binary-files=text" { ignore_binary = false text = true continue }
+                if s == "--binary-file=binary" { ignore_binary = false text = false continue }
                 if s == "--binary-files=binary" { ignore_binary = false text = false continue }
                 if s == "--line-buffered" { line_buffered = true continue }
                 if s == "--color=never" { continue }
@@ -1449,6 +1494,18 @@ if utf {
 }
 mut euc := native_find(locale, 0, "EUC-JP") >= 0
 if native_find(locale, 0, "eucJP") >= 0 { euc = true }
+mut encoding := 0
+if euc { encoding = 1 }
+if native_find(locale, 0, "SHIFT_JIS") >= 0 { encoding = 2 }
+if native_find(locale, 0, "SJIS") >= 0 { encoding = 2 }
+if native_find(locale, 0, "PCK") >= 0 { encoding = 2 }
+if native_find(locale, 0, "sjis") >= 0 { encoding = 2 }
+if native_find(locale, 0, "shift_jis") >= 0 { encoding = 2 }
+if native_find(locale, 0, "gb18030") >= 0 { encoding = 3 }
+if native_find(locale, 0, "GB18030") >= 0 { encoding = 3 }
+if native_find(locale, 0, "big5") >= 0 { encoding = 4 }
+if native_find(locale, 0, "BIG5") >= 0 { encoding = 4 }
+if encoding != 0 { euc = true }
 if euc { if perl { regex_error("grep: -P supports only unibyte and UTF-8 locales\n") } }
 if !invert { if length == 0 { max = 0 } }
 if invert { if !whole { if length == 1 { max = 0 } } }
@@ -1473,6 +1530,46 @@ if !fixed {
     length = native_size(pats)
     extended = true
 }
+mut mask := 0
+mut dictionary := origins
+if length >= 4096 { if !perl { if !utf { if !euc { if !insensitive {
+    mut entries := 0
+    mut k := 0
+    while k < length {
+        k = native_find(pats, k, "\n") + 1
+        entries = entries + 1
+    }
+    if entries >= 64 { if entries <= 1048576 {
+        mut slots := 128
+        while slots < entries * 2 { slots = slots * 2 }
+        mask = slots - 1
+        dictionary = native_alloc(slots * 16)
+        k = 0
+        while k < length {
+            let end := native_find(pats, k, "\n")
+            let item := native_span(pats, k, end)
+            mut eligible := true
+            if !fixed {
+                mut t := 0
+                while t < native_size(item) {
+                    if native_find("^$*[\\+?{|()", 0, native_span(item, t, t + 1)) >= 0 { eligible = false break }
+                    t = t + 1
+                }
+            }
+            if eligible {
+                mut slot := bucket(item, mask)
+                while native_get_word(dictionary, slot * 2) != 0 {
+                    let entry_at := native_get_word(dictionary, slot * 2) - 1
+                    if native_span(pats, entry_at, native_get_word(dictionary, slot * 2 + 1)) == item { break }
+                    slot = native_and(slot + 1, mask)
+                }
+                native_put_word(dictionary, slot * 2, k + 1)
+                native_put_word(dictionary, slot * 2 + 1, end)
+            }
+            k = end + 1
+        }
+    } }
+} } } } }
 // If one case-sensitive literal is required by every match, skip entire
 // runs of nonmatching records. Word and whole-line rules still need validation.
 mut required := ""
@@ -1666,7 +1763,7 @@ while true {
             if consumed > 0 { break }
         } else { if before > 0 {
             data = native_collect(input)
-        } else { data = native_next(reader, sep) } }
+        } else { data = native_next_block(reader, sep, ignore_binary) } }
         if native_size(data) == 0 { break }
         // Split staging into a 16 KiB write buffer and a bounded index
         // of candidate positions. Detect binary input in the same pass.
@@ -1730,6 +1827,19 @@ while true {
                 mut best := -1
                 mut finish := -1
                 mut p := 0
+                if mask > 0 { if search_start == 0 {
+                    mut slot := bucket(line, mask)
+                    while native_get_word(dictionary, slot * 2) != 0 {
+                        let entry_at := native_get_word(dictionary, slot * 2) - 1
+                        if native_span(pats, entry_at, native_get_word(dictionary, slot * 2 + 1)) == line {
+                            best = 0
+                            finish = n
+                            p = length
+                            break
+                        }
+                        slot = native_and(slot + 1, mask)
+                    }
+                } }
                 if direct {
                     best = first_match
                     if anchored { if best != 0 { best = -1 } }
@@ -1789,10 +1899,13 @@ while true {
                                 if k == native_size(pat) { hit = pos }
                             }
                         } else {
-                            hit = match_at(line, i, pat, extended, perl, insensitive, whole, stack, utf, path, turkic)
+                            hit = match_at(line, i, pat, extended, perl, insensitive, whole, stack, utf, path, turkic, encoding)
                             if hit >= 0 { if perl { i = native_get_word(stack, 4095) } }
                         }
-                        if euc { if hit >= 0 { if !euc_boundary(line, i) { hit = -1 } } }
+                        if euc { if hit >= 0 {
+                            if !legacy_boundary(line, i, encoding) { hit = -1 }
+                            if hit >= 0 { if !legacy_boundary(line, hit, encoding) { hit = -1 } }
+                        } }
                         if whole { if i != 0 { hit = -1 } if hit != n { hit = -1 } }
                         if hit >= 0 {
                             if words {

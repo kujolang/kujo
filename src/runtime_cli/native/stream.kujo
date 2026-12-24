@@ -408,6 +408,12 @@ func native_tail(reader) {
 }
 
 func native_next(reader, delimiter) {
+    return native_next_block(reader, delimiter, false)
+}
+
+// Binary-rejecting consumers can stop at the first NUL even if a sparse
+// input has no record separator for many gigabytes.
+func native_next_block(reader, delimiter, reject_zero) {
     if byte_count(delimiter) != 1 { terminate(4) }
     let state := reader_state(reader)
     let buf := reader_buffer(reader)
@@ -435,6 +441,13 @@ func native_next(reader, delimiter) {
             return slice(p, n)
         }
         n = n + got
+        if reject_zero { if byte != 0 {
+            mut j := n - got
+            while j < n {
+                if load8(p + j) == 0 { store64(state, 0) return slice(p, n) }
+                j = j + 1
+            }
+        } }
         mut stop := n
         while stop > n - got {
             if load8(p + stop - 1) == byte { break }
