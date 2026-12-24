@@ -41,8 +41,8 @@ jobs:
           bench/bin/kujo grep -q -F Kujo README.md
           bench/bin/kujo du --kujo-events -b README.md >bench/events
           grep -q README.md bench/events
-          bench/bin/kujo find --sort -e kujo examples >bench/sorted
-          test -s bench/sorted
+          bench/bin/kujo find --sort -e kujo . examples >bench/sorted
+          grep -Fq 'examples/hello.kujo' bench/sorted
           for tool in du awk jq find grep; do bench/bin/kujo "$tool" --help >/dev/null; done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -51,6 +51,33 @@ jobs:
             bench/kujo-linux-x64.tar.gz
             bench/kujo.sha256
           retention-days: 1
+  package-tests:
+    needs: package
+    runs-on: ubuntu-22.04
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: kujo-linux-x64-candidate
+          path: bench
+      - name: Run CLI contracts against the extracted Linux package
+        run: |
+          cargo test --locked --no-run --message-format=json --test utility_cli --test find_contracts --test search_cli_contracts >tests.jsonl
+          mkdir -p bench/bin
+          tar -xzf bench/kujo-linux-x64.tar.gz -C bench/bin
+          (cd bench && sha256sum -c kujo.sha256)
+          # Cargo embeds this path in each integration test via CARGO_BIN_EXE_kujo.
+          install -m755 bench/bin/kujo target/debug/kujo
+          cmp bench/bin/kujo target/debug/kujo
+          jq -r 'select(.profile.test and .executable != null and .target.kind == ["test"]) | .executable' tests.jsonl >suites
+          test "$(wc -l <suites)" -eq 3
+          while read -r suite; do "$suite" --test-threads=2 </dev/null; done <suites
   measure:
     strategy:
       fail-fast: false
