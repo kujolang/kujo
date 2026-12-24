@@ -23,17 +23,31 @@ for(let x=0;x<2350;){
  d.fillStyle=W;for(let i=x+7;i<x+w-5;i+=12)for(let j=y+9;j<493;j+=15)if(ran()>.42)d.fillRect(i,j,5,8)
  x+=w+3
 }
-const lp=createCanvas(900,900),p=lp.getContext('2d')
-function circle(r,col){p.beginPath();p.arc(450,450,r,0,Math.PI*2);p.fillStyle=col;p.fill()}
-circle(449,W);circle(434,B)
-for(let r=177;r<429;r+=8){
- p.beginPath();p.arc(450,450,r,0,Math.PI*2);p.strokeStyle=r%40===1?W:'#444';p.lineWidth=2;p.stroke()
- for(let a of [.37,3.51]){p.beginPath();p.arc(450,450,r,a+ran()*.1,a+.35+ran()*.1);p.strokeStyle=W;p.lineWidth=3;p.stroke()}
+// Draw stepped towers in front of the moving neighborhood.
+function tower(x,base,scale,sign=false){
+ c.save();c.translate(x,base);c.scale(scale,scale)
+ function tier(w,b,h){
+  box(-w/2,-b-h,w,h)
+  for(let i=-w/2+12;i<w/2-8;i+=15)
+   for(let j=b+12;j<b+h-7;j+=19)
+    if((i*3+j*7)%13!==0)box(i,-j,6,10,W)
+ }
+ if(!sign){tier(298,0,690);tier(241,690,98);box(-96,-811,114,24);box(-72,-914,7,104);c.restore();return}
+ tier(264,0,231);tier(212,231,94);tier(165,325,306)
+ tier(132,631,63);tier(98,694,42);tier(62,736,52)
+ box(-18,-835,36,47);box(-6,-888,12,53);box(-2,-963,4,75)
+ for(let i of [-59,-29,27,57])box(i,-619,3,284,W)
+ if(sign){box(-95,-570,190,190,W);logo(c,-86,-561,172)}
+ c.restore()
 }
-circle(166,W);circle(18,B)
-function disc(x,y,r,t){
- c.save();c.translate(x,y);c.rotate(t*1.28);c.drawImage(lp,-r,-r,2*r,2*r);c.restore()
- logo(c,x-r*.201,y-r*.202,r*.404)
+function city(t,small=false){
+ c.save()
+ if(small){c.beginPath();c.rect(1174,388,688,629);c.clip();c.translate(1062,1016);c.scale(.65,.65);c.translate(0,-1080)}
+ let x=small?717-19*t:1480-22*t
+ tower(x,1080,small?.94:1,true)
+ tower(x+369,1080,.59);tower(x-292,1080,.43)
+ c.drawImage(skyline,-t*42,580)
+ c.restore()
 }
 function head(title){
  logo(c,74,48,76);text('KUJO   /   THE COURSE',179,88,38);text(title,1845,88,37,900,B,'right');box(74,164,1772,4)
@@ -41,7 +55,7 @@ function head(title){
 function draw(t){
  box(0,0,1920,1080,W)
  if(t<5){
-  c.drawImage(skyline,-t*38,580);disc(1470,509,420+15*Math.exp(-10*(t%.625)),t)
+  city(t)
   text('Automate your',85,233,105,970);text('busywork.',85,388,143,959)
   if(t>2.05){box(82,520,945*ease((t-2.05)*3),122);if(t>2.28)text('Set the limits yourself.',114,582,56,880,W)}
  }else if(t<10){
@@ -81,7 +95,7 @@ function draw(t){
    let a=ease((t-110-.43*j)*2.8)
    if(a){box(98,480+j*129,65*a,65);text(s,205+(1-a)*138,512+j*129,58,1100)}
   }
-  disc(1550,682,298,t)
+  city(t-110,true)
  }else{
   c.drawImage(skyline,-(t-115)*35,580)
   logo(c,859,77,202)

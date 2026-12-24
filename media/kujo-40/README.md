@@ -13,7 +13,7 @@ Use the [course checkout](https://github.com/robertdevore/kujo.robertdevore.com/
 
 ## Production
 
-Copy the [Dither Proof assets](https://github.com/kujolang/kujo-skills/tree/d38ecc1ca56c4e562f9ef739fd6af4e48ec2bbca/skills/kujo-video-styles/assets/dither-proof) into an empty folder. Overlay these files. Install from the lockfile with npm ci. The homepage is a course capture. The turntable and skyline are original canvas drawings. The master uses Brian on ElevenLabs v4 with no music. Use the cached takes for the voice pass. Fresh synthesis requires separate authorization.
+Copy the [Dither Proof assets](https://github.com/kujolang/kujo-skills/tree/d38ecc1ca56c4e562f9ef739fd6af4e48ec2bbca/skills/kujo-video-styles/assets/dither-proof) into an empty folder. Overlay these files. Install from the lockfile with npm ci. The homepage is a course capture. The skyline and towers are original canvas drawings. The master pairs Brian on ElevenLabs v4 with an edit of the [Grid Rush instrumental](https://github.com/kujolang/kujo-skills/blob/d38ecc1ca56c4e562f9ef739fd6af4e48ec2bbca/skills/kujo-grid-rush/assets/score.flac). The mix uses a 96 BPM pulse with the music ducked under speech. Keep the Grid Rush skill installed or pass the path to its score.flac to mux.sh. Use the cached takes for the voice pass. Fresh synthesis requires separate authorization.
 
     node film.mjs --preview
     bash build.sh
