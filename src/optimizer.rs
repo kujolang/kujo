@@ -5,6 +5,7 @@
 // and other performance improvements.
 
 use crate::bytecode::{BytecodeChunk, Constant, OpCode};
+use crate::interpreter::Value;
 
 /// Main optimizer for bytecode chunks
 pub struct Optimizer {
@@ -47,8 +48,18 @@ impl Optimizer {
 
     fn entry_points(chunk: &BytecodeChunk) -> Vec<bool> {
         let mut entries = vec![false; chunk.instructions.len() + 1];
-        for mut op in chunk.instructions.iter().cloned() {
-            if let Some(target) = Self::target(&mut op) {
+        for op in &chunk.instructions {
+            if let OpCode::Jump(target)
+            | OpCode::JumpIfFalse(target)
+            | OpCode::JumpIfTrue(target)
+            | OpCode::JumpBack(target)
+            | OpCode::ForNext(target)
+            | OpCode::TryAppendAssign(_, target)
+            | OpCode::TryStringAppendAssign(_, target)
+            | OpCode::GuardAppendPath(target)
+            | OpCode::TryPopRebind(_, _, _, _, target)
+            | OpCode::BeginTry(target) = op
+            {
                 if let Some(entry) = entries.get_mut(*target) {
                     *entry = true;
                 }
@@ -97,27 +108,52 @@ impl Optimizer {
         chunk.instructions = instructions;
     }
 
-    /// Run all optimization passes on a bytecode chunk
+    /// Run all passes and record statistics for this chunk and its functions.
     pub fn optimize(&mut self, chunk: &mut BytecodeChunk) {
-        self.stats.total_instructions_before = chunk.instructions.len();
+        self.stats = OptimizationStats::default();
+        self.optimize_chunk(chunk);
+    }
+
+    fn optimize_chunk(&mut self, chunk: &mut BytecodeChunk) {
+        self.stats.total_instructions_before += chunk.instructions.len();
 
         // Pass 1: Constant folding
-        self.constant_folding_pass(chunk);
+        // Avoid building relocation tables and cloning every instruction when
+        // no pattern can match. All passes still perform their own target checks.
+        if chunk.instructions.windows(2).any(|pair| {
+            matches!(
+                pair,
+                [OpCode::LoadConst(_), OpCode::LoadConst(_) | OpCode::Not | OpCode::Negate]
+            )
+        }) {
+            self.constant_folding_pass(chunk);
+        }
 
         // Pass 2: Dead code elimination
         self.dead_code_elimination_pass(chunk);
 
         // Pass 3: Peephole optimizations
-        self.peephole_optimization_pass(chunk);
-
-        // Also optimize nested functions in constants
-        for constant in &mut chunk.constants {
-            if let Constant::Function(func_chunk) = constant {
-                self.optimize(func_chunk);
+        if chunk.instructions.windows(2).any(|pair| match pair {
+            [OpCode::LoadConst(_), OpCode::Pop] => true,
+            [OpCode::StoreVar(a), OpCode::LoadVar(b)] => a == b,
+            [OpCode::Jump(target), _] => {
+                matches!(chunk.instructions.get(*target), Some(OpCode::Jump(_)))
             }
+            _ => false,
+        }) {
+            self.peephole_optimization_pass(chunk);
         }
 
-        self.stats.total_instructions_after = chunk.instructions.len();
+        // Also optimize nested functions in constants
+        // A mutable borrow alone detaches shared bytecode and rotates code identity.
+        if chunk.constants.iter().any(|c| matches!(c, Constant::Function(_))) {
+            for constant in &mut chunk.constants {
+                if let Constant::Function(func_chunk) = constant {
+                    self.optimize_chunk(func_chunk);
+                }
+            }
+        }
+        self.stats.total_instructions_after += chunk.instructions.len();
     }
 
     /// Pass 1: Constant Folding
@@ -136,11 +172,11 @@ impl Optimizer {
                     (&chunk.instructions[i], &chunk.instructions[i + 1], &chunk.instructions[i + 2])
                 {
                     // Try to fold constants
-                    if let Some(folded) = self.try_fold_binary_op(
-                        &chunk.constants[*idx1],
-                        &chunk.constants[*idx2],
-                        binary_op,
-                    ) {
+                    let folded =
+                        chunk.constants.get(*idx1).zip(chunk.constants.get(*idx2)).and_then(
+                            |(left, right)| self.try_fold_binary_op(left, right, binary_op),
+                        );
+                    if let Some(folded) = folded {
                         // Add the folded constant
                         let new_idx = chunk.add_constant(folded);
                         new_instructions.push(OpCode::LoadConst(new_idx));
@@ -159,7 +195,11 @@ impl Optimizer {
                 if let (OpCode::LoadConst(idx), unary_op) =
                     (&chunk.instructions[i], &chunk.instructions[i + 1])
                 {
-                    if let Some(folded) = self.try_fold_unary_op(&chunk.constants[*idx], unary_op) {
+                    let folded = chunk
+                        .constants
+                        .get(*idx)
+                        .and_then(|operand| self.try_fold_unary_op(operand, unary_op));
+                    if let Some(folded) = folded {
                         let new_idx = chunk.add_constant(folded);
                         new_instructions.push(OpCode::LoadConst(new_idx));
 
@@ -264,9 +304,11 @@ impl Optimizer {
             }
 
             // Comparison operations on floats
-            (Constant::Float(a), Constant::Float(b), OpCode::Equal) => Some(Constant::Bool(a == b)),
+            (Constant::Float(a), Constant::Float(b), OpCode::Equal) => {
+                Some(Constant::Bool(Value::float_equals(*a, *b)))
+            }
             (Constant::Float(a), Constant::Float(b), OpCode::NotEqual) => {
-                Some(Constant::Bool(a != b))
+                Some(Constant::Bool(!Value::float_equals(*a, *b)))
             }
             (Constant::Float(a), Constant::Float(b), OpCode::LessThan) => {
                 Some(Constant::Bool(a < b))
@@ -314,12 +356,9 @@ impl Optimizer {
     fn dead_code_elimination_pass(&mut self, chunk: &mut BytecodeChunk) {
         let mut reachable = vec![false; chunk.instructions.len()];
 
-        // Mark all reachable instructions starting from entry point
-        self.mark_reachable(chunk, &mut reachable, 0);
-
-        // Also mark all exception handler entry points as reachable
-        for handler in &chunk.exception_handlers {
-            self.mark_reachable(chunk, &mut reachable, handler.catch_start);
+        Self::mark_reachable(chunk, &mut reachable);
+        if reachable.iter().all(|seen| *seen) {
+            return;
         }
 
         let mut map = vec![0; chunk.instructions.len() + 1];
@@ -336,56 +375,35 @@ impl Optimizer {
         Self::install_rewrite(chunk, instructions, &map);
     }
 
-    /// Mark all reachable instructions starting from a given index
-    fn mark_reachable(&self, chunk: &BytecodeChunk, reachable: &mut [bool], start: usize) {
-        if start >= chunk.instructions.len() || reachable[start] {
-            return; // Already visited or out of bounds
-        }
-
-        let mut i = start;
-        while i < chunk.instructions.len() {
-            if reachable[i] {
-                break; // Already visited this path
-            }
-
-            reachable[i] = true;
-
-            match &chunk.instructions[i] {
-                // Unconditional jump - follow it, stop current path
-                OpCode::Jump(target) | OpCode::JumpBack(target) => {
-                    self.mark_reachable(chunk, reachable, *target);
+    /// Walk the entry and catch paths without using the host call stack for branches.
+    fn mark_reachable(chunk: &BytecodeChunk, reachable: &mut [bool]) {
+        let mut pending = vec![0];
+        pending.extend(chunk.exception_handlers.iter().map(|handler| handler.catch_start));
+        while let Some(mut i) = pending.pop() {
+            while let Some(visited) = reachable.get_mut(i) {
+                if *visited {
                     break;
                 }
+                *visited = true;
 
-                // Conditional jumps - follow both paths
-                OpCode::JumpIfFalse(target)
-                | OpCode::JumpIfTrue(target)
-                | OpCode::TryAppendAssign(_, target)
-                | OpCode::TryStringAppendAssign(_, target)
-                | OpCode::GuardAppendPath(target)
-                | OpCode::TryPopRebind(_, _, _, _, target)
-                | OpCode::ForNext(target) => {
-                    self.mark_reachable(chunk, reachable, *target);
-                    // Continue with next instruction (fall-through)
+                match &chunk.instructions[i] {
+                    OpCode::Jump(target) | OpCode::JumpBack(target) => {
+                        i = *target;
+                        continue;
+                    }
+                    OpCode::JumpIfFalse(target)
+                    | OpCode::JumpIfTrue(target)
+                    | OpCode::TryAppendAssign(_, target)
+                    | OpCode::TryStringAppendAssign(_, target)
+                    | OpCode::GuardAppendPath(target)
+                    | OpCode::TryPopRebind(_, _, _, _, target)
+                    | OpCode::ForNext(target)
+                    | OpCode::BeginTry(target) => pending.push(*target),
+                    OpCode::Return | OpCode::ReturnNone | OpCode::Throw => break,
+                    _ => {}
                 }
-
-                // Try block - mark catch block as reachable
-                OpCode::BeginTry(catch_target) => {
-                    self.mark_reachable(chunk, reachable, *catch_target);
-                    // Continue with next instruction
-                }
-
-                // Return/Throw stop execution in current block
-                OpCode::Return | OpCode::ReturnNone | OpCode::Throw => {
-                    break;
-                }
-
-                _ => {
-                    // Regular instruction, continue to next
-                }
+                i += 1;
             }
-
-            i += 1;
         }
     }
 
@@ -401,16 +419,28 @@ impl Optimizer {
             map[i] = new_instructions.len();
             let mut optimized = false;
 
-            // Pattern 1: LoadConst followed by Pop (useless load)
+            // Only discard loads that cannot fail during constant conversion.
             if i + 1 < chunk.instructions.len() && !entries[i + 1] {
-                if matches!(chunk.instructions[i], OpCode::LoadConst(_))
-                    && matches!(chunk.instructions[i + 1], OpCode::Pop)
+                if let (OpCode::LoadConst(index), OpCode::Pop) =
+                    (&chunk.instructions[i], &chunk.instructions[i + 1])
                 {
-                    // Skip both instructions
-                    self.stats.peephole_optimizations += 1;
-                    map[i + 1] = new_instructions.len();
-                    i += 2;
-                    optimized = true;
+                    if matches!(
+                        chunk.constants.get(*index),
+                        Some(
+                            Constant::Int(_)
+                                | Constant::Float(_)
+                                | Constant::String(_)
+                                | Constant::Bytes(_)
+                                | Constant::Bool(_)
+                                | Constant::None
+                        )
+                    ) {
+                        // Skip both instructions
+                        self.stats.peephole_optimizations += 1;
+                        map[i + 1] = new_instructions.len();
+                        i += 2;
+                        optimized = true;
+                    }
                 }
             }
 
@@ -613,5 +643,92 @@ mod tests {
         // Should NOT be optimized (div by zero)
         assert_eq!(chunk.instructions.len(), 3);
         assert_eq!(optimizer.stats.constants_folded, 0);
+    }
+
+    #[test]
+    fn statistics_cover_nested_functions_and_reset_between_runs() {
+        let mut nested = BytecodeChunk::new();
+        nested.constants = vec![Constant::Int(2), Constant::Int(3)];
+        nested.instructions =
+            vec![OpCode::LoadConst(0), OpCode::LoadConst(1), OpCode::Add, OpCode::Return];
+        let mut chunk = BytecodeChunk::new();
+        chunk.constants = vec![Constant::Function(Box::new(nested))];
+        chunk.instructions = vec![OpCode::LoadConst(0), OpCode::Return, OpCode::Nop];
+
+        let mut optimizer = Optimizer::new();
+        optimizer.optimize(&mut chunk);
+        assert_eq!(optimizer.stats.total_instructions_before, 7);
+        assert_eq!(optimizer.stats.total_instructions_after, 4);
+        assert_eq!(optimizer.stats.constants_folded, 1);
+        assert_eq!(optimizer.stats.dead_instructions_removed, 1);
+        assert!(optimizer.summary().contains("Instructions: 7 -> 4"));
+
+        optimizer.optimize(&mut chunk);
+        assert_eq!(optimizer.stats.total_instructions_before, 4);
+        assert_eq!(optimizer.stats.total_instructions_after, 4);
+        assert_eq!(optimizer.stats.constants_folded, 0);
+        assert_eq!(optimizer.stats.dead_instructions_removed, 0);
+    }
+
+    #[test]
+    fn reachability_walks_long_branch_chains_on_a_small_stack() {
+        std::thread::Builder::new()
+            .stack_size(128 * 1024)
+            .spawn(|| {
+                let branches = 8_192;
+                let mut chunk = BytecodeChunk::new();
+                for index in 0..branches {
+                    let next = (index + 1) * 2;
+                    chunk.emit(OpCode::JumpIfFalse(next));
+                    chunk.emit(OpCode::Jump(next));
+                }
+                chunk.emit(OpCode::ReturnNone);
+                chunk.emit(OpCode::Nop);
+                let mut optimizer = Optimizer::new();
+                optimizer.optimize(&mut chunk);
+                assert_eq!(chunk.instructions.len(), branches * 2 + 1);
+                assert_eq!(optimizer.stats.dead_instructions_removed, 1);
+                assert!(matches!(chunk.instructions.last(), Some(OpCode::ReturnNone)));
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn optimizer_leaves_unknown_constant_indices_for_validation() {
+        let mut chunk = BytecodeChunk::new();
+        chunk.instructions = vec![
+            OpCode::LoadConst(0),
+            OpCode::LoadConst(1),
+            OpCode::Add,
+            OpCode::LoadConst(2),
+            OpCode::Negate,
+            OpCode::LoadConst(3),
+            OpCode::Pop,
+        ];
+        let original = chunk.instructions.clone();
+        Optimizer::new().optimize(&mut chunk);
+        assert_eq!(chunk.instructions, original);
+    }
+}
+
+#[cfg(test)]
+mod sharing_tests {
+    use super::*;
+    #[test]
+    fn unchanged_straight_line_code_keeps_its_identity() {
+        let mut chunk = BytecodeChunk::new();
+        chunk.emit(OpCode::LoadVar("argument".into()));
+        chunk.emit(OpCode::Return);
+        let saved = chunk.clone();
+        let mut optimizer = Optimizer::new();
+        optimizer.optimize(&mut chunk);
+        assert_eq!(saved.code_identity(), chunk.code_identity());
+        assert_eq!(optimizer.stats.total_instructions_after, 2);
+        chunk.emit(OpCode::Pop);
+        optimizer.optimize(&mut chunk);
+        assert_eq!(chunk.instructions, saved.instructions);
+        assert_eq!(optimizer.stats.dead_instructions_removed, 1);
     }
 }

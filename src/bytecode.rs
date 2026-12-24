@@ -494,7 +494,9 @@ struct BytecodeStorage {
     identity: u64,
     data: BytecodeData,
     named_bindings: OnceLock<HashSet<String>>,
+    strings: OnceLock<Vec<OnceLock<Arc<String>>>>,
     call_metadata: OnceLock<CallMetadata>,
+    local_ops: OnceLock<Option<Arc<[crate::vm::local_ops::LocalOp]>>>,
     parameter_bindings: OnceLock<Vec<(Option<usize>, bool)>>,
 }
 
@@ -505,6 +507,7 @@ pub(crate) struct CallMetadata {
     pub(crate) has_loop: bool,
     pub(crate) has_try: bool,
     pub(crate) has_map_fusion: bool,
+    pub(crate) has_record_loop: bool,
 }
 
 impl std::fmt::Debug for BytecodeStorage {
@@ -539,7 +542,9 @@ impl std::ops::DerefMut for BytecodeChunk {
         // Any mutation invalidates native code, even when storage was uniquely owned.
         storage.identity = next_code_id();
         storage.named_bindings.take();
+        storage.strings.take();
         storage.call_metadata.take();
+        storage.local_ops.take();
         storage.parameter_bindings.take();
         &mut storage.data
     }
@@ -614,7 +619,9 @@ impl BytecodeChunk {
                 is_async: false,
             },
             named_bindings: OnceLock::new(),
+            strings: OnceLock::new(),
             call_metadata: OnceLock::new(),
+            local_ops: OnceLock::new(),
             parameter_bindings: OnceLock::new(),
         }))
     }
@@ -622,6 +629,25 @@ impl BytecodeChunk {
     /// Stable for shared immutable code; independent of names and allocation reuse.
     pub(crate) fn code_identity(&self) -> u64 {
         self.0.identity
+    }
+
+    // Materialize each loaded literal once. Value::Str uses copy-on-write,
+    // so a runtime edit cannot modify the pool or a sibling activation.
+    pub(crate) fn string_literal(&self, index: usize) -> Arc<String> {
+        let slots = self
+            .0
+            .strings
+            .get_or_init(|| (0..self.constants.len()).map(|_| OnceLock::new()).collect());
+        slots[index]
+            .get_or_init(|| {
+                let Constant::String(text) = &self.constants[index] else { unreachable!() };
+                Arc::new(text.clone())
+            })
+            .clone()
+    }
+
+    pub(crate) fn local_ops(&self) -> Option<&[crate::vm::local_ops::LocalOp]> {
+        self.0.local_ops.get_or_init(|| crate::vm::local_ops::decode(self)).as_deref()
     }
 
     pub(crate) fn call_metadata(&self) -> &CallMetadata {
@@ -633,10 +659,24 @@ impl BytecodeChunk {
                     || self.lexical_self.is_some(),
                 ..CallMetadata::default()
             };
-            for instruction in &self.instructions {
+            for (pc, instruction) in self.instructions.iter().enumerate() {
                 match instruction {
                     OpCode::MakeClosure(_) => metadata.requires_closure_vm = true,
-                    OpCode::JumpBack(_) => metadata.has_loop = true,
+                    OpCode::JumpBack(start) => {
+                        // Short record loops repeatedly cross the generic callback ABI.
+                        // This hint only affects automatic promotion. A shadowed name
+                        // still dispatches normally in the VM. Bound the scan per edge.
+                        metadata.has_record_loop = !metadata.has_loop
+                            && pc.saturating_sub(*start) <= 64
+                            && self.instructions.get(*start..pc).is_some_and(|body| {
+                                body.windows(3).any(|ops| match ops {
+                                    [OpCode::LoadLocal(_), OpCode::LoadVar(name), OpCode::Call(argc)] =>
+                                        matches!((name.as_str(), *argc), ("split", 2) | ("parse_json", 1)),
+                                    _ => false,
+                                })
+                            });
+                        metadata.has_loop = true;
+                    }
                     OpCode::BeginTry(_) => metadata.has_try = true,
                     OpCode::SumIntMapUntilLocalInPlace(_, _, _, _)
                     | OpCode::FillIntMapWithDoubleUntilLocalInPlace(_, _, _) => {
@@ -812,7 +852,8 @@ mod sharing_tests {
                 requires_closure_vm: true,
                 has_loop: true,
                 has_try: true,
-                has_map_fusion: true
+                has_map_fusion: true,
+                has_record_loop: false,
             }
         );
         assert_eq!(*original.call_metadata(), CallMetadata::default());

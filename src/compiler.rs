@@ -9,11 +9,54 @@ use crate::optimizer::Optimizer;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+/// Only the compiler owns this append-only view. Public bytecode mutation
+/// and optimizer rewrites cannot stale the index or retain it at runtime.
+#[derive(Default)]
+struct LiteralIndex {
+    indexed: usize,
+    numbers: HashMap<(bool, u64), usize>,
+    strings: HashMap<String, usize>,
+}
+
+impl LiteralIndex {
+    fn number(c: &Constant) -> Option<(bool, u64)> {
+        match c {
+            Constant::Int(n) => Some((false, *n as u64)),
+            Constant::Float(f) => Some((true, f.to_bits())),
+            _ => None,
+        }
+    }
+
+    fn insert(&mut self, pool: &mut Vec<Constant>, literal: Constant) -> usize {
+        // Other instructions can append constants between literal loads.
+        // Always preserve the first matching index, including signed zero.
+        for (index, c) in pool.iter().enumerate().skip(self.indexed) {
+            if let Some(key) = Self::number(c) {
+                self.numbers.entry(key).or_insert(index);
+            } else if let Constant::String(s) = c {
+                self.strings.entry(s.clone()).or_insert(index);
+            }
+        }
+        self.indexed = pool.len();
+        let existing = if let Constant::String(s) = &literal {
+            self.strings.get(s)
+        } else {
+            self.numbers.get(&Self::number(&literal).expect("numeric literal"))
+        };
+        if let Some(index) = existing {
+            return *index;
+        }
+        pool.push(literal);
+        self.indexed
+    }
+}
+
 /// Compiler state for generating bytecode from AST
 #[allow(dead_code)] // Compiler not yet integrated into execution path
 pub struct Compiler {
     /// Current bytecode chunk being compiled
     chunk: BytecodeChunk,
+    literals: Option<Box<LiteralIndex>>,
 
     /// Stack of loop start positions for break/continue
     loop_starts: Vec<usize>,
@@ -107,6 +150,7 @@ impl Compiler {
     pub fn new() -> Self {
         Self {
             chunk: BytecodeChunk::new(),
+            literals: None,
             loop_starts: Vec::new(),
             loop_ends: Vec::new(),
             loop_continues: Vec::new(),
@@ -1324,23 +1368,30 @@ impl Compiler {
         }
     }
 
+    fn literal(&mut self, constant: Constant) -> usize {
+        if self.chunk.constants.len() < 64 {
+            return self.chunk.add_constant(constant);
+        }
+        self.literals.get_or_insert_with(Box::default).insert(&mut self.chunk.constants, constant)
+    }
+
     /// Compile an expression
     fn compile_expr(&mut self, expr: &Expr) -> Result<(), String> {
         match expr {
             Expr::Int(n) => {
-                let index = self.chunk.add_constant(Constant::Int(*n));
+                let index = self.literal(Constant::Int(*n));
                 self.chunk.emit(OpCode::LoadConst(index));
                 Ok(())
             }
 
             Expr::Float(f) => {
-                let index = self.chunk.add_constant(Constant::Float(*f));
+                let index = self.literal(Constant::Float(*f));
                 self.chunk.emit(OpCode::LoadConst(index));
                 Ok(())
             }
 
             Expr::String(s) => {
-                let index = self.chunk.add_constant(Constant::String(s.clone()));
+                let index = self.literal(Constant::String(s.clone()));
                 self.chunk.emit(OpCode::LoadConst(index));
                 Ok(())
             }
@@ -2652,5 +2703,38 @@ impl Compiler {
         }
 
         used_vars
+    }
+}
+
+#[cfg(test)]
+mod literal_pool_tests {
+    use super::*;
+
+    #[test]
+    fn large_pool_preserves_indices_and_numeric_bit_patterns() {
+        let mut c = Compiler::new();
+        let mut reference = BytecodeChunk::new();
+        for i in 0..180 {
+            for value in [
+                Constant::Int(i),
+                Constant::Float(i as f64),
+                Constant::String(format!("s{}", i % 83)),
+                Constant::Int(i % 2),
+            ] {
+                assert_eq!(c.literal(value.clone()), reference.add_constant(value));
+            }
+            // Constants originating from control-flow lowering bypass the index.
+            if i % 17 == 0 {
+                c.chunk.add_constant(Constant::String(format!("s{}", i + 1)));
+                reference.add_constant(Constant::String(format!("s{}", i + 1)));
+            }
+        }
+        for value in [0.0, -0.0, f64::NAN, f64::from_bits(f64::NAN.to_bits() + 1), f64::NAN] {
+            assert_eq!(
+                c.literal(Constant::Float(value)),
+                reference.add_constant(Constant::Float(value))
+            );
+        }
+        assert_eq!(c.chunk.constants.len(), reference.constants.len());
     }
 }
