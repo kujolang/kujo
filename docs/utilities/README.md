@@ -149,9 +149,9 @@ See [Linux results](RESULTS.md) for the tested revision and timing data.
 
 | Tool | Comparisons | Examples |
 |---|---:|---|
-| du | 22 | units, links, depth, exclusions, multiple roots, partial errors |
-| awk | 24 | patterns, fields, arithmetic, arrays, BEGIN/END, functions, multiple operands |
-| jq | 48 | streams, selection, construction, iteration, updates, reduction, diagnostics, status |
+| du | 30 | units, links, depth, exclusions, multiple roots, partial errors |
+| awk | 32 | patterns, fields, arithmetic, arrays, BEGIN/END, functions, multiple operands |
+| jq | 56 | streams, selection, construction, iteration, updates, reduction, diagnostics, status |
 
 The separate utility_cli suite checks raw paths, sparse files, imports,
 cancellation, restricted mode, input limits and events. An earlier Intel

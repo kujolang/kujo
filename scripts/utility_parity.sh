@@ -23,6 +23,12 @@ printf '%s\n' '{"a":1}' '{"a":2}' >rows
 printf '%s\n' '[{"v":2},{"v":1}]' >array
 printf '%s\n' '{print NR, $NF}' >program
 printf '%s\n' '.a' >filter
+mkdir -p siblings/a siblings/b siblings/c siblings/d siblings/e
+printf 'abc' >siblings/d/one
+ln siblings/d/one siblings/b/two
+ln -s ../b/two siblings/a/symlink
+printf '5:9\n-3:7\n2:5\n0:9' >'field data'
+printf '%s\n' '{"x":{"val":3},"k":"one"}' '{"k":false}' '{}' >'projection data'
 total=0
 failed=0
 compare() {
@@ -59,6 +65,10 @@ compare du -d 0 tree
 compare du -bH sym
 compare du --exclude=.hidden -sb tree
 compare du -sk missing tree
+compare du -sk siblings
+compare du -sb0 siblings
+compare du -slb siblings
+compare du -ak 'tree/space dir'
 compare awk -F, '{sum[$1]+=$2} END {print sum["a"]}' csv
 compare awk -v n=2 '$2>=n {print $1}' records
 compare awk -f program records csv
@@ -71,6 +81,10 @@ compare awk '{n=split($0,a," "); print a[n]}' records
 compare awk '$1 ~ /[xy]/ {next} {print toupper($1)}' records
 compare awk '{ $1 = $1 $2; print $0 }' records
 compare awk 'BEGIN {print 4/2}'
+compare awk -F: '$2 % 3 != 1 { print $1 }' 'field data'
+compare awk -F: '$1 >= 0 {print $0}' 'field data'
+compare awk -F: '{amount[$2]+=$1} END {print amount["9"]}' 'field data'
+compare awk -F: '{hist[$1]+=$2} END {print hist[NR-2]}' 'field data'
 compare jq -c . rows
 compare jq -r -f filter rows
 compare jq -sc 'map(.a)|add' rows
@@ -95,5 +109,9 @@ compare jq -R . records
 compare jq -Rs . csv
 compare jq -c '.' records
 compare jq -n 'if'
+compare jq -c '.x.val' 'projection data'
+compare jq -c '{k,v:.x.val}' 'projection data'
+compare jq -c '{first:.k,last:.k}' 'projection data'
+compare jq -c '.k' 'projection data'
 printf '%s comparisons, %s mismatches\n' "$total" "$failed"
 test "$failed" = 0
