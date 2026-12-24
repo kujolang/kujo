@@ -1,0 +1,19 @@
+{
+  "product":"WORKCELL",
+  "hook":["Your agent’s job hangs.","What’s still running?"],
+  "unit":"jobs in disposable Git worktrees",
+  "scope":"Tribunal release checks   /   Jul–Oct 2026   /   Docker",
+  "total":17,
+  "groups":[
+    {"label":"Completed","count":11,"highlight":true},
+    {"label":"Failed","count":5,"highlight":true},
+    {"label":"Timed out","count":1,"highlight":true}
+  ],
+  "summary":"workspaces cleaned up",
+  "detail":"17 receipts verified offline   /   Network off for every job.",
+  "focus":{"group":2,"offset":0,"title":"The job that timed out","context":"Tribunal   /   07 Oct 2026   /   Network disabled","axis":"Wall time includes setup and cleanup.","rows":[["Time limit","120"],["Full run","121.307"]]},
+  "command":"workcell run",
+  "invitation":"Keep your checkout clean.",
+  "url":"github.com/kujolang/workcell",
+  "sources":["runs.json","https://github.com/kujolang/workcell/blob/bc3f47afe54977fe4b4f8a00fd499c138f20779b/README.md"]
+}

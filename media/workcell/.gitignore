@@ -1,0 +1,5 @@
+node_modules/
+voice.json
+takes/
+*.wav
+grid-*.png

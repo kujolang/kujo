@@ -1,0 +1,36 @@
+1
+00:00:00,120 --> 00:00:03,238
+Your agent’s job hangs.
+What’s still running?
+
+2
+00:00:03,800 --> 00:00:07,054
+Workcell gives each job
+a disposable workspace.
+
+3
+00:00:09,100 --> 00:00:11,490
+We checked 17 real runs.
+
+4
+00:00:11,600 --> 00:00:13,791
+Five failed. One timed out.
+
+5
+00:00:15,040 --> 00:00:18,682
+Two-minute limit. Network off.
+Workspace gone.
+
+6
+00:00:18,860 --> 00:00:22,767
+All 17 cleaned up.
+We verified every receipt.
+
+7
+00:00:23,530 --> 00:00:26,605
+Let agents work.
+Keep your checkout clean.
+
+8
+00:00:26,780 --> 00:00:29,051
+Workcell. Built with Kujo.

@@ -1,0 +1,49 @@
+{
+  "model_id": "eleven_v4",
+  "voice_id": "nPczCjzI2devNBz1zQrb",
+  "settings": {
+    "stability": 0.5
+  },
+  "bed_db": -1,
+  "duck_db": 12,
+  "attack_ms": 170,
+  "release_ms": 420,
+  "cues": [
+    {
+      "start": 0.12,
+      "end": 3.62,
+      "text": "Your agent’s job hangs. What’s still running?"
+    },
+    {
+      "start": 3.8,
+      "end": 7.48,
+      "text": "Workcell gives each job a disposable workspace."
+    },
+    {
+      "start": 9.1,
+      "end": 14.94,
+      "text": "We checked seventeen real runs. Five failed. One timed out."
+    },
+    {
+      "start": 15.04,
+      "end": 18.7,
+      "text": "Two-minute limit. Network off. Workspace gone."
+    },
+    {
+      "start": 18.86,
+      "end": 23.33,
+      "text": "All seventeen cleaned up. We verified every receipt."
+    },
+    {
+      "start": 23.53,
+      "end": 26.62,
+      "text": "Let agents work. Keep your checkout clean."
+    },
+    {
+      "start": 26.78,
+      "end": 29.88,
+      "text": "Workcell. Built with Kujo.",
+      "spoken": "Workcell. Built with Koo-joe."
+    }
+  ]
+}

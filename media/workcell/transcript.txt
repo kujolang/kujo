@@ -1,0 +1,13 @@
+Your agent’s job hangs. What’s still running?
+
+Workcell gives each job a disposable workspace.
+
+We checked seventeen real runs. Five failed. One timed out.
+
+Two-minute limit. Network off. Workspace gone.
+
+All seventeen cleaned up. We verified every receipt.
+
+Let agents work. Keep your checkout clean.
+
+Workcell. Built with Kujo.
