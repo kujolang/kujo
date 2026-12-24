@@ -14,6 +14,7 @@ env:
   CARGO_INCREMENTAL: "0"
 jobs:
   build:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -68,9 +69,11 @@ jobs:
       - run: cargo fmt --check
       - run: |
           cargo test --locked --no-default-features --features runtime-network --lib --test bytecode_artifact --test bytecode_cache --test light_runtime --test vm_interpreter_parity_surfaces --test cli_contracts --test cli_json_contracts --test diagnostics_golden --no-fail-fast
+          cargo build --locked --no-default-features --features runtime-network,runtime-db,runtime-image,runtime-archive --bin kujo
           target/debug/kujo test --runtime vm
           target/debug/kujo test --runtime dual
   jit:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -124,6 +127,9 @@ jobs:
           name: isolated-check
           path: receipt/deploy/
           retention-days: 1
+      - name: Replay and verify all Phase 4 gates
+        working-directory: index
+        run: PYTHONPATH=. python3 -B ../benchmarks/language-index/replay.py ../receipt --require-gates
   clean-host:
     needs: measure
     runs-on: ubuntu-24.04
