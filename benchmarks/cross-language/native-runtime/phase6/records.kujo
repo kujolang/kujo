@@ -1,0 +1,72 @@
+# Run from the repository root with baseline, candidate and a new output path.
+# The child times only the loops. Keep cold and warmed passes separate.
+let opts := args()
+let script := "benchmarks/cross-language/native-runtime/phase6/records.kujo"
+func parse_lines(line, n) {
+    mut total := 0
+    mut i := 0
+    while i < n {
+        let item := parse_json(line)
+        total += item["status"] + len(item["path"])
+        i += 1
+    }
+    return total
+}
+func split_lines(line, delimiter, n) {
+    mut total := 0
+    mut i := 0
+    while i < n {
+        let fields := split(line,delimiter)
+        total += len(fields) + len(fields[0])
+        i += 1
+    }
+    return total
+}
+if len(opts)==2 && opts[0]=="probe" {
+    let n := to_int(opts[1])
+    let record := "{\"status\":200,\"path\":\"/api/猫\",\"level\":\"info\"}"
+    let line := "INFO GET /api/猫 200"
+    mut pass := 0
+    while pass < 4 {
+        let a := time_ns()
+        let parsed := parse_lines(record,n)
+        let b := time_ns()
+        let missing := split_lines(line,"?",n)
+        let c := time_ns()
+        let present := split_lines(line," ",n)
+        let d := time_ns()
+        assert_equal(parsed,n*206)
+        assert_equal(missing,n*20)
+        assert_equal(present,n*8)
+        print(to_json({"pass":pass,"parse_ns":b-a,"absent_ns":c-b,"present_ns":d-c,"checksum":[parsed,missing,present]}))
+        pass += 1
+    }
+} else {
+    assert_equal(len(opts),3)
+    assert(!file_exists(opts[2]),"Use a fresh output path")
+    let hashes := [sha256_file(opts[0]),sha256_file(opts[1]),sha256_file(script)]
+    let n := 12000
+    mut rows := []
+    mut r := 0
+    while r < 11 {
+        for slot in [r%2,1-r%2] {
+            let argv := [opts[slot],"run","--scheduler-no-timeout",script,"probe",str(n)]
+            let p := spawn_process(argv,{"timeout_ms":60000,"max_output_bytes":65536})
+            assert(p.success && !p.timed_out,p.stderr)
+            let lines := split(trim(p.stdout),"\n")
+            assert_equal(len(lines),4)
+            mut i := 0
+            for line in lines {
+                let row := parse_json(line)
+                assert_equal(row.pass,i)
+                assert_equal(row.checksum,[n*206,n*20,n*8])
+                assert(row.parse_ns>0 && row.absent_ns>0 && row.present_ns>0,"Invalid duration")
+                rows = push(rows,{"slot":slot,"round":r,"sample":row})
+                i += 1
+            }
+        }
+        r += 1
+    }
+    assert_equal(hashes,[sha256_file(opts[0]),sha256_file(opts[1]),sha256_file(script)])
+    write_file(opts[2],to_json({"sha256":hashes,"iterations":n,"samples":rows}),true)
+}
