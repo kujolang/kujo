@@ -244,10 +244,12 @@ impl Program {
         self.code.retain(|ins| !matches!(ins.op,Op::Label(l) if !targets.contains(&l)));
     }
     pub fn literal(&mut self, s: &str) -> Arg {
-        if s.is_empty() {
+        self.bytes_literal(s.as_bytes())
+    }
+    pub fn bytes_literal(&mut self, key: &[u8]) -> Arg {
+        if key.is_empty() {
             return Arg::Imm(0);
         }
-        let key = s.as_bytes();
         let offset = *self.constants.entry(key.to_vec()).or_insert_with(|| {
             let i = self.data.len();
             self.data.extend_from_slice(key);

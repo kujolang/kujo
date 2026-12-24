@@ -141,3 +141,10 @@ The two-byte scan now has an optional 64-byte AVX-512BW loop with a
 The wide loop stops on either byte and falls through to the narrow loop to
 locate the first hit. Both paths check the remaining length before loading.
 The hosted replicas run boundary and grep parity tests on the selected path.
+
+Unicode data remains embedded in the ELF. The native backend folds literal
+hexadecimal strings with native_hex at compile time. native_u32le checks
+the four-byte read and native_shr takes a constant bit count from 0 to 63.
+The generator stores each category/script transition as a 21-bit scalar
+and 11-bit dictionary index. Fold and accent-base mappings use ranges
+with consecutive destinations. No lookup requires decompression at startup.

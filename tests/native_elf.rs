@@ -230,3 +230,25 @@ fn native_record_buffer_boundaries() {
         assert_eq!(output.stdout, input.as_bytes());
     }
 }
+
+#[test]
+fn packed_constants_are_checked_and_stored_as_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    for bad in ["native_hex(\"a\")", "native_hex(\"zz\")", "native_hex(1)", "native_shr(1, 64)"] {
+        compile(dir.path(), bad, "bad", 4);
+    }
+    let source = r#"
+let bytes := native_hex("00ff", "0180")
+print(native_u32le(bytes, 0))
+print(native_shr(native_u32le(bytes, 0), 24))
+"#;
+    compile(dir.path(), source, "packed", 0);
+    let binary = fs::read(dir.path().join("packed")).unwrap();
+    assert!(binary.windows(4).any(|w| w == [0, 255, 1, 128]));
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    {
+        let output = Command::new(dir.path().join("packed")).output().unwrap();
+        assert!(output.status.success());
+        assert_eq!(output.stdout, format!("{}\n128\n", 0x8001ff00u32).as_bytes());
+    }
+}

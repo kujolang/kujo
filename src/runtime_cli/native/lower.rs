@@ -417,6 +417,27 @@ impl Backend<'_> {
         let types: Vec<_> = v.iter().map(|a| a.0.clone()).collect();
         let words: Vec<_> = v.iter().flat_map(|a| a.1.iter().copied()).collect();
         match (name, types.as_slice()) {
+            ("native_hex", _) if !args.is_empty() => {
+                let mut s = String::new();
+                for arg in args {
+                    let Expr::String(part) = arg else {
+                        return Err("native_hex requires literals".into());
+                    };
+                    s.push_str(part);
+                }
+                if s.len() % 2 != 0 || !s.bytes().all(|c| c.is_ascii_hexdigit()) {
+                    return Err("expected pairs of hexadecimal digits".into());
+                }
+                let data: Vec<u8> = (0..s.len())
+                    .step_by(2)
+                    .map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap())
+                    .collect();
+                return Ok(Value(Text, vec![self.ir.bytes_literal(&data), Imm(data.len() as i64)]));
+            }
+            ("native_u32le", [Text, Int]) => return self.call(true, name, v),
+            ("native_shr", [Int, Int]) if matches!(words[1], Imm(0..=63)) => {
+                return Ok(Value::int(self.ir.emit(Op::Binary(Bin::Shr), &words)))
+            }
             ("print", [Text]) => return self.call(true, "print_text", v),
             ("print", [Int]) => return self.call(true, "print_int", v),
             ("print", [Bool]) => return self.call(true, "print_bool", v),

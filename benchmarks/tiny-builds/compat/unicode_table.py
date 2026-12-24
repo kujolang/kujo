@@ -34,25 +34,6 @@ for span, script in rows("Scripts"):
     a, b = int(ends[0], 16), int(ends[-1], 16)
     primary[a:b+1] = [scripts[script]] * (b + 1 - a)
 
-# Twelve ASCII bytes per run. Encode hex nibbles as 0..? for cheap decoding.
-records = []
-last = None
-for cp, pair in enumerate(zip(categories, primary)):
-    if pair != last:
-        records.append("".join(chr(48 + int(x, 16)) for x in f"{cp:06x}") + "".join(pair))
-        last = pair
-path = Path(__file__).with_name("grep.kujo")
-marker = "// Generated Unicode 14.0.0 range data"
-original = path.read_text().partition(marker)[0].rstrip()
-chunks = []
-for i in range(0, len(records), 600):
-    data = "".join(records[i:i+600])
-    chunks.append(f'    if index < {i+600} {{ return native_span("{data}", (index - {i}) * 12, (index - {i} + 1) * 12) }}')
-path.write_text(original + "\n\n" + marker + " (unicode_table.py, UNICODE-LICENSE.txt).\n"
-                + 'func unicode_record(index) {\n' + "\n".join(chunks) + '\n    return ""\n}\n'
-                + 'func script_names() { return "' + aliases + '" }\n'
-                + 'func unicode_records() { return ' + str(len(records)) + ' }\n')
-
 # Simple (single scalar) folds and the primary base of accented letters.
 # Never apply compatibility decomposition or multi-character case expansions.
 folds = {int(cp, 16): int(mapped, 16)
@@ -67,13 +48,46 @@ for cp in base:
     while base[cp] in base:
         base[cp] = base[base[cp]]
 
-with path.open("a") as out:
+
+# One little-endian word per property transition. The lower 21 bits
+# hold the start scalar. The upper 11 index a dictionary of six-byte pairs.
+pairs = {}
+records = []
+last = None
+for cp, pair in enumerate(zip(categories, primary)):
+    if pair != last:
+        index = pairs.setdefault(pair, len(pairs))
+        assert index < 2048
+        records.append(cp | (index << 21))
+        last = pair
+
+def literal(data):
+    return ", ".join('"' + data[i:i+4096].hex() + '"' for i in range(0, len(data), 4096))
+
+
+path = Path(__file__).with_name("grep.kujo")
+marker = "// Generated Unicode 14.0.0 range data"
+original = path.read_text().partition(marker)[0].rstrip()
+with path.open("w") as out:
+    out.write(original + "\n\n" + marker + " (unicode_table.py, UNICODE-LICENSE.txt).\n")
+    out.write('func script_names() { return "' + aliases + '" }\n')
+    out.write('func property_pairs() { return "' + ''.join(a+b for a,b in pairs) + '" }\n')
+    words = b''.join(word.to_bytes(4, "little") for word in records)
+    out.write(f'func unicode_table() {{ return native_hex({literal(words)}) }}\n')
+    out.write(f'func unicode_records() {{ return {len(records)} }}\n')
     for name, mapping in [("fold", folds), ("base", base)]:
-        encoded = ["".join(chr(48 + int(x, 16)) for x in f"{key:06x}{value:06x}")
-                   for key, value in sorted(mapping.items())]
-        out.write(f"func {name}_records() {{ return {len(encoded)} }}\n")
-        out.write(f"func {name}_record(index) {{\n")
-        for i in range(0, len(encoded), 600):
-            data = "".join(encoded[i:i+600])
-            out.write(f'    if index < {i+600} {{ return native_span("{data}", (index - {i}) * 12, (index - {i} + 1) * 12) }}\n')
-        out.write('    return ""\n}\n')
+        # Coalesce consecutive scalars whose mappings advance in lockstep.
+        runs = []
+        for key, value in sorted(mapping.items()):
+            if runs:
+                start, dest, length = runs[-1]
+                if key == start+length and value == dest+length and length < 2048:
+                    runs[-1] = (start, dest, length+1)
+                    continue
+            runs.append((key, value, 1))
+        data = bytearray()
+        for start, dest, length in runs:
+            data.extend((start | ((length-1) << 21)).to_bytes(4, 'little'))
+            data.extend(dest.to_bytes(4, 'little'))
+        out.write(f'func {name}_records() {{ return {len(runs)} }}\n')
+        out.write(f'func {name}_table() {{ return native_hex({literal(data)}) }}\n')

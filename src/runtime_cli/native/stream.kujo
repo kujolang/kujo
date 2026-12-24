@@ -116,6 +116,7 @@ func checked_address(text, pos, count) {
     return pointer(text) + pos
 }
 
+func native_u32le(text, pos) { return load32(checked_address(text, pos, 4)) }
 func native_byte(text, pos) { return load8(checked_address(text, pos, 1)) }
 func native_mask32(text, pos, c) { return mask32(checked_address(text, pos, 32), c) }
 func native_gt32(text, pos, c) { return greater32(checked_address(text, pos, 32), c) }
