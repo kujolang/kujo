@@ -138,3 +138,42 @@ hosts. Use 1, 1000 and 100000 entries or records for each of these workloads.
 Require at least 1.2x geometric mean per tool, lower paired 95% confidence
 bound above 1 and no required median slower by more than 10%. Include startup,
 failures and empty input separately. Report any incomplete matrix as unqualified.
+
+## Reproduce the checks
+
+Run in a clean checkout. Supply absolute reference paths. On systems with
+multiple du implementations, check the version before measuring.
+
+```sh
+cargo fmt --check
+export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=32
+cargo test --locked --release -j 2 --no-default-features \
+  --features runtime-network,utility-tools --test utility_cli \
+  --test find_contracts --test search_cli_contracts --test search_native_contracts \
+  --test stdlib_reference_contract --test stdlib_reference_policy_contract \
+  --test readme_contracts --test diagnostics_golden
+bin="$PWD/target/release"
+scripts/utility_parity.sh "$bin" /usr/bin/du /usr/bin/awk /usr/bin/jq
+rustc --edition=2021 -O scripts/utility_bench.rs -o target/utility-bench
+target/utility-bench "$bin" /usr/bin/du /usr/bin/awk /usr/bin/jq > target/pairs.csv
+"$bin/kujo" run scripts/utility_summary.kujo -- target/pairs.csv > target/summary.csv
+```
+
+The differential runner checks status, stdout and presence of stderr. It
+does not require identical diagnostic wording. The benchmark compares
+stdout before measuring, sorting du rows and normalizing only the known
+hard-link pair names. It checks stderr and exit status without normalization.
+Process time uses the host monotonic clock. RSS comes from a separate
+invocation of /usr/bin/time with output discarded and is repeated on the
+sample rows. The summary reports median paired reference time divided by
+Kujo time, with a nonparametric interval from the sixth and fifteenth
+ordered ratios. Values below 1 favor the reference.
+
+The first macOS release trial spent 0.85 s filtering and 1.15 s grouping
+1000 records, and 0.18 s extracting and 0.38 s constructing 1000 JSON values.
+These were single runs on a busy host. They motivated the reusable record
+plans in [the standard library](../STANDARD_LIBRARY.md#experimental-record-plans).
+The Kujo modules recognize static projections and reductions. The runtime
+can scan and emit or accumulate those records without a separate VM callback
+per row. Dynamic programs use the Kujo evaluator. The initial numbers do
+not qualify a performance claim.
