@@ -146,7 +146,7 @@ fn native_and_vm_agree_on_runtime_inputs() {
         "func noisy() { print(7)\nreturn 1 }\nmut n := 2\nif noisy() < n { n = noisy() }\nprint(n)",
         &[&["0"]],
     );
-    // First iteration, carried neighbor, empty loop, failing first read
+    // First iteration, carried neighbor, empty loop, negative first read
     // and a failing later store. The stride-two loop must not forward.
     let prefix = r#"
         mut a := []
@@ -163,7 +163,22 @@ fn native_and_vm_agree_on_runtime_inputs() {
         print(a[1])
         print(a[3])
     "#;
-    check(prefix, &[&["1", "4"], &["0", "0"], &["0", "1"], &["1", "2"], &["1", "5"]]);
+    check(
+        "mut a := []\na = push(a, 7)\na[-1] = 8\nprint(a[-1])\nprint(utf8_encode(args()[0])[-1])",
+        &[&["z"], &["é"]],
+    );
+    check(
+        prefix,
+        &[
+            &["1", "4"],
+            &["0", "0"],
+            &["0", "1"],
+            &["1", "2"],
+            &["1", "5"],
+            &["-4", "0"],
+            &["-2", "3"],
+        ],
+    );
     check(&prefix.replace("j += 1", "j += 2"), &[&["1", "4"]]);
     check(&prefix.replace("a[j] =", "a[0] = j\na[j] ="), &[&["1", "4"]]);
     check("print(41)\nprint(parse_int(args()[0])+1)", &[&["0"], &["9223372036854775807"]]);
@@ -177,7 +192,7 @@ fn bounded_failures_return_runtime_status() {
         ("print(parse_int(args()[0]))", "-"),
         ("print(args()[1])", "x"),
         ("mut a := []\nmut i := 0\nwhile i < 1025 { a = push(a,i)\ni += 1 }", "x"),
-        ("mut a := []\na = push(a, 7)\na[parse_int(args()[0])] = 9", "-1"),
+        ("mut a := []\na = push(a, 7)\na[parse_int(args()[0])] = 9", "-2"),
         ("let unused := utf8_encode(args()[0])[3]", "abc"),
         ("print(utf8_encode(args()[0])[1])", "a"),
     ] {

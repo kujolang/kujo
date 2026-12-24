@@ -456,11 +456,20 @@ impl Code {
                 AX
             }
             Op::IndexedLoad(_) | Op::IndexedStore => {
-                // All slice and vector lengths are nonnegative. An unsigned
-                // compare rejects negative indices as well as the upper bound.
-                let index = self.read(a[1], AX);
+                // Nonnegative, in-range indexes take the fast path. For
+                // -len..-1, adding len wraps to the normalized offset and
+                // sets carry. Neither positive overflow nor an index below
+                // -len sets carry (lengths fit in signed words).
+                let ready = self.new_label();
+                let index = AX;
+                self.load(index, a[1]);
                 self.alu(0x39, index, a[2]);
+                self.jump(Some(2), ready);
+                // Require ADD even for length one, since INC preserves CF.
+                let len = self.read(a[2], CX);
+                self.rr(1, index, len);
                 self.jump(Some(3), self.overflow);
+                self.labels[ready] = self.bytes.len();
                 let base = self.read(a[0], CX);
                 let byte = ins.op == Op::IndexedLoad(1);
                 let store = ins.op == Op::IndexedStore;

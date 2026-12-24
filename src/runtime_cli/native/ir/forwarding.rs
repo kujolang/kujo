@@ -51,7 +51,7 @@ fn steady(body: &[Inst], carry: usize, uses: &[usize]) -> Option<(usize, Inst, V
             code.push(Inst { op: Op::Copy, dst: ins.dst, args: vec![Reg(carry)] });
             continue;
         }
-        // i follows a checked nonnegative index and a successful increment,
+        // i follows a checked vector index and a successful increment,
         // so i-1 cannot overflow. Keep the subtraction if any other use exists.
         if j == pos && uses[ins.dst?] == 1 {
             continue;
