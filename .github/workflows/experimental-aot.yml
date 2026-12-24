@@ -2,15 +2,17 @@ name: Standalone compiler gates
 on:
   workflow_dispatch:
   push:
-    branches: [feat/native-aot-preview]
+    branches: [feat/native-aot-preview, feat/aot-backend-verification]
   pull_request:
     paths:
       - .github/workflows/experimental-aot.yml
       - Cargo.toml
       - src/runtime_cli.rs
+      - src/runtime_cli/native.rs
       - src/reserved_names.rs
       - src/runtime_cli/native/**
       - tests/experimental_aot.rs
+      - scripts/check_aot_corpus.sh
       - tests/fixtures/native/**
 permissions:
   contents: read
@@ -34,6 +36,33 @@ jobs:
           target/debug/kujo native tests/fixtures/native/input.kujo --target linux-x86_64 -o target/filter
           readelf -hlW target/filter
           test "$(printf 'abc' | target/filter)" = 10
+      - name: Verify independent builds and inspect every ELF
+        run: bash scripts/check_aot_corpus.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: standalone-corpus
+          path: target/aot-corpus/
+          retention-days: 1
+  clean-linux:
+    needs: preview
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: standalone-corpus
+      - name: Execute without a checkout or compiler
+        run: |
+          set -eu
+          if command -v kujo; then exit 1; fi
+          chmod u+x input limits pressure
+          printf 'abc' | ./input > actual
+          printf '10\n' | cmp - actual
+          printf '91\n171\n12\ntrue\ntrue\ntrue\n-9223372036854775808\n9223372036854775807\nx\n' >expected
+          ./pressure </dev/null | cmp - expected
+          printf '3\n-125\n130\n131\n2147483651\n-2147483646\n4294967299\nfalse\nx\n' >expected
+          printf x | ./limits | cmp - expected
   default:
     runs-on: ubuntu-24.04
     timeout-minutes: 100
