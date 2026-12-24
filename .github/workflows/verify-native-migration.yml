@@ -167,6 +167,16 @@ jobs:
               [env.baseline.binary_sha256, env.candidate.binary_sha256]);
           NODE
           cat performance-evidence/kernels.csv
+      - name: Separate short script startup from version-only loader costs
+        run: |
+          harness=docs/audits/evidence/zero-unsafe
+          node "$harness/paired.cjs" "$RUNNER_TEMP/release-control" "$RUNNER_TEMP/perf-runtime/target/release" performance-evidence/startup.json 40 --startup-cli
+          node "$harness/summarize.cjs" performance-evidence/startup.json | tee performance-evidence/startup.csv
+          # Collect loader diagnostics outside the timing samples.
+          for side in release-control perf-runtime/target/release; do
+            echo "$side"
+            LD_DEBUG=statistics "$RUNNER_TEMP/$side/kujo" --version 2>&1
+          done | tee performance-evidence/loader.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

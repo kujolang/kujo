@@ -1,5 +1,5 @@
 // Release comparison harness. Node observes wall time outside both Kujo builds.
-// Usage: node paired.cjs BASELINE_DIR CANDIDATE_DIR OUTPUT.json [pairs] [--launcher-only|--runtime-cli]
+// Usage: node paired.cjs BASELINE_DIR CANDIDATE_DIR OUTPUT.json [pairs] [--launcher-only|--runtime-cli|--startup-cli]
 'use strict';
 const fs = require('node:fs');
 const os = require('node:os');
@@ -10,7 +10,8 @@ const [base, candidate, output, count = '20'] = process.argv.slice(2);
 const pairs = Number(count);
 const launcherOnly = process.argv[6] === '--launcher-only';
 const runtimeCli = process.argv[6] === '--runtime-cli';
-const binaries = runtimeCli ? ['kujo'] : launcherOnly ? ['kujo-run'] : ['kujo-run', 'kujo', 'codec'];
+const startupCli = process.argv[6] === '--startup-cli';
+const binaries = runtimeCli || startupCli ? ['kujo'] : launcherOnly ? ['kujo-run'] : ['kujo-run', 'kujo', 'codec'];
 if (!output || !Number.isSafeInteger(pairs) || pairs < 1) throw Error('missing output or invalid count');
 if (fs.existsSync(output)) throw Error('choose a fresh output file');
 const env = { ...process.env, RAYON_NUM_THREADS: '4' };
@@ -61,6 +62,7 @@ function measure(build, mode, input) {
     return input === 'startup' ? { wall_ns } : { wall_ns, kernel_ns: Number(text) };
 }
 for (const [mode, input] of cases) {
+    if (startupCli && (mode !== 'cli' || input === 'calls_sustained')) continue;
     if (runtimeCli && (mode === 'codec' || mode === 'cli' || input === 'startup')) continue;
     if (launcherOnly && mode !== 'vm' && mode !== 'jit') continue;
     const name = mode + '/' + input;
