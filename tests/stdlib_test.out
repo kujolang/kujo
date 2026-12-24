@@ -5,10 +5,10 @@ Created zip archive: <unknown>
 ✓ Successfully added file to zip
 ✓ Successfully closed zip archive
 ✓ Zip file created successfully
-  Zip file size: 175 bytes
+  ✓ Zip file size matches a supported encoder
 Extracted files: 1
   - extracted/test_data.txt
-    ✓ File exists
+    ✓ File content matches
 
 --- Directory Compression Test ---
 ✓ Successfully added directory to zip
