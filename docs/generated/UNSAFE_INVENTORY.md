@@ -5,8 +5,8 @@ Command: bash scripts/generate_unsafe_inventory.sh
 
 ## Summary
 
-- Total matches: 61
-- Executable matches: 7
+- Total matches: 59
+- Executable matches: 5
 - Non-executable matches: 54
 - Unknown classifications: 0
 
@@ -29,8 +29,6 @@ Executable matches include declarations and attributes. See UNSAFE_INVENTORY.jso
 | scripts/unsafe-inventory/tests/gate.rs | 19 | non_executable | scripts_comment_or_string |             Command::new(env!("CARGO_BIN_EXE_kujo-unsafe-inventory")) |
 | scripts/unsafe-inventory/tests/gate.rs | 27 | non_executable | scripts_comment_or_string |         fs::write(&new_file, "macro_rules! m { () => { unsafe {} } }").unwrap(); |
 | src/interpreter/native_functions/compression.rs | 241 | non_executable | src_comment_or_string |         writer.write_all(b"unsafe").unwrap(); |
-| src/interpreter/native_functions/confined_write_windows.rs | 46 | executable | src_executable |     let result = unsafe { |
-| src/interpreter/native_functions/confined_write_windows.rs | 65 | executable | src_executable |         return Err(io::Error::from_raw_os_error(unsafe { RtlNtStatusToDosError(result) } as i32)); |
 | src/interpreter/native_functions/crypto.rs | 2370 | non_executable | src_comment_or_string |         fs::write(&invalid_path, b"unsafe \r\n").unwrap(); |
 | src/interpreter/native_functions/io.rs | 759 | non_executable | src_comment_or_string |                                     "Refusing unsafe private spool directory '{}' (must be a directory without group/other write permission)", |
 | src/interpreter/native_functions/io.rs | 1573 | non_executable | src_comment_or_string |             matches!(refused, Value::Error(message) if message.contains("unsafe private spool directory")) |

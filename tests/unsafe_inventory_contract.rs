@@ -129,11 +129,7 @@ fn unsafe_inventory_enforces_current_executable_budget() {
             *counts.entry(path).or_insert(0usize) += 1;
         }
     }
-    let reviewed = std::collections::BTreeMap::from([
-        ("src/interpreter/native_functions/confined_write_windows.rs", 2),
-        ("src/jit.rs", 4),
-        ("src/vm.rs", 1),
-    ]);
+    let reviewed = std::collections::BTreeMap::from([("src/jit.rs", 4), ("src/vm.rs", 1)]);
     assert_eq!(counts, reviewed, "review each changed Rust boundary");
     let markdown = fs::read_to_string(&output_md).unwrap();
     assert!(

@@ -1,8 +1,4 @@
 {
-  "src/interpreter/native_functions/confined_write_windows.rs": [
-    [46,18,"block"],
-    [65,49,"block"]
-  ],
   "src/jit.rs": [
     [343,18,"block"],
     [344,53,"function_type"],
