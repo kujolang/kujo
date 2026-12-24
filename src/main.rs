@@ -184,6 +184,14 @@ struct RunCommandArgs {
     #[arg(long, default_value_t = false)]
     jit: bool,
 
+    /// Force bytecode execution without Cranelift.
+    #[arg(long, conflicts_with_all = ["interpreter", "jit", "auto_jit"])]
+    vm: bool,
+
+    /// Start in the VM and promote hot loops and functions to native code.
+    #[arg(long, conflicts_with_all = ["interpreter", "jit"])]
+    auto_jit: bool,
+
     /// Write bounded VM measurements to a new JSON file (never overwrites)
     #[arg(long, conflicts_with = "interpreter")]
     measurements: Option<PathBuf>,
@@ -1491,6 +1499,8 @@ async fn async_main(cli: Option<Cli>) {
             kill_children_on_exit,
             interpreter,
             jit,
+            vm: _,
+            auto_jit,
             scheduler_timeout_ms,
             measurements,
             scheduler_no_timeout,
@@ -1571,7 +1581,6 @@ async fn async_main(cli: Option<Cli>) {
 
             if !interpreter {
                 // Use bytecode compiler and VM
-                use std::sync::{Arc, Mutex};
 
                 let mut compiler = compiler::Compiler::new();
                 let compile_started = benchmarks::profiler::runtime::clock();
@@ -1589,12 +1598,17 @@ async fn async_main(cli: Option<Cli>) {
                             .stack_size(VM_EXECUTION_STACK_SIZE)
                             .spawn(move || {
                                 let setup_started = benchmarks::profiler::runtime::clock();
-                                let mut vm = vm::VM::new();
+                                let mut vm = vm::VM::new_for_script();
+                                vm.disposable_cli = true;
                                 for search_path in entry_script_search_paths(&file) {
                                     vm.add_module_search_path(search_path);
                                 }
                                 let jit_requested = jit && std::env::var("DISABLE_JIT").is_err();
-                                vm.set_jit_enabled(jit_requested);
+                                if auto_jit && cfg!(feature = "runtime-jit") && std::env::var_os("DISABLE_JIT").is_none() {
+                                    vm.enable_auto_jit();
+                                } else {
+                                    vm.set_jit_enabled(jit_requested);
+                                }
                                 if jit_requested {
                                     if let Err(reason) = vm.validate_jit_supported_surfaces(&chunk)
                                     {
@@ -1606,21 +1620,6 @@ async fn async_main(cli: Option<Cli>) {
                                 }
                                 vm.set_capability_policy(capability_policy.clone());
 
-                                // Set up global environment with built-in functions
-                                // Native functions resolve lazily in the VM; only constants need
-                                // concrete global bindings at startup.
-                                let env = Arc::new(Mutex::new(interpreter::Environment::new()));
-
-                                {
-                                    let mut env_lock = env.lock().unwrap();
-                                    // Register constant globals that are not callable native functions.
-                                    for (name, value) in crate::builtins::get_builtins() {
-                                        env_lock.set(name, value);
-                                    }
-                                    env_lock.set("null".to_string(), interpreter::Value::Null);
-                                }
-
-                                vm.set_globals(env);
                                 benchmarks::profiler::runtime::elapsed(
                                     benchmarks::profiler::runtime::Metric::VmSetupWallNs,
                                     setup_started,

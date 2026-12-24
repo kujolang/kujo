@@ -23,6 +23,10 @@ pub struct VMContext<'a> {
     pub(crate) task_cancellation: Option<&'a std::sync::atomic::AtomicBool>,
     pub call_name: Option<&'a str>,
     pub native_call_depth: usize,
+    /// Zero selects generic frames. A negative value reports exhausted logical depth.
+    pub(crate) scalar_budget: i64,
+    /// Private recursive entry input, independent of return-slot initialization.
+    pub(crate) scalar_second: i64,
     #[cfg(feature = "runtime-jit")]
     pub(crate) native_stack_bases: NativeStackBases,
     #[cfg(feature = "runtime-jit")]
@@ -65,6 +69,8 @@ impl<'a> VMContext<'a> {
             task_cancellation: None,
             call_name: None,
             native_call_depth: 0,
+            scalar_budget: 0,
+            scalar_second: 0,
             #[cfg(feature = "runtime-jit")]
             native_stack_bases: Default::default(),
             #[cfg(feature = "runtime-jit")]

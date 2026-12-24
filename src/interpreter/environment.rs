@@ -817,6 +817,13 @@ impl Clone for Environment {
 }
 
 impl Environment {
+    pub(crate) fn module_native_is_unshadowed(&self, name: &str) -> bool {
+        self.scopes.len() == 1
+            && !self.has_live_capture()
+            && !self.pending_visible(name)
+            && matches!(self.scopes[0].get(name), Some(Value::NativeFunction(actual)) if actual == name)
+    }
+
     /// Only synchronous, nonrecursive global captures enable this private state.
     /// A zero limit distinguishes it from task journals (whose limit is >= 1).
     pub(crate) fn enable_indexed_publication(&mut self) {

@@ -6,6 +6,7 @@
 
 pub mod async_ops;
 mod callbacks;
+pub(crate) use callbacks::Callback;
 pub mod collections;
 pub mod compression;
 pub mod concurrency;

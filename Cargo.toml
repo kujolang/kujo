@@ -49,6 +49,7 @@ runtime-jit = [
 ]
 
 [dependencies]
+itoa = "1"
 quick-xml = "0.42.0"
 html5ever = "=0.39.0"
 ahash = "0.8"
