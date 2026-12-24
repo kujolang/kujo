@@ -221,13 +221,14 @@ impl Code {
     fn binary(&mut self, bin: Bin, d: u8, a: Arg, b: Arg) -> u8 {
         use Bin::*;
         if matches!(bin, Min | Max) {
-            self.load(AX, a);
+            let out = if self.reg(b) == Some(d) { AX } else { d };
+            self.load(out, a);
             let r = self.read(b, CX);
-            self.rr(0x39, AX, r);
-            self.rex(true, AX, r);
+            self.rr(0x39, out, r);
+            self.rex(true, out, r);
             self.bytes.extend([0x0f, if bin == Min { 0x4f } else { 0x4c }]); // cmovg/l
-            self.modrm(3, AX, r);
-            return AX;
+            self.modrm(3, out, r);
+            return out;
         }
         if matches!(bin, SignedDiv | SignedRem) {
             self.load(AX, a);

@@ -1,5 +1,6 @@
 //! Integer register IR. Text and records are flattened into machine words.
 //! Branch targets are symbolic until the final instruction sizing pass.
+mod forwarding;
 use super::limits;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -81,7 +82,7 @@ pub enum Op {
     Branch(Cond, usize),
     Exit,
 }
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Inst {
     pub dst: Option<usize>,
     pub op: Op,
@@ -118,6 +119,9 @@ impl Program {
         }
         self.code = out;
         self.simplify();
+        if self.buffered {
+            self.forward_previous();
+        }
         // Assign literal offsets only to data still referenced after folding.
         let mut locations = BTreeMap::new();
         for a in self.code.iter().flat_map(|i| &i.args) {

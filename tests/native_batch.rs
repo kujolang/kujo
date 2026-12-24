@@ -146,6 +146,26 @@ fn native_and_vm_agree_on_runtime_inputs() {
         "func noisy() { print(7)\nreturn 1 }\nmut n := 2\nif noisy() < n { n = noisy() }\nprint(n)",
         &[&["0"]],
     );
+    // First iteration, carried neighbor, empty loop, failing first read
+    // and a failing later store. The stride-two loop must not forward.
+    let prefix = r#"
+        mut a := []
+        a = push(a, 4)
+        a = push(a, 7)
+        a = push(a, 1)
+        a = push(a, 2)
+        mut j := parse_int(args()[0])
+        let end := parse_int(args()[1])
+        while j < end {
+            a[j] = a[j-1] + 3
+            j += 1
+        }
+        print(a[1])
+        print(a[3])
+    "#;
+    check(prefix, &[&["1", "4"], &["0", "0"], &["0", "1"], &["1", "2"], &["1", "5"]]);
+    check(&prefix.replace("j += 1", "j += 2"), &[&["1", "4"]]);
+    check(&prefix.replace("a[j] =", "a[0] = j\na[j] ="), &[&["1", "4"]]);
     check("print(41)\nprint(parse_int(args()[0])+1)", &[&["0"], &["9223372036854775807"]]);
 }
 
