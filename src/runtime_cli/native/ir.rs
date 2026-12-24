@@ -82,6 +82,7 @@ pub struct Inst {
 
 #[derive(Default)]
 pub struct Program {
+    pub(super) policy: super::Policy,
     pub code: Vec<Inst>,
     pub unoptimized: bool,
     pub data: Vec<u8>,
@@ -412,13 +413,13 @@ impl Program {
     /// Private library calls must still respect the preview's stdio boundary.
     pub(super) fn check_effects(&self) -> Result<(), String> {
         for ins in &self.code {
-            if ins.op == Op::Syscall
-                && !matches!(
-                    ins.args.as_slice(),
-                    [Arg::Imm(0), Arg::Imm(0), _, _] | [Arg::Imm(1), Arg::Imm(1), _, _]
-                )
-            {
-                return Err("native effect outside stdin/stdout".into());
+            if ins.op == Op::Syscall {
+                let effect = match ins.args.as_slice() {
+                    [Arg::Imm(0), Arg::Imm(0), _, _] => super::Effect::Read,
+                    [Arg::Imm(1), Arg::Imm(1), _, _] => super::Effect::Write,
+                    _ => return Err("native effect outside stdin/stdout".into()),
+                };
+                self.policy.require(effect)?;
             }
         }
         Ok(())

@@ -16,9 +16,64 @@ use std::{
     path::Path,
 };
 
+/// Build-time policy for the resulting executable. The compiler always needs
+/// to read its specified source and create a new output file.
+#[derive(clap::Args)]
+pub(super) struct EffectArgs {
+    /// Deny executable stdin and stdout unless individually granted.
+    #[arg(long)]
+    untrusted: bool,
+    /// Permit bounded reads from descriptor 0. Implies restricted mode.
+    #[arg(long)]
+    allow_stdin: bool,
+    /// Permit writes to descriptor 1. Implies restricted mode.
+    #[arg(long)]
+    allow_stdout: bool,
+}
+
+impl EffectArgs {
+    fn policy(&self) -> Policy {
+        if self.untrusted || self.allow_stdin || self.allow_stdout {
+            Policy { stdin: self.allow_stdin, stdout: self.allow_stdout }
+        } else {
+            Policy::TRUSTED
+        }
+    }
+}
+
+#[derive(Default, Clone, Copy)]
+struct Policy {
+    stdin: bool,
+    stdout: bool,
+}
+impl Policy {
+    const TRUSTED: Self = Self { stdin: true, stdout: true };
+
+    fn require(self, effect: Effect) -> Result<(), String> {
+        match effect {
+            Effect::Read if !self.stdin => {
+                Err("native capability denied: stdin (requires --allow-stdin)".into())
+            }
+            Effect::Write if !self.stdout => {
+                Err("native capability denied: stdout (requires --allow-stdout)".into())
+            }
+            _ => Ok(()),
+        }
+    }
+}
+enum Effect {
+    Read,
+    Write,
+}
+
 type Failure = (String, CliExitCode);
 
-pub(super) fn compile(parsed: &ParseOutput, filename: &str, output: &Path) -> Result<(), Failure> {
+pub(super) fn compile(
+    parsed: &ParseOutput,
+    filename: &str,
+    output: &Path,
+    effects: EffectArgs,
+) -> Result<(), Failure> {
     // Parser spans are emitted in postorder. Retain the outer statement
     // for each diagnostic, including the call site of an inlined function.
     let mut starts = Vec::new();
@@ -35,7 +90,8 @@ pub(super) fn compile(parsed: &ParseOutput, filename: &str, output: &Path) -> Re
         let (line, column) = starts.get(position.get()).map_or((1, 1), |s| (s.line, s.column));
         (format!("{filename}:{line}:{column}: {e}"), CliExitCode::RuntimeError)
     };
-    let ir = lower::translate(&parsed.stmts, &position).map_err(diagnostic)?;
+    let ir =
+        lower::translate(&parsed.stmts, &position, effects.policy(), true).map_err(diagnostic)?;
     // Apply the same lexical checks as 'kujo check' after excluding imports
     // and unsupported effects. Discard the chunk without constructing a VM.
     // Avoid optimizing discarded bytecode or emitting debug optimizer stats.
@@ -87,7 +143,7 @@ mod tests {
             let tokens = crate::lexer::tokenize_with_file(source, None).unwrap();
             let parsed = crate::parser::Parser::new(tokens).parse_with_diagnostics();
             assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
-            lower::translate(&parsed.stmts, &Cell::new(0)).map(|_| ())
+            lower::translate(&parsed.stmts, &Cell::new(0), Policy::TRUSTED, true).map(|_| ())
         };
         for depth in [31, 32, 33] {
             let mut source = String::from("func f0() { return 1 }\n");
@@ -139,7 +195,8 @@ mod execution {
         assert!(parsed.diagnostics.is_empty(), "{:?}", parsed.diagnostics);
         let dir = tempfile::tempdir().unwrap();
         for optimized in [false, true] {
-            let ir = lower::translate_mode(&parsed.stmts, &Cell::new(0), optimized).unwrap();
+            let ir =
+                lower::translate(&parsed.stmts, &Cell::new(0), Policy::TRUSTED, optimized).unwrap();
             let bytes = x64::emit(&ir).unwrap();
             let file = dir.path().join(format!("case-{optimized}"));
             publish(&file, &bytes, |f| f.write_all(&bytes)).unwrap();

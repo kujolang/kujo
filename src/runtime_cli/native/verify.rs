@@ -200,6 +200,31 @@ mod tests {
     use Op::*;
 
     #[test]
+    fn encoder_checks_final_syscalls_against_the_selected_profile() {
+        use super::super::{x64, Policy};
+        for stdin in [false, true] {
+            for stdout in [false, true] {
+                for (number, fd, ok) in [
+                    (0, 0, stdin),
+                    (1, 1, stdout),
+                    (0, 1, false),
+                    (1, 0, false),
+                    (1, 2, false),
+                    (2, 0, false),
+                    (41, 0, false),
+                ] {
+                    let mut p = Program::default();
+                    let buf = p.buffer(1);
+                    p.policy = Policy { stdin, stdout };
+                    p.effect(Syscall, &[Imm(number), Imm(fd), buf, Imm(1)]);
+                    p.effect(Exit, &[Imm(0)]);
+                    assert_eq!(x64::emit(&p).is_ok(), ok, "{stdin} {stdout} {number} {fd}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn reject_malformed_ir_before_encoding() {
         for (op, args, dst) in [
             (Copy, vec![Imm(0)], None),
@@ -221,6 +246,7 @@ mod tests {
         ] {
             let mut p = Program::default();
             p.buffer(4);
+            p.policy = super::super::Policy::TRUSTED;
             p.literal("a");
             p.reg();
             p.label();
