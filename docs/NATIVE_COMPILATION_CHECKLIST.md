@@ -78,14 +78,16 @@ No silent VM fallback or execution of input code is permitted.
 
 ## Phase 2 — Establish backend correctness
 
+See the [backend contract and reproducibility tests](EXPERIMENTAL_AOT.md#phase-2-backend-contract).
+
 | ID | Work and required evidence | Status |
 | --- | --- | --- |
-| 2.1 | Specify word widths, value layouts, ownership, lifetimes, branch joins, syscall clobbers and overflow semantics. Verify definitions, operand types, block targets and initialization before encoding. Reject invalid IR in tests. | Open |
-| 2.2 | Bound call expansion, temporary storage, stack frames, dataflow work, code size and fixup passes. Test just below, at and beyond each limit. Reject unsupported recursion with a diagnostic until a tested calling convention exists. | Open |
-| 2.3 | Port and test constant folding, copy propagation, dead-code elimination, loop liveness, register allocation and spills. Compare optimized and unoptimized results, including effects, traps and partial writes. | Open |
-| 2.4 | Exercise x86-64 immediates, extended registers, memory widths, stack offsets, short and long branches, data references and syscall arguments. Check instruction bytes against independent decoding in tests only. | Open |
-| 2.5 | Validate ELF identity, entry point, segment bounds, alignment, stack policy and permissions. Inspect for writable executable mappings, dynamic loaders and unintended libraries. Run on clean Linux machines without Kujo installed. | Open |
-| 2.6 | Compile the same sources in separate directories and processes with different locale, time, environment and file ordering. Require byte-identical output for identical compiler versions, inputs, flags and targets. Record input and output hashes. | Open |
+| 2.1 | Specify word widths, value layouts, ownership, lifetimes, branch joins, syscall clobbers and overflow semantics. Verify definitions, operand types, block targets and initialization before encoding. Reject invalid IR in tests. | Implemented |
+| 2.2 | Bound call expansion, temporary storage, stack frames, dataflow work, code size and fixup passes. Test just below, at and beyond each limit. Reject unsupported recursion with a diagnostic until a tested calling convention exists. | Implemented |
+| 2.3 | Port and test constant folding, copy propagation, dead-code elimination, loop liveness, register allocation and spills. Compare optimized and unoptimized results, including effects, traps and partial writes. | Implemented |
+| 2.4 | Exercise x86-64 immediates, extended registers, memory widths, stack offsets, short and long branches, data references and syscall arguments. Check instruction bytes against independent decoding in tests only. | Implemented |
+| 2.5 | Validate ELF identity, entry point, segment bounds, alignment, stack policy and permissions. Inspect for writable executable mappings, dynamic loaders and unintended libraries. Run on clean Linux machines without Kujo installed. | Implemented |
+| 2.6 | Compile the same sources in separate directories and processes with different locale, time, environment and file ordering. Require byte-identical output for identical compiler versions, inputs, flags and targets. Record input and output hashes. | Implemented |
 
 **Exit.** CI validates the emitter with independent tools instead of relying on the compiler's
 size counters. Every declared build host produces the same

@@ -6,6 +6,9 @@ This file records user-visible changes to Kujo, following
 
 ## [Unreleased]
 
+- Verify native register and branch state, bound compilation work and emit
+  an explicit non-executable stack header in experimental standalone builds.
+
 - Add the opt-in `experimental-aot` Cargo feature for the Linux x86-64
   standalone compiler preview. Default builds retain existing CLI behavior.
 

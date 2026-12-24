@@ -111,4 +111,43 @@ The enabled build passed formatting, library, CLI, JSON, diagnostic,
 standalone and VM/interpreter parity tests. Its input fixture compiled
 to an 894-byte read/execute ELF and returned 10 for `abc`. The selected
 build has no effect on default CLI routing. The next milestone is
-Phase 2 emitter verification. These results cover development builds only.
+Phase 3 subset qualification. These results cover development builds only.
+
+## Phase 2 backend contract
+
+The declared verification host and target are Linux x86-64. Each value
+uses 64-bit words. Integers are signed and booleans use 0 and 1. Text
+borrows a byte address and a byte length. Literals live in the image.
+Each inlined buffer has its own slot in the process entry frame, valid
+until exit. No heap allocation or ownership transfer occurs. The compiler
+checks signed arithmetic for overflow and preserves traps even for unused
+results. Internal address calculations use wrapping word arithmetic.
+
+The [verifier](../src/runtime_cli/native/verify.rs) checks instruction
+shapes and branch targets before optimization and again before encoding.
+At each reachable join only registers initialized on every incoming path
+survive. Word and pointer kinds must agree. Joining read-only and writable
+addresses loses write permission. Loops are rechecked when a back edge
+weakens the state. Computed address ranges remain the responsibility of
+the private I/O helpers. Linux reads and writes use RAX for number and
+result, RDI, RSI and RDX for arguments. RCX and R11 are clobbered.
+The allocator keeps live values out of these registers and spills to
+eight-byte slots after the buffers.
+
+[Inclusive ceilings](../src/runtime_cli/native/limits.rs) also cap registers,
+labels and instructions at 200,000 each, the frame at 524,288 bytes,
+verification and liveness at 4,000,000 units each, machine code at
+1,048,576 bytes and branch relaxation at 64 passes. Exceeding a ceiling
+fails compilation. The executable has one RX load segment at 0x400000,
+entry at 0x4000b0 and an explicit RW, non-executable GNU stack header.
+This adds 56 bytes relative to the previous header layout.
+
+The enabled tests compare optimized and unoptimized output and exit
+status, including overflow, bad input and a file limit forcing a partial
+write. GNU objdump decodes instruction probes. After building the debug
+CLI with the feature, run `bash scripts/check_aot_corpus.sh` to compare
+separate builds with different paths, clocks, locales, file order and
+environment against [locked input and output hashes](../tests/fixtures/native/SHA256SUMS).
+GNU readelf checks the mappings and dependencies. The workflow transfers
+only the three executables to a fresh Ubuntu runner for output checks.
+These tools are test dependencies only.
