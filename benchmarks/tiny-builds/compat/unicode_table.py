@@ -86,6 +86,56 @@ cats = sorted(set(a for a, b in pairs))
 tags = sorted(set(b for a, b in pairs))
 keys = bytes(k for a, b in pairs for k in (cats.index(a), tags.index(b)))
 path = Path(__file__).with_name("grep.kujo")
+
+# Emit a standalone Kujo probe of the actual page searches. Only replace
+# the property predicate's final name comparison with its pair offset.
+if sys.argv[2:] == ["--probe"]:
+    src = path.read_text()
+
+    def part(start, end):
+        return src[src.index(start):src.index(end)]
+
+    lookup = part("func page_index(", "    if native_size(name) == 1")
+    print(part("func fold(", "func number("))
+    print(lookup.replace("property(point, name)", "pair_offset(point)")
+          .replace("return false", "return -1") + "    return pair\n}")
+    print(part("func mapped_point(", "// In Turkic"))
+    print(src[src.index("func script_names()"):])
+    print("""
+func put(out, i, v) {
+    native_set(out, i, native_and(v, 255))
+    native_set(out, i + 1, native_and(native_shr(v, 8), 255))
+    native_set(out, i + 2, native_shr(v, 16))
+}
+let out := native_bytes(8192)
+mut i := 0
+mut p := 0
+while p < 1114112 {
+    let pair := pair_offset(p)
+    native_set(out, i, native_byte(property_pairs(), pair))
+    native_set(out, i + 1, native_byte(property_pairs(), pair + 1))
+    put(out, i + 2, mapped_point(p, true))
+    put(out, i + 5, mapped_point(p, false))
+    i = i + 8
+    if i == 8192 {
+        if native_try_write(native_view(out, i)) != 0 { native_exit(1) }
+        i = 0
+    }
+    p = p + 1
+}
+""")
+    # Independent of the page encoder, using the original UCD rows.
+    sha = hashlib.sha256()
+    for cp, (cat, tag) in enumerate(zip(categories, primary)):
+        sha.update(bytes((cats.index(cat), tags.index(tag))))
+        sha.update(folds.get(cp, cp).to_bytes(3, "little"))
+        sha.update(base.get(cp, cp).to_bytes(3, "little"))
+    print(sha.hexdigest() + "  -", file=sys.stderr)
+    sys.exit(0)
+
+if len(sys.argv) != 2:
+    sys.exit("Usage: unicode_table.py /path/to/UCD.zip [--probe]")
+
 marker = "// Generated Unicode 14.0.0 range data"
 original = path.read_text().partition(marker)[0].rstrip()
 with path.open("w") as out:

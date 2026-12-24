@@ -155,3 +155,17 @@ For large programs the compiler profiles the initial inline expansion
 and shares repeated scalar and unit helpers through native calls. Values
 live in the caller are preserved. Helpers that allocate escaping storage
 or need the process entry stack stay inline.
+
+To compare the compiled property, simple fold and accent lookups for all
+1,114,112 code points against the original Unicode 14 data, use the same
+pinned UCD archive as the generator. The probe writes eight bytes per
+code point. The generator independently calculates the expected digest
+from the source rows. Run on Linux x86-64 from the repository root with
+a fresh output path.
+
+```bash
+set -eo pipefail
+python3 benchmarks/tiny-builds/compat/unicode_table.py UCD.zip --probe >target/probe.kujo 2>target/probe.sha
+target/debug/kujo native --allow-fs-read target/probe.kujo -o target/probe
+target/probe | sha256sum -c target/probe.sha
+```
