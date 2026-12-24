@@ -193,3 +193,31 @@ fn local_updates_keep_branch_and_overflow_semantics() {
         assert_eq!((a.status,a.stdout,a.stderr),(b.status,b.stdout,b.stderr),"{code}");
     }
 }
+
+#[test]
+fn register_loops_and_private_vectors_match_both_runtimes() {
+    for (code, valid) in [
+        ("func step(n) { mut i := 1\nmut x := 0\nwhile i <= n { x = (x + 13) % i\ni += 1 }\nreturn x }\nprint(step(1001))\nprint(step(6))",true),
+        ("func count(b) { mut i := 0\nmut n := 0\nwhile i < len(b) && b[i] != 32 { n += b[i]\ni += 1 }\nreturn n }\nprint(count(utf8_encode(\"ab cd\")))\nprint(count(utf8_encode(\"\")))",true),
+        ("func make(n) { mut a := []\nmut i := 0\nwhile i < n { a = push(a,i)\ni += 1 }\nreturn a }\nfunc f(k) { mut v := make(k)\nv[0] = k\nreturn v[0]+v[k-1] }\nprint(f(15))\nprint(f(2))",true),
+        ("func f(x) { mut a := [x]\nlet b := a\na[0] = 8\nreturn b[0] }\nprint(f(1))",true),
+        ("func f(x) { func g(y) { return x+y }\nreturn g(5) }\nprint(f(9))",true),
+        ("func f(x) { return x+1 }\nprint(f(1))\nprint(f(9223372036854775807))",false),
+        ("func f(x) { mut a := []\nreturn a[x] }\nprint(f(0))",false),
+        ("func f(b) { return b[3] }\nprint(f(utf8_encode(\"ab\")))",false),
+        ("func f(x) { return 5 % x }\nprint(f(2))\nprint(f(0))",false),
+    ] {
+        let d=tempfile::tempdir().unwrap();
+        let dir=d.path();
+        build(dir,code);
+        let light=run(dir,true,&[]);
+        let full=run(dir,false,&[]);
+        assert_eq!((&light.status,&light.stdout,&light.stderr),(&full.status,&full.stdout,&full.stderr),"{code}");
+        assert_eq!(light.status.success(),valid,"{code}: {light:?}");
+        for runtime in [vec!["run","test.kujo"],vec!["run","--interpreter","test.kujo"]]{
+            let output=Command::new(env!("CARGO_BIN_EXE_kujo")).current_dir(dir).args(runtime).output().unwrap();
+            assert_eq!(output.status.success(),valid,"{code}: {output:?}");
+            assert_eq!(output.stdout,light.stdout,"{code}");
+        }
+    }
+}

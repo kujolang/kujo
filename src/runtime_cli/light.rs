@@ -1,6 +1,7 @@
 //! Bounded speculative execution for finite batch jobs. The only observable
 //! operation is the final stdout commit. A miss discards all private state
 //! before the launcher hands the original arguments to the ordinary runtime.
+mod registers;
 use super::{artifact, cache};
 use crate::bytecode::{BytecodeBindingKind as Kind, BytecodeChunk as Chunk, Constant, OpCode};
 use std::{
@@ -67,6 +68,7 @@ pub fn try_batch(source: bool, raw: &[OsString]) -> Option<ExitCode> {
     }
     let chunk = read(path, source)?;
     let mut batch = Batch {
+        cache: registers::Cache::default(),
         args: Item::Array(Rc::new(argv)),
         globals: HashMap::new(),
         output: String::new(),
@@ -121,6 +123,7 @@ struct Batch<'a> {
     args: Item<'a>,
     globals: HashMap<&'a str, (Item<'a>, Kind)>,
     output: String,
+    cache: registers::Cache,
     fuel: usize,
     array_budget: usize,
 }
@@ -258,6 +261,7 @@ impl<'a> Batch<'a> {
                     if matches!(n.as_str(), "PI" | "E" | "null") {
                         return None;
                     }
+                    self.invalidate();
                     if self.globals.insert(n, (stack.last()?.clone(), *kind)).is_some() {
                         return None;
                     }
@@ -265,6 +269,7 @@ impl<'a> Batch<'a> {
                 StoreGlobal(n)
                     if depth == 0 && scopes == 0 && matches!(stack.last(), Some(Function(_))) =>
                 {
+                    self.invalidate();
                     if self.globals.insert(n, (stack.last()?.clone(), Kind::Mutable)).is_some() {
                         return None;
                     }
@@ -273,7 +278,12 @@ impl<'a> Batch<'a> {
                     let (value, Kind::Mutable) = self.globals.get_mut(n.as_str())? else {
                         return None;
                     };
-                    *value = stack.last()?.clone()
+                    let new = stack.last()?;
+                    let invalidate = matches!(value, Function(_)) || matches!(new, Function(_));
+                    *value = new.clone();
+                    if invalidate {
+                        self.invalidate();
+                    }
                 }
                 MakeArray(n) => {
                     let base = stack.len().checked_sub(*n)?;
@@ -336,6 +346,13 @@ impl<'a> Batch<'a> {
                     let base = stack.len().checked_sub(*n)?;
                     let result = match callee {
                         Native(name) => self.native(name, &stack[base..])?,
+                        Function(f) if *n == 1 && depth < 31 => {
+                            if let Some(result) = self.register_call(f, &stack[base])? {
+                                Int(result)
+                            } else {
+                                self.run(f, stack.split_off(base), depth + 1)?
+                            }
+                        }
                         Function(f) => self.run(f, stack.split_off(base), depth + 1)?,
                         _ => return None,
                     };
