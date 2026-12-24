@@ -94,6 +94,8 @@ func codepoint(line, at, utf) {
     let lead := native_byte(line, at)
     if !utf { return lead }
     if lead < 128 { return lead }
+    if lead < 194 { return -1 }
+    if lead > 244 { return -1 }
     mut value := native_and(lead, 31)
     mut count := 1
     if lead >= 224 { value = native_and(lead, 15) count = 2 }
@@ -106,7 +108,45 @@ func codepoint(line, at, utf) {
         value = value * 64 + native_and(c, 63)
         i = i + 1
     }
+    if count == 2 { if value < 2048 { return -1 } }
+    if count == 3 { if value < 65536 { return -1 } }
+    if value > 1114111 { return -1 }
+    if value >= 55296 { if value <= 57343 { return -1 } }
     return value
+}
+
+func valid_text(line) {
+    mut i := 0
+    while i < native_size(line) {
+        let point := codepoint(line, i, true)
+        if point < 0 { return false }
+        i = i + 1
+        if point >= 128 { i = i + 1 }
+        if point >= 2048 { i = i + 1 }
+        if point >= 65536 { i = i + 1 }
+    }
+    return true
+}
+
+func is_word(line, at, utf) {
+    if at >= native_size(line) { return false }
+    let point := codepoint(line, at, utf)
+    if point < 128 { return word(point) }
+    if !utf { return false }
+    if property(point, "L") { return true }
+    return property(point, "Nd")
+}
+
+func prior_word(line, at, utf) {
+    if at == 0 { return false }
+    mut k := at - 1
+    if utf {
+        while k > 0 {
+            if native_and(native_byte(line, k), 192) != 128 { break }
+            k = k - 1
+        }
+    }
+    return is_word(line, k, utf)
 }
 
 func named_id(pat, name) {
@@ -200,10 +240,20 @@ func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf) 
                             if assertion == "?<=" { behind = true }
                             if assertion == "?<!" { behind = true }
                             if behind {
-                                let width := close - j - 3
-                                mut found := false
-                                if i >= width {
-                                    found = native_span(line, i - width, i) == native_span(pat, j + 3, close)
+                                mut at := close
+                                mut prev := i
+                                mut found := true
+                                while at > j + 3 {
+                                    if prev == 0 { found = false break }
+                                    prev = prev - 1
+                                    at = at - 1
+                                    mut wanted := native_byte(pat, at)
+                                    if at > j + 3 { if native_byte(pat, at - 1) == 92 {
+                                        at = at - 1
+                                        if wanted == 110 { wanted = 10 }
+                                        if wanted == 116 { wanted = 9 }
+                                    } }
+                                    if native_byte(line, prev) != wanted { found = false break }
                                 }
                                 if found != (assertion == "?<=") { return -1 }
                                 j = close + 1
@@ -388,6 +438,17 @@ func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf) 
             if atom == 92 {
                 if j == size { invalid() }
                 atom = native_byte(pat, j)
+                if native_find("bB<>", 0, native_span(pat, j, j + 1)) >= 0 {
+                    let left := prior_word(line, i, utf)
+                    let right := is_word(line, i, utf)
+                    mut boundary := left != right
+                    if atom == 66 { boundary = !boundary }
+                    if atom == 60 { if left { boundary = false } }
+                    if atom == 62 { if right { boundary = false } }
+                    j = j + 1
+                    if boundary { continue }
+                    fail = true
+                }
                 mut reference := 0
                 if atom >= 49 { if atom <= 57 { reference = atom - 48 } }
                 if perl {
@@ -433,6 +494,8 @@ func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf) 
                     if atom == 100 { kind = 5 }
                     if atom == 68 { kind = 6 }
                 }
+                if atom == 87 { kind = 3 negate = true }
+                if atom == 83 { kind = 4 negate = true }
                 if atom == 119 { kind = 3 }
                 if atom == 115 { kind = 4 }
                 j = j + 1
@@ -493,6 +556,8 @@ func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf) 
             let base := i
             mut scalar := kind == 18
             if kind == 1 { scalar = true }
+            if kind == 2 { scalar = true }
+            if kind >= 3 { if kind != 11 { scalar = true } }
             if !utf { scalar = false }
             mut units := 0
             mut floor := base
@@ -501,11 +566,21 @@ func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf) 
                 else { if i - base >= maximum { break } }
                 let c := fold(native_byte(line, i), insensitive)
                 mut ok := c == fold(atom, insensitive)
-                if kind == 1 { ok = true }
+                if scalar { if codepoint(line, i, utf) < 0 { break } }
+                if kind == 1 { ok = true if perl { if c == 10 { ok = false } } }
                 if kind == 2 {
                     ok = false
                     mut r := lo
                     while r < hi {
+                        if scalar { if native_byte(pat, r) >= 128 {
+                            if codepoint(pat, r, true) == codepoint(line, i, true) { ok = true }
+                            r = r + 1
+                            while r < hi {
+                                if native_and(native_byte(pat, r), 192) != 128 { break }
+                                r = r + 1
+                            }
+                            continue
+                        } }
                         let first := fold(native_byte(pat, r), insensitive)
                         r = r + 1
                         if r + 1 < hi {
@@ -522,10 +597,17 @@ func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf) 
                 }
                 if kind == 5 { ok = digit(c) }
                 if kind == 6 { ok = !digit(c) }
-                if kind == 3 { ok = word(c) }
+                if kind == 3 { ok = is_word(line, i, utf) }
                 if kind == 11 {
                     if i + stride > limit { break }
-                    if native_span(line, i, i + stride) != token { break }
+                    if insensitive {
+                        mut k := 0
+                        while k < stride {
+                            if fold(native_byte(line, i + k), true) != fold(native_byte(token, k), true) { break }
+                            k = k + 1
+                        }
+                        if k < stride { break }
+                    } else { if native_span(line, i, i + stride) != token { break } }
                     i = i + stride
                     continue
                 }
@@ -533,6 +615,15 @@ func match_at(line, start, pat, extended, perl, insensitive, whole, stack, utf) 
                     ok = false
                     if c >= 65 { if c <= 90 { ok = kind != 9 } }
                     if c >= 97 { if c <= 122 { ok = kind != 10 } }
+                    if insensitive { if kind == 10 { if c >= 97 { if c <= 122 { ok = true } } } }
+                    if scalar { if c >= 128 {
+                        let point := codepoint(line, i, true)
+                        ok = property(point, "L")
+                        if !insensitive {
+                            if kind == 9 { ok = property(point, "Ll") }
+                            if kind == 10 { ok = property(point, "Lu") }
+                        }
+                    } }
                     if kind == 7 { if digit(c) { ok = true } }
                 }
                 if kind == 4 {
@@ -622,6 +713,16 @@ func glob(pattern, name) {
             if c == 42 { star = j mark = i j = j + 1 continue }
             mut accept := c == 63
             if c == native_byte(name, i) { accept = true }
+            if c == 91 {
+                let end := native_find(pattern, j + 1, "]")
+                if end > j {
+                    let set := native_span(pattern, j + 1, end)
+                    if native_find(set, 0, native_span(name, i, i + 1)) >= 0 {
+                        accept = true
+                        j = end
+                    }
+                }
+            }
             if accept { i = i + 1 j = j + 1 continue }
         }
         if star < 0 { return false }
@@ -637,7 +738,7 @@ func glob(pattern, name) {
 }
 
 func aliases(s) {
-    let names := "mmax-count eregexp ffile Aafter-context Bbefore-context Ccontext rrecursive Pperl-regexp Ffixed-strings Eextended-regexp Gbasic-regexp iignore-case vinvert-match nline-number ccount qquiet qsilent wword-regexp xline-regexp oonly-matching bbyte-offset Hwith-filename hno-filename lfiles-with-matches Lfiles-without-match atext znull-data sno-messages "
+    let names := "Tinitial-tab Ddevices ddirectories mmax-count eregexp ffile Aafter-context Bbefore-context Ccontext rrecursive Pperl-regexp Ffixed-strings Eextended-regexp Gbasic-regexp iignore-case vinvert-match nline-number ccount qquiet qsilent wword-regexp xline-regexp oonly-matching bbyte-offset Hwith-filename hno-filename lfiles-with-matches Lfiles-without-match atext znull-data sno-messages "
     mut p := 0
     while p < native_size(names) {
         let stop := native_find(names, p, " ")
@@ -667,17 +768,19 @@ func regex_error(message) {
     native_exit(2)
 }
 
-func normalize(source, basic, dest) {
+func normalize(source, basic, dest, pcre) {
     let n := native_size(source)
     mut i := 0
     mut used := 0
     mut depth := 0
+    mut captures := 0
     mut beginning := true
     while i < n {
-        if used >= 32766 { native_exit(2) }
+        // Each source byte emits at most two bytes.
         mut c := native_byte(source, i)
         i = i + 1
         if c == 10 {
+            captures = 0
             if depth != 0 { regex_error("grep: Unmatched ( or \\(\n") }
             native_set(dest, used, c)
             used = used + 1
@@ -686,16 +789,46 @@ func normalize(source, basic, dest) {
         }
         if c == 91 {
             let start := i - 1
+            mut part := start
             if native_byte(source, i) == 94 { i = i + 1 }
             if native_byte(source, i) == 93 { i = i + 1 }
             while i < n {
                 let b := native_byte(source, i)
-                if b == 93 { break }
+                if b == 93 {
+                    let class := native_span(source, start, i + 1)
+                    if native_find("[:digit:][:alpha:][:alnum:][:space:][:xdigit:][:upper:][:lower:][:blank:][:print:][:graph:][:cntrl:][:punct:]", 0, class) >= 0 {
+                        native_warn("grep: character class syntax is [")
+                        native_warn(class)
+                        native_warn("], not ")
+                        native_warn(class)
+                        regex_error("\n")
+                    }
+                    break
+                }
+                if b == 45 { if i > part + 1 {
+                    let end := native_byte(source, i + 1)
+                    if end != 91 { if end != 93 { if end != 10 { if end < 128 { if native_byte(source, i - 1) > end {
+                        if native_byte(source, i - 1) < 128 { regex_error("grep: Invalid range end\n") }
+                    } } } } }
+                } }
                 if b == 10 {
                     if i == start + 1 { invalid() }
                     regex_error("grep: Unmatched [, [^, [:, [., or [=\n")
                 }
                 if b == 91 {
+                    if i + 4 < n {
+                        let mark := native_byte(source, i + 1)
+                        mut collate := mark == 46
+                        if mark == 61 { collate = true }
+                        if collate { if native_byte(source, i + 3) == mark { if native_byte(source, i + 4) == 93 {
+                            used = append_part(dest, used, source, part, i)
+                            native_set(dest, used, native_byte(source, i + 2))
+                            used = used + 1
+                            i = i + 5
+                            part = i
+                            continue
+                        } } }
+                    }
                     if native_byte(source, i + 1) == 58 {
                         let end := native_find(source, i + 2, ":]")
                         if end < 0 { regex_error("grep: Unmatched [, [^, [:, [., or [=\n") }
@@ -709,7 +842,7 @@ func normalize(source, basic, dest) {
                 }
                 i = i + 1
             }
-            used = append_part(dest, used, source, start, i + 1)
+            used = append_part(dest, used, source, part, i + 1)
             i = i + 1
             beginning = false
             continue
@@ -747,8 +880,21 @@ func normalize(source, basic, dest) {
                 }
             }
         }
+        if quote { if c > 48 { if c <= 57 { if c - 48 > captures {
+            if pcre { regex_error("grep: reference to non-existent subpattern\n") }
+            regex_error("grep: Invalid back reference\n")
+        } } } }
         if !quote {
-            if c == 40 { depth = depth + 1 }
+            if !basic { if !pcre { if used > 0 {
+                if native_find("*?+", 0, native_span(source, i - 1, i)) >= 0 {
+                    if native_find("^$*", 0, native_span(native_view(dest, used), used - 1, used)) >= 0 { continue }
+                }
+            } } }
+            if c == 40 {
+                depth = depth + 1
+                captures = captures + 1
+                if depth > 4096 { regex_error("grep: stack overflow\n") }
+            }
             if c == 41 {
                 if depth == 0 {
                     if basic { regex_error("grep: Unmatched ) or \\)\n") }
@@ -869,7 +1015,8 @@ func branches(source, out) {
     return native_view(out, used)
 }
 
-let patterns := native_bytes(65536)
+mut capacity := 65536
+mut patterns := native_bytes(65536)
 let operands := native_bytes(32768)
 let stack := native_bytes(32768)
 let nul := native_view(native_bytes(1), 1)
@@ -892,6 +1039,7 @@ mut invert := false
 mut numbered := false
 mut offset := false
 mut quiet := false
+mut first_rule := 0
 mut exclude := ""
 mut include := ""
 mut name_end := "\n"
@@ -906,6 +1054,11 @@ mut listing := 0
 mut names := 0
 mut max := 9223372036854775807
 mut sep := "\n"
+mut context := false
+mut tabs := false
+mut skip_devices := false
+mut skip_dirs := false
+mut exclude_dir := ""
 mut before := 0
 mut after := 0
 mut a := 1
@@ -943,8 +1096,14 @@ while a <= native_argc() {
                     argument = native_span(s, eq + 1, native_size(s))
                     inline = true
                 }
-                if key == "include" { include = argument continue }
-                if key == "exclude" { exclude = argument continue }
+                if key == "exclude-dir" {
+                    exclude_dir = argument
+                    let n := native_size(argument)
+                    if n > 1 { if native_byte(argument, n - 1) == 47 { exclude_dir = native_span(argument, 0, n - 1) } }
+                    continue
+                }
+                if key == "include" { if first_rule == 0 { first_rule = 1 } include = argument continue }
+                if key == "exclude" { if first_rule == 0 { first_rule = -1 } exclude = argument continue }
                 flags = aliases(key)
                 if flags == "" {
                     native_warn("grep: unrecognized option '")
@@ -971,6 +1130,18 @@ while a <= native_argc() {
     while j < native_size(flags) {
         let f := native_span(flags, j, j + 1)
         j = j + 1
+        if digit(native_byte(f, 0)) {
+            let start := j - 1
+            while j < native_size(flags) {
+                if !digit(native_byte(flags, j)) { break }
+                j = j + 1
+            }
+            context = true
+            before = number(native_span(flags, start, j))
+            after = before
+            continue
+        }
+        if f == "T" { tabs = true continue }
         if f == "F" { fixed = true continue }
         if f == "G" { extended = false continue }
         if f == "P" { perl = true extended = true continue }
@@ -994,7 +1165,7 @@ while a <= native_argc() {
         if f == "h" { names = -1 continue }
         if f == "l" { listing = 1 continue }
         if f == "L" { listing = -1 continue }
-        if native_find("efmABC", 0, f) >= 0 {
+        if native_find("efmABCDd", 0, f) >= 0 {
             mut value := native_span(flags, j, native_size(flags))
             if inline { value = argument } else { if value == "" {
                 if a > native_argc() { usage() }
@@ -1021,6 +1192,9 @@ while a <= native_argc() {
                     }
                 }
             }
+            if f == "D" { skip_devices = value == "skip" }
+            if f == "d" { skip_dirs = value == "skip" recursive = value == "recurse" }
+            if native_find("ABC", 0, f) >= 0 { context = true }
             if f == "m" { max = number(value) }
             if f == "A" { after = number(value) }
             if f == "B" { before = number(value) }
@@ -1041,7 +1215,12 @@ while a <= native_argc() {
         }
         supplied = true
         mut i := 0
-        if length + native_size(pattern) >= 65536 { native_exit(2) }
+        if length + native_size(pattern) >= capacity {
+            while length + native_size(pattern) >= capacity { capacity = capacity * 2 }
+            let larger := native_alloc(capacity)
+            native_copy_into(larger, 0, native_view(patterns, length))
+            patterns = larger
+        }
         while i < native_size(pattern) {
             native_set(patterns, length, native_byte(pattern, i))
             length = length + 1
@@ -1052,12 +1231,19 @@ while a <= native_argc() {
     }
 }
 if !supplied { usage() }
-if max == 0 { native_exit(1) }
+if !invert { if length == 0 { max = 0 } }
+if invert { if !whole { if length == 1 { max = 0 } } }
+if max == 0 { if listing != -1 { if !count { native_exit(1) } } }
 let staging := native_bytes(32768)
 mut pats := native_view(patterns, length)
 if !fixed {
-    let normalized := normalize(pats, !extended, staging)
-    pats = branches(normalized, patterns)
+    mut scratch := staging
+    if length >= 16384 { scratch = native_alloc(length * 2) }
+    let normalized := normalize(pats, !extended, scratch, perl)
+    if native_size(normalized) >= 32768 {
+        pats = normalized
+        if native_find(pats, 0, "|") >= 0 { native_exit(2) }
+    } else { pats = branches(normalized, patterns) }
     length = native_size(pats)
     extended = true
 }
@@ -1067,7 +1253,7 @@ mut required := ""
 mut skip_rows := true
 if insensitive { skip_rows = false }
 if invert { skip_rows = false }
-if before != 0 { skip_rows = false }
+if context { skip_rows = false }
 if after != 0 { skip_rows = false }
 if numbered { skip_rows = false }
 if skip_rows {
@@ -1094,6 +1280,7 @@ if skip_rows {
 // leading anchor additionally requires that the first hit starts the row.
 mut direct := native_size(required) > 0
 if words { direct = false }
+if color { direct = false }
 if whole { direct = false }
 if only { direct = false }
 if native_find(required, 0, sep) >= 0 { direct = false }
@@ -1120,9 +1307,28 @@ while true {
     }
     file = file + 1
     }
+    if path != "-" {
+        if skip_devices {
+            let kind := native_kind(path)
+            if kind > 0 { if kind != 32768 { if kind != 16384 { continue } } }
+        }
+        if exclude_dir != "" { if path != "." {
+            if native_kind(path) == 16384 {
+                if glob(exclude_dir, path) { continue }
+                if native_find(path, 0, "./") == 0 { if glob(exclude_dir, native_span(path, 2, native_size(path))) { continue } }
+            }
+        } }
+        if skip_dirs { if native_kind(path) == 16384 { continue } }
+    }
+    if max == 0 {
+        if path == "-" { path = "(standard input)" }
+        if listing == -1 { output(path, 2) output(name_end, 2) }
+        else { if count { if names == 1 { output(path, 2) output(":", 2) } output("0\n", 2) } }
+        continue
+    }
     let input := native_open_path(path)
     mut error := native_error(input)
-    if error == 0 { if native_same_output(input) { error = -1 } }
+    if error == 0 { if !quiet { if listing == 0 { if max > 1 { if native_same_output(input) { error = -1 } } } } }
     if path == "-" { path = "(standard input)" }
     if recursive {
         if error == 21 {
@@ -1139,8 +1345,9 @@ while true {
                     at = at + stride
                     if kind != 4 { if kind != 8 { continue } }
                     let name := native_span(entries, first, native_find(entries, first, nul))
+                    if kind == 4 { if exclude_dir != "" { if glob(exclude_dir, name) { continue } } }
                     if kind == 8 {
-                        if include != "" { if !glob(include, name) { continue } }
+                        if first_rule == 1 { if !glob(include, name) { continue } }
                         if exclude != "" { if glob(exclude, name) { continue } }
                     }
                     if name == "." { continue }
@@ -1193,7 +1400,7 @@ while true {
                 regular = native_length(input) >= 131072
                 // A fixed literal can scan a stream one complete record
                 // block at a time without mapping the entire input.
-                if native_size(required) == 0 { mapped = native_map(input) }
+                if text { if native_size(required) == 0 { mapped = native_map(input) } }
             }
         }
     }
@@ -1205,11 +1412,14 @@ while true {
     if offset { batch = false }
     if color { batch = false }
     if only { batch = false }
-    if before > 0 { batch = false }
+    if context { batch = false }
+    mut digits := 1
+    if tabs { digits = native_width(input) }
     if after > 0 { batch = false }
     if line_buffered { batch = false }
     mut buffered := 0
     let reader := native_reader(input)
+    mut invalid_output := false
     mut binary := false
     mut matches := 0
     mut row := 0
@@ -1278,6 +1488,7 @@ while true {
             let line := native_span(data, base, end)
             pos = end + 1
             let n := native_size(line)
+            mut painted := 0
             mut search_start := 0
             while search_start <= n {
                 mut best := -1
@@ -1345,8 +1556,8 @@ while true {
                         if whole { if i != 0 { hit = -1 } if hit != n { hit = -1 } }
                         if hit >= 0 {
                             if words {
-                                if i > 0 { if word(native_byte(line, i - 1)) { hit = -1 } }
-                                if hit >= 0 { if hit < n { if word(native_byte(line, hit)) { hit = -1 } } }
+                                if i > 0 { if prior_word(line, i, utf) { hit = -1 } }
+                                if hit >= 0 { if hit < n { if is_word(line, hit, utf) { hit = -1 } } }
                             }
                         }
                         if hit >= 0 {
@@ -1358,8 +1569,28 @@ while true {
                         i = i + 1
                     }
                 }
+                if color { if !only { if !invert {
+                    if best < 0 {
+                        if search_start > 0 { output(native_span(line, painted, n), 2) output(sep, 2) }
+                        break
+                    }
+                    if search_start > 0 {
+                        if finish > best {
+                            output(native_span(line, painted, best), 2)
+                            output("[01;31m[K", 2)
+                            output(native_span(line, best, finish), 2)
+                            output("[m[K", 2)
+                            painted = finish
+                        }
+                        search_start = finish
+                        if best == finish { search_start = finish + 1 }
+                        if search_start > n { output(native_span(line, painted, n), 2) output(sep, 2) }
+                        continue
+                    }
+                } } }
                 mut selected := best >= 0
                 if invert { selected = !selected }
+                if matches >= max { if search_start == 0 { selected = false } }
                 if selected {
                     if search_start == 0 { matches = matches + 1 }
                     if status != 2 { status = 0 }
@@ -1367,6 +1598,10 @@ while true {
                     if listing != 0 { break }
                     if count { break }
                     if binary { break }
+                    if utf { if !text { if !valid_text(line) {
+                        if !ignore_binary { invalid_output = true }
+                        break
+                    } } }
                     until = row + after
                 } else {
                     if only { break }
@@ -1400,19 +1635,25 @@ while true {
                             steps = steps - 1
                         }
                     } else {
-                        if after > 0 { if printed > 0 { if base > printed { output("--\n", 2) } } }
+                        if context { if printed > 0 { if base > printed { output("--\n", 2) } } }
                     }
                 }
                 mut delimiter := ":"
                 if !selected { delimiter = "-" }
                 if names == 1 { output(path, 2) output(delimiter, 2) }
-                if numbered { output(native_number(row, 1), 2) output(delimiter, 2) }
+                if numbered { output(native_number(row, digits), 2) output(delimiter, 2) }
                 if offset {
                     mut index := base + consumed
                     if only { index = index + best }
                     output(native_number(index, 1), 2)
                     output(delimiter, 2)
                 }
+                if tabs { if n > 0 {
+                    mut prefix := names == 1
+                    if numbered { prefix = true }
+                    if offset { prefix = true }
+                    if prefix { output("\t", 2) }
+                } }
                 mut result := line
                 if only { result = native_span(line, best, finish) }
                 if batch {
@@ -1437,18 +1678,21 @@ while true {
                     output("[01;31m[K", 2)
                     output(native_span(line, best, finish), 2)
                     output("[m[K", 2)
-                    if !only { output(native_span(line, finish, n), 2) }
-                } else { output(result, 2) }
+                    if !only { painted = finish search_start = finish printed = pos continue }
+                } else {
+                    if color { if !only { if !invert { if n > 0 { if best == finish { search_start = best + 1 if search_start <= n { continue } } } } } }
+                    output(result, 2)
+                }
                 output(sep, 2)
                 printed = pos
                 if !only { break }
                 search_start = finish
             }
-            if matches >= max { break }
+            if matches >= max { if row >= until { break } }
             if listing != 0 { if matches > 0 { break } }
         }
         consumed = consumed + native_size(data)
-        if matches >= max { break }
+        if matches >= max { if row >= until { break } }
         if listing != 0 { if matches > 0 { break } }
         if before > 0 { break }
     }
@@ -1465,6 +1709,7 @@ while true {
             output(native_number(matches, 1), 2)
             output("\n", 2)
         } else {
+            if invalid_output { binary = true }
             if binary {
                 if matches > 0 {
                     native_warn("grep: ")
