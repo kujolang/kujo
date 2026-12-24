@@ -3425,6 +3425,10 @@ mod tests {
         assert!(is_known_cli_subcommand("ecosystem"));
         assert!(is_known_cli_subcommand("doctor"));
         assert!(is_known_cli_subcommand("upgrade"));
+        let enabled = cfg!(feature = "experimental-aot");
+        assert_eq!(is_known_cli_subcommand("native"), enabled);
+        assert_eq!(reserved_external_alias_error("native").is_some(), enabled);
+        assert_eq!(crate::reserved_names::reservation_for_namespace("native").is_some(), enabled);
     }
 
     #[test]

@@ -8,6 +8,7 @@ on:
       - .github/workflows/experimental-aot.yml
       - Cargo.toml
       - src/runtime_cli.rs
+      - src/reserved_names.rs
       - src/runtime_cli/native/**
       - tests/experimental_aot.rs
       - tests/fixtures/native/**

@@ -61,6 +61,10 @@ mod preview {
             "if true { read_stdin(1) }",
             "func unused() { print(1) }",
             "print(2 / 1)",
+            "if 1 { print(1) }",
+            "print(\"a\" + \"b\")",
+            "let max := 4\nprint(read_stdin(max))",
+            "func capture() { return external }\nlet external := 3\nprint(capture())",
         ] {
             let message = compile(d.path(), expr, "out", 4);
             assert!(message.contains("input.kujo:"), "{message}");
@@ -69,6 +73,9 @@ mod preview {
         }
         assert!(compile(d.path(), "print(1)\nprint(missing)", "out", 4).contains("input.kujo:2:1"));
         compile(d.path(), "func (", "out", 3);
+        compile(d.path(), &" ".repeat(1_048_577), "out", 3);
+        let limit = compile(d.path(), &"read_stdin(65536)\n".repeat(4), "out", 4);
+        assert!(limit.contains("stack buffer limit"), "{limit}");
         let invalid = Command::new(env!("CARGO_BIN_EXE_kujo"))
             .current_dir(d.path())
             .args(["native", "input.kujo", "--target", "macos", "-o", "out"])
@@ -102,6 +109,21 @@ mod preview {
         let temp = tempfile::tempdir().unwrap();
         let dir = temp.path();
         compile(dir, "print(42)", "one", 0);
+        compile(
+            dir,
+            r#"
+            const limit := 3
+            mut n := 0
+            while true {
+                n = n + 1
+                if n == limit { break }
+            }
+            if !(n < limit) { let n := 42 print(n) }
+            print(n)
+        "#,
+            "scope",
+            0,
+        );
         compile(dir, "print(42)", "two", 0);
         compile(dir, "print(\"other\")", "one", 5);
         let bytes = fs::read(dir.join("one")).unwrap();
@@ -130,6 +152,18 @@ mod preview {
                 b"91\n171\n12\ntrue\ntrue\ntrue\n-9223372036854775808\n9223372036854775807\nx\n"
             );
             assert_eq!(Command::new(dir.join("hello")).output().unwrap().stdout, b"hello\n");
+            assert_eq!(Command::new(dir.join("scope")).output().unwrap().stdout, b"42\n3\n");
+            for data in [vec![255], vec![b'x'; 257]] {
+                let mut child = Command::new(dir.join("input"))
+                    .stdin(Stdio::piped())
+                    .stdout(Stdio::piped())
+                    .spawn()
+                    .unwrap();
+                child.stdin.take().unwrap().write_all(&data).unwrap();
+                let output = child.wait_with_output().unwrap();
+                assert_eq!(output.status.code(), Some(4));
+                assert!(output.stdout.is_empty());
+            }
             for (data, expected) in [("café", "26\n"), ("skip", "skipped\n"), ("abc", "10\n")] {
                 let mut child = Command::new(dir.join("input"))
                     .stdin(Stdio::piped())
