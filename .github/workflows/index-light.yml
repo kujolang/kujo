@@ -60,7 +60,9 @@ jobs:
           path: index
           persist-credentials: false
       - name: Build the VM and artifact runner
-        run: cargo build --release --locked --no-default-features --features runtime-network --bin kujo --bin kujo-bytecode --bin kujo-light
+        run: |
+          cargo build --release --locked --no-default-features --features runtime-network --bin kujo --bin kujo-bytecode
+          sh benchmarks/language-index/build-light.sh
       - name: Pin and measure
         working-directory: index
         run: |
@@ -117,7 +119,8 @@ jobs:
           persist-credentials: false
       - name: Build symbolized controls and stripped copies
         run: |
-          cargo build --release --locked --no-default-features --features runtime-network --bin kujo --bin kujo-bytecode --bin kujo-light --bin kujo-run
+          cargo build --release --locked --no-default-features --features runtime-network --bin kujo --bin kujo-bytecode --bin kujo-run
+          sh benchmarks/language-index/build-light.sh
           KUJO_DATA_PROFILE=1 cargo build --release --locked --no-default-features --features data-runner --bin kujo-data
           mkdir stripped
           for f in kujo kujo-run kujo-data kujo-bytecode kujo-light; do strip -o "stripped/$f" "target/release/$f"; done
