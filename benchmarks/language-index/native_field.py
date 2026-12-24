@@ -20,20 +20,30 @@ cpu = max(os.sched_getaffinity(0))
 names, entries, commands = controls(root)
 suite = root / "suite.kujo"
 suite.write_text(files()[suite.name])
-artifact = root / "suite.kujobc"
-vm = json.loads(Path(__file__).with_name("evidence").joinpath("linux/vm-final/manifest.json").read_text())
-light = root / "kujo-light"
-shutil.copy(baseline / "kujo-light", light)
-if (build.sha(light.read_bytes()) != vm["light"] or
-        build.sha((baseline / "kujo").read_bytes()) != vm["binary"] or
-        build.sha(suite.read_bytes()) != vm["suite"]):
-    sys.exit("unexpected baseline")
-subprocess.run([baseline / "kujo", "build-bytecode", suite, "-o", artifact], check=True)
-artifact.chmod(0o444)
-if build.sha(artifact.read_bytes()) != vm["artifact"]["sha256"]:
-    sys.exit("unexpected bytecode")
 binary = deploy / "suite"
-commands["phase4"] = [light, "run-bytecode", artifact, "--"]
+evidence = Path(__file__).with_name("evidence") / "linux"
+if (baseline / "suite").exists():
+    before = "phase5"
+    vm = json.loads((evidence / "native-final/manifest.json").read_text())
+    if build.sha((baseline / "suite").read_bytes()) != vm["binaries"]["native"]:
+        sys.exit("unexpected Phase 5 executable")
+    commands[before] = [baseline / "suite"]
+else:
+    before = "phase4"
+    vm = json.loads((evidence / "vm-final/manifest.json").read_text())
+    artifact = root / "suite.kujobc"
+    light = root / "kujo-light"
+    shutil.copy(baseline / "kujo-light", light)
+    if (build.sha(light.read_bytes()) != vm["light"] or
+            build.sha((baseline / "kujo").read_bytes()) != vm["binary"]):
+        sys.exit("unexpected baseline")
+    subprocess.run([baseline / "kujo", "build-bytecode", suite, "-o", artifact], check=True)
+    artifact.chmod(0o444)
+    if build.sha(artifact.read_bytes()) != vm["artifact"]["sha256"]:
+        sys.exit("unexpected bytecode")
+    commands[before] = [light, "run-bytecode", artifact, "--"]
+if build.sha(suite.read_bytes()) != vm["suite"]:
+    sys.exit("unexpected suite")
 commands["native"] = [binary]
 meter = root / "meter"
 subprocess.run(["gcc", "-O2", run.TIMER, "-o", meter], check=True)
@@ -61,14 +71,14 @@ shutil.copy(Path(__file__).with_name("deployment.py"), deploy)
 verify(deploy)
 manifest = dict(cpu=cpu, host=platform.platform(), suite=vm["suite"], builds=builds,
                 compiler=build.sha(compiler.read_bytes()), size=binary.stat().st_size,
-                artifact=vm["artifact"]["sha256"],
+                artifact=vm["artifact"]["sha256"] if before == "phase4" else None,
                 versions={n: info for n, (info, _) in entries.items()},
                 binaries={n: build.sha(Path(c[0]).read_bytes()) for n, c in commands.items()})
 (out / "manifest.json").write_text(json.dumps(manifest, indent=2))
 
 
 def record(log, s, task, block, order, argv, answer, observer=None):
-    modes = ["phase4", "native"]
+    modes = [before, "native"]
     if (s + block + pair) % 2:
         modes.reverse()
     for language in order:

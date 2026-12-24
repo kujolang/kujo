@@ -11,18 +11,23 @@ from evaluation.matched import analysis, run, score, tokens, startup, volume
 root = Path(sys.argv[1])
 meta = json.loads((root / "manifest.json").read_text())
 controls = ["C", "C++", "Go", "Rust", "Python"]
-variants = ["phase4", "native"]
+before = "phase5" if "phase5" in meta["binaries"] else "phase4"
+variants = [before, "native"]
 names = controls + variants
 if set(meta["binaries"]) != set(names) or meta["suite"] != "47ef09b4cb339fe8c52e42b5fd6cdaba26560041b80642eccf310a2cda2df20a":
     sys.exit("unexpected field or suite")
 
 # Refuse to mix binaries from a different VM panel or token counts from
 # another source emitter.
-vm = json.loads((root.parent / "vm-final/manifest.json").read_text())
-expected = {"phase4": vm["light"]}
-if meta["artifact"] != vm["artifact"]["sha256"] or any(
-        meta["binaries"][name] != digest for name, digest in expected.items()):
-    sys.exit("different Kujo builds")
+evidence = Path(__file__).with_name("evidence") / "linux"
+if before == "phase5":
+    ref = json.loads((evidence / "native-final/manifest.json").read_text())
+    if meta["binaries"][before] != ref["binaries"]["native"]:
+        sys.exit("different Phase 5 binary")
+else:
+    vm = json.loads((evidence / "vm-final/manifest.json").read_text())
+    if meta["artifact"] != vm["artifact"]["sha256"] or meta["binaries"][before] != vm["light"]:
+        sys.exit("different Kujo builds")
 published_tokens = json.loads(tokens.FILE.read_text())["records"]
 for name in controls:
     if published_tokens[name]["sha256"] not in meta["versions"][name]["sources"].values():
@@ -114,6 +119,8 @@ def summarize(pair):
     for i, limit in enumerate((.55, .55, .05)):
         ratios = [(v["native"][i]/v["C"][i], t) for t, v in tasks.items()]
         print(pair, i, "meet", sum(r <= limit for r, _ in ratios), "worst", max(ratios))
+    for name in names:
+        print(pair, "edit", name, rounded(tasks["edit"][name][:3]))
     return metrics, tasks, families, local["families"]
 
 
@@ -136,11 +143,11 @@ for name in names:
             for _, tasks, *_ in pairs]
     print(name, rounded(values), "wins", wins)
 for i in (0, 1, 2, 7, 8, 9, 10, 11):
-    base = [m["phase4"][i] for m, *_ in pairs]
-    ratios = [m["native"][i]/m["phase4"][i] for m, *_ in pairs]
+    base = [m[before][i] for m, *_ in pairs]
+    ratios = [m["native"][i]/m[before][i] for m, *_ in pairs]
     print(i, "baseline spread", round(max(base)/min(base)-1, 5), "ratios", rounded(ratios), median(ratios))
 for family in analysis.FAMILIES:
-    ratios = middle([[f[family]["native"][i]/f[family]["phase4"][i] for i in range(3)]
+    ratios = middle([[f[family]["native"][i]/f[family][before][i] for i in range(3)]
                      for _, _, f, _ in pairs])
     print(family, "ratios", rounded(ratios),
           *[middle([scores[family][name] for *_, scores in pairs]) for name in variants])

@@ -1,5 +1,7 @@
 name: index-native
 on:
+  push:
+    branches: [perf/index-native]
   workflow_dispatch:
     inputs:
       build_run:
@@ -45,8 +47,8 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ inputs.build_run }}
-          name: phase4
+          run-id: ${{ inputs.build_run || '51629974070' }}
+          name: isolated-native
           path: baseline
       - run: cargo build --locked --release --no-default-features --features experimental-aot --bin kujo
       - working-directory: index
@@ -55,7 +57,6 @@ jobs:
           mkdir ../results
           (git rev-parse HEAD; git -C .. rev-parse HEAD; lscpu; rustc -Vv; uname -a) > ../results/host.txt
           PYTHONPATH=. python3 -Bu ../benchmarks/language-index/native_field.py ../target/release/kujo ../baseline ../results
-          ln -s "$GITHUB_WORKSPACE/benchmarks/language-index/evidence/linux/vm-final" ../vm-final
           PYTHONPATH=. python3 -B ../benchmarks/language-index/native_report.py ../results
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
