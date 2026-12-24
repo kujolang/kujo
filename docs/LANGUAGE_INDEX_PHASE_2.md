@@ -162,7 +162,8 @@ Smallest family gains were Ordering wall 0.33%, Graphs CPU 0.30% and
 Checksums RSS 23.41%. Median build wall was 5.039 ms and peak was
 14,896 KiB for 34,043 bytes. Break-even was 28 launches. All three
 pairs replayed successfully. [Release contracts](https://github.com/kujolang/kujo/actions/runs/51607296178/job/159510508889)
-passed again.
+passed again. The [clean-host check](https://github.com/kujolang/kujo/actions/runs/51607296178/job/159514937790)
+verified startup and all 3,220 held-out answers on the packed runner.
 
 **Decision** Keep the standard runner as the reference for further work.
 Both layouts met memory targets and missed startup. Neither qualifies for
