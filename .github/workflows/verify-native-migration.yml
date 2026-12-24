@@ -150,6 +150,13 @@ jobs:
         run: |
           node scripts/release_performance_campaign.js "$RUNNER_TEMP/baseline-kujo" "$RUNNER_TEMP/perf-runtime/target/release/kujo" "$SOURCE_SHA" "$CANDIDATE_SHA" performance-evidence
           cat performance-evidence/summary.json
+      - name: Compare checked VM and JIT kernels on the same Linux runner
+        run: |
+          mkdir "$RUNNER_TEMP/release-control"
+          cp "$RUNNER_TEMP/baseline-kujo" "$RUNNER_TEMP/release-control/kujo"
+          harness=docs/audits/evidence/zero-unsafe
+          node "$harness/paired.cjs" "$RUNNER_TEMP/release-control" "$RUNNER_TEMP/perf-runtime/target/release" performance-evidence/kernels.json 20 --runtime-cli
+          node "$harness/summarize.cjs" performance-evidence/kernels.json | tee performance-evidence/kernels.csv
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:

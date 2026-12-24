@@ -1,5 +1,5 @@
 // Release comparison harness. Node observes wall time outside both Kujo builds.
-// Usage: node paired.cjs BASELINE_DIR CANDIDATE_DIR OUTPUT.json [pairs] [--launcher-only]
+// Usage: node paired.cjs BASELINE_DIR CANDIDATE_DIR OUTPUT.json [pairs] [--launcher-only|--runtime-cli]
 'use strict';
 const fs = require('node:fs');
 const os = require('node:os');
@@ -9,7 +9,8 @@ const { spawnSync } = require('node:child_process');
 const [base, candidate, output, count = '20'] = process.argv.slice(2);
 const pairs = Number(count);
 const launcherOnly = process.argv[6] === '--launcher-only';
-const binaries = launcherOnly ? ['kujo-run'] : ['kujo-run', 'kujo', 'codec'];
+const runtimeCli = process.argv[6] === '--runtime-cli';
+const binaries = runtimeCli ? ['kujo'] : launcherOnly ? ['kujo-run'] : ['kujo-run', 'kujo', 'codec'];
 if (!output || !Number.isSafeInteger(pairs) || pairs < 1) throw Error('missing output or invalid count');
 if (fs.existsSync(output)) throw Error('choose a fresh output file');
 const env = { ...process.env, RAYON_NUM_THREADS: '4' };
@@ -27,8 +28,8 @@ for (const input of ['scalar', 'owned', 'callback', 'integer_keys', 'checked']) 
 }
 cases.push(['codec', 'roundtrip']);
 function measure(build, mode, input) {
-    const program = mode === 'codec' ? 'codec' : mode === 'cli' ? 'kujo' : 'kujo-run';
-    const args = input === 'version' ? ['--version'] : mode === 'codec' ? [] : [...(mode === 'cli' ? ['run'] : mode === 'jit' ? ['--jit'] : []),
+    const program = runtimeCli ? 'kujo' : mode === 'codec' ? 'codec' : mode === 'cli' ? 'kujo' : 'kujo-run';
+    const args = input === 'version' ? ['--version'] : mode === 'codec' ? [] : [...(runtimeCli || mode === 'cli' ? ['run'] : []), ...(mode === 'jit' ? ['--jit'] : []),
         path.join(__dirname, input + '.kujo')];
     const begin = process.hrtime.bigint();
     const r = spawnSync(build[program], args, { encoding: 'utf8', env, timeout: 60000 });
@@ -60,6 +61,7 @@ function measure(build, mode, input) {
     return input === 'startup' ? { wall_ns } : { wall_ns, kernel_ns: Number(text) };
 }
 for (const [mode, input] of cases) {
+    if (runtimeCli && (mode === 'codec' || mode === 'cli' || input === 'startup')) continue;
     if (launcherOnly && mode !== 'vm' && mode !== 'jit') continue;
     const name = mode + '/' + input;
     const results = [];
